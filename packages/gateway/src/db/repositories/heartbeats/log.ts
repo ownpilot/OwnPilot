@@ -3,6 +3,7 @@
  */
 
 import { BaseRepository, parseJsonField } from '../base.js';
+import { LOCAL_OWNER_ID } from '../../../config/defaults.js';
 import type { HeartbeatLogEntry } from '@ownpilot/core/agent';
 
 // ── DB Row Types ────────────────────────────────────
@@ -96,11 +97,25 @@ export class HeartbeatLogRepository extends BaseRepository {
     return rows.map(rowToEntry);
   }
 
+  /**
+   * Ownership predicate shared by user-scoped queries.
+   *
+   * heartbeat_log rows are written by SoulHeartbeatService keyed by soul agent
+   * ids (agent_souls.agent_id) and — for legacy NL-to-cron tasks — by heartbeats
+   * ids. A row is visible to a user when its agent is a cron heartbeat owned by
+   * that user, or a soul whose workspace matches the user. Souls without a
+   * workspace belong to the local owner only (mirroring SoulsRepository.list(null)).
+   */
+  private get userScopeSql(): string {
+    return `(h.user_id = $1 OR (s.id IS NOT NULL AND (s.workspace_id = $1 OR (s.workspace_id IS NULL AND $1 = '${LOCAL_OWNER_ID}'))))`;
+  }
+
   async listByUser(userId: string, limit: number, offset: number): Promise<HeartbeatLogEntry[]> {
     const rows = await this.query<HeartbeatLogRow>(
       `SELECT hl.* FROM heartbeat_log hl
-       JOIN heartbeats h ON h.id = hl.agent_id
-       WHERE h.user_id = $1
+       LEFT JOIN heartbeats h ON h.id = hl.agent_id
+       LEFT JOIN agent_souls s ON s.agent_id = hl.agent_id
+       WHERE ${this.userScopeSql}
        ORDER BY hl.created_at DESC LIMIT $2 OFFSET $3`,
       [userId, limit, offset]
     );
@@ -110,8 +125,9 @@ export class HeartbeatLogRepository extends BaseRepository {
   async countByUser(userId: string): Promise<number> {
     const row = await this.queryOne<{ count: string }>(
       `SELECT COUNT(*) AS count FROM heartbeat_log hl
-       JOIN heartbeats h ON h.id = hl.agent_id
-       WHERE h.user_id = $1`,
+       LEFT JOIN heartbeats h ON h.id = hl.agent_id
+       LEFT JOIN agent_souls s ON s.agent_id = hl.agent_id
+       WHERE ${this.userScopeSql}`,
       [userId]
     );
     return parseInt(row?.count ?? '0', 10);
@@ -126,9 +142,18 @@ export class HeartbeatLogRepository extends BaseRepository {
     return rows.map(rowToEntry);
   }
 
+  /**
+   * True when the given agent id belongs to the user — either a soul agent
+   * (agent_souls; a NULL workspace belongs to the local owner only) or a legacy
+   * NL-to-cron heartbeat (heartbeats.user_id).
+   */
   async isAgentOwnedByUser(agentId: string, userId: string): Promise<boolean> {
     const row = await this.queryOne<{ count: string }>(
-      `SELECT COUNT(*) AS count FROM heartbeats WHERE id = $1 AND user_id = $2`,
+      `SELECT
+         (SELECT COUNT(*) FROM heartbeats WHERE id = $1 AND user_id = $2) +
+         (SELECT COUNT(*) FROM agent_souls
+          WHERE agent_id = $1
+            AND (workspace_id = $2 OR (workspace_id IS NULL AND $2 = '${LOCAL_OWNER_ID}'))) AS count`,
       [agentId, userId]
     );
     return parseInt(row?.count ?? '0', 10) > 0;
@@ -185,7 +210,7 @@ export class HeartbeatLogRepository extends BaseRepository {
     avgDurationMs: number;
     failureRate: number;
   }> {
-    let where = 'WHERE h.user_id = $1';
+    let where = `WHERE ${this.userScopeSql}`;
     const params: unknown[] = [userId];
     if (agentId) {
       where += ' AND hl.agent_id = $2';
@@ -204,7 +229,8 @@ export class HeartbeatLogRepository extends BaseRepository {
          COALESCE(AVG(hl.duration_ms), 0) AS avg_duration,
          COUNT(*) FILTER (WHERE jsonb_array_length(hl.tasks_failed) > 0) AS failure_count
        FROM heartbeat_log hl
-       JOIN heartbeats h ON h.id = hl.agent_id
+       LEFT JOIN heartbeats h ON h.id = hl.agent_id
+       LEFT JOIN agent_souls s ON s.agent_id = hl.agent_id
        ${where}`,
       params
     );
