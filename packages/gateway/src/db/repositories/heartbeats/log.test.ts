@@ -478,6 +478,154 @@ describe('HeartbeatLogRepository', () => {
   });
 
   // =========================================================================
+  // isAgentOwnedByUser
+  // =========================================================================
+
+  describe('isAgentOwnedByUser', () => {
+    it('should check both heartbeats and agent_souls for ownership', async () => {
+      mockAdapter.queryOne.mockResolvedValueOnce({ count: '1' });
+
+      const result = await repo.isAgentOwnedByUser('agent-1', 'default');
+
+      expect(result).toBe(true);
+
+      const sql = mockAdapter.queryOne.mock.calls[0]![0] as string;
+      expect(sql).toContain('FROM heartbeats WHERE id = $1 AND user_id = $2');
+      expect(sql).toContain(
+        "FROM agent_souls\n          WHERE agent_id = $1\n            AND (workspace_id = $2 OR (workspace_id IS NULL AND $2 = 'default'))"
+      );
+
+      const params = mockAdapter.queryOne.mock.calls[0]![1] as unknown[];
+      expect(params).toEqual(['agent-1', 'default']);
+    });
+
+    it('should return false when agent exists in neither table', async () => {
+      mockAdapter.queryOne.mockResolvedValueOnce({ count: '0' });
+
+      const result = await repo.isAgentOwnedByUser('agent-other', 'default');
+
+      expect(result).toBe(false);
+    });
+
+    it('should return false when queryOne returns null', async () => {
+      mockAdapter.queryOne.mockResolvedValueOnce(null);
+
+      const result = await repo.isAgentOwnedByUser('agent-null', 'default');
+
+      expect(result).toBe(false);
+    });
+  });
+
+  // =========================================================================
+  // listByUser / countByUser
+  // =========================================================================
+
+  describe('listByUser', () => {
+    it('should join agent_souls alongside heartbeats for user scope', async () => {
+      mockAdapter.query.mockResolvedValueOnce([makeHeartbeatRow()]);
+
+      const result = await repo.listByUser('default', 10, 0);
+
+      expect(result).toHaveLength(1);
+
+      const sql = mockAdapter.query.mock.calls[0]![0] as string;
+      expect(sql).toContain('LEFT JOIN heartbeats h ON h.id = hl.agent_id');
+      expect(sql).toContain('LEFT JOIN agent_souls s ON s.agent_id = hl.agent_id');
+      expect(sql).toContain('h.user_id = $1');
+      expect(sql).toContain("(s.workspace_id = $1 OR (s.workspace_id IS NULL AND $1 = 'default'))");
+      expect(sql).toContain('ORDER BY hl.created_at DESC LIMIT $2 OFFSET $3');
+
+      const params = mockAdapter.query.mock.calls[0]![1] as unknown[];
+      expect(params).toEqual(['default', 10, 0]);
+    });
+  });
+
+  describe('countByUser', () => {
+    it('should join agent_souls alongside heartbeats for user scope', async () => {
+      mockAdapter.queryOne.mockResolvedValueOnce({ count: '7' });
+
+      const result = await repo.countByUser('default');
+
+      expect(result).toBe(7);
+
+      const sql = mockAdapter.queryOne.mock.calls[0]![0] as string;
+      expect(sql).toContain('LEFT JOIN heartbeats h ON h.id = hl.agent_id');
+      expect(sql).toContain('LEFT JOIN agent_souls s ON s.agent_id = hl.agent_id');
+      expect(sql).toContain('h.user_id = $1');
+      expect(sql).toContain("(s.workspace_id = $1 OR (s.workspace_id IS NULL AND $1 = 'default'))");
+
+      const params = mockAdapter.queryOne.mock.calls[0]![1] as unknown[];
+      expect(params).toEqual(['default']);
+    });
+  });
+
+  // =========================================================================
+  // getStatsByUser
+  // =========================================================================
+
+  describe('getStatsByUser', () => {
+    it('should join agent_souls alongside heartbeats without agentId', async () => {
+      mockAdapter.queryOne.mockResolvedValueOnce({
+        total_cycles: '10',
+        total_cost: '1.5',
+        avg_duration: '800',
+        failure_count: '2',
+      });
+
+      const result = await repo.getStatsByUser('default');
+
+      expect(result).toEqual({
+        totalCycles: 10,
+        totalCost: 1.5,
+        avgDurationMs: 800,
+        failureRate: 0.2,
+      });
+
+      const sql = mockAdapter.queryOne.mock.calls[0]![0] as string;
+      expect(sql).toContain('LEFT JOIN heartbeats h ON h.id = hl.agent_id');
+      expect(sql).toContain('LEFT JOIN agent_souls s ON s.agent_id = hl.agent_id');
+      expect(sql).toContain("(s.workspace_id = $1 OR (s.workspace_id IS NULL AND $1 = 'default'))");
+      expect(sql).not.toContain('hl.agent_id = $2');
+
+      const params = mockAdapter.queryOne.mock.calls[0]![1] as unknown[];
+      expect(params).toEqual(['default']);
+    });
+
+    it('should filter by agentId when provided', async () => {
+      mockAdapter.queryOne.mockResolvedValueOnce({
+        total_cycles: '3',
+        total_cost: '0.3',
+        avg_duration: '400',
+        failure_count: '0',
+      });
+
+      const result = await repo.getStatsByUser('default', 'agent-42');
+
+      expect(result.totalCycles).toBe(3);
+      expect(result.failureRate).toBe(0);
+
+      const sql = mockAdapter.queryOne.mock.calls[0]![0] as string;
+      expect(sql).toContain('AND hl.agent_id = $2');
+
+      const params = mockAdapter.queryOne.mock.calls[0]![1] as unknown[];
+      expect(params).toEqual(['default', 'agent-42']);
+    });
+
+    it('should return zeroed stats when queryOne returns null', async () => {
+      mockAdapter.queryOne.mockResolvedValueOnce(null);
+
+      const result = await repo.getStatsByUser('default');
+
+      expect(result).toEqual({
+        totalCycles: 0,
+        totalCost: 0,
+        avgDurationMs: 0,
+        failureRate: 0,
+      });
+    });
+  });
+
+  // =========================================================================
   // getStats
   // =========================================================================
 
