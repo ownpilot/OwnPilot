@@ -86,9 +86,6 @@ interface KeywordIndex {
 /** Cache TTL: 5 minutes */
 const INDEX_CACHE_TTL_MS = 5 * 60 * 1000;
 
-/** Minimum message length (in words) to attempt routing. Below this, include all. */
-const MIN_WORDS_FOR_ROUTING = 3;
-
 /** Maximum extensions to inject per request */
 const MAX_EXTENSIONS_PER_REQUEST = 5;
 
@@ -103,9 +100,6 @@ const RELEVANCE_THRESHOLD = 0.15;
 
 /** Minimum score for tool suggestions (lower than extensions — tool tags are more specific) */
 const TOOL_RELEVANCE_THRESHOLD = 0.1;
-
-/** Fallback: if no extension scores above threshold, include top N */
-const FALLBACK_TOP_N = 2;
 
 /** Common stop words to filter from message tokenization */
 const STOP_WORDS = new Set([
@@ -604,17 +598,6 @@ function matchMcpServers(messageWords: Set<string>, mcpServers: McpServerEntry[]
 export function classifyRequest(message: string, index: KeywordIndex): RequestRouting {
   const messageWords = tokenizeMessage(message);
 
-  // If message is too short to classify, return all extensions, no suggestions
-  if (messageWords.size < MIN_WORDS_FOR_ROUTING) {
-    return {
-      relevantExtensionIds: index.extensions.map((e) => e.id),
-      relevantCategories: [],
-      intentHint: null,
-      confidence: 0,
-      suggestedTools: [],
-    };
-  }
-
   // --- Extension scoring (existing) ---
   const scored: Array<{ ext: ExtensionKeywords; score: number }> = [];
 
@@ -624,7 +607,7 @@ export function classifyRequest(message: string, index: KeywordIndex): RequestRo
       if (ext.keywords.has(word)) matchCount++;
     }
 
-    let score = matchCount / messageWords.size;
+    let score = messageWords.size > 0 ? matchCount / messageWords.size : 0;
 
     // Name match bonus
     const nameWords = extractKeywords(ext.name);
@@ -641,9 +624,6 @@ export function classifyRequest(message: string, index: KeywordIndex): RequestRo
   scored.sort((a, b) => b.score - a.score);
 
   let selected = scored.filter((s) => s.score >= RELEVANCE_THRESHOLD);
-  if (selected.length === 0 && scored.length > 0) {
-    selected = scored.slice(0, FALLBACK_TOP_N);
-  }
   if (selected.length > MAX_EXTENSIONS_PER_REQUEST) {
     selected = selected.slice(0, MAX_EXTENSIONS_PER_REQUEST);
   }

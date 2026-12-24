@@ -190,6 +190,8 @@ vi.mock('./prompt.js', () => ({
   BASE_SYSTEM_PROMPT: 'Test system prompt',
 }));
 
+vi.mock('./compactor.js', () => ({ installCompactor: vi.fn() }));
+
 vi.mock('../../tools/overrides/index.js', () => ({ registerToolOverrides: vi.fn() }));
 
 vi.mock('../../tools/agent-tool-registry.js', () => ({

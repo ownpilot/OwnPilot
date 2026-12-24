@@ -29,6 +29,7 @@ import { TOOL_GROUPS, DEFAULT_ENABLED_GROUPS } from '@ownpilot/core/tools';
 import type { SandboxSettings } from '@ownpilot/core/workspace';
 import { getDataDirectoryInfo } from '../paths/index.js';
 import { getMigrationStatus } from '../paths/migration.js';
+import { invalidateAgentCache } from '../services/agent/cache.js';
 import { getLlmSemaphore } from '../services/llm/semaphore.js';
 import { DEFAULT_MAX_LLM_CONCURRENCY } from '../config/defaults.js';
 import {
@@ -466,6 +467,8 @@ settingsRoutes.put('/tool-groups', async (c) => {
 
     const enabledGroupIds = [...enabledSet];
     await settingsRepo.set(TOOL_GROUPS_KEY, enabledGroupIds);
+    // Cached agents were built with the old tool list.
+    invalidateAgentCache();
 
     return apiResponse(c, { enabledGroupIds });
   } catch (err) {

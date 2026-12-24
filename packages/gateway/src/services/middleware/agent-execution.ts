@@ -10,6 +10,7 @@ import type { MessageMiddleware, StreamCallbacks } from '@ownpilot/core/services
 import type { ContentPart, TokenUsage } from '@ownpilot/core/agent';
 import type { NormalizedMessage, MessageProcessingResult } from '@ownpilot/core/services';
 import { checkToolCallApproval } from '../../assistant/index.js';
+import { withTurnContext } from '../agent/turn-context.js';
 import { getLog } from '../log.js';
 
 const log = getLog('Middleware:AgentExecution');
@@ -33,10 +34,8 @@ interface ChatAgent {
   getConversation(): { id: string; systemPrompt?: string };
   setAdditionalTools?(tools: string[]): void;
   clearAdditionalTools?(): void;
-  setDirectToolMode?(enabled: boolean): void;
   /** Usage summed over the model calls of the last run, also when it failed */
   getRunUsage?(): TokenUsage | undefined;
-  updateSystemPrompt?(prompt: string): void;
 }
 
 /**
@@ -73,27 +72,6 @@ export function createAgentExecutionMiddleware(): MessageMiddleware {
     // Expose direct tools if requested
     if (directTools?.length && agent.setAdditionalTools) {
       agent.setAdditionalTools(directTools);
-    }
-
-    // Direct tool mode: expose all tools directly instead of through meta-tool indirection.
-    // Used for channel flows (Telegram) where simpler models can't handle use_tool() pattern.
-    const directToolMode = ctx.get<boolean>('directToolMode');
-    let savedSystemPrompt: string | undefined;
-    if (directToolMode && agent.setDirectToolMode) {
-      agent.setDirectToolMode(true);
-
-      // Swap out the meta-tool instructions for direct-calling instructions
-      if (agent.updateSystemPrompt) {
-        const currentPrompt = agent.getConversation().systemPrompt ?? '';
-        savedSystemPrompt = currentPrompt;
-        const directPrompt = currentPrompt.replace(
-          /## How to Call Tools[\s\S]*?(?=\n## [^#]|$)/,
-          `## How to Call Tools\nCall tools directly by function name. Names use __ (double underscore) instead of dots as namespace separator.\nNamespaces: core__ = built-in, custom__ = user-created, plugin__<id>__ = plugins, ext__<id>__ = extensions, mcp__<server>__ = MCP servers.\nExample: core__add_task({title:"Buy milk"}) calls the built-in add_task tool.\nWhen mentioning tools to users, use dot notation for readability (e.g., "core.add_task" not "core__add_task").\nUse search_tools("keyword") to discover tools, get_tool_help("tool_name") for parameters.\n\n`
-        );
-        if (directPrompt !== currentPrompt) {
-          agent.updateSystemPrompt(directPrompt);
-        }
-      }
     }
 
     const startTime = Date.now();
@@ -150,9 +128,10 @@ export function createAgentExecutionMiddleware(): MessageMiddleware {
       }
 
       // Convert attachments to ContentPart[] for vision models
-      let chatContent: string | readonly ContentPart[] = message.content;
+      const text = withTurnContext(ctx.get<string>('turnContext'), message.content);
+      let chatContent: string | readonly ContentPart[] = text;
       if (message.attachments?.length) {
-        const parts: ContentPart[] = [{ type: 'text', text: message.content }];
+        const parts: ContentPart[] = [{ type: 'text', text }];
         for (const att of message.attachments) {
           if (att.type === 'image' && att.data) {
             parts.push({
@@ -170,14 +149,6 @@ export function createAgentExecutionMiddleware(): MessageMiddleware {
       // Clear direct tools after chat
       if (directTools?.length && agent.clearAdditionalTools) {
         agent.clearAdditionalTools();
-      }
-
-      // Restore direct tool mode and system prompt
-      if (directToolMode && agent.setDirectToolMode) {
-        agent.setDirectToolMode(false);
-        if (savedSystemPrompt !== undefined && agent.updateSystemPrompt) {
-          agent.updateSystemPrompt(savedSystemPrompt);
-        }
       }
 
       const durationMs = Date.now() - startTime;
@@ -274,14 +245,6 @@ export function createAgentExecutionMiddleware(): MessageMiddleware {
       // Clear direct tools on error too
       if (directTools?.length && agent.clearAdditionalTools) {
         agent.clearAdditionalTools();
-      }
-
-      // Restore direct tool mode and system prompt on error
-      if (directToolMode && agent.setDirectToolMode) {
-        agent.setDirectToolMode(false);
-        if (savedSystemPrompt !== undefined && agent.updateSystemPrompt) {
-          agent.updateSystemPrompt(savedSystemPrompt);
-        }
       }
 
       const err = error instanceof Error ? error : new Error(String(error));

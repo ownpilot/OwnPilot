@@ -787,6 +787,16 @@ describe('ChatRepository', () => {
   // =========================================================================
 
   describe('getMessages', () => {
+    it('returns the latest messages oldest first', async () => {
+      mockAdapter.query.mockResolvedValueOnce([
+        makeMessageRow({ id: 'newest' }),
+        makeMessageRow({ id: 'older' }),
+      ]);
+      const result = await repo.getMessages('conv-1', { latest: true });
+      expect(result.map((m) => m.id)).toEqual(['older', 'newest']);
+      expect(mockAdapter.query.mock.calls[0]![0]).toContain('ORDER BY created_at DESC');
+    });
+
     it('should return messages for a conversation', async () => {
       mockAdapter.query.mockResolvedValueOnce([
         makeMessageRow({ id: 'msg-1' }),

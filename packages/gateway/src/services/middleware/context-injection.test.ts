@@ -475,8 +475,7 @@ describe('createContextInjectionMiddleware', () => {
         expect(mockBuildEnhancedSystemPrompt).toHaveBeenCalledOnce();
         mockBuildEnhancedSystemPrompt.mockClear();
 
-        // Advance past TTL (2 minutes)
-        vi.advanceTimersByTime(2 * 60 * 1000 + 1);
+        vi.advanceTimersByTime(60 * 60 * 1000 + 1);
 
         const ctx2 = createContext({ store: { agent, userId: 'user-1', agentId: 'agent-1' } });
         const next2 = vi.fn().mockResolvedValue(createNextResult());
@@ -688,86 +687,21 @@ describe('createContextInjectionMiddleware', () => {
   // Cache cap at 50 entries
   // =========================================================================
 
-  describe('cache cap at 50 entries', () => {
-    it('should evict oldest entry when cache reaches 50', async () => {
-      const agent = createAgent();
+  it('evicts the oldest snapshot when the cache is full', async () => {
+    const agent = createAgent();
+    const run = (user: number) =>
+      middleware(
+        createMessage(),
+        createContext({ store: { agent, userId: `user-${user}`, agentId: 'agent-1' } }),
+        vi.fn().mockResolvedValue(createNextResult())
+      );
+    for (let i = 0; i <= 200; i++) await run(i);
+    mockBuildEnhancedSystemPrompt.mockClear();
 
-      // Fill cache with 50 entries (user-0 through user-49)
-      for (let i = 0; i < 50; i++) {
-        mockBuildEnhancedSystemPrompt.mockResolvedValueOnce({
-          prompt: BASE_PROMPT + `\n---\n## User Context (from memory)\n- Memory ${i}`,
-          stats: { memoriesUsed: 1, goalsUsed: 0 },
-        });
-        const ctx = createContext({ store: { agent, userId: `user-${i}`, agentId: 'agent-1' } });
-        await middleware(createMessage(), ctx, vi.fn().mockResolvedValue(createNextResult()));
-      }
-
-      expect(mockBuildEnhancedSystemPrompt).toHaveBeenCalledTimes(50);
-      mockBuildEnhancedSystemPrompt.mockClear();
-      setupDefaultMock();
-
-      // 51st entry (user-50) should evict user-0 (the oldest)
-      const ctx51 = createContext({ store: { agent, userId: 'user-50', agentId: 'agent-1' } });
-      await middleware(createMessage(), ctx51, vi.fn().mockResolvedValue(createNextResult()));
-
-      expect(mockBuildEnhancedSystemPrompt).toHaveBeenCalledOnce();
-      mockBuildEnhancedSystemPrompt.mockClear();
-      setupDefaultMock();
-
-      // user-0 should be evicted — cache miss
-      const ctxEvicted = createContext({ store: { agent, userId: 'user-0', agentId: 'agent-1' } });
-      await middleware(createMessage(), ctxEvicted, vi.fn().mockResolvedValue(createNextResult()));
-
-      // user-0 was evicted, so buildEnhancedSystemPrompt should be called
-      expect(mockBuildEnhancedSystemPrompt).toHaveBeenCalledOnce();
-      mockBuildEnhancedSystemPrompt.mockClear();
-
-      // user-2 should still be cached — cache hit
-      // (user-1 was evicted when user-0 was re-inserted as the 51st entry after user-50 evicted user-0)
-      // Actually: after user-50 insertion, cache has user-1..user-50 (50 entries).
-      // Then user-0 insertion evicts user-1 (oldest). Cache: user-2..user-50, user-0.
-      // So user-2 should still be cached.
-      const ctxCached = createContext({ store: { agent, userId: 'user-2', agentId: 'agent-1' } });
-      await middleware(createMessage(), ctxCached, vi.fn().mockResolvedValue(createNextResult()));
-
-      expect(mockBuildEnhancedSystemPrompt).not.toHaveBeenCalled();
-    });
-
-    it('should evict the oldest entry specifically (user-1 after two evictions)', async () => {
-      const agent = createAgent();
-
-      // Fill cache with 50 entries (user-0 through user-49)
-      for (let i = 0; i < 50; i++) {
-        mockBuildEnhancedSystemPrompt.mockResolvedValueOnce({
-          prompt: BASE_PROMPT + `\n---\n## User Context (from memory)\n- Memory ${i}`,
-          stats: { memoriesUsed: 1, goalsUsed: 0 },
-        });
-        const ctx = createContext({ store: { agent, userId: `user-${i}`, agentId: 'agent-1' } });
-        await middleware(createMessage(), ctx, vi.fn().mockResolvedValue(createNextResult()));
-      }
-
-      mockBuildEnhancedSystemPrompt.mockClear();
-      setupDefaultMock();
-
-      // Insert user-50 → evicts user-0. Cache: user-1..user-50
-      const ctx50 = createContext({ store: { agent, userId: 'user-50', agentId: 'agent-1' } });
-      await middleware(createMessage(), ctx50, vi.fn().mockResolvedValue(createNextResult()));
-
-      // Insert user-51 → evicts user-1. Cache: user-2..user-51
-      mockBuildEnhancedSystemPrompt.mockClear();
-      setupDefaultMock();
-      const ctx51 = createContext({ store: { agent, userId: 'user-51', agentId: 'agent-1' } });
-      await middleware(createMessage(), ctx51, vi.fn().mockResolvedValue(createNextResult()));
-
-      mockBuildEnhancedSystemPrompt.mockClear();
-      setupDefaultMock();
-
-      // user-1 was evicted — should be a cache miss
-      const ctxEvicted = createContext({ store: { agent, userId: 'user-1', agentId: 'agent-1' } });
-      await middleware(createMessage(), ctxEvicted, vi.fn().mockResolvedValue(createNextResult()));
-
-      expect(mockBuildEnhancedSystemPrompt).toHaveBeenCalledOnce();
-    });
+    await run(2);
+    expect(mockBuildEnhancedSystemPrompt).not.toHaveBeenCalled();
+    await run(0);
+    expect(mockBuildEnhancedSystemPrompt).toHaveBeenCalledOnce();
   });
 
   // =========================================================================
@@ -991,28 +925,20 @@ describe('createContextInjectionMiddleware', () => {
     const PROMPT_WITH_TC = STATIC_PART + TIME_BLOCK;
     const ORCHESTRATOR = '\n---\n## User Context (from memory)\n- Memory X';
 
-    it('places orchestratorSuffix BEFORE ## Current Context when marker is present', async () => {
-      // Agent has a prompt with ## Current Context
+    it('moves the time out of the system prompt into the turn context', async () => {
       const agent = createAgent({
         getConversation: vi.fn().mockReturnValue({ systemPrompt: PROMPT_WITH_TC }),
       });
-      // buildEnhancedSystemPrompt returns base + orchestrator (base includes ## Current Context)
-      mockBuildEnhancedSystemPrompt.mockResolvedValue({
-        prompt: PROMPT_WITH_TC + ORCHESTRATOR,
+      mockBuildEnhancedSystemPrompt.mockImplementation(async (base: string) => ({
+        prompt: base + ORCHESTRATOR,
         stats: { memoriesUsed: 1, goalsUsed: 0 },
-      });
+      }));
 
       const ctx = createContext({ store: { agent, userId: 'user-1', agentId: 'agent-1' } });
       await middleware(createMessage(), ctx, vi.fn().mockResolvedValue(createNextResult()));
 
-      const finalPrompt: string = agent.updateSystemPrompt.mock.calls[0][0];
-
-      // Orchestrator section must appear BEFORE "## Current Context" in final prompt
-      const orchestratorPos = finalPrompt.indexOf('## User Context (from memory)');
-      const currentContextPos = finalPrompt.indexOf('## Current Context');
-      expect(orchestratorPos).toBeGreaterThan(-1);
-      expect(currentContextPos).toBeGreaterThan(-1);
-      expect(orchestratorPos).toBeLessThan(currentContextPos);
+      expect(agent.updateSystemPrompt).toHaveBeenCalledWith(STATIC_PART + ORCHESTRATOR);
+      expect(ctx.get<string>('turnContext')).toContain('Current time: ');
     });
 
     it('final prompt starts with the part BEFORE ## Current Context', async () => {
@@ -1029,24 +955,6 @@ describe('createContextInjectionMiddleware', () => {
 
       const finalPrompt: string = agent.updateSystemPrompt.mock.calls[0][0];
       expect(finalPrompt.startsWith(STATIC_PART)).toBe(true);
-    });
-
-    it('final prompt contains a fresh ## Current Context block', async () => {
-      const agent = createAgent({
-        getConversation: vi.fn().mockReturnValue({ systemPrompt: PROMPT_WITH_TC }),
-      });
-      mockBuildEnhancedSystemPrompt.mockResolvedValue({
-        prompt: PROMPT_WITH_TC + ORCHESTRATOR,
-        stats: { memoriesUsed: 1, goalsUsed: 0 },
-      });
-
-      const ctx = createContext({ store: { agent } });
-      await middleware(createMessage(), ctx, vi.fn().mockResolvedValue(createNextResult()));
-
-      const finalPrompt: string = agent.updateSystemPrompt.mock.calls[0][0];
-      // The fresh ## Current Context block should be present (regenerated with current time)
-      expect(finalPrompt).toContain('## Current Context');
-      expect(finalPrompt).toContain('- Current time:');
     });
 
     it('falls back to linear ordering when ## Current Context is absent', async () => {
@@ -1116,9 +1024,9 @@ describe('createContextInjectionMiddleware', () => {
         'what about my travel plans?',
         expect.objectContaining({ limit: expect.any(Number) })
       );
-      const finalPrompt: string = agent.updateSystemPrompt.mock.calls[0][0];
-      expect(finalPrompt).toContain('## Relevant to this message (from memory)');
-      expect(finalPrompt).toContain('User is planning a trip to Japan');
+      const turnContext = ctx.get<string>('turnContext');
+      expect(turnContext).toContain('## Relevant to this message (from memory)');
+      expect(turnContext).toContain('User is planning a trip to Japan');
     });
 
     it('skips memories already present in the static block (dedupe)', async () => {
@@ -1130,8 +1038,7 @@ describe('createContextInjectionMiddleware', () => {
 
       await middleware(createMessage(), ctx, vi.fn().mockResolvedValue(createNextResult()));
 
-      const finalPrompt: string = agent.updateSystemPrompt.mock.calls[0][0];
-      expect(finalPrompt).not.toContain('## Relevant to this message (from memory)');
+      expect(ctx.get<string>('turnContext')).not.toContain('## Relevant to this message');
     });
 
     it('does nothing when the memory service is unavailable', async () => {
@@ -1142,8 +1049,7 @@ describe('createContextInjectionMiddleware', () => {
       await middleware(createMessage(), ctx, vi.fn().mockResolvedValue(createNextResult()));
 
       expect(mockHybridSearch).not.toHaveBeenCalled();
-      const finalPrompt: string = agent.updateSystemPrompt.mock.calls[0][0];
-      expect(finalPrompt).not.toContain('## Relevant to this message (from memory)');
+      expect(ctx.get<string>('turnContext')).not.toContain('## Relevant to this message');
     });
 
     it('skips recall for very short messages', async () => {
@@ -1168,8 +1074,7 @@ describe('createContextInjectionMiddleware', () => {
 
       await middleware(createMessage(), ctx, vi.fn().mockResolvedValue(createNextResult()));
 
-      const finalPrompt: string = agent.updateSystemPrompt.mock.calls[0][0];
-      expect(finalPrompt).not.toContain('## Relevant to this message (from memory)');
+      expect(ctx.get<string>('turnContext')).not.toContain('## Relevant to this message');
     });
   });
 
@@ -1228,16 +1133,13 @@ describe('createContextInjectionMiddleware', () => {
       return snapshots;
     }
 
-    it('keeps ## Current Context and the route sections on every turn', async () => {
+    it('keeps the route sections last and each section once on every turn', async () => {
       const agent = statefulAgent(COMPOSED + ROUTE_SECTIONS);
       const snapshots = await runTurns(agent, 3);
       for (const p of snapshots) {
-        expect(count(p, '## Current Context')).toBe(1);
-        expect(count(p, '## File Operations')).toBe(1);
-        expect(count(p, '## Code Execution')).toBe(1);
+        expect(count(p, '## Current Context')).toBe(0);
         expect(count(p, '## Autonomy Level')).toBe(1);
-        // static injection stays in the cached block before the time block
-        expect(p.indexOf('## Autonomy Level')).toBeLessThan(p.indexOf('## Current Context'));
+        expect(p.endsWith(ROUTE_SECTIONS)).toBe(true);
       }
     });
 
@@ -1250,16 +1152,17 @@ describe('createContextInjectionMiddleware', () => {
       }
     });
 
-    it('replaces the per-request page context instead of accumulating it', async () => {
+    it('leaves the system prompt unchanged when the page or the clock changes', async () => {
       const agent = statefulAgent(COMPOSED);
+      const prompts = new Set<string>();
       for (const pageType of ['tasks', 'notes']) {
+        vi.advanceTimersByTime(20 * 60 * 1000);
         const ctx = createContext({ store: { agent, pageContext: { pageType } } });
         await middleware(createMessage(), ctx, vi.fn().mockResolvedValue(createNextResult()));
+        prompts.add(agent.state.prompt);
+        expect(ctx.get<string>('turnContext')).toContain(`**${pageType}**`);
       }
-      expect(count(agent.state.prompt, '## Page Context')).toBe(1);
-      expect(agent.state.prompt).toContain('**notes**');
-      expect(agent.state.prompt).not.toContain('**tasks**');
-      expect(count(agent.state.prompt, '## Current Context')).toBe(1);
+      expect(prompts.size).toBe(1);
     });
   });
 });

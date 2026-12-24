@@ -33,6 +33,7 @@ vi.mock('../log.js', () => ({
 }));
 
 // Import after mocks are set up
+import { stripTurnContext } from '../agent/turn-context.js';
 import { createAgentExecutionMiddleware } from './agent-execution.js';
 
 // ---------------------------------------------------------------------------
@@ -978,76 +979,19 @@ describe('createAgentExecutionMiddleware', () => {
   // directToolMode
   // =========================================================================
 
-  describe('directToolMode', () => {
-    it('calls setDirectToolMode(true) and restores to false on success', async () => {
-      const agent = {
-        ...createAgent(),
-        setDirectToolMode: vi.fn(),
-        getConversation: vi.fn().mockReturnValue({ id: 'conv-1', systemPrompt: '## Some prompt' }),
-        updateSystemPrompt: vi.fn(),
-      };
-      const ctx = createContext({ store: { agent, directToolMode: true } });
-      const msg = createMessage();
-      const next = vi.fn().mockImplementation(async () => {
-        const pr = (ctx.set as ReturnType<typeof vi.fn>).mock.calls.find(
-          (c: unknown[]) => c[0] === 'pipelineResult'
-        )?.[1] as MessageProcessingResult;
-        return pr;
-      });
+  it('sends the turn context in front of the message without changing the message', async () => {
+    const agent = createAgent();
+    const message = createMessage({ content: 'Hi there' });
+    await middleware(
+      message,
+      createContext({ store: { agent, turnContext: 'Current time: noon' } }),
+      vi.fn()
+    );
 
-      await middleware(msg, ctx, next);
-
-      expect(agent.setDirectToolMode).toHaveBeenCalledWith(true);
-      expect(agent.setDirectToolMode).toHaveBeenCalledWith(false);
-    });
-
-    it('restores system prompt and directToolMode on agent error', async () => {
-      const agent = {
-        ...createAgent(),
-        setDirectToolMode: vi.fn(),
-        getConversation: vi.fn().mockReturnValue({ id: 'conv-1', systemPrompt: 'original prompt' }),
-        updateSystemPrompt: vi.fn(),
-      };
-      agent.chat.mockRejectedValueOnce(new Error('agent crash'));
-
-      const ctx = createContext({ store: { agent, directToolMode: true } });
-      const msg = createMessage();
-      const next = vi.fn().mockResolvedValue(createNextResult());
-
-      const result = await middleware(msg, ctx, next);
-
-      expect(agent.setDirectToolMode).toHaveBeenCalledWith(false);
-      expect(agent.updateSystemPrompt).toHaveBeenLastCalledWith('original prompt');
-      expect(result.response.content).toContain('agent crash');
-    });
-
-    it('swaps system prompt when it contains "## How to Call Tools" section', async () => {
-      const originalPrompt =
-        '## How to Call Tools\nUse use_tool() pattern.\n\n## Other section\nOther content.';
-      const agent = {
-        ...createAgent(),
-        setDirectToolMode: vi.fn(),
-        getConversation: vi.fn().mockReturnValue({ id: 'conv-1', systemPrompt: originalPrompt }),
-        updateSystemPrompt: vi.fn(),
-      };
-      const ctx = createContext({ store: { agent, directToolMode: true } });
-      const msg = createMessage();
-      const next = vi.fn().mockImplementation(async () => {
-        const pr = (ctx.set as ReturnType<typeof vi.fn>).mock.calls.find(
-          (c: unknown[]) => c[0] === 'pipelineResult'
-        )?.[1] as MessageProcessingResult;
-        return pr;
-      });
-
-      await middleware(msg, ctx, next);
-
-      // updateSystemPrompt should have been called with direct-mode instructions
-      const calls = agent.updateSystemPrompt.mock.calls;
-      const directModeCall = calls.find((c: unknown[]) =>
-        String(c[0]).includes('double underscore')
-      );
-      expect(directModeCall).toBeDefined();
-    });
+    const sent = agent.chat.mock.calls[0][0] as string;
+    expect(sent).toContain('Current time: noon');
+    expect(stripTurnContext(sent)).toBe('Hi there');
+    expect(message.content).toBe('Hi there');
   });
 
   // =========================================================================

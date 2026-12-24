@@ -11,6 +11,8 @@
  * - routes/chat.ts:             Route handlers (this file) + backward compat re-exports
  */
 
+import { restoreHistory } from '../../services/agent/restore-history.js';
+import { stripTurnContext } from '../../services/agent/turn-context.js';
 import { LOCAL_OWNER_ID } from '../../config/defaults.js';
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
@@ -440,13 +442,7 @@ chatRoutes.post('/', async (c) => {
             { restoredFromDb: true, restoredAt: new Date().toISOString() }
           );
         // Replay messages from DB into agent memory
-        for (const msg of dbData.messages) {
-          if (msg.role === 'user') {
-            agent.getMemory().addUserMessage(dbData.conversation.id, msg.content);
-          } else if (msg.role === 'assistant') {
-            agent.getMemory().addAssistantMessage(dbData.conversation.id, msg.content);
-          }
-        }
+        restoreHistory(agent.getMemory(), dbData.conversation.id, dbData.messages);
         // Now loadConversation should find it in memory
         loaded = agent.loadConversation(body.conversationId);
       }
@@ -1043,7 +1039,7 @@ chatRoutes.get('/conversations/:id', async (c) => {
     systemPrompt: conversation.systemPrompt,
     messages: conversation.messages.map((m) => ({
       role: m.role,
-      content: m.content,
+      content: typeof m.content === 'string' ? stripTurnContext(m.content) : m.content,
       toolCalls: m.toolCalls,
       toolResults: m.toolResults,
     })),

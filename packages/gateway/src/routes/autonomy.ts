@@ -4,6 +4,7 @@
  * API for managing autonomy levels, risk assessment, and approvals.
  */
 
+import { refreshContextOnWrite } from '../services/middleware/context-injection.js';
 import { LOCAL_OWNER_ID } from '../config/defaults.js';
 import { Hono, type Context } from 'hono';
 import type { AutonomyLevel } from '../autonomy/index.js';
@@ -32,6 +33,9 @@ import {
 } from './helpers.js';
 
 export const autonomyRoutes = new Hono();
+
+// Conversations hold a snapshot of this data in their system prompt.
+autonomyRoutes.use('*', refreshContextOnWrite);
 
 // ============================================================================
 // Configuration Routes

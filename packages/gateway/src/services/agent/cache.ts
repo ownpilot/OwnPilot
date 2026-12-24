@@ -377,6 +377,14 @@ export function loadModelRuntimeOverrides(): Promise<void> {
 }
 
 /**
+ * Upper bound on conversation history, whatever the model could hold. Every
+ * request re-sends the history: at the size of a 1M window a long chat costs
+ * many times more per message, and after a pause the provider's cache is gone
+ * and all of it is billed in full. Older messages are summarized instead.
+ */
+const MAX_HISTORY_TOKENS = 60_000;
+
+/**
  * Compute a safe in-memory message-history cap that leaves room for the
  * system prompt, dynamic per-request injection (extensions/skills/context),
  * the model's output, and a safety margin.
@@ -395,7 +403,7 @@ export function loadModelRuntimeOverrides(): Promise<void> {
  *   request time. Pass 0 for runners that don't use injection middleware.
  *
  * The cap is bounded below by 1024 (so tiny windows still have a usable
- * message budget) and above by 75% of the window (legacy baseline so we're
+ * message budget) and above by MAX_HISTORY_TOKENS and 75% of the window (legacy baseline so we're
  * never more permissive than the original heuristic).
  */
 export function computeMemoryMaxTokens(opts: {
@@ -409,6 +417,7 @@ export function computeMemoryMaxTokens(opts: {
   return Math.max(
     1024,
     Math.min(
+      MAX_HISTORY_TOKENS,
       Math.floor(opts.ctxWindow * 0.75),
       opts.ctxWindow - opts.systemPromptTokens - reserve - opts.outputBuffer - SAFETY_MARGIN_TOKENS
     )

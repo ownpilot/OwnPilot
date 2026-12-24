@@ -771,6 +771,21 @@ describe('heartbeat engine — processMessage()', () => {
       expect(d.reason).toContain('blockedActions');
     });
 
+    it('runs mail tools only when the soul allows them by name', async () => {
+      const byDefault = await captureFilterWithSoul({});
+      for (const name of ['send_email', 'core.reply_email', 'core.delete_email']) {
+        expect((await byDefault({ name })).approved, name).toBe(false);
+      }
+      const nested = { tool_name: 'core.reply_email', arguments: {} };
+      expect(
+        (await byDefault({ name: 'use_tool', arguments: JSON.stringify(nested) })).approved
+      ).toBe(false);
+
+      const allowed = await captureFilterWithSoul({ allowedActions: ['send_email'] });
+      expect(await allowed({ name: 'core.send_email' })).toEqual({ approved: true });
+      expect((await allowed({ name: 'core.delete_email' })).approved).toBe(false);
+    });
+
     it('blocks a tool matching a blockedActions CATEGORY (execute_code → execute_shell)', async () => {
       const filter = await captureFilterWithSoul({ blockedActions: ['execute_code'] });
       expect((await filter({ name: 'execute_shell' })).approved).toBe(false);

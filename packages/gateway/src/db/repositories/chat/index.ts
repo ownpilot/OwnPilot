@@ -507,7 +507,7 @@ export class ChatRepository extends BaseRepository {
 
   async getMessages(
     conversationId: string,
-    options: { limit?: number; offset?: number; beforeId?: string } = {}
+    options: { limit?: number; offset?: number; beforeId?: string; latest?: boolean } = {}
   ): Promise<Message[]> {
     const conditions: string[] = ['conversation_id = $1'];
     const params: unknown[] = [conversationId];
@@ -524,10 +524,11 @@ export class ChatRepository extends BaseRepository {
     const rows = await this.query<MessageRow>(
       `SELECT * FROM messages
        WHERE ${conditions.join(' AND ')}
-       ORDER BY created_at ASC
+       ORDER BY created_at ${options.latest ? 'DESC' : 'ASC'}
        LIMIT $${paramIndex++} OFFSET $${paramIndex}`,
       [...params, limit, offset]
     );
+    if (options.latest) rows.reverse();
 
     return rows.map(rowToMessage);
   }
@@ -576,13 +577,14 @@ export class ChatRepository extends BaseRepository {
     return this.createConversation(input);
   }
 
+  /** The conversation with its latest messages, oldest first. */
   async getConversationWithMessages(
     conversationId: string
   ): Promise<{ conversation: Conversation; messages: Message[] } | null> {
     const conversation = await this.getConversation(conversationId);
     if (!conversation) return null;
 
-    const messages = await this.getMessages(conversationId);
+    const messages = await this.getMessages(conversationId, { latest: true });
     return { conversation, messages };
   }
 

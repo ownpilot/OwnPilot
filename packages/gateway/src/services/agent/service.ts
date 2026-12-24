@@ -14,6 +14,7 @@ import {
   type WorkspaceContext,
   injectMemoryIntoPrompt,
   createFallbackProvider,
+  createProvider,
   type ResolvedAuth,
   buildSoulPrompt,
 } from '@ownpilot/core/agent';
@@ -75,6 +76,8 @@ import {
   MAX_AGENT_CACHE_SIZE,
   MAX_CHAT_AGENT_CACHE_SIZE,
 } from './cache.js';
+import { installCompactor } from './compactor.js';
+import { selectNativeTools } from './native-tools.js';
 import { registerToolOverrides } from '../../tools/overrides/index.js';
 import { getLLMRouter, getConfigCenter } from '@ownpilot/core/services';
 import {
@@ -82,7 +85,6 @@ import {
   AGENT_DEFAULT_TEMPERATURE,
   AGENT_DEFAULT_MAX_TURNS,
   AGENT_DEFAULT_MAX_TOOL_CALLS,
-  AI_META_TOOL_NAMES,
 } from '../../config/defaults.js';
 import {
   isCliChatProvider,
@@ -254,13 +256,21 @@ async function createAgentFromRecord(record: AgentRecord): Promise<Agent> {
   // Extension sections are now injected per-request by the context-injection middleware
   // based on routing decisions from the request-preprocessor middleware.
 
-  const metaToolFilter = AI_META_TOOL_NAMES.map((n) => unsafeToolId(n));
+  const nativeTools = selectNativeTools(tools, toolDefs).map((n) => unsafeToolId(n));
 
   // ── Autonomy Level Enforcement (AGENT-HIGH-002) ──
   // Use soul-aware approval callback if this agent has a soul with autonomy config
   const approvalCallback = soulAutonomy
     ? createSoulAwareApprovalCallback(record.id, record.name, soulAutonomy)
     : createApprovalCallback();
+
+  const router = getLLMRouter();
+  const maxOutput = (record.config.maxTokens as number) ?? AGENT_DEFAULT_MAX_TOKENS;
+  const memoryMaxTokens = router.computeMemoryMaxTokens({
+    ctxWindow: router.getContextWindow(resolvedProvider, resolvedModel),
+    systemPromptTokens: Math.ceil(enhancedPrompt.length / 4),
+    outputBuffer: maxOutput,
+  });
 
   const config: AgentConfig = {
     name: record.name,
@@ -274,16 +284,22 @@ async function createAgentFromRecord(record: AgentRecord): Promise<Agent> {
     },
     model: {
       model: resolvedModel,
-      maxTokens: (record.config.maxTokens as number) ?? AGENT_DEFAULT_MAX_TOKENS,
+      maxTokens: maxOutput,
       temperature: (record.config.temperature as number) ?? AGENT_DEFAULT_TEMPERATURE,
     },
     maxTurns: (record.config.maxTurns as number) ?? AGENT_DEFAULT_MAX_TURNS,
     maxToolCalls: (record.config.maxToolCalls as number) ?? AGENT_DEFAULT_MAX_TOOL_CALLS,
-    tools: metaToolFilter,
+    tools: nativeTools,
     requestApproval: approvalCallback,
+    memory: { maxTokens: memoryMaxTokens },
   };
 
   const agent = createAgent(config, { tools });
+  installCompactor(agent, {
+    name: record.name,
+    model: resolvedModel,
+    provider: createProvider(config.provider),
+  });
 
   // Evict oldest entry if cache is at capacity
   if (agentCache.size >= MAX_AGENT_CACHE_SIZE) {
@@ -574,7 +590,7 @@ async function createChatAgentInstance(
   // Extension sections are now injected per-request by the context-injection middleware
   // based on routing decisions from the request-preprocessor middleware.
 
-  const chatMetaToolFilter = AI_META_TOOL_NAMES.map((n) => unsafeToolId(n));
+  const nativeTools = selectNativeTools(tools, toolDefs).map((n) => unsafeToolId(n));
 
   const router = getLLMRouter();
   const ctxWindow = router.getContextWindow(provider, model);
@@ -617,7 +633,7 @@ async function createChatAgentInstance(
     // so the agent loop itself doesn't need to do tool calling rounds.
     maxTurns: isCliProvider ? 1 : AGENT_DEFAULT_MAX_TURNS,
     maxToolCalls: isCliProvider ? 0 : AGENT_DEFAULT_MAX_TOOL_CALLS,
-    tools: isCliProvider ? [] : chatMetaToolFilter,
+    tools: isCliProvider ? [] : nativeTools,
     requestApproval: createApprovalCallback(),
     memory: { maxTokens: memoryMaxTokens },
   };
@@ -713,6 +729,14 @@ async function createChatAgentInstance(
   }
 
   const agent = createAgent(config, { tools, provider: providerInstance });
+  // A CLI provider manages its own context; a summary would start another process.
+  if (!isCliProvider) {
+    installCompactor(agent, {
+      name: config.name,
+      model,
+      provider: providerInstance ?? createProvider(config.provider),
+    });
+  }
 
   // Store correlation ID for CLI agents (used by SSE stream to forward MCP events)
   if (isCliProvider && correlationId) {

@@ -152,27 +152,38 @@ async function runChannelTurn(
   let activeConversationId = session.conversationId;
   if (activeConversationId) {
     if (!agent.getMemory().has(activeConversationId)) {
-      // Conversation lost (server restart, agent cache eviction) — create a new one
+      // Not in memory (server restart, agent cache eviction): reload it. Only
+      // when the database has no trace of it either does the chat start over.
       const systemPrompt = agent.getConversation().systemPrompt;
-      const newConv = agent.getMemory().create(systemPrompt);
-      activeConversationId = newConv.id;
+      const { ChatRepository } = await import('../db/repositories/chat/index.js');
+      const { restoreHistory } = await import('../services/agent/restore-history.js');
+      const stored = await new ChatRepository(
+        channelUser.ownpilotUserId
+      ).getConversationWithMessages(activeConversationId);
+      if (stored) {
+        agent.getMemory().createWithId(activeConversationId, systemPrompt);
+        restoreHistory(agent.getMemory(), activeConversationId, stored.messages);
+      } else {
+        const newConv = agent.getMemory().create(systemPrompt);
+        activeConversationId = newConv.id;
 
-      // Persist to DB before updating the FK on channel_sessions
-      const { createConversationsRepository } =
-        await import('../db/repositories/chat/conversations.js');
-      const conversationsRepo = createConversationsRepository();
-      await conversationsRepo.create({
-        id: activeConversationId,
-        agentName: 'default',
-        metadata: {
-          source: 'channel',
-          platform: message.platform,
-          recoveredFrom: session.conversationId,
-        },
-      });
+        // Persist to DB before updating the FK on channel_sessions
+        const { createConversationsRepository } =
+          await import('../db/repositories/chat/conversations.js');
+        const conversationsRepo = createConversationsRepository();
+        await conversationsRepo.create({
+          id: activeConversationId,
+          agentName: 'default',
+          metadata: {
+            source: 'channel',
+            platform: message.platform,
+            recoveredFrom: session.conversationId,
+          },
+        });
 
-      // Now safe to update session FK
-      await deps.sessionsRepo.linkConversation(session.sessionId, activeConversationId);
+        // Now safe to update session FK
+        await deps.sessionsRepo.linkConversation(session.sessionId, activeConversationId);
+      }
     }
     agent.loadConversation(activeConversationId);
   }
@@ -224,8 +235,6 @@ async function runChannelTurn(
     : undefined;
 
   // Process through the pipeline with context
-  // directToolMode: expose all tools directly to the LLM instead of meta-tool indirection
-  // (simpler/local models used via Telegram don't understand use_tool() pattern)
   try {
     const result = await bus.process(normalized, {
       stream: streamCallbacks,
@@ -236,7 +245,6 @@ async function runChannelTurn(
         provider: effectiveProvider,
         model: effectiveModel,
         conversationId: activeConversationId,
-        directToolMode: true,
       },
     });
 

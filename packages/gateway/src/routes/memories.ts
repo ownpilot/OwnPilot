@@ -7,6 +7,7 @@
  * All business logic is delegated to MemoryService.
  */
 
+import { refreshContextOnWrite } from '../services/middleware/context-injection.js';
 import { LOCAL_OWNER_ID } from '../config/defaults.js';
 import { Hono } from 'hono';
 import { MemoryServiceError } from '../services/memory-service.js';
@@ -27,6 +28,9 @@ import { getLog } from '../services/log.js';
 const log = getLog('Memories');
 
 export const memoriesRoutes = new Hono();
+
+// Conversations hold a snapshot of this data in their system prompt.
+memoriesRoutes.use('*', refreshContextOnWrite);
 
 // ============================================================================
 // Memory Routes

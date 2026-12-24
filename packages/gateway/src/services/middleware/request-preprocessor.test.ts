@@ -344,25 +344,20 @@ describe('Request Preprocessor', () => {
       expect(routing.relevantExtensionIds).toContain('weather-ext');
     });
 
-    it('includes all extensions for very short messages', () => {
+    it('selects no extension when the message matches none', () => {
       const index = buildTestIndex(testExtensions);
-      const routing = classifyRequest('hi there', index);
-      expect(routing.relevantExtensionIds).toHaveLength(3);
-      expect(routing.confidence).toBe(0);
+      for (const text of [
+        'hi',
+        'hello there',
+        'Tell me a story about dragons and medieval knights',
+      ]) {
+        expect(classifyRequest(text, index).relevantExtensionIds, text).toEqual([]);
+      }
     });
 
-    it('includes all extensions for single-word messages', () => {
+    it('matches short messages too', () => {
       const index = buildTestIndex(testExtensions);
-      const routing = classifyRequest('hello', index);
-      expect(routing.relevantExtensionIds).toHaveLength(3);
-    });
-
-    it('falls back to top N when no strong match', () => {
-      const index = buildTestIndex(testExtensions);
-      const routing = classifyRequest('Tell me a story about dragons and medieval knights', index);
-      // No extension matches dragons/knights, but should still return some
-      expect(routing.relevantExtensionIds.length).toBeGreaterThan(0);
-      expect(routing.relevantExtensionIds.length).toBeLessThanOrEqual(2);
+      expect(classifyRequest('weather', index).relevantExtensionIds).toEqual(['weather-ext']);
     });
 
     it('caps extensions at maximum', () => {
@@ -390,7 +385,7 @@ describe('Request Preprocessor', () => {
     it('handles empty message', () => {
       const index = buildTestIndex(testExtensions);
       const routing = classifyRequest('', index);
-      expect(routing.relevantExtensionIds).toHaveLength(3); // all included
+      expect(routing.relevantExtensionIds).toHaveLength(0);
     });
 
     it('handles empty index', () => {

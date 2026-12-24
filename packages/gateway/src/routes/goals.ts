@@ -9,6 +9,7 @@
  * Trust boundary: Goal step payloads are read from the request body after Zod validation; the casts below adapt the validated shape to the goal-execution input. The Zod schema is the trust boundary.
  */
 
+import { refreshContextOnWrite } from '../services/middleware/context-injection.js';
 import { LOCAL_OWNER_ID } from '../config/defaults.js';
 import { Hono } from 'hono';
 import type { StepStatus, CreateStepInput } from '../db/repositories/goals.js';
@@ -32,6 +33,9 @@ import { createCrudRoutes } from './crud-factory.js';
 const log = getLog('Goals');
 
 export const goalsRoutes = new Hono();
+
+// Conversations hold a snapshot of this data in their system prompt.
+goalsRoutes.use('*', refreshContextOnWrite);
 
 // ============================================================================
 // Goal Routes

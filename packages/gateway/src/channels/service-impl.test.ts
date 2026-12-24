@@ -99,6 +99,12 @@ const mockResolveForProcess = vi.hoisted(() =>
 // vi.mock declarations
 // ============================================================================
 
+const mockGetConversationWithMessages = vi.hoisted(() => vi.fn(async (): Promise<unknown> => null));
+vi.mock('../db/repositories/chat/index.js', () => ({
+  ChatRepository: class {
+    getConversationWithMessages = mockGetConversationWithMessages;
+  },
+}));
 vi.mock('@ownpilot/core/events', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   getEventBus: mockGetEventBus,
@@ -1871,7 +1877,33 @@ describe('ChannelServiceImpl', () => {
         expect(agent.loadConversation).toHaveBeenCalledWith('conv-1');
       });
 
-      it('should create new conversation when agent memory lost it (server restart)', async () => {
+      it('restores the conversation from the database after a restart', async () => {
+        const agent = createMockAgent({ memoryHas: false, newConvId: 'unused' });
+        const memory = {
+          ...agent.getMemory(),
+          createWithId: vi.fn(),
+          addUserMessage: vi.fn(),
+          addAssistantMessage: vi.fn(),
+        };
+        agent.getMemory.mockReturnValue(memory);
+        mockGetOrCreateChatAgent.mockResolvedValue(agent);
+        mockGetConversationWithMessages.mockResolvedValueOnce({
+          conversation: { id: 'conv-1' },
+          messages: [
+            { role: 'user', content: 'my cat is Mia' },
+            { role: 'assistant', content: 'Noted' },
+          ],
+        });
+
+        await service.processIncomingMessage(message);
+
+        expect(memory.addUserMessage).toHaveBeenCalledWith('conv-1', 'my cat is Mia');
+        expect(memory.addAssistantMessage).toHaveBeenCalledWith('conv-1', 'Noted');
+        expect(agent.loadConversation).toHaveBeenCalledWith('conv-1');
+        expect(mockSessionsRepo.linkConversation).not.toHaveBeenCalled();
+      });
+
+      it('should create new conversation when neither memory nor database has it', async () => {
         // Agent memory does NOT have the session's conversation
         const agent = createMockAgent({ memoryHas: false, newConvId: 'recovered-conv-id' });
         mockGetOrCreateChatAgent.mockResolvedValue(agent);
