@@ -318,23 +318,6 @@ export {
   PermissionChecker,
 } from './permissions.js';
 
-// Code Generation with Sandbox Execution
-export {
-  // Types
-  type CodeLanguage,
-  type CodeGenerationRequest,
-  type CodeGenerationResponse,
-  type CodeExecutionResult,
-  type CodeSnippet,
-  type CodeLLMProvider,
-  type CodeGeneratorConfig,
-  // Class
-  CodeGenerator,
-  // Factory functions
-  createCodeGenerator,
-  executeCodeSnippet,
-} from './code-generator.js';
-
 // Retry mechanism for AI provider calls
 export {
   // Types
