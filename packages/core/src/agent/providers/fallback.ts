@@ -67,7 +67,7 @@ export class FallbackProvider implements IProvider {
   /** Provider configs in invocation order: [primary, ...fallbacks]. */
   private readonly orderedConfigs: ProviderConfig[];
   private currentProviderIndex: number = 0;
-  private readonly circuits = new Map<string, CircuitBreakerEntry>();
+  private readonly circuits = new Map<IProvider, CircuitBreakerEntry>();
   private readonly failureThreshold: number;
   private readonly cooldownMs: number;
 
@@ -102,18 +102,18 @@ export class FallbackProvider implements IProvider {
 
   // ── Circuit Breaker ─────────────────────────────────────────────
 
-  private getCircuit(providerType: string): CircuitBreakerEntry {
-    let entry = this.circuits.get(providerType);
+  private getCircuit(provider: IProvider): CircuitBreakerEntry {
+    let entry = this.circuits.get(provider);
     if (!entry) {
       entry = { state: 'closed', failureCount: 0, lastFailureTime: 0, lastSuccessTime: 0 };
-      this.circuits.set(providerType, entry);
+      this.circuits.set(provider, entry);
     }
     return entry;
   }
 
   /** Returns true if the provider should be skipped */
   private isCircuitOpen(provider: IProvider): boolean {
-    const circuit = this.getCircuit(provider.type);
+    const circuit = this.getCircuit(provider);
     if (circuit.state === 'closed') return false;
     if (circuit.state === 'open') {
       // Check if cooldown has elapsed → transition to half-open
@@ -129,7 +129,7 @@ export class FallbackProvider implements IProvider {
   }
 
   private recordSuccess(provider: IProvider): void {
-    const circuit = this.getCircuit(provider.type);
+    const circuit = this.getCircuit(provider);
     if (circuit.state !== 'closed') {
       log.info(`CircuitBreaker ${provider.type}: ${circuit.state} → closed`);
     }
@@ -139,7 +139,7 @@ export class FallbackProvider implements IProvider {
   }
 
   private recordFailure(provider: IProvider): void {
-    const circuit = this.getCircuit(provider.type);
+    const circuit = this.getCircuit(provider);
     circuit.failureCount++;
     circuit.lastFailureTime = Date.now();
 
@@ -206,7 +206,7 @@ export class FallbackProvider implements IProvider {
         continue;
       }
 
-      this.currentProviderIndex = i;
+      this.currentProviderIndex = entry.origIndex;
 
       try {
         log.info(`Trying provider ${i + 1}/${providers.length}: ${provider.type}`);
@@ -227,6 +227,7 @@ export class FallbackProvider implements IProvider {
 
         log.warn(`Provider ${provider.type} failed: ${errorMessage}`);
         logError(provider.type, result.error, 'Fallback triggered');
+        if (!this.shouldFallback(result.error)) return result;
         this.recordFailure(provider);
 
         // Check if we should try next provider
@@ -288,12 +289,14 @@ export class FallbackProvider implements IProvider {
         continue;
       }
 
-      this.currentProviderIndex = i;
+      this.currentProviderIndex = entry.origIndex;
+
+      let hasYielded = false;
+      let sawDone = false;
 
       try {
         log.info(`Stream: Trying provider ${i + 1}/${providers.length}: ${provider.type}`);
 
-        let hasYielded = false;
         let hasError = false;
         let lastError: InternalError | null = null;
 
@@ -301,6 +304,9 @@ export class FallbackProvider implements IProvider {
 
         for await (const result of generator) {
           if (!result.ok) {
+            // The provider already signalled completion — the answer is
+            // delivered, so a trailing error must not turn it into a failure.
+            if (sawDone) break;
             hasError = true;
             lastError = result.error;
             break;
@@ -309,10 +315,10 @@ export class FallbackProvider implements IProvider {
           hasYielded = true;
           yield result;
 
-          if (result.value.done) {
-            this.recordSuccess(provider);
-            return;
-          }
+          // Keep draining after `done`: OpenAI-style streams send the
+          // usage-only chunk (stream_options.include_usage) and [DONE] AFTER
+          // the finish_reason chunk, so returning here dropped usage/cost data.
+          if (result.value.done) sawDone = true;
         }
 
         // If we yielded data and finished without error, we're done
@@ -353,9 +359,20 @@ export class FallbackProvider implements IProvider {
           return;
         }
       } catch (error) {
+        if (sawDone) {
+          this.recordSuccess(provider);
+          return;
+        }
         const errorObj = error instanceof Error ? error : new Error(String(error));
         log.error(`Stream: Provider ${provider.type} threw exception: ${errorObj.message}`);
         this.recordFailure(provider);
+
+        if (hasYielded) {
+          yield err(
+            new InternalError(`Stream interrupted after partial data: ${errorObj.message}`)
+          );
+          return;
+        }
 
         if (i < providers.length - 1) {
           continue;
@@ -406,14 +423,9 @@ export class FallbackProvider implements IProvider {
     if (error instanceof InternalError) {
       const message = error.message.toLowerCase();
 
-      // Don't fallback on validation errors that would fail everywhere
-      if (
-        message.includes('invalid api key') ||
-        message.includes('api key not configured') ||
-        message.includes('not configured')
-      ) {
-        return false;
-      }
+      // Authentication/configuration failures belong to this endpoint. A
+      // separately configured fallback may still work; only request validation
+      // errors below are shared across providers.
 
       // Fallback on rate limits, server errors, timeouts, connection issues
       if (

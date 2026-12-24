@@ -1,4 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { randomInt } from 'node:crypto';
+
+vi.mock('node:crypto', async (importOriginal) => {
+  const original = await importOriginal<typeof import('node:crypto')>();
+  return { ...original, randomInt: vi.fn(original.randomInt) };
+});
+
+const randomIntMock = vi.mocked(randomInt as (min: number, max?: number) => number);
 import {
   getCurrentDateTimeExecutor,
   dateDiffExecutor,
@@ -703,11 +711,13 @@ describe('generatePasswordExecutor', () => {
 
 describe('generateRandomNumberExecutor', () => {
   it('generates a number in default range 0-100', async () => {
+    randomIntMock.mockImplementationOnce((min, max) => (max ?? min) - 1);
     const result = await generateRandomNumberExecutor({});
     const data = parseContent(result.content);
     expect(data.number).toBeTypeOf('number');
     expect(data.number as number).toBeGreaterThanOrEqual(0);
-    expect(data.number as number).toBeLessThan(100);
+    expect(data.number as number).toBeLessThanOrEqual(100);
+    expect(data.number).toBe(100);
   });
 
   it('generates integers by default', async () => {
@@ -717,24 +727,20 @@ describe('generateRandomNumberExecutor', () => {
   });
 
   it('generates decimal numbers when integer is false', async () => {
-    // Run multiple times to increase chance of non-integer
-    let hasDecimal = false;
-    for (let i = 0; i < 20; i++) {
-      const result = await generateRandomNumberExecutor({ integer: false, min: 0, max: 100 });
-      const data = parseContent(result.content);
-      if (!Number.isInteger(data.number)) {
-        hasDecimal = true;
-        break;
-      }
-    }
-    expect(hasDecimal).toBe(true);
+    randomIntMock.mockReturnValueOnce(123_456_789);
+    const result = await generateRandomNumberExecutor({ integer: false, min: 0, max: 100 });
+    const data = parseContent(result.content);
+    expect(data.number).toBe(12.3457);
+    expect(Number.isInteger(data.number)).toBe(false);
   });
 
   it('respects custom min and max', async () => {
+    randomIntMock.mockImplementationOnce((min, max) => (max ?? min) - 1);
     const result = await generateRandomNumberExecutor({ min: 50, max: 60 });
     const data = parseContent(result.content);
     expect(data.number as number).toBeGreaterThanOrEqual(50);
-    expect(data.number as number).toBeLessThan(60);
+    expect(data.number as number).toBeLessThanOrEqual(60);
+    expect(data.number).toBe(60);
   });
 
   it('generates multiple numbers', async () => {

@@ -82,6 +82,10 @@ export function optimizePlan(plan: ExecutionPlan): OptimizationSuggestion[] {
         const aDeps = new Set(expandDependencies(a, stepMap));
         const bDeps = new Set(expandDependencies(b, stepMap));
 
+        // A step that transitively depends on the other can never run beside it
+        // (chain 0 -> 1 -> 2: step 2 waits on step 0 via step 1).
+        if (aDeps.has(b.index) || bDeps.has(a.index)) continue;
+
         // Check if their dependency sets are independent
         const shared = [...aDeps].filter((d) => bDeps.has(d));
         if (shared.length === 0) {
@@ -150,7 +154,23 @@ function expandDependencies(step: ExecutionStep, stepMap: Map<number, ExecutionS
 export type StepDispatchFn = (
   step: ExecutionStep,
   signal?: AbortSignal
-) => Promise<{ success: boolean; output: unknown; error?: string; costUsd?: number }>;
+) => Promise<{
+  success: boolean;
+  output: unknown;
+  error?: string;
+  costUsd?: number;
+  retryable?: boolean;
+}>;
+
+class RuntimeStepError extends Error {
+  constructor(
+    message: string,
+    readonly costUsd = 0,
+    readonly retryable = true
+  ) {
+    super(message);
+  }
+}
 
 /** Max executions retained in the process-wide shared store (oldest evicted). */
 const MAX_SHARED_EXECUTIONS = 500;
@@ -217,6 +237,14 @@ export class AgenticOrchestrator implements IAgenticOrchestrator {
       const oldest = AgenticOrchestrator.sharedStore.keys().next().value;
       if (oldest === undefined) break;
       AgenticOrchestrator.sharedStore.delete(oldest);
+    }
+    // The instance map needs the same bound: the gateway keeps ONE long-lived
+    // orchestrator, so an unbounded local map defeats the shared-store cap
+    // (listExecutions/getStats merge both stores).
+    while (this.executions.size > MAX_SHARED_EXECUTIONS) {
+      const oldest = this.executions.keys().next().value;
+      if (oldest === undefined) break;
+      this.executions.delete(oldest);
     }
 
     try {
@@ -416,6 +444,7 @@ export class AgenticOrchestrator implements IAgenticOrchestrator {
     signal?: AbortSignal
   ): Promise<void> {
     const maxRetries = step.retryOnFailure ? 2 : 0;
+    let incurredCostUsd = 0;
 
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
       if (signal?.aborted) {
@@ -435,14 +464,15 @@ export class AgenticOrchestrator implements IAgenticOrchestrator {
           durationMs,
           // Prefer the real cost reported by the executor; fall back to the
           // per-kind estimate only when the handler didn't report one.
-          costUsd: costUsd ?? this.estimateStepCost(step),
+          costUsd: incurredCostUsd + (costUsd ?? this.estimateStepCost(step)),
         });
         return;
       } catch (err) {
         const errMsg = err instanceof Error ? err.message : String(err);
         const durationMs = Date.now() - startTime;
+        if (err instanceof RuntimeStepError) incurredCostUsd += err.costUsd;
 
-        if (attempt < maxRetries) {
+        if (attempt < maxRetries && (!(err instanceof RuntimeStepError) || err.retryable)) {
           // Will retry
           continue;
         }
@@ -450,11 +480,16 @@ export class AgenticOrchestrator implements IAgenticOrchestrator {
         this.recordStepResult(state, step, 'failed', null, {
           error: errMsg,
           durationMs,
-          costUsd: 0,
+          costUsd: incurredCostUsd,
         });
 
-        // Handle fallback
-        if (state.plan.fallbackStrategy === 'escalate') {
+        // Handle fallback — never over a terminal status (a step that fails
+        // because cancel() aborted it must leave the run 'cancelled').
+        if (
+          this.stepHandler &&
+          state.plan.fallbackStrategy === 'escalate' &&
+          state.status === 'running'
+        ) {
           state.status = 'escalated';
         }
         throw err;
@@ -472,15 +507,15 @@ export class AgenticOrchestrator implements IAgenticOrchestrator {
     const timeoutMs = step.timeoutMs ?? 60_000;
 
     // Per-step controller: when the timeout wins the race, abort THIS step's
-    // dispatch so an abandoned attempt cannot keep running — and, with the
-    // orchestrator's retry, cannot duplicate side effects in the background
-    // while later attempts re-dispatch the same step. The execution-level
+    // dispatch cooperatively. A timeout is terminal because some runtimes
+    // cannot interrupt already-started work. The execution-level
     // signal (state.abortController) still wins: cancelling the whole run
     // aborts every in-flight step.
     const stepAbort = new AbortController();
+    const forwardAbort = () => stepAbort.abort(signal?.reason);
     if (signal) {
       if (signal.aborted) stepAbort.abort(signal.reason);
-      else signal.addEventListener('abort', () => stepAbort.abort(signal.reason), { once: true });
+      else signal.addEventListener('abort', forwardAbort, { once: true });
     }
 
     // Race the step execution against the timeout. The timer MUST be cleared
@@ -494,12 +529,15 @@ export class AgenticOrchestrator implements IAgenticOrchestrator {
         new Promise<never>((_, reject) => {
           timer = setTimeout(() => {
             stepAbort.abort(new Error(`Step ${step.index} timed out after ${timeoutMs}ms`));
-            reject(new Error(`Step ${step.index} timed out after ${timeoutMs}ms`));
+            reject(
+              new RuntimeStepError(`Step ${step.index} timed out after ${timeoutMs}ms`, 0, false)
+            );
           }, timeoutMs);
         }),
       ]);
     } finally {
       clearTimeout(timer);
+      signal?.removeEventListener('abort', forwardAbort);
     }
   }
 
@@ -510,9 +548,8 @@ export class AgenticOrchestrator implements IAgenticOrchestrator {
    * passed its AgenticGatewayExecutor), this delegates to it — the gateway
    * routes to ClawService, WorkflowService, CodingAgentService, etc.
    *
-   * When no handler is set (vanilla core usage), returns the params as a
-   * placeholder so the orchestration logic can still be tested without
-   * any gateway services running.
+   * Execution requires a runtime dispatcher. Planning and registry queries
+   * remain available without one.
    */
   private async dispatchStep(
     step: ExecutionStep,
@@ -521,23 +558,18 @@ export class AgenticOrchestrator implements IAgenticOrchestrator {
     if (this.stepHandler) {
       const result = await this.stepHandler(step, signal);
       if (!result.success) {
-        throw new Error(result.error ?? `Step ${step.index} (${step.executorKind}) failed`);
+        throw new RuntimeStepError(
+          result.error ?? `Step ${step.index} (${step.executorKind}) failed`,
+          result.costUsd,
+          result.retryable
+        );
       }
       // Carry the executor's real cost through so executeStep records it instead
       // of the per-kind estimate (the previous code dropped result.costUsd).
       return { output: result.output, costUsd: result.costUsd };
     }
 
-    // Default placeholder — no gateway handler wired
-    return {
-      output: {
-        executorKind: step.executorKind,
-        capabilityId: step.capabilityId,
-        params: step.params,
-        dispatched: true,
-        timestamp: new Date().toISOString(),
-      },
-    };
+    throw new Error('No runtime dispatcher configured; execution cannot start.');
   }
 
   /**

@@ -28,6 +28,7 @@ import {
   isCodeExecutionAllowed,
   getDefaultSecurityConfig,
   CRITICAL_PATTERNS,
+  SHELL_METACHARACTER_PATTERN,
 } from './index.js';
 import { isDockerAvailable, checkSandboxHealth } from '../sandbox/docker.js';
 import { getExecutionMode } from '../sandbox/execution-mode.js';
@@ -534,6 +535,55 @@ describe('Security Module', () => {
         expect(p.description).toBeTruthy();
         expect(p.pattern).toBeInstanceOf(RegExp);
       }
+    });
+
+    // F642: the fork-bomb rule used `.*:\|:.*` unanchored and backtracked
+    // cubically — 12 KB of `:(){ :|:` blocked the event loop for ~4 s.
+    it('fork-bomb rule stays linear on adversarial input (F642)', () => {
+      const attack = ':(){ :|:'.repeat(1500);
+      const start = performance.now();
+      checkCriticalPatterns(attack);
+      expect(performance.now() - start).toBeLessThan(250);
+    });
+
+    it('fork-bomb rule still blocks real fork bombs (F642)', () => {
+      for (const bomb of [':(){ :|:& };:', ':() { :|: & }; :', ':(){\n  :|:&\n};:']) {
+        expect(checkCriticalPatterns(bomb)).toEqual({
+          blocked: true,
+          reason: 'Fork bomb (bash)',
+        });
+      }
+      expect(checkCriticalPatterns(':(){ :|:').blocked).toBe(false);
+    });
+  });
+
+  // F643: the shell-metacharacter rule is shell-only. checkCriticalPatterns()
+  // is Layer 1 for JavaScript/Python source too, where these are operators.
+  describe('shell metacharacter rule scope (F643)', () => {
+    it('does not flag ordinary JS/Python operators as critical', () => {
+      for (const code of [
+        'const x = a || b;',
+        'if (a > b) {}',
+        'if a < b:\n  print(1)',
+        'const y = a | b',
+        "$('#id').hide()",
+      ]) {
+        expect(checkCriticalPatterns(code).blocked).toBe(false);
+      }
+    });
+
+    it('still blocks metacharacters in shell commands', () => {
+      for (const cmd of [
+        'echo hi | cat',
+        'echo $(id)',
+        'echo hi > f',
+        'echo hi >> f',
+        'sort < f',
+      ]) {
+        expect(isCommandBlocked(cmd)).toBe(true);
+      }
+      expect(SHELL_METACHARACTER_PATTERN.pattern.test('a | b')).toBe(true);
+      expect(CRITICAL_PATTERNS).not.toContain(SHELL_METACHARACTER_PATTERN);
     });
   });
 });

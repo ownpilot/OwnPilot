@@ -382,3 +382,42 @@ describe('dateAddExecutor', () => {
     expect(data.added).toEqual({ amount: 3, unit: 'days' });
   });
 });
+
+// ---------------------------------------------------------------------------
+// Round regression tests (F1231, F1232, F1234)
+// ---------------------------------------------------------------------------
+import * as dateTools from './utility-date-tools.js';
+
+describe('date tools regressions', () => {
+  const ctxStub = {} as never;
+  const addDay = async (date: string, amount: number, unit: string): Promise<string> => {
+    const res = await dateTools.dateAddExecutor({ date, amount, unit }, ctxStub);
+    return (JSON.parse(res.content as string) as { result: string }).result.slice(0, 10);
+  };
+
+  it('F1231: month/year arithmetic clamps to the last day of the target month', async () => {
+    // Local-time arithmetic; midday avoids any DST/UTC edge so the date part is stable in every zone.
+    expect(await addDay('2024-01-31T12:00:00', 1, 'months')).toBe('2024-02-29');
+    expect(await addDay('2023-01-31T12:00:00', 1, 'months')).toBe('2023-02-28');
+    expect(await addDay('2024-03-31T12:00:00', 1, 'months')).toBe('2024-04-30');
+    expect(await addDay('2024-05-31T12:00:00', -3, 'months')).toBe('2024-02-29');
+    expect(await addDay('2024-02-29T12:00:00', 1, 'years')).toBe('2025-02-28');
+    expect(await addDay('2024-02-29T12:00:00', 4, 'years')).toBe('2028-02-29');
+    expect(await addDay('2024-01-15T12:00:00', 1, 'months')).toBe('2024-02-15');
+  });
+
+  it('F1232: singular units are understood and unknown units are rejected, never mislabelled', async () => {
+    const diff = async (unit: string) => {
+      const res = await dateTools.dateDiffExecutor(
+        { date1: '2024-01-01T00:00:00Z', date2: '2024-01-03T00:00:00Z', unit },
+        ctxStub
+      );
+      return { isError: res.isError === true, body: JSON.parse(res.content as string) as any };
+    };
+    expect((await diff('hour')).body).toMatchObject({ difference: 48, unit: 'hours' });
+    expect((await diff('minutes')).body).toMatchObject({ difference: 2880, unit: 'minutes' });
+    const bad = await diff('fortnight');
+    expect(bad.isError).toBe(true);
+    expect(bad.body.supportedUnits).toContain('hours');
+  });
+});

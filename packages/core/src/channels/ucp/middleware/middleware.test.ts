@@ -477,3 +477,20 @@ describe('inboundRateLimiter cap eviction (LRU recency)', () => {
     await expect(inbound('b1')).rejects.toBeInstanceOf(InboundRateLimitError);
   });
 });
+
+describe('detectLanguage regressions', () => {
+  it('F1277: matches words that are bounded by non-ASCII letters (Cyrillic, accented)', () => {
+    expect(detectLanguage('Это очень хороший день для всех нас и они были там').code).toBe('ru');
+    expect(detectLanguage('çok güzel bir gün ama ben daha çok sen gibi biz').code).toBe('tr');
+    expect(detectLanguage('this is the message that you can all see and the user has').code).toBe(
+      'en'
+    );
+  });
+
+  it('F1278: kana makes kanji-heavy Japanese Japanese, pure ideographs stay Chinese', () => {
+    expect(detectLanguage('日本語の文章を読む').code).toBe('ja');
+    expect(detectLanguage('東京大学の研究者が新しい技術を開発した').code).toBe('ja');
+    expect(detectLanguage('我们今天去公园玩').code).toBe('zh');
+    expect(detectLanguage('これはテストメッセージですありがとう').code).toBe('ja');
+  });
+});

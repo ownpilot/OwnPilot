@@ -5,6 +5,7 @@
 
 import type { ToolDefinition, ToolExecutor, ToolExecutionResult } from '../tools.js';
 import { tryImport } from './module-resolver.js';
+import { isPathAllowedAsync, resolveFilePath } from './file-security.js';
 
 // Supported audio formats
 const SUPPORTED_INPUT_FORMATS = ['mp3', 'mp4', 'mpeg', 'mpga', 'm4a', 'wav', 'webm', 'ogg', 'flac'];
@@ -432,9 +433,16 @@ export const audioInfoTool: ToolDefinition = {
 
 export const audioInfoExecutor: ToolExecutor = async (
   params,
-  _context
+  context
 ): Promise<ToolExecutionResult> => {
-  const audioPath = params.path as string;
+  const rawPath = params.path as string;
+
+  // Confine to the workspace sandbox, same as the file-system / pdf / image tools: otherwise any
+  // readable host path answers with its size, mtime and (for audio) embedded tags.
+  const audioPath = resolveFilePath(rawPath, context?.workspaceDir);
+  if (!(await isPathAllowedAsync(audioPath, context?.workspaceDir))) {
+    return { content: { error: `Access denied to path: ${rawPath}` }, isError: true };
+  }
 
   try {
     const fs = await import('node:fs/promises');

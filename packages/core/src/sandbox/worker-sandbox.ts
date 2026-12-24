@@ -157,12 +157,13 @@ export class WorkerSandbox {
         });
 
         this.worker.on('error', (error) => {
+          const workerError = error instanceof Error ? error : new Error(String(error));
           if (!settled) {
-            failInit(error);
+            failInit(workerError);
           }
           this.state = 'error';
           if (this.currentReject) {
-            this.currentReject(error);
+            this.currentReject(workerError);
             this.currentReject = null;
             this.currentResolve = null;
           }

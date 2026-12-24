@@ -156,6 +156,7 @@ interface GeminiResponse {
     promptTokenCount?: number;
     candidatesTokenCount?: number;
     totalTokenCount?: number;
+    cachedContentTokenCount?: number;
     thoughtsTokenCount?: number; // For thinking models
   };
 }
@@ -417,6 +418,9 @@ export class GoogleProvider implements IProvider {
               (data.usageMetadata.candidatesTokenCount ?? 0) +
               (data.usageMetadata.thoughtsTokenCount ?? 0),
             totalTokens: data.usageMetadata.totalTokenCount ?? 0,
+            ...(data.usageMetadata.cachedContentTokenCount != null && {
+              cachedTokens: data.usageMetadata.cachedContentTokenCount,
+            }),
           }
         : undefined;
 
@@ -543,7 +547,10 @@ export class GoogleProvider implements IProvider {
                   id: `call_${Date.now()}`,
                   toolCalls: [
                     {
-                      id: `call_${Date.now()}`,
+                      // Unique per call: parallel calls arrive in one SSE event
+                      // (same millisecond), and a shared id makes the next turn
+                      // map every functionResponse to the last call's name.
+                      id: generateId('call'),
                       name: desanitizeToolName(part.functionCall.name),
                       arguments: JSON.stringify(part.functionCall.args ?? {}),
                       // Capture thoughtSignature for Gemini 3+ thinking models
@@ -570,6 +577,9 @@ export class GoogleProvider implements IProvider {
                       (parsed.usageMetadata.candidatesTokenCount ?? 0) +
                       (parsed.usageMetadata.thoughtsTokenCount ?? 0),
                     totalTokens: parsed.usageMetadata.totalTokenCount ?? 0,
+                    ...(parsed.usageMetadata.cachedContentTokenCount != null && {
+                      cachedTokens: parsed.usageMetadata.cachedContentTokenCount,
+                    }),
                   }
                 : undefined,
             });

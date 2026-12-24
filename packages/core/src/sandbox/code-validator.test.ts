@@ -213,6 +213,88 @@ describe('new dangerous patterns', () => {
 });
 
 // ---------------------------------------------------------------------------
+// Function-constructor rule vs the `function` keyword (F980)
+// ---------------------------------------------------------------------------
+
+describe('Function constructor rule does not match the function keyword', () => {
+  it.each([
+    'return [3, 1, 2].map(function (x) { return x * 2; });',
+    'return [3, 1, 2].sort(function(a, b) { return a - b; });',
+    'const f = async function () { return 7; }; return await f();',
+    'const o = new function () { this.v = 5; }; return o.v;',
+  ])('accepts anonymous function expression: %s', (code) => {
+    const result = validateToolCode(code);
+    expect(result.errors).toEqual([]);
+    expect(findFirstDangerousPattern(code)).toBeNull();
+  });
+
+  it.each([
+    ['Function("return this")()', 'Function() constructor is not allowed'],
+    ['FUNCTION("x")', 'Function() constructor is not allowed'],
+    ['fUnction ("x")', 'Function() constructor is not allowed'],
+    ['Function\n("x")', 'Function() constructor is not allowed'],
+    ['x.function("x")', 'Function() constructor is not allowed'],
+    ['x?.function("x")', 'Function() constructor is not allowed'],
+    ['new Function', 'new Function() is not allowed'],
+    ['NEW FUNCTION', 'new Function() is not allowed'],
+  ])('still blocks constructor spelling %j', (code, message) => {
+    expect(validateToolCode(code).errors).toContain(message);
+  });
+
+  it('still blocks the keyword-based constructor walk', () => {
+    const result = validateToolCode('return (function(){}).constructor("return this")();');
+    expect(result.errors).toEqual(['constructor property access is not allowed']);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Escaped / commented / template spellings of blocked tokens (F981)
+// ---------------------------------------------------------------------------
+
+describe('canonical-spelling pass', () => {
+  const BS = String.fromCharCode(92); // a literal backslash, as the user would type it
+
+  it.each([
+    [`return ${BS}u0046unction('x')();`, 'Function() constructor is not allowed'],
+    [`return ${BS}u{46}unction('x')();`, 'Function() constructor is not allowed'],
+    [`return ${BS}u0065val('1');`, 'eval() is not allowed'],
+    [`return Function/**/('x')();`, 'Function() constructor is not allowed'],
+    [`return eval//c\n('1');`, 'eval() is not allowed'],
+    [
+      `return setTimeout.${BS}u0063onstructor('x')();`,
+      'constructor property access is not allowed',
+    ],
+    [`return [].fill['${BS}x63onstructor']('x')();`, 'constructor property access is not allowed'],
+    ['return [].fill[`constructor`](`x`)();', 'constructor property access is not allowed'],
+    ['return [].fill[`constructo` + `r`];', 'string-concat constructor access is not allowed'],
+    [`const o = {}; return o.${BS}u005f_proto__;`, '__proto__ access is not allowed'],
+  ])('blocks %j', (code, message) => {
+    expect(validateToolCode(code).errors).toContain(message);
+    expect(findFirstDangerousPattern(code)).not.toBeNull();
+    expect(
+      validateToolCodeWithPermissions(code, ['local', 'filesystem', 'shell']).errors
+    ).toContain(message);
+  });
+
+  it.each([
+    `// docs: https://example.com/a/b\nconst url = 'https://api.example.com/v1'; return url;`,
+    `/* multi\n line */ const x = 1; return x;`,
+    'const name = args.name || `world`; return `Hello, ${name}!`;',
+    `const s = 'caf${BS}u00e9 ${BS}x41'; return s;`,
+    `const glob = 'src/**/*.ts'; return glob;`,
+    `class Foo { constructor() { this.v = 1; } } return new Foo().v;`,
+  ])('still accepts legitimate code %j', (code) => {
+    expect(validateToolCode(code).errors).toEqual([]);
+  });
+
+  it('stays linear on pathological comment input at the size cap', () => {
+    const start = performance.now();
+    validateToolCode('/*'.repeat(MAX_TOOL_CODE_SIZE / 2));
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // validateToolCodeWithPermissions (~4 tests)
 // ---------------------------------------------------------------------------
 

@@ -30,6 +30,7 @@ describe('TOOL_MAX_LIMITS', () => {
       'list_memories',
       'list_goals',
       'get_next_actions',
+      'get_crew_memory',
       'list_custom_records',
       'search_custom_records',
       'git_log',
@@ -294,7 +295,7 @@ describe('applyToolLimits', () => {
     it('handles string numbers by converting them', () => {
       // Number('25') = 25, which is within list_emails maxValue of 50
       const result = applyToolLimits('list_emails', { limit: '25' });
-      expect(result.limit).toBe('25'); // within range, returned as-is (original ref)
+      expect(result.limit).toBe(25);
     });
 
     it('handles string numbers exceeding max by capping', () => {
@@ -307,15 +308,64 @@ describe('applyToolLimits', () => {
       expect(result.limit).toBe(20);
     });
 
-    it('handles zero as a valid value within range', () => {
+    // F700: 0 used to pass through (repos skip LIMIT for 0 = whole table),
+    // negatives too (`git log -n -1` = whole history).
+    it('raises zero to 1', () => {
       const result = applyToolLimits('list_emails', { limit: 0 });
-      expect(result.limit).toBe(0);
+      expect(result.limit).toBe(1);
     });
 
-    it('handles negative values (within range since < maxValue)', () => {
+    it('raises negative values to 1', () => {
       const result = applyToolLimits('list_emails', { limit: -5 });
-      // -5 is not > 50, so it passes through
-      expect(result.limit).toBe(-5);
+      expect(result.limit).toBe(1);
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // Lower bound / integer normalization (F700)
+  // -------------------------------------------------------------------------
+
+  describe('normalizes to an integer in 1..maxValue (F700)', () => {
+    it.each([
+      [0, 1],
+      [-1, 1],
+      [-Infinity, 1],
+      [0.5, 1],
+      [2.5, 2],
+      [49.9, 49],
+      [Infinity, 50],
+      ['25', 25],
+      ['-3', 1],
+      ['2.5', 2],
+      ['', 20],
+      ['  ', 20],
+      [NaN, 20],
+      [true, 20],
+      [false, 20],
+      [{}, 20],
+    ])('list_emails limit %j -> %j', (input, expected) => {
+      expect(applyToolLimits('list_emails', { limit: input }).limit).toBe(expected);
+    });
+
+    it.each(Object.entries(TOOL_MAX_LIMITS))(
+      '%s never yields a value outside 1..maxValue',
+      (name, l) => {
+        for (const v of [0, -1, -1e9, 0.5, 1e9, -Infinity, '0', '-1']) {
+          const got = applyToolLimits(name, { [l.paramName]: v })[l.paramName] as number;
+          expect(Number.isInteger(got)).toBe(true);
+          expect(got).toBeGreaterThanOrEqual(1);
+          expect(got).toBeLessThanOrEqual(l.maxValue);
+        }
+      }
+    );
+
+    it('normalizes namespaced tool names too', () => {
+      expect(applyToolLimits('core.git_log', { limit: -1 }).limit).toBe(1);
+    });
+
+    it('caps get_crew_memory at 50 with default 10', () => {
+      expect(applyToolLimits('get_crew_memory', { limit: 1e9 }).limit).toBe(50);
+      expect(applyToolLimits('get_crew_memory', {}).limit).toBe(10);
     });
   });
 });

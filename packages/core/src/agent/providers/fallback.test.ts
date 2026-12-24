@@ -279,15 +279,12 @@ describe('FallbackProvider', () => {
       expect(onFallback).toHaveBeenCalled();
     });
 
-    it('loop always tries all ready providers regardless of error type', async () => {
-      // Even for non-retryable errors (ValidationError in production),
-      // the loop continues through all providers
+    it('does not retry invalid requests on another provider', async () => {
       const { provider, primary, fallback } = createTestProvider();
       primary.complete.mockResolvedValue(err(new ValidationError('bad input')));
       const result = await provider.complete(dummyRequest);
-      // Fallback is attempted because the loop always continues
-      expect(result.ok).toBe(true);
-      expect(fallback.complete).toHaveBeenCalled();
+      expect(result.ok).toBe(false);
+      expect(fallback.complete).not.toHaveBeenCalled();
     });
   });
 
@@ -505,6 +502,51 @@ describe('FallbackProvider', () => {
       expect(results.some((r: unknown) => !(r as { ok: boolean }).ok)).toBe(true);
     });
 
+    it('forwards chunks that arrive after the done chunk (trailing usage)', async () => {
+      // OpenAI include_usage: finish_reason chunk (done) -> usage-only chunk -> [DONE]
+      const { provider, primary, fallback } = createTestProvider();
+      primary.stream.mockImplementation(() =>
+        (async function* () {
+          yield ok({ content: 'Hi', done: false });
+          yield ok({ content: '', done: true, finishReason: 'stop' });
+          yield ok({
+            id: 'r',
+            done: false,
+            usage: { promptTokens: 11, completionTokens: 7, totalTokens: 18 },
+          });
+          yield ok({ id: '', done: true });
+        })()
+      );
+      const results: Array<{ ok: boolean; value?: { usage?: { totalTokens: number } } }> = [];
+      for await (const chunk of provider.stream(dummyRequest)) {
+        results.push(chunk as never);
+      }
+      expect(results).toHaveLength(4);
+      expect(results.every((r) => r.ok)).toBe(true);
+      expect(results.some((r) => r.value?.usage?.totalTokens === 18)).toBe(true);
+      expect(fallback.stream).not.toHaveBeenCalled();
+    });
+
+    it('does not surface or fail over on an error that follows the done chunk', async () => {
+      const onFallback = vi.fn();
+      const { provider, primary, fallback } = createTestProvider({ onFallback });
+      primary.stream.mockImplementation(() =>
+        (async function* () {
+          yield ok({ content: 'answer', done: false });
+          yield ok({ content: '', done: true });
+          yield err(new InternalError('late socket reset'));
+        })()
+      );
+      const results: Array<{ ok: boolean }> = [];
+      for await (const chunk of provider.stream(dummyRequest)) {
+        results.push(chunk as never);
+      }
+      expect(results).toHaveLength(2);
+      expect(results.every((r) => r.ok)).toBe(true);
+      expect(fallback.stream).not.toHaveBeenCalled();
+      expect(onFallback).not.toHaveBeenCalled();
+    });
+
     it('yields error when no providers are ready', async () => {
       const { provider, primary, fallback } = createTestProvider();
       primary.isReady.mockReturnValue(false);
@@ -619,11 +661,7 @@ describe('FallbackProvider', () => {
       expect(fallback.complete).toHaveBeenCalled();
     });
 
-    it('returns fallback result even for non-retryable errors (loop always continues)', async () => {
-      // Note: In the Vitest environment, instanceof checks in shouldFallback
-      // don't work across module boundaries. In production, shouldFallback
-      // would return false for ValidationError, but the loop still continues
-      // trying all providers regardless.
+    it('allows a configured fallback when the primary credentials are rejected', async () => {
       const { provider, primary, fallback } = createTestProvider();
       primary.complete.mockResolvedValue(err(new InternalError('invalid api key')));
       const result = await provider.complete(dummyRequest);
@@ -647,6 +685,74 @@ describe('createFallbackProvider', () => {
       fallbacks: [fallbackConfig1],
     });
     expect(provider).toBeInstanceOf(FallbackProvider);
+  });
+});
+
+describe('fallback isolation and stream failures', () => {
+  it('keeps independent circuits for two OpenAI-compatible endpoints', async () => {
+    const primary = makeMockProvider('openai');
+    const fallback = makeMockProvider('openai');
+    primary.complete.mockResolvedValue(err(new InternalError('503 unavailable')));
+    mockCreateProvider.mockReturnValueOnce(primary).mockReturnValueOnce(fallback);
+    const provider = new FallbackProvider({
+      primary: { provider: 'openai', apiKey: 'p', baseUrl: 'https://primary.test' },
+      fallbacks: [{ provider: 'openai', apiKey: 'f', baseUrl: 'https://fallback.test' }],
+      circuitBreakerThreshold: 1,
+    });
+    expect((await provider.complete(dummyRequest)).ok).toBe(true);
+    expect((await provider.complete(dummyRequest)).ok).toBe(true);
+    expect(primary.complete).toHaveBeenCalledTimes(1);
+    expect(fallback.complete).toHaveBeenCalledTimes(2);
+  });
+
+  it('reports the actual fallback when an earlier provider is not ready', async () => {
+    const primary = makeMockProvider('openai');
+    const fallback = makeMockProvider('anthropic');
+    primary.isReady.mockReturnValue(false);
+    mockCreateProvider.mockReturnValueOnce(primary).mockReturnValueOnce(fallback);
+    const provider = new FallbackProvider({
+      primary: { provider: 'openai', apiKey: 'p' },
+      fallbacks: [{ provider: 'anthropic', apiKey: 'f' }],
+    });
+    expect((await provider.complete(dummyRequest)).ok).toBe(true);
+    expect(provider.getCurrentProvider()).toBe('anthropic');
+  });
+
+  it('does not replay a partial answer when the upstream generator throws', async () => {
+    const { provider, primary, fallback } = createTestProvider();
+    primary.stream.mockImplementation(() =>
+      (async function* () {
+        yield ok({ content: 'partial answer', done: false });
+        throw new Error('socket disconnected');
+      })()
+    );
+    const chunks = [];
+    for await (const chunk of provider.stream(dummyRequest)) chunks.push(chunk);
+    expect(chunks.filter((chunk) => chunk.ok)).toHaveLength(1);
+    expect(chunks.at(-1)?.ok).toBe(false);
+    expect(fallback.stream).not.toHaveBeenCalled();
+  });
+
+  it('keeps a completed answer successful when the generator throws after done', async () => {
+    const { provider, primary, fallback } = createTestProvider();
+    primary.stream.mockImplementation(() =>
+      (async function* () {
+        yield ok({ content: 'complete answer', done: true });
+        throw new Error('trailing socket error');
+      })()
+    );
+    const chunks = [];
+    for await (const chunk of provider.stream(dummyRequest)) chunks.push(chunk);
+    expect(chunks).toHaveLength(1);
+    expect(chunks[0]?.ok).toBe(true);
+    expect(fallback.stream).not.toHaveBeenCalled();
+  });
+
+  it('returns request validation errors without contacting another provider', async () => {
+    const { provider, primary, fallback } = createTestProvider();
+    primary.complete.mockResolvedValue(err(new ValidationError('malformed messages')));
+    expect((await provider.complete(dummyRequest)).ok).toBe(false);
+    expect(fallback.complete).not.toHaveBeenCalled();
   });
 });
 

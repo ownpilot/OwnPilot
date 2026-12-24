@@ -19,12 +19,14 @@ import type { UCPMessage } from '../types.js';
  * UCP middleware function.
  *
  * @param msg - The UCPMessage being processed
- * @param next - Call to invoke the next middleware in the chain
+ * @param next - Call to invoke the next middleware in the chain. Pass the
+ *   (possibly replaced) message to hand it to downstream middleware; calling
+ *   `next()` without an argument forwards the message unchanged.
  * @returns The (potentially modified) UCPMessage
  */
 export type UCPMiddleware = (
   msg: UCPMessage,
-  next: () => Promise<UCPMessage>
+  next: (msg?: UCPMessage) => Promise<UCPMessage>
 ) => Promise<UCPMessage>;
 
 /**

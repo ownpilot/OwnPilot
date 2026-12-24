@@ -138,6 +138,23 @@ function makeEventBus() {
 // ---------------------------------------------------------------------------
 
 describe('HeartbeatRunner.runHeartbeat() — soul lookup', () => {
+  it('does not report an empty legacy profile as a successful heartbeat', async () => {
+    const soul = makeSoul();
+    soul.heartbeat.checklist = [];
+    const engine = makeEngine();
+    const logs = makeLogRepo();
+    const result = await new HeartbeatRunner(
+      engine,
+      makeSoulRepo(soul),
+      makeBus(),
+      logs,
+      makeBudget()
+    ).runHeartbeat(soul.agentId);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.message).toMatch(/configured.*task/i);
+    expect(engine.processMessage).not.toHaveBeenCalled();
+    expect(logs.create).not.toHaveBeenCalled();
+  });
   it('returns error when soul not found', async () => {
     const runner = new HeartbeatRunner(
       makeEngine(),

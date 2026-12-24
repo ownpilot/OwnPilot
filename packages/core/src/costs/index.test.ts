@@ -22,6 +22,8 @@ import {
   getModelPricing,
   calculateCost,
   estimateCost,
+  setModelPriceOverrideResolver,
+  setProviderBillingTypeResolver,
   formatCost,
   formatTokens,
   UsageTracker,
@@ -320,6 +322,109 @@ describe('calculateCost', () => {
     // claude-4.5-opus: input $5.00/M, output $25.00/M
     const cost = calculateCost('anthropic', 'claude-4.5-opus', 2000, 1000);
     expect(cost).toBeCloseTo((2000 / 1_000_000) * 5.0 + (1000 / 1_000_000) * 25.0, 8);
+  });
+
+  describe('user price override (setModelPriceOverrideResolver)', () => {
+    afterEach(() => setModelPriceOverrideResolver(null));
+
+    it('uses the override for the model it returns one for, catalog for others', () => {
+      const resolver = vi.fn((provider: string, model: string) =>
+        provider === 'openai' && model === 'gpt-4o'
+          ? { inputPricePerMillion: 100, outputPricePerMillion: 200 }
+          : undefined
+      );
+      setModelPriceOverrideResolver(resolver);
+      expect(calculateCost('openai', 'gpt-4o', 1_000_000, 1_000_000)).toBe(300);
+      expect(resolver).toHaveBeenCalledWith('openai', 'gpt-4o');
+      expect(calculateCost('openai', 'gpt-4o-mini', 1_000_000, 1_000_000)).toBeCloseTo(0.75, 6);
+      // estimateCost and UsageTracker go through calculateCost too
+      expect(estimateCost('openai', 'gpt-4o', 'x'.repeat(4_000_000), 0).estimatedCost).toBe(100);
+    });
+
+    it('a one-sided override keeps the catalog price for the other side', () => {
+      setModelPriceOverrideResolver(() => ({ inputPricePerMillion: 1 }));
+      expect(calculateCost('openai', 'gpt-4o', 1_000_000, 1_000_000)).toBeCloseTo(1 + 10, 6);
+    });
+
+    it('prices a model the catalog does not know', () => {
+      setModelPriceOverrideResolver(() => ({ inputPricePerMillion: 3, outputPricePerMillion: 4 }));
+      expect(calculateCost('custom' as AIProvider, 'anything', 1_000_000, 1_000_000)).toBe(7);
+    });
+
+    it('subscription / free billing still cost nothing', () => {
+      setModelPriceOverrideResolver(() => ({
+        inputPricePerMillion: 100,
+        outputPricePerMillion: 200,
+      }));
+      expect(calculateCost('openai', 'gpt-4o', 1_000_000, 1_000_000, 'subscription')).toBe(0);
+      expect(calculateCost('openai', 'gpt-4o', 1_000_000, 1_000_000, 'free')).toBe(0);
+    });
+
+    it('removing the resolver restores catalog pricing', () => {
+      setModelPriceOverrideResolver(() => ({
+        inputPricePerMillion: 100,
+        outputPricePerMillion: 200,
+      }));
+      setModelPriceOverrideResolver(null);
+      expect(calculateCost('openai', 'gpt-4o', 1_000_000, 1_000_000)).toBeCloseTo(12.5, 6);
+    });
+  });
+
+  describe('provider billing type (setProviderBillingTypeResolver)', () => {
+    afterEach(() => {
+      setProviderBillingTypeResolver(null);
+      setModelPriceOverrideResolver(null);
+    });
+
+    it('a provider marked subscription / free costs nothing; pay-per-use and unknown keep the catalog', () => {
+      const billing: Record<string, 'subscription' | 'free' | 'pay-per-use'> = {
+        openai: 'subscription',
+        anthropic: 'free',
+        google: 'pay-per-use',
+      };
+      const resolver = vi.fn((provider: string) => billing[provider]);
+      setProviderBillingTypeResolver(resolver);
+      expect(calculateCost('openai', 'gpt-4o', 1_000_000, 1_000_000)).toBe(0);
+      expect(resolver).toHaveBeenCalledWith('openai');
+      expect(calculateCost('anthropic', 'claude-4-sonnet', 1_000_000, 1_000_000)).toBe(0);
+      expect(calculateCost('google', 'gemini-2.5-flash', 1_000_000, 1_000_000)).toBeGreaterThan(0);
+      expect(calculateCost('deepseek', 'deepseek-chat', 1_000_000, 1_000_000)).toBeGreaterThan(0);
+    });
+
+    it('applies to budget estimates and usage records too', async () => {
+      setProviderBillingTypeResolver((p) => (p === 'openai' ? 'subscription' : undefined));
+      expect(estimateCost('openai', 'gpt-4o', 'x'.repeat(4000), 1000).estimatedCost).toBe(0);
+      const rec = await new UsageTracker().record({
+        userId: 'u',
+        provider: 'openai',
+        model: 'gpt-4o',
+        inputTokens: 1_000_000,
+        outputTokens: 1_000_000,
+        totalTokens: 2_000_000,
+        latencyMs: 1,
+        requestType: 'chat',
+      });
+      expect(rec.cost).toBe(0);
+    });
+
+    it('an explicit billingType argument wins, and billing beats a price override', () => {
+      setProviderBillingTypeResolver(() => 'subscription');
+      expect(calculateCost('openai', 'gpt-4o', 1_000_000, 1_000_000, 'pay-per-use')).toBeCloseTo(
+        12.5,
+        6
+      );
+      setModelPriceOverrideResolver(() => ({
+        inputPricePerMillion: 100,
+        outputPricePerMillion: 200,
+      }));
+      expect(calculateCost('openai', 'gpt-4o', 1_000_000, 1_000_000)).toBe(0);
+    });
+
+    it('removing the resolver restores per-token pricing', () => {
+      setProviderBillingTypeResolver(() => 'free');
+      setProviderBillingTypeResolver(null);
+      expect(calculateCost('openai', 'gpt-4o', 1_000_000, 1_000_000)).toBeCloseTo(12.5, 6);
+    });
   });
 });
 
@@ -650,6 +755,25 @@ describe('UsageTracker', () => {
       expect(summary.averageLatencyMs).toBe(200);
     });
 
+    it('keys daily buckets by the local calendar day', async () => {
+      // Regression: buckets used the UTC date while the windows start at local
+      // midnight — in UTC+3, usage at local 01:00 landed in yesterday's bucket.
+      const prevTz = process.env.TZ;
+      process.env.TZ = 'Europe/Istanbul';
+      vi.useFakeTimers();
+      try {
+        vi.setSystemTime(new Date(2026, 9, 8, 1, 0, 0)); // local 10-08 01:00 = 10-07 22:00Z
+        await tracker.record(makeUsage());
+
+        const summary = await tracker.getTodayUsage();
+        expect(summary.totalRequests).toBe(1);
+        expect(summary.daily.map((d) => d.date)).toEqual(['2026-10-08']);
+      } finally {
+        vi.useRealTimers();
+        process.env.TZ = prevTz;
+      }
+    });
+
     it('counts successful and failed requests', async () => {
       await tracker.record(makeUsage());
       await tracker.record(makeUsage({ error: 'rate_limit' }));
@@ -943,6 +1067,20 @@ describe('UsageTracker', () => {
       const csv = await tracker.exportUsage(new Date(0), new Date(), 'csv');
       const lines = csv.split('\n');
       expect(lines.length).toBe(4); // header + 3 rows
+    });
+
+    it('CSV quotes delimiter-bearing fields and defuses formula-led cells', async () => {
+      // Regression: fields were joined raw — a model containing a comma
+      // (any string is accepted by POST /costs/record) shifted every later
+      // column, and a leading '=' exported a live spreadsheet formula.
+      await tracker.record(makeUsage({ model: 'acme,v2 "beta"', latencyMs: 150 }));
+      await tracker.record(makeUsage({ model: '=HYPERLINK("http://x")' }));
+
+      const lines = (await tracker.exportUsage(new Date(0), new Date(), 'csv')).split('\n');
+
+      expect(lines[1]).toContain(',"acme,v2 ""beta""",');
+      expect(lines[1]!.endsWith(',150,chat')).toBe(true);
+      expect(lines[2]).toContain(`,"'=HYPERLINK(""http://x"")",`);
     });
   });
 });

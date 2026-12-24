@@ -207,6 +207,16 @@ function hasAmbiguousQuantifiedAlternation(pattern: string): boolean {
   return false;
 }
 
+/** Remove a ReDoS-prone filter from a bridge config (the bridge keeps forwarding, unfiltered). */
+function dropUnsafeFilterPattern(bridge: UCPBridgeConfig): void {
+  if (bridge.filterPattern && !isSafeRegexPattern(bridge.filterPattern)) {
+    log.warn('Dropping unsafe bridge filter pattern (ReDoS risk)', {
+      bridgeId: bridge.id,
+    });
+    bridge.filterPattern = undefined;
+  }
+}
+
 // ============================================================================
 // Bridge Store Interface
 // ============================================================================
@@ -253,12 +263,7 @@ export class UCPBridgeManager {
     // unsafe pattern (the bridge keeps forwarding, just unfiltered) rather than
     // compiling and running it — the owner can re-add a safe filter.
     for (const bridge of loaded) {
-      if (bridge.filterPattern && !isSafeRegexPattern(bridge.filterPattern)) {
-        log.warn('Dropping unsafe bridge filter pattern (ReDoS risk)', {
-          bridgeId: bridge.id,
-        });
-        bridge.filterPattern = undefined;
-      }
+      dropUnsafeFilterPattern(bridge);
     }
     this.bridges = loaded;
   }
@@ -274,6 +279,8 @@ export class UCPBridgeManager {
    * Add a bridge configuration at runtime.
    */
   addBridge(config: UCPBridgeConfig): void {
+    // Same ReDoS guard as loadBridges(): the filter runs synchronously against inbound text.
+    dropUnsafeFilterPattern(config);
     this.bridges.push(config);
   }
 
@@ -310,6 +317,9 @@ export class UCPBridgeManager {
 
     const sourceId = msg.channelInstanceId;
     let forwardCount = 0;
+    // Overlapping bridges (e.g. "A -> B" plus "B <-> A both") all match the same
+    // message — deliver it at most once per target channel.
+    const deliveredTo = new Set<string>();
 
     for (const bridge of this.bridges) {
       if (!bridge.enabled) continue;
@@ -333,6 +343,8 @@ export class UCPBridgeManager {
       // source === target bridge) — that would just echo to the owner.
       if (targetId === sourceId) continue;
 
+      if (deliveredTo.has(targetId)) continue;
+
       // Apply filter pattern if configured
       if (bridge.filterPattern) {
         const text = extractTextFromContent(msg.content);
@@ -350,14 +362,19 @@ export class UCPBridgeManager {
           ...msg,
           direction: 'outbound',
           channelInstanceId: targetId,
+          // replyToId is a message id on the SOURCE platform; the target platform would reject it as
+          // a reply reference and the whole forward would fail silently. Keep it as metadata instead.
+          replyToId: undefined,
           metadata: {
             ...msg.metadata,
             bridgedFrom: sourceId,
             originalExternalId: msg.externalId,
+            ...(msg.replyToId ? { originalReplyToId: msg.replyToId } : {}),
           },
         };
 
         await this.sendFn(targetId, forwardedMsg);
+        deliveredTo.add(targetId);
         forwardCount++;
       } catch {
         // Log but don't fail — bridging is best-effort

@@ -85,7 +85,7 @@ describe('CodeGenerator', () => {
     mockValidateCode.mockReturnValue({ valid: true, errors: [] });
     mockSandboxExecutor.execute.mockResolvedValue({
       ok: true,
-      value: { value: 42, memoryUsed: 1024 },
+      value: { success: true, value: 42, memoryUsed: 1024, executionTime: 1 },
     });
   });
 
@@ -636,7 +636,7 @@ describe('CodeGenerator', () => {
     it('should return memoryUsed from sandbox result', async () => {
       mockSandboxExecutor.execute.mockResolvedValue({
         ok: true,
-        value: { value: 'result', memoryUsed: 2048 },
+        value: { success: true, value: 'result', memoryUsed: 2048, executionTime: 1 },
       });
 
       const generator = new CodeGenerator();
@@ -644,6 +644,53 @@ describe('CodeGenerator', () => {
 
       expect(result.success).toBe(true);
       expect(result.memoryUsed).toBe(2048);
+    });
+
+    // F950: the real sandbox returns ok({ success: false, error }) when the
+    // code throws/rejects — Result.ok only means the sandbox ran.
+    it('reports a runtime error (ok Result with success:false) as a failure', async () => {
+      mockSandboxExecutor.execute.mockResolvedValueOnce({
+        ok: true,
+        value: { success: false, error: 'Error: boom', executionTime: 1 },
+      });
+
+      const generator = new CodeGenerator();
+      const result = await generator.execute("throw new Error('boom');", 'javascript', {
+        userId: 'u1',
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Error: boom');
+      expect(result.output).toBeUndefined();
+      expect(generator.getStats('u1').successRate).toBe(0);
+    });
+
+    // F951: the sandbox runs code as the body of an async function, so only an
+    // explicit `return` yields a value; a `function() {` IIFE wrapper is also
+    // rejected by the sandbox validator (/\bFunction\s*\(/i).
+    describe('wrapped code handed to the sandbox', () => {
+      async function wrappedFor(code: string): Promise<string> {
+        mockSandboxExecutor.execute.mockClear();
+        await new CodeGenerator().execute(code, 'javascript');
+        return mockSandboxExecutor.execute.mock.calls[0]![0] as string;
+      }
+
+      it('returns the value of a single expression', async () => {
+        const wrapped = await wrappedFor('1 + 1 // two');
+        expect(wrapped).toBe('return (\n1 + 1 // two\n);');
+      });
+
+      it('passes statement code through unwrapped so its own return works', async () => {
+        const code = 'const x = 20;\nreturn x + 1;';
+        const wrapped = await wrappedFor(code);
+        expect(wrapped).toBe(code);
+        expect(/\bFunction\s*\(/i.test(wrapped)).toBe(false);
+      });
+
+      it('returns module.exports for module-style code', async () => {
+        const wrapped = await wrappedFor('module.exports = { a: 1 };');
+        expect(wrapped.trim().endsWith('return __module__.exports;')).toBe(true);
+      });
     });
   });
 
@@ -1089,7 +1136,7 @@ describe('CodeGenerator', () => {
       // First execution succeeds
       mockSandboxExecutor.execute.mockResolvedValueOnce({
         ok: true,
-        value: { value: 1 },
+        value: { success: true, value: 1, executionTime: 1 },
       });
       await generator.execute('1 + 1', 'javascript', { userId: 'user-1' });
 
@@ -1124,7 +1171,7 @@ describe('CodeGenerator', () => {
       // JS success
       mockSandboxExecutor.execute.mockResolvedValueOnce({
         ok: true,
-        value: { value: 1 },
+        value: { success: true, value: 1, executionTime: 1 },
       });
       await generator.execute('1', 'javascript', { userId: 'user-1' });
 
@@ -1138,7 +1185,7 @@ describe('CodeGenerator', () => {
       // TS success
       mockSandboxExecutor.execute.mockResolvedValueOnce({
         ok: true,
-        value: { value: 1 },
+        value: { success: true, value: 1, executionTime: 1 },
       });
       await generator.execute('1', 'typescript', { userId: 'user-1' });
 
@@ -1215,7 +1262,7 @@ describe('executeCodeSnippet', () => {
     mockValidateCode.mockReturnValue({ valid: true, errors: [] });
     mockSandboxExecutor.execute.mockResolvedValue({
       ok: true,
-      value: { value: 'result', memoryUsed: 512 },
+      value: { success: true, value: 'result', memoryUsed: 512, executionTime: 1 },
     });
   });
 

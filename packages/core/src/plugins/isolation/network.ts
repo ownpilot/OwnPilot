@@ -286,11 +286,24 @@ function isPrivateHostname(hostname: string): boolean {
 
   if (host === 'localhost' || host.endsWith('.localhost')) return true;
   if (host === '0.0.0.0' || host === '::' || host === '::1') return true;
-  if (host.startsWith('fe80:') || host.startsWith('fc') || host.startsWith('fd')) return true;
 
-  // IPv4-mapped IPv6: `::ffff:a.b.c.d` reaches the same v4 address.
-  const v4mapped = host.match(/^::ffff:(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/);
-  if (v4mapped) return isPrivateIpv4(v4mapped[1]!);
+  if (host.includes(':')) {
+    // IPv6 literal. Prefix checks only apply here — on a DNS name a bare
+    // `fc`/`fd` prefix would block public hosts like fcm.googleapis.com.
+    if (/^fe[89ab][0-9a-f]:/.test(host) || /^f[cd][0-9a-f]{2}:/.test(host)) return true;
+
+    // IPv4-mapped IPv6 reaches the same v4 address. WHATWG URL serializes
+    // `[::ffff:127.0.0.1]` to the hex form `::ffff:7f00:1`, so check both.
+    const v4mapped = host.match(/^::ffff:(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/);
+    if (v4mapped) return isPrivateIpv4(v4mapped[1]!);
+    const v4mappedHex = host.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+    if (v4mappedHex) {
+      const hi = parseInt(v4mappedHex[1]!, 16);
+      const lo = parseInt(v4mappedHex[2]!, 16);
+      return isPrivateIpv4(`${hi >> 8}.${hi & 0xff}.${lo >> 8}.${lo & 0xff}`);
+    }
+    return false;
+  }
 
   return isPrivateIpv4(host);
 }

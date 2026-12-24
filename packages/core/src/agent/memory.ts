@@ -235,7 +235,7 @@ export class ConversationMemory {
         }
       }
 
-      return this.truncateOldToolResults(kept);
+      return this.truncateTextToBudget(this.truncateOldToolResults(kept));
     }
 
     return this.truncateOldToolResults(messages);
@@ -355,6 +355,89 @@ export class ConversationMemory {
         };
       });
       return changed ? { ...msg, toolResults: truncatedResults } : msg;
+    });
+  }
+
+  /**
+   * Share the remaining budget across text payloads in the entire kept turn.
+   * Per-result caps alone cannot bound a batch of tool results or a large user
+   * prompt followed by tool calls. Preserve call IDs/arguments and stored history.
+   */
+  private truncateTextToBudget(messages: Message[]): Message[] {
+    const totalTokens = messages.reduce((sum, message) => sum + this.estimateTokens(message), 0);
+    if (totalTokens <= this.config.maxTokens) return messages;
+
+    const textLengths = messages.map((message) => {
+      const content =
+        typeof message.content === 'string'
+          ? message.content.length
+          : message.content.reduce(
+              (sum, part) => sum + (part.type === 'text' ? part.text.length : 0),
+              0
+            );
+      return (
+        content +
+        (message.toolResults ?? []).reduce((sum, result) => sum + result.content.length, 0)
+      );
+    });
+    const fixedTokens = messages.reduce(
+      (sum, message) =>
+        sum +
+        this.estimateTokens({
+          ...message,
+          content:
+            typeof message.content === 'string'
+              ? ''
+              : message.content.map((part) =>
+                  part.type === 'text' ? { ...part, text: '' } : part
+                ),
+          toolResults: message.toolResults?.map((result) => ({ ...result, content: '' })),
+        }),
+      0
+    );
+    const availableTokens = this.config.maxTokens - fixedTokens;
+    const totalTextLength = textLengths.reduce((sum, length) => sum + length, 0);
+    if (availableTokens <= 0 || totalTextLength === 0) {
+      // Tool arguments and images are indivisible: never corrupt JSON or remove
+      // a call/result pair just to satisfy a text budget.
+      log.warn('Context metadata exceeds the text budget; compaction is required');
+      return messages;
+    }
+
+    // Keep short user instructions readable even when tool outputs dominate.
+    const requestedReserves = messages.map((message, index) =>
+      message.role === 'user' ? Math.min(64, Math.ceil(textLengths[index]! / 4)) : 0
+    );
+    const requestedTotal = requestedReserves.reduce((sum, value) => sum + value, 0);
+    const scale = requestedTotal > 0 ? Math.min(1, availableTokens / requestedTotal) : 0;
+    const reserves = requestedReserves.map((value) => Math.floor(value * scale));
+    const remainingTokens = availableTokens - reserves.reduce((sum, value) => sum + value, 0);
+    const note = '\n[...truncated to fit context budget]';
+
+    return messages.map((message, index) => {
+      const textLength = textLengths[index]!;
+      if (textLength === 0) return message;
+      const allowedChars =
+        (reserves[index]! + Math.floor((remainingTokens * textLength) / totalTextLength)) * 4;
+      if (textLength <= allowedChars) return message;
+      const shrink = (text: string): string => {
+        const limit = Math.floor((allowedChars * text.length) / textLength);
+        if (text.length <= limit) return text;
+        return text.slice(0, Math.max(0, limit - note.length)) + note.slice(0, limit);
+      };
+      return {
+        ...message,
+        content:
+          typeof message.content === 'string'
+            ? shrink(message.content)
+            : message.content.map((part) =>
+                part.type === 'text' ? { ...part, text: shrink(part.text) } : part
+              ),
+        toolResults: message.toolResults?.map((result) => ({
+          ...result,
+          content: shrink(result.content),
+        })),
+      };
     });
   }
 

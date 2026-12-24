@@ -293,7 +293,7 @@ function adaptBlock(content: UCPContent, cap: UCPChannelCapabilities): UCPConten
   if (result.type === 'text' && cap.limits.maxTextLength && result.text) {
     const max = cap.limits.maxTextLength;
     if (result.text.length > max) {
-      result = { ...result, text: result.text.slice(0, max - 14) + '\n[truncated]' };
+      result = { ...result, text: truncateText(result.text, max) };
     }
   }
 
@@ -304,9 +304,26 @@ function adaptBlock(content: UCPContent, cap: UCPChannelCapabilities): UCPConten
 // Content Conversion Helpers
 // ============================================================================
 
+/**
+ * Cut `text` to at most `max` UTF-16 units, ending with a truncation marker when there is room.
+ * Never splits a surrogate pair: a lone high surrogate at the cut would be an invalid string.
+ */
+function truncateText(text: string, max: number): string {
+  const marker = '\n[truncated]';
+  let cut = max - 14; // historic 2-unit headroom beyond the marker length
+  const useMarker = cut >= 1;
+  if (!useMarker) cut = max;
+  const last = text.charCodeAt(cut - 1);
+  if (cut > 1 && last >= 0xd800 && last <= 0xdbff) cut -= 1;
+  return text.slice(0, cut) + (useMarker ? marker : '');
+}
+
 function buttonsToText(content: UCPContent): UCPContent {
   if (!content.buttons?.length) return { ...content, type: 'text' };
-  const lines = content.buttons.map((b, i) => `${i + 1}. ${b.label}`);
+  // A url button's payload IS the link; the label alone would leave it unreachable.
+  const lines = content.buttons.map((b, i) =>
+    b.action === 'url' && b.value ? `${i + 1}. ${b.label}: ${b.value}` : `${i + 1}. ${b.label}`
+  );
   const prefix = content.text ? `${content.text}\n\n` : '';
   return {
     type: 'text',
@@ -334,17 +351,22 @@ function cardToText(content: UCPContent): UCPContent {
 
 /** Strip Markdown formatting to plain text. */
 export function stripMarkdown(text: string): string {
-  return text
+  // Code is stashed first and restored verbatim at the end: its content (globs such as `src/**/*.ts`,
+  // `a * b`) must not be touched by the emphasis rules below. U+E000 (private use) delimits the slots.
+  const code: string[] = [];
+  const stash = (value: string): string => `${code.push(value) - 1}`;
+  const stripped = text
+    .replace(/`{3}[\s\S]*?`{3}/g, (m) => stash(m.replace(/`{3}\w*\n?/g, '').trim())) // code blocks
+    .replace(/`(.*?)`/g, (_, inner: string) => stash(inner)) // inline code
     .replace(/\*\*(.*?)\*\*/g, '$1') // bold
     .replace(/\*(.*?)\*/g, '$1') // italic
     .replace(/~~(.*?)~~/g, '$1') // strikethrough
-    .replace(/`{3}[\s\S]*?`{3}/g, (m) => m.replace(/`{3}\w*\n?/g, '').trim()) // code blocks
-    .replace(/`(.*?)`/g, '$1') // inline code
-    .replace(/#{1,6}\s/g, '') // headings
+    .replace(/^#{1,6}[ \t]+/gm, '') // headings (line start only: "C# and F#" keeps its '#')
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1') // links
     .replace(/^>\s/gm, '') // blockquotes
     .replace(/^[-*+]\s/gm, '- ') // list items
     .trim();
+  return stripped.replace(/(\d+)/g, (_, n: string) => code[Number(n)] ?? '');
 }
 
 /** Strip HTML tags to plain text. */
@@ -353,10 +375,10 @@ export function stripHtml(text: string): string {
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/p>/gi, '\n\n')
     .replace(/<[^>]+>/g, '')
-    .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, '&') // last: decoding it first would double-decode '&amp;lt;' into '<'
     .trim();
 }

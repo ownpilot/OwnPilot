@@ -25,7 +25,6 @@ import type {
   CompletionResponse,
   StreamChunk,
   AIProvider,
-  TokenUsage,
   Message,
   ToolCall,
 } from '../types.js';
@@ -37,7 +36,14 @@ import {
   type ResolvedProviderConfig,
 } from './configs/index.js';
 import { getAuthHeader, type ResolvedAuth } from './configs/types.js';
-import { readSseData, runProviderHealthCheck, approximateTokenCount } from './shared.js';
+import { hasFixedSampling } from './model-params.js';
+import {
+  approximateTokenCount,
+  mapOpenAIStyleUsage,
+  readSseData,
+  runProviderHealthCheck,
+  type OpenAIStyleUsage,
+} from './shared.js';
 import { getLog } from '../../services/get-log.js';
 
 const log = getLog('OpenAICompatible');
@@ -89,11 +95,7 @@ interface OpenAIResponse {
   choices?: OpenAIChoice[];
   model?: string;
   created?: number;
-  usage?: {
-    prompt_tokens?: number;
-    completion_tokens?: number;
-    total_tokens?: number;
-  };
+  usage?: OpenAIStyleUsage;
 }
 
 /**
@@ -260,7 +262,7 @@ export class OpenAICompatibleProvider implements IProvider {
         content,
         toolCalls: this.parseToolCalls(choice.message?.tool_calls),
         finishReason: this.mapFinishReason(choice.finish_reason ?? 'stop'),
-        usage: data.usage ? this.mapUsage(data.usage) : undefined,
+        usage: data.usage ? mapOpenAIStyleUsage(data.usage) : undefined,
         model: data.model ?? model,
         createdAt: new Date((data.created ?? Date.now() / 1000) * 1000),
         ...(bridgeConvId || bridgeSessionId
@@ -401,7 +403,7 @@ export class OpenAICompatibleProvider implements IProvider {
             finishReason: choice?.finish_reason
               ? this.mapFinishReason(choice.finish_reason)
               : undefined,
-            usage: parsed.usage ? this.mapUsage(parsed.usage) : undefined,
+            usage: parsed.usage ? mapOpenAIStyleUsage(parsed.usage) : undefined,
             ...(choice?.finish_reason != null && (bridgeConvId || bridgeSessionId)
               ? {
                   responseMetadata: { bridgeConversationId: bridgeConvId, bridgeSessionId },
@@ -505,10 +507,11 @@ export class OpenAICompatibleProvider implements IProvider {
     if (request.model.maxTokens) {
       body.max_tokens = request.model.maxTokens;
     }
-    if (request.model.temperature !== undefined) {
+    const fixedSampling = hasFixedSampling(this.providerId, model);
+    if (request.model.temperature !== undefined && !fixedSampling) {
       body.temperature = request.model.temperature;
     }
-    if (request.model.topP !== undefined) {
+    if (request.model.topP !== undefined && !fixedSampling) {
       body.top_p = request.model.topP;
     }
     if (request.model.frequencyPenalty !== undefined) {
@@ -681,18 +684,6 @@ export class OpenAICompatibleProvider implements IProvider {
       default:
         return 'stop';
     }
-  }
-
-  private mapUsage(usage: {
-    prompt_tokens?: number;
-    completion_tokens?: number;
-    total_tokens?: number;
-  }): TokenUsage {
-    return {
-      promptTokens: usage.prompt_tokens ?? 0,
-      completionTokens: usage.completion_tokens ?? 0,
-      totalTokens: usage.total_tokens ?? 0,
-    };
   }
 }
 

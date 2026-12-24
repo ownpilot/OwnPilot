@@ -61,7 +61,7 @@ export async function deriveKey(
     const derivedKey = await crypto.subtle.deriveKey(
       {
         name: 'PBKDF2',
-        salt,
+        salt: new Uint8Array(salt),
         iterations: opts.iterations,
         hash: opts.hash,
       },
@@ -111,7 +111,7 @@ export async function deriveKeyBytes(
     const bits = await crypto.subtle.deriveBits(
       {
         name: 'PBKDF2',
-        salt,
+        salt: new Uint8Array(salt),
         iterations: opts.iterations,
         hash: opts.hash,
       },
@@ -135,7 +135,7 @@ export async function deriveKeyBytes(
  * @param length - Salt length in bytes (default: 32)
  * @returns Random salt as Uint8Array
  */
-export function generateSalt(length: number = 32): Uint8Array {
+export function generateSalt(length: number = 32): Uint8Array<ArrayBuffer> {
   return crypto.getRandomValues(new Uint8Array(length));
 }
 
@@ -144,7 +144,7 @@ export function generateSalt(length: number = 32): Uint8Array {
  *
  * @returns Random 12-byte IV (recommended for AES-GCM)
  */
-export function generateIV(): Uint8Array {
+export function generateIV(): Uint8Array<ArrayBuffer> {
   return crypto.getRandomValues(new Uint8Array(12));
 }
 
@@ -154,7 +154,7 @@ export function generateIV(): Uint8Array {
  * @param length - Key length in bytes (default: 32 for 256 bits)
  * @returns Random key as Uint8Array
  */
-export function generateMasterKey(length: number = 32): Uint8Array {
+export function generateMasterKey(length: number = 32): Uint8Array<ArrayBuffer> {
   return crypto.getRandomValues(new Uint8Array(length));
 }
 
@@ -168,7 +168,7 @@ export function toBase64(data: Uint8Array): string {
 /**
  * Convert base64 string to Uint8Array
  */
-export function fromBase64(base64: string): Uint8Array {
+export function fromBase64(base64: string): Uint8Array<ArrayBuffer> {
   return new Uint8Array(Buffer.from(base64, 'base64'));
 }
 
@@ -182,7 +182,7 @@ export function toHex(data: Uint8Array): string {
 /**
  * Convert hex string to Uint8Array
  */
-export function fromHex(hex: string): Uint8Array {
+export function fromHex(hex: string): Uint8Array<ArrayBuffer> {
   return new Uint8Array(Buffer.from(hex, 'hex'));
 }
 
@@ -216,6 +216,5 @@ export function secureCompare(a: Uint8Array, b: Uint8Array): boolean {
  * Note: This is best-effort as JS doesn't guarantee memory clearing
  */
 export function secureClear(data: Uint8Array): void {
-  crypto.getRandomValues(data); // Overwrite with random data
-  data.fill(0); // Then fill with zeros
+  data.fill(0);
 }

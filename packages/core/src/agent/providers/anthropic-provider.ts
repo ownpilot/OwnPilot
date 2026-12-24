@@ -15,6 +15,7 @@ import type {
   StreamChunk,
   ToolCall,
   Message,
+  TokenUsage,
   AIProvider,
 } from '../types.js';
 import { BaseProvider, DEFAULT_RETRY_CONFIG } from '../base-provider.js';
@@ -31,6 +32,8 @@ import {
 } from '../debug.js';
 import { getErrorMessage } from '../../services/error-utils.js';
 import { sanitizeToolName, desanitizeToolName } from '../tool-namespace.js';
+import { getDefaultModelForProvider, loadProviderConfig } from './configs/index.js';
+import { hasFixedSampling, isAdaptiveOnlyClaude } from './model-params.js';
 import { readSseData, runProviderHealthCheck } from './shared.js';
 
 /**
@@ -55,9 +58,28 @@ interface AnthropicResponse {
   content?: AnthropicContent[];
   model?: string;
   stop_reason?: string;
-  usage?: {
-    input_tokens?: number;
-    output_tokens?: number;
+  usage?: AnthropicUsage;
+}
+
+/** `input_tokens` counts only the uncached remainder of the prompt. */
+interface AnthropicUsage {
+  input_tokens?: number;
+  output_tokens?: number;
+  cache_read_input_tokens?: number | null;
+  cache_creation_input_tokens?: number | null;
+}
+
+function mapAnthropicUsage(usage: AnthropicUsage | undefined, outputTokens?: number): TokenUsage {
+  const cached = usage?.cache_read_input_tokens;
+  const written = usage?.cache_creation_input_tokens;
+  const promptTokens = (usage?.input_tokens ?? 0) + (cached ?? 0) + (written ?? 0);
+  const completionTokens = outputTokens ?? usage?.output_tokens ?? 0;
+  return {
+    promptTokens,
+    completionTokens,
+    totalTokens: promptTokens + completionTokens,
+    ...(cached != null && { cachedTokens: cached }),
+    ...(written != null && { cacheWriteTokens: written }),
   };
 }
 
@@ -77,15 +99,11 @@ interface AnthropicStreamEvent {
   index?: number;
   message?: {
     id?: string;
-    usage?: {
-      input_tokens?: number;
-      output_tokens?: number;
-    };
+    usage?: AnthropicUsage;
   };
-  usage?: {
-    input_tokens?: number;
-    output_tokens?: number;
-  };
+  usage?: AnthropicUsage;
+  /** Present on `type: 'error'` events */
+  error?: { type?: string; message?: string };
 }
 
 /**
@@ -121,7 +139,11 @@ export class AnthropicProvider extends BaseProvider {
             'anthropic-version': '2023-06-01',
             'anthropic-dangerous-direct-browser-access': 'true',
           },
-          body: JSON.stringify({ model: 'claude-3-5-haiku-20241022', max_tokens: 1, messages: [] }),
+          body: JSON.stringify({
+            model: getDefaultModelForProvider('anthropic')?.id,
+            max_tokens: 1,
+            messages: [],
+          }),
           signal,
         }),
     });
@@ -140,6 +162,8 @@ export class AnthropicProvider extends BaseProvider {
 
     const anthropicTools = this.buildAnthropicTools(request);
     const thinkingEnabled = !!request.thinking;
+    const adaptiveOnly = isAdaptiveOnlyClaude(request.model.model);
+    const fixedSampling = adaptiveOnly || hasFixedSampling('anthropic', request.model.model);
 
     const body: Record<string, unknown> = {
       model: request.model.model,
@@ -147,8 +171,8 @@ export class AnthropicProvider extends BaseProvider {
       system: systemMessage ? this.buildSystemBlocks(systemMessage) : undefined,
       messages: this.buildAnthropicMessages(otherMessages),
       // Temperature is incompatible with thinking — omit when enabled
-      ...(thinkingEnabled ? {} : { temperature: request.model.temperature }),
-      top_p: request.model.topP,
+      ...(thinkingEnabled || fixedSampling ? {} : { temperature: request.model.temperature }),
+      top_p: fixedSampling ? undefined : request.model.topP,
       stop_sequences: request.model.stop as string[] | undefined,
       tools: anthropicTools,
       tool_choice: anthropicTools
@@ -158,7 +182,7 @@ export class AnthropicProvider extends BaseProvider {
 
     // Add thinking configuration
     if (request.thinking) {
-      body.thinking = this.buildThinkingParam(request.thinking);
+      body.thinking = this.buildThinkingParam(request.thinking, adaptiveOnly);
       // Adaptive thinking supports effort via output_config
       if (request.thinking.type === 'adaptive' && request.thinking.effort) {
         body.output_config = { effort: request.thinking.effort };
@@ -247,13 +271,7 @@ export class AnthropicProvider extends BaseProvider {
           content: textContent,
           toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
           finishReason: this.mapAnthropicStopReason(data.stop_reason ?? 'end_turn'),
-          usage: {
-            promptTokens: data.usage?.input_tokens ?? 0,
-            completionTokens: data.usage?.output_tokens ?? 0,
-            totalTokens: (data.usage?.input_tokens ?? 0) + (data.usage?.output_tokens ?? 0),
-            cachedTokens: (data.usage as Record<string, number> | undefined)
-              ?.cache_read_input_tokens,
-          },
+          usage: mapAnthropicUsage(data.usage),
           model: data.model ?? request.model.model,
           createdAt: new Date(),
           thinkingContent: thinkingContent || undefined,
@@ -304,11 +322,13 @@ export class AnthropicProvider extends BaseProvider {
       return;
     }
 
-    const systemMessage = request.messages.find((m) => m.role === 'system');
+    const systemMessage = this.extractSystemMessage(request.messages);
     const otherMessages = request.messages.filter((m) => m.role !== 'system');
 
     const streamTools = this.buildAnthropicTools(request);
     const thinkingEnabled = !!request.thinking;
+    const adaptiveOnly = isAdaptiveOnlyClaude(request.model.model);
+    const fixedSampling = adaptiveOnly || hasFixedSampling('anthropic', request.model.model);
 
     const body: Record<string, unknown> = {
       model: request.model.model,
@@ -316,7 +336,7 @@ export class AnthropicProvider extends BaseProvider {
       system: systemMessage ? this.buildSystemBlocks(systemMessage) : undefined,
       messages: this.buildAnthropicMessages(otherMessages),
       // Temperature is incompatible with thinking — omit when enabled
-      ...(thinkingEnabled ? {} : { temperature: request.model.temperature }),
+      ...(thinkingEnabled || fixedSampling ? {} : { temperature: request.model.temperature }),
       tools: streamTools,
       tool_choice: streamTools
         ? this.mapAnthropicToolChoice(request.toolChoice, thinkingEnabled)
@@ -326,7 +346,7 @@ export class AnthropicProvider extends BaseProvider {
 
     // Add thinking configuration
     if (request.thinking) {
-      body.thinking = this.buildThinkingParam(request.thinking);
+      body.thinking = this.buildThinkingParam(request.thinking, adaptiveOnly);
       if (request.thinking.type === 'adaptive' && request.thinking.effort) {
         body.output_config = { effort: request.thinking.effort };
       }
@@ -372,8 +392,8 @@ export class AnthropicProvider extends BaseProvider {
       // Track tool calls across content blocks
       const toolCallBlocks: Array<{ id: string; name: string; arguments: string }> = [];
       let currentToolBlockIndex = -1;
-      // Track input tokens from message_start
-      let inputTokens = 0;
+      // Input-side usage (including cache counts) arrives in message_start
+      let startUsage: AnthropicUsage | undefined;
       // Track thinking blocks for tool use roundtrips
       const thinkingBlocks: Record<string, unknown>[] = [];
       // Current thinking block being streamed
@@ -388,7 +408,7 @@ export class AnthropicProvider extends BaseProvider {
 
           if (parsed.type === 'message_start') {
             // Capture input token count from the initial message
-            inputTokens = parsed.message?.usage?.input_tokens ?? 0;
+            startUsage = parsed.message?.usage;
           } else if (parsed.type === 'content_block_start') {
             currentBlockType = parsed.content_block?.type;
 
@@ -468,17 +488,22 @@ export class AnthropicProvider extends BaseProvider {
               }),
             });
             return;
+          } else if (parsed.type === 'error') {
+            // Mid-stream error event (e.g. overloaded_error after HTTP 200).
+            // Without this the stream just ends — no done, no error — and the
+            // truncated turn is treated as a successful reply.
+            yield err(
+              new InternalError(
+                `Anthropic stream error: ${parsed.error?.type ?? 'error'} - ${parsed.error?.message ?? 'unknown'}`
+              )
+            );
+            return;
           } else if (parsed.type === 'message_delta') {
-            const outputTokens = parsed.usage?.output_tokens ?? 0;
             yield ok({
               id: '',
               done: false,
               finishReason: this.mapAnthropicStopReason(parsed.delta?.stop_reason ?? 'end_turn'),
-              usage: {
-                promptTokens: inputTokens,
-                completionTokens: outputTokens,
-                totalTokens: inputTokens + outputTokens,
-              },
+              usage: mapAnthropicUsage(startUsage, parsed.usage?.output_tokens ?? 0),
             });
           }
         } catch {
@@ -491,26 +516,17 @@ export class AnthropicProvider extends BaseProvider {
   }
 
   async getModels(): Promise<Result<string[], InternalError>> {
-    // Anthropic doesn't have a models endpoint, return known models
-    return ok([
-      'claude-opus-4-6',
-      'claude-sonnet-4-6',
-      'claude-sonnet-4-5-20250929',
-      'claude-opus-4-5-20251101',
-      'claude-haiku-4-5-20251001',
-      'claude-3-5-sonnet-20241022',
-      'claude-3-5-haiku-20241022',
-      'claude-3-opus-20240229',
-    ]);
+    return ok(loadProviderConfig('anthropic')?.models.map((m) => m.id) ?? []);
   }
 
   /**
    * Build the Anthropic thinking parameter from our ThinkingConfig.
    */
   private buildThinkingParam(
-    thinking: NonNullable<CompletionRequest['thinking']>
+    thinking: NonNullable<CompletionRequest['thinking']>,
+    adaptiveOnly: boolean
   ): Record<string, unknown> {
-    if (thinking.type === 'adaptive') {
+    if (thinking.type === 'adaptive' || adaptiveOnly) {
       return { type: 'adaptive' };
     }
     // Manual mode: type: 'enabled' with budget_tokens

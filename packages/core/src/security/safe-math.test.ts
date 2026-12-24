@@ -68,11 +68,27 @@ describe('evaluateMathExpression', () => {
       expectNumber(evaluateMathExpression('2 ^ 10'), 1024);
     });
 
-    it('** literal in input is not supported (tokenizer consumes * individually)', () => {
-      // The tokenizer checks single-char operators (including *) before **,
-      // so '3 ** 3' tokenizes as 3, *, *, 3 which is invalid. Use ^ instead.
-      const result = evaluateMathExpression('3 ** 3');
-      expectError(result);
+    it('** literal (spaced) computes power', () => {
+      // Round 20260917-h4: adjacent '**' now tokenizes as the power operator
+      // (previously the single-char '*' scan consumed each star and '**'
+      // expressions errored). Whitespace around the pair does not split it.
+      expectNumber(evaluateMathExpression('3 ** 3'), 27);
+    });
+
+    it('** literal (adjacent) computes power', () => {
+      expectNumber(evaluateMathExpression('2**3'), 8);
+    });
+
+    it('** with fractional exponent computes', () => {
+      expectNumber(evaluateMathExpression('4**0.5'), 2);
+    });
+
+    it('** before a unary minus exponent computes', () => {
+      expectNumber(evaluateMathExpression('2**-3'), 0.125);
+    });
+
+    it('stars separated by whitespace stay invalid (3 * * 3)', () => {
+      expectError(evaluateMathExpression('3 * * 3'));
     });
 
     it('^ is the canonical power operator', () => {
@@ -104,9 +120,10 @@ describe('evaluateMathExpression', () => {
       expectNumber(evaluateMathExpression('2^3^2'), 512);
     });
 
-    it('** literal in input fails (use ^ instead)', () => {
-      // Same tokenizer limitation: ** is not recognized as a single token
-      expectError(evaluateMathExpression('2**3**2'));
+    it('** literal computes power (right-associative)', () => {
+      // Round 20260917-h4: adjacent '**' tokenizes as the power operator, so
+      // 2**3**2 evaluates right-associatively instead of erroring.
+      expectNumber(evaluateMathExpression('2**3**2'), 512);
     });
 
     it('3^2^1 = 3^(2^1) = 3^2 = 9', () => {
@@ -373,6 +390,37 @@ describe('evaluateMathExpression', () => {
     });
 
     it('5e0 = 5', () => {
+      expectNumber(evaluateMathExpression('5e0'), 5);
+    });
+  });
+
+  describe('error: malformed numbers', () => {
+    // Round 20260917-h5: the scanner consumes [\d.eE] greedily into one token;
+    // Number() validates the FULL token so over-consumed tails ("1.2.3",
+    // "1.2e3.4", "1e+") surface as errors instead of parseFloat's silent
+    // prefix truncation.
+    it('rejects a double-dot float (1.2.3) instead of truncating', () => {
+      expectError(evaluateMathExpression('1.2.3'));
+    });
+
+    it('rejects arithmetic on a truncated float (1.2.3 + 1)', () => {
+      expectError(evaluateMathExpression('1.2.3 + 1'));
+    });
+
+    it('rejects a malformed exponent tail (1.2e3.4)', () => {
+      expectError(evaluateMathExpression('1.2e3.4'));
+    });
+
+    it('rejects an incomplete exponent sign (1e+)', () => {
+      expectError(evaluateMathExpression('1e+'));
+    });
+
+    it('valid decimals and scientific notation still parse (controls)', () => {
+      expectNumber(evaluateMathExpression('1.2 + 1'), 2.2);
+      expectNumber(evaluateMathExpression('1e5'), 100000);
+      expectNumber(evaluateMathExpression('2.5e+4'), 25000);
+      expectNumber(evaluateMathExpression('1.'), 1);
+      expectNumber(evaluateMathExpression('.5 + 1'), 1.5);
       expectNumber(evaluateMathExpression('5e0'), 5);
     });
   });

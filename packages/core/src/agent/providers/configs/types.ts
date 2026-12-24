@@ -34,6 +34,12 @@ export interface ModelConfig {
   inputPrice: number;
   /** Output price per 1M tokens (USD) */
   outputPrice: number;
+  /** Cache-read price per 1M tokens (USD), when the catalog lists one */
+  cacheReadPrice?: number;
+  /** Cache-write price per 1M tokens (USD), when the catalog lists one */
+  cacheWritePrice?: number;
+  /** `false` when the model has fixed sampling and rejects `temperature` */
+  temperature?: false;
   /** Model capabilities */
   capabilities: ModelCapability[];
   /** Is this the default model for this provider */

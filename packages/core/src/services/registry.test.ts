@@ -160,6 +160,85 @@ describe('ServiceRegistry', () => {
       await expect(registry.dispose()).resolves.toBeUndefined();
     });
   });
+
+  describe('dispose after re-registration (round 74)', () => {
+    // register() used to keep the REPLACED instance's entry in a flat
+    // disposables array: dispose() then double-disposed services no longer
+    // reachable from the registry, and replacing a disposable with a plain
+    // object still disposed the old one. Disposal records are now keyed by
+    // token name, so re-registration replaces (or clears) exactly one.
+    it('does not dispose an instance replaced under the same token', async () => {
+      const token = new ServiceToken<{ disposed: number; dispose(): void }>('replaced');
+      const first = {
+        disposed: 0,
+        dispose() {
+          this.disposed += 1;
+        },
+      };
+      const second = {
+        disposed: 0,
+        dispose() {
+          this.disposed += 1;
+        },
+      };
+
+      registry.register(token, first);
+      registry.register(token, second);
+      expect(registry.get(token)).toBe(second);
+
+      await registry.dispose();
+      expect(second.disposed).toBe(1);
+      expect(first.disposed).toBe(0);
+    });
+
+    it('clears the disposal record when a disposable is replaced by a plain object', async () => {
+      const token = new ServiceToken<unknown>('downgraded');
+      const old = {
+        disposed: 0,
+        dispose() {
+          this.disposed += 1;
+        },
+      };
+
+      registry.register(token, old);
+      registry.register(token, { plain: true });
+
+      await registry.dispose();
+      expect(old.disposed).toBe(0);
+    });
+
+    it('disposes a factory-created disposable exactly once', async () => {
+      const token = new ServiceToken<{ dispose(): void }>('lazy.disposable');
+      let disposedCount = 0;
+      registry.registerFactory(token, () => ({
+        dispose() {
+          disposedCount += 1;
+        },
+      }));
+
+      registry.get(token);
+      registry.get(token);
+      await registry.dispose();
+
+      expect(disposedCount).toBe(1);
+    });
+
+    it('reset() drops disposal records without disposing', () => {
+      const token = new ServiceToken<{ disposed: number; dispose(): void }>('resetting');
+      const svc = {
+        disposed: 0,
+        dispose() {
+          this.disposed += 1;
+        },
+      };
+
+      registry.register(token, svc);
+      registry.reset();
+
+      expect(svc.disposed).toBe(0);
+      expect(registry.has(token)).toBe(false);
+    });
+  });
 });
 
 describe('Singleton functions', () => {
@@ -199,5 +278,48 @@ describe('Singleton functions', () => {
 
     const fresh = initServiceRegistry();
     expect(fresh).toBeInstanceOf(ServiceRegistry);
+  });
+});
+
+describe('ServiceRegistry dispose ordering (audit)', () => {
+  it('F1286: a re-registered disposable is disposed as the newest registration', async () => {
+    const calls: string[] = [];
+    const tokenA = new ServiceToken<{ dispose(): void }>('order.A');
+    const tokenB = new ServiceToken<{ dispose(): void }>('order.B');
+    const registry = new ServiceRegistry();
+
+    registry.register(tokenA, { dispose: () => calls.push('A-old') });
+    registry.register(tokenB, { dispose: () => calls.push('B') });
+    registry.register(tokenA, { dispose: () => calls.push('A-new') });
+    await registry.dispose();
+
+    expect(calls).toEqual(['A-new', 'B']);
+  });
+
+  it('F1286: one instance registered under two tokens is disposed once', async () => {
+    let disposed = 0;
+    const shared = {
+      dispose() {
+        disposed += 1;
+      },
+    };
+    const registry = new ServiceRegistry();
+    registry.register(new ServiceToken<typeof shared>('shared.x'), shared);
+    registry.register(new ServiceToken<typeof shared>('shared.y'), shared);
+    await registry.dispose();
+
+    expect(disposed).toBe(1);
+  });
+
+  it('F1286: plain reverse registration order is unchanged', async () => {
+    const calls: string[] = [];
+    const registry = new ServiceRegistry();
+    for (const name of ['a', 'b', 'c']) {
+      registry.register(new ServiceToken<{ dispose(): void }>(name), {
+        dispose: () => calls.push(name),
+      });
+    }
+    await registry.dispose();
+    expect(calls).toEqual(['c', 'b', 'a']);
   });
 });

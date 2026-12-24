@@ -5,7 +5,11 @@
 
 import type { ToolContext, ToolDefinition, ToolExecutor, ToolExecutionResult } from '../tools.js';
 import { Agent, fetch as undiciFetch } from 'undici';
-import { isPrivateUrlAsync, resolvePublicAddressesFresh } from './dynamic-tool-permissions.js';
+import {
+  isPrivateIp,
+  isPrivateUrlAsync,
+  resolvePublicAddressesFresh,
+} from './dynamic-tool-permissions.js';
 
 /**
  * Short-circuit a tool call when the caller's AbortSignal has fired. The
@@ -38,6 +42,46 @@ const MAX_RESPONSE_SIZE = 5 * 1024 * 1024;
 const REQUEST_TIMEOUT = 30000;
 
 /**
+ * Read at most `maxBytes` of a response body as UTF-8 text. `response.text()` pulls the whole
+ * body into memory first, so a chunked/unlabelled response of any size would be buffered
+ * before any size check could run; here the reader is cancelled once the cap is exceeded.
+ * Responses without a readable stream (bodyless or stubbed) fall back to `text()`.
+ */
+async function readBodyTextCapped(
+  response: Response,
+  maxBytes: number
+): Promise<{ text: string; truncated: boolean }> {
+  const stream = response.body;
+  if (!stream || typeof stream.getReader !== 'function') {
+    return { text: await response.text(), truncated: false };
+  }
+  const reader = stream.getReader();
+  const decoder = new TextDecoder();
+  let text = '';
+  let received = 0;
+  let truncated = false;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      received += value.byteLength;
+      if (received > maxBytes) {
+        text += decoder.decode(value.subarray(0, value.byteLength - (received - maxBytes)), {
+          stream: true,
+        });
+        truncated = true;
+        break;
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+    text += decoder.decode();
+  } finally {
+    if (truncated) await reader.cancel().catch(() => undefined);
+  }
+  return { text, truncated };
+}
+
+/**
  * Read a fetch Response body without throwing on a legitimately empty payload.
  *
  * A HEAD request, a 204 No Content, and a 304 Not Modified all carry no body by
@@ -53,7 +97,8 @@ export async function readResponseBodySafely(response: Response, method: string)
   if (method.toUpperCase() === 'HEAD' || response.status === 204 || response.status === 304) {
     return null;
   }
-  const text = await response.text();
+  const { text: raw, truncated } = await readBodyTextCapped(response, MAX_RESPONSE_SIZE);
+  const text = truncated ? raw + '\n\n... [Truncated]' : raw;
   if (text.trim() === '') {
     return null;
   }
@@ -178,6 +223,17 @@ export function isBlockedUrl(url: string): boolean {
       return true;
     }
 
+    // IPv6 literals (WHATWG keeps brackets in .hostname and serializes
+    // IPv4-mapped hosts to the hex form: http://[::ffff:127.0.0.1]/ →
+    // hostname "[::ffff:7f00:1]"). isPrivateIp classifies the embedded
+    // address (loopback, RFC1918, link-local, mapped forms); other IPv6
+    // hosts fall through to the BLOCKED_DOMAINS prefix checks below.
+    if (hostname.startsWith('[') && hostname.endsWith(']')) {
+      if (isPrivateIp(hostname.slice(1, -1))) {
+        return true;
+      }
+    }
+
     // Block numeric IP tricks (decimal, octal, hex representations of private IPs)
     // e.g. 2130706433 = 127.0.0.1, 0x7f000001 = 127.0.0.1
     if (/^(0x[0-9a-f]+|0[0-7]+|\d+)$/i.test(hostname)) {
@@ -214,6 +270,9 @@ async function checkRedirectTarget(finalUrl: string, originalUrl: string): Promi
 /** Maximum redirect hops followed by `safeFetch` before giving up. */
 const MAX_REDIRECTS = 5;
 
+/** Request headers dropped when a redirect crosses origins (Fetch spec, HTTP redirect fetch). */
+const CROSS_ORIGIN_STRIPPED_HEADERS = ['authorization', 'cookie', 'proxy-authorization'];
+
 /**
  * SSRF-safe `fetch` that follows redirects MANUALLY, re-validating every
  * intermediate hop against the block-list — not just the final URL.
@@ -233,6 +292,7 @@ export async function safeFetch(initialUrl: string, init: RequestInit = {}): Pro
   let currentUrl = initialUrl;
   let method = (init.method ?? 'GET').toUpperCase();
   let body = init.body;
+  let headers = init.headers;
 
   for (let hops = 0; ; hops++) {
     if (isBlockedUrl(currentUrl) || (await isPrivateUrlAsync(currentUrl))) {
@@ -265,6 +325,7 @@ export async function safeFetch(initialUrl: string, init: RequestInit = {}): Pro
         ...init,
         method,
         body,
+        headers,
         redirect: 'manual' as const,
         dispatcher,
       } as unknown as NonNullable<Parameters<typeof undiciFetch>[1]>;
@@ -291,6 +352,14 @@ export async function safeFetch(initialUrl: string, init: RequestInit = {}): Pro
 
     await response.body?.cancel().catch(() => undefined);
 
+    // The platform fetch drops credentials on a cross-origin redirect; following by hand
+    // must too, or a token meant for one host is replayed to whatever host Location names.
+    if (headers && new URL(nextUrl).origin !== new URL(currentUrl).origin) {
+      const kept = new Headers(headers);
+      for (const name of CROSS_ORIGIN_STRIPPED_HEADERS) kept.delete(name);
+      headers = kept;
+    }
+
     if (
       response.status === 303 ||
       ((response.status === 301 || response.status === 302) &&
@@ -316,12 +385,13 @@ function htmlToText(html: string): string {
   text = text.replace(/<[^>]+>/g, ' ');
 
   // Decode HTML entities
+  // `&amp;` last: decoding it first would turn the literal text "&amp;lt;" into "<".
   text = text.replace(/&nbsp;/g, ' ');
-  text = text.replace(/&amp;/g, '&');
   text = text.replace(/&lt;/g, '<');
   text = text.replace(/&gt;/g, '>');
   text = text.replace(/&quot;/g, '"');
   text = text.replace(/&#39;/g, "'");
+  text = text.replace(/&amp;/g, '&');
 
   // Clean up whitespace
   text = text.replace(/\s+/g, ' ').trim();
@@ -332,7 +402,7 @@ function htmlToText(html: string): string {
 /**
  * Extract links from HTML
  */
-const LINK_REGEX = /<a\s+(?:[^>]*?\s+)?href=(["'])(.*?)\1[^>]*>(.*?)<\/a>/gi;
+const LINK_REGEX = /<a\s+(?:[^>]*?\s+)?href=(["'])(.*?)\1[^>]*>([\s\S]*?)<\/a>/gi;
 
 function extractLinks(html: string, baseUrl: string): Array<{ text: string; href: string }> {
   const links: Array<{ text: string; href: string }> = [];
@@ -341,7 +411,11 @@ function extractLinks(html: string, baseUrl: string): Array<{ text: string; href
   let match;
   while ((match = LINK_REGEX.exec(html)) !== null) {
     const href = match[2];
-    const text = match[3]?.replace(/<[^>]+>/g, '').trim() || '';
+    const text =
+      match[3]
+        ?.replace(/<[^>]+>/g, '')
+        .replace(/\s+/g, ' ')
+        .trim() || '';
 
     if (href) {
       try {
@@ -450,6 +524,11 @@ export const httpRequestExecutor: ToolExecutor = async (
     };
   }
 
+  // The timeout must cover the body read too: undici aborts a response body when the signal
+  // fires, but only while the timer is still armed (cleared in `finally` below).
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeout);
+
   try {
     const requestHeaders: Record<string, string> = { ...headers };
     let requestBody: string | undefined;
@@ -461,20 +540,12 @@ export const httpRequestExecutor: ToolExecutor = async (
       requestBody = body;
     }
 
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), timeout);
-
-    let response: Response;
-    try {
-      response = await safeFetch(url, {
-        method,
-        headers: requestHeaders,
-        body: requestBody,
-        signal: controller.signal,
-      });
-    } finally {
-      clearTimeout(timeoutId);
-    }
+    const response = await safeFetch(url, {
+      method,
+      headers: requestHeaders,
+      body: requestBody,
+      signal: controller.signal,
+    });
 
     // Check if redirect landed on a blocked internal address
     const redirectError = await checkRedirectTarget(response.url, url);
@@ -532,7 +603,7 @@ export const httpRequestExecutor: ToolExecutor = async (
     };
   } catch (error: unknown) {
     const err = error as Error;
-    if (err.name === 'AbortError') {
+    if (err.name === 'AbortError' || controller.signal.aborted) {
       return {
         content: { error: `Request timed out after ${timeout}ms` },
         isError: true,
@@ -543,6 +614,8 @@ export const httpRequestExecutor: ToolExecutor = async (
       content: { error: err.message, ...(netHint ? { hint: netHint } : {}) },
       isError: true,
     };
+  } finally {
+    clearTimeout(timeoutId);
   }
 };
 
@@ -603,23 +676,18 @@ export const fetchWebPageExecutor: ToolExecutor = async (
     };
   }
 
-  try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT);
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT);
 
-    let response: Response;
-    try {
-      response = await safeFetch(url, {
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (compatible; OwnPilot/1.0; +https://github.com/ownpilot)',
-          Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-          'Accept-Language': 'en-US,en;q=0.5',
-        },
-        signal: controller.signal,
-      });
-    } finally {
-      clearTimeout(timeoutId);
-    }
+  try {
+    const response = await safeFetch(url, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (compatible; OwnPilot/1.0; +https://github.com/ownpilot)',
+        Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        'Accept-Language': 'en-US,en;q=0.5',
+      },
+      signal: controller.signal,
+    });
 
     // Check if redirect landed on a blocked internal address
     const redirectError = await checkRedirectTarget(response.url, url);
@@ -642,7 +710,7 @@ export const fetchWebPageExecutor: ToolExecutor = async (
       };
     }
 
-    const html = await response.text();
+    const { text: html } = await readBodyTextCapped(response, MAX_RESPONSE_SIZE);
 
     const result: Record<string, unknown> = {
       url: response.url, // Final URL after redirects
@@ -662,7 +730,7 @@ export const fetchWebPageExecutor: ToolExecutor = async (
     }
 
     if (shouldExtractLinks) {
-      result.links = extractLinks(html, url);
+      result.links = extractLinks(html, response.url || url);
     }
 
     if (includeRawHtml) {
@@ -675,7 +743,7 @@ export const fetchWebPageExecutor: ToolExecutor = async (
     return { content: result, isError: false };
   } catch (error: unknown) {
     const err = error as Error;
-    if (err.name === 'AbortError') {
+    if (err.name === 'AbortError' || controller.signal.aborted) {
       return {
         content: { error: `Request timed out after ${REQUEST_TIMEOUT}ms` },
         isError: true,
@@ -686,6 +754,8 @@ export const fetchWebPageExecutor: ToolExecutor = async (
       content: { error: err.message, ...(netHint ? { hint: netHint } : {}) },
       isError: true,
     };
+  } finally {
+    clearTimeout(timeoutId);
   }
 };
 
@@ -729,12 +799,12 @@ export const searchWebExecutor: ToolExecutor = async (
   const maxResults = (params.maxResults as number) || 10;
   const region = (params.region as string) || 'wt-wt';
 
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT);
+
   try {
     // Use DuckDuckGo HTML search (no API key needed)
-    const searchUrl = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}&kl=${region}`;
-
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT);
+    const searchUrl = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}&kl=${encodeURIComponent(region)}`;
 
     const response = await fetch(searchUrl, {
       headers: {
@@ -743,8 +813,6 @@ export const searchWebExecutor: ToolExecutor = async (
       },
       signal: controller.signal,
     });
-
-    clearTimeout(timeoutId);
 
     if (!response.ok) {
       return {
@@ -771,9 +839,14 @@ export const searchWebExecutor: ToolExecutor = async (
       if (matchedUrl) {
         // Extract actual URL from DuckDuckGo redirect
         const actualUrlMatch = matchedUrl.match(/uddg=([^&]+)/);
-        const actualUrl = actualUrlMatch
-          ? decodeURIComponent(actualUrlMatch[1] || matchedUrl)
-          : matchedUrl;
+        let actualUrl = matchedUrl;
+        if (actualUrlMatch) {
+          try {
+            actualUrl = decodeURIComponent(actualUrlMatch[1] || matchedUrl);
+          } catch {
+            // A malformed percent-escape in one result must not fail the whole search.
+          }
+        }
 
         results.push({ title, url: actualUrl, snippet });
       }
@@ -789,7 +862,7 @@ export const searchWebExecutor: ToolExecutor = async (
     };
   } catch (error: unknown) {
     const err = error as Error;
-    if (err.name === 'AbortError') {
+    if (err.name === 'AbortError' || controller.signal.aborted) {
       return {
         content: { error: `Search timed out after ${REQUEST_TIMEOUT}ms` },
         isError: true,
@@ -799,6 +872,8 @@ export const searchWebExecutor: ToolExecutor = async (
       content: { error: err.message },
       isError: true,
     };
+  } finally {
+    clearTimeout(timeoutId);
   }
 };
 
@@ -861,6 +936,9 @@ export const jsonApiExecutor: ToolExecutor = async (
     };
   }
 
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT);
+
   try {
     const requestHeaders: Record<string, string> = {
       Accept: 'application/json',
@@ -872,20 +950,12 @@ export const jsonApiExecutor: ToolExecutor = async (
       requestHeaders['Authorization'] = `Bearer ${bearerToken}`;
     }
 
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT);
-
-    let response: Response;
-    try {
-      response = await safeFetch(url, {
-        method,
-        headers: requestHeaders,
-        body: data ? JSON.stringify(data) : undefined,
-        signal: controller.signal,
-      });
-    } finally {
-      clearTimeout(timeoutId);
-    }
+    const response = await safeFetch(url, {
+      method,
+      headers: requestHeaders,
+      body: data ? JSON.stringify(data) : undefined,
+      signal: controller.signal,
+    });
 
     // Check if redirect landed on a blocked internal address
     const redirectError = await checkRedirectTarget(response.url, url);
@@ -919,7 +989,7 @@ export const jsonApiExecutor: ToolExecutor = async (
     };
   } catch (error: unknown) {
     const err = error as Error;
-    if (err.name === 'AbortError') {
+    if (err.name === 'AbortError' || controller.signal.aborted) {
       return {
         content: { error: `Request timed out after ${REQUEST_TIMEOUT}ms` },
         isError: true,
@@ -930,6 +1000,8 @@ export const jsonApiExecutor: ToolExecutor = async (
       content: { error: err.message, ...(netHint ? { hint: netHint } : {}) },
       isError: true,
     };
+  } finally {
+    clearTimeout(timeoutId);
   }
 };
 

@@ -1,5 +1,8 @@
 import { describe, it, expect, beforeEach } from 'vitest';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import {
   getOwnPilotRoot,
   isOwnPilotPath,
@@ -117,12 +120,57 @@ describe('Self-Protection Module', () => {
       expect(isOwnPilotPath(fakePath)).toBe(false);
     });
 
+    // F641: on Windows the root came from import.meta.url verbatim (launch-path
+    // letter case) while callers pass realpath'd (canonical-case) targets.
+    it.skipIf(process.platform !== 'win32')(
+      'matches targets case-insensitively on Windows (F641)',
+      () => {
+        const root = getOwnPilotRoot()!;
+        const target = path.join(root, 'packages', 'core', 'src', 'index.ts');
+        expect(isOwnPilotPath(target.toLowerCase())).toBe(true);
+        expect(isOwnPilotPath(target.toUpperCase())).toBe(true);
+        expect(isOwnPilotPath(root.toUpperCase() + '-FORK\\package.json')).toBe(false);
+      }
+    );
+
     it('handles Windows-style paths', () => {
       const root = getOwnPilotRoot()!;
       // Even with forward slashes, should still detect
       const forwardSlash = root.replace(/\\/g, '/') + '/packages/core/src/index.ts';
       // path.resolve normalizes these
       expect(isOwnPilotPath(forwardSlash)).toBe(true);
+    });
+  });
+
+  // F640: root discovery used URL.pathname, which is percent-encoded — an
+  // install path with a space or non-ASCII char never matched, so the root was
+  // null and isOwnPilotPath() returned false for everything (fail-open).
+  describe('install path that needs URL encoding (F640)', () => {
+    it('finds the root and blocks its files', async () => {
+      const base = fs.mkdtempSync(path.join(os.tmpdir(), 'ownpilot-sp-'));
+      try {
+        const root = path.join(base, 'Some User \u00c7 100%', 'ownpilot');
+        const modDir = path.join(root, 'packages', 'core', 'src', 'security');
+        fs.mkdirSync(modDir, { recursive: true });
+        fs.writeFileSync(
+          path.join(root, 'package.json'),
+          JSON.stringify({ name: 'ownpilot-monorepo' })
+        );
+        const copy = path.join(modDir, 'self-protection.ts');
+        fs.copyFileSync(path.join(import.meta.dirname, 'self-protection.ts'), copy);
+        const mod = (await import(
+          pathToFileURL(copy).href
+        )) as typeof import('./self-protection.js');
+        mod._resetCache();
+
+        const realRoot = fs.realpathSync.native(root);
+        expect(mod.getOwnPilotRoot()).toBe(realRoot);
+        expect(mod.isOwnPilotPath(path.join(realRoot, 'packages', 'core', 'src', 'index.ts'))).toBe(
+          true
+        );
+      } finally {
+        fs.rmSync(base, { recursive: true, force: true });
+      }
     });
   });
 

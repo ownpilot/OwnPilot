@@ -863,22 +863,35 @@ export function createPersonalMemoryStore(
  */
 const PERSONAL_STORE_CACHE_MAX = 1000;
 const personalStoreCache = new Map<string, PersonalMemoryStore>();
+/**
+ * In-flight creations, so concurrent first calls for one user share ONE
+ * instance. Without this each caller built its own store over the same
+ * personal.json and the loser's writes were orphaned (then overwritten).
+ */
+const personalStoreInflight = new Map<string, Promise<PersonalMemoryStore>>();
 
 /**
  * Get or create personal memory store for a user
  */
 export async function getPersonalMemoryStore(userId: string): Promise<PersonalMemoryStore> {
-  let store = personalStoreCache.get(userId);
-  if (!store) {
-    store = createPersonalMemoryStore(userId);
-    await store.initialize();
-    // Insertion order is preserved by Map, so the first key is the oldest.
-    // Evict from the front when we exceed the cap.
-    if (personalStoreCache.size >= PERSONAL_STORE_CACHE_MAX) {
-      const oldestKey = personalStoreCache.keys().next().value;
-      if (oldestKey !== undefined) personalStoreCache.delete(oldestKey);
-    }
-    personalStoreCache.set(userId, store);
+  const cached = personalStoreCache.get(userId);
+  if (cached) return cached;
+
+  let pending = personalStoreInflight.get(userId);
+  if (!pending) {
+    pending = (async () => {
+      const store = createPersonalMemoryStore(userId);
+      await store.initialize();
+      // Insertion order is preserved by Map, so the first key is the oldest.
+      // Evict from the front when we exceed the cap.
+      if (personalStoreCache.size >= PERSONAL_STORE_CACHE_MAX) {
+        const oldestKey = personalStoreCache.keys().next().value;
+        if (oldestKey !== undefined) personalStoreCache.delete(oldestKey);
+      }
+      personalStoreCache.set(userId, store);
+      return store;
+    })().finally(() => personalStoreInflight.delete(userId));
+    personalStoreInflight.set(userId, pending);
   }
-  return store;
+  return pending;
 }

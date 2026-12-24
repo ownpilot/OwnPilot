@@ -8,6 +8,17 @@ import type { PluginId } from '../../types/branded.js';
 import { getLog } from '../../services/get-log.js';
 import type { AllowedPluginEvent, IsolatedEvents } from './types.js';
 
+/** Normalized (lowercase, alphanumeric-only) keys stripped from event payloads. */
+const SENSITIVE_FIELDS = new Set([
+  'password',
+  'token',
+  'apikey',
+  'secret',
+  'credential',
+  'ssn',
+  'creditcard',
+]);
+
 export class PluginIsolatedEvents implements IsolatedEvents {
   private readonly pluginId: PluginId;
   private readonly emitter = new EventEmitter();
@@ -54,26 +65,20 @@ export class PluginIsolatedEvents implements IsolatedEvents {
     this.emitter.emit(event, this.sanitizeData(data));
   }
 
-  private sanitizeData(data: unknown): unknown {
-    // Remove potential PII or sensitive data
+  private sanitizeData(data: unknown, depth = 0): unknown {
+    // Remove potential PII or sensitive data at every nesting level — a
+    // top-level-only pass leaked e.g. { args: { apiKey } } to the plugin.
     if (typeof data !== 'object' || data === null) return data;
+    if (depth > 10) return undefined;
 
-    const sanitized = { ...(data as Record<string, unknown>) };
+    if (Array.isArray(data)) {
+      return data.map((item) => this.sanitizeData(item, depth + 1));
+    }
 
-    const sensitiveFields = [
-      'password',
-      'token',
-      'apiKey',
-      'secret',
-      'credential',
-      'ssn',
-      'creditCard',
-    ];
-
-    for (const field of sensitiveFields) {
-      delete sanitized[field];
-      delete sanitized[field.toLowerCase()];
-      delete sanitized[field.toUpperCase()];
+    const sanitized: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(data as Record<string, unknown>)) {
+      if (SENSITIVE_FIELDS.has(key.toLowerCase().replace(/[^a-z0-9]/g, ''))) continue;
+      sanitized[key] = this.sanitizeData(value, depth + 1);
     }
 
     return sanitized;

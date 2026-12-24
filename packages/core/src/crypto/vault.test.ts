@@ -496,6 +496,39 @@ describe('SecureVault', () => {
       const result = await vault.rotateMasterKey();
       expect(result.ok).toBe(false);
     });
+
+    it('restores the previous keychain key when persisting the rotated vault fails', async () => {
+      forceUnlock(vault);
+      (vault as any).vaultData.entries = { apiKey: 'b2xkLWNpcGhlcnRleHQ=' };
+      const oldKey = new Uint8Array([7, 7, 7]);
+      const newKey = new Uint8Array([9, 9, 9]);
+      vi.mocked(keychainMock.retrieveSecret).mockResolvedValueOnce({ ok: true, value: oldKey });
+      vi.mocked(deriveMock.generateMasterKey).mockReturnValueOnce(newKey);
+      const fsp = await import('node:fs/promises');
+      vi.mocked(fsp.writeFile).mockRejectedValueOnce(new Error('EPERM'));
+
+      const result = await vault.rotateMasterKey();
+
+      expect(result.ok).toBe(false);
+      const stored = vi.mocked(keychainMock.storeSecret).mock.calls.map((c) => c[0]);
+      expect(stored).toEqual([newKey, oldKey]);
+      // in-memory state still describes the on-disk (old-key) vault
+      expect((vault as any).vaultData.salt).toBe('AQIDBA==');
+      expect((vault as any).vaultData.entries).toEqual({ apiKey: 'b2xkLWNpcGhlcnRleHQ=' });
+    });
+
+    it('does not touch the keychain when deriving the new key fails', async () => {
+      forceUnlock(vault);
+      vi.mocked(deriveMock.deriveKey).mockResolvedValueOnce({
+        ok: false,
+        error: new CryptoError('derive', 'derive failed'),
+      });
+
+      const result = await vault.rotateMasterKey();
+
+      expect(result.ok).toBe(false);
+      expect(keychainMock.storeSecret).not.toHaveBeenCalled();
+    });
   });
 });
 

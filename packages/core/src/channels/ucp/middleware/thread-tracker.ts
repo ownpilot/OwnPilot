@@ -92,6 +92,6 @@ export function threadTracker(store?: ThreadStore): UCPMiddleware {
       _store.setThread(msg.externalId, msg.threadId!);
     }
 
-    return next();
+    return next(msg);
   };
 }

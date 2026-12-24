@@ -204,26 +204,8 @@ export class SecureVault {
     }
 
     try {
-      // Serialize value
-      const plaintext = new TextEncoder().encode(JSON.stringify(value));
-
-      // Generate unique IV for this entry
-      const iv = generateIV();
-
-      // Encrypt
-      const ciphertext = await crypto.subtle.encrypt(
-        { name: 'AES-GCM', iv },
-        this.derivedKey,
-        plaintext
-      );
-
-      // Combine IV + ciphertext (authTag is included in ciphertext for AES-GCM)
-      const combined = new Uint8Array(iv.length + ciphertext.byteLength);
-      combined.set(iv, 0);
-      combined.set(new Uint8Array(ciphertext), iv.length);
-
-      // Store as base64
-      this.vaultData.entries[key] = toBase64(combined);
+      // Store as base64(IV || ciphertext || authTag)
+      this.vaultData.entries[key] = await this.encryptEntry(this.derivedKey, value);
 
       // Save vault
       return await this.saveVault();
@@ -232,6 +214,28 @@ export class SecureVault {
         new CryptoError('encrypt', `Failed to encrypt value for key: ${key}`, { cause: error })
       );
     }
+  }
+
+  /**
+   * Encrypt one JSON value under `key` with a fresh IV.
+   * Returns base64(IV || ciphertext || authTag).
+   */
+  private async encryptEntry(key: CryptoKeyType, value: JsonValue): Promise<string> {
+    // Serialize value
+    const plaintext = new TextEncoder().encode(JSON.stringify(value));
+
+    // Generate unique IV for this entry
+    const iv = generateIV();
+
+    // Encrypt
+    const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plaintext);
+
+    // Combine IV + ciphertext (authTag is included in ciphertext for AES-GCM)
+    const combined = new Uint8Array(iv.length + ciphertext.byteLength);
+    combined.set(iv, 0);
+    combined.set(new Uint8Array(ciphertext), iv.length);
+
+    return toBase64(combined);
   }
 
   /**
@@ -421,43 +425,76 @@ export class SecureVault {
       }
     }
 
-    // Generate new master key
-    const newMasterKey = generateMasterKey(32);
-
-    // Store in keychain (overwrites old one)
-    const storeResult = await storeSecret(newMasterKey, this.keychainConfig);
-    if (!storeResult.ok) {
-      secureClear(newMasterKey);
-      return storeResult;
+    // The keychain key and the vault file must change together: overwriting
+    // the keychain first and then failing to persist the re-encrypted file
+    // leaves every entry encrypted under a key that no longer exists. So:
+    // keep the current master key for rollback, prepare everything in memory,
+    // then commit keychain -> file and restore the old key if the file write
+    // fails.
+    const oldSecretResult = await retrieveSecret(this.keychainConfig);
+    if (!oldSecretResult.ok) {
+      return oldSecretResult;
+    }
+    const oldMasterKey = oldSecretResult.value;
+    if (!oldMasterKey) {
+      return err(new CryptoError('encrypt', 'Current master key not found in keychain'));
     }
 
-    // Generate new salt
+    // Generate new master key + salt and derive the new encryption key
+    const newMasterKey = generateMasterKey(32);
     const newSalt = generateSalt(32);
-
-    // Derive new encryption key
     const deriveResult = await deriveKey(toBase64(newMasterKey), newSalt, {
       iterations: this.config.iterations,
     });
-
-    secureClear(newMasterKey);
-
     if (!deriveResult.ok) {
+      secureClear(newMasterKey);
+      secureClear(oldMasterKey);
       return deriveResult;
     }
 
-    // Update vault data
-    this.derivedKey = deriveResult.value;
-    this.vaultData.salt = toBase64(newSalt);
-    this.vaultData.entries = {};
-
-    // Re-encrypt all entries
-    for (const [key, value] of Object.entries(decrypted)) {
-      const setResult = await this.set(key, value);
-      if (!setResult.ok) {
-        return setResult;
+    // Re-encrypt all entries in memory
+    const newEntries: Record<string, string> = {};
+    try {
+      for (const [key, value] of Object.entries(decrypted)) {
+        newEntries[key] = await this.encryptEntry(deriveResult.value, value);
       }
+    } catch (error) {
+      secureClear(newMasterKey);
+      secureClear(oldMasterKey);
+      return err(
+        new CryptoError('encrypt', 'Failed to re-encrypt vault entries', { cause: error })
+      );
     }
 
+    // Commit: store in keychain (overwrites old one), then persist the file
+    const storeResult = await storeSecret(newMasterKey, this.keychainConfig);
+    secureClear(newMasterKey);
+    if (!storeResult.ok) {
+      secureClear(oldMasterKey);
+      return storeResult;
+    }
+
+    const previousData = this.vaultData;
+    this.vaultData = { ...previousData, salt: toBase64(newSalt), entries: newEntries };
+    const saveResult = await this.saveVault();
+    if (!saveResult.ok) {
+      this.vaultData = previousData;
+      const rollbackResult = await storeSecret(oldMasterKey, this.keychainConfig);
+      secureClear(oldMasterKey);
+      if (!rollbackResult.ok) {
+        return err(
+          new CryptoError(
+            'encrypt',
+            'Master key rotation failed and the previous master key could not be restored',
+            { cause: saveResult.error }
+          )
+        );
+      }
+      return saveResult;
+    }
+
+    secureClear(oldMasterKey);
+    this.derivedKey = deriveResult.value;
     return ok(undefined);
   }
 }

@@ -7,11 +7,13 @@ import type { ContainerConfig, ExecutionLanguage } from './types.js';
 
 const mockExecSync = vi.fn();
 const mockExecFileSync = vi.fn();
+const mockExecFile = vi.fn();
 const mockSpawn = vi.fn();
 
 vi.mock('node:child_process', () => ({
   execSync: (...args: unknown[]) => mockExecSync(...args),
   execFileSync: (...args: unknown[]) => mockExecFileSync(...args),
+  execFile: (...args: unknown[]) => mockExecFile(...args),
   spawn: (...args: unknown[]) => mockSpawn(...args),
 }));
 
@@ -117,6 +119,22 @@ function makeConfig(overrides?: Partial<ContainerConfig>): ContainerConfig {
   };
 }
 
+/** Pid file the exec wrapper writes (randomUUID is mocked to 'test-uuid-1234') */
+const EXEC_PID_FILE = '/tmp/.ownpilot-exec-test-uuid-1234.pid';
+
+/** docker exec args: the command runs under the PID-recording sh wrapper */
+function wrappedExecArgs(command: string[]): unknown[] {
+  return [
+    'exec',
+    VALID_CONTAINER_ID,
+    'sh',
+    '-c',
+    expect.stringContaining('"$@"'),
+    EXEC_PID_FILE,
+    ...command,
+  ];
+}
+
 /** Make docker run succeed and return a valid container ID */
 function mockDockerRunSuccess(id = VALID_CONTAINER_ID) {
   // docker info (isDockerAvailable)
@@ -149,6 +167,11 @@ describe('orchestrator', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.useFakeTimers({ shouldAdvanceTime: true });
+    // In-container kill (docker exec ... kill) completes immediately by default
+    mockExecFile.mockImplementation((...args: unknown[]) => {
+      const cb = args[args.length - 1];
+      if (typeof cb === 'function') cb(null, '', '');
+    });
   });
 
   afterEach(() => {
@@ -509,10 +532,29 @@ describe('orchestrator', () => {
       const args = mockExecFileSync.mock.calls[1][1] as string[];
       expect(args).toContain('--rm');
       expect(args).toContain('--read-only');
-      expect(args).toContain('--no-new-privileges');
       expect(args).toContain('--cap-drop=ALL');
       expect(args).toContain('--security-opt=no-new-privileges:true');
       expect(args).toContain('--pids-limit=100');
+    });
+
+    it('never passes the non-existent --no-new-privileges flag (docker run rejects it)', async () => {
+      // F1103: `docker run --no-new-privileges` fails with "unknown flag", so every
+      // container start failed. The real control is --security-opt=no-new-privileges.
+      mockDockerRunSuccess();
+      await orch.createContainer('user1', 'ws1', '/workspace', makeConfig());
+      const args = mockExecFileSync.mock.calls[1][1] as string[];
+      expect(args).not.toContain('--no-new-privileges');
+      expect(args).toContain('--security-opt=no-new-privileges:true');
+    });
+
+    it('runs an init as PID 1 so orphaned processes are reaped', async () => {
+      // F1104: with `tail` as PID 1 zombies pile up against --pids-limit=100 until no
+      // execution can fork.
+      mockDockerRunSuccess();
+      await orch.createContainer('user1', 'ws1', '/workspace', makeConfig());
+      const args = mockExecFileSync.mock.calls[1][1] as string[];
+      expect(args).toContain('--init');
+      expect(args.indexOf('--init')).toBeLessThan(args.indexOf('alpine:latest'));
     });
 
     it('includes non-root user flag', async () => {
@@ -587,16 +629,16 @@ describe('orchestrator', () => {
       expect(args).toContain('--network=none');
     });
 
-    it('does not add --network=none for networkPolicy "egress"', async () => {
+    it('fails closed (--network=none) for an unknown networkPolicy', async () => {
       mockDockerRunSuccess();
       await orch.createContainer(
         'user1',
         'ws1',
         '/workspace',
-        makeConfig({ networkPolicy: 'egress' })
+        makeConfig({ networkPolicy: 'egress' as ContainerConfig['networkPolicy'] })
       );
       const args = mockExecFileSync.mock.calls[1][1] as string[];
-      expect(args).not.toContain('--network=none');
+      expect(args).toContain('--network=none');
     });
 
     it('adds environment variables from config', async () => {
@@ -678,6 +720,45 @@ describe('orchestrator', () => {
       ).rejects.toThrow('Failed to create container');
     });
 
+    it('removes the half-created container by name when docker run fails', async () => {
+      // F1102: when the CLI is killed by the 30s timeout the daemon may already have
+      // created/started the container; it is untracked, so it must be removed by name.
+      mockExecSync.mockReturnValue(undefined);
+      mockExecFileSync.mockReturnValueOnce(undefined); // image inspect
+      mockExecFileSync.mockImplementationOnce(() => {
+        throw Object.assign(new Error('spawnSync docker ETIMEDOUT'), { code: 'ETIMEDOUT' });
+      });
+      mockExecFileSync.mockImplementationOnce(() => {
+        throw new Error('No such container'); // rm failure must not mask the run error
+      });
+      await expect(
+        orch.createContainer('user1', 'ws1', '/workspace', makeConfig())
+      ).rejects.toThrow('Failed to create container: spawnSync docker ETIMEDOUT');
+
+      const runArgs = mockExecFileSync.mock.calls[1][1] as string[];
+      const name = runArgs[runArgs.indexOf('--name') + 1];
+      expect(mockExecFileSync.mock.calls[2][1]).toEqual(['rm', '-f', name]);
+      expect(orch.getActiveContainers()).toHaveLength(0);
+    });
+
+    it('removes the container by name when docker run prints an invalid ID', async () => {
+      mockExecSync.mockReturnValue(undefined);
+      mockExecFileSync.mockReturnValueOnce(undefined); // inspect
+      mockExecFileSync.mockReturnValueOnce('INVALID_ID\n');
+      await expect(
+        orch.createContainer('user1', 'ws1', '/workspace', makeConfig())
+      ).rejects.toThrow('Failed to create container');
+      const runArgs = mockExecFileSync.mock.calls[1][1] as string[];
+      const name = runArgs[runArgs.indexOf('--name') + 1];
+      expect(mockExecFileSync.mock.calls[2][1]).toEqual(['rm', '-f', name]);
+    });
+
+    it('does not remove anything when docker run succeeds', async () => {
+      mockDockerRunSuccess();
+      await orch.createContainer('user1', 'ws1', '/workspace', makeConfig());
+      expect(mockExecFileSync.mock.calls.some((c) => (c[1] as string[])[0] === 'rm')).toBe(false);
+    });
+
     it('throws when docker run returns invalid container ID', async () => {
       mockExecSync.mockReturnValue(undefined);
       mockExecFileSync.mockReturnValueOnce(undefined); // inspect
@@ -734,7 +815,7 @@ describe('orchestrator', () => {
 
       expect(mockSpawn).toHaveBeenCalledWith(
         'docker',
-        ['exec', VALID_CONTAINER_ID, 'python', '-c', 'print("hello")'],
+        wrappedExecArgs(['python', '-c', 'print("hello")']),
         expect.objectContaining({ stdio: ['ignore', 'pipe', 'pipe'] })
       );
     });
@@ -747,7 +828,7 @@ describe('orchestrator', () => {
 
       expect(mockSpawn).toHaveBeenCalledWith(
         'docker',
-        ['exec', VALID_CONTAINER_ID, 'node', '-e', 'console.log("world")'],
+        wrappedExecArgs(['node', '-e', 'console.log("world")']),
         expect.any(Object)
       );
     });
@@ -760,7 +841,7 @@ describe('orchestrator', () => {
 
       expect(mockSpawn).toHaveBeenCalledWith(
         'docker',
-        ['exec', VALID_CONTAINER_ID, 'sh', '-c', 'echo ok'],
+        wrappedExecArgs(['sh', '-c', 'echo ok']),
         expect.any(Object)
       );
     });
@@ -867,6 +948,84 @@ describe('orchestrator', () => {
       expect(child.kill).toHaveBeenCalledWith('SIGTERM');
     });
 
+    it('on timeout kills the process group inside the container before resolving', async () => {
+      // F1101: killing the local `docker exec` client leaves the user's process running
+      // in the container forever; the recorded process group must be killed there.
+      const handlers: Record<string, ((...args: unknown[]) => void)[]> = {};
+      const child = {
+        stdout: { on: vi.fn() },
+        stderr: { on: vi.fn() },
+        on: vi.fn((event: string, handler: (...args: unknown[]) => void) => {
+          (handlers[event] ??= []).push(handler);
+        }),
+        kill: vi.fn(),
+      };
+      mockSpawn.mockReturnValue(child);
+      let killDone: (() => void) | undefined;
+      mockExecFile.mockImplementation((_cmd: string, _args: string[], _opts, cb: () => void) => {
+        killDone = cb;
+      });
+
+      let settled = false;
+      const resultPromise = orch
+        .executeInContainer(VALID_CONTAINER_ID, 'sleep 600 & sleep 601', 'shell', 100)
+        .then((r) => {
+          settled = true;
+          return r;
+        });
+      vi.advanceTimersByTime(150);
+
+      expect(mockExecFile).toHaveBeenCalledTimes(1);
+      const [cmd, killArgs] = mockExecFile.mock.calls[0] as [string, string[]];
+      expect(cmd).toBe('docker');
+      expect(killArgs.slice(0, 4)).toEqual(['exec', VALID_CONTAINER_ID, 'sh', '-c']);
+      expect(killArgs[4]).toContain('kill -9 "-$p"');
+      expect(killArgs[5]).toBe(EXEC_PID_FILE);
+      expect(child.kill).toHaveBeenCalledWith('SIGTERM');
+
+      // The local client exits, but the result waits for the in-container kill
+      handlers['close']?.forEach((h) => h(null));
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(settled).toBe(false);
+
+      killDone!();
+      const result = await resultPromise;
+      expect(result.status).toBe('timeout');
+      expect(mockExecFile).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not run the in-container kill for a normal completion', async () => {
+      const child = createMockChildProcess('ok', '', 0);
+      mockSpawn.mockReturnValue(child);
+      const p = orch.executeInContainer(VALID_CONTAINER_ID, 'echo ok', 'shell');
+      child._emitStdout('ok');
+      child._emit('close', 0);
+      const result = await p;
+      expect(result.status).toBe('completed');
+      expect(mockExecFile).not.toHaveBeenCalled();
+    });
+
+    it('still resolves the timeout when the in-container kill cannot be started', async () => {
+      const handlers: Record<string, ((...args: unknown[]) => void)[]> = {};
+      const child = {
+        stdout: { on: vi.fn() },
+        stderr: { on: vi.fn() },
+        on: vi.fn((event: string, handler: (...args: unknown[]) => void) => {
+          (handlers[event] ??= []).push(handler);
+        }),
+        kill: vi.fn(() => queueMicrotask(() => handlers['close']?.forEach((h) => h(null)))),
+      };
+      mockSpawn.mockReturnValue(child);
+      mockExecFile.mockImplementation(() => {
+        throw new Error('spawn docker ENOENT');
+      });
+      const p = orch.executeInContainer(VALID_CONTAINER_ID, 'sleep 600', 'shell', 100);
+      vi.advanceTimersByTime(150);
+      const result = await p;
+      expect(result.status).toBe('timeout');
+    });
+
     it('truncates stdout at 1MB', async () => {
       const bigOutput = 'x'.repeat(1024 * 1024 + 100);
 
@@ -908,6 +1067,9 @@ describe('orchestrator', () => {
       expect(result.stdout).toContain('... [output truncated]');
       expect(result.stdout!.length).toBeLessThanOrEqual(1024 * 1024 + 50);
       expect(child.kill).toHaveBeenCalledWith('SIGTERM');
+      // F1101: the producer inside the container is stopped too
+      expect(mockExecFile).toHaveBeenCalledTimes(1);
+      expect((mockExecFile.mock.calls[0] as [string, string[]])[1][5]).toBe(EXEC_PID_FILE);
     });
 
     it('truncates stderr at 1MB', async () => {
@@ -1665,10 +1827,11 @@ describe('orchestrator', () => {
       expect(info.config.cpuCores).toBe(2);
     });
 
-    it('networkPolicy restricted without allowedHosts does not add --network=none', async () => {
+    it('networkPolicy restricted without allowedHosts still adds --network=none', async () => {
+      // F1100: this shape (what sanitizeContainerConfig yields for
+      // {networkPolicy:'restricted'}) used to get no flag = Docker's default bridge
+      // network with full egress.
       mockDockerRunSuccess();
-      // restricted without allowedHosts — the code only adds --network=none
-      // when networkPolicy === 'restricted' AND allowedHosts is truthy
       await orch.createContainer(
         'user1',
         'ws1',
@@ -1679,9 +1842,19 @@ describe('orchestrator', () => {
         })
       );
       const args = mockExecFileSync.mock.calls[1][1] as string[];
-      // Without allowedHosts, the `config.allowedHosts` is undefined/falsy,
-      // so the second condition fails, --network=none is NOT added
-      expect(args).not.toContain('--network=none');
+      expect(args).toContain('--network=none');
+    });
+
+    it('networkPolicy restricted with an empty allowedHosts list adds --network=none', async () => {
+      mockDockerRunSuccess();
+      await orch.createContainer(
+        'user1',
+        'ws1',
+        '/workspace',
+        makeConfig({ networkPolicy: 'restricted', allowedHosts: [] })
+      );
+      const args = mockExecFileSync.mock.calls[1][1] as string[];
+      expect(args).toContain('--network=none');
     });
 
     it('networkPolicy full does not add --network=none', async () => {

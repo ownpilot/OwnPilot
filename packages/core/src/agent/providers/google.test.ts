@@ -1069,6 +1069,53 @@ describe('GoogleProvider', () => {
       }
     });
 
+    it('assigns unique ids to parallel function calls streamed in the same millisecond', async () => {
+      const provider = new GoogleProvider(makeMockConfig());
+      // Parallel calls arrive in ONE SSE event, i.e. within the same millisecond
+      vi.spyOn(Date, 'now').mockReturnValue(1_700_000_000_000);
+
+      const sseData = `data: ${JSON.stringify({
+        candidates: [
+          {
+            content: {
+              parts: [
+                { functionCall: { name: 'get_weather', args: { city: 'Paris' } } },
+                { functionCall: { name: 'get_time', args: { tz: 'UTC' } } },
+              ],
+            },
+            finishReason: 'STOP',
+          },
+        ],
+      })}\n\n`;
+      const encoder = new TextEncoder();
+      let readCount = 0;
+      mockFetch.mockResolvedValue({
+        ok: true,
+        status: 200,
+        body: {
+          getReader: () => ({
+            read: vi
+              .fn()
+              .mockImplementation(async () =>
+                readCount++ === 0
+                  ? { done: false, value: encoder.encode(sseData) }
+                  : { done: true, value: undefined }
+              ),
+            cancel: vi.fn(),
+          }),
+        },
+      });
+
+      const ids: string[] = [];
+      for await (const chunk of provider.stream(makeRequest())) {
+        if (chunk.ok) for (const tc of chunk.value.toolCalls ?? []) ids.push(tc.id!);
+      }
+      vi.mocked(Date.now).mockRestore();
+
+      expect(ids).toHaveLength(2);
+      expect(new Set(ids).size).toBe(2);
+    });
+
     it('handles thinking content in stream with metadata', async () => {
       const provider = new GoogleProvider(makeMockConfig());
 

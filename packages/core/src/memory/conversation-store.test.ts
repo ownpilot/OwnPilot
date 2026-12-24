@@ -554,6 +554,65 @@ describe('ConversationMemoryStore', () => {
       const stats = await store.getStats();
       expect(stats.totalMemories).toBeLessThanOrEqual(2);
     });
+
+    it('keeps exempt categories out of the maxMemories prune', async () => {
+      store.setRetentionPolicy({
+        ...store.getRetentionPolicy(),
+        maxMemories: 3,
+        exemptCategories: ['instruction'],
+      });
+
+      await store.addMemory(
+        makeMemoryInput({ category: 'episode', importance: 'high', content: 'ep-1' })
+      );
+      await store.addMemory(
+        makeMemoryInput({ category: 'context', importance: 'high', content: 'ctx-1' })
+      );
+      // Lowest-relevance NON-exempt entry — the intended prune victim.
+      await store.addMemory(
+        makeMemoryInput({
+          category: 'preference',
+          importance: 'low',
+          confidence: 0.5,
+          content: 'pref-victim',
+        })
+      );
+      // Exempt entry with the LOWEST relevance overall — never auto-deleted.
+      await store.addMemory(
+        makeMemoryInput({
+          category: 'instruction',
+          importance: 'low',
+          confidence: 0.1,
+          content: 'PROTECTED-INSTRUCTION',
+        })
+      );
+
+      const result = await store.applyRetentionPolicy();
+      expect(result.deleted).toBe(1);
+
+      const stats = await store.getStats();
+      expect(stats.totalMemories).toBe(3);
+      expect(await store.searchMemories('PROTECTED-INSTRUCTION')).toHaveLength(1);
+      expect(await store.searchMemories('pref-victim')).toHaveLength(0);
+    });
+
+    it('cap is best-effort when only exempt memories remain', async () => {
+      store.setRetentionPolicy({
+        ...store.getRetentionPolicy(),
+        maxMemories: 2,
+        exemptCategories: ['instruction'],
+      });
+
+      for (let i = 1; i <= 4; i++) {
+        await store.addMemory(
+          makeMemoryInput({ category: 'instruction', content: `instruction-${i}` })
+        );
+      }
+
+      const result = await store.applyRetentionPolicy();
+      expect(result.deleted).toBe(0);
+      expect((await store.getStats()).totalMemories).toBe(4);
+    });
   });
 
   // =========================================================================

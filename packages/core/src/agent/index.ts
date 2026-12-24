@@ -29,6 +29,7 @@ export type {
   CompletionResponse,
   StreamChunk,
   ThinkingConfig,
+  TokenUsage,
   ProviderConfig,
   ModelConfig,
   MemoryConfig,

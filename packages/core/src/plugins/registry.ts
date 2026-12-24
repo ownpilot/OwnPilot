@@ -46,6 +46,8 @@ export class PluginRegistry {
   private pluginEventCleanups = new Map<string, Array<() => void>>();
   /** Simple async mutex for register/unregister serialization */
   private registryLock: Promise<void> = Promise.resolve();
+  /** Per-file write queues so concurrent storage mutations don't lose updates */
+  private storageQueues = new Map<string, Promise<void>>();
 
   constructor(storageDir?: string) {
     const homeDir = process.env.HOME ?? process.env.USERPROFILE ?? '.';
@@ -117,6 +119,14 @@ export class PluginRegistry {
         api: implementation.api,
         lifecycle: implementation.lifecycle ?? {},
       };
+
+      // Re-registering an id replaces the plugin — drop the replaced plugin's
+      // handlers so they can't outlive it (a later unregister only removes the
+      // new plugin's handlers).
+      const previous = this.plugins.get(manifest.id);
+      if (previous) {
+        this.handlers = this.handlers.filter((h) => !previous.handlers.includes(h));
+      }
 
       this.plugins.set(manifest.id, plugin);
 
@@ -314,7 +324,10 @@ export class PluginRegistry {
    * Route a message through handlers
    */
   async routeMessage(message: string, context: HandlerContext): Promise<HandlerResult> {
+    // Only enabled plugins route messages (same rule as getTool/getAllTools).
+    const active = new Set(this.getEnabled().flatMap((p) => p.handlers));
     for (const handler of this.handlers) {
+      if (!active.has(handler)) continue;
       const canHandle = await handler.canHandle(message, context);
       if (canHandle) {
         return handler.handle(message, context);
@@ -371,6 +384,9 @@ export class PluginRegistry {
    */
   private createStorage(pluginId: string): PluginStorage {
     const storageFile = path.join(this.storageDir, `${pluginId}.storage.json`);
+    // Mutations are read-modify-write of one JSON file — run them one at a time.
+    const serialize = <T>(fn: () => Promise<T>): Promise<T> =>
+      this.serializeStorage(storageFile, fn);
 
     return {
       async get<T>(key: string): Promise<T | undefined> {
@@ -383,36 +399,40 @@ export class PluginRegistry {
         }
       },
 
-      async set<T>(key: string, value: T): Promise<void> {
-        let data: Record<string, unknown> = {};
-        try {
-          const content = await fs.readFile(storageFile, 'utf-8');
-          data = JSON.parse(content);
-        } catch {
-          // File doesn't exist yet
-        }
-        data[key] = value;
-        try {
-          await fs.writeFile(storageFile, JSON.stringify(data, null, 2), 'utf-8');
-        } catch (err) {
-          log.error(`Storage write failed: ${storageFile}`, err);
-          throw err;
-        }
+      set<T>(key: string, value: T): Promise<void> {
+        return serialize(async () => {
+          let data: Record<string, unknown> = {};
+          try {
+            const content = await fs.readFile(storageFile, 'utf-8');
+            data = JSON.parse(content);
+          } catch {
+            // File doesn't exist yet
+          }
+          data[key] = value;
+          try {
+            await fs.writeFile(storageFile, JSON.stringify(data, null, 2), 'utf-8');
+          } catch (err) {
+            log.error(`Storage write failed: ${storageFile}`, err);
+            throw err;
+          }
+        });
       },
 
-      async delete(key: string): Promise<boolean> {
-        try {
-          const content = await fs.readFile(storageFile, 'utf-8');
-          const data = JSON.parse(content);
-          if (key in data) {
-            delete data[key];
-            await fs.writeFile(storageFile, JSON.stringify(data, null, 2), 'utf-8');
-            return true;
+      delete(key: string): Promise<boolean> {
+        return serialize(async () => {
+          try {
+            const content = await fs.readFile(storageFile, 'utf-8');
+            const data = JSON.parse(content);
+            if (key in data) {
+              delete data[key];
+              await fs.writeFile(storageFile, JSON.stringify(data, null, 2), 'utf-8');
+              return true;
+            }
+          } catch {
+            // Storage file doesn't exist or write failed
           }
-        } catch {
-          // Storage file doesn't exist or write failed
-        }
-        return false;
+          return false;
+        });
       },
 
       async list(): Promise<string[]> {
@@ -425,14 +445,31 @@ export class PluginRegistry {
         }
       },
 
-      async clear(): Promise<void> {
-        try {
-          await fs.unlink(storageFile);
-        } catch {
-          // File doesn't exist or already deleted
-        }
+      clear(): Promise<void> {
+        return serialize(async () => {
+          try {
+            await fs.unlink(storageFile);
+          } catch {
+            // File doesn't exist or already deleted
+          }
+        });
       },
     };
+  }
+
+  /** Chain `fn` after every earlier mutation of `file`; a failure doesn't block the queue. */
+  private serializeStorage<T>(file: string, fn: () => Promise<T>): Promise<T> {
+    const prev = this.storageQueues.get(file) ?? Promise.resolve();
+    const result = prev.then(fn);
+    const tail = result.then(
+      () => undefined,
+      () => undefined
+    );
+    this.storageQueues.set(file, tail);
+    void tail.then(() => {
+      if (this.storageQueues.get(file) === tail) this.storageQueues.delete(file);
+    });
+    return result;
   }
 
   /**

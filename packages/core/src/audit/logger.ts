@@ -69,9 +69,12 @@ function generateUUIDv7(): string {
 }
 
 /**
- * Compute SHA-256 checksum of an event (without checksum fields)
+ * Compute SHA-256 checksum of an event (everything except `checksum` itself).
+ * The chain link `previousChecksum` MUST be part of the hashed input: if it
+ * were not, an event could be deleted or reordered by re-pointing the next
+ * event's (unhashed) link, without changing any checksum — including the head.
  */
-function computeChecksum(event: Omit<AuditEvent, 'checksum' | 'previousChecksum'>): string {
+function computeChecksum(event: Omit<AuditEvent, 'checksum'>): string {
   const hash = createHash('sha256');
   hash.update(JSON.stringify(event));
   return hash.digest('hex');
@@ -185,23 +188,24 @@ export class AuditLogger {
       parentId: input.parentId,
     };
 
-    // Compute checksum (content-derived — order-independent, safe outside the queue)
-    const checksum = computeChecksum(eventWithoutChecksum);
-
     // Serialize the write critical section: the chain link (previousChecksum)
     // must be read and the state updated atomically per write. Concurrent
     // log() calls (fire-and-forget audit logging is the normal usage) would
     // otherwise all read the same head in their synchronous prefix and append
     // events chaining to the same predecessor, breaking the hash chain.
     const write = this.writeQueue.then(async (): Promise<AuditEvent> => {
+      // Rotate BEFORE reading the chain head: rotation starts a new file whose
+      // chain begins at '' — linking its first event to the old file's head
+      // would make every rotated-into file fail verification.
+      await this.rotateIfNeeded();
+
+      const previousChecksum = this.previousChecksum;
+      const checksum = computeChecksum({ ...eventWithoutChecksum, previousChecksum });
       const event: AuditEvent = {
         ...eventWithoutChecksum,
         checksum,
-        previousChecksum: this.previousChecksum,
+        previousChecksum,
       };
-
-      // Check file size and rotate if needed
-      await this.rotateIfNeeded();
 
       // Append to file (JSONL format)
       await appendFile(this.config.path, JSON.stringify(event) + '\n', 'utf-8');
@@ -242,18 +246,22 @@ export class AuditLogger {
     }
 
     try {
-      const events: AuditEvent[] = [];
+      let events: AuditEvent[] = [];
       const fileStream = createReadStream(this.config.path);
       const rl = createInterface({
         input: fileStream,
         crlfDelay: Infinity,
       });
 
-      let _lineNumber = 0;
+      const desc = params.order !== 'asc';
+      const offset = params.offset ?? 0;
+      // The file is oldest-first. For desc (newest first) offset/limit count
+      // from the END of the file, so they can only be applied after the scan;
+      // keep just the trailing offset+limit matches to bound memory.
+      const keep = params.limit ? offset + params.limit : 0;
       let skipped = 0;
 
       for await (const line of rl) {
-        _lineNumber++;
         if (!line.trim()) continue;
 
         try {
@@ -264,8 +272,16 @@ export class AuditLogger {
             continue;
           }
 
+          if (desc) {
+            events.push(event);
+            if (keep && events.length >= keep * 2) {
+              events = events.slice(-keep);
+            }
+            continue;
+          }
+
           // Handle offset
-          if (params.offset && skipped < params.offset) {
+          if (skipped < offset) {
             skipped++;
             continue;
           }
@@ -282,9 +298,10 @@ export class AuditLogger {
         }
       }
 
-      // Apply ordering (default: desc = newest first)
-      if (params.order !== 'asc') {
+      // Apply ordering (default: desc = newest first), then desc pagination
+      if (desc) {
         events.reverse();
+        events = events.slice(offset, params.limit ? offset + params.limit : undefined);
       }
 
       return ok(events);

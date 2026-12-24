@@ -109,3 +109,38 @@ describe('PluginIsolatedNetwork response size cap', () => {
     }
   });
 });
+
+describe('PluginIsolatedNetwork private-host classification', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+  });
+
+  async function attempt(url: string, allowed: string[] = ['*']): Promise<string> {
+    const fetchSpy = vi.fn(async () => fakeResponse(countingBodyStream(1, 2)));
+    vi.stubGlobal('fetch', fetchSpy);
+    const result = await new PluginIsolatedNetwork('test-plugin' as PluginId, allowed).fetch(url);
+    if (!result.ok) return result.error.type;
+    return fetchSpy.mock.calls.length > 0 ? 'fetched' : 'not-fetched';
+  }
+
+  // WHATWG URL serializes [::ffff:127.0.0.1] to the hex form [::ffff:7f00:1];
+  // the dotted-only mapped check let these reach fetch().
+  it.each([
+    'http://[::ffff:127.0.0.1]/admin',
+    'http://[::ffff:169.254.169.254]/latest/meta-data/',
+    'http://[::ffff:10.0.0.1]/',
+  ])('blocks IPv4-mapped IPv6 private literal %s', async (url) => {
+    expect(await attempt(url)).toBe('private_address_blocked');
+  });
+
+  it('still allows a public IPv4-mapped literal', async () => {
+    expect(await attempt('http://[::ffff:8.8.8.8]/')).toBe('fetched');
+  });
+
+  it('does not treat DNS names starting with fc/fd as IPv6 ULA literals', async () => {
+    expect(await attempt('https://fcm.googleapis.com/x', ['fcm.googleapis.com'])).toBe('fetched');
+    expect(await attempt('https://fdroid.org/x', ['fdroid.org'])).toBe('fetched');
+    expect(await attempt('http://[fd00::1]/')).toBe('private_address_blocked');
+  });
+});

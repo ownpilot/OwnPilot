@@ -89,8 +89,11 @@ export interface MessageMetadata {
   /** Tool calls made (for assistant messages) */
   readonly toolCalls?: NormalizedToolCall[];
 
-  /** Token usage (for assistant messages) */
-  readonly tokens?: { input: number; output: number };
+  /**
+   * Token usage (for assistant messages).
+   * `input`/`output` cover the whole run; `context` is the last call's prompt size.
+   */
+  readonly tokens?: { input: number; output: number; context?: number };
 
   /** Whether streaming is requested */
   readonly stream?: boolean;

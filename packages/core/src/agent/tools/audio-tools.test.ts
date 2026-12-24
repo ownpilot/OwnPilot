@@ -7,6 +7,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const mockTryImport = vi.hoisted(() => vi.fn());
 const mockStat = vi.hoisted(() => vi.fn());
 const mockAccess = vi.hoisted(() => vi.fn());
+const mockIsPathAllowed = vi.hoisted(() => vi.fn(async (_p: string, _ws?: string) => true));
 const mockExtname = vi.hoisted(() =>
   vi.fn((p: string) => {
     const m = p.match(/\.\w+$/);
@@ -16,6 +17,13 @@ const mockExtname = vi.hoisted(() =>
 
 vi.mock('./module-resolver.js', () => ({
   tryImport: (...args: unknown[]) => mockTryImport(...args),
+}));
+
+// get_audio_info is confined to the workspace; the path-security module itself is covered by
+// file-security.test.ts, so it is stubbed here to keep this file's fs/path mocks hermetic.
+vi.mock('./file-security.js', () => ({
+  isPathAllowedAsync: (p: string, ws?: string) => mockIsPathAllowed(p, ws),
+  resolveFilePath: (p: string) => p,
 }));
 
 vi.mock('node:fs/promises', () => ({
@@ -795,6 +803,18 @@ describe('audioInfoExecutor', () => {
       return m ? m[0] : '';
     });
     mockTryImport.mockReset();
+  });
+
+  it('denies paths outside the allowed roots without touching the filesystem (F1229)', async () => {
+    mockIsPathAllowed.mockResolvedValueOnce(false);
+    const result = await audioInfoExecutor({ path: '/etc/secret.mp3' }, {
+      workspaceDir: '/ws',
+    } as any);
+    expect(result.isError).toBe(true);
+    expect(content(result).error).toBe('Access denied to path: /etc/secret.mp3');
+    expect(mockStat).not.toHaveBeenCalled();
+    expect(mockTryImport).not.toHaveBeenCalled();
+    expect(mockIsPathAllowed).toHaveBeenCalledWith('/etc/secret.mp3', '/ws');
   });
 
   it('returns error when file not found', async () => {

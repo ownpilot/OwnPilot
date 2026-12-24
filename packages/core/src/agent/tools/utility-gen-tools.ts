@@ -14,6 +14,15 @@ import { getErrorMessage } from '../../services/error-utils.js';
 
 const RANDOM_FLOAT_SCALE = 1_000_000_000;
 
+const HTML_NAMED_ENTITIES: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: ' ',
+};
+
 function randomFloat(min: number, max: number): number {
   return min + (crypto.randomInt(RANDOM_FLOAT_SCALE) / RANDOM_FLOAT_SCALE) * (max - min);
 }
@@ -148,9 +157,9 @@ export const generatePasswordExecutor: ToolExecutor = async (
     const passwords: string[] = [];
     for (let i = 0; i < count; i++) {
       let password = '';
-      const randomBytes = crypto.randomBytes(length);
       for (let j = 0; j < length; j++) {
-        password += chars[randomBytes[j]! % chars.length];
+        // randomInt is uniform; `byte % chars.length` favours the first (256 % n) characters.
+        password += chars[crypto.randomInt(chars.length)];
       }
       passwords.push(password);
     }
@@ -203,7 +212,7 @@ export const generateRandomNumberTool: ToolDefinition = {
       },
       max: {
         type: 'number',
-        description: 'Maximum value (default: 100)',
+        description: 'Maximum value, inclusive for integers (default: 100)',
       },
       count: {
         type: 'number',
@@ -238,7 +247,8 @@ export const generateRandomNumberExecutor: ToolExecutor = async (
     for (let i = 0; i < count; i++) {
       if (integer) {
         const intMin = Math.ceil(min);
-        const intMaxExclusive = Math.ceil(max);
+        // `max` is a maximum: a die rolled with min 1 / max 6 must be able to show 6.
+        const intMaxExclusive = Math.floor(max) + 1;
         if (intMaxExclusive <= intMin) {
           return {
             content: JSON.stringify({ error: 'range does not contain an integer' }),
@@ -356,6 +366,16 @@ export const encodeDecodeExecutor: ToolExecutor = async (args): Promise<ToolExec
 
     switch (method) {
       case 'base64':
+        if (operation === 'decode') {
+          // Buffer.from(.., 'base64') skips invalid characters silently; refuse instead of returning garbage.
+          const compact = text.replace(/\s+/g, '');
+          if (
+            !/^[A-Za-z0-9+/_-]*={0,2}$/.test(compact) ||
+            compact.replace(/=+$/, '').length % 4 === 1
+          ) {
+            throw new Error('Invalid base64 input');
+          }
+        }
         result =
           operation === 'encode'
             ? Buffer.from(text).toString('base64')
@@ -373,19 +393,29 @@ export const encodeDecodeExecutor: ToolExecutor = async (args): Promise<ToolExec
             .replace(/"/g, '&quot;')
             .replace(/'/g, '&#039;');
         } else {
-          result = text
-            .replace(/&amp;/g, '&')
-            .replace(/&lt;/g, '<')
-            .replace(/&gt;/g, '>')
-            .replace(/&quot;/g, '"')
-            .replace(/&#039;/g, "'");
+          // One pass, so an escaped entity ("&amp;lt;") is decoded exactly once, not twice.
+          result = text.replace(
+            /&(?:#x([0-9a-f]+)|#(\d+)|([a-z]+));/gi,
+            (entity, hex?: string, dec?: string, name?: string) => {
+              if (hex || dec) {
+                const cp = hex ? parseInt(hex, 16) : parseInt(dec!, 10);
+                const valid = cp <= 0x10ffff && !(cp >= 0xd800 && cp <= 0xdfff);
+                return valid ? String.fromCodePoint(cp) : entity;
+              }
+              return HTML_NAMED_ENTITIES[name!.toLowerCase()] ?? entity;
+            }
+          );
         }
         break;
       case 'hex':
+        if (operation === 'decode' && !/^(?:[0-9a-f]{2})*$/i.test(text.replace(/\s+/g, ''))) {
+          // Buffer.from(.., 'hex') truncates at the first bad digit silently.
+          throw new Error('Invalid hex input: expected pairs of hexadecimal digits');
+        }
         result =
           operation === 'encode'
             ? Buffer.from(text).toString('hex')
-            : Buffer.from(text, 'hex').toString('utf-8');
+            : Buffer.from(text.replace(/\s+/g, ''), 'hex').toString('utf-8');
         break;
       default:
         return {

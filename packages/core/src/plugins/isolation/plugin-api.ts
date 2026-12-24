@@ -34,6 +34,12 @@ export class PluginIsolatedPluginAPI implements IsolatedPluginAPI {
     targetPluginId: string,
     message: unknown
   ): Promise<Result<void, PluginCommError>> {
+    // Same gate as getPublicAPI: a plugin the enforcer blocked must not keep
+    // a side channel to other plugins.
+    if (this.enforcer.isBlocked(this.pluginId)) {
+      return err({ type: 'communication_denied', reason: 'Plugin is blocked' });
+    }
+
     const plugin = this.registry.getPlugin(targetPluginId);
     if (!plugin) {
       return err({ type: 'plugin_not_found', pluginId: targetPluginId });

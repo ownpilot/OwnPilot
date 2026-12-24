@@ -371,23 +371,30 @@ export class UserCredentialStore {
    * PBKDF2+salt scheme the first time they are successfully decrypted, so the
    * weak O(1) key derivation never survives a read. Non-fatal on failure — a
    * migration error must never break a credential read.
+   *
+   * Returns the entry as written (migrated or unchanged). Callers MUST pass
+   * this to updateUsage(): writing back the pre-migration snapshot would
+   * restore the legacy ciphertext and undo the upgrade on every read.
    */
   private async migrateLegacyEntryIfNeeded(
     entry: CredentialEntry,
     plaintext: string
-  ): Promise<void> {
-    if (entry.salt) return;
+  ): Promise<CredentialEntry> {
+    if (entry.salt) return entry;
     try {
       const { encrypted, iv, salt } = encryptValue(plaintext, this.config.encryptionKey);
+      const migrated: CredentialEntry = { ...entry, encryptedValue: encrypted, iv, salt };
       // Same resurrect guard as updateUsage (round 68): only write back if
       // the entry is still current.
       if (this.backend.setIfPresent) {
-        await this.backend.setIfPresent({ ...entry, encryptedValue: encrypted, iv, salt });
+        await this.backend.setIfPresent(migrated);
       } else {
-        await this.backend.set({ ...entry, encryptedValue: encrypted, iv, salt });
+        await this.backend.set(migrated);
       }
+      return migrated;
     } catch {
       // best-effort; keep serving the decrypted value
+      return entry;
     }
   }
 
@@ -424,10 +431,10 @@ export class UserCredentialStore {
     }
 
     // CRYPTO-004: upgrade legacy no-salt entries on read.
-    await this.migrateLegacyEntryIfNeeded(entry, value);
+    const current = await this.migrateLegacyEntryIfNeeded(entry, value);
 
     // Update usage
-    await this.updateUsage(entry);
+    await this.updateUsage(current);
 
     // Audit log
     this.auditLog('access', userId, provider, entry.id);
@@ -468,10 +475,10 @@ export class UserCredentialStore {
     }
 
     // CRYPTO-004: upgrade legacy no-salt entries on read.
-    await this.migrateLegacyEntryIfNeeded(entry, value);
+    const current = await this.migrateLegacyEntryIfNeeded(entry, value);
 
     // Update usage
-    await this.updateUsage(entry);
+    await this.updateUsage(current);
 
     return {
       provider: entry.provider,

@@ -310,7 +310,13 @@ export const BUILT_IN_PATTERNS: readonly PIIPattern[] = [
   {
     name: 'bank_account_iban',
     category: 'bank_account',
-    pattern: /\b[A-Z]{2}\d{2}[A-Z0-9]{4}\d{7}(?:[A-Z0-9]?){0,16}\b/g,
+    // Compact electronic form, or the printed form in space-separated groups
+    // of four (as on statements/invoices); case-insensitive — isValidIBAN()
+    // normalizes both. In the spaced form a trailing all-letter group is not
+    // absorbed, so a following word ("... 7034 with") cannot turn the match
+    // into a checksum failure that would hide the IBAN.
+    pattern:
+      /\b[A-Z]{2}\d{2}(?:[A-Z0-9]{4}\d{7}(?:[A-Z0-9]?){0,16}| [A-Z0-9]{4}(?: (?![A-Z]{1,4}\b)[A-Z0-9]{4}){0,6}(?: (?![A-Z]{1,4}\b)[A-Z0-9]{1,4})?)\b/gi,
     confidence: 0.85,
     severity: 'critical',
     validate: isValidIBAN,

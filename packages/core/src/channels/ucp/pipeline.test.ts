@@ -4,6 +4,8 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { UCPPipeline } from './pipeline.js';
+import { threadTracker } from './middleware/thread-tracker.js';
+import { languageDetector } from './middleware/language-detector.js';
 import type { UCPMessage } from './types.js';
 
 function makeMessage(overrides: Partial<UCPMessage> = {}): UCPMessage {
@@ -144,5 +146,45 @@ describe('UCPPipeline', () => {
     });
 
     await expect(pipeline.processInbound(makeMessage())).rejects.toThrow('middleware error');
+  });
+});
+
+describe('UCPPipeline regressions', () => {
+  it('F1276: a message replaced by a middleware reaches downstream middleware and the result', async () => {
+    const seen: Array<string | undefined> = [];
+    const result = await new UCPPipeline()
+      .useInbound('tag', async (msg, next) => next({ ...msg, threadId: 'thread-A' }))
+      .useInbound('observe', async (msg, next) => {
+        seen.push(msg.threadId);
+        return next();
+      })
+      .processInbound(makeMessage());
+
+    expect(seen).toEqual(['thread-A']);
+    expect(result.threadId).toBe('thread-A');
+  });
+
+  it('F1276: next() without an argument still forwards the message unchanged', async () => {
+    const original = makeMessage();
+    const result = await new UCPPipeline()
+      .useInbound('noop', async (_msg, next) => next())
+      .processInbound(original);
+    expect(result).toBe(original);
+  });
+
+  it('F1276: the built-in threadTracker and languageDetector results survive the chain', async () => {
+    const result = await new UCPPipeline()
+      .useInbound('thread', threadTracker())
+      .useInbound('lang', languageDetector())
+      .processInbound(
+        makeMessage({
+          content: [
+            { type: 'text', text: 'this is the message that you can all see and the user has' },
+          ],
+        })
+      );
+
+    expect(result.threadId).toMatch(/^thread-/);
+    expect(result.metadata.detectedLanguage).toMatchObject({ code: 'en' });
   });
 });

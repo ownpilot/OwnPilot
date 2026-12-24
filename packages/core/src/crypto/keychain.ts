@@ -45,6 +45,16 @@ function spawnAsync(
 }
 
 /**
+ * Shared PowerShell prelude for the win32 DPAPI scripts. Windows PowerShell
+ * 5.1 does not load System.Security.dll by default, so without Add-Type the
+ * ProtectedData type is unresolvable and every store silently fell back to a
+ * PLAINTEXT cred.dat. The stdin value must also go into an ordinary variable:
+ * `$input` is an automatic variable and assigning ReadToEnd() to it yields an
+ * empty string.
+ */
+const DPAPI_PRELUDE = 'Add-Type -AssemblyName System.Security; $s = [Console]::In.ReadToEnd(); ';
+
+/**
  * Keychain configuration
  */
 export interface KeychainConfig {
@@ -160,7 +170,7 @@ export async function storeSecret(
         const credPath = `${credDir}\\cred.dat`;
         // Use PowerShell DPAPI to encrypt before writing — pass value via stdin to avoid shell injection
         try {
-          const script = `$input = [Console]::In.ReadToEnd(); [Convert]::ToBase64String([System.Security.Cryptography.ProtectedData]::Protect([System.Text.Encoding]::UTF8.GetBytes($input),[byte[]]@(),'CurrentUser'))`;
+          const script = `${DPAPI_PRELUDE}[Convert]::ToBase64String([System.Security.Cryptography.ProtectedData]::Protect([System.Text.Encoding]::UTF8.GetBytes($s),[byte[]]@(),'CurrentUser'))`;
           const { stdout } = await spawnAsync('powershell', ['-NoProfile', '-Command', script], {
             input: base64Secret,
           });
@@ -240,7 +250,7 @@ export async function retrieveSecret(
           if (!content) return ok(null);
           // Try DPAPI decryption first — pass value via stdin to avoid shell injection
           try {
-            const script = `$input = [Console]::In.ReadToEnd(); [System.Text.Encoding]::UTF8.GetString([System.Security.Cryptography.ProtectedData]::Unprotect([Convert]::FromBase64String($input),[byte[]]@(),'CurrentUser'))`;
+            const script = `${DPAPI_PRELUDE}[System.Text.Encoding]::UTF8.GetString([System.Security.Cryptography.ProtectedData]::Unprotect([Convert]::FromBase64String($s),[byte[]]@(),'CurrentUser'))`;
             const { stdout } = await spawnAsync('powershell', ['-NoProfile', '-Command', script], {
               input: content,
             });

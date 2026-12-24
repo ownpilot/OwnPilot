@@ -5,6 +5,7 @@
 
 import type { ToolContext, ToolDefinition, ToolExecutor, ToolExecutionResult } from '../tools.js';
 import { execFile } from 'node:child_process';
+import * as path from 'node:path';
 import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
@@ -19,6 +20,27 @@ function cancelledResult(context: ToolContext | undefined): ToolExecutionResult 
     return { content: { error: 'Tool execution cancelled' }, isError: true };
   }
   return null;
+}
+
+/**
+ * Repository directory for a git call: an explicit `path` (anchored to the session
+ * workspace when relative), else the session workspace, else the process cwd.
+ * Mirrors the file tools, which resolve against ToolContext.workspaceDir; without
+ * this a session's git_commit / git_checkout / git_stash would hit whatever
+ * repository the gateway process happened to start in.
+ */
+function resolveRepoPath(
+  params: Record<string, unknown>,
+  context: ToolContext | undefined
+): string {
+  const workspaceDir = context?.workspaceDir;
+  const requested = params.path as string | undefined;
+  if (requested) {
+    return workspaceDir && !path.isAbsolute(requested)
+      ? path.resolve(workspaceDir, requested)
+      : requested;
+  }
+  return workspaceDir || process.cwd();
 }
 
 /**
@@ -88,7 +110,7 @@ export const gitStatusExecutor: ToolExecutor = async (
   const cancelled = cancelledResult(_context);
   if (cancelled) return cancelled;
 
-  const repoPath = (params.path as string) || process.cwd();
+  const repoPath = resolveRepoPath(params, _context);
   const short = params.short === true;
 
   try {
@@ -124,10 +146,9 @@ export const gitStatusExecutor: ToolExecutor = async (
  * Parse git status output
  */
 function parseGitStatus(output: string, short: boolean): Record<string, unknown> {
-  const lines = output
-    .trim()
-    .split('\n')
-    .filter((l) => l);
+  // No trim(): porcelain lines start with the index column, which is a space for
+  // an unstaged change (" M file"); trimming the output shifts the first line's columns.
+  const lines = output.split('\n').filter((l) => l);
 
   if (short) {
     const staged: string[] = [];
@@ -225,7 +246,7 @@ export const gitDiffExecutor: ToolExecutor = async (
   const cancelled = cancelledResult(_context);
   if (cancelled) return cancelled;
 
-  const repoPath = (params.path as string) || process.cwd();
+  const repoPath = resolveRepoPath(params, _context);
   const file = params.file as string | undefined;
   const staged = params.staged === true;
   const commit = params.commit as string | undefined;
@@ -329,7 +350,7 @@ export const gitLogExecutor: ToolExecutor = async (
 ): Promise<ToolExecutionResult> => {
   const cancelled = cancelledResult(_context);
   if (cancelled) return cancelled;
-  const repoPath = (params.path as string) || process.cwd();
+  const repoPath = resolveRepoPath(params, _context);
   const limit = (params.limit as number) || 10;
   const oneline = params.oneline === true;
   const author = params.author as string | undefined;
@@ -358,6 +379,7 @@ export const gitLogExecutor: ToolExecutor = async (
       ? stdout
           .trim()
           .split('\n')
+          .filter((l) => l)
           .map((line) => {
             const [hash, ...messageParts] = line.split(' ');
             return { hash, message: messageParts.join(' ') };
@@ -433,7 +455,7 @@ export const gitCommitExecutor: ToolExecutor = async (
   const cancelled = cancelledResult(_context);
   if (cancelled) return cancelled;
 
-  const repoPath = (params.path as string) || process.cwd();
+  const repoPath = resolveRepoPath(params, _context);
   const message = params.message as string;
   const all = params.all === true;
   const amend = params.amend === true;
@@ -512,7 +534,7 @@ export const gitAddExecutor: ToolExecutor = async (
   const cancelled = cancelledResult(_context);
   if (cancelled) return cancelled;
 
-  const repoPath = (params.path as string) || process.cwd();
+  const repoPath = resolveRepoPath(params, _context);
   const files = params.files as string[] | undefined;
   const all = params.all === true;
 
@@ -594,7 +616,7 @@ export const gitBranchExecutor: ToolExecutor = async (
   const cancelled = cancelledResult(_context);
   if (cancelled) return cancelled;
 
-  const repoPath = (params.path as string) || process.cwd();
+  const repoPath = resolveRepoPath(params, _context);
   const action = (params.action as string) || 'list';
   const name = params.name as string | undefined;
   const newName = params.newName as string | undefined;
@@ -612,6 +634,7 @@ export const gitBranchExecutor: ToolExecutor = async (
         const branches = branchOutput
           .trim()
           .split('\n')
+          .filter((b) => b)
           .map((b) => {
             const isCurrent = b.startsWith('*');
             return {
@@ -705,7 +728,7 @@ export const gitCheckoutExecutor: ToolExecutor = async (
 ): Promise<ToolExecutionResult> => {
   const cancelled = cancelledResult(_context);
   if (cancelled) return cancelled;
-  const repoPath = (params.path as string) || process.cwd();
+  const repoPath = resolveRepoPath(params, _context);
   const branch = params.branch as string | undefined;
   const file = params.file as string | undefined;
   const createBranch = params.createBranch === true;
@@ -788,7 +811,7 @@ export const gitShowExecutor: ToolExecutor = async (
   const cancelled = cancelledResult(_context);
   if (cancelled) return cancelled;
 
-  const repoPath = (params.path as string) || process.cwd();
+  const repoPath = resolveRepoPath(params, _context);
   const file = params.file as string | undefined;
   const statOnly = params.statOnly === true;
   let ref: string;
@@ -861,7 +884,7 @@ export const gitBlameExecutor: ToolExecutor = async (
   const cancelled = cancelledResult(_context);
   if (cancelled) return cancelled;
 
-  const repoPath = (params.path as string) || process.cwd();
+  const repoPath = resolveRepoPath(params, _context);
   let file: string;
   let ref: string | undefined;
   try {
@@ -937,7 +960,7 @@ export const gitStashExecutor: ToolExecutor = async (
   const cancelled = cancelledResult(_context);
   if (cancelled) return cancelled;
 
-  const repoPath = (params.path as string) || process.cwd();
+  const repoPath = resolveRepoPath(params, _context);
   const action = (params.action as string) || 'save';
   const message = params.message as string | undefined;
   const ref = params.ref as string | undefined;

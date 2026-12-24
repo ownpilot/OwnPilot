@@ -18,11 +18,14 @@ import type {
   ToolDefinition,
   ToolCall,
   ModelConfig,
+  TokenUsage,
 } from './types.js';
 import { type IProvider, createProvider } from './provider.js';
 import { ToolRegistry, registerCoreTools } from './tools.js';
 import type { ConversationMemory } from './memory.js';
 import { createMemory } from './memory.js';
+import { getDefaultModelForProvider } from './providers/configs/index.js';
+import { addTokenUsage } from './providers/shared.js';
 import { getErrorMessage } from '../services/error-utils.js';
 
 /**
@@ -44,12 +47,15 @@ export class Agent {
   private readonly memory: ConversationMemory;
   private state: AgentState;
   /**
-   * Per-turn AbortController. Created in processConversation, aborted by
-   * cancel(). The signal is passed to tool calls so a tool that is
-   * currently running (or about to start) can short-circuit when the
-   * user cancels. Reset to null when the turn ends.
+   * Per-request AbortController of the run that currently owns the agent.
+   * Created in chat(), aborted and released by cancel(). The signal is
+   * checked between turns and passed to tool calls so a running tool can
+   * short-circuit and no new tool starts after a cancel. Reset to null when
+   * the owning run ends.
    */
   private abortController: AbortController | null = null;
+  /** Usage summed over every model call of the current or last chat() run. */
+  private runUsage: TokenUsage | undefined;
   /** Additional tool names exposed to the LLM (for direct tool calls from picker) */
   private additionalToolNames: string[] = [];
   /** Per-request override for max tool calls (0 = unlimited, undefined = use config) */
@@ -112,6 +118,14 @@ export class Agent {
    */
   getState(): Readonly<AgentState> {
     return { ...this.state };
+  }
+
+  /**
+   * Usage of the current or last chat() run, summed over all its model calls.
+   * Lets callers bill a run that failed or was cancelled part-way.
+   */
+  getRunUsage(): TokenUsage | undefined {
+    return this.runUsage;
   }
 
   /**
@@ -221,7 +235,14 @@ export class Agent {
       return err(new ValidationError('Agent provider is not configured'));
     }
 
-    this.state = { ...this.state, isProcessing: true, lastError: undefined };
+    // Per-request AbortController, doubling as this run's ownership token:
+    // cancel() aborts and releases it so a new chat() can start while this
+    // run unwinds, and only the owning run may clear shared state afterwards.
+    const controller = new AbortController();
+    this.abortController = controller;
+    // maxToolCalls is a per-request budget; the agent is reused across requests.
+    this.state = { ...this.state, isProcessing: true, lastError: undefined, toolCallCount: 0 };
+    this.runUsage = undefined;
 
     try {
       // Auto-recover if the conversation was evicted from memory (e.g. server restart,
@@ -235,8 +256,9 @@ export class Agent {
       // Add user message
       this.memory.addUserMessage(this.state.conversation.id, message);
 
-      // Process with potential tool calls
-      return await this.processConversation({
+      // Process with potential tool calls. The signal is plumbed into every
+      // tool call and checked between turns, so cancel() stops the loop.
+      return await this.runConversationLoop(controller.signal, {
         stream: options?.stream,
         onChunk: options?.onChunk,
         onBeforeToolCall: options?.onBeforeToolCall,
@@ -247,36 +269,16 @@ export class Agent {
       });
     } catch (error) {
       const errorMessage = getErrorMessage(error);
-      this.state = { ...this.state, lastError: errorMessage };
+      if (this.abortController === controller) {
+        this.state = { ...this.state, lastError: errorMessage };
+      }
       return err(new InternalError(errorMessage));
     } finally {
-      this.state = { ...this.state, isProcessing: false };
-    }
-  }
-
-  /**
-   * Process conversation with tool call loop
-   */
-  private async processConversation(options?: {
-    stream?: boolean;
-    onChunk?: (chunk: StreamChunk) => void;
-    onBeforeToolCall?: (toolCall: ToolCall) => Promise<{ approved: boolean; reason?: string }>;
-    onToolStart?: (toolCall: ToolCall) => void;
-    onToolEnd?: (
-      toolCall: ToolCall,
-      result: { content: string; isError: boolean; durationMs: number }
-    ) => void;
-    onProgress?: (message: string, data?: Record<string, unknown>) => void;
-    thinking?: CompletionRequest['thinking'];
-  }): Promise<Result<CompletionResponse, InternalError | ValidationError | TimeoutError>> {
-    // Per-turn AbortController: cancel() aborts it; the signal is plumbed
-    // into every tool call so a tool that is currently running (or about to
-    // start) can short-circuit when the user cancels mid-turn.
-    this.abortController = new AbortController();
-    try {
-      return await this.runConversationLoop(this.abortController.signal, options);
-    } finally {
-      this.abortController = null;
+      // A cancelled run must not clear the state of a run started after it.
+      if (this.abortController === controller) {
+        this.abortController = null;
+        this.state = { ...this.state, isProcessing: false };
+      }
     }
   }
 
@@ -299,8 +301,12 @@ export class Agent {
     const maxTurns = this.config.maxTurns ?? 10;
     const maxToolCalls = this.maxToolCallsOverride ?? this.config.maxToolCalls ?? 200;
     const isUnlimited = maxToolCalls === 0;
+    const cancelled = () => err(new InternalError('Agent request cancelled'));
 
     while (turnCount < maxTurns) {
+      // cancel() only aborts the in-flight provider request and tool signal;
+      // without this check the loop would keep calling the model until maxTurns.
+      if (signal.aborted) return cancelled();
       turnCount++;
       this.state = { ...this.state, turnCount: this.state.turnCount + 1 };
 
@@ -309,6 +315,7 @@ export class Agent {
       // their tool results. No-op unless a compactor was installed.
       if (turnCount === 1) {
         await this.maybePreflightCompact(options);
+        if (signal.aborted) return cancelled();
       }
 
       // Get context messages
@@ -369,6 +376,14 @@ export class Agent {
         response = result.value;
       }
 
+      // A cancelled run must not add to the total of a run started after it.
+      if (response.usage && !signal.aborted)
+        this.runUsage = addTokenUsage(this.runUsage, response.usage);
+
+      // Cancelled while the model was answering: drop the response before it
+      // is stored, so no unanswered tool calls land in the conversation.
+      if (signal.aborted) return cancelled();
+
       // Store bridge conversation ID for session resume across bridge restarts
       if (response.responseMetadata?.bridgeConversationId) {
         this.state = {
@@ -390,7 +405,19 @@ export class Agent {
       if (response.toolCalls && response.toolCalls.length > 0) {
         // Check tool call limit (0 = unlimited)
         if (!isUnlimited && this.state.toolCallCount + response.toolCalls.length > maxToolCalls) {
-          return err(new ValidationError(`Tool call limit exceeded (max ${maxToolCalls})`));
+          // Answer every stored tool call: providers reject a history whose
+          // assistant tool calls have no matching results, which would break
+          // every later message in this conversation.
+          const message = `Tool call limit exceeded (max ${maxToolCalls})`;
+          this.memory.addToolResults(
+            this.state.conversation.id,
+            response.toolCalls.map((tc) => ({
+              toolCallId: tc.id,
+              content: `Tool call not executed: ${message}`,
+              isError: true,
+            }))
+          );
+          return err(new ValidationError(message));
         }
 
         // Filter tool calls through approval callback if provided
@@ -496,6 +523,8 @@ export class Agent {
         // Add tool results to conversation
         this.memory.addToolResults(this.state.conversation.id, results);
 
+        if (signal.aborted) return cancelled();
+
         this.state = {
           ...this.state,
           toolCallCount: this.state.toolCallCount + response.toolCalls.length,
@@ -506,7 +535,7 @@ export class Agent {
       }
 
       // No tool calls, return final response
-      return ok(response);
+      return ok(this.runUsage ? { ...response, usage: this.runUsage } : response);
     }
 
     return err(new ValidationError(`Maximum turns exceeded (${maxTurns})`));
@@ -815,6 +844,9 @@ export class Agent {
     // executeToolCall() and forwarded to the executor's ToolContext;
     // tools that take a long time should check it and unwind.
     this.abortController?.abort();
+    // Release ownership: the cancelled run unwinds without touching state
+    // that a subsequent chat() now owns.
+    this.abortController = null;
     this.state = { ...this.state, isProcessing: false };
   }
 }
@@ -853,7 +885,7 @@ export function createSimpleAgent(
       apiKey,
     },
     model: {
-      model: options?.model ?? (provider === 'openai' ? 'gpt-4o' : 'claude-3-5-sonnet-20241022'),
+      model: options?.model ?? getDefaultModelForProvider(provider)?.id ?? 'default',
       maxTokens: 4096,
       temperature: 0.7,
     },

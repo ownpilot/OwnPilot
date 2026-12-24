@@ -240,7 +240,42 @@ export class CredentialStore {
       return err(new CryptoError('decrypt', 'Invalid credentials file format'));
     }
 
-    // Derive key from password
+    // Derive key from password and verify it against the stored verifier
+    const deriveResult = await this.deriveVerifiedKey(file, password);
+    if (!deriveResult.ok) {
+      return deriveResult;
+    }
+
+    // Decrypt credentials
+    try {
+      const dataCombined = fromBase64(file.data);
+      const dataIv = dataCombined.slice(0, 12);
+      const dataCiphertext = dataCombined.slice(12);
+
+      const dataPlaintext = await crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv: dataIv },
+        deriveResult.value,
+        dataCiphertext
+      );
+
+      this.credentials = JSON.parse(new TextDecoder().decode(dataPlaintext)) as StoredCredentials;
+      this.derivedKey = deriveResult.value;
+      this.isUnlocked = true;
+
+      return ok(undefined);
+    } catch (error) {
+      return err(new CryptoError('decrypt', 'Failed to decrypt credentials', { cause: error }));
+    }
+  }
+
+  /**
+   * Derive the key for `password` from the file's salt and prove it is the
+   * master password by decrypting the stored verifier.
+   */
+  private async deriveVerifiedKey(
+    file: CredentialsFile,
+    password: string
+  ): Promise<Result<CryptoKeyType, ValidationError | CryptoError>> {
     const salt = fromBase64(file.salt);
     const deriveResult = await deriveKey(password, salt, {
       iterations: this.config.iterations,
@@ -270,26 +305,7 @@ export class CredentialStore {
       return err(new ValidationError('Invalid password'));
     }
 
-    // Decrypt credentials
-    try {
-      const dataCombined = fromBase64(file.data);
-      const dataIv = dataCombined.slice(0, 12);
-      const dataCiphertext = dataCombined.slice(12);
-
-      const dataPlaintext = await crypto.subtle.decrypt(
-        { name: 'AES-GCM', iv: dataIv },
-        deriveResult.value,
-        dataCiphertext
-      );
-
-      this.credentials = JSON.parse(new TextDecoder().decode(dataPlaintext)) as StoredCredentials;
-      this.derivedKey = deriveResult.value;
-      this.isUnlocked = true;
-
-      return ok(undefined);
-    } catch (error) {
-      return err(new CryptoError('decrypt', 'Failed to decrypt credentials', { cause: error }));
-    }
+    return deriveResult;
   }
 
   /**
@@ -364,8 +380,9 @@ export class CredentialStore {
     currentPassword: string,
     newPassword: string
   ): Promise<Result<void, ValidationError | CryptoError | NotFoundError>> {
-    // First unlock with current password
-    if (!this.isUnlocked) {
+    // First unlock with current password (unlock() verifies it)
+    const wasUnlocked = this.isUnlocked;
+    if (!wasUnlocked) {
       const unlockResult = await this.unlock(currentPassword);
       if (!unlockResult.ok) {
         return unlockResult;
@@ -382,6 +399,22 @@ export class CredentialStore {
       return err(
         new CryptoError('decrypt', 'Failed to read credentials file', { cause: readResult.error })
       );
+    }
+
+    // An already-unlocked store skipped the unlock() check above — the current
+    // password must still be proven, or any holder of an unlocked instance
+    // could take over the master password without knowing it.
+    if (wasUnlocked) {
+      let file: CredentialsFile;
+      try {
+        file = JSON.parse(readResult.value) as CredentialsFile;
+      } catch {
+        return err(new CryptoError('decrypt', 'Invalid credentials file format'));
+      }
+      const verifyResult = await this.deriveVerifiedKey(file, currentPassword);
+      if (!verifyResult.ok) {
+        return verifyResult;
+      }
     }
 
     try {

@@ -471,3 +471,40 @@ describe('isPrivateUrlAsync', () => {
     await expect(resolvePublicAddressesFresh('https://mixed.example.com')).resolves.toBeNull();
   });
 });
+
+// =============================================================================
+// Hex-form IPv4-mapped IPv6 DNS answers (round 20260917-ssrf)
+//
+// WHATWG URL serialization writes embedded IPv4s in hex (http://[::ffff:127.0.0.1]/
+// → hostname "[::ffff:7f00:1]"), and DNS answers can arrive in the same form.
+// The classifier must reduce hex-form mapped addresses exactly like dotted ones.
+// =============================================================================
+
+describe('hex-form IPv4-mapped IPv6 DNS answers (round 20260917-ssrf)', () => {
+  it('isPrivateUrlAsync blocks ::ffff:7f00:1 (mapped loopback, hex)', async () => {
+    dnsLookupMock.mockResolvedValue([{ address: '::ffff:7f00:1', family: 6 }]);
+    expect(await isPrivateUrlAsync('https://rebind-hex-loopback.example.com')).toBe(true);
+  });
+
+  it('isPrivateUrlAsync blocks ::ffff:a00:1 (mapped 10.0.0.1, hex)', async () => {
+    dnsLookupMock.mockResolvedValue([{ address: '::ffff:a00:1', family: 6 }]);
+    expect(await isPrivateUrlAsync('https://rebind-hex-10.example.com')).toBe(true);
+  });
+
+  it('isPrivateUrlAsync blocks ::7f00:1 (IPv4-compatible loopback, hex)', async () => {
+    dnsLookupMock.mockResolvedValue([{ address: '::7f00:1', family: 6 }]);
+    expect(await isPrivateUrlAsync('https://rebind-hex-compat.example.com')).toBe(true);
+  });
+
+  it('resolvePublicAddressesFresh fails closed on a hex-form mapped AAAA set', async () => {
+    dnsLookupMock.mockResolvedValue([{ address: '::ffff:7f00:1', family: 6 }]);
+    await expect(resolvePublicAddressesFresh('https://pin-hex.example.com')).resolves.toBeNull();
+  });
+
+  it('CONTROL: public IPv6 DNS answers still resolve for pinning', async () => {
+    dnsLookupMock.mockResolvedValue([{ address: '2606:4700:4700::1111', family: 6 }]);
+    await expect(resolvePublicAddressesFresh('https://pin-public-v6.example.com')).resolves.toEqual(
+      [{ address: '2606:4700:4700::1111', family: 6 }]
+    );
+  });
+});

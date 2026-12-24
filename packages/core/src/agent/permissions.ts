@@ -8,6 +8,7 @@
  * - Configurable permission policies
  */
 
+import { posix } from 'node:path';
 import type { ToolContext } from './types.js';
 import { getLog } from '../services/get-log.js';
 
@@ -442,11 +443,15 @@ export class PermissionChecker {
       return true;
     }
 
-    // Normalize path
-    const normalizedPath = filePath.replace(/\\/g, '/').toLowerCase();
+    // Normalize path. Dot-segments must be resolved BEFORE the prefix compare,
+    // or '/allowed/../../etc/passwd' passes as being under '/allowed'.
+    const normalizedPath = posix.normalize(filePath.replace(/\\/g, '/')).toLowerCase();
 
     return allowedPaths.some((allowed) => {
-      const normalizedAllowed = allowed.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+      const normalizedAllowed = posix
+        .normalize(allowed.replace(/\\/g, '/'))
+        .replace(/\/+$/, '')
+        .toLowerCase();
       return (
         normalizedPath === normalizedAllowed || normalizedPath.startsWith(`${normalizedAllowed}/`)
       );

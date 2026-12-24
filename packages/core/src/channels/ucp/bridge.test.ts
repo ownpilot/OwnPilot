@@ -262,6 +262,25 @@ describe('UCPBridgeManager', () => {
       expect(sendFn).toHaveBeenCalledTimes(2);
     });
 
+    it('delivers once per target when bridges overlap', async () => {
+      // Regression: "telegram -> whatsapp" plus "whatsapp <-> telegram both"
+      // (no uniqueness check exists) mirrored every message twice.
+      manager.addBridge(makeBridge({ id: 'b-1', direction: 'source_to_target' }));
+      manager.addBridge(
+        makeBridge({
+          id: 'b-2',
+          sourceChannelId: 'channel.whatsapp',
+          targetChannelId: 'channel.telegram',
+          direction: 'both',
+        })
+      );
+
+      const count = await manager.bridgeMessage(makeMessage({ direction: 'inbound' }));
+      expect(count).toBe(1);
+      expect(sendFn).toHaveBeenCalledTimes(1);
+      expect(sendFn).toHaveBeenCalledWith('channel.whatsapp', expect.anything());
+    });
+
     it('ignores invalid filter regex (forwards anyway)', async () => {
       manager.addBridge(
         makeBridge({
@@ -353,5 +372,43 @@ describe('UCPBridgeManager', () => {
         expect(isSafeRegexPattern(p), p).toBe(true);
       }
     });
+  });
+});
+
+describe('UCPBridgeManager audit regressions', () => {
+  it('F1283: addBridge drops a ReDoS-prone filter pattern like loadBridges does', () => {
+    const manager = new UCPBridgeManager();
+    manager.addBridge(makeBridge({ id: 'unsafe', filterPattern: '(a+)+$' }));
+    manager.addBridge(makeBridge({ id: 'safe', filterPattern: 'hello' }));
+    const byId = Object.fromEntries(manager.getActiveBridges().map((b) => [b.id, b.filterPattern]));
+    expect(byId).toEqual({ unsafe: undefined, safe: 'hello' });
+  });
+
+  it('F1284: a bridged reply does not carry the source platform replyToId', async () => {
+    const manager = new UCPBridgeManager();
+    const send = vi.fn(async () => 'sent-id');
+    manager.addBridge(makeBridge({ direction: 'source_to_target' }));
+    manager.setSendFunction(send);
+
+    await manager.bridgeMessage(
+      makeMessage({ replyToId: 'telegram-msg-77', threadId: 'thread-1' })
+    );
+
+    const sent = (send.mock.calls[0] as unknown as [string, UCPMessage])[1];
+    expect(sent.replyToId).toBeUndefined();
+    expect(sent.metadata.originalReplyToId).toBe('telegram-msg-77');
+    expect(sent.threadId).toBe('thread-1');
+  });
+
+  it('F1284: a non-reply message gets no originalReplyToId metadata', async () => {
+    const manager = new UCPBridgeManager();
+    const send = vi.fn(async () => 'sent-id');
+    manager.addBridge(makeBridge({ direction: 'source_to_target' }));
+    manager.setSendFunction(send);
+
+    await manager.bridgeMessage(makeMessage());
+
+    const sent = (send.mock.calls[0] as unknown as [string, UCPMessage])[1];
+    expect('originalReplyToId' in sent.metadata).toBe(false);
   });
 });

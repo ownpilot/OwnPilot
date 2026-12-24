@@ -12,7 +12,6 @@ import type {
   CompletionRequest,
   CompletionResponse,
   StreamChunk,
-  TokenUsage,
   AIProvider,
 } from '../types.js';
 import { BaseProvider, DEFAULT_RETRY_CONFIG } from '../base-provider.js';
@@ -29,7 +28,13 @@ import {
 import { getErrorMessage } from '../../services/error-utils.js';
 import { desanitizeToolName } from '../tool-namespace.js';
 import { getAuthHeader, type ResolvedAuth } from './configs/types.js';
-import { readSseData, runProviderHealthCheck } from './shared.js';
+import { hasFixedSampling, isOpenAIReasoningModel } from './model-params.js';
+import {
+  mapOpenAIStyleUsage,
+  readSseData,
+  runProviderHealthCheck,
+  type OpenAIStyleUsage,
+} from './shared.js';
 
 /**
  * Build the Authorization header from either the new `resolvedAuth`
@@ -77,11 +82,7 @@ interface OpenAIResponse {
   choices?: OpenAIChoice[];
   model?: string;
   created?: number;
-  usage?: {
-    prompt_tokens?: number;
-    completion_tokens?: number;
-    total_tokens?: number;
-  };
+  usage?: OpenAIStyleUsage;
 }
 
 interface OpenAIModelsResponse {
@@ -132,11 +133,7 @@ export class OpenAIProvider extends BaseProvider {
     const body = {
       model: request.model.model,
       messages: this.buildMessages(request.messages),
-      max_tokens: request.model.maxTokens,
-      temperature: request.model.temperature,
-      top_p: request.model.topP,
-      frequency_penalty: request.model.frequencyPenalty,
-      presence_penalty: request.model.presencePenalty,
+      ...this.buildModelParams(request),
       stop: request.model.stop,
       tools: this.buildTools(request),
       tool_choice: request.toolChoice,
@@ -205,7 +202,7 @@ export class OpenAIProvider extends BaseProvider {
           content: choice.message?.content ?? '',
           toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
           finishReason: this.mapFinishReason(choice.finish_reason ?? 'stop'),
-          usage: data.usage ? this.mapUsage(data.usage) : undefined,
+          usage: data.usage ? mapOpenAIStyleUsage(data.usage) : undefined,
           model: data.model ?? request.model.model,
           createdAt: new Date((data.created ?? Date.now() / 1000) * 1000),
           ...(bridgeConvId || bridgeSessionId
@@ -257,8 +254,7 @@ export class OpenAIProvider extends BaseProvider {
     const body = {
       model: request.model.model,
       messages: this.buildMessages(request.messages),
-      max_tokens: request.model.maxTokens,
-      temperature: request.model.temperature,
+      ...this.buildModelParams(request),
       tools: this.buildTools(request),
       tool_choice: request.toolChoice,
       stream: true,
@@ -357,7 +353,7 @@ export class OpenAIProvider extends BaseProvider {
             finishReason: choice?.finish_reason
               ? this.mapFinishReason(choice.finish_reason)
               : undefined,
-            usage: parsed.usage ? this.mapUsage(parsed.usage) : undefined,
+            usage: parsed.usage ? mapOpenAIStyleUsage(parsed.usage) : undefined,
           });
         } catch {
           // Skip malformed chunks
@@ -413,16 +409,19 @@ export class OpenAIProvider extends BaseProvider {
     }
   }
 
-  private mapUsage(usage: {
-    prompt_tokens?: number;
-    completion_tokens?: number;
-    total_tokens?: number;
-  }): TokenUsage | undefined {
-    if (!usage) return undefined;
+  /** Token limit and sampling parameters in the form this model accepts. */
+  private buildModelParams(request: CompletionRequest): Record<string, unknown> {
+    const { model, maxTokens, temperature, topP, frequencyPenalty, presencePenalty } =
+      request.model;
+    if (isOpenAIReasoningModel(model)) return { max_completion_tokens: maxTokens };
+    // This class also serves other providers' endpoints; `id` says whose model it is.
+    if (hasFixedSampling(this.config.id ?? 'openai', model)) return { max_tokens: maxTokens };
     return {
-      promptTokens: usage.prompt_tokens ?? 0,
-      completionTokens: usage.completion_tokens ?? 0,
-      totalTokens: usage.total_tokens ?? 0,
+      max_tokens: maxTokens,
+      temperature,
+      top_p: topP,
+      frequency_penalty: frequencyPenalty,
+      presence_penalty: presencePenalty,
     };
   }
 }

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Agent, createAgent, createSimpleAgent } from './agent.js';
 import { ToolRegistry } from './tools.js';
 import { ConversationMemory } from './memory.js';
-import type { AgentConfig, StreamChunk, ProviderConfig } from './types.js';
+import type { AgentConfig, Message, StreamChunk, ProviderConfig } from './types.js';
 import type { IProvider } from './provider-types.js';
 import type { Result } from '../types/result.js';
 import { ok, err } from '../types/result.js';
@@ -1235,6 +1235,7 @@ describe('Agent streamCompletion (via chat with stream=true)', () => {
         promptTokens: 10,
         completionTokens: 5,
         totalTokens: 15,
+        contextTokens: 10,
       });
       expect(result.value.id).toBe('resp-s');
     }
@@ -1724,5 +1725,234 @@ describe('Agent - preflight compaction', () => {
     expect(res.ok).toBe(true);
     // No summary inserted (compaction failed), but chat succeeded.
     expect(memory.get(convId)!.messages.some((m) => m.metadata?.compactionSummary)).toBe(false);
+  });
+});
+
+// ---------- cancellation, per-request tool budget, run ownership ----------
+
+describe('Agent - cancellation and per-request limits', () => {
+  function deferred<T = void>() {
+    let resolve!: (v: T) => void;
+    const promise = new Promise<T>((r) => (resolve = r));
+    return { promise, resolve };
+  }
+
+  /** Provider that answers a user message with a call to the tool named in it. */
+  function scriptedProvider() {
+    const requests: Message[][] = [];
+    const provider = createMockProvider({
+      cancel: vi.fn(),
+      complete: vi.fn(async (req: { messages: readonly Message[] }) => {
+        requests.push([...req.messages]);
+        const last = req.messages[req.messages.length - 1]!;
+        const toolName = last.role === 'user' ? String(last.content) : undefined;
+        const n = requests.length;
+        return ok({
+          id: `r${n}`,
+          content: toolName ? '' : 'done',
+          toolCalls: toolName ? [{ id: `tc${n}`, name: toolName, arguments: '{}' }] : undefined,
+          finishReason: toolName ? ('tool_calls' as const) : ('stop' as const),
+          model: 'gpt-4o',
+          createdAt: new Date(),
+        });
+      }),
+    } as Partial<IProvider>);
+    return { provider, requests };
+  }
+
+  function agentWith(provider: IProvider, tools: ToolRegistry, config: Partial<AgentConfig> = {}) {
+    return new Agent(createTestConfig(config), { tools, provider });
+  }
+
+  function unansweredToolCallIds(messages: readonly Message[]): string[] {
+    const answered = new Set<string>();
+    for (const m of messages) for (const r of m.toolResults ?? []) answered.add(r.toolCallId);
+    return messages
+      .flatMap((m) => (m.toolCalls ?? []).map((tc) => tc.id))
+      .filter((id) => !answered.has(id));
+  }
+
+  const noParams = { type: 'object' as const, properties: {} };
+
+  /** Live stored history (getConversation() is a snapshot taken at load time). */
+  function history(agent: Agent): readonly Message[] {
+    return agent.getMemory().get(agent.getConversation().id)!.messages;
+  }
+
+  function storedToolCallIds(agent: Agent): string[] {
+    return history(agent).flatMap((m) => (m.toolCalls ?? []).map((tc) => tc.id));
+  }
+
+  // F361
+  it('stops the loop when cancelled while a tool that ignores the signal is running', async () => {
+    const { provider } = scriptedProvider();
+    // Every request keeps asking for another tool call.
+    let n = 0;
+    (provider.complete as ReturnType<typeof vi.fn>).mockImplementation(async () => {
+      n++;
+      return ok({
+        id: `r${n}`,
+        content: '',
+        toolCalls: [{ id: `tc${n}`, name: 'work', arguments: '{}' }],
+        finishReason: 'tool_calls' as const,
+        model: 'gpt-4o',
+        createdAt: new Date(),
+      });
+    });
+    const gate = deferred();
+    const started = deferred();
+    const tools = new ToolRegistry();
+    const work = vi.fn(async () => {
+      started.resolve();
+      await gate.promise;
+      return { content: 'ok' };
+    });
+    tools.register({ name: 'work', description: 'w', parameters: noParams }, work);
+    const agent = agentWith(provider, tools, { maxTurns: 5 });
+
+    const run = agent.chat('work');
+    await started.promise;
+    agent.cancel();
+    gate.resolve();
+    const result = await run;
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.message).toBe('Agent request cancelled');
+    expect(provider.complete).toHaveBeenCalledTimes(1);
+    expect(work).toHaveBeenCalledTimes(1);
+    // The in-flight call is still answered, so the conversation stays valid.
+    expect(storedToolCallIds(agent)).toEqual(['tc1']);
+    expect(unansweredToolCallIds(history(agent))).toEqual([]);
+  });
+
+  // F361
+  it('runs no tool when cancelled while awaiting tool approval', async () => {
+    const { provider } = scriptedProvider();
+    const tools = new ToolRegistry();
+    const work = vi.fn(async () => ({ content: 'ok' }));
+    tools.register({ name: 'work', description: 'w', parameters: noParams }, work);
+    const agent = agentWith(provider, tools, { maxTurns: 5 });
+    const approval = deferred<{ approved: boolean }>();
+    const asked = deferred();
+
+    const run = agent.chat('work', {
+      onBeforeToolCall: async () => {
+        asked.resolve();
+        return approval.promise;
+      },
+    });
+    await asked.promise;
+    agent.cancel();
+    approval.resolve({ approved: true });
+    const result = await run;
+
+    expect(result.ok).toBe(false);
+    expect(work).not.toHaveBeenCalled();
+    expect(provider.complete).toHaveBeenCalledTimes(1);
+    expect(storedToolCallIds(agent)).toEqual(['tc1']);
+    expect(unansweredToolCallIds(history(agent))).toEqual([]);
+  });
+
+  // F362
+  it('answers every tool call when the tool-call limit is exceeded', async () => {
+    const { provider, requests } = scriptedProvider();
+    (provider.complete as ReturnType<typeof vi.fn>).mockImplementationOnce(
+      async (req: { messages: readonly Message[] }) => {
+        requests.push([...req.messages]);
+        return ok({
+          id: 'r1',
+          content: '',
+          toolCalls: [
+            { id: 'tc-a', name: 'work', arguments: '{}' },
+            { id: 'tc-b', name: 'work', arguments: '{}' },
+          ],
+          finishReason: 'tool_calls' as const,
+          model: 'gpt-4o',
+          createdAt: new Date(),
+        });
+      }
+    );
+    const tools = new ToolRegistry();
+    const work = vi.fn(async () => ({ content: 'ok' }));
+    tools.register({ name: 'work', description: 'w', parameters: noParams }, work);
+    const agent = agentWith(provider, tools, { maxToolCalls: 1 });
+
+    const first = await agent.chat('work');
+    expect(first.ok).toBe(false);
+    if (!first.ok) expect(first.error.message).toContain('Tool call limit exceeded (max 1)');
+    expect(work).not.toHaveBeenCalled();
+
+    const results = history(agent).flatMap((m) => m.toolResults ?? []);
+    expect(results.map((r) => r.toolCallId)).toEqual(['tc-a', 'tc-b']);
+    expect(results.every((r) => r.isError && r.content.includes('not executed'))).toBe(true);
+
+    // The next message sends a structurally valid history.
+    await agent.chat('plain question');
+    expect(requests[1]!.some((m) => m.toolCalls?.some((tc) => tc.id === 'tc-a'))).toBe(true);
+    expect(unansweredToolCallIds(requests[1]!)).toEqual([]);
+  });
+
+  // F363
+  it('applies maxToolCalls per request, not across the agent lifetime', async () => {
+    const { provider } = scriptedProvider();
+    const tools = new ToolRegistry();
+    tools.register({ name: 'work', description: 'w', parameters: noParams }, async () => ({
+      content: 'ok',
+    }));
+    const agent = agentWith(provider, tools, { maxToolCalls: 2 });
+
+    for (let i = 0; i < 3; i++) {
+      const r = await agent.chat('work');
+      expect(r.ok).toBe(true);
+      expect(agent.getState().toolCallCount).toBe(1);
+    }
+    // Also across conversations on the same cached agent.
+    const other = agent.getMemory().create('other');
+    expect(agent.loadConversation(other.id)).toBe(true);
+    expect((await agent.chat('work')).ok).toBe(true);
+  });
+
+  // F364
+  it('a cancelled run does not clear the state of the run started after it', async () => {
+    const { provider } = scriptedProvider();
+    const gateA = deferred();
+    const startedA = deferred();
+    const gateB = deferred();
+    const startedB = deferred<AbortSignal | undefined>();
+    const tools = new ToolRegistry();
+    tools.register({ name: 'toolA', description: 'a', parameters: noParams }, async () => {
+      startedA.resolve();
+      await gateA.promise;
+      return { content: 'a' };
+    });
+    tools.register({ name: 'toolB', description: 'b', parameters: noParams }, async (_a, ctx) => {
+      startedB.resolve(ctx.signal);
+      await gateB.promise;
+      return { content: 'b' };
+    });
+    const agent = agentWith(provider, tools, { maxTurns: 3 });
+
+    const runA = agent.chat('toolA');
+    await startedA.promise;
+    agent.cancel();
+    const runB = agent.chat('toolB');
+    const signalB = await startedB.promise;
+
+    gateA.resolve();
+    expect((await runA).ok).toBe(false);
+
+    // Run B still owns the agent.
+    expect(agent.getState().isProcessing).toBe(true);
+    const third = await agent.chat('toolB');
+    expect(third.ok).toBe(false);
+    if (!third.ok) expect(third.error.message).toContain('already processing');
+
+    // And cancel() still reaches run B's tool signal.
+    expect(signalB?.aborted).toBe(false);
+    agent.cancel();
+    expect(signalB?.aborted).toBe(true);
+    gateB.resolve();
+    expect((await runB).ok).toBe(false);
+    expect(agent.getState().isProcessing).toBe(false);
   });
 });

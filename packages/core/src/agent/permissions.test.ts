@@ -429,6 +429,32 @@ describe('PermissionChecker', () => {
       expect(result.reason).toContain('not allowed');
     });
 
+    // Regression (round 94, F943): dot-segments were not resolved before the
+    // prefix compare, so '<allowed>/../..' escaped the restriction.
+    it('denies dot-segment traversal out of an allowed path', () => {
+      const policy = makePolicy({
+        defaultLevel: 'admin',
+        defaultCategories: ['file_read'],
+        users: {
+          'user-1': {
+            userId: 'user-1',
+            maxLevel: 'admin',
+            allowedCategories: ['file_read'],
+            allowedPaths: ['/home/user/safe'],
+          },
+        },
+      });
+      const c = new PermissionChecker(policy);
+      expect(c.check('read_file', ctx, { path: '/home/user/safe/../../etc/passwd' }).allowed).toBe(
+        false
+      );
+      expect(c.check('read_file', ctx, { path: '\\home\\user\\safe\\..\\other' }).allowed).toBe(
+        false
+      );
+      // dot-segments that stay inside the allowed tree are still fine
+      expect(c.check('read_file', ctx, { path: '/home/user/safe/a/../b.txt' }).allowed).toBe(true);
+    });
+
     it('normalizes backslashes in paths', () => {
       const policy = makePolicy({
         defaultLevel: 'admin',

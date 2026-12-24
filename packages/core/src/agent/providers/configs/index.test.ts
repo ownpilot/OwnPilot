@@ -380,6 +380,38 @@ describe('loadProviderConfig', () => {
     expect(result?.headers?.['User-Agent']).toBe('custom-ua/9.9');
   });
 
+  // Callers pass request-supplied ids (POST /costs/estimate `provider`); the id
+  // is joined onto the data dir, so a path-like id read any *.json on disk.
+  it.each([
+    '../../package',
+    '..\\..\\package',
+    '../../../../etc/secret',
+    '/etc/secret',
+    'C:\\secret',
+    'openai/../openai',
+    'openai.json:stream',
+    '..',
+    '.hidden',
+    '',
+    ' openai',
+    'a'.repeat(101),
+  ])('rejects the non-plain id %j without touching the filesystem', (id) => {
+    // Every path "exists" and parses — only the id check can stop the read.
+    mockReadFileSync.mockReturnValue(JSON.stringify(makeProviderConfig({ id: 'leaked' })));
+
+    expect(loadProviderConfig(id)).toBeNull();
+    expect(mockReadFileSync).not.toHaveBeenCalled();
+  });
+
+  it('still loads plain ids with digits, dots, dashes and underscores', () => {
+    mockReadFileSync.mockReturnValue(JSON.stringify(makeProviderConfig({ id: 'ok' })));
+
+    for (const id of ['302ai', 'google-vertex-anthropic', 'zai_coding.plan', 'a'.repeat(100)]) {
+      expect(loadProviderConfig(id)).not.toBeNull();
+    }
+    expect(mockReadFileSync).toHaveBeenCalledTimes(4);
+  });
+
   it('leaves headers untouched for an unknown persona', () => {
     const config = makeProviderConfig({ id: 'bad-persona-provider', clientPersona: 'nope' });
     setupReadFileMock({ 'bad-persona-provider': config });

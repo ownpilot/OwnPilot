@@ -84,7 +84,7 @@ export const readFileExecutor: ToolExecutor = async (
 
     if (startLine !== undefined || endLine !== undefined) {
       const lines = content.split('\n');
-      const start = (startLine ?? 1) - 1;
+      const start = Math.max(0, (startLine ?? 1) - 1);
       const end = endLine ?? lines.length;
       const selectedLines = lines.slice(start, end);
       return {
@@ -235,18 +235,20 @@ export const listDirectoryExecutor: ToolExecutor = async (
 
       for (const item of items) {
         if (!includeHidden && item.name.startsWith('.')) continue;
-        if (patternRegex) {
-          if (!patternRegex.test(item.name)) continue;
-        }
+        const matches = !patternRegex || patternRegex.test(item.name);
 
         const fullPath = path.join(dir, item.name);
         const relativePath = path.relative(dirPath, fullPath);
 
         if (item.isDirectory()) {
-          entries.push({ name: item.name, path: relativePath, type: 'directory' });
+          if (matches) entries.push({ name: item.name, path: relativePath, type: 'directory' });
+          // The pattern filters what is listed, not where the walk goes: a directory
+          // that does not match "*.ts" can still contain files that do.
           if (recursive && depth < MAX_LIST_DEPTH) {
             await listDir(fullPath, depth + 1);
           }
+        } else if (!matches) {
+          continue;
         } else if (item.isFile()) {
           const stats = await fs.stat(fullPath);
           entries.push({
@@ -841,9 +843,10 @@ export const editFileExecutor: ToolExecutor = async (
       };
     }
 
+    // Function replacer: a string replacement would expand `$$`, `$&`, `$\``, `$'` in newText.
     const updated = replaceAll
       ? original.split(oldText).join(newText)
-      : original.replace(oldText, newText);
+      : original.replace(oldText, () => newText);
     await fs.writeFile(filePath, updated, 'utf-8');
     return {
       content: JSON.stringify({

@@ -500,14 +500,22 @@ export interface ThinkingConfig {
  * Token usage statistics
  */
 export interface TokenUsage {
-  /** Prompt tokens */
+  /** ALL prompt tokens, including those read from or written to the prompt cache */
   readonly promptTokens: number;
   /** Completion tokens */
   readonly completionTokens: number;
   /** Total tokens */
   readonly totalTokens: number;
-  /** Cached tokens (if applicable) */
+  /** Part of `promptTokens` served from the provider's prompt cache */
   readonly cachedTokens?: number;
+  /** Part of `promptTokens` written to the prompt cache (billed at a premium by Anthropic) */
+  readonly cacheWriteTokens?: number;
+  /**
+   * Prompt size of the LAST model call. Set by `Agent.chat()`, whose other
+   * counts are summed over every call of the tool loop: bill with the sums,
+   * measure context-window fill with this.
+   */
+  readonly contextTokens?: number;
 }
 
 /**

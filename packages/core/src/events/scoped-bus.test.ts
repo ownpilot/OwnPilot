@@ -116,6 +116,23 @@ describe('ScopedEventBus', () => {
       expect(handler).toHaveBeenCalledTimes(1);
       expect(handler.mock.calls[0][0].data).toEqual({ first: true });
     });
+
+    it('fires only once when the scoped type is re-emitted by an earlier handler', () => {
+      let reentered = false;
+      scoped.on('connected', () => {
+        if (reentered) return;
+        reentered = true;
+        scoped.emit('connected', { inner: true });
+      });
+      const handler = vi.fn();
+      scoped.once('connected', handler);
+
+      scoped.emit('connected', { outer: true });
+      scoped.emit('connected', { later: true });
+
+      expect(reentered).toBe(true);
+      expect(handler).toHaveBeenCalledTimes(1);
+    });
   });
 
   // ==========================================================================

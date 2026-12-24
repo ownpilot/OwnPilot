@@ -11,7 +11,7 @@
 import { ok } from '../../types/result.js';
 import type { Result } from '../../types/result.js';
 import type { InternalError } from '../../types/errors.js';
-import type { Message } from '../types.js';
+import type { Message, TokenUsage } from '../types.js';
 import type { ProviderHealthResult } from '../provider-types.js';
 
 // ---------------------------------------------------------------------------
@@ -75,6 +75,46 @@ export async function* readSseData(body: ReadableStream<Uint8Array>): AsyncGener
       /* already released */
     }
   }
+}
+
+// ---------------------------------------------------------------------------
+// Usage
+// ---------------------------------------------------------------------------
+
+/** Usage block of OpenAI-style chat completion responses. */
+export interface OpenAIStyleUsage {
+  prompt_tokens?: number;
+  completion_tokens?: number;
+  total_tokens?: number;
+  prompt_tokens_details?: { cached_tokens?: number } | null;
+  /** DeepSeek reports cache hits here instead */
+  prompt_cache_hit_tokens?: number;
+}
+
+export function mapOpenAIStyleUsage(usage: OpenAIStyleUsage): TokenUsage {
+  const cached = usage.prompt_tokens_details?.cached_tokens ?? usage.prompt_cache_hit_tokens;
+  return {
+    promptTokens: usage.prompt_tokens ?? 0,
+    completionTokens: usage.completion_tokens ?? 0,
+    totalTokens: usage.total_tokens ?? 0,
+    ...(cached != null && { cachedTokens: cached }),
+  };
+}
+
+/** Add the usage of one more model call to a running total. */
+export function addTokenUsage(total: TokenUsage | undefined, call: TokenUsage): TokenUsage {
+  const sum = (a?: number, b?: number) =>
+    a == null && b == null ? undefined : (a ?? 0) + (b ?? 0);
+  const cachedTokens = sum(total?.cachedTokens, call.cachedTokens);
+  const cacheWriteTokens = sum(total?.cacheWriteTokens, call.cacheWriteTokens);
+  return {
+    promptTokens: (total?.promptTokens ?? 0) + call.promptTokens,
+    completionTokens: (total?.completionTokens ?? 0) + call.completionTokens,
+    totalTokens: (total?.totalTokens ?? 0) + call.totalTokens,
+    ...(cachedTokens != null && { cachedTokens }),
+    ...(cacheWriteTokens != null && { cacheWriteTokens }),
+    contextTokens: call.promptTokens,
+  };
 }
 
 // ---------------------------------------------------------------------------

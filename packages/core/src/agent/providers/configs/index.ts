@@ -173,11 +173,22 @@ function listAvailableProviderIds(): string[] {
 }
 
 /**
+ * A provider id is a bare file stem in the provider data dir (models.dev ids:
+ * `openai`, `google-vertex-anthropic`, `302ai`). Anything else — separators,
+ * `..`-only stems, drive/stream colons — could resolve outside that dir, and
+ * callers pass request-supplied ids (e.g. POST /costs/estimate `provider`).
+ */
+const PROVIDER_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
+
+/**
  * Load a provider config by ID
  */
 export function loadProviderConfig(id: string): ProviderConfig | null {
   if (configCache.has(id)) {
     return configCache.get(id)!;
+  }
+  if (typeof id !== 'string' || !PROVIDER_ID_PATTERN.test(id)) {
+    return null;
   }
 
   try {

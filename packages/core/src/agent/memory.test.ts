@@ -539,3 +539,72 @@ describe('createMemory', () => {
     expect(memory).toBeInstanceOf(ConversationMemory);
   });
 });
+
+describe('aggregate text budget in a tool turn', () => {
+  function estimatedTokens(messages: readonly import('./types.js').Message[]) {
+    const estimator = new ConversationMemory({ maxTokens: 0 });
+    const conversation = estimator.create();
+    for (const message of messages) estimator.addMessage(conversation.id, message);
+    return estimator.getStats(conversation.id)!.estimatedTokens;
+  }
+
+  it('fits an oversized user prompt together with its tool roundtrip', () => {
+    const memory = new ConversationMemory({ maxTokens: 1000 });
+    const conversation = memory.create();
+    const prompt = 'Keep the goal and instructions. '.repeat(600);
+    memory.addUserMessage(conversation.id, prompt);
+    memory.addAssistantMessage(conversation.id, '', [
+      { id: 't1', name: 'read_file', arguments: '{}' },
+    ]);
+    memory.addToolResults(conversation.id, [
+      { toolCallId: 't1', content: 'tool output '.repeat(500) },
+    ]);
+    const context = memory.getContextMessages(conversation.id);
+    expect(estimatedTokens(context)).toBeLessThanOrEqual(1000);
+    expect(context.map((message) => message.role)).toEqual(['user', 'assistant', 'tool']);
+    expect(context[1]?.toolCalls?.[0]?.id).toBe(context[2]?.toolResults?.[0]?.toolCallId);
+    expect(memory.get(conversation.id)?.messages[0]?.content).toBe(prompt);
+  });
+
+  it('shares the budget across several results rather than capping each at half', () => {
+    const memory = new ConversationMemory({ maxTokens: 2000 });
+    const conversation = memory.create();
+    memory.addUserMessage(conversation.id, 'Compare these files');
+    memory.addAssistantMessage(conversation.id, '', [
+      { id: 'a', name: 'read', arguments: '{"path":"a"}' },
+      { id: 'b', name: 'read', arguments: '{"path":"b"}' },
+      { id: 'c', name: 'read', arguments: '{"path":"c"}' },
+    ]);
+    memory.addToolResults(
+      conversation.id,
+      ['a', 'b', 'c'].map((toolCallId) => ({ toolCallId, content: toolCallId.repeat(20000) }))
+    );
+    const context = memory.getContextMessages(conversation.id);
+    expect(estimatedTokens(context)).toBeLessThanOrEqual(2000);
+    expect(context.at(-1)?.toolResults?.map((result) => result.toolCallId)).toEqual([
+      'a',
+      'b',
+      'c',
+    ]);
+    expect(memory.getContextMessages(conversation.id)).toEqual(context);
+  });
+
+  it('respects small text budgets instead of applying a 2048 character floor', () => {
+    const memory = new ConversationMemory({ maxTokens: 64 });
+    const conversation = memory.create();
+    memory.addUserMessage(conversation.id, 'instructions '.repeat(100));
+    expect(estimatedTokens(memory.getContextMessages(conversation.id))).toBeLessThanOrEqual(64);
+  });
+
+  it('leaves normal and unlimited conversations intact as controls', () => {
+    for (const maxTokens of [0, 1000]) {
+      const memory = new ConversationMemory({ maxTokens });
+      const conversation = memory.create();
+      memory.addUserMessage(conversation.id, 'Hello');
+      memory.addAssistantMessage(conversation.id, 'How can I help?');
+      expect(memory.getContextMessages(conversation.id)).toEqual(
+        memory.get(conversation.id)?.messages
+      );
+    }
+  });
+});

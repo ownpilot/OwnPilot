@@ -597,6 +597,15 @@ export class SecureMemoryStore {
     const key = deriveKey(masterKey, this.salt, this.config.pbkdf2Iterations);
 
     try {
+      // Fail closed on a wrong master key: re-encrypting under it would make the
+      // entry permanently unreadable with the user's real key.
+      try {
+        decryptContent(entry.encryptedContent, entry.iv, entry.authTag, key);
+      } catch {
+        await this.logAudit('update', userId, memoryId, entry.type, false, 'Decryption failed');
+        throw new Error('Decryption failed: wrong master key');
+      }
+
       const contentStr = JSON.stringify(content);
       const { encrypted, iv, authTag } = encryptContent(contentStr, key);
 
@@ -654,7 +663,9 @@ export class SecureMemoryStore {
     if (!userIds) return undefined;
     for (const id of userIds) {
       const entry = this.entries.get(id);
-      if (entry?.contentHash === contentHash) return entry;
+      // Never dedup into an expired entry: the "stored" memory would inherit its
+      // past expiresAt and be invisible immediately.
+      if (entry?.contentHash === contentHash && !this.isExpired(entry)) return entry;
     }
     return undefined;
   }

@@ -611,6 +611,21 @@ describe('calculateContentHash', () => {
     expect(calculateContentHash(files1)).toBe(calculateContentHash(files2));
   });
 
+  it('should not collide when bytes move across file/name boundaries', () => {
+    const signed = new Map<string, Buffer>([
+      ['a.js', Buffer.from('export const a = 1;\n')],
+      ['policy.js', Buffer.from('export const allowNetwork = false;\n')],
+    ]);
+    // policy.js dropped by folding its name+content into a.js.
+    const folded = new Map<string, Buffer>([
+      ['a.js', Buffer.from('export const a = 1;\npolicy.jsexport const allowNetwork = false;\n')],
+    ]);
+    expect(calculateContentHash(folded)).not.toBe(calculateContentHash(signed));
+    expect(calculateContentHash(new Map([['ab', Buffer.from('c')]]))).not.toBe(
+      calculateContentHash(new Map([['a', Buffer.from('bc')]]))
+    );
+  });
+
   it('should produce different hashes for different file contents', () => {
     const files1 = new Map<string, Buffer>();
     files1.set('index.js', Buffer.from('version1'));

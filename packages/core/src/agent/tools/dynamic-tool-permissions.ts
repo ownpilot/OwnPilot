@@ -30,6 +30,8 @@ const BLOCKED_CALLABLE_TOOLS = new Set([
   'move_file',
   'create_directory',
   'send_email',
+  'reply_email',
+  'delete_email',
   'git_commit',
   'git_checkout',
   'git_add',
@@ -172,7 +174,7 @@ const DNS_CACHE_TTL_MS = 60_000; // 1 minute cache
  * Check if an IP address is in a private/internal range.
  * Comprehensive check for IPv4 and IPv6 addresses.
  */
-function isPrivateIp(ip: string): boolean {
+export function isPrivateIp(ip: string): boolean {
   let addr = ip.toLowerCase();
 
   // IPv4-mapped / IPv4-compatible IPv6 (e.g. ::ffff:169.254.169.254, ::10.0.0.1).
@@ -180,11 +182,24 @@ function isPrivateIp(ip: string): boolean {
   // address — not just mapped loopback. A hostname can publish an AAAA record of
   // ::ffff:169.254.169.254 and the dual-stack OS will connect it to the IPv4
   // metadata endpoint, so a mapped form must not bypass the private-range check.
-  const mappedV4 = addr.match(/^::(?:ffff:)?(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/);
-  if (mappedV4) addr = mappedV4[1]!;
+  // WHATWG URL serialization writes the embedded IPv4 in hex
+  // (http://[::ffff:127.0.0.1]/ → hostname "[::ffff:7f00:1]"), so DNS answers
+  // in that form must reduce too.
+  const mappedDotted = addr.match(/^::(?:ffff:)?(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/);
+  if (mappedDotted) {
+    addr = mappedDotted[1]!;
+  } else {
+    const mappedHex = addr.match(/^::(?:ffff:)?([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+    if (mappedHex) {
+      const hi = parseInt(mappedHex[1]!, 16);
+      const lo = parseInt(mappedHex[2]!, 16);
+      addr = `${hi >> 8}.${hi & 0xff}.${lo >> 8}.${lo & 0xff}`;
+    }
+  }
 
-  // IPv6 loopback
-  if (addr === '::1') return true;
+  // IPv6 loopback, plus the unspecified address ("::" reaches the local host
+  // the same way on dual-stack systems)
+  if (addr === '::1' || addr === '::') return true;
 
   // IPv6 unique local addresses (fc00::/7)
   if (addr.startsWith('fc') || addr.startsWith('fd')) return true;
