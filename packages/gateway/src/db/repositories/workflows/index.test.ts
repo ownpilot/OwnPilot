@@ -899,6 +899,35 @@ describe('WorkflowsRepository', () => {
       const names = await repo.getActiveToolNames();
       expect(names).toEqual(['tool-a']);
     });
+
+    it('matches the stored "toolNode" node type', async () => {
+      // Canvas tool nodes are saved as 'toolNode'; a bare 'tool' filter never matched.
+      mockAdapter.query.mockResolvedValueOnce([]);
+
+      await repo.getActiveToolNames();
+
+      const [sql] = mockAdapter.query.mock.calls[0];
+      expect(sql).toContain("node->>'type' IN ('toolNode', 'tool')");
+    });
+  });
+
+  // =========================================================================
+  // cleanupOldWorkflowLogs
+  // =========================================================================
+
+  describe('cleanupOldWorkflowLogs', () => {
+    it('ages finished logs by completion time (workflow_logs has no updated_at)', async () => {
+      mockAdapter.execute.mockResolvedValueOnce({ changes: 3 });
+
+      const deleted = await repo.cleanupOldWorkflowLogs(45);
+
+      expect(deleted).toBe(3);
+      const [sql, params] = mockAdapter.execute.mock.calls[0];
+      expect(sql).toContain("status IN ('completed', 'failed', 'cancelled')");
+      expect(sql).toContain('COALESCE(completed_at, started_at) <');
+      expect(sql).not.toContain('updated_at');
+      expect(params).toEqual([45]);
+    });
   });
 
   // =========================================================================
@@ -1048,6 +1077,35 @@ describe('WorkflowsRepository', () => {
 
   // createWorkflowsRepository factory
   // =========================================================================
+
+  // =========================================================================
+  // Orphan sweep (boot crash recovery)
+  // =========================================================================
+
+  describe('orphan sweep time zone', () => {
+    // started_at / completed_at are TIMESTAMP holding the UTC wall clock; a bare
+    // NOW() comparison or write uses the session TimeZone and is off by the
+    // server's UTC offset (prove/verify F460 against a non-UTC Postgres).
+    it('getOrphanedRuns reads started_at as UTC', async () => {
+      mockAdapter.query.mockResolvedValueOnce([]);
+
+      await repo.getOrphanedRuns(300_000);
+
+      const sql = mockAdapter.query.mock.calls[0]![0] as string;
+      expect(sql).toContain("NOW() - (wl.started_at AT TIME ZONE 'UTC')");
+      expect(mockAdapter.query.mock.calls[0]![1]).toEqual([300_000]);
+    });
+
+    it('markRunFailed writes completed_at as the UTC wall clock', async () => {
+      mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
+
+      await repo.markRunFailed('wflog-1', 'orphan_recovery');
+
+      const sql = mockAdapter.execute.mock.calls[0]![0] as string;
+      expect(sql).toContain("completed_at = (NOW() AT TIME ZONE 'UTC')");
+      expect(sql).toContain("status = 'running'");
+    });
+  });
 
   describe('createWorkflowsRepository', () => {
     it('should return a WorkflowsRepository instance', () => {

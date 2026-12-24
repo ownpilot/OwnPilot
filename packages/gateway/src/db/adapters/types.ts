@@ -152,7 +152,26 @@ export function getDatabaseConfig(): DatabaseConfig {
     );
   }
 
-  const effectivePassword = process.env.POSTGRES_PASSWORD || DEFAULT_POSTGRES_PASSWORD;
+  const host = process.env.POSTGRES_HOST || '127.0.0.1';
+  const urlHost = host.includes(':') && !host.startsWith('[') ? `[${host}]` : host;
+  const postgresUrl =
+    process.env.DATABASE_URL ||
+    `postgresql://${encodeURIComponent(process.env.POSTGRES_USER || 'ownpilot')}:${encodeURIComponent(process.env.POSTGRES_PASSWORD || DEFAULT_POSTGRES_PASSWORD)}@${urlHost}:${process.env.POSTGRES_PORT || '25432'}/${encodeURIComponent(process.env.POSTGRES_DB || 'ownpilot')}`;
+
+  let url: URL;
+  let effectivePassword: string;
+  let postgresUser: string;
+  let postgresDatabase: string;
+  try {
+    url = new URL(postgresUrl);
+    if (url.protocol !== 'postgres:' && url.protocol !== 'postgresql:') throw new Error();
+    effectivePassword = decodeURIComponent(url.password);
+    postgresUser = decodeURIComponent(url.username);
+    postgresDatabase = decodeURIComponent(url.pathname.slice(1));
+  } catch {
+    // Never echo a connection string: it may contain production credentials.
+    throw new Error('[Database] DATABASE_URL must be a valid PostgreSQL URL');
+  }
 
   // Fail hard if production is using the documented default password —
   // .env.example ships with it, so a careless deploy would otherwise succeed.
@@ -163,19 +182,14 @@ export function getDatabaseConfig(): DatabaseConfig {
     );
   }
 
-  // Build PostgreSQL URL if not provided directly
-  const postgresUrl =
-    process.env.DATABASE_URL ||
-    `postgresql://${process.env.POSTGRES_USER || 'ownpilot'}:${effectivePassword}@${process.env.POSTGRES_HOST || '127.0.0.1'}:${process.env.POSTGRES_PORT || '25432'}/${process.env.POSTGRES_DB || 'ownpilot'}`;
-
   return {
     type: 'postgres',
     postgresUrl,
-    postgresHost: process.env.POSTGRES_HOST || '127.0.0.1',
-    postgresPort: process.env.POSTGRES_PORT ? parseInt(process.env.POSTGRES_PORT, 10) : 25432,
-    postgresUser: process.env.POSTGRES_USER || 'ownpilot',
+    postgresHost: url.hostname.replace(/^\[|\]$/g, ''),
+    postgresPort: url.port ? Number(url.port) : 5432,
+    postgresUser,
     postgresPassword: effectivePassword,
-    postgresDatabase: process.env.POSTGRES_DB || 'ownpilot',
+    postgresDatabase,
     postgresPoolSize: process.env.POSTGRES_POOL_SIZE
       ? parseInt(process.env.POSTGRES_POOL_SIZE, 10)
       : 10,

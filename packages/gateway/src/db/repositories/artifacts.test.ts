@@ -416,6 +416,45 @@ describe('ArtifactsRepository', () => {
       const params = mockAdapter.query.mock.calls[0]![1] as unknown[];
       expect(params).toContain('default');
     });
+
+    it('locks the row and runs snapshot + version bump in one transaction (F590)', async () => {
+      // Two concurrent content updates must not both snapshot the same version:
+      // the read is SELECT ... FOR UPDATE and every statement runs inside the
+      // transaction callback.
+      let inTx = false;
+      mockAdapter.transaction.mockImplementationOnce(async (fn: () => Promise<unknown>) => {
+        inTx = true;
+        try {
+          return await fn();
+        } finally {
+          inTx = false;
+        }
+      });
+      const seen: Array<{ sql: string; inTx: boolean }> = [];
+      mockAdapter.queryOne.mockImplementationOnce(async (sql: string) => {
+        seen.push({ sql, inTx });
+        return makeArtifactRow({ content: '<h1>Old</h1>', version: 1 });
+      });
+      const recordQuery = async (sql: string) => {
+        seen.push({ sql, inTx });
+        return [];
+      };
+      mockAdapter.query
+        .mockImplementationOnce(recordQuery) // snapshot INSERT
+        .mockImplementationOnce(recordQuery); // UPDATE artifacts
+      mockAdapter.queryOne.mockImplementationOnce(async (sql: string) => {
+        seen.push({ sql, inTx });
+        return makeArtifactRow({ content: '<h1>New</h1>', version: 2 });
+      });
+
+      await repo.update('art-1', { content: '<h1>New</h1>' });
+
+      expect(mockAdapter.transaction).toHaveBeenCalledTimes(1);
+      expect(seen[0]!.sql).toMatch(/FROM artifacts WHERE id = \$1 AND user_id = \$2 FOR UPDATE/);
+      expect(seen[1]!.sql).toContain('INSERT INTO artifact_versions');
+      expect(seen[2]!.sql).toContain('version = version + 1');
+      expect(seen.every((s) => s.inTx)).toBe(true);
+    });
   });
 
   // =========================================================================
@@ -786,6 +825,18 @@ describe('ArtifactsRepository', () => {
 
       const sql = mockAdapter.query.mock.calls[0]![0] as string;
       expect(sql).toContain('updated_at = NOW()');
+    });
+
+    it('compare-and-sets against the expected binding list when given (F591)', async () => {
+      mockAdapter.query.mockResolvedValueOnce([]);
+      const before = [{ id: 'b1', variableName: 'n', source: { type: 'goal', goalId: 'g' } }];
+      const after = [{ ...before[0], lastValue: 3 }];
+
+      await repo.updateBindings('art-1', after as never[], before as never[]);
+
+      const [sql, params] = mockAdapter.query.mock.calls[0] as [string, unknown[]];
+      expect(sql).toContain('AND data_bindings = $4::jsonb');
+      expect(params).toEqual([JSON.stringify(after), 'art-1', 'default', JSON.stringify(before)]);
     });
   });
 

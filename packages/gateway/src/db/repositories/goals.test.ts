@@ -144,6 +144,25 @@ describe('GoalsRepository', () => {
       expect(params[8]).toBe(0);
     });
 
+    // F810: the Zod schema allows 0..100 but the column CHECKs 1..10 (INTEGER);
+    // update() already clamped, create() inserted the raw value -> 500.
+    it.each([
+      [0, 1],
+      [50, 10],
+      [5.5, 6],
+      [Number.NaN, 5],
+      [1, 1],
+      [10, 10],
+    ])('stores priority %s as %s (F810)', async (priority, stored) => {
+      mockAdapter.execute.mockResolvedValue({ changes: 1 });
+      mockAdapter.queryOne.mockResolvedValue(goalRow());
+
+      await repo.create({ title: 'Test', priority });
+
+      const params = mockAdapter.execute.mock.calls[0]![1] as unknown[];
+      expect(params[5]).toBe(stored);
+    });
+
     it('emits RESOURCE_CREATED event', async () => {
       mockAdapter.execute.mockResolvedValue({ changes: 1 });
       mockAdapter.queryOne.mockResolvedValue(goalRow());
@@ -185,6 +204,24 @@ describe('GoalsRepository', () => {
       const goal = await repo.get('goal_1');
       expect(goal!.metadata).toEqual({ key: 'val' });
     });
+
+    // The pg adapter returns the TIMESTAMP as `new Date(str + 'Z')`; interpolated
+    // into the chat prompt it rendered the previous day in UTC− zones.
+    it.each([
+      ['pg Date at midnight', new Date('2026-10-06T00:00:00Z'), '2026-10-06'],
+      ['pg Date with a time', new Date('2026-10-06T17:30:00Z'), '2026-10-06T17:30:00'],
+      ['invalid pg Date (infinity)', new Date(Number.NaN), null],
+      ['string', '2026-10-06', '2026-10-06'],
+      ['null', null, null],
+    ])(
+      'returns a %s dueDate as the stored day string (F923)',
+      async (_label, dueDate, expected) => {
+        mockAdapter.queryOne.mockResolvedValue(goalRow({ due_date: dueDate }));
+
+        const goal = await repo.get('goal_1');
+        expect(goal!.dueDate).toBe(expected);
+      }
+    );
   });
 
   describe('getById', () => {
@@ -226,6 +263,51 @@ describe('GoalsRepository', () => {
 
       const sql = mockAdapter.execute.mock.calls[0]![0] as string;
       expect(sql).toContain('completed_at');
+    });
+
+    // F812: re-sending 'completed' moved an old completion into "this week";
+    // leaving 'completed' kept a stale completedAt.
+    it('keeps completed_at when an already-completed goal is completed again (F812)', async () => {
+      const old = '2025-01-01T00:00:00.000Z';
+      mockAdapter.queryOne
+        .mockResolvedValueOnce(goalRow({ status: 'completed', completed_at: old }))
+        .mockResolvedValueOnce(goalRow({ status: 'completed', completed_at: old }));
+      mockAdapter.execute.mockResolvedValue({ changes: 1 });
+
+      await repo.update('goal_1', { status: 'completed', progress: 100 });
+
+      const sql = mockAdapter.execute.mock.calls[0]![0] as string;
+      expect(sql).not.toContain('completed_at');
+    });
+
+    it.each(['active', 'paused', 'abandoned'] as const)(
+      'clears completed_at when a completed goal moves to %s (F812)',
+      async (status) => {
+        mockAdapter.queryOne
+          .mockResolvedValueOnce(goalRow({ status: 'completed', completed_at: NOW_ISO }))
+          .mockResolvedValueOnce(goalRow({ status }));
+        mockAdapter.execute.mockResolvedValue({ changes: 1 });
+
+        await repo.update('goal_1', { status });
+
+        const [sql, params] = mockAdapter.execute.mock.calls[0]! as [string, unknown[]];
+        const setPart = sql.slice(0, sql.indexOf('WHERE'));
+        const cols = [...setPart.matchAll(/(\w+) = \$(\d+)/g)];
+        const completedAt = cols.find((m) => m[1] === 'completed_at');
+        expect(completedAt).toBeDefined();
+        expect(params[Number(completedAt![2]) - 1]).toBeNull();
+      }
+    );
+
+    it('does not touch completed_at when status is not part of the update (F812)', async () => {
+      mockAdapter.queryOne
+        .mockResolvedValueOnce(goalRow({ status: 'completed', completed_at: NOW_ISO }))
+        .mockResolvedValueOnce(goalRow({ status: 'completed', completed_at: NOW_ISO }));
+      mockAdapter.execute.mockResolvedValue({ changes: 1 });
+
+      await repo.update('goal_1', { title: 'Renamed' });
+
+      expect(mockAdapter.execute.mock.calls[0]![0] as string).not.toContain('completed_at');
     });
 
     it('clamps priority between 1 and 10', async () => {
@@ -639,6 +721,32 @@ describe('GoalsRepository', () => {
       expect(sql).toContain('completed_at');
     });
 
+    it('keeps completed_at when an already-completed step is completed again (F812)', async () => {
+      mockAdapter.queryOne.mockResolvedValue(
+        stepRow({ status: 'completed', completed_at: '2025-01-01T00:00:00.000Z' })
+      );
+      mockAdapter.execute.mockResolvedValue({ changes: 1 });
+      mockAdapter.query.mockResolvedValue([stepRow({ status: 'completed' })]);
+
+      await repo.updateStep('step_1', { status: 'completed', result: 'again' });
+
+      expect(mockAdapter.execute.mock.calls[0]![0] as string).not.toContain('completed_at');
+    });
+
+    it('clears completed_at when a completed step is reopened (F812)', async () => {
+      mockAdapter.queryOne.mockResolvedValue(
+        stepRow({ status: 'completed', completed_at: NOW_ISO })
+      );
+      mockAdapter.execute.mockResolvedValue({ changes: 1 });
+      mockAdapter.query.mockResolvedValue([stepRow({ status: 'pending' })]);
+
+      await repo.updateStep('step_1', { status: 'pending' });
+
+      const [sql, params] = mockAdapter.execute.mock.calls[0]! as [string, unknown[]];
+      expect(sql).toMatch(/completed_at = \$2/); // status = $1, completed_at = $2
+      expect(params[1]).toBeNull();
+    });
+
     it('recalculates goal progress after step update', async () => {
       mockAdapter.queryOne
         .mockResolvedValueOnce(stepRow()) // existing step
@@ -713,6 +821,23 @@ describe('GoalsRepository', () => {
       expect(progress).toBe(0);
     });
 
+    // F813: deleting the last step left the stale step-derived progress (e.g. 100).
+    it('writes progress 0 when the goal has no steps left (F813)', async () => {
+      mockAdapter.query.mockResolvedValue([]);
+      mockAdapter.queryOne
+        .mockResolvedValueOnce(goalRow({ progress: 100 }))
+        .mockResolvedValueOnce(goalRow({ progress: 0 }));
+      mockAdapter.execute.mockResolvedValue({ changes: 1 });
+
+      const progress = await repo.recalculateProgress('goal_1');
+
+      expect(progress).toBe(0);
+      expect(mockAdapter.execute).toHaveBeenCalledTimes(1);
+      const [sql, params] = mockAdapter.execute.mock.calls[0]! as [string, unknown[]];
+      expect(sql).toMatch(/^UPDATE goals SET .*progress = \$\d+/);
+      expect(params).toContain(0);
+    });
+
     it('calculates correct progress percentage', async () => {
       mockAdapter.query.mockResolvedValue([
         stepRow({ status: 'completed' }),
@@ -773,6 +898,27 @@ describe('GoalsRepository', () => {
       expect(stats.completedThisWeek).toBe(2);
       expect(stats.averageProgress).toBe(46); // Math.round(45.5)
       expect(stats.overdueCount).toBe(1);
+    });
+
+    // F811: the bound was the UTC instant (toISOString), so a goal due TODAY
+    // (midnight of the local day) counted as overdue for most of the day.
+    it('bounds overdue by the local today, not the current instant (F811)', async () => {
+      vi.useFakeTimers();
+      try {
+        vi.setSystemTime(new Date(2026, 9, 8, 23, 30)); // local 2026-10-08 23:30
+        mockAdapter.queryOne.mockResolvedValue({ count: '0' });
+        mockAdapter.query.mockResolvedValue([]);
+
+        await repo.getStats();
+
+        const overdueCall = mockAdapter.queryOne.mock.calls.find(([sql]) =>
+          (sql as string).includes('due_date <')
+        )!;
+        expect(overdueCall[0]).toContain('due_date < $2');
+        expect(overdueCall[1]).toEqual(['user-1', '2026-10-08']);
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 });

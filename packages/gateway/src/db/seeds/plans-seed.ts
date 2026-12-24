@@ -122,8 +122,15 @@ export async function seedExamplePlans(userId = 'default'): Promise<{
   skipped: number;
 }> {
   const repo = new PlansRepository(userId);
-  const existing = await repo.list({ limit: 100 });
-  const existingNames = new Set(existing.map((p) => p.name));
+  // list() is paged and ordered by priority: read every page, otherwise a user with more than a
+  // page of higher-priority plans would get a fresh copy of each example on every start.
+  const PAGE_SIZE = 100;
+  const existingNames = new Set<string>();
+  for (let offset = 0; ; offset += PAGE_SIZE) {
+    const page = await repo.list({ limit: PAGE_SIZE, offset });
+    for (const p of page) existingNames.add(p.name);
+    if (page.length < PAGE_SIZE) break;
+  }
 
   let created = 0;
   let skipped = 0;
@@ -134,8 +141,10 @@ export async function seedExamplePlans(userId = 'default'): Promise<{
       continue;
     }
 
+    let planId: string | undefined;
     try {
       const plan = await repo.create(example.plan);
+      planId = plan.id;
 
       // Add steps
       for (let i = 0; i < example.steps.length; i++) {
@@ -150,6 +159,14 @@ export async function seedExamplePlans(userId = 'default'): Promise<{
     } catch (error) {
       log.error(`[Plans Seed] Failed to create plan "${example.plan.name}":`, error);
       skipped++;
+      // Roll back a half-seeded plan: the next start would see its name and never repair it.
+      if (planId) {
+        try {
+          await repo.delete(planId);
+        } catch (rollbackError) {
+          log.error(`[Plans Seed] Failed to roll back plan "${example.plan.name}":`, rollbackError);
+        }
+      }
     }
   }
 

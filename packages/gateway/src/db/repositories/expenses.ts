@@ -254,7 +254,7 @@ export class ExpensesRepository extends BaseRepository {
     }
     if (query.search) {
       conditions.push(`description ILIKE $${paramIdx++}`);
-      params.push(`%${query.search}%`);
+      params.push(`%${this.escapeLike(query.search)}%`);
     }
 
     const limit = query.limit ?? 100;

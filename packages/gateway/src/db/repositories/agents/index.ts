@@ -42,7 +42,66 @@ function rowToAgent(row: AgentRow): AgentRecord {
   };
 }
 
+interface DirectoryFilter {
+  kind?: 'all' | 'chat' | 'scheduled';
+  search?: string;
+}
+interface DirectoryRow extends AgentRow {
+  has_chat_profile: boolean;
+}
+
+function directoryWhere(filter: DirectoryFilter): { sql: string; params: string[] } {
+  const clauses: string[] = [];
+  const params: string[] = [];
+  if (filter.kind === 'chat') clauses.push('s.agent_id IS NULL');
+  if (filter.kind === 'scheduled') clauses.push('s.agent_id IS NOT NULL');
+  if (filter.search) {
+    params.push(`%${filter.search}%`);
+    clauses.push(
+      "(a.name ILIKE $1 OR s.identity->>'name' ILIKE $1 OR s.identity->>'role' ILIKE $1 OR s.purpose->>'mission' ILIKE $1)"
+    );
+  }
+  return { sql: clauses.length ? `WHERE ${clauses.join(' AND ')}` : '', params };
+}
+
 export class AgentsRepository extends BaseRepository {
+  async lockForUpdate(id: string): Promise<void> {
+    await this.query('SELECT id FROM agents WHERE id = $1 FOR UPDATE', [id]);
+  }
+
+  /** One row per identity, including legacy scheduled profiles without a chat record. */
+  async getDirectoryPage(
+    limit: number,
+    offset: number,
+    filter: DirectoryFilter = {}
+  ): Promise<Array<AgentRecord & { hasChatProfile: boolean }>> {
+    const { sql, params } = directoryWhere(filter);
+    const rows = await this.query<DirectoryRow>(
+      `SELECT COALESCE(a.id, s.agent_id) AS id,
+        COALESCE(a.name, s.identity->>'name', 'Unnamed profile') AS name,
+        a.system_prompt,
+        COALESCE(a.provider, s.provider->>'providerId', 'default') AS provider,
+        COALESCE(a.model, s.provider->>'modelId', 'default') AS model,
+        COALESCE(a.config, '{}'::jsonb) AS config,
+        COALESCE(a.created_at, s.created_at AT TIME ZONE 'UTC') AS created_at,
+        COALESCE(a.updated_at, s.updated_at AT TIME ZONE 'UTC') AS updated_at,
+        a.id IS NOT NULL AS has_chat_profile
+       FROM agents a FULL OUTER JOIN agent_souls s ON s.agent_id = a.id
+       ${sql} ORDER BY name ASC, id ASC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+      [...params, limit, offset]
+    );
+    return rows.map((row) => ({ ...rowToAgent(row), hasChatProfile: row.has_chat_profile }));
+  }
+
+  async countDirectory(filter: DirectoryFilter = {}): Promise<number> {
+    const { sql, params } = directoryWhere(filter);
+    const row = await this.queryOne<{ count: string }>(
+      `SELECT COUNT(*) AS count FROM agents a FULL OUTER JOIN agent_souls s ON s.agent_id = a.id ${sql}`,
+      params
+    );
+    return Number(row?.count ?? 0);
+  }
+
   async create(data: {
     id: string;
     name: string;

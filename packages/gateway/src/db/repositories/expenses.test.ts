@@ -259,6 +259,17 @@ describe('ExpensesRepository', () => {
       ]);
     });
 
+    it('escapes LIKE metacharacters in search (F484)', async () => {
+      // Unescaped, "100%" also matched "1000 lira rent", "a_b" matched "axb",
+      // and a trailing "\" escaped the closing wildcard (no match at all).
+      mockAdapter.query.mockResolvedValueOnce([]);
+
+      await repo.list({ search: '100%_a\\' });
+
+      const [, params] = mockAdapter.query.mock.calls[0] as [string, unknown[]];
+      expect(params[1]).toBe('%100\\%\\_a\\\\%');
+    });
+
     it('returns empty array when no rows match', async () => {
       mockAdapter.query.mockResolvedValueOnce([]);
       expect(await repo.list()).toEqual([]);

@@ -532,6 +532,59 @@ describe('CalendarRepository', () => {
     });
   });
 
+  describe('day basis (F900/F901)', () => {
+    it('returns TIMESTAMP columns as the declared ISO string, not the pg Date (F900)', async () => {
+      // The pg adapter parses TIMESTAMP as `new Date(str + 'Z')`; callers that
+      // rely on the `string` type (`.startsWith`) threw on the Date.
+      mockAdapter.queryOne.mockResolvedValueOnce(
+        makeEventRow({
+          start_time: new Date('2026-10-08T14:00:00Z'),
+          end_time: new Date('2026-10-08T15:30:00Z'),
+        })
+      );
+      const event = await repo.get('evt-1');
+      expect(event!.startTime).toBe('2026-10-08T14:00:00.000Z');
+      expect(event!.endTime).toBe('2026-10-08T15:30:00.000Z');
+
+      mockAdapter.queryOne.mockResolvedValueOnce(
+        makeEventRow({ start_time: new Date('2026-10-08T14:00:00Z'), end_time: null })
+      );
+      expect((await repo.get('evt-1'))!.endTime).toBeUndefined();
+    });
+
+    it('serialises Date range bounds as the local wall clock, calendar-day end (F901)', async () => {
+      // start_time stores the user's LOCAL wall clock in a zone-less TIMESTAMP;
+      // UTC digits shifted the window by the UTC offset, and start + 24h is not
+      // the end of a 25h DST day. Node re-reads TZ.
+      const prevTz = process.env.TZ;
+      process.env.TZ = 'America/New_York';
+      try {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date(2026, 10, 1, 12, 0, 0)); // fall-back day, local noon
+        mockAdapter.query.mockResolvedValueOnce([]);
+        await repo.getToday();
+        expect(mockAdapter.query.mock.calls[0]![1]).toEqual([
+          'user-1',
+          '2026-11-01T00:00:00.000',
+          '2026-11-01T23:59:59.999',
+        ]);
+
+        mockAdapter.query.mockClear();
+        mockAdapter.query.mockResolvedValueOnce([]);
+        await repo.getUpcoming(1);
+        expect(mockAdapter.query.mock.calls[0]![1]).toEqual([
+          'user-1',
+          '2026-11-01T12:00:00.000',
+          '2026-11-02T12:00:00.000',
+        ]);
+      } finally {
+        vi.useRealTimers();
+        if (prevTz === undefined) delete process.env.TZ;
+        else process.env.TZ = prevTz;
+      }
+    });
+  });
+
   describe('getByDateRange', () => {
     it('should query for events in the given range', async () => {
       mockAdapter.query.mockResolvedValueOnce([]);

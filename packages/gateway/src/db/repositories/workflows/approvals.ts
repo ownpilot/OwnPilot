@@ -118,10 +118,18 @@ export class WorkflowApprovalsRepository extends BaseRepository {
 
   async decide(id: string, status: 'approved' | 'rejected'): Promise<WorkflowApproval | null> {
     const now = new Date().toISOString();
-    await this.execute(
-      `UPDATE workflow_approvals SET status = $1, decided_at = $2 WHERE id = $3 AND user_id = $4 AND status = 'pending'`,
+    // An approval window that has closed can no longer be approved (rejecting
+    // stays allowed). Compared against the same UTC-ISO `now` the timestamps
+    // are written with — not NOW(), which depends on the session TimeZone.
+    const notExpired = status === 'approved' ? ' AND (expires_at IS NULL OR expires_at > $2)' : '';
+    const result = await this.execute(
+      `UPDATE workflow_approvals SET status = $1, decided_at = $2 WHERE id = $3 AND user_id = $4 AND status = 'pending'${notExpired}`,
       [status, now, id, this.userId]
     );
+    // Only the call that moved the row out of 'pending' made the decision. A
+    // repeated or concurrent decide must not look like a fresh one — callers
+    // resume the workflow on it.
+    if (result.changes === 0) return null;
     return this.get(id);
   }
 

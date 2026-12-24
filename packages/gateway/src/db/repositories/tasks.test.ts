@@ -478,7 +478,7 @@ describe('TasksRepository', () => {
       await repo.list({ dueBefore: '2025-02-01' });
 
       const sql = mockAdapter.query.mock.calls[0]![0] as string;
-      expect(sql).toContain('due_date <= $');
+      expect(sql).toContain('due_date < ($');
     });
 
     it('should filter by dueAfter', async () => {
@@ -564,7 +564,7 @@ describe('TasksRepository', () => {
 
       const sql = mockAdapter.query.mock.calls[0]![0] as string;
       expect(sql).toContain('due_date >= $');
-      expect(sql).toContain('due_date <= $');
+      expect(sql).toContain('due_date < ($');
       expect(sql).toContain('status IN');
     });
   });
@@ -576,7 +576,7 @@ describe('TasksRepository', () => {
       await repo.getOverdue();
 
       const sql = mockAdapter.query.mock.calls[0]![0] as string;
-      expect(sql).toContain('due_date <= $');
+      expect(sql).toContain('due_date < ($');
       expect(sql).toContain('status IN');
     });
   });
@@ -589,7 +589,7 @@ describe('TasksRepository', () => {
 
       const sql = mockAdapter.query.mock.calls[0]![0] as string;
       expect(sql).toContain('due_date >= $');
-      expect(sql).toContain('due_date <= $');
+      expect(sql).toContain('due_date < ($');
       expect(sql).toContain('status IN');
     });
   });
@@ -601,6 +601,8 @@ describe('TasksRepository', () => {
     // The 01:00 discriminators engage on UTC+ hosts; on UTC CI they pass
     // vacuously (UTC day === local day). The overdue check discriminates
     // in every timezone.
+    // dueBefore is a whole-day inclusive bound: `due_date < ($n::date + 1)`.
+    const DUE_BEFORE_RE = /due_date < \(\$(\d+)::date \+ 1\)/;
     function boundOf(sql: string, params: unknown[], re: RegExp): string {
       const m = sql.match(re);
       if (!m) throw new Error(`pattern ${re} not found in SQL`);
@@ -618,7 +620,7 @@ describe('TasksRepository', () => {
 
       const [sql, params] = mockAdapter.query.mock.calls[0]! as [string, unknown[]];
       expect(boundOf(sql, params, /due_date >= \$(\d+)/)).toBe('2026-09-06');
-      expect(boundOf(sql, params, /due_date <= \$(\d+)/)).toBe('2026-09-06');
+      expect(boundOf(sql, params, DUE_BEFORE_RE)).toBe('2026-09-06');
     });
 
     it('getOverdue bound is LOCAL yesterday — today is never overdue', async () => {
@@ -629,7 +631,7 @@ describe('TasksRepository', () => {
       await repo.getOverdue();
 
       const [sql, params] = mockAdapter.query.mock.calls[0]! as [string, unknown[]];
-      expect(boundOf(sql, params, /due_date <= \$(\d+)/)).toBe('2026-09-05');
+      expect(boundOf(sql, params, DUE_BEFORE_RE)).toBe('2026-09-05');
     });
 
     it('getUpcoming bounds span LOCAL today through today+days', async () => {
@@ -641,7 +643,62 @@ describe('TasksRepository', () => {
 
       const [sql, params] = mockAdapter.query.mock.calls[0]! as [string, unknown[]];
       expect(boundOf(sql, params, /due_date >= \$(\d+)/)).toBe('2026-09-06');
-      expect(boundOf(sql, params, /due_date <= \$(\d+)/)).toBe('2026-09-13');
+      expect(boundOf(sql, params, DUE_BEFORE_RE)).toBe('2026-09-13');
+    });
+
+    it('dueBefore includes dues later on the bound day (F880)', async () => {
+      // due_date is a TIMESTAMP and the AI tools accept YYYY-MM-DDTHH:mm:ss:
+      // `due_date <= 'YYYY-MM-DD'` stopped at midnight, so a 14:00 due was
+      // never "due today" and only became overdue two days later.
+      mockAdapter.query.mockResolvedValueOnce([]);
+
+      await repo.list({ dueBefore: '2026-09-06' });
+
+      const [sql, params] = mockAdapter.query.mock.calls[0]! as [string, unknown[]];
+      expect(sql).not.toContain('due_date <= $');
+      expect(boundOf(sql, params, DUE_BEFORE_RE)).toBe('2026-09-06');
+    });
+
+    it('overdue / upcoming bounds are calendar days across DST (F881)', async () => {
+      // `now ± N*24h` is not N calendar days on a 23h/25h day. Node re-reads TZ.
+      const prevTz = process.env.TZ;
+      process.env.TZ = 'America/New_York';
+      try {
+        vi.useFakeTimers();
+        const cases: Array<[Date, () => Promise<unknown>, string]> = [
+          [new Date(2026, 10, 1, 23, 30), () => repo.getOverdue(), '2026-10-31'], // fall-back day
+          [new Date(2026, 2, 9, 0, 30), () => repo.getOverdue(), '2026-03-08'], // after spring-forward
+          [new Date(2026, 9, 26, 0, 30), () => repo.getUpcoming(7), '2026-11-02'], // spans fall-back
+          [new Date(2026, 2, 1, 23, 30), () => repo.getUpcoming(7), '2026-03-08'], // spans spring-forward
+        ];
+        for (const [now, call, expected] of cases) {
+          vi.setSystemTime(now);
+          mockAdapter.query.mockClear();
+          mockAdapter.query.mockResolvedValueOnce([]);
+          await call();
+          const [sql, params] = mockAdapter.query.mock.calls[0]! as [string, unknown[]];
+          expect(boundOf(sql, params, DUE_BEFORE_RE)).toBe(expected);
+        }
+      } finally {
+        if (prevTz === undefined) delete process.env.TZ;
+        else process.env.TZ = prevTz;
+      }
+    });
+
+    it('returns dueDate as the stored day string, not the pg Date (F882)', async () => {
+      // The pg adapter parses TIMESTAMP as `new Date(str + 'Z')`; interpolating
+      // that Date rendered the previous day in UTC− zones.
+      const cases: Array<[unknown, string | undefined]> = [
+        [new Date('2026-10-09T00:00:00Z'), '2026-10-09'],
+        [new Date('2026-10-09T14:05:30Z'), '2026-10-09T14:05:30'],
+        [new Date('infinityZ'), undefined],
+        ['2026-10-09', '2026-10-09'],
+      ];
+      for (const [dueDate, expected] of cases) {
+        mockAdapter.queryOne.mockResolvedValueOnce(makeTaskRow({ due_date: dueDate }));
+        const task = await repo.get('task-1');
+        expect(task!.dueDate).toBe(expected);
+      }
     });
   });
 

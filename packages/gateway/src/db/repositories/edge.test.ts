@@ -446,6 +446,33 @@ describe('EdgeDevicesRepository', () => {
       expect(params[2]).toBe('edg-1');
       expect(params[3]).toBe('user-1');
     });
+
+    it('keeps sensors a JSON array when the device has no sensors (jsonb_agg of zero rows is NULL)', async () => {
+      mockAdapter.query.mockResolvedValueOnce([]);
+
+      await repo.updateSensorValue('edg-1', 'temp', 22.3);
+
+      const [sql] = mockAdapter.query.mock.calls[0] as [string, unknown[]];
+      expect(sql).toMatch(/SET sensors = COALESCE\(\(\s*SELECT jsonb_agg/);
+      expect(sql).toContain("'[]'::jsonb)");
+    });
+
+    it('binds the value as JSON so numbers, booleans and objects keep their type', async () => {
+      mockAdapter.query.mockResolvedValue([]);
+
+      await repo.updateSensorValue('edg-1', 'gps', { lat: 51.5, lng: -0.1 });
+      await repo.updateSensorValue('edg-1', 'door', 'open');
+      await repo.updateSensorValue('edg-1', 'motion', true);
+
+      const calls = mockAdapter.query.mock.calls as [string, unknown[]][];
+      expect(calls[0]![0]).toContain("'lastValue', $2::jsonb");
+      expect(calls[0]![0]).not.toContain('to_jsonb($2::text)');
+      expect(calls.map(([, params]) => params[1])).toEqual([
+        '{"lat":51.5,"lng":-0.1}',
+        '"open"',
+        'true',
+      ]);
+    });
   });
 
   // ---- constructor default userId ----
@@ -846,6 +873,22 @@ describe('EdgeTelemetryRepository', () => {
       const result = await repo.getHistory('edg-1', 'accel');
 
       expect(result[0]!.value).toEqual({ x: 1, y: 2, z: 3 });
+    });
+
+    it('reads value as JSON text so string readings are not lost to the null fallback', async () => {
+      // node-postgres decodes JSONB itself; a decoded 'open' would fail JSON.parse
+      // in parseJsonField and come back null. The SELECT must hand over JSON text.
+      mockAdapter.query.mockResolvedValue([makeTelemetryRow({ value: '"open"' })]);
+
+      const history = await repo.getHistory('edg-1', 'door');
+      const latest = await repo.getLatest('edg-1');
+
+      for (const [sql] of mockAdapter.query.mock.calls as [string, unknown[]][]) {
+        expect(sql).toContain('value::text AS value');
+        expect(sql).not.toMatch(/SELECT (DISTINCT ON \(sensor_id\) )?\*/);
+      }
+      expect(history[0]!.value).toBe('open');
+      expect(latest[0]!.value).toBe('open');
     });
   });
 });

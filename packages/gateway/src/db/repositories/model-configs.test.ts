@@ -747,6 +747,25 @@ describe('ModelConfigsRepository', () => {
       expect(result).toBeNull();
       expect(mockAdapter.execute).not.toHaveBeenCalled();
     });
+
+    // Regression (F961): billing fields in the update input were silently dropped.
+    it('should write billing fields', async () => {
+      mockAdapter.queryOne.mockResolvedValueOnce(makeCustomProviderRow());
+      mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
+      mockAdapter.queryOne.mockResolvedValueOnce(makeCustomProviderRow());
+
+      await repo.updateProvider('default', 'together-ai', {
+        billingType: 'subscription',
+        subscriptionCostUsd: 9,
+        subscriptionPlan: 'Pro',
+        billingNotes: 'n',
+      });
+
+      const [sql, params] = mockAdapter.execute.mock.calls[0]! as [string, unknown[]];
+      expect(sql).toContain('billing_type = COALESCE($10, billing_type)');
+      expect(sql).toContain('billing_notes = COALESCE($13, billing_notes)');
+      expect(params.slice(9)).toEqual(['subscription', 9, 'Pro', 'n']);
+    });
   });
 
   describe('deleteProvider', () => {
@@ -935,6 +954,48 @@ describe('ModelConfigsRepository', () => {
       const params = mockAdapter.execute.mock.calls[0]![1] as unknown[];
       expect(params[5]).toBe(true); // isEnabled !== false
     });
+
+    // Regression (F961): billing edits from PUT /providers/:id/config were never written.
+    it('should write billing fields on insert (defaulting to pay-per-use)', async () => {
+      mockAdapter.queryOne.mockResolvedValueOnce(null);
+      mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
+      mockAdapter.queryOne.mockResolvedValueOnce(makeUserProviderConfigRow());
+      mockAdapter.queryOne.mockResolvedValueOnce(null);
+      mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
+      mockAdapter.queryOne.mockResolvedValueOnce(makeUserProviderConfigRow());
+
+      await repo.upsertUserProviderConfig({
+        providerId: 'openai',
+        billingType: 'subscription',
+        subscriptionCostUsd: 20,
+        subscriptionPlan: 'Plus',
+      });
+      await repo.upsertUserProviderConfig({ providerId: 'anthropic' });
+
+      const [sql, params] = mockAdapter.execute.mock.calls[0]! as [string, unknown[]];
+      expect(sql).toContain('billing_type, subscription_cost_usd, subscription_plan');
+      expect(params.slice(11)).toEqual(['subscription', 20, 'Plus']);
+      const defaults = mockAdapter.execute.mock.calls[1]![1] as unknown[];
+      expect(defaults.slice(11)).toEqual(['pay-per-use', null, null]);
+    });
+
+    it('should write billing fields on update and keep them when omitted', async () => {
+      mockAdapter.queryOne.mockResolvedValueOnce(makeUserProviderConfigRow());
+      mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
+      mockAdapter.queryOne.mockResolvedValueOnce(makeUserProviderConfigRow());
+      mockAdapter.queryOne.mockResolvedValueOnce(makeUserProviderConfigRow());
+      mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
+      mockAdapter.queryOne.mockResolvedValueOnce(makeUserProviderConfigRow());
+
+      await repo.upsertUserProviderConfig({ providerId: 'openai', billingType: 'free' });
+      await repo.upsertUserProviderConfig({ providerId: 'openai', notes: 'only notes' });
+
+      const [sql, params] = mockAdapter.execute.mock.calls[0]! as [string, unknown[]];
+      expect(sql).toContain('billing_type = COALESCE($10, billing_type)');
+      expect(params.slice(9)).toEqual(['free', null, null]);
+      const omitted = mockAdapter.execute.mock.calls[1]![1] as unknown[];
+      expect(omitted.slice(9)).toEqual([null, null, null]);
+    });
   });
 
   describe('updateUserProviderConfig', () => {
@@ -962,6 +1023,23 @@ describe('ModelConfigsRepository', () => {
 
       expect(result).toBeNull();
       expect(mockAdapter.execute).not.toHaveBeenCalled();
+    });
+
+    // Regression (F961)
+    it('should write billing fields', async () => {
+      mockAdapter.queryOne.mockResolvedValueOnce(makeUserProviderConfigRow());
+      mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
+      mockAdapter.queryOne.mockResolvedValueOnce(makeUserProviderConfigRow());
+
+      await repo.updateUserProviderConfig('default', 'openai', {
+        billingType: 'subscription',
+        subscriptionCostUsd: 12.5,
+        subscriptionPlan: 'Team',
+      });
+
+      const [sql, params] = mockAdapter.execute.mock.calls[0]! as [string, unknown[]];
+      expect(sql).toContain('subscription_plan = COALESCE($12, subscription_plan)');
+      expect(params.slice(9)).toEqual(['subscription', 12.5, 'Team']);
     });
   });
 
@@ -1170,6 +1248,223 @@ describe('ModelConfigsRepository', () => {
   // =========================================================================
   // Factory
   // =========================================================================
+
+  // =========================================================================
+  // Runtime override snapshot (sync reads for the LLM router / cost calc)
+  // =========================================================================
+
+  describe('runtime override snapshot', () => {
+    beforeEach(async () => {
+      // Known baseline: gpt-4 has a full override, a toggle-only row has none,
+      // PG NUMERIC prices may arrive as strings.
+      mockAdapter.query.mockResolvedValueOnce([
+        makeModelConfigRow({ max_output: 1024, context_window: 32000 }),
+        makeModelConfigRow({
+          model_id: 'toggle-only',
+          pricing_input: null,
+          pricing_output: null,
+          context_window: null,
+          max_output: null,
+          is_enabled: false,
+        }),
+        makeModelConfigRow({
+          model_id: 'numeric',
+          pricing_input: '1.5',
+          pricing_output: '0',
+          context_window: null,
+          max_output: 0,
+        }),
+      ]);
+      await repo.loadRuntimeOverrides();
+      vi.clearAllMocks();
+    });
+
+    it('loads overrides for the local owner and skips rows without values', () => {
+      expect(repo.getRuntimeOverrideSync('openai', 'gpt-4')).toEqual({
+        contextWindow: 32000,
+        maxOutput: 1024,
+        pricingInput: 30,
+        pricingOutput: 60,
+      });
+      expect(repo.getRuntimeOverrideSync('openai', 'toggle-only')).toBeUndefined();
+      // string prices coerced, a 0 max output is not a usable limit
+      expect(repo.getRuntimeOverrideSync('openai', 'numeric')).toEqual({
+        contextWindow: undefined,
+        maxOutput: undefined,
+        pricingInput: 1.5,
+        pricingOutput: 0,
+      });
+      // fresh snapshot: reads do not hit the DB
+      expect(mockAdapter.query).not.toHaveBeenCalled();
+    });
+
+    it('upsert/update write through; another user does not', async () => {
+      mockAdapter.queryOne.mockResolvedValueOnce(null);
+      mockAdapter.queryOne.mockResolvedValueOnce(
+        makeModelConfigRow({ provider_id: 'anthropic', model_id: 'claude', max_output: 2048 })
+      );
+      await repo.upsertModel({ providerId: 'anthropic', modelId: 'claude', maxOutput: 2048 });
+      expect(repo.getRuntimeOverrideSync('anthropic', 'claude')?.maxOutput).toBe(2048);
+
+      mockAdapter.queryOne.mockResolvedValueOnce(makeModelConfigRow());
+      mockAdapter.queryOne.mockResolvedValueOnce(makeModelConfigRow({ max_output: 4000 }));
+      await repo.updateModel('default', 'openai', 'gpt-4', { maxOutput: 4000 });
+      expect(repo.getRuntimeOverrideSync('openai', 'gpt-4')?.maxOutput).toBe(4000);
+
+      mockAdapter.queryOne.mockResolvedValueOnce(null);
+      mockAdapter.queryOne.mockResolvedValueOnce(
+        makeModelConfigRow({ user_id: 'other', max_output: 1 })
+      );
+      await repo.upsertModel({
+        userId: 'other',
+        providerId: 'openai',
+        modelId: 'gpt-4',
+        maxOutput: 1,
+      });
+      expect(repo.getRuntimeOverrideSync('openai', 'gpt-4')?.maxOutput).toBe(4000);
+    });
+
+    it('delete, provider delete and full reset drop overrides', async () => {
+      mockAdapter.queryOne.mockResolvedValueOnce(null);
+      mockAdapter.queryOne.mockResolvedValueOnce(
+        makeModelConfigRow({ provider_id: 'proxy', model_id: 'm', max_output: 10 })
+      );
+      await repo.upsertModel({ providerId: 'proxy', modelId: 'm', maxOutput: 10 });
+
+      await repo.deleteModel('default', 'openai', 'gpt-4');
+      expect(repo.getRuntimeOverrideSync('openai', 'gpt-4')).toBeUndefined();
+      expect(repo.getRuntimeOverrideSync('openai', 'numeric')).toBeDefined();
+
+      await repo.deleteProvider('default', 'proxy');
+      expect(repo.getRuntimeOverrideSync('proxy', 'm')).toBeUndefined();
+      expect(repo.getRuntimeOverrideSync('openai', 'numeric')).toBeDefined();
+
+      await repo.fullReset('default');
+      expect(repo.getRuntimeOverrideSync('openai', 'numeric')).toBeUndefined();
+    });
+
+    it('a delete that lands while a reload is in flight is not resurrected by the stale result', async () => {
+      let releaseStale!: (rows: unknown[]) => void;
+      mockAdapter.query
+        .mockImplementationOnce(() => new Promise((resolve) => (releaseStale = resolve)))
+        .mockResolvedValueOnce([]); // the retried SELECT sees the delete
+
+      const loading = repo.loadRuntimeOverrides();
+      await repo.deleteModel('default', 'openai', 'gpt-4');
+      releaseStale([makeModelConfigRow({ max_output: 1024 })]); // read before the delete committed
+      await loading;
+
+      expect(repo.getRuntimeOverrideSync('openai', 'gpt-4')).toBeUndefined();
+      expect(mockAdapter.query).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not touch the DB while the adapter is not connected, and a failed load never throws', async () => {
+      const connected = vi.spyOn(mockAdapter, 'isConnected').mockReturnValue(false);
+      try {
+        await repo.loadRuntimeOverrides();
+        expect(mockAdapter.query).not.toHaveBeenCalled();
+      } finally {
+        connected.mockRestore();
+      }
+      mockAdapter.query.mockRejectedValueOnce(new Error('db down'));
+      await expect(repo.loadRuntimeOverrides()).resolves.toBeUndefined();
+      // the previous snapshot is kept
+      expect(repo.getRuntimeOverrideSync('openai', 'gpt-4')?.maxOutput).toBe(1024);
+    });
+  });
+
+  // =========================================================================
+  // Provider billing snapshot (sync reads for core calculateCost)
+  // =========================================================================
+
+  describe('provider billing snapshot', () => {
+    beforeEach(async () => {
+      // user_provider_configs first, then custom_providers
+      mockAdapter.query
+        .mockResolvedValueOnce([
+          makeUserProviderConfigRow({ billing_type: 'subscription' }),
+          makeUserProviderConfigRow({ provider_id: 'google', billing_type: null }),
+        ])
+        .mockResolvedValueOnce([
+          makeCustomProviderRow({ provider_id: 'together-ai', billing_type: 'free' }),
+          makeCustomProviderRow({ provider_id: 'openai', billing_type: 'free' }),
+          makeCustomProviderRow({ provider_id: 'odd', billing_type: 'bogus' }),
+        ]);
+      await repo.loadProviderBillingTypes();
+      vi.clearAllMocks();
+    });
+
+    it('loads both tables; an override row wins over a custom row; unknown values bill per use', async () => {
+      expect(repo.getProviderBillingTypeSync('openai')).toBe('subscription');
+      expect(repo.getProviderBillingTypeSync('google')).toBe('pay-per-use');
+      expect(repo.getProviderBillingTypeSync('together-ai')).toBe('free');
+      expect(repo.getProviderBillingTypeSync('odd')).toBe('pay-per-use');
+      expect(repo.getProviderBillingTypeSync('unknown')).toBeUndefined();
+      await repo.ensureProviderBillingTypesLoaded();
+      // fresh snapshot: reads do not hit the DB
+      expect(mockAdapter.query).not.toHaveBeenCalled();
+    });
+
+    it('provider writes go through; another user does not', async () => {
+      mockAdapter.queryOne.mockResolvedValueOnce(makeUserProviderConfigRow());
+      mockAdapter.queryOne.mockResolvedValueOnce(
+        makeUserProviderConfigRow({ billing_type: 'free' })
+      );
+      await repo.updateUserProviderConfig('default', 'openai', { billingType: 'free' });
+      expect(repo.getProviderBillingTypeSync('openai')).toBe('free');
+
+      await repo.deleteUserProviderConfig('default', 'openai');
+      // falls back to the custom_providers row for the same id
+      expect(repo.getProviderBillingTypeSync('openai')).toBe('free');
+
+      mockAdapter.queryOne.mockResolvedValueOnce(makeCustomProviderRow());
+      mockAdapter.queryOne.mockResolvedValueOnce(
+        makeCustomProviderRow({ billing_type: 'pay-per-use' })
+      );
+      await repo.updateProvider('default', 'together-ai', { billingType: 'pay-per-use' });
+      expect(repo.getProviderBillingTypeSync('together-ai')).toBe('pay-per-use');
+
+      mockAdapter.queryOne.mockResolvedValueOnce(null);
+      mockAdapter.queryOne.mockResolvedValueOnce(
+        makeUserProviderConfigRow({ user_id: 'other', provider_id: 'google', billing_type: 'free' })
+      );
+      await repo.upsertUserProviderConfig({
+        userId: 'other',
+        providerId: 'google',
+        billingType: 'free',
+      });
+      expect(repo.getProviderBillingTypeSync('google')).toBe('pay-per-use');
+
+      await repo.deleteProvider('default', 'openai');
+      expect(repo.getProviderBillingTypeSync('openai')).toBeUndefined();
+      await repo.fullReset('default');
+      expect(repo.getProviderBillingTypeSync('together-ai')).toBeUndefined();
+      expect(repo.getProviderBillingTypeSync('google')).toBeUndefined();
+    });
+
+    it('a delete that lands while a reload is in flight is not resurrected by the stale result', async () => {
+      let releaseStale!: (rows: unknown[]) => void;
+      mockAdapter.query
+        .mockImplementationOnce(() => new Promise((resolve) => (releaseStale = resolve)))
+        .mockResolvedValueOnce([]) // stale custom_providers read
+        .mockResolvedValueOnce([]) // retried reads see the delete
+        .mockResolvedValueOnce([]);
+
+      const loading = repo.loadProviderBillingTypes();
+      await repo.deleteUserProviderConfig('default', 'openai');
+      releaseStale([makeUserProviderConfigRow({ billing_type: 'subscription' })]);
+      await loading;
+
+      expect(repo.getProviderBillingTypeSync('openai')).toBeUndefined();
+      expect(mockAdapter.query).toHaveBeenCalledTimes(4);
+    });
+
+    it('a failed load never throws and keeps the previous snapshot', async () => {
+      mockAdapter.query.mockRejectedValueOnce(new Error('db down'));
+      await expect(repo.loadProviderBillingTypes()).resolves.toBeUndefined();
+      expect(repo.getProviderBillingTypeSync('openai')).toBe('subscription');
+    });
+  });
 
   describe('createModelConfigsRepository', () => {
     it('should be importable and return a ModelConfigsRepository', async () => {

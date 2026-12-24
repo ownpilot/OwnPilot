@@ -818,13 +818,21 @@ export class PlansRepository extends BaseRepository {
 
   /**
    * Get plans that appear orphaned — 'running' with started_at older than threshold.
+   * A threshold <= 0 returns every 'running' plan, whatever its age or started_at.
+   * started_at is TIMESTAMP holding the UTC wall clock, so it is read
+   * `AT TIME ZONE 'UTC'` (a bare NOW() - started_at shifts by the session offset).
    */
   async getOrphanedPlans(thresholdMs: number): Promise<Array<{ id: string; name: string }>> {
+    if (thresholdMs <= 0) {
+      return this.query<{ id: string; name: string }>(
+        `SELECT id, name FROM plans WHERE status = 'running'`
+      );
+    }
     const rows = await this.query<{ id: string; name: string }>(
       `SELECT id, name FROM plans
        WHERE status = 'running'
          AND started_at IS NOT NULL
-         AND EXTRACT(EPOCH FROM (NOW() - started_at)) * 1000 > $1`,
+         AND EXTRACT(EPOCH FROM (NOW() - (started_at AT TIME ZONE 'UTC'))) * 1000 > $1`,
       [thresholdMs]
     );
     return rows;
@@ -836,10 +844,27 @@ export class PlansRepository extends BaseRepository {
   async markPlanFailed(planId: string, reason: string): Promise<void> {
     await this.execute(
       `UPDATE plans
-       SET status = 'failed', completed_at = NOW(), error = $2
+       SET status = 'failed', completed_at = (NOW() AT TIME ZONE 'UTC'), error = $2
        WHERE id = $1 AND status = 'running'`,
       [planId, `orphan_recovery: ${reason}`]
     );
+  }
+
+  /**
+   * Return every step left 'running' (across all plans) to 'pending' (used during
+   * orphan recovery). Only a live run moves a step out of 'running', and the
+   * executor never picks a 'running' step, so without this an interrupted step
+   * is never re-run: a re-executed / resumed plan deadlocks on it or completes
+   * without it. Returns the number of steps reset.
+   */
+  async resetInterruptedSteps(reason: string): Promise<number> {
+    const result = await this.execute(
+      `UPDATE plan_steps
+       SET status = 'pending', started_at = NULL, error = $1
+       WHERE status = 'running'`,
+      [`orphan_recovery: ${reason}`]
+    );
+    return result.changes;
   }
 }
 

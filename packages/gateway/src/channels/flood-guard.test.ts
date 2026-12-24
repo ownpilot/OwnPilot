@@ -66,4 +66,38 @@ describe('InboundFloodGuard', () => {
     // u3 stayed tracked throughout — at its limit, dropped
     expect(guard.shouldDrop('ch', 'u3')).toBe(true);
   });
+
+  // F192: a blank/non-numeric env override used to parse to NaN, which made
+  // every window comparison false and silently disabled the guard.
+  describe('env overrides', () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    });
+
+    async function allowedOf100(max?: string, windowMs?: string): Promise<number> {
+      if (max !== undefined) vi.stubEnv('CHANNEL_INBOUND_RATE_LIMIT_MAX', max);
+      if (windowMs !== undefined) vi.stubEnv('CHANNEL_INBOUND_RATE_LIMIT_WINDOW_MS', windowMs);
+      vi.resetModules();
+      const { InboundFloodGuard: Fresh } = await import('./flood-guard.js');
+      const guard = new Fresh();
+      let allowed = 0;
+      for (let i = 0; i < 100; i++) if (!guard.shouldDrop('ch', 'flooder')) allowed++;
+      return allowed;
+    }
+
+    it.each([
+      ['blank max', '', undefined],
+      ['non-numeric max', 'off', undefined],
+      ['negative max', '-5', undefined],
+      ['blank window', undefined, ''],
+      ['non-numeric window', undefined, 'abc'],
+    ])('falls back to the default limit on %s', async (_label, max, windowMs) => {
+      expect(await allowedOf100(max, windowMs)).toBe(20);
+    });
+
+    it('honours a valid override', async () => {
+      expect(await allowedOf100('5')).toBe(5);
+    });
+  });
 });

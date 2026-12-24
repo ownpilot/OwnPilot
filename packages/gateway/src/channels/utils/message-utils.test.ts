@@ -63,6 +63,20 @@ describe('message-utils', () => {
       expect(splitMessage('', 100)).toEqual(['']);
     });
 
+    // F191: a hard cut must not separate a UTF-16 surrogate pair.
+    it('should not hard-cut through a surrogate pair', () => {
+      const msg = 'a'.repeat(4095) + '\u{1F600}' + 'b';
+      expect(splitMessage(msg, 4096)).toEqual(['a'.repeat(4095), '\u{1F600}b']);
+
+      const emoji = '\u{1F600}'.repeat(500);
+      const parts = splitMessage(emoji, 101);
+      expect(parts.join('')).toBe(emoji);
+      for (const p of parts) {
+        expect(p.length).toBeLessThanOrEqual(101);
+        expect(p.length % 2).toBe(0); // whole pairs only
+      }
+    });
+
     it('should prefer newline over space for splitting', () => {
       const msg = 'aaaa bbbb\ncccc dddd';
       // maxLength = 14: newline is at index 9, space at 4

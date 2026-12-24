@@ -13,6 +13,7 @@ import type {
   UpdateCanvasElementInput,
 } from '@ownpilot/core/services';
 import { BaseRepository, parseJsonFieldNullable } from './base.js';
+import { buildUpdateStatement } from './query-helpers.js';
 
 // ============================================================================
 // Row Types
@@ -122,34 +123,37 @@ export class CanvasRepository extends BaseRepository {
     const existing = await this.getById(id);
     if (!existing) return null;
 
-    const merged = {
-      type: input.type ?? existing.type,
-      content: input.content ?? existing.content,
-      x: input.x ?? existing.x,
-      y: input.y ?? existing.y,
-      w: input.w ?? existing.w,
-      h: input.h ?? existing.h,
-      z: input.z ?? existing.z,
-      style: input.style !== undefined ? input.style : existing.style,
-    };
-
-    await this.query(
-      `UPDATE canvas_elements
-       SET type = $1, content = $2, x = $3, y = $4, w = $5, h = $6, z = $7, style = $8, updated_at = NOW()
-       WHERE id = $9 AND user_id = $10`,
+    // Write only the columns the caller supplied. Writing the whole merged row
+    // back would revert any column changed since the read above (e.g. a user
+    // drag committed while the agent updates content).
+    const stmt = buildUpdateStatement(
+      'canvas_elements',
       [
-        merged.type,
-        merged.content,
-        merged.x,
-        merged.y,
-        merged.w,
-        merged.h,
-        merged.z,
-        merged.style != null ? JSON.stringify(merged.style) : null,
-        id,
-        this.userId,
-      ]
+        { column: 'type', value: input.type ?? undefined },
+        { column: 'content', value: input.content ?? undefined },
+        { column: 'x', value: input.x ?? undefined },
+        { column: 'y', value: input.y ?? undefined },
+        { column: 'w', value: input.w ?? undefined },
+        { column: 'h', value: input.h ?? undefined },
+        { column: 'z', value: input.z ?? undefined },
+        {
+          column: 'style',
+          value:
+            input.style === undefined
+              ? undefined
+              : input.style != null
+                ? JSON.stringify(input.style)
+                : null,
+        },
+      ],
+      [
+        { column: 'id', value: id },
+        { column: 'user_id', value: this.userId },
+      ],
+      1,
+      [{ sql: 'updated_at = NOW()' }]
     );
+    if (stmt) await this.query(stmt.sql, stmt.params);
     return this.getById(id);
   }
 

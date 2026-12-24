@@ -141,9 +141,24 @@ export class ArtifactsRepository extends BaseRepository {
    * Update an artifact (saves version snapshot before applying changes)
    */
   async update(id: string, input: UpdateArtifactInput): Promise<Artifact | null> {
-    const existing = await this.getById(id);
-    if (!existing) return null;
+    // Snapshot + version bump must be serialized per artifact: without the row
+    // lock two concurrent content updates both snapshot the same version and
+    // the intermediate content never reaches the history.
+    return this.transaction(async () => {
+      const row = await this.queryOne<ArtifactRow>(
+        'SELECT * FROM artifacts WHERE id = $1 AND user_id = $2 FOR UPDATE',
+        [id, this.userId]
+      );
+      if (!row) return null;
+      return this.applyUpdate(id, rowToArtifact(row), input);
+    });
+  }
 
+  private async applyUpdate(
+    id: string,
+    existing: Artifact,
+    input: UpdateArtifactInput
+  ): Promise<Artifact | null> {
     // Save version snapshot if content is changing
     if (input.content !== undefined && input.content !== existing.content) {
       await this.saveVersion(existing);
@@ -276,12 +291,27 @@ export class ArtifactsRepository extends BaseRepository {
   }
 
   /**
-   * Update data bindings (used by refresh)
+   * Update data bindings (used by refresh).
+   *
+   * When `expected` is given the write is compare-and-set: it only applies if
+   * the stored bindings still equal `expected`, so a refresh that resolved an
+   * older binding list cannot overwrite an edit that committed meanwhile.
    */
-  async updateBindings(id: string, bindings: DataBinding[]): Promise<void> {
+  async updateBindings(
+    id: string,
+    bindings: DataBinding[],
+    expected?: DataBinding[]
+  ): Promise<void> {
+    if (expected === undefined) {
+      await this.query(
+        'UPDATE artifacts SET data_bindings = $1, updated_at = NOW() WHERE id = $2 AND user_id = $3',
+        [JSON.stringify(bindings), id, this.userId]
+      );
+      return;
+    }
     await this.query(
-      'UPDATE artifacts SET data_bindings = $1, updated_at = NOW() WHERE id = $2 AND user_id = $3',
-      [JSON.stringify(bindings), id, this.userId]
+      'UPDATE artifacts SET data_bindings = $1, updated_at = NOW() WHERE id = $2 AND user_id = $3 AND data_bindings = $4::jsonb',
+      [JSON.stringify(bindings), id, this.userId, JSON.stringify(expected)]
     );
   }
 

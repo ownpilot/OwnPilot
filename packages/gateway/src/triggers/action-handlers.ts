@@ -79,7 +79,7 @@ async function gatherConversationText(
 export function registerTriggerActionHandlers(triggerEngine: TriggerEngine): void {
   // Chat handler — routes through the MessageBus pipeline so trigger-initiated
   // chats get context injection, persistence, audit logging, and post-processing.
-  triggerEngine.setChatHandler(async (message, _payload) => {
+  triggerEngine.setChatHandler(async (message, payload) => {
     const { getOrCreateChatAgent } = await import('../services/agent/service.js');
     const { getLLMRouter } = await import('@ownpilot/core');
     const resolved = await getLLMRouter().pick({ process: 'pulse' });
@@ -89,7 +89,24 @@ export function registerTriggerActionHandlers(triggerEngine: TriggerEngine): voi
       resolved.fallbackProvider && resolved.fallbackModel
         ? { provider: resolved.fallbackProvider, model: resolved.fallbackModel }
         : undefined;
-    const agent = await getOrCreateChatAgent(provider, model, fallback);
+    // Dedicated per-trigger agent instance. The bare (provider, model, fallback)
+    // key is shared with the autonomy pulse / scheduler / soul heartbeat, and
+    // reset() below swaps the conversation AND clears isProcessing — on a shared
+    // agent that hijacks whatever chat another subsystem has in flight.
+    const triggerId = typeof payload.triggerId === 'string' ? payload.triggerId : 'adhoc';
+    const agent = await getOrCreateChatAgent(
+      provider,
+      model,
+      fallback,
+      null,
+      `trigger-${triggerId}`
+    );
+
+    // Same trigger already chatting (e.g. a manual fire overlapping a scheduled
+    // one): refuse instead of resetting the conversation out from under it.
+    if (agent.getState().isProcessing) {
+      throw new Error('A chat for this trigger is already in progress');
+    }
 
     // Reset conversation for each trigger fire — prevents stale context from
     // previous executions causing "Empty conversation context" errors.

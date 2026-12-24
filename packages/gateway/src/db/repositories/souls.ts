@@ -124,6 +124,10 @@ function rowToSoulVersion(row: SoulVersionRow): SoulVersion {
 // ── Repository ──────────────────────────────────────
 
 export class SoulsRepository extends BaseRepository {
+  async lockForUpdate(agentId: string): Promise<void> {
+    await this.query('SELECT id FROM agent_souls WHERE agent_id = $1 FOR UPDATE', [agentId]);
+  }
+
   // ── CRUD ──
 
   async create(data: Omit<AgentSoul, 'id' | 'createdAt' | 'updatedAt'>): Promise<AgentSoul> {

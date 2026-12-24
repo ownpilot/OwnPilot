@@ -365,12 +365,18 @@ export async function seedConfigServices(): Promise<number> {
   }
   log.info(`[Seed] Seeded ${seeded} config services`);
 
-  // Clean up stale services that are no longer in the seed and have no dependents
+  // Clean up stale services that are no longer in the seed, have no dependents and hold no
+  // stored configuration. A service with entries was set up by the user (API keys, credentials);
+  // deleting it would silently destroy that data on the next start.
   const knownNames = new Set(KNOWN_CONFIG_SERVICES.map((s) => s.name));
   const allServices = configServicesRepo.list();
   let removed = 0;
   for (const service of allServices) {
-    if (!knownNames.has(service.name) && (!service.requiredBy || service.requiredBy.length === 0)) {
+    if (
+      !knownNames.has(service.name) &&
+      (!service.requiredBy || service.requiredBy.length === 0) &&
+      configServicesRepo.getEntries(service.name).length === 0
+    ) {
       try {
         await configServicesRepo.delete(service.name);
         removed++;

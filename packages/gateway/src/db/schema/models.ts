@@ -260,6 +260,18 @@ DO $$ BEGIN
   END IF;
 END $$;
 
+-- Provider billing columns. Previously only in archive/024_provider_billing.sql,
+-- which nothing runs, so on fresh installs every custom-provider write (create,
+-- aggregator configure, built-in toggle) failed on "billing_type does not exist".
+-- Same definitions as 024, so installs that already ran it are unaffected.
+ALTER TABLE custom_providers ADD COLUMN IF NOT EXISTS billing_type TEXT NOT NULL DEFAULT 'pay-per-use';
+ALTER TABLE custom_providers ADD COLUMN IF NOT EXISTS subscription_cost_usd REAL;
+ALTER TABLE custom_providers ADD COLUMN IF NOT EXISTS subscription_plan TEXT;
+ALTER TABLE custom_providers ADD COLUMN IF NOT EXISTS billing_notes TEXT;
+ALTER TABLE user_provider_configs ADD COLUMN IF NOT EXISTS billing_type TEXT NOT NULL DEFAULT 'pay-per-use';
+ALTER TABLE user_provider_configs ADD COLUMN IF NOT EXISTS subscription_cost_usd REAL;
+ALTER TABLE user_provider_configs ADD COLUMN IF NOT EXISTS subscription_plan TEXT;
+
 -- =====================================================
 -- CUSTOM TOOLS TABLE MIGRATIONS
 -- Handles both old schema (implementation, enabled) and new schema (code, status)

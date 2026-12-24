@@ -307,6 +307,22 @@ describe('WorkflowApprovalsRepository', () => {
       expect(result!.decidedAt).toBeInstanceOf(Date);
     });
 
+    it('refuses to approve an expired gate in the same UPDATE; rejecting ignores expiry (F1150)', async () => {
+      mockAdapter.execute.mockResolvedValueOnce({ changes: 0 });
+      expect(await repo.decide('wfappr-1', 'approved')).toBeNull();
+      const approveSql = mockAdapter.execute.mock.calls[0]![0] as string;
+      // Compared against the ISO `now` param ($2), not the session-TZ-dependent NOW()
+      expect(approveSql).toContain('AND (expires_at IS NULL OR expires_at > $2)');
+      expect(approveSql).not.toContain('NOW()');
+      expect(mockAdapter.queryOne).not.toHaveBeenCalled();
+
+      mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
+      mockAdapter.queryOne.mockResolvedValueOnce(makeApprovalRow({ status: 'rejected' }));
+      expect((await repo.decide('wfappr-1', 'rejected'))!.status).toBe('rejected');
+      const rejectSql = mockAdapter.execute.mock.calls[1]![0] as string;
+      expect(rejectSql).not.toContain('expires_at');
+    });
+
     it('should update status to rejected', async () => {
       const updatedRow = makeApprovalRow({
         status: 'rejected',
@@ -323,13 +339,23 @@ describe('WorkflowApprovalsRepository', () => {
       expect(result!.status).toBe('rejected');
     });
 
-    it('should return null when approval not found after update', async () => {
+    it('should return null when approval not found', async () => {
       mockAdapter.execute.mockResolvedValueOnce({ changes: 0 });
-      mockAdapter.queryOne.mockResolvedValueOnce(null);
 
       const result = await repo.decide('wfappr-missing', 'approved');
 
       expect(result).toBeNull();
+    });
+
+    it('should return null without re-reading when the approval was already decided', async () => {
+      // A repeated / concurrent decide must not be reported as a fresh decision:
+      // the approve route resumes the workflow on any non-null 'approved' result.
+      mockAdapter.execute.mockResolvedValueOnce({ changes: 0 });
+
+      const result = await repo.decide('wfappr-1', 'approved');
+
+      expect(result).toBeNull();
+      expect(mockAdapter.queryOne).not.toHaveBeenCalled();
     });
 
     it('should call get() after execute to return current state', async () => {

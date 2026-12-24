@@ -1001,3 +1001,60 @@ describe('createPlansRepository', () => {
     expect(repo).toBeInstanceOf(PlansRepository);
   });
 });
+
+describe('PlansRepository orphan sweep time zone', () => {
+  // started_at / completed_at are TIMESTAMP holding the UTC wall clock; a bare
+  // NOW() comparison or write uses the session TimeZone (F460).
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('getOrphanedPlans reads started_at as UTC', async () => {
+    mockAdapter.query.mockResolvedValueOnce([]);
+
+    await new PlansRepository('user-1').getOrphanedPlans(300_000);
+
+    const sql = mockAdapter.query.mock.calls[0]![0] as string;
+    expect(sql).toContain("NOW() - (started_at AT TIME ZONE 'UTC')");
+  });
+
+  it('markPlanFailed writes completed_at as the UTC wall clock', async () => {
+    mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
+
+    await new PlansRepository('user-1').markPlanFailed('plan_1', 'orphan_recovery');
+
+    const sql = mockAdapter.execute.mock.calls[0]![0] as string;
+    expect(sql).toContain("completed_at = (NOW() AT TIME ZONE 'UTC')");
+  });
+});
+
+describe('PlansRepository boot orphan recovery (F1180, F1181)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('getOrphanedPlans(0) returns every running plan, with no age or started_at filter', async () => {
+    mockAdapter.query.mockResolvedValueOnce([{ id: 'plan_1', name: 'fresh' }]);
+
+    const rows = await new PlansRepository('user-1').getOrphanedPlans(0);
+
+    expect(rows).toEqual([{ id: 'plan_1', name: 'fresh' }]);
+    const [sql, params] = mockAdapter.query.mock.calls[0]!;
+    expect(sql).toContain("status = 'running'");
+    expect(sql).not.toContain('started_at');
+    expect(params ?? []).toEqual([]);
+  });
+
+  it('resetInterruptedSteps returns running steps to pending and reports the count', async () => {
+    mockAdapter.execute.mockResolvedValueOnce({ changes: 2 });
+
+    const reset = await new PlansRepository('user-1').resetInterruptedSteps('restart');
+
+    expect(reset).toBe(2);
+    const [sql, params] = mockAdapter.execute.mock.calls[0]!;
+    expect(sql).toContain('UPDATE plan_steps');
+    expect(sql).toContain("SET status = 'pending', started_at = NULL");
+    expect(sql).toContain("WHERE status = 'running'");
+    expect(params).toEqual(['orphan_recovery: restart']);
+  });
+});

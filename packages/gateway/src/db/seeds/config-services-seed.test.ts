@@ -12,6 +12,7 @@ const { mockConfigServicesRepo } = vi.hoisted(() => ({
   mockConfigServicesRepo: {
     upsert: vi.fn(),
     list: vi.fn(),
+    getEntries: vi.fn(() => [] as unknown[]),
     delete: vi.fn(),
   },
 }));
@@ -146,6 +147,22 @@ describe('seedConfigServices', () => {
 
     await seedConfigServices();
     expect(mockConfigServicesRepo.delete).toHaveBeenCalledWith('stale-service');
+  });
+
+  it('F1271: does not remove a stale service that still holds config entries', async () => {
+    mockConfigServicesRepo.list.mockReturnValue([
+      { name: 'my_company_api', requiredBy: [] },
+      { name: 'old_unused', requiredBy: [] },
+    ]);
+    mockConfigServicesRepo.getEntries.mockImplementation((name: string) =>
+      name === 'my_company_api' ? [{ id: 'e1', data: { api_key: 'sk-live' } }] : []
+    );
+    mockConfigServicesRepo.delete.mockResolvedValue(undefined);
+
+    await seedConfigServices();
+    expect(mockConfigServicesRepo.delete).not.toHaveBeenCalledWith('my_company_api');
+    expect(mockConfigServicesRepo.delete).toHaveBeenCalledWith('old_unused');
+    mockConfigServicesRepo.getEntries.mockImplementation(() => []);
   });
 
   it('does not remove stale service that has requiredBy dependents', async () => {

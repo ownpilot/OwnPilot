@@ -585,15 +585,23 @@ describe('PomodoroRepository', () => {
       expect(await repo.getDailyStats('2025-01-01')).toBeNull();
     });
 
-    it('should default to today when no date provided', async () => {
-      mockAdapter.queryOne.mockResolvedValueOnce(null);
+    it.each([0, 23])(
+      'defaults to the local day at %i:30 when no date is provided',
+      async (hour) => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        try {
+          vi.setSystemTime(new Date(2026, 9, 23, hour, 30, 0));
+          mockAdapter.queryOne.mockResolvedValueOnce(null);
 
-      await repo.getDailyStats();
+          await repo.getDailyStats();
 
-      const params = mockAdapter.queryOne.mock.calls[0]![1] as unknown[];
-      const todayStr = new Date().toISOString().split('T')[0]!;
-      expect(params[1]).toBe(todayStr);
-    });
+          const params = mockAdapter.queryOne.mock.calls[0]![1] as unknown[];
+          expect(params[1]).toBe('2026-10-23');
+        } finally {
+          vi.useRealTimers();
+        }
+      }
+    );
   });
 
   // =========================================================================
@@ -774,6 +782,26 @@ describe('PomodoroRepository', () => {
       expect(result.totalInterruptions).toBe(10);
       expect(result.currentStreak).toBe(0);
       expect(result.bestStreak).toBe(0);
+    });
+
+    // Regression (F1202): SUM(integer) is bigint, which node-pg returns as a
+    // string — the totals reached the wire as "50", not 50.
+    it('should coerce bigint SUM strings to numbers', async () => {
+      mockAdapter.queryOne.mockResolvedValueOnce({
+        total_sessions: '50',
+        total_work: '1250',
+        total_break: '250',
+        total_interruptions: '0',
+      });
+      mockAdapter.query.mockResolvedValueOnce([]);
+      mockAdapter.query.mockResolvedValueOnce([]);
+
+      const result = await repo.getTotalStats();
+
+      expect(result.totalSessions).toBe(50);
+      expect(result.totalWorkMinutes).toBe(1250);
+      expect(result.totalBreakMinutes).toBe(250);
+      expect(result.totalInterruptions).toBe(0);
     });
 
     it('should return zeros when no data', async () => {

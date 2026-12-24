@@ -213,7 +213,7 @@ export class WorkflowsRepository extends BaseRepository {
        WHERE user_id = $1
          AND status = 'active'
          AND nodes IS NOT NULL
-         AND node->>'type' = 'tool'
+         AND node->>'type' IN ('toolNode', 'tool')
          AND COALESCE(node->'data'->>'toolName', '') <> ''`,
       [this.userId]
     );
@@ -473,6 +473,11 @@ export class WorkflowsRepository extends BaseRepository {
   /**
    * Get workflow runs that appear orphaned — 'running' with no completed_at
    * and started_at older than threshold.
+   *
+   * started_at is TIMESTAMP (no time zone) holding the UTC wall clock (the app
+   * writes ISO strings). `AT TIME ZONE 'UTC'` pins that interpretation; a bare
+   * `NOW() - started_at` would use the session TimeZone and shift the age by
+   * the server's UTC offset.
    */
   async getOrphanedRuns(thresholdMs: number): Promise<Array<{ id: string; name: string }>> {
     const rows = await this.query<{ id: string; name: string }>(
@@ -481,7 +486,7 @@ export class WorkflowsRepository extends BaseRepository {
        JOIN workflows w ON wl.workflow_id = w.id
        WHERE wl.status = 'running'
          AND wl.completed_at IS NULL
-         AND EXTRACT(EPOCH FROM (NOW() - wl.started_at)) * 1000 > $1`,
+         AND EXTRACT(EPOCH FROM (NOW() - (wl.started_at AT TIME ZONE 'UTC'))) * 1000 > $1`,
       [thresholdMs]
     );
     return rows;
@@ -493,7 +498,7 @@ export class WorkflowsRepository extends BaseRepository {
   async markRunFailed(logId: string, reason: string): Promise<void> {
     await this.execute(
       `UPDATE workflow_logs
-       SET status = 'failed', completed_at = NOW(), error = $2
+       SET status = 'failed', completed_at = (NOW() AT TIME ZONE 'UTC'), error = $2
        WHERE id = $1 AND status = 'running'`,
       [logId, `orphan_recovery: ${reason}`]
     );
@@ -538,7 +543,8 @@ export class WorkflowsRepository extends BaseRepository {
    */
   async cleanupOldWorkflowLogs(maxAgeDays = 90): Promise<number> {
     const result = await this.execute(
-      `DELETE FROM workflow_logs WHERE status IN ('completed', 'failed', 'cancelled') AND updated_at < NOW() - INTERVAL '1 day' * $1`,
+      // workflow_logs has no updated_at column; age a finished run by when it ended.
+      `DELETE FROM workflow_logs WHERE status IN ('completed', 'failed', 'cancelled') AND COALESCE(completed_at, started_at) < NOW() - INTERVAL '1 day' * $1`,
       [maxAgeDays]
     );
     return result.changes;
