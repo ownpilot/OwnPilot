@@ -265,20 +265,6 @@ export { createZhipuProvider, type ZhipuProvider } from './providers/zhipu.js';
 // Google Provider
 export { GoogleProvider, createGoogleProvider } from './providers/google.js';
 
-// Provider Router (smart selection)
-export {
-  ProviderRouter,
-  createRouter,
-  getDefaultRouter,
-  routedComplete,
-  getCheapestProvider,
-  getFastestProvider,
-  getSmartestProvider,
-  type RouterConfig,
-  type RoutingStrategy,
-  type RoutingResult,
-} from './providers/router.js';
-
 // Aggregator Providers (fal.ai, together.ai, groq, fireworks, etc.)
 export {
   AGGREGATOR_PROVIDERS,
