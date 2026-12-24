@@ -441,152 +441,9 @@ export function createProvider(config: ProviderConfig): IProvider {
 
 ## 5. Provider Router
 
-**Source:** `packages/core/src/agent/providers/router.ts`
+**Source:** `packages/gateway/src/services/llm/router.ts`
 
-The `ProviderRouter` automatically selects the best provider and model for a given request based on configurable strategies.
-
-### Routing Strategies
-
-```typescript
-export type RoutingStrategy =
-  | 'cheapest' // Minimize cost per token
-  | 'fastest' // Minimize latency (prefers Groq, Fireworks, Together, DeepSeek)
-  | 'smartest' // Best quality/reasoning (prefers reasoning models, Anthropic, OpenAI)
-  | 'balanced' // Balance cost, quality, and speed (default)
-  | 'fallback'; // Try providers in order until one works
-```
-
-### RouterConfig
-
-```typescript
-export interface RouterConfig {
-  /** Default routing strategy (default: 'balanced') */
-  defaultStrategy?: RoutingStrategy;
-  /** Fallback provider order (default: ['anthropic', 'openai', 'google', 'deepseek', 'groq']) */
-  fallbackOrder?: string[];
-  /** Maximum retries on failure (default: 3) */
-  maxRetries?: number;
-  /** Required capabilities for all requests */
-  requiredCapabilities?: ModelCapability[];
-  /** Excluded providers (will never be selected) */
-  excludedProviders?: string[];
-}
-```
-
-### RoutingResult
-
-```typescript
-export interface RoutingResult {
-  providerId: string; // e.g. 'anthropic'
-  modelId: string; // e.g. 'claude-3-5-sonnet-20241022'
-  provider: OpenAICompatibleProvider | GoogleProvider; // Instantiated provider
-  modelConfig: ModelConfig; // Full model metadata
-  estimatedCost: {
-    inputPer1M: number; // USD per 1M input tokens
-    outputPer1M: number; // USD per 1M output tokens
-  };
-}
-```
-
-### ProviderRouter Class
-
-```typescript
-class ProviderRouter {
-  constructor(config?: RouterConfig);
-
-  /** Get all providers with valid API keys, excluding blocked providers */
-  getAvailableProviders(): ResolvedProviderConfig[];
-
-  /** Select a provider and model based on criteria and strategy */
-  selectProvider(
-    criteria?: ProviderSelectionCriteria,
-    strategy?: RoutingStrategy
-  ): Result<RoutingResult, ValidationError>;
-
-  /** Complete a request with automatic provider selection */
-  complete(
-    request: CompletionRequest,
-    criteria?: ProviderSelectionCriteria,
-    strategy?: RoutingStrategy
-  ): Promise<Result<CompletionResponse & { routingInfo: RoutingResult }, ...>>;
-
-  /** Stream a request with automatic provider selection */
-  stream(
-    request: CompletionRequest,
-    criteria?: ProviderSelectionCriteria,
-    strategy?: RoutingStrategy
-  ): AsyncGenerator<Result<StreamChunk & { routingInfo?: RoutingResult }, ...>>;
-
-  /** Try multiple providers in sequence until one succeeds */
-  completeWithFallback(
-    request: CompletionRequest,
-    criteria?: ProviderSelectionCriteria
-  ): Promise<Result<CompletionResponse & { routingInfo: RoutingResult; attempts: string[] }, ...>>;
-
-  /** Estimate cost for a request without sending it */
-  estimateCost(
-    inputTokens: number,
-    outputTokens: number,
-    criteria?: ProviderSelectionCriteria,
-    strategy?: RoutingStrategy
-  ): Result<{ providerId: string; modelId: string; estimatedCost: number }, ValidationError>;
-
-  /** Clear cached provider instances */
-  clearCache(): void;
-}
-```
-
-### Strategy Selection Logic
-
-| Strategy   | Selection Method     | Description                                                                                                                            |
-| ---------- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `cheapest` | `getCheapestModel()` | Sorts all matching models by `inputPrice + outputPrice` ascending                                                                      |
-| `fastest`  | `getFastestModel()`  | Prefers providers `groq > fireworks > together > deepseek`; within that, favors smaller context windows and lower prices               |
-| `smartest` | `getSmartestModel()` | First tries models with `reasoning` capability preferring `anthropic > openai > deepseek`; falls back to `anthropic > openai > google` |
-| `balanced` | `selectBestModel()`  | Scores models on capability match, price efficiency, default status, preferred provider order, and task type bonus                     |
-| `fallback` | Same as `balanced`   | Falls through to `selectBestModel()`                                                                                                   |
-
-### Quick Helpers
-
-```typescript
-// One-liner: complete with the best available provider
-const result = await routedComplete(request, { capabilities: ['chat', 'function_calling'] });
-
-// Get cheapest provider for chat
-const cheapest = getCheapestProvider(['chat']);
-
-// Get fastest provider for code
-const fastest = getFastestProvider(['chat', 'code']);
-
-// Get smartest for reasoning tasks
-const smartest = getSmartestProvider(['chat', 'reasoning']);
-```
-
-### Provider Selection Criteria
-
-```typescript
-export interface ProviderSelectionCriteria {
-  capabilities?: ModelCapability[]; // Required capabilities
-  maxInputPrice?: number; // Max $/1M input tokens
-  maxOutputPrice?: number; // Max $/1M output tokens
-  minContextWindow?: number; // Minimum context window tokens
-  preferredProviders?: string[]; // Preferred providers (ordered)
-  excludedProviders?: string[]; // Blacklisted providers
-  taskType?: 'chat' | 'code' | 'analysis' | 'creative' | 'reasoning';
-}
-```
-
-### Scoring Algorithm (balanced strategy)
-
-The `findModels()` function in `configs/loader.ts` scores each candidate model:
-
-1. **Capability match**: +10 points per required capability present.
-2. **Preferred provider bonus**: +20 points for first preferred, +18 for second, etc.
-3. **Task type bonus**: +15 for `code` capability on code tasks, +20 for `reasoning` on reasoning tasks, +10 for `vision` on analysis tasks.
-4. **Default model bonus**: +5 points.
-5. **Price efficiency**: +20 minus average price (lower price = higher score, capped at 0).
-
-Results are sorted by score descending. The highest-scoring candidate is selected.
+The gateway chooses the provider and model with `getLLMRouter().pick({ process })`: an explicit choice first, then the per-process routing the user configured, then the defaults.
 
 ---
 
@@ -859,56 +716,7 @@ The `OpenAICompatibleProvider` checks `config.features` before including certain
 
 ## 9. Provider Presets
 
-**Source:** `packages/core/src/agent/presets.ts`
-
-Presets provide a quick-setup configuration for well-known providers. They are simpler than the full JSON configs and are used for programmatic provider creation.
-
-### ProviderPreset Interface
-
-```typescript
-export interface ProviderPreset {
-  readonly name: string; // Display name
-  readonly id: string; // Provider identifier
-  readonly baseUrl: string; // API base URL
-  readonly defaultModel: string; // Default model ID
-  readonly models: readonly string[]; // Available model IDs
-  readonly openaiCompatible: boolean; // Whether to use OpenAI client
-  readonly envVar: string; // Environment variable name
-  readonly docsUrl?: string; // Documentation link
-}
-```
-
-### Available Presets
-
-| Preset ID    | Default Model                                         | Base URL                                           | OpenAI Compatible |
-| ------------ | ----------------------------------------------------- | -------------------------------------------------- | ----------------- |
-| `openai`     | `gpt-5`                                               | `https://api.openai.com/v1`                        | Yes               |
-| `anthropic`  | `claude-opus-4-5-20251101`                            | `https://api.anthropic.com/v1`                     | No                |
-| `google`     | `gemini-2.0-pro`                                      | `https://generativelanguage.googleapis.com/v1beta` | No                |
-| `deepseek`   | `deepseek-v3.2`                                       | `https://api.deepseek.com/v1`                      | Yes               |
-| `groq`       | `llama-4-maverick`                                    | `https://api.groq.com/openai/v1`                   | Yes               |
-| `together`   | `meta-llama/Llama-4-Maverick-Instruct-Turbo`          | `https://api.together.xyz/v1`                      | Yes               |
-| `mistral`    | `mistral-large-3`                                     | `https://api.mistral.ai/v1`                        | Yes               |
-| `fireworks`  | `accounts/fireworks/models/llama-4-maverick-instruct` | `https://api.fireworks.ai/inference/v1`            | Yes               |
-| `perplexity` | `sonar-pro`                                           | `https://api.perplexity.ai`                        | Yes               |
-| `xai`        | `grok-3`                                              | `https://api.x.ai/v1`                              | Yes               |
-| `zhipu`      | `glm-4.7`                                             | `https://open.bigmodel.cn/api/paas/v4`             | Yes               |
-| `ollama`     | `llama4`                                              | `http://localhost:11434/v1`                        | Yes               |
-| `lmstudio`   | `local-model`                                         | `http://localhost:1234/v1`                         | Yes               |
-
-### Preset Usage
-
-```typescript
-import { createProviderConfigFromPreset, getDefaultModelConfig } from '@ownpilot/core';
-
-// Create a provider config from a preset
-const config = createProviderConfigFromPreset('deepseek', 'sk-...');
-// Result: { provider: 'openai', apiKey: 'sk-...', baseUrl: 'https://api.deepseek.com/v1', ... }
-
-// Get default model config
-const modelConfig = getDefaultModelConfig('groq');
-// Result: { model: 'llama-4-maverick', maxTokens: 4096, temperature: 0.7 }
-```
+Removed. Use the catalog configs in `packages/core/data/providers/` instead.
 
 ---
 
@@ -1620,7 +1428,6 @@ All provider API keys as environment variables:
 | `packages/core/src/agent/providers/google.ts`            | GoogleProvider (native Gemini API)                                                     |
 | `packages/core/src/agent/providers/openai-compatible.ts` | OpenAICompatibleProvider + factory functions                                           |
 | `packages/core/src/agent/providers/zhipu.ts`             | ZhipuProvider (alias for OpenAICompatible)                                             |
-| `packages/core/src/agent/providers/router.ts`            | ProviderRouter, RoutingStrategy, routing helpers                                       |
 | `packages/core/src/agent/providers/fallback.ts`          | FallbackProvider, FallbackProviderConfig                                               |
 | `packages/core/src/agent/providers/aggregators.ts`       | AggregatorProvider definitions                                                         |
 | `packages/core/src/agent/providers/configs/types.ts`     | ModelCapability, ModelConfig, ProviderConfig, ProviderFeatures                         |
@@ -1628,7 +1435,6 @@ All provider API keys as environment variables:
 | `packages/core/src/agent/providers/configs/loader.ts`    | JSON config loader, findModels, scoring                                                |
 | `packages/core/src/agent/providers/configs/sync.ts`      | Models.dev sync, canonical configs                                                     |
 | `packages/core/src/agent/providers/index.ts`             | Module exports                                                                         |
-| `packages/core/src/agent/presets.ts`                     | ProviderPreset definitions                                                             |
 | `packages/core/src/agent/retry.ts`                       | Retry with exponential backoff                                                         |
 | `packages/core/src/agent/debug.ts`                       | Debug logging for provider calls                                                       |
 | `packages/gateway/src/routes/providers.ts`               | Provider management API                                                                |

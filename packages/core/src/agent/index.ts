@@ -190,9 +190,6 @@ export {
 // Agent
 export { Agent, createAgent, createSimpleAgent } from './agent.js';
 
-// Provider Presets
-export { PROVIDER_PRESETS, type ProviderPreset } from './presets.js';
-
 // =============================================================================
 // Multi-Provider Support (Config-driven)
 // =============================================================================
