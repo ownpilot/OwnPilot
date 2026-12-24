@@ -149,12 +149,6 @@
         "default": "./dist/edge/index.js"
       }
     },
-    "./data-gateway": {
-      "import": {
-        "types": "./dist/data-gateway/index.d.ts",
-        "default": "./dist/data-gateway/index.js"
-      }
-    },
     "./costs": {
       "import": {
         "types": "./dist/costs/index.d.ts",
