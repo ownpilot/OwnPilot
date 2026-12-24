@@ -1,7 +1,11 @@
 import { defineConfig } from 'vitest/config';
+import { availableParallelism } from 'node:os';
+import { resolve } from 'node:path';
 
 export default defineConfig({
   test: {
+    fsModuleCachePath: resolve(import.meta.dirname, 'node_modules/.vitest-cache'),
+    maxWorkers: Math.min(4, availableParallelism()),
     globals: true,
     environment: 'node',
     include: ['src/**/*.test.ts'],

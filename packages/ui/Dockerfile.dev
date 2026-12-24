@@ -1,8 +1,9 @@
-FROM node:22-alpine
+# Build from the repository root: docker build -f packages/ui/Dockerfile.dev .
+FROM node:26.12.1-alpine
 
 # Pin pnpm to the same version as the production images (reproducible builds;
 # avoids silently pulling a new pnpm major into the dev image).
-RUN corepack enable && corepack prepare pnpm@10.29.3 --activate
+RUN npm install --global pnpm@12.15.0
 
 WORKDIR /app
 
@@ -13,11 +14,18 @@ WORKDIR /app
 RUN chown -R node:node /app
 USER node
 
-COPY --chown=node:node package.json ./
+COPY --chown=node:node package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY --chown=node:node packages/core/package.json ./packages/core/
+COPY --chown=node:node packages/gateway/package.json ./packages/gateway/
+COPY --chown=node:node packages/cli/package.json ./packages/cli/
+COPY --chown=node:node packages/ui/package.json ./packages/ui/
 
-RUN pnpm install
+RUN pnpm install --frozen-lockfile --filter @ownpilot/ui...
 
-COPY --chown=node:node . .
+COPY --chown=node:node tsconfig.base.json ./
+COPY --chown=node:node packages/ui/ ./packages/ui/
+
+WORKDIR /app/packages/ui
 
 EXPOSE 3000
 

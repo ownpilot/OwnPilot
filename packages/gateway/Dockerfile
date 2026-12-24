@@ -5,9 +5,9 @@
 # ============================================================================
 # Stage 1: Base
 # ============================================================================
-FROM node:22-alpine AS base
+FROM node:26.12.1-alpine AS base
 
-RUN corepack enable && corepack prepare pnpm@10.29.3 --activate
+RUN npm install --global pnpm@12.15.0
 
 WORKDIR /app
 
@@ -15,6 +15,8 @@ WORKDIR /app
 # Stage 2: Dependencies
 # ============================================================================
 FROM base AS dependencies
+
+RUN apk add --no-cache python3 make g++
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json ./
 COPY packages/core/package.json ./packages/core/
@@ -43,7 +45,9 @@ COPY packages/core/package.json ./packages/core/
 COPY packages/gateway/package.json ./packages/gateway/
 COPY packages/cli/package.json ./packages/cli/
 
-RUN pnpm install --frozen-lockfile --prod
+RUN apk add --no-cache --virtual .native-build-deps python3 make g++ \
+  && pnpm install --frozen-lockfile --prod \
+  && apk del .native-build-deps
 
 # Copy built artifacts
 COPY --from=builder /app/packages/core/dist ./packages/core/dist

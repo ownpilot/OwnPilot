@@ -23,14 +23,14 @@
     "clean": "rimraf dist coverage"
   },
   "dependencies": {
-    "@agentclientprotocol/sdk": "^1.4.0",
-    "@hono/node-server": "^2.0.10",
-    "@inquirer/prompts": "^8.3.2",
+    "@agentclientprotocol/sdk": "^2.0.2",
+    "@hono/node-server": "^2.1.5",
+    "@inquirer/prompts": "^8.7.4",
     "@ownpilot/core": "workspace:*",
     "@ownpilot/gateway": "workspace:*",
-    "commander": "^14.0.3",
-    "dotenv": "^17.3.1",
-    "grammy": "^1.41.1"
+    "commander": "^15.0.0",
+    "dotenv": "^18.0.9",
+    "grammy": "^1.46.0"
   },
   "optionalDependencies": {
     "@ngrok/ngrok": "^1.7.0"
@@ -38,8 +38,9 @@
   "devDependencies": {
     "@types/node-fetch": "^2.6.13",
     "rimraf": "^6.1.3",
-    "typescript": "^5.9.3",
-    "vitest": "4.1.10"
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "vitest": "5.0.5",
+    "@typescript/native": "npm:typescript@^7.0.2"
   },
   "keywords": [
     "cli",

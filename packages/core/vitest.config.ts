@@ -1,7 +1,14 @@
 import { defineConfig } from 'vitest/config';
+import { availableParallelism } from 'node:os';
+import { resolve } from 'node:path';
 
 export default defineConfig({
   test: {
+    // Separate Vitest CLI processes must not clean each other's module cache.
+    fsModuleCachePath: resolve(import.meta.dirname, 'node_modules/.vitest-cache'),
+    // Turbo runs package suites together; unbounded CPU-based pools can exhaust
+    // Windows commit memory before a worker even starts evaluating a test.
+    maxWorkers: Math.min(4, availableParallelism()),
     globals: true,
     environment: 'node',
     include: ['src/**/*.test.ts', 'test/**/*.test.ts'],
