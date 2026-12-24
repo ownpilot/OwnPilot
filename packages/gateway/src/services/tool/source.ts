@@ -20,8 +20,8 @@ import {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
-// Navigate from dist/services/ or src/services/ to gateway package root
-const gatewayRoot = resolve(__dirname, '../..');
+// Navigate from dist/services/tool/ or src/services/tool/ to gateway package root
+const gatewayRoot = resolve(__dirname, '../../..');
 const gatewaySrc = resolve(gatewayRoot, 'src');
 const coreSrc = resolve(gatewayRoot, '../core/src/agent/tools');
 
@@ -176,31 +176,31 @@ function addGatewayTools(names: string[], file: string, func: string) {
 }
 
 const CORE_FILE_TOOLS: Record<string, string[]> = {
-  'utility-tools': [
-    'get_current_datetime',
-    'calculate',
-    'convert_units',
+  'utility-date-tools': ['get_current_datetime', 'date_diff', 'date_add'],
+  'utility-math-tools': ['calculate', 'convert_units', 'calculate_statistics'],
+  'utility-gen-tools': [
     'generate_uuid',
     'generate_password',
     'random_number',
     'hash_text',
     'encode_decode',
+  ],
+  'utility-text-tools': [
     'count_text',
     'extract_from_text',
-    'validate_data',
     'transform_text',
-    'date_diff',
-    'date_add',
+    'compare_text',
+    'run_regex',
+  ],
+  'utility-data-tools': [
+    'validate_data',
     'format_json',
     'parse_csv',
     'generate_csv',
     'array_operations',
-    'calculate_statistics',
-    'compare_text',
-    'run_regex',
     'get_system_info',
   ],
-  'file-system': [
+  'file-system-executors': [
     'read_file',
     'write_file',
     'list_directory',
@@ -255,24 +255,27 @@ const CORE_FILE_TOOLS: Record<string, string[]> = {
   ],
   'data-extraction-tools': ['extract_entities', 'extract_table_data'],
   'weather-tools': ['get_weather', 'get_weather_forecast'],
-  'dynamic-tools': [
-    'create_tool',
-    'list_custom_tools',
-    'delete_custom_tool',
-    'toggle_custom_tool',
-    'search_tools',
-    'get_tool_help',
-    'use_tool',
-    'inspect_tool_source',
-    'update_custom_tool',
-  ],
+};
+
+/** Tools whose executor is not named `<camelCasedToolName>Executor`. */
+const CORE_EXECUTOR_OVERRIDES: Record<string, string> = {
+  get_current_datetime: 'getCurrentDateTimeExecutor',
+  random_number: 'generateRandomNumberExecutor',
+  get_file_info: 'fileInfoExecutor',
+  execute_javascript: 'executeJavaScriptExecutor',
+  call_json_api: 'jsonApiExecutor',
+  get_pdf_info: 'pdfInfoExecutor',
+  get_audio_info: 'audioInfoExecutor',
 };
 
 // Build CORE_TOOL_MAP
 for (const [file, toolNames] of Object.entries(CORE_FILE_TOOLS)) {
   for (const toolName of toolNames) {
     const camel = toolName.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
-    CORE_TOOL_MAP[toolName] = { file, executor: `${camel}Executor` };
+    CORE_TOOL_MAP[toolName] = {
+      file,
+      executor: CORE_EXECUTOR_OVERRIDES[toolName] ?? `${camel}Executor`,
+    };
   }
 }
 
@@ -291,12 +294,12 @@ export function initToolSourceMappings(tools: {
   extensionNames?: string[];
   soulCommunicationNames?: string[];
 }) {
-  addGatewayTools(tools.memoryNames, 'routes/memories.ts', 'executeMemoryTool');
-  addGatewayTools(tools.goalNames, 'routes/goals.ts', 'executeGoalTool');
-  addGatewayTools(tools.customDataNames, 'routes/custom-data.ts', 'executeCustomDataTool');
+  addGatewayTools(tools.memoryNames, 'tools/memory-tools.ts', 'executeMemoryTool');
+  addGatewayTools(tools.goalNames, 'tools/goal-tools.ts', 'executeGoalTool');
+  addGatewayTools(tools.customDataNames, 'tools/custom-data-tools.ts', 'executeCustomDataTool');
   addGatewayTools(
     tools.personalDataNames,
-    'routes/personal-data-tools.ts',
+    'tools/personal-data-tools.ts',
     'executePersonalDataTool'
   );
   addGatewayTools(tools.triggerNames, 'tools/trigger-tools.ts', 'executeTriggerTool');

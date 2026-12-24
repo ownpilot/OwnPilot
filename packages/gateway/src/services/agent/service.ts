@@ -75,6 +75,7 @@ import {
   MAX_AGENT_CACHE_SIZE,
   MAX_CHAT_AGENT_CACHE_SIZE,
 } from './cache.js';
+import { registerToolOverrides } from '../../tools/overrides/index.js';
 import { getLLMRouter, getConfigCenter } from '@ownpilot/core/services';
 import {
   AGENT_DEFAULT_MAX_TOKENS,
@@ -149,6 +150,7 @@ async function createAgentFromRecord(record: AgentRecord): Promise<Agent> {
 
   // Register all gateway domain tools (memory, goals, etc.) with tracing
   const userId = 'default';
+  registerToolOverrides(tools, userId);
   registerGatewayTools(tools, userId, true);
 
   // Register dynamic tools (CRUD meta-tools, special meta-tools, active custom tools)
@@ -264,6 +266,7 @@ async function createAgentFromRecord(record: AgentRecord): Promise<Agent> {
     name: record.name,
     systemPrompt: enhancedPrompt,
     provider: {
+      id: resolvedProvider,
       provider: providerType as AIProvider,
       apiKey,
       baseUrl,
@@ -511,6 +514,7 @@ async function createChatAgentInstance(
   tools.setConfigCenter(getConfigCenter());
 
   const userId = 'default';
+  registerToolOverrides(tools, userId);
   registerGatewayTools(tools, userId, false);
 
   const activeCustomToolDefs = await registerDynamicTools(
@@ -676,6 +680,7 @@ async function createChatAgentInstance(
         const fbType = NATIVE_PROVIDERS.has(fallback.provider) ? fallback.provider : 'openai';
         providerInstance = createFallbackProvider({
           primary: {
+            id: provider,
             provider: providerType as AIProvider,
             apiKey: apiKey!,
             resolvedAuth,
@@ -684,6 +689,7 @@ async function createChatAgentInstance(
           },
           fallbacks: [
             {
+              id: fallback.provider,
               provider: fbType as AIProvider,
               apiKey: fbApiKey,
               resolvedAuth: fbResolvedAuth,

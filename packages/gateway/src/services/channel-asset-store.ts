@@ -19,10 +19,16 @@ function safeSegment(value: string): string {
   );
 }
 
+/** On-disk extensions are sender-controlled; keep only short alphanumeric ones. */
+const SAFE_EXTENSION = /^\.[A-Za-z0-9]{1,16}$/;
+
+/** listExpired() returns at most one page; cap the drain so one pass stays bounded. */
+const MAX_PURGE_BATCHES = 100;
+
 function extensionForAttachment(attachment: ChannelAttachment): string {
   if (attachment.filename) {
     const ext = extname(attachment.filename);
-    if (ext) return ext;
+    if (SAFE_EXTENSION.test(ext)) return ext;
   }
 
   const mime = attachment.mimeType.toLowerCase();
@@ -76,10 +82,7 @@ export class ChannelAssetStore {
 
       const filename =
         attachment.filename ?? `${attachment.type}${extensionForAttachment(attachment)}`;
-      const storagePath = join(
-        dir,
-        `${assetId}${extensionForAttachment(attachment) || extname(filename)}`
-      );
+      const storagePath = join(dir, `${assetId}${extensionForAttachment(attachment)}`);
       const data = Buffer.from(attachment.data);
       await writeFile(storagePath, data);
 
@@ -118,16 +121,24 @@ export class ChannelAssetStore {
   }
 
   async purgeExpired(): Promise<number> {
-    const expired = await this.repo.listExpired(new Date().toISOString());
-    for (const asset of expired) {
-      if (asset.storagePath) {
-        await rm(asset.storagePath, { force: true }).catch((e) =>
-          log.debug('Asset cleanup failed', { path: asset.storagePath, error: String(e) })
-        );
+    const nowIso = new Date().toISOString();
+    let purged = 0;
+    // Drain page by page: a single page per pass (passes run at most every 15 min)
+    // would let a busy channel accumulate expired files without bound.
+    for (let batch = 0; batch < MAX_PURGE_BATCHES; batch++) {
+      const expired = await this.repo.listExpired(nowIso);
+      if (expired.length === 0) break;
+      for (const asset of expired) {
+        if (asset.storagePath) {
+          await rm(asset.storagePath, { force: true }).catch((e) =>
+            log.debug('Asset cleanup failed', { path: asset.storagePath, error: String(e) })
+          );
+        }
       }
+      await this.repo.deleteMany(expired.map((asset) => asset.id));
+      purged += expired.length;
     }
-    await this.repo.deleteMany(expired.map((asset) => asset.id));
-    return expired.length;
+    return purged;
   }
 
   private async purgeExpiredIfNeeded(): Promise<void> {

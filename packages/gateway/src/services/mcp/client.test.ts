@@ -993,4 +993,135 @@ describe('McpClientService', () => {
       expect(mockRegistry.registerMcpTools).toHaveBeenCalledTimes(1);
     });
   });
+
+  // ===========================================================================
+  // Connection lifecycle races (F230) / SDK handler chaining (F231) / stderr (F232)
+  // ===========================================================================
+
+  describe('connection lifecycle', () => {
+    function deferred() {
+      let resolve!: () => void;
+      const promise = new Promise<void>((r) => (resolve = r));
+      return { promise, resolve };
+    }
+    function fakeTransport() {
+      return { close: vi.fn().mockResolvedValue(undefined) } as {
+        close: ReturnType<typeof vi.fn>;
+        onclose?: () => void;
+        onerror?: (e: Error) => void;
+      };
+    }
+    const settle = (p: Promise<unknown>) =>
+      p.then(
+        () => 'resolved',
+        (e: Error) => `rejected: ${e.message}`
+      );
+
+    it('disconnect() during an in-flight connect cancels it instead of letting it commit', async () => {
+      const t = fakeTransport();
+      const spy = vi
+        .spyOn(mcpClientService as never, 'createTransport')
+        .mockReturnValueOnce(t as never);
+      const gate = deferred();
+      const entered = deferred();
+      mockClient.connect.mockImplementationOnce(async () => {
+        entered.resolve();
+        await gate.promise;
+      });
+      mockClient.listTools.mockResolvedValue({ tools: makeMcpTools(['a']) });
+      mockRepo.getByName.mockResolvedValue(makeServer());
+
+      const p = settle(mcpClientService.connect(makeServer()));
+      await entered.promise;
+      await mcpClientService.disconnect('test-server');
+      gate.resolve();
+
+      expect(await p).toMatch(/cancelled/);
+      expect(mcpClientService.isConnected('test-server')).toBe(false);
+      expect(t.close).toHaveBeenCalled();
+      expect(mockRegistry.registerMcpTools).not.toHaveBeenCalled();
+      expect(mockRepo.updateStatus).toHaveBeenLastCalledWith('srv-1', 'disconnected', undefined, 0);
+      spy.mockRestore();
+    });
+
+    it('overlapping connects finishing out of order keep the newest and close the older transport', async () => {
+      const t1 = fakeTransport();
+      const t2 = fakeTransport();
+      const spy = vi
+        .spyOn(mcpClientService as never, 'createTransport')
+        .mockReturnValueOnce(t1 as never)
+        .mockReturnValueOnce(t2 as never);
+      const gate1 = deferred();
+      const gate2 = deferred();
+      const entered1 = deferred();
+      const entered2 = deferred();
+      mockClient.connect
+        .mockImplementationOnce(async () => {
+          entered1.resolve();
+          await gate1.promise;
+        })
+        .mockImplementationOnce(async () => {
+          entered2.resolve();
+          await gate2.promise;
+        });
+
+      const p1 = settle(mcpClientService.connect(makeServer()));
+      await entered1.promise;
+      const p2 = settle(mcpClientService.connect(makeServer()));
+      await entered2.promise;
+      gate2.resolve();
+      expect(await p2).toBe('resolved');
+      gate1.resolve();
+      expect(await p1).toMatch(/cancelled/);
+
+      expect(t1.close).toHaveBeenCalled();
+      expect(t2.close).not.toHaveBeenCalled();
+      expect(mockRepo.updateStatus).toHaveBeenLastCalledWith('srv-1', 'connected', undefined, 0);
+      // The live connection is the newer one: disconnecting closes t2.
+      await mcpClientService.disconnect('test-server');
+      expect(t2.close).toHaveBeenCalled();
+      spy.mockRestore();
+    });
+
+    it('chains the SDK Protocol onclose/onerror instead of overwriting them', async () => {
+      const t = fakeTransport();
+      const spy = vi
+        .spyOn(mcpClientService as never, 'createTransport')
+        .mockReturnValueOnce(t as never);
+      const protocolOnClose = vi.fn();
+      const protocolOnError = vi.fn();
+      mockClient.connect.mockImplementationOnce(async () => {
+        // What the real SDK Protocol.connect() installs on the transport
+        t.onclose = protocolOnClose;
+        t.onerror = protocolOnError;
+      });
+
+      await mcpClientService.connect(makeServer());
+      const err = new Error('wire glitch');
+      t.onerror!(err);
+      t.onclose!();
+
+      expect(protocolOnError).toHaveBeenCalledWith(err);
+      expect(protocolOnClose).toHaveBeenCalled();
+      expect(mcpClientService.isConnected('test-server')).toBe(false);
+      spy.mockRestore();
+    });
+
+    it('drains the stdio child stderr so a chatty server cannot block on a full pipe', async () => {
+      const { PassThrough } = await import('node:stream');
+      const { StdioClientTransport } = await import('@modelcontextprotocol/sdk/client/stdio.js');
+      const stderr = new PassThrough();
+      vi.mocked(StdioClientTransport).mockImplementationOnce(function () {
+        return { ...mockTransport, stderr } as never;
+      });
+
+      await mcpClientService.connect(makeServer({ transport: 'stdio' }));
+
+      expect(stderr.listenerCount('data')).toBe(1);
+      // Far more than the PassThrough highWaterMark: still flowing, nothing buffered.
+      for (let i = 0; i < 64; i++) stderr.write(Buffer.alloc(16 * 1024, 0x61));
+      expect(stderr.readableFlowing).toBe(true);
+      expect(stderr.writableNeedDrain).toBe(false);
+    });
+  });
 });

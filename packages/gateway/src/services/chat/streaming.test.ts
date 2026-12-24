@@ -1889,23 +1889,22 @@ describe('processStreamingViaBus', () => {
     expect(mockRunPostChatProcessing).not.toHaveBeenCalled();
   });
 
-  it('runs post-processing when assistant content exists', async () => {
+  it('does NOT re-run post-chat processing on success (bus middleware owns it) — F332', async () => {
     const bus = makeBus();
     const sseStream = makeSSEStream();
     await processStreamingViaBus(bus as never, sseStream, makeParams() as never);
-    expect(mockRunPostChatProcessing).toHaveBeenCalledWith(
-      'user-1',
-      'Hello AI',
-      'AI response',
-      expect.anything() // toolCalls
-    );
+    expect(mockSaveStreamingChat).toHaveBeenCalledOnce();
+    // Regression: goal progress + trigger evaluation ran in the post-processing
+    // middleware AND here, so condition triggers fired twice per web turn.
+    expect(mockRunPostChatProcessing).not.toHaveBeenCalled();
   });
 
-  it('passes error from bus result to recordStreamUsage', async () => {
+  it('failed run: writes one SSE error event and does NOT persist or post-process', async () => {
     const bus = makeBus({ error: 'model_overloaded' });
     bus.process.mockResolvedValueOnce({
       response: {
-        content: 'partial response',
+        // agent-execution substitutes this synthetic text on a failed run
+        content: 'Error: model_overloaded',
         metadata: { error: 'model_overloaded', toolCalls: [], finishReason: 'error' },
       },
       streamed: true,
@@ -1914,8 +1913,11 @@ describe('processStreamingViaBus', () => {
     });
     const sseStream = makeSSEStream();
     await processStreamingViaBus(bus as never, sseStream, makeParams() as never);
-    // Even with error in metadata, if content exists, save is still called
-    expect(mockSaveStreamingChat).toHaveBeenCalledOnce();
+    expect(mockSaveStreamingChat).not.toHaveBeenCalled();
+    expect(mockRunPostChatProcessing).not.toHaveBeenCalled();
+    const errorEvents = sseStream.writeSSE.mock.calls.filter(([e]) => e.event === 'error');
+    expect(errorEvents).toHaveLength(1);
+    expect(JSON.parse(errorEvents[0]![0].data)).toEqual({ error: 'model_overloaded' });
   });
 
   it('defaults historyLength to 0 when not in body', async () => {
@@ -2094,5 +2096,67 @@ describe('processStreamingViaBus usage recording (round 33 regression)', () => {
       inputTokens: 100,
       outputTokens: 50,
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// F330 regression — a failed / aborted run is not an assistant reply
+// ---------------------------------------------------------------------------
+
+describe('processStreamingViaBus failed-run handling (F330 regression)', () => {
+  async function runRealBus(chat: (opts: Record<string, unknown>) => Promise<unknown>) {
+    const { createMessageBus } = await import('../message-bus.js');
+    const { createAgentExecutionMiddleware } = await import('../middleware/agent-execution.js');
+    mockGetSessionInfo.mockReturnValue({});
+    mockSaveStreamingChat.mockClear();
+    mockRunPostChatProcessing.mockClear();
+    const agent = {
+      getConversation: () => ({ id: 'c1', systemPrompt: 'sys' }),
+      updateSystemPrompt: () => {},
+      clearAdditionalTools: () => {},
+      getMemory: () => ({ getStats: () => null }),
+      chat: async (_c: unknown, opts: Record<string, unknown>) => chat(opts),
+    } as never;
+    const bus = createMessageBus();
+    bus.useNamed('agent-execution', createAgentExecutionMiddleware());
+    const sse = makeSSEStream();
+    await processStreamingViaBus(
+      bus,
+      sse as never,
+      {
+        agent,
+        chatMessage: 'hi',
+        body: {},
+        provider: 'openai',
+        model: 'gpt-4o',
+        userId: 'u1',
+        agentId: 'a1',
+        conversationId: 'c1',
+      } as never
+    );
+    return sse.writeSSE.mock.calls
+      .filter(([e]) => (e as { event: string }).event === 'error')
+      .map(([e]) => JSON.parse((e as { data: string }).data).error as string);
+  }
+
+  it('client abort mid-stream: one error event, no "Error: ..." row, no post-processing', async () => {
+    const errors = await runRealBus(async (opts) => {
+      (opts.onChunk as (c: unknown) => void)({ id: 'x', content: 'partial ', done: false });
+      return { ok: false, error: new Error('Request was aborted') };
+    });
+    // Regression: the middleware's synthetic "Error: Request was aborted" was
+    // saved as the assistant message and fed to memory/goal/trigger extraction,
+    // while the client got no error event (UI rendered an empty bubble).
+    expect(mockSaveStreamingChat).not.toHaveBeenCalled();
+    expect(mockRunPostChatProcessing).not.toHaveBeenCalled();
+    expect(errors).toEqual(['Request was aborted']);
+  });
+
+  it('agent.chat throws: exactly one error event (onError already reported it)', async () => {
+    const errors = await runRealBus(async () => {
+      throw new Error('kaboom');
+    });
+    expect(mockSaveStreamingChat).not.toHaveBeenCalled();
+    expect(errors).toEqual(['kaboom']);
   });
 });

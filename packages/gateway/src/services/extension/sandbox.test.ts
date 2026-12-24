@@ -640,6 +640,42 @@ describe('ExtensionSandboxManager', () => {
       const opts = workerCtorCall[1] as { resourceLimits: { maxOldGenerationSizeMb: number } };
       expect(opts.resourceLimits.maxOldGenerationSizeMb).toBe(128);
     });
+
+    // A manifest's runtime.maxMemory is forwarded verbatim: <= ~2MB (incl. 0 and
+    // negatives) makes V8 abort the whole gateway process; huge removes the cap.
+    it.each([
+      [0, 128],
+      [-5, 128],
+      [Number.NaN, 128],
+      ['1e12' as unknown as number, 128],
+      [1, 32],
+      [2 * 1024 * 1024, 32],
+      [64 * 1024 * 1024 * 1024, 512],
+    ])('bounds maxMemory=%s to %iMB', async (maxMemory, expectedMb) => {
+      const promise = manager.execute(makeOptions({ maxMemory }));
+      await simulateWorkerResult(null, 5);
+      await promise;
+
+      const workerCtorCall = MockWorker.mock.calls[MockWorker.mock.calls.length - 1];
+      const opts = workerCtorCall[1] as { resourceLimits: { maxOldGenerationSizeMb: number } };
+      expect(opts.resourceLimits.maxOldGenerationSizeMb).toBe(expectedMb);
+    });
+
+    it.each([
+      [3_000_000_000, 300_000],
+      [2_000_000_000, 300_000],
+      [Number.POSITIVE_INFINITY, 30_000],
+      [0, 30_000],
+      [-1, 30_000],
+    ])('bounds maxExecutionTime=%s to %ims', async (maxExecutionTime, expectedMs) => {
+      const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout');
+      const promise = manager.execute(makeOptions({ maxExecutionTime }));
+      await simulateWorkerResult(null, 5);
+      await promise;
+
+      expect(setTimeoutSpy).toHaveBeenCalledWith(expect.any(Function), expectedMs);
+      setTimeoutSpy.mockRestore();
+    });
   });
 
   // ---------------------------------------------------------------------------

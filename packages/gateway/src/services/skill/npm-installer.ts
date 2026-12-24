@@ -5,8 +5,16 @@
  * runs security audit, and installs via the existing ExtensionService.
  */
 
-import { mkdtempSync, rmSync, existsSync, readdirSync, readlinkSync } from 'node:fs';
-import { join, resolve, sep, dirname } from 'node:path';
+import {
+  mkdtempSync,
+  rmSync,
+  existsSync,
+  readdirSync,
+  readlinkSync,
+  mkdirSync,
+  cpSync,
+} from 'node:fs';
+import { join, resolve, sep, dirname, basename } from 'node:path';
 import { tmpdir } from 'node:os';
 import { get as httpsGet } from 'node:https';
 import { createWriteStream } from 'node:fs';
@@ -14,6 +22,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { getLog } from '../log.js';
 import { getErrorMessage } from '@ownpilot/core/services';
+import { getDefaultExtensionsDirectory } from '../extension/scanner.js';
 
 const execFileAsync = promisify(execFile);
 const log = getLog('NpmInstaller');
@@ -23,6 +32,28 @@ const NPM_SEARCH = 'https://registry.npmjs.org/-/v1/search';
 const SKILL_KEYWORD = 'ownpilot-skill';
 /** Max HTTP redirects to follow for registry/tarball requests (loop guard). */
 const MAX_DOWNLOAD_REDIRECTS = 5;
+/** npm package-name grammar: lowercase url-safe chars, optional `@scope/` prefix. */
+const NPM_PACKAGE_NAME = /^(?:@[a-z0-9-][a-z0-9-._]*\/)?[a-z0-9-][a-z0-9-._]*$/;
+/** Copy symlinks as-is (already verified to stay inside the copied tree). */
+const COPY_OPTIONS = { recursive: true, verbatimSymlinks: true } as const;
+
+/**
+ * Directory name (inside the managed extensions root) for an npm-installed
+ * skill, or null when `packageName` is not a valid npm package name. The
+ * grammar rules out path separators (other than the single scope `/`, mapped
+ * to `+`, which npm names cannot contain), `..`, and a trailing dot (Windows
+ * silently trims it, which would alias another package's directory).
+ */
+export function npmSkillDirName(packageName: string): string | null {
+  if (
+    packageName.length > 214 ||
+    packageName.endsWith('.') ||
+    !NPM_PACKAGE_NAME.test(packageName)
+  ) {
+    return null;
+  }
+  return `npm-${packageName.replace('/', '+')}`;
+}
 
 // =============================================================================
 // Types
@@ -72,6 +103,9 @@ interface NpmInstallResult {
 // =============================================================================
 
 export class NpmSkillInstaller {
+  /** Managed directory names with an install in progress (same package twice = clobbered copy). */
+  #installing = new Set<string>();
+
   /**
    * Search npm registry for OwnPilot skills.
    */
@@ -151,9 +185,29 @@ export class NpmSkillInstaller {
   async install(
     packageName: string,
     userId: string,
-    extensionService: { install: (path: string, userId: string) => Promise<{ id: string }> }
+    extensionService: {
+      install: (path: string, userId: string) => Promise<{ id: string }>;
+      recordNpmSource?: (
+        id: string,
+        userId: string,
+        npmPackage: string,
+        npmVersion: string
+      ) => Promise<unknown>;
+    }
   ): Promise<NpmInstallResult> {
+    const dirName = npmSkillDirName(packageName);
+    if (!dirName) {
+      return { success: false, error: `Invalid npm package name: ${packageName}`, packageName };
+    }
+    if (this.#installing.has(dirName)) {
+      return {
+        success: false,
+        error: `${packageName} is already being installed`,
+        packageName,
+      };
+    }
     const tempDir = mkdtempSync(join(tmpdir(), 'ownpilot-skill-'));
+    this.#installing.add(dirName);
 
     try {
       // 1. Get package info
@@ -174,7 +228,9 @@ export class NpmSkillInstaller {
       // or symlink members in a malicious package).
       const extractDir = join(tempDir, 'extracted');
       try {
-        await execFileAsync('tar', ['xzf', tarballPath, '-C', tempDir]);
+        // Relative paths + cwd: GNU tar (e.g. Git-for-Windows first on PATH)
+        // parses an absolute "C:\..." archive name as a remote "host:path".
+        await execFileAsync('tar', ['xzf', basename(tarballPath), '-C', '.'], { cwd: tempDir });
         // npm tarballs extract to a "package/" subdirectory
       } catch {
         return { success: false, error: 'Failed to extract tarball (tar not available)' };
@@ -200,9 +256,56 @@ export class NpmSkillInstaller {
         };
       }
 
-      // 5. Install via ExtensionService
-      log.info(`Installing from manifest: ${manifestPath}`);
-      const record = await extensionService.install(manifestPath, userId);
+      // 5. Persist the skill into the managed extensions root. The record's
+      // sourcePath must outlive this temp dir: scripts/references, reload(),
+      // recover, the boot scan and uninstall cleanup all read it from disk.
+      const skillSrc = dirname(manifestPath);
+      const escapedSkill = this.findEscapingEntry(skillSrc);
+      if (escapedSkill) {
+        return {
+          success: false,
+          error: `Package rejected: entry escapes skill directory (${escapedSkill})`,
+        };
+      }
+      const managedRoot = getDefaultExtensionsDirectory();
+      const targetDir = join(managedRoot, dirName);
+      const backupDir = join(tempDir, 'previous');
+      const skipInternal = (src: string) => src !== tarballPath && src !== backupDir;
+      mkdirSync(managedRoot, { recursive: true });
+      // Upgrade/reinstall: keep the previous copy aside so a failing new
+      // version (validation, audit block, copy error) leaves the old one intact.
+      const hadPrevious = existsSync(targetDir);
+      if (hadPrevious) {
+        cpSync(targetDir, backupDir, COPY_OPTIONS);
+        rmSync(targetDir, { recursive: true, force: true });
+      }
+
+      let record: { id: string };
+      try {
+        cpSync(skillSrc, targetDir, { ...COPY_OPTIONS, filter: skipInternal });
+        const installedManifest = join(targetDir, basename(manifestPath));
+        log.info(`Installing from manifest: ${installedManifest}`);
+        record = await extensionService.install(installedManifest, userId);
+      } catch (err) {
+        try {
+          rmSync(targetDir, { recursive: true, force: true });
+          if (hadPrevious) cpSync(backupDir, targetDir, COPY_OPTIONS);
+        } catch (restoreErr) {
+          log.warn(`Failed to restore previous copy of ${packageName}`, {
+            error: getErrorMessage(restoreErr),
+          });
+        }
+        throw err;
+      }
+
+      // 6. Remember the npm origin (update checks read settings.npmPackage/npmVersion).
+      try {
+        await extensionService.recordNpmSource?.(record.id, userId, packageName, info.version);
+      } catch (err) {
+        log.warn(`Installed ${packageName} but failed to record its npm source`, {
+          error: getErrorMessage(err),
+        });
+      }
 
       return {
         success: true,
@@ -217,6 +320,7 @@ export class NpmSkillInstaller {
         packageName,
       };
     } finally {
+      this.#installing.delete(dirName);
       // Cleanup temp directory
       try {
         rmSync(tempDir, { recursive: true, force: true });
@@ -381,6 +485,18 @@ export class NpmSkillInstaller {
         }
 
         const file = createWriteStream(destPath);
+        // pipe() does not forward source failures: without these a connection
+        // dropped mid-body never 'finish'es the file and the install hangs forever.
+        const fail = (err: Error) => {
+          file.destroy();
+          reject(err);
+        };
+        let ended = false;
+        res.on('end', () => (ended = true));
+        res.on('error', fail);
+        res.on('close', () => {
+          if (!ended) fail(new Error(`Download interrupted: ${url}`));
+        });
         res.pipe(file);
         file.on('finish', () => {
           file.close();

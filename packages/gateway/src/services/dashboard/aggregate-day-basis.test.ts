@@ -14,6 +14,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const mockTasksList = vi.fn();
+const { mockListTriggers } = vi.hoisted(() => ({
+  mockListTriggers: vi.fn(async () => [] as unknown[]),
+}));
 
 vi.mock('../../db/repositories/index.js', async (importOriginal) => {
   // Partial mock: only TasksRepository is intercepted (its list() bounds are
@@ -23,7 +26,7 @@ vi.mock('../../db/repositories/index.js', async (importOriginal) => {
   return {
     ...actual,
     TasksRepository: vi.fn(function (this: unknown, _userId: string) {
-      return { list: mockTasksList };
+      return { list: mockTasksList, count: vi.fn(async () => 0) };
     }),
   };
 });
@@ -36,7 +39,7 @@ vi.mock('@ownpilot/core/services', async (importOriginal) => {
   const benign = {
     getActive: vi.fn(async () => []),
     getNextActions: vi.fn(async () => []),
-    listTriggers: vi.fn(async () => []),
+    listTriggers: mockListTriggers,
     getRecentHistory: vi.fn(async () => ({ history: [] })),
     getStats: vi.fn(async () => ({ total: 0, recentCount: 0 })),
   };
@@ -58,6 +61,8 @@ describe('aggregateDailyData task-bounds day-basis', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     mockTasksList.mockReset();
     mockTasksList.mockResolvedValue([]);
+    mockListTriggers.mockReset();
+    mockListTriggers.mockResolvedValue([]);
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -98,5 +103,39 @@ describe('aggregateDailyData task-bounds day-basis', () => {
     );
     expect(pending).toBeDefined();
     expect(calls.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('derives "yesterday" and the trigger day window on local calendar days across DST (F853)', async () => {
+    // Regression: `now - 24h` / `start + 24h` are not the previous / next
+    // local day on DST days. Uses a fixed DST zone; Node re-reads TZ at runtime.
+    const prevTz = process.env.TZ;
+    process.env.TZ = 'America/New_York';
+    try {
+      const overdueBound = () =>
+        (
+          mockTasksList.mock.calls as unknown as Array<[{ dueAfter?: string; dueBefore?: string }]>
+        ).find((c) => c[0]?.dueAfter === undefined && c[0]?.dueBefore !== undefined)?.[0]
+          ?.dueBefore;
+
+      // Fall-back day (25h) at 23:30: now-24h was 00:30 the SAME day, so tasks
+      // due today were listed as overdue; a 23:45 trigger fell past start+24h.
+      vi.setSystemTime(new Date(2026, 10, 1, 23, 30));
+      mockListTriggers.mockResolvedValue([
+        { id: 'late', enabled: true, nextFire: new Date(2026, 10, 1, 23, 45) },
+        { id: 'tomorrow', enabled: true, nextFire: new Date(2026, 10, 2, 0, 15) },
+      ]);
+      const fall = await new DashboardService('user-1').aggregateDailyData();
+      expect(overdueBound()).toBe('2026-10-31');
+      expect(fall.triggers.scheduledToday.map((t) => t.id)).toEqual(['late']);
+
+      // Day after spring-forward (23h day) at 00:30: now-24h landed two days back.
+      mockTasksList.mockClear();
+      vi.setSystemTime(new Date(2026, 2, 9, 0, 30));
+      await new DashboardService('user-1').aggregateDailyData();
+      expect(overdueBound()).toBe('2026-03-08');
+    } finally {
+      if (prevTz === undefined) delete process.env.TZ;
+      else process.env.TZ = prevTz;
+    }
   });
 });

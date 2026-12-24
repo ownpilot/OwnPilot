@@ -15,6 +15,13 @@ const log = getLog('JobQueueService');
 
 const DEFAULT_QUEUE = 'default';
 const SYSTEM_QUEUE = 'system';
+/**
+ * Priority ceiling passed to claimJob, whose SQL filters `priority <= $2`.
+ * Claiming with 0 skipped every positive-priority job forever (enqueueSystem's
+ * 100, the nightly retention cleanup). INT4 max: jobs.priority is INTEGER and
+ * Postgres types the parameter from that column.
+ */
+const CLAIM_ANY_PRIORITY = 2_147_483_647;
 
 interface EnqueueOptions {
   queue?: string;
@@ -186,7 +193,7 @@ export class JobQueueService {
       const availableSlots = worker.concurrency - worker.activeJobs.size;
       for (let i = 0; i < availableSlots; i++) {
         if (worker.stopped) break;
-        const job = await this.repo.claimJob(worker.queue, 0);
+        const job = await this.repo.claimJob(worker.queue, CLAIM_ANY_PRIORITY);
         if (!job) break;
 
         worker.activeJobs.add(job.id);

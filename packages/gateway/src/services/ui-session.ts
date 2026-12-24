@@ -22,7 +22,14 @@ const CLEANUP_INTERVAL_MS = 10 * 60 * 1000; // 10 minutes
 const SCRYPT_KEY_LENGTH = 64;
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
+/**
+ * 'ui' = browser login (cookie). 'mcp' = 30-day token written in plaintext to
+ * the workspace .mcp.json for spawned CLI agents, only meant for /mcp/serve.
+ */
+export type UiSessionKind = 'ui' | 'mcp';
+
 interface CachedSession {
+  kind: UiSessionKind;
   expiresAt: Date;
   /** When the underlying session was created — used to enforce the
    *  password-change cutoff on the cache-hit path (see validateSession). */
@@ -106,7 +113,7 @@ export async function createSession(): Promise<{ token: string; expiresAt: Date 
   const expiresAt = new Date(now.getTime() + getSessionTtlMs());
 
   await uiSessionsRepo.createSession(tokenHash, 'ui', 'default', expiresAt);
-  sessionCache.set(token, { expiresAt, createdAt: now }, getSessionTtlMs());
+  sessionCache.set(token, { kind: 'ui', expiresAt, createdAt: now }, getSessionTtlMs());
   log.info('Session created');
 
   return { token, expiresAt };
@@ -124,7 +131,7 @@ export async function createMcpSession(): Promise<{ token: string; expiresAt: Da
   const expiresAt = new Date(now.getTime() + ttlMs);
 
   await uiSessionsRepo.createSession(tokenHash, 'mcp', 'default', expiresAt);
-  sessionCache.set(token, { expiresAt, createdAt: now }, ttlMs);
+  sessionCache.set(token, { kind: 'mcp', expiresAt, createdAt: now }, ttlMs);
   log.info('MCP session created');
 
   return { token, expiresAt };
@@ -132,15 +139,19 @@ export async function createMcpSession(): Promise<{ token: string; expiresAt: Da
 
 /**
  * Validate a session token. Returns true if token exists, is not expired,
- * and was created after the last password change.
+ * was created after the last password change, and is of the expected `kind`.
+ * Defaults to 'ui': an MCP token must never act as a browser session (it is
+ * stored in plaintext on disk and would otherwise unlock every UI route,
+ * including removing the password).
  *
  * Hot path: cache hit avoids the scrypt cost entirely (~6,000× faster than
  * the previous design which hashed on every call).
  */
-export async function validateSession(token: string): Promise<boolean> {
+export async function validateSession(token: string, kind: UiSessionKind = 'ui'): Promise<boolean> {
   // 1. Cache hit path — no hashing
   const cached = sessionCache.get(token);
   if (cached) {
+    if (cached.kind !== kind) return false;
     if (cached.expiresAt.getTime() <= Date.now()) {
       sessionCache.invalidate(token);
       return false;
@@ -162,6 +173,7 @@ export async function validateSession(token: string): Promise<boolean> {
   const tokenHash = hashToken(token);
   const record = await uiSessionsRepo.getByTokenHash(tokenHash);
   if (!record) return false;
+  if ((record.kind ?? 'ui') !== kind) return false;
 
   if (record.expiresAt.getTime() < Date.now()) {
     return false;
@@ -174,7 +186,7 @@ export async function validateSession(token: string): Promise<boolean> {
   }
 
   // 4. Populate cache by raw token so the next call hits the fast path
-  sessionCache.set(token, { expiresAt: record.expiresAt, createdAt: record.createdAt });
+  sessionCache.set(token, { kind, expiresAt: record.expiresAt, createdAt: record.createdAt });
   return true;
 }
 

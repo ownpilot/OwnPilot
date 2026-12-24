@@ -59,7 +59,13 @@ export class GoalService implements IGoalService {
     if (!input.title?.trim()) {
       throw new GoalServiceError('Title is required', 'VALIDATION_ERROR');
     }
+    assertValidDueDate(input.dueDate);
     const repo = this.getRepo(userId);
+    // The FK only proves the parent exists for SOME user: require one of the
+    // caller's own goals (a missing id also failed in the DB as a 500).
+    if (input.parentId !== undefined && !(await repo.get(input.parentId))) {
+      throw new GoalServiceError(`Parent goal not found: ${input.parentId}`, 'VALIDATION_ERROR');
+    }
     const goal = await repo.create(input);
     getEventSystem().emit('resource.created', 'goal-service', {
       resourceType: 'goal',
@@ -88,6 +94,7 @@ export class GoalService implements IGoalService {
   }
 
   async updateGoal(userId: string, goalId: string, input: UpdateGoalInput): Promise<Goal | null> {
+    assertValidDueDate(input.dueDate);
     const repo = this.getRepo(userId);
     const updated = await repo.update(goalId, input);
     if (updated) {
@@ -269,6 +276,25 @@ export class GoalServiceError extends Error {
   ) {
     super(message);
     this.name = 'GoalServiceError';
+  }
+}
+
+/**
+ * Reject due dates the TIMESTAMP column cannot store, so they surface as a
+ * VALIDATION_ERROR instead of a database error. ISO-shaped values must also
+ * name a real calendar day (Date.parse rolls 2026-02-30 over to March 2).
+ */
+function assertValidDueDate(dueDate: string | undefined): void {
+  if (dueDate === undefined) return;
+  const iso = /^(\d{4})-(\d{2})-(\d{2})(?:[T ]|$)/.exec(dueDate);
+  let valid = !Number.isNaN(Date.parse(dueDate));
+  if (valid && iso) {
+    const [y, m, d] = [Number(iso[1]), Number(iso[2]), Number(iso[3])];
+    const day = new Date(Date.UTC(y, m - 1, d));
+    valid = day.getUTCFullYear() === y && day.getUTCMonth() === m - 1 && day.getUTCDate() === d;
+  }
+  if (!valid) {
+    throw new GoalServiceError(`Invalid due date: ${dueDate}`, 'VALIDATION_ERROR');
   }
 }
 

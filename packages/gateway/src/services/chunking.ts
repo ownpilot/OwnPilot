@@ -95,30 +95,39 @@ export function chunkMarkdown(
 
     currentChunk += line + '\n';
 
-    // Check if we need to split
-    if (currentChunk.length >= maxChunkChars) {
-      // Try to split at last paragraph boundary (\n\n)
+    // Split until the buffer fits. A loop (not a single split) because one long
+    // line — or the remainder after a paragraph/sentence split — can itself
+    // exceed the limit many times over.
+    while (currentChunk.length > 0 && currentChunk.length >= maxChunkChars) {
+      let cut: number; // end of the emitted part
+      let skip: number; // separator chars dropped after the cut
       const lastDoubleNewline = currentChunk.lastIndexOf('\n\n', maxChunkChars);
+      const lastSentenceEnd = currentChunk.lastIndexOf('. ', maxChunkChars - 2);
+      const lastNewline = currentChunk.lastIndexOf('\n', maxChunkChars - 1);
       if (lastDoubleNewline > EMBEDDING_MIN_CHUNK_CHARS) {
-        const before = currentChunk.substring(0, lastDoubleNewline);
-        const after = currentChunk.substring(lastDoubleNewline + 2);
-        currentChunk = before;
-        flushChunk();
-        currentChunk = after;
+        // Paragraph boundary
+        cut = lastDoubleNewline;
+        skip = 2;
+      } else if (lastSentenceEnd > EMBEDDING_MIN_CHUNK_CHARS) {
+        // Sentence boundary
+        cut = lastSentenceEnd + 1;
+        skip = 1;
+      } else if (lastNewline > EMBEDDING_MIN_CHUNK_CHARS) {
+        // Line boundary
+        cut = lastNewline;
+        skip = 1;
       } else {
-        // Try sentence boundary
-        const lastSentenceEnd = currentChunk.lastIndexOf('. ', maxChunkChars);
-        if (lastSentenceEnd > EMBEDDING_MIN_CHUNK_CHARS) {
-          const before = currentChunk.substring(0, lastSentenceEnd + 1);
-          const after = currentChunk.substring(lastSentenceEnd + 2);
-          currentChunk = before;
-          flushChunk();
-          currentChunk = after;
-        } else {
-          // Hard split at max
-          flushChunk();
-        }
+        // Hard split at max — never between the halves of a surrogate pair,
+        // and always make progress.
+        cut = Math.max(1, maxChunkChars);
+        const code = currentChunk.charCodeAt(cut - 1);
+        if (cut > 1 && code >= 0xd800 && code <= 0xdbff) cut--;
+        skip = 0;
       }
+      const after = currentChunk.substring(cut + skip);
+      currentChunk = currentChunk.substring(0, cut);
+      flushChunk();
+      currentChunk = after;
     }
   }
 

@@ -6,8 +6,23 @@
  * the budget alert handler doesn't crash.
  */
 
-import { describe, it, expect } from 'vitest';
-import { usageTracker, budgetManager } from './usage-tracking.js';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { calculateCost, estimateCost } from '@ownpilot/core/costs';
+
+// Stored provider billing (sync snapshot) — none unless a test sets it.
+const billing = vi.hoisted(() => ({
+  byProvider: {} as Record<string, string | undefined>,
+  getSync: vi.fn(),
+  ensure: vi.fn(),
+}));
+vi.mock('../db/repositories/model-configs.js', () => ({
+  modelConfigsRepo: {
+    getProviderBillingTypeSync: (...args: unknown[]) => billing.getSync(...args),
+    ensureProviderBillingTypesLoaded: () => billing.ensure(),
+  },
+}));
+
+import { usageTracker, budgetManager, resolveProviderBillingType } from './usage-tracking.js';
 
 describe('usage-tracking', () => {
   it('exports a UsageTracker instance', () => {
@@ -35,5 +50,68 @@ describe('usage-tracking', () => {
         limit: 100,
       });
     }).not.toThrow();
+  });
+
+  describe('provider billing type', () => {
+    beforeEach(() => {
+      billing.byProvider = {};
+      billing.getSync.mockReset().mockImplementation((p: string) => billing.byProvider[p]);
+      billing.ensure.mockReset().mockResolvedValue(undefined);
+    });
+
+    const usage = (provider: string) => ({
+      userId: 'default',
+      provider: provider as never,
+      model: 'gpt-4o',
+      inputTokens: 1_000_000,
+      outputTokens: 1_000_000,
+      totalTokens: 2_000_000,
+      latencyMs: 1,
+      requestType: 'chat' as const,
+    });
+
+    it('a usage record waits for the billing snapshot, then prices a subscription provider at 0', async () => {
+      let finishLoad!: () => void;
+      billing.ensure.mockImplementation(
+        () =>
+          new Promise<void>((resolve) => {
+            finishLoad = () => {
+              billing.byProvider.openai = 'subscription'; // snapshot loaded
+              resolve();
+            };
+          })
+      );
+      const pending = usageTracker.record(usage('openai'));
+      await Promise.resolve();
+      expect(billing.ensure).toHaveBeenCalledTimes(1);
+      finishLoad();
+      expect((await pending).cost).toBe(0);
+    });
+
+    it('free is 0, pay-per-use and unconfigured providers keep the catalog price', async () => {
+      billing.byProvider = { anthropic: 'free', openai: 'pay-per-use' };
+      expect((await usageTracker.record(usage('anthropic'))).cost).toBe(0);
+      expect((await usageTracker.record(usage('openai'))).cost).toBeCloseTo(12.5, 6);
+      expect((await usageTracker.record(usage('azure'))).cost).toBeGreaterThanOrEqual(0);
+      expect(calculateCost('openai' as never, 'gpt-4o', 1_000_000, 1_000_000)).toBeCloseTo(12.5, 6);
+    });
+
+    it('budget estimates and runner costs (core calculateCost) use the same resolver', () => {
+      billing.byProvider = { openai: 'subscription' };
+      expect(resolveProviderBillingType('openai')).toBe('subscription');
+      expect(calculateCost('openai' as never, 'gpt-4o', 1_000_000, 1_000_000)).toBe(0);
+      expect(estimateCost('openai' as never, 'gpt-4o', 'x'.repeat(4000), 1000).estimatedCost).toBe(
+        0
+      );
+    });
+
+    it('a failing billing source never breaks recording or pricing', async () => {
+      billing.getSync.mockImplementation(() => {
+        throw new Error('boom');
+      });
+      billing.ensure.mockRejectedValue(new Error('down'));
+      expect(resolveProviderBillingType('openai')).toBeUndefined();
+      expect((await usageTracker.record(usage('openai'))).cost).toBeCloseTo(12.5, 6);
+    });
   });
 });

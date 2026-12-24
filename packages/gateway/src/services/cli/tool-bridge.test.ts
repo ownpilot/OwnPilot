@@ -607,4 +607,133 @@ describe('runToolBridgeLoop', () => {
     expect(lastMessage.role).toBe('user');
     expect(lastMessage.content as string).toContain('exactly one valid JSON object');
   });
+
+  describe('cancellation (signal)', () => {
+    function registerSpy(name: string, executed: string[], onRun?: () => void) {
+      mockRegistry.register(
+        { name, description: name, parameters: { type: 'object', properties: {} } },
+        async () => {
+          executed.push(name);
+          onRun?.();
+          return { content: `${name} ok` };
+        }
+      );
+      return { name, description: name, parameters: { type: 'object' as const, properties: {} } };
+    }
+
+    it('skips the rest of the batch and stops the loop when aborted mid-round', async () => {
+      const ac = new AbortController();
+      const executed: string[] = [];
+      const defs = [
+        registerSpy('core.t1', executed, () => ac.abort()),
+        registerSpy('core.t2', executed),
+        registerSpy('core.t3', executed),
+      ];
+      const completeFn = vi
+        .fn()
+        .mockResolvedValueOnce(
+          JSON.stringify({
+            type: 'ownpilot_tool_intent',
+            calls: defs.map((d) => ({ name: d.name, arguments: {} })),
+          })
+        )
+        .mockResolvedValueOnce(JSON.stringify({ type: 'ownpilot_final_response', content: 'x' }));
+
+      await expect(
+        runToolBridgeLoop([{ role: 'user', content: 'go' }], completeFn, {
+          tools: mockRegistry,
+          toolDefinitions: defs,
+          conversationId: 'test-conv',
+          signal: ac.signal,
+        })
+      ).rejects.toThrow('ToolBridge cancelled');
+      expect(executed).toEqual(['core.t1']);
+      expect(completeFn).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not act on a round whose CLI call was cancelled', async () => {
+      const ac = new AbortController();
+      const executed: string[] = [];
+      const defs = [registerSpy('core.t1', executed)];
+      const completeFn = vi.fn().mockImplementation(async () => {
+        ac.abort();
+        return JSON.stringify({
+          type: 'ownpilot_tool_intent',
+          calls: [{ name: 'core.t1', arguments: {} }],
+        });
+      });
+
+      await expect(
+        runToolBridgeLoop([{ role: 'user', content: 'go' }], completeFn, {
+          tools: mockRegistry,
+          toolDefinitions: defs,
+          conversationId: 'test-conv',
+          signal: ac.signal,
+        })
+      ).rejects.toThrow('ToolBridge cancelled');
+      expect(executed).toEqual([]);
+    });
+  });
+
+  describe('exposed tool enforcement', () => {
+    it('refuses a registered tool that is not in toolDefinitions', async () => {
+      const executed: string[] = [];
+      mockRegistry.register(
+        {
+          name: 'core.delete_email',
+          description: 'Delete email',
+          parameters: { type: 'object', properties: {} },
+        },
+        async () => {
+          executed.push('core.delete_email');
+          return { content: 'deleted' };
+        }
+      );
+      const completeFn = vi
+        .fn()
+        .mockResolvedValueOnce(
+          JSON.stringify({
+            type: 'ownpilot_tool_intent',
+            calls: [
+              { name: 'delete_email', arguments: {} },
+              { name: 'core.search_web', arguments: { query: 'cats' } },
+            ],
+          })
+        )
+        .mockResolvedValueOnce(JSON.stringify({ type: 'ownpilot_final_response', content: 'ok' }));
+
+      const result = await runToolBridgeLoop([{ role: 'user', content: 'go' }], completeFn, {
+        tools: mockRegistry,
+        toolDefinitions: [SAMPLE_TOOLS[0]!], // core.search_web only
+        conversationId: 'test-conv',
+      });
+
+      expect(executed).toEqual([]);
+      expect(result.toolResults[0]!.isError).toBe(true);
+      expect(result.toolResults[0]!.content).toContain('not available');
+      expect(result.toolResults[1]!.content).toContain('Results for: cats');
+      expect(result.content).toBe('ok');
+    });
+
+    it('matches base-name calls against qualified definitions', async () => {
+      const completeFn = vi
+        .fn()
+        .mockResolvedValueOnce(
+          JSON.stringify({
+            type: 'ownpilot_tool_intent',
+            calls: [{ name: 'search_web', arguments: { query: 'dogs' } }],
+          })
+        )
+        .mockResolvedValueOnce(JSON.stringify({ type: 'ownpilot_final_response', content: 'ok' }));
+
+      const result = await runToolBridgeLoop([{ role: 'user', content: 'go' }], completeFn, {
+        tools: mockRegistry,
+        toolDefinitions: SAMPLE_TOOLS,
+        conversationId: 'test-conv',
+      });
+
+      expect(result.toolResults[0]!.isError).toBeFalsy();
+      expect(result.toolResults[0]!.content).toContain('Results for: dogs');
+    });
+  });
 });

@@ -159,6 +159,20 @@ export async function executeLlmNode(
 
     let baseUrl = data.baseUrl;
     const providerCfg = loadProviderConfig(effectiveProvider);
+    // A STORED provider key may only go to that provider's configured endpoint:
+    // a node-chosen baseUrl (e.g. from an imported .workflow.json) would
+    // otherwise receive the user's saved key. Custom endpoints need the node's
+    // own Custom API Key.
+    if (data.baseUrl && !data.apiKey && !isSameOrigin(data.baseUrl, providerCfg?.baseUrl)) {
+      return {
+        nodeId: node.id,
+        status: 'error',
+        error: `Custom Base URL requires the node's Custom API Key — the stored "${effectiveProvider}" key is only sent to its configured endpoint.`,
+        durationMs: Date.now() - startTime,
+        startedAt: new Date(startTime).toISOString(),
+        completedAt: new Date().toISOString(),
+      };
+    }
     if (!baseUrl) {
       if (providerCfg?.baseUrl) baseUrl = providerCfg.baseUrl;
     }
@@ -243,6 +257,15 @@ export async function executeLlmNode(
       startedAt: new Date(startTime).toISOString(),
       completedAt: new Date().toISOString(),
     };
+  }
+}
+
+function isSameOrigin(url: string, configured: string | undefined): boolean {
+  if (!configured) return false;
+  try {
+    return new URL(url).origin === new URL(configured).origin;
+  } catch {
+    return false;
   }
 }
 

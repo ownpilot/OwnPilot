@@ -34,10 +34,7 @@ import {
 } from '../custom/tool-registry.js';
 import { getErrorMessage, stableStringify } from '../../utils/common.js';
 import { getLog } from '../log.js';
-import { registerImageOverrides } from '../../tools/overrides/image.js';
-import { registerEmailOverrides } from '../../tools/overrides/email.js';
-import { registerAudioOverrides } from '../../tools/overrides/audio.js';
-import { registerExpenseOverrides } from '../../tools/overrides/expense.js';
+import { registerToolOverrides } from '../../tools/overrides/index.js';
 import {
   getConfigCenter,
   getPluginService,
@@ -107,16 +104,7 @@ export function getSharedToolRegistry(userId = 'default'): ToolRegistry {
   registerAllTools(tools);
 
   // Override tool placeholders with real implementations
-  registerImageOverrides(tools).catch((err) =>
-    log.warn('registerImageOverrides failed:', String(err))
-  );
-  registerEmailOverrides(tools).catch((err) =>
-    log.warn('registerEmailOverrides failed:', String(err))
-  );
-  registerAudioOverrides(tools).catch((err) =>
-    log.warn('registerAudioOverrides failed:', String(err))
-  );
-  registerExpenseOverrides(tools, userId);
+  registerToolOverrides(tools, userId);
 
   // Register legacy core tools (get_current_time, calculate, etc.)
   // Duplicates are safely ignored by ToolRegistry
@@ -576,6 +564,9 @@ export async function waitForToolSync(): Promise<void> {
   if (toolSyncPromise) await toolSyncPromise;
 }
 
+/** How long an identical successful (user, tool, args) call is served from the idempotency store. */
+const TOOL_RESULT_DEDUP_TTL_MS = 30_000;
+
 /**
  * Execute a tool by name with arguments.
  * First checks the shared ToolRegistry, then falls back to PluginRegistry
@@ -624,15 +615,21 @@ export async function executeTool(
   const start = Date.now();
   const result = await executeToolInternal(toolName, args, userId, executionPermissions);
 
-  // Store result
-  try {
-    const idempotencyRepo = getIdempotencyKeysRepository();
-    idempotencyRepo.setRecord(userId, idempotencyKey, result).catch((err: unknown) => {
-      const msg = err instanceof Error ? err.message : String(err);
-      log.warn(`[executor] idempotency record failed: ${msg}`);
-    });
-  } catch {
-    // Idempotency store failures should not affect tool result
+  // Store result. Only successes are deduplicated, and only for a short window: a cached
+  // failure would replay a transient error to every retry, and a long TTL would hand back
+  // stale answers for repeated reads of state the tools themselves mutate.
+  if (result.success) {
+    try {
+      const idempotencyRepo = getIdempotencyKeysRepository();
+      idempotencyRepo
+        .setRecord(userId, idempotencyKey, result, TOOL_RESULT_DEDUP_TTL_MS)
+        .catch((err: unknown) => {
+          const msg = err instanceof Error ? err.message : String(err);
+          log.warn(`[executor] idempotency record failed: ${msg}`);
+        });
+    } catch {
+      // Idempotency store failures should not affect tool result
+    }
   }
 
   // Fire-and-forget audit log

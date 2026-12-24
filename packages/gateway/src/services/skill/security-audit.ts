@@ -176,8 +176,15 @@ export function auditSkillSecurity(manifest: ExtensionManifest): SkillSecurityRe
   // =========================================================================
   // 3. Check for prompt injection patterns
   // =========================================================================
+  // Scan every manifest field that is injected into the chat system prompt:
+  // AgentSkills use `instructions`, OwnPilot-format extensions use
+  // `system_prompt`. Each is also scanned in normalized form so invisible
+  // format characters, fullwidth letters and Markdown emphasis inside a
+  // phrase cannot slip it past the regexes.
+  const promptTexts = [instructions, manifest.system_prompt ?? ''].filter(Boolean);
+  const scanTexts = promptTexts.flatMap((t) => [t, normalizeForInjectionScan(t)]);
   for (const pattern of INJECTION_PATTERNS) {
-    if (pattern.test(instructions)) {
+    if (scanTexts.some((t) => pattern.test(t))) {
       reasons.push(`Skill instructions contain suspicious pattern: ${pattern.source}`);
       riskLevel = elevateRisk(riskLevel, 'critical');
     }
@@ -469,6 +476,19 @@ function extractJson(content: string): string | null {
 // =============================================================================
 // Helpers
 // =============================================================================
+
+/**
+ * Fold text the LLM reads the same way into a form the injection regexes can
+ * match: NFKC (fullwidth/compatibility letters → ASCII), drop Unicode format
+ * characters (zero-width space/joiner, soft hyphen, bidi marks) and Markdown
+ * emphasis/code markers.
+ */
+function normalizeForInjectionScan(text: string): string {
+  return text
+    .normalize('NFKC')
+    .replace(/\p{Cf}/gu, '')
+    .replace(/[*_~`]/g, '');
+}
 
 function elevateRisk(current: SkillRiskLevel, proposed: SkillRiskLevel): SkillRiskLevel {
   const levels: Record<SkillRiskLevel, number> = {

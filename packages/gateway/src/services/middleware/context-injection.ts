@@ -41,6 +41,9 @@ const INJECTION_CACHE_TTL_MS = 2 * 60 * 1000;
 
 const injectionCache = new Map<string, CachedInjection>();
 
+/** Start of the base prompt's time block; static injections go before it, dynamic ones after. */
+const CACHE_SPLIT_MARKER = '\n\n---\n\n## Current Context';
+
 /** Clear injection cache (call on new session, memory updates, etc.) */
 export function clearInjectionCache(userId?: string): void {
   if (userId) {
@@ -214,7 +217,6 @@ export function createContextInjectionMiddleware(): MessageMiddleware {
       // time by PromptComposer), we regenerate it with the current hour so the
       // AI always sees the correct date/time.
 
-      const CACHE_SPLIT_MARKER = '\n\n---\n\n## Current Context';
       const splitIdx = basePrompt.indexOf(CACHE_SPLIT_MARKER);
 
       const finalPrompt =
@@ -239,11 +241,10 @@ export function createContextInjectionMiddleware(): MessageMiddleware {
                 `\n- User's timezone: ${tc.timezone ?? 'Unknown'}`;
 
               // Preserve sections after ## Current Context in base prompt
-              // (## Code Execution, ## File Operations added by the chat route)
-              const oldTimeEnd = basePrompt.indexOf(
-                '\n\n---\n\n',
-                splitIdx + CACHE_SPLIT_MARKER.length
-              );
+              // (## Code Execution, ## File Operations added by the chat route).
+              // The time block is single-newline lines, so it ends at the first
+              // blank line — the chat route appends with "\n\n## ", not "---".
+              const oldTimeEnd = basePrompt.indexOf('\n\n', splitIdx + CACHE_SPLIT_MARKER.length);
               const afterTimeContext = oldTimeEnd >= 0 ? basePrompt.slice(oldTimeEnd) : '';
 
               return (
@@ -462,6 +463,21 @@ function buildDataHintSection(routing: RequestRouting | undefined): string {
  * orchestrator sections (memories, goals, resources, autonomy).
  */
 function stripInjectedSections(prompt: string): string {
+  // The cache-split layout puts the static injected block BEFORE
+  // "## Current Context" and the dynamic block after it. Truncating the whole
+  // prompt at the earliest marker would also drop the Current Context block and
+  // every base section after it, so strip each side of the split separately.
+  const splitIdx = prompt.indexOf(CACHE_SPLIT_MARKER);
+  if (splitIdx > 0) {
+    return (
+      truncateAtInjectedMarker(prompt.slice(0, splitIdx)) +
+      truncateAtInjectedMarker(prompt.slice(splitIdx))
+    );
+  }
+  return truncateAtInjectedMarker(prompt);
+}
+
+function truncateAtInjectedMarker(prompt: string): string {
   const markers = [
     // Extension sections (injected by context-injection or agent-service at creation)
     '\n\n## Extension:',
@@ -475,6 +491,8 @@ function stripInjectedSections(prompt: string): string {
     '\n---\n## Request Focus',
     // Query-relevant memory section (dynamic, per-message)
     '\n\n---\n\n## Relevant to this message (from memory)',
+    // Page context (dynamic, per-request)
+    '\n\n## Page Context',
     // Orchestrator sections (from buildEnhancedSystemPrompt)
     '\n---\n## User Context (from memory)',
     '\n---\n## Active Goals',
@@ -486,5 +504,8 @@ function stripInjectedSections(prompt: string): string {
     const idx = prompt.indexOf(marker);
     if (idx >= 0 && idx < earliest) earliest = idx;
   }
-  return earliest < prompt.length ? prompt.slice(0, earliest) : prompt;
+  // trimEnd: buildEnhancedSystemPrompt joins its sections with '\n' before the
+  // "\n---\n## ..." markers; keeping that separator grew the prompt by one
+  // newline per turn and changed the prompt-cached block on every request.
+  return earliest < prompt.length ? prompt.slice(0, earliest).trimEnd() : prompt;
 }

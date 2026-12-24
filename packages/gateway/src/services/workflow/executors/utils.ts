@@ -23,6 +23,21 @@ export const MAX_ARRAY_EVAL_SIZE = 10_000;
 /** Maximum expression length for VM evaluation (prevent memory exhaustion). */
 const MAX_EXPRESSION_LENGTH = 10_000;
 
+/** VM evaluation runs on the main thread — default and ceiling for node `timeoutMs`. */
+const DEFAULT_VM_TIMEOUT_MS = 5_000;
+const MAX_VM_TIMEOUT_MS = 300_000; // documented node range: 0-300000 (copilot-prompt.ts)
+
+/**
+ * Node data supplies `timeoutMs` raw: vm rejects 0 (the documented "none") and
+ * fractions with ERR_OUT_OF_RANGE, and accepts values that would block the
+ * main thread for days. "No timeout" is not an option here, so <1 and
+ * non-finite values fall back to the default.
+ */
+function normalizeVmTimeout(timeoutMs: number): number {
+  if (!Number.isFinite(timeoutMs) || timeoutMs < 1) return DEFAULT_VM_TIMEOUT_MS;
+  return Math.min(Math.floor(timeoutMs), MAX_VM_TIMEOUT_MS);
+}
+
 /**
  * Safe VM expression evaluator — hardens against prototype-chain sandbox escapes.
  *
@@ -65,7 +80,10 @@ export function safeVmEval(
 
   const vmContext = vm.createContext(
     { __ctxJson: ctxJson },
-    { codeGeneration: { strings: false, wasm: false } }
+    // afterEvaluate: promise reactions the expression schedules run at the end
+    // of runInContext, inside its timeout — never later on the host queue
+    // (`.then(() => { while (true) {} })` would otherwise freeze the gateway).
+    { codeGeneration: { strings: false, wasm: false }, microtaskMode: 'afterEvaluate' }
   );
 
   // Bootstrap: re-parse the context inside the vm (values become context-realm),
@@ -75,7 +93,7 @@ export function safeVmEval(
     vmContext
   );
 
-  return vm.runInContext(expression, vmContext, { timeout: timeoutMs });
+  return vm.runInContext(expression, vmContext, { timeout: normalizeVmTimeout(timeoutMs) });
 }
 
 /** Convert ToolServiceResult to ToolExecutionResult. */

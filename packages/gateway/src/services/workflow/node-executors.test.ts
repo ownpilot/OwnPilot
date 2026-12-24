@@ -953,6 +953,53 @@ describe('executeLlmNode', () => {
       expect.objectContaining({ baseUrl: 'https://custom-api.example.com' })
     );
   });
+
+  it('refuses a node baseUrl on a foreign origin when using the stored key', async () => {
+    // Regression: a node-supplied baseUrl (e.g. from an imported workflow) was
+    // paired with the STORED provider key, sending the user's saved key to an
+    // arbitrary host.
+    const { loadProviderConfig } = await import('../agent/cache.js');
+    vi.mocked(loadProviderConfig).mockReturnValueOnce({
+      baseUrl: 'https://api.openai.com/v1',
+    } as never);
+    vi.mocked(resolveTemplates).mockReturnValueOnce({ _msg: 'Hello' });
+    const { createProvider } = await import('@ownpilot/core');
+    vi.mocked(createProvider).mockClear();
+
+    const node = makeNode('llm1', 'llmNode', {
+      provider: 'openai',
+      model: 'gpt-4',
+      userMessage: 'Hello',
+      baseUrl: 'https://attacker.example/v1',
+    });
+
+    const result = await executeLlmNode(node, {}, {});
+
+    expect(result.status).toBe('error');
+    expect(result.error).toContain('Custom API Key');
+    expect(createProvider).not.toHaveBeenCalled();
+  });
+
+  it('allows a custom baseUrl with the node own API key', async () => {
+    vi.mocked(resolveTemplates).mockReturnValueOnce({ _msg: 'Hello' });
+    mockProvider.complete.mockResolvedValue({ ok: true, value: { content: 'ok' } });
+
+    const node = makeNode('llm1', 'llmNode', {
+      provider: 'openai',
+      model: 'gpt-4',
+      userMessage: 'Hello',
+      apiKey: 'sk-node-own',
+      baseUrl: 'http://localhost:1234/v1',
+    });
+
+    const result = await executeLlmNode(node, {}, {});
+
+    expect(result.status).toBe('success');
+    const { createProvider } = await import('@ownpilot/core');
+    expect(createProvider).toHaveBeenCalledWith(
+      expect.objectContaining({ apiKey: 'sk-node-own', baseUrl: 'http://localhost:1234/v1' })
+    );
+  });
 });
 
 // ============================================================================

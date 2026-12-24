@@ -76,6 +76,29 @@ describe('LogService', () => {
     });
   });
 
+  describe('level normalization', () => {
+    it('accepts upper-case level names (LOG_LEVEL=WARN)', () => {
+      const log = new LogService({ level: 'WARN' as 'warn', json: false });
+      log.info('hidden');
+      log.warn('visible');
+      log.child('Mod').info('hidden child');
+
+      expect(consoleSpy.log).not.toHaveBeenCalled();
+      expect(consoleSpy.warn).toHaveBeenCalledOnce();
+    });
+
+    it('falls back to info for an unknown level on root and child alike', () => {
+      const log = new LogService({ level: 'verbose' as 'info', json: false });
+      log.debug('hidden');
+      log.warn('root warn');
+      log.child('Mod').info('child info');
+
+      expect(consoleSpy.debug).not.toHaveBeenCalled();
+      expect(consoleSpy.warn).toHaveBeenCalledWith('root warn');
+      expect(consoleSpy.log).toHaveBeenCalledWith('[Mod] child info');
+    });
+  });
+
   describe('dev output (non-JSON)', () => {
     it('prefixes with module name', () => {
       const log = new LogService({ level: 'info', json: false, module: 'TestModule' });
@@ -138,6 +161,62 @@ describe('LogService', () => {
       expect(output.error).toBe('something broke');
       expect(output.stack).toContain('something broke');
       expect(output.data).toBeUndefined();
+    });
+
+    it('expands an Error nested in the data object instead of emitting {}', () => {
+      const log = new LogService({ level: 'info', json: true });
+      const err = Object.assign(new Error('db down'), { code: 'ECONNREFUSED' });
+      log.warn('save failed', { error: err, attempt: 2 });
+
+      const output = JSON.parse(consoleSpy.warn.mock.calls[0][0] as string);
+      expect(output.error).toMatchObject({
+        name: 'Error',
+        message: 'db down',
+        code: 'ECONNREFUSED',
+      });
+      expect(output.error.stack).toContain('db down');
+      expect(output.attempt).toBe(2);
+    });
+
+    it('never lets data keys overwrite level/msg/ts/module', () => {
+      const log = new LogService({ level: 'info', json: true, module: 'AgentCache' });
+      log.info('Autonomous action executed', { level: 3, msg: 'spoof', module: 'X', ts: 'then' });
+
+      const output = JSON.parse(consoleSpy.log.mock.calls[0][0] as string);
+      expect(output.level).toBe('info');
+      expect(output.msg).toBe('Autonomous action executed');
+      expect(output.module).toBe('AgentCache');
+      expect(output.ts).not.toBe('then');
+      expect(output).toMatchObject({ data_level: 3, data_msg: 'spoof', data_module: 'X' });
+    });
+
+    it('does not throw on circular references or BigInt values', () => {
+      const log = new LogService({ level: 'info', json: true });
+      const circular: Record<string, unknown> = { id: 'x' };
+      circular.self = circular;
+      const shared = { n: 1 };
+
+      expect(() => log.error('boom', { circular, bytes: 10n, a: shared, b: shared })).not.toThrow();
+      const output = JSON.parse(consoleSpy.error.mock.calls[0][0] as string);
+      expect(output.circular).toEqual({ id: 'x', self: '[Circular]' });
+      expect(output.bytes).toBe('10');
+      // A repeated (non-circular) reference is not mistaken for a cycle.
+      expect(output.a).toEqual({ n: 1 });
+      expect(output.b).toEqual({ n: 1 });
+    });
+
+    it('falls back to a header-only record when data cannot be serialized', () => {
+      const log = new LogService({ level: 'info', json: true });
+      const hostile = {
+        get boom() {
+          throw new Error('getter exploded');
+        },
+      };
+
+      expect(() => log.error('bad data', hostile)).not.toThrow();
+      const output = JSON.parse(consoleSpy.error.mock.calls[0][0] as string);
+      expect(output).toMatchObject({ level: 'error', msg: 'bad data' });
+      expect(output.logSerializationError).toContain('getter exploded');
     });
 
     it('serializes array data in { data } wrapper', () => {

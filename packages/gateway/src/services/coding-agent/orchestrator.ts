@@ -409,6 +409,8 @@ async function runOrchestrationLoop(run: OrchestrationRun, userId: string): Prom
 
     log.info(`Orchestration ${run.id} step ${stepIndex}: "${currentPrompt.slice(0, 80)}..."`);
 
+    // The CLI session this step spawned; the catch below stops it if still live.
+    let stepSessionId: string | undefined;
     try {
       // Create a session via the existing CodingAgentService
       const session = await service.createSession(
@@ -426,7 +428,22 @@ async function runOrchestrationLoop(run: OrchestrationRun, userId: string): Prom
       );
 
       step.sessionId = session.id;
+      stepSessionId = session.id;
       if (ctrl) ctrl.currentSessionId = session.id;
+
+      // A cancel that landed while createSession was in flight found no
+      // currentSessionId to terminate. Stop the fresh CLI session here instead
+      // of letting it run while this loop waits up to STEP_TIMEOUT_MS.
+      if (ctrl?.abort) {
+        log.info(`Orchestration ${run.id} aborted while starting step ${stepIndex}`);
+        try {
+          service.terminateSession(session.id, userId);
+        } catch (err) {
+          log.warn(`Failed to terminate session ${session.id}: ${getErrorMessage(err)}`);
+        }
+        activeRuns.delete(run.id);
+        return;
+      }
 
       // Notify UI of the sessionId so it can subscribe to output
       broadcast('orchestration:step:started', {
@@ -541,6 +558,21 @@ async function runOrchestrationLoop(run: OrchestrationRun, userId: string): Prom
         return;
       }
     } catch (err) {
+      // waitForCompletion rejects on STEP_TIMEOUT_MS while the CLI is still
+      // running (its own timeout is longer). Pausing the run must not leave it
+      // working and holding a session slot — stop it if it has not finished.
+      if (ctrl) ctrl.currentSessionId = undefined;
+      if (stepSessionId) {
+        const state = service.getSession(stepSessionId, userId)?.state;
+        if (state && state !== 'completed' && state !== 'failed' && state !== 'terminated') {
+          try {
+            service.terminateSession(stepSessionId, userId);
+          } catch (termErr) {
+            log.warn(`Failed to terminate session ${stepSessionId}: ${getErrorMessage(termErr)}`);
+          }
+        }
+      }
+
       step.status = 'failed';
       step.completedAt = new Date().toISOString();
       step.analysis = {

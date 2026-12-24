@@ -26,10 +26,14 @@ export async function registerToolConfigRequirements(
   const dependent: ConfigServiceRequiredBy = { type: dependentType, name: toolName, id: toolId };
 
   for (const req of requirements) {
+    // upsert() overwrites display_name/category on conflict, so a dependent
+    // that omits them must re-send the existing values — not the name/'general'
+    // fallbacks, which would rename a curated service on every registration.
+    const existing = configServicesRepo.getByName(req.name);
     await configServicesRepo.upsert({
       name: req.name,
-      displayName: req.displayName ?? req.name,
-      category: req.category ?? 'general',
+      displayName: req.displayName ?? existing?.displayName ?? req.name,
+      category: req.category ?? existing?.category ?? 'general',
       description: req.description,
       docsUrl: req.docsUrl,
       multiEntry: req.multiEntry,

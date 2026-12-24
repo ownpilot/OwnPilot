@@ -7,7 +7,7 @@
 
 import { randomUUID } from 'node:crypto';
 import type { MessageMiddleware, StreamCallbacks } from '@ownpilot/core/services';
-import type { ContentPart } from '@ownpilot/core/agent';
+import type { ContentPart, TokenUsage } from '@ownpilot/core/agent';
 import type { NormalizedMessage, MessageProcessingResult } from '@ownpilot/core/services';
 import { checkToolCallApproval } from '../../assistant/index.js';
 import { getLog } from '../log.js';
@@ -26,7 +26,7 @@ interface ChatAgent {
       content: string;
       finishReason?: string;
       toolCalls?: Array<{ id: string; name: string; arguments: string }>;
-      usage?: { promptTokens: number; completionTokens: number; totalTokens: number };
+      usage?: TokenUsage;
     };
     error?: { message: string; stack?: string };
   }>;
@@ -34,6 +34,8 @@ interface ChatAgent {
   setAdditionalTools?(tools: string[]): void;
   clearAdditionalTools?(): void;
   setDirectToolMode?(enabled: boolean): void;
+  /** Usage summed over the model calls of the last run, also when it failed */
+  getRunUsage?(): TokenUsage | undefined;
   updateSystemPrompt?(prompt: string): void;
 }
 
@@ -186,6 +188,8 @@ export function createAgentExecutionMiddleware(): MessageMiddleware {
 
       if (!result.ok) {
         ctx.set('error', result.error);
+        const partialUsage = agent.getRunUsage?.();
+        if (partialUsage) ctx.set('usage', partialUsage);
 
         return {
           response: {
@@ -240,6 +244,7 @@ export function createAgentExecutionMiddleware(): MessageMiddleware {
             ? {
                 input: result.value.usage.promptTokens,
                 output: result.value.usage.completionTokens,
+                context: result.value.usage.contextTokens,
               }
             : undefined,
           routing: ctx.get('routing') ?? undefined,

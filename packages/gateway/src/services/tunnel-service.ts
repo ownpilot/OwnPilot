@@ -55,7 +55,10 @@ class TunnelServiceImpl implements ITunnelService {
   private state: TunnelStatus = { status: 'stopped', url: null, error: null, startedAt: null };
 
   private childProcess: ChildProcess | null = null;
-  private clearStartupListeners: (() => void) | null = null;
+  /** Settles the in-flight startup (if any) as superseded and kills its child. */
+  private cancelPendingStartup: (() => void) | null = null;
+  /** Bumped by every start()/stop(); a start whose generation is stale owns nothing. */
+  private generation = 0;
 
   configure(config: Partial<TunnelConfig>): void {
     if (config.port !== undefined) this.config.port = config.port;
@@ -69,8 +72,13 @@ class TunnelServiceImpl implements ITunnelService {
       return this.state;
     }
 
+    const gen = ++this.generation;
+
     // Stop any existing process first
     await this.stopProcess();
+    if (gen !== this.generation) {
+      throw new Error('Tunnel start was superseded by a newer start or stop');
+    }
 
     const effectivePassword = password ?? this.config.password;
 
@@ -84,6 +92,8 @@ class TunnelServiceImpl implements ITunnelService {
       this.broadcastUrl(url);
       return this.state;
     } catch (err) {
+      // A newer start()/stop() superseded this one and now owns the state.
+      if (gen !== this.generation) throw err;
       const error = err instanceof Error ? err.message : String(err);
       this.state = { status: 'error', url: null, error, startedAt: null };
       this.broadcastStatus();
@@ -92,6 +102,7 @@ class TunnelServiceImpl implements ITunnelService {
   }
 
   async stop(): Promise<void> {
+    this.generation++;
     await this.stopProcess();
     this.state = { status: 'stopped', url: null, error: null, startedAt: null };
     this.broadcastStatus();
@@ -129,16 +140,31 @@ class TunnelServiceImpl implements ITunnelService {
 
       this.childProcess = child;
 
+      // Every settle path acts on THIS child only — never on whatever
+      // this.childProcess points at by then (a newer start may own it).
+      let settled = false;
       const settleStartup = (settle: () => void): void => {
+        if (settled) return;
+        settled = true;
         clearTimeout(timeout);
-        this.clearStartupListeners?.();
-        this.clearStartupListeners = null;
+        child.stdout?.off('data', onData);
+        child.stderr?.off('data', onData);
+        child.off('error', onStartupError);
+        child.off('exit', onStartupExit);
+        if (this.cancelPendingStartup === cancel) this.cancelPendingStartup = null;
         settle();
+      };
+
+      const cancel = (): void => {
+        settleStartup(() => {
+          this.killChild(child);
+          reject(new Error('Tunnel start was superseded by a newer start or stop'));
+        });
       };
 
       const timeout = setTimeout(() => {
         settleStartup(() => {
-          this.killChildProcess();
+          this.killChild(child);
           reject(new Error('Cloudflare tunnel startup timed out (30s)'));
         });
       }, STARTUP_TIMEOUT_MS);
@@ -154,7 +180,7 @@ class TunnelServiceImpl implements ITunnelService {
           line.includes('not found')
         ) {
           settleStartup(() => {
-            this.killChildProcess();
+            this.killChild(child);
             reject(
               new Error(
                 'cloudflared binary not found. Install it: https://developers.cloudflare.com/cloudflare-one/connections/connect-apps/install-and-setup/installation/'
@@ -174,14 +200,14 @@ class TunnelServiceImpl implements ITunnelService {
 
       const onStartupError = (err: Error) => {
         settleStartup(() => {
-          this.childProcess = null;
+          if (this.childProcess === child) this.childProcess = null;
           reject(err);
         });
       };
 
       const onStartupExit = (code: number | null) => {
         settleStartup(() => {
-          this.childProcess = null;
+          if (this.childProcess === child) this.childProcess = null;
           reject(
             new Error(`cloudflared exited with code ${code ?? 0} before tunnel URL was found`)
           );
@@ -189,9 +215,10 @@ class TunnelServiceImpl implements ITunnelService {
       };
 
       const onRuntimeExit = (code: number | null) => {
-        if (this.childProcess === child) {
-          this.childProcess = null;
-        }
+        // A replaced child (stopped/restarted; cloudflared drains after SIGTERM)
+        // can exit after a newer tunnel is up — it must not touch that state.
+        if (this.childProcess !== child) return;
+        this.childProcess = null;
         if (this.state.status === 'running') {
           this.state = {
             status: 'error',
@@ -203,12 +230,7 @@ class TunnelServiceImpl implements ITunnelService {
         }
       };
 
-      this.clearStartupListeners = () => {
-        child.stdout?.off('data', onData);
-        child.stderr?.off('data', onData);
-        child.off('error', onStartupError);
-        child.off('exit', onStartupExit);
-      };
+      this.cancelPendingStartup = cancel;
 
       child.stdout?.on('data', onData);
       child.stderr?.on('data', onData);
@@ -218,15 +240,8 @@ class TunnelServiceImpl implements ITunnelService {
     });
   }
 
-  private cleanupStartupListeners(): void {
-    this.clearStartupListeners?.();
-    this.clearStartupListeners = null;
-  }
-
-  private killChildProcess(): void {
-    const child = this.childProcess;
-    if (!child) return;
-    this.childProcess = null;
+  private killChild(child: ChildProcess): void {
+    if (this.childProcess === child) this.childProcess = null;
     try {
       child.kill('SIGTERM');
     } catch {
@@ -235,8 +250,11 @@ class TunnelServiceImpl implements ITunnelService {
   }
 
   private async stopProcess(): Promise<void> {
-    this.cleanupStartupListeners();
-    this.killChildProcess();
+    // Reject the in-flight startup now (instead of leaving its 30s timer armed)
+    // and kill its child.
+    this.cancelPendingStartup?.();
+    this.cancelPendingStartup = null;
+    if (this.childProcess) this.killChild(this.childProcess);
   }
 
   private broadcastStatus(): void {

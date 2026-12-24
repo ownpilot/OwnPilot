@@ -19,18 +19,14 @@ import {
   type AIBriefing,
   type HabitProgressItem,
 } from './index.js';
-import {
-  type Plan,
-  type CalendarEvent,
-  type Goal,
-  type Task,
-} from '../../db/repositories/index.js';
+import { type Plan, type CalendarEvent, type Task } from '../../db/repositories/index.js';
 
 // ---------------------------------------------------------------------------
 // Mocks for aggregateDailyData / generateAIBriefing
 // ---------------------------------------------------------------------------
 
 const mockTasksList = vi.fn(async () => []);
+const mockTasksCount = vi.fn(async () => 0);
 const mockCalendarGetToday = vi.fn(async () => []);
 const mockCalendarGetUpcoming = vi.fn(async () => []);
 const mockHabitsTodayProgress = vi.fn(async () => ({
@@ -48,6 +44,7 @@ vi.mock('../../db/repositories/index.js', async (importOriginal) => {
     ...original,
     TasksRepository: vi.fn(function (this: Record<string, unknown>) {
       this.list = mockTasksList;
+      this.count = mockTasksCount;
     }),
     CalendarRepository: vi.fn(function (this: Record<string, unknown>) {
       this.getToday = mockCalendarGetToday;
@@ -66,9 +63,18 @@ vi.mock('../../db/repositories/index.js', async (importOriginal) => {
   };
 });
 
+const emptyGoalStats = {
+  total: 0,
+  byStatus: { active: 0, paused: 0, completed: 0, abandoned: 0 },
+  completedThisWeek: 0,
+  averageProgress: 0,
+  overdueCount: 0,
+};
+
 const mockGoalService = {
   getActive: vi.fn(async () => []),
   getNextActions: vi.fn(async () => []),
+  getStats: vi.fn(async () => emptyGoalStats),
 };
 
 const mockTriggerService = {
@@ -129,28 +135,6 @@ vi.mock('../app-settings.js', () => ({
   getDefaultModel: (...args: unknown[]) => mockGetDefaultModel(...args),
 }));
 
-/** Expose private methods for testing without `as any`. */
-interface PrivateDashboardService {
-  calculateGoalStats(goals: Goal[]): {
-    activeCount: number;
-    averageProgress: number;
-    overdueCount: number;
-  };
-  getHabitProgress(
-    repo: unknown
-  ): Promise<{ completed: number; total: number; habits: HabitProgressItem[] }>;
-  getDailyCosts(
-    repo: unknown
-  ): Promise<{ totalTokens: number; totalCost: number; totalCalls: number }>;
-  getMonthlyCosts(
-    repo: unknown
-  ): Promise<{ totalTokens: number; totalCost: number; totalCalls: number }>;
-  getCustomDataSummary(
-    service: unknown,
-    tables: unknown[]
-  ): Promise<{ tables: unknown[]; totalRecords: number }>;
-}
-
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
@@ -207,6 +191,8 @@ describe('Dashboard Service', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     briefingCache.clear();
+    mockTasksCount.mockResolvedValue(0);
+    mockGoalService.getStats.mockResolvedValue(emptyGoalStats);
   });
 
   // ========================================================================
@@ -510,84 +496,45 @@ describe('Dashboard Service', () => {
   });
 
   // ========================================================================
-  // DashboardService - calculateGoalStats
+  // DashboardService - goal stats (F850)
   // ========================================================================
 
-  describe('calculateGoalStats', () => {
-    const service = new DashboardService('user-1');
-    const _today = new Date().toISOString().split('T')[0];
+  describe('goal stats', () => {
+    it('takes stats from GoalService.getStats over ALL active goals (F850)', async () => {
+      // Regression: stats were recomputed from the top-10 getActive() list, and
+      // `g.dueDate < today` was always false because the TIMESTAMP column
+      // arrives as a Date at runtime — overdueCount was 0 for every real row.
+      const dateDue = new Date('2020-01-01T00:00:00Z');
+      mockGoalService.getActive.mockResolvedValue(
+        Array.from({ length: 10 }, (_, i) => ({ id: `g${i}`, progress: 50, dueDate: dateDue }))
+      );
+      mockGoalService.getStats.mockResolvedValue({
+        ...emptyGoalStats,
+        total: 14,
+        byStatus: { active: 13, paused: 0, completed: 1, abandoned: 0 },
+        averageProgress: 42,
+        overdueCount: 2,
+      });
 
-    it('calculates stats for active goals', () => {
-      const goals = [
-        { progress: 50, dueDate: '2099-12-31' },
-        { progress: 80, dueDate: '2099-12-31' },
-      ] as unknown as Goal[];
+      const data = await new DashboardService('user-1').aggregateDailyData();
 
-      const stats = (service as unknown as PrivateDashboardService).calculateGoalStats(goals);
-
-      expect(stats.activeCount).toBe(2);
-      expect(stats.averageProgress).toBe(65);
-      expect(stats.overdueCount).toBe(0);
+      expect(mockGoalService.getStats).toHaveBeenCalledWith('user-1');
+      expect(data.goals.active).toHaveLength(10);
+      expect(data.goals.stats).toEqual({ activeCount: 13, averageProgress: 42, overdueCount: 2 });
     });
 
-    it('identifies overdue goals', () => {
-      const goals = [
-        { progress: 20, dueDate: '2020-01-01' },
-        { progress: 60, dueDate: '2099-12-31' },
-      ] as unknown as Goal[];
-
-      const stats = (service as unknown as PrivateDashboardService).calculateGoalStats(goals);
-
-      expect(stats.overdueCount).toBe(1);
+    it('returns zero stats when there are no goals', async () => {
+      mockGoalService.getActive.mockResolvedValue([]);
+      const data = await new DashboardService('user-1').aggregateDailyData();
+      expect(data.goals.stats).toEqual({ activeCount: 0, averageProgress: 0, overdueCount: 0 });
     });
 
-    it('uses the LOCAL day basis for boundary-day overdue goals', () => {
-      // Regression: "today" was derived from the UTC date while goal dueDate
-      // strings are user-local days — on UTC+ hosts a goal due "yesterday"
-      // was not counted overdue until UTC midnight. Local-component Date
-      // constructors keep the scenario timezone-agnostic; the discriminator
-      // only engages on non-UTC hosts (vacuously green on UTC).
-      vi.useFakeTimers();
-      try {
-        vi.setSystemTime(new Date(2026, 8, 6, 1, 30, 0)); // local 09-06 01:30
-        const boundaryGoals = [
-          { progress: 10, dueDate: '2026-09-05' }, // yesterday local → overdue
-          { progress: 20, dueDate: '2026-09-06' }, // today local → not overdue
-        ] as unknown as Goal[];
-
-        const boundaryStats = (service as unknown as PrivateDashboardService).calculateGoalStats(
-          boundaryGoals
-        );
-        expect(boundaryStats.overdueCount).toBe(1);
-
-        // Before local midnight the boundary-day goal must NOT be overdue.
-        vi.setSystemTime(new Date(2026, 8, 5, 13, 0, 0)); // local 09-05 13:00
-        const sameDayStats = (service as unknown as PrivateDashboardService).calculateGoalStats([
-          { progress: 10, dueDate: '2026-09-05' },
-        ] as unknown as Goal[]);
-        expect(sameDayStats.overdueCount).toBe(0);
-      } finally {
-        vi.useRealTimers();
-      }
-    });
-
-    it('handles empty goals', () => {
-      const stats = (service as unknown as PrivateDashboardService).calculateGoalStats([]);
-
-      expect(stats.activeCount).toBe(0);
-      expect(stats.averageProgress).toBe(0);
-      expect(stats.overdueCount).toBe(0);
-    });
-
-    it('handles goals without progress', () => {
-      const goals = [
-        { progress: undefined, dueDate: null },
-        { progress: null, dueDate: null },
-      ] as unknown as Goal[];
-
-      const stats = (service as unknown as PrivateDashboardService).calculateGoalStats(goals);
-
-      expect(stats.averageProgress).toBe(0);
+    it('degrades to zero stats when getStats fails', async () => {
+      mockGoalService.getActive.mockResolvedValue([]);
+      mockGoalService.getStats.mockRejectedValue(new Error('db down'));
+      const data = await new DashboardService('user-1').aggregateDailyData();
+      expect(data.goals.stats).toEqual({ activeCount: 0, averageProgress: 0, overdueCount: 0 });
+      expect(data.generatedAt).toBeDefined();
     });
   });
 
@@ -700,6 +647,7 @@ describe('Dashboard Service', () => {
         .mockResolvedValueOnce([task1]) // pending
         .mockResolvedValueOnce([task1]) // due today
         .mockResolvedValueOnce([]); // overdue
+      mockTasksCount.mockResolvedValue(1);
       mockCalendarGetToday.mockResolvedValue([
         { id: 'e1', title: 'Meeting', startTime: new Date().toISOString() },
       ]);
@@ -1063,6 +1011,7 @@ describe('Dashboard Service', () => {
         .mockResolvedValueOnce(tasks) // pending
         .mockResolvedValueOnce([]) // due today
         .mockResolvedValueOnce([]); // overdue
+      mockTasksCount.mockResolvedValue(15);
       mockCalendarGetToday.mockResolvedValue([]);
       mockCalendarGetUpcoming.mockResolvedValue([]);
       mockGoalService.getActive.mockResolvedValue([]);
@@ -1084,6 +1033,27 @@ describe('Dashboard Service', () => {
 
       expect(data.tasks.pending).toHaveLength(10);
       expect(data.tasks.counts.pending).toBe(15);
+    });
+
+    it('counts open tasks beyond the 50-row list window (F851)', async () => {
+      // Regression: counts.pending/total were pendingTasks.length, and that
+      // list is LIMIT 50 — 120 open tasks were reported as 50.
+      mockTasksList.mockImplementation(async (q: { dueAfter?: string; dueBefore?: string }) =>
+        q.dueAfter || q.dueBefore ? [] : Array.from({ length: 50 }, (_, i) => ({ id: `t${i}` }))
+      );
+      mockTasksCount.mockResolvedValue(120);
+
+      try {
+        const data = await new DashboardService('user-1').aggregateDailyData();
+
+        expect(mockTasksCount).toHaveBeenCalledWith({ status: ['pending', 'in_progress'] });
+        expect(data.tasks.counts.pending).toBe(120);
+        expect(data.tasks.counts.total).toBe(120);
+        expect(data.tasks.pending).toHaveLength(10);
+      } finally {
+        mockTasksList.mockReset();
+        mockTasksList.mockResolvedValue([]);
+      }
     });
 
     it('aggregates habit streaks at risk', async () => {

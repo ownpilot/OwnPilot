@@ -1114,6 +1114,7 @@ describe('GoalService', () => {
 
     it('should pass all optional fields to repo', async () => {
       goalRepo.create.mockResolvedValue(fakeGoal());
+      goalRepo.get.mockResolvedValueOnce(fakeGoal({ id: 'parent-1' })); // parent ownership check (F810)
       const input = {
         title: 'Goal',
         description: 'Desc',

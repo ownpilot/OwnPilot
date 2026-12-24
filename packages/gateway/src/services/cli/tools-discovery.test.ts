@@ -280,3 +280,57 @@ describe('clearDiscoveryCache', () => {
     expect(mockListPolicies).toHaveBeenCalledTimes(4);
   });
 });
+
+describe('in-flight discovery', () => {
+  /** listPolicies that snapshots now and delivers when the returned release fn is called */
+  function gatedPolicies(snapshot: { toolName: string; policy: string }[]) {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    mockListPolicies.mockImplementationOnce(async () => {
+      await gate;
+      return snapshot;
+    });
+    return release;
+  }
+
+  it('shares one scan between concurrent cold callers', async () => {
+    const release = gatedPolicies([]);
+    const calls = [discoverTools('user-1'), discoverTools('user-1'), discoverTools('user-1')];
+    release();
+    const results = await Promise.all(calls);
+
+    expect(mockListPolicies).toHaveBeenCalledTimes(1);
+    expect(mockIsBinaryInstalled).toHaveBeenCalledTimes(4); // 2 binaries + 2 npx checks
+    expect(results[1]).toBe(results[0]);
+    expect(results[2]).toBe(results[0]);
+  });
+
+  it('a scan in flight across clearDiscoveryCache does not repopulate the cache', async () => {
+    const release = gatedPolicies([]); // snapshot taken before the policy change
+    const stale = discoverTools('user-1');
+    mockListPolicies.mockResolvedValue([{ toolName: 'eslint', policy: 'blocked' }]);
+    clearDiscoveryCache('user-1');
+    release();
+    expect((await stale).find((t) => t.name === 'eslint')!.policy).toBe('allow');
+
+    const fresh = await discoverTools('user-1');
+    expect(fresh.find((t) => t.name === 'eslint')!.policy).toBe('blocked');
+    expect(mockListPolicies).toHaveBeenCalledTimes(2);
+  });
+
+  it('a stale scan finishing after a newer one does not overwrite the cache', async () => {
+    const releaseOld = gatedPolicies([]);
+    const old = discoverTools('user-1');
+    clearDiscoveryCache();
+    const releaseNew = gatedPolicies([{ toolName: 'eslint', policy: 'blocked' }]);
+    const fresh = discoverTools('user-1');
+    releaseNew();
+    await fresh;
+    releaseOld();
+    await old;
+
+    const cached = await discoverTools('user-1');
+    expect(cached.find((t) => t.name === 'eslint')!.policy).toBe('blocked');
+    expect(mockListPolicies).toHaveBeenCalledTimes(2);
+  });
+});

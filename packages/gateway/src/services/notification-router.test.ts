@@ -16,6 +16,11 @@ const mockChannelService = vi.hoisted(() => ({
   send: vi.fn(),
 }));
 
+// Owner's paired chat per platform (pairing-service, backed by system_settings)
+const mockGetOwnerChatId = vi.hoisted(() =>
+  vi.fn(async (platform: string): Promise<string | null> => `owner-${platform}`)
+);
+
 // ============================================================================
 // Module mocks
 // ============================================================================
@@ -23,6 +28,10 @@ const mockChannelService = vi.hoisted(() => ({
 vi.mock('@ownpilot/core/channels', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@ownpilot/core')>()),
   getChannelService: () => mockChannelService,
+}));
+
+vi.mock('./pairing-service.js', () => ({
+  getOwnerChatId: (platform: string) => mockGetOwnerChatId(platform),
 }));
 
 vi.mock('./log.js', () => ({
@@ -84,6 +93,7 @@ describe('NotificationRouter', () => {
     router = new NotificationRouter();
     mockChannelService.listChannels.mockReturnValue([]);
     mockChannelService.send.mockResolvedValue('msg-1');
+    mockGetOwnerChatId.mockImplementation(async (platform: string) => `owner-${platform}`);
   });
 
   // --------------------------------------------------------------------------
@@ -235,9 +245,54 @@ describe('NotificationRouter', () => {
       await router.notify('user-1', notification);
 
       expect(mockChannelService.send).toHaveBeenCalledWith('telegram', {
-        platformChatId: 'user-1',
+        platformChatId: 'owner-telegram',
         text: 'Alert\n\nSomething happened',
       });
+    });
+
+    // F652 regression: the OwnPilot userId ('default') is not a chat on any
+    // platform — Telegram rejected it and WebChat silently dropped it while
+    // notify() reported it delivered. The owner's paired chat is the recipient.
+    it('sends to the paired owner chat of each platform, never to the userId', async () => {
+      mockChannelService.listChannels.mockReturnValue([
+        { pluginId: 'channel.telegram', status: 'connected', platform: 'telegram' },
+      ]);
+      mockGetOwnerChatId.mockImplementation(async (platform: string) =>
+        platform === 'telegram' ? '7777' : null
+      );
+
+      const result = await router.notify('default', makeNotification());
+
+      expect(mockGetOwnerChatId).toHaveBeenCalledWith('telegram');
+      expect(mockChannelService.send).toHaveBeenCalledTimes(1);
+      expect(mockChannelService.send.mock.calls[0]![1]).toMatchObject({ platformChatId: '7777' });
+      expect(result.delivered).toEqual(['channel.telegram']);
+    });
+
+    it('skips a platform without a paired owner instead of reporting a phantom delivery', async () => {
+      mockChannelService.listChannels.mockReturnValue([
+        { pluginId: 'channel.webchat', status: 'connected', platform: 'webchat' },
+        { pluginId: 'channel.telegram', status: 'connected', platform: 'telegram' },
+      ]);
+      mockGetOwnerChatId.mockImplementation(async (platform: string) =>
+        platform === 'telegram' ? '7777' : null
+      );
+
+      const result = await router.notify('default', makeNotification());
+
+      expect(mockChannelService.send).toHaveBeenCalledTimes(1);
+      expect(mockChannelService.send).toHaveBeenCalledWith('channel.telegram', {
+        platformChatId: '7777',
+        text: 'Test Title\n\nTest Body',
+      });
+      expect(result.attempted).toEqual(['channel.webchat', 'channel.telegram']);
+      expect(result.delivered).toEqual(['channel.telegram']);
+      expect(result.failed).toEqual([
+        {
+          channelId: 'channel.webchat',
+          error: "Error: No paired owner chat on platform 'webchat'",
+        },
+      ]);
     });
   });
 
@@ -293,6 +348,23 @@ describe('NotificationRouter', () => {
     it('returns empty result when no connected channels', async () => {
       const result = await router.broadcast(makeNotification());
       expect(result.attempted).toEqual([]);
+    });
+
+    it('addresses each channel at its owner chat, not a literal "broadcast" id (F652)', async () => {
+      mockChannelService.listChannels.mockReturnValue([
+        makeChannel('telegram'),
+        makeChannel('slack'),
+      ]);
+      mockGetOwnerChatId.mockImplementation(async (platform: string) =>
+        platform === 'telegram' ? '7777' : null
+      );
+
+      const result = await router.broadcast(makeNotification());
+
+      expect(mockChannelService.send).toHaveBeenCalledTimes(1);
+      expect(mockChannelService.send.mock.calls[0]![1]).toMatchObject({ platformChatId: '7777' });
+      expect(result.delivered).toEqual(['telegram']);
+      expect(result.failed.map((f) => f.channelId)).toEqual(['slack']);
     });
   });
 

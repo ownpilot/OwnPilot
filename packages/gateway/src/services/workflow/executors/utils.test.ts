@@ -58,3 +58,29 @@ describe('safeVmEval — functionality preserved', () => {
     expect(() => safeVmEval('1'.repeat(10_001), {}, 2000)).toThrow(/maximum length/);
   });
 });
+
+describe('safeVmEval — evaluation bounds', () => {
+  it('runs promise reactions inside the timed evaluation', () => {
+    // Regression: with the default microtask mode a reaction the expression
+    // scheduled ran later on the HOST queue, outside the timeout — a
+    // `.then(() => { while (true) {} })` froze the gateway main thread.
+    const ran = safeVmEval(
+      '(() => { let ran = false; Promise.resolve().then(() => { ran = true; }); return () => ran; })()',
+      {},
+      1000
+    ) as () => boolean;
+    expect(ran()).toBe(true);
+    expect(() =>
+      safeVmEval('Promise.resolve().then(() => { while (true) {} }), 1', {}, 200)
+    ).toThrow(/timed out/);
+  });
+
+  it('normalizes node-supplied timeouts that vm would reject', () => {
+    // Regression: the documented timeoutMs 0 ("none") and fractions reached
+    // vm raw and failed with ERR_OUT_OF_RANGE.
+    expect(safeVmEval('1 + 1', {}, 0)).toBe(2);
+    // A fraction vm rejects raw; floored to a realistic budget (a 2ms budget can expire under load).
+    expect(safeVmEval('1 + 1', {}, 1500.5)).toBe(2);
+    expect(safeVmEval('1 + 1', {}, Number.NaN)).toBe(2);
+  });
+});

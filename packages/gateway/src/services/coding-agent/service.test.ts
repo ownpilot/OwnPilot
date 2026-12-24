@@ -53,12 +53,15 @@ vi.mock('@ownpilot/core/services', async (importOriginal) => {
   };
 });
 
-// Mock node:fs — existsSync always returns true so validateCwd doesn't reject
+// Mock node:fs — existsSync always returns true so validateCwd doesn't reject;
+// realpathSync is the identity to match (validateCwd checks real paths).
 vi.mock('node:fs', async (importOriginal) => {
   const actual = (await importOriginal()) as Record<string, unknown>;
+  const identity = (p: string) => p;
   return {
     ...actual,
     existsSync: vi.fn(() => true),
+    realpathSync: Object.assign(identity, { native: identity }),
   };
 });
 
@@ -455,6 +458,125 @@ describe('CodingAgentService', () => {
       delete process.env.OWNPILOT_SECRET;
       delete process.env.DATABASE_URL;
       delete process.env.ADMIN_KEY;
+    });
+  });
+
+  // ===========================================================================
+  // Custom provider prompt template
+  // ===========================================================================
+
+  describe('custom provider promptTemplate expansion', () => {
+    type Build = (input: Record<string, unknown>, cp: Record<string, unknown>) => string[];
+    const build = (prompt: string, promptTemplate: string, extra: Record<string, unknown> = {}) =>
+      (
+        new CodingAgentService() as unknown as { buildCustomSessionArgs: Build }
+      ).buildCustomSessionArgs(
+        { provider: 'custom:x', prompt, cwd: '/work', model: 'm1', ...extra },
+        { defaultArgs: ['run'], promptTemplate }
+      );
+
+    it('expands {prompt}, {cwd} and {model}', () => {
+      expect(build('fix it', '--task={prompt} --dir={cwd} --model={model}')).toEqual([
+        'run',
+        '--task=fix it --dir=/work --model=m1',
+      ]);
+    });
+
+    it('keeps $-patterns in the prompt literal (no String#replace pattern expansion)', () => {
+      expect(build('Rename $& to $1', '--task={prompt}')[1]).toBe('--task=Rename $& to $1');
+      expect(build("costs $$5, see $' and $`", '{prompt} --safe')[1]).toBe(
+        "costs $$5, see $' and $` --safe"
+      );
+    });
+
+    it('does not expand placeholders typed inside the prompt', () => {
+      expect(build('explain {cwd} and {model}', '--task={prompt}')[1]).toBe(
+        '--task=explain {cwd} and {model}'
+      );
+    });
+
+    it("maps model 'default' to an empty value", () => {
+      expect(build('x', '{prompt}|{model}', { model: 'default' })[1]).toBe('x|');
+    });
+  });
+
+  // ===========================================================================
+  // Custom provider resolution (createSession / isAvailable)
+  // ===========================================================================
+
+  describe('custom provider resolution', () => {
+    type Rec = Record<string, unknown>;
+    const getByName = vi.fn<(name: string, userId?: string) => Promise<Rec | null>>();
+    const sessionCreate = vi.fn((..._args: unknown[]) => ({ id: 's1', state: 'running' }));
+    let allowedDirs: () => Promise<string[]> = async () => [];
+    let Svc: typeof CodingAgentService;
+
+    const rec = (extra: Rec = {}): Rec => ({
+      name: 't',
+      displayName: 'T',
+      binary: 'bin-t',
+      authMethod: 'none',
+      defaultArgs: ['run'],
+      promptTemplate: '--p={prompt}',
+      isActive: true,
+      ...extra,
+    });
+    const create = (svc: InstanceType<typeof CodingAgentService>) =>
+      svc.createSession({ provider: 'custom:t', prompt: 'hi', mode: 'interactive' }, 'u1');
+
+    beforeEach(async () => {
+      getByName.mockReset();
+      sessionCreate.mockClear();
+      allowedDirs = async () => [];
+      mockExecFileSync.mockReturnValue('/usr/bin/bin-t\n'); // binary installed
+      vi.resetModules();
+      vi.doMock('../../db/repositories/cli/providers.js', () => ({
+        cliProvidersRepo: { getByName, listActive: vi.fn().mockResolvedValue([]) },
+      }));
+      vi.doMock('../app-settings.js', () => ({
+        getEffectiveAllowedDirs: () => allowedDirs(),
+      }));
+      vi.doMock('./sessions.js', () => ({
+        getCodingAgentSessionManager: () => ({ createSession: sessionCreate }),
+      }));
+      Svc = (await import('./service.js')).CodingAgentService;
+    });
+
+    afterEach(() => {
+      vi.doUnmock('../../db/repositories/cli/providers.js');
+      vi.doUnmock('../app-settings.js');
+      vi.doUnmock('./sessions.js');
+    });
+
+    it('refuses a deactivated provider (hidden from getStatus) and spawns nothing', async () => {
+      getByName.mockResolvedValue(rec({ isActive: false }));
+      const svc = new Svc();
+      await expect(create(svc)).rejects.toThrow(/not found/);
+      expect(await svc.isAvailable('custom:t')).toBe(false);
+      expect(sessionCreate).not.toHaveBeenCalled();
+    });
+
+    it('launches an active provider (and a legacy record without isActive)', async () => {
+      const legacy = rec();
+      delete legacy.isActive;
+      for (const record of [rec(), legacy]) {
+        getByName.mockResolvedValue(record);
+        await create(new Svc());
+      }
+      expect(sessionCreate).toHaveBeenCalledTimes(2);
+      expect(sessionCreate.mock.calls[0]!.slice(3)).toEqual(['bin-t', ['run', '--p=hi']]);
+    });
+
+    it('builds args from the record it launched, not a second read (provider deleted mid-create)', async () => {
+      let store: Rec | null = rec();
+      getByName.mockImplementation(async () => store);
+      allowedDirs = async () => {
+        store = null; // DELETE /cli-providers/:id lands while createSession awaits
+        return [];
+      };
+      await expect(create(new Svc())).resolves.toMatchObject({ id: 's1' });
+      expect(getByName).toHaveBeenCalledTimes(1);
+      expect(sessionCreate.mock.calls[0]!.slice(3)).toEqual(['bin-t', ['run', '--p=hi']]);
     });
   });
 });

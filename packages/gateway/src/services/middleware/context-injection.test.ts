@@ -2,7 +2,7 @@
  * Context Injection Middleware Tests
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type {
   NormalizedMessage,
   MessageProcessingResult,
@@ -1170,6 +1170,96 @@ describe('createContextInjectionMiddleware', () => {
 
       const finalPrompt: string = agent.updateSystemPrompt.mock.calls[0][0];
       expect(finalPrompt).not.toContain('## Relevant to this message (from memory)');
+    });
+  });
+
+  // =========================================================================
+  // Multi-turn round-trip (F650 / F651 / F653 regression)
+  // =========================================================================
+
+  describe('multi-turn prompt round-trip', () => {
+    // Production prompt: core PromptComposer ends with the time block; the web
+    // chat route appends its sections with plain "\n\n## " separators.
+    const COMPOSED =
+      "You are OwnPilot.\n\n---\n\n## Current Context\n- Current time: Oct 08, 2026, 10:00\n- Day: Thursday\n- User's timezone: UTC";
+    const ROUTE_SECTIONS =
+      '\n\n## File Operations\nWorkspace: `/ws/s1`.\n\n## Code Execution\nCode execution is DISABLED.';
+
+    function statefulAgent(prompt: string) {
+      const state = { prompt };
+      return {
+        state,
+        getConversation: () => ({ systemPrompt: state.prompt }),
+        updateSystemPrompt: (p: string) => {
+          state.prompt = p;
+        },
+      };
+    }
+    const count = (s: string, sub: string) => s.split(sub).length - 1;
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-10-08T10:15:00Z'));
+      // Same shape as assistant/orchestrator.ts: sections.join('\n')
+      mockBuildEnhancedSystemPrompt.mockImplementation(async (base: string) => ({
+        prompt: [
+          base,
+          '\n---\n## Autonomy Level: Supervised\nAsk before destructive actions.',
+        ].join('\n'),
+        stats: { memoriesUsed: 0, goalsUsed: 0 },
+      }));
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    async function runTurns(agent: ReturnType<typeof statefulAgent>, n: number) {
+      const snapshots: string[] = [];
+      for (let i = 0; i < n; i++) {
+        const ctx = createContext({ store: { agent, userId: 'u', agentId: 'a' } });
+        await middleware(
+          createMessage({ content: 'same message' }),
+          ctx,
+          vi.fn().mockResolvedValue(createNextResult())
+        );
+        snapshots.push(agent.state.prompt);
+      }
+      return snapshots;
+    }
+
+    it('keeps ## Current Context and the route sections on every turn', async () => {
+      const agent = statefulAgent(COMPOSED + ROUTE_SECTIONS);
+      const snapshots = await runTurns(agent, 3);
+      for (const p of snapshots) {
+        expect(count(p, '## Current Context')).toBe(1);
+        expect(count(p, '## File Operations')).toBe(1);
+        expect(count(p, '## Code Execution')).toBe(1);
+        expect(count(p, '## Autonomy Level')).toBe(1);
+        // static injection stays in the cached block before the time block
+        expect(p.indexOf('## Autonomy Level')).toBeLessThan(p.indexOf('## Current Context'));
+      }
+    });
+
+    it('produces a byte-identical prompt for identical turns (no newline growth)', async () => {
+      for (const base of [COMPOSED, BASE_PROMPT]) {
+        clearInjectionCache();
+        const snapshots = await runTurns(statefulAgent(base), 3);
+        expect(snapshots[1]).toBe(snapshots[0]);
+        expect(snapshots[2]).toBe(snapshots[0]);
+      }
+    });
+
+    it('replaces the per-request page context instead of accumulating it', async () => {
+      const agent = statefulAgent(COMPOSED);
+      for (const pageType of ['tasks', 'notes']) {
+        const ctx = createContext({ store: { agent, pageContext: { pageType } } });
+        await middleware(createMessage(), ctx, vi.fn().mockResolvedValue(createNextResult()));
+      }
+      expect(count(agent.state.prompt, '## Page Context')).toBe(1);
+      expect(agent.state.prompt).toContain('**notes**');
+      expect(agent.state.prompt).not.toContain('**tasks**');
+      expect(count(agent.state.prompt, '## Current Context')).toBe(1);
     });
   });
 });

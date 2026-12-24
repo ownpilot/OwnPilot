@@ -27,12 +27,12 @@ import {
   type ToolCall,
 } from '@ownpilot/core/tools';
 import { calculateCost } from '@ownpilot/core/costs';
-import type { AIProvider } from '@ownpilot/core/costs';
+import type { AIProvider, CacheTokenCounts } from '@ownpilot/core/costs';
 import type { ToolId } from '@ownpilot/core/types';
 import { getErrorMessage } from '@ownpilot/core/services';
 import { silentCatch } from '@ownpilot/core/utils';
 import { getLog } from '../log.js';
-import { resolveForProcess } from '../llm/model-routing.js';
+import { resolveForProcess, getDefaultModelForRoutedProvider } from '../llm/model-routing.js';
 import { getProviderApiKey, loadProviderConfig, NATIVE_PROVIDERS } from './cache.js';
 import { resolveAuthForRequest } from '../auth/oauth-flow.js';
 import { getLLMRouter, getConfigCenter } from '@ownpilot/core/services';
@@ -46,6 +46,7 @@ import {
   registerMcpTools,
 } from '../../tools/agent-tool-registry.js';
 import { AGENT_DEFAULT_MAX_TOKENS, AGENT_DEFAULT_TEMPERATURE } from '../../config/defaults.js';
+import { registerToolOverrides } from '../../tools/overrides/index.js';
 import { getLlmSemaphore } from '../llm/semaphore.js';
 import { getGatewayExtensionService } from '../extension/accessor.js';
 import { getProviderMetricsRepository } from '../../db/repositories/costs/provider-metrics.js';
@@ -70,6 +71,7 @@ export async function registerAllToolSources(
 ): Promise<void> {
   // 1. Core tools (built-in utilities, file, code, web, etc.)
   registerAllTools(tools);
+  registerToolOverrides(tools, userId);
   tools.setConfigCenter(getConfigCenter());
 
   // 2. Gateway domain tools (memory, goals, custom data, triggers, plans, etc.)
@@ -129,13 +131,23 @@ export async function resolveProviderAndModel(
   fallbackProvider?: string;
   fallbackModel?: string;
 }> {
+  // Stored profiles use 'default' to request configured process routing.
+  explicitProvider = explicitProvider === 'default' ? undefined : explicitProvider;
+  explicitModel = explicitModel === 'default' ? undefined : explicitModel;
+
   if (explicitProvider && explicitModel) {
     return { provider: explicitProvider, model: explicitModel };
   }
 
   const resolved = await resolveForProcess(process);
   const provider = explicitProvider ?? resolved.provider;
-  const model = explicitModel ?? resolved.model;
+  // resolved.model belongs to resolved.provider: an explicit provider that
+  // differs needs its own default model, never another provider's.
+  const model =
+    explicitModel ??
+    (explicitProvider && explicitProvider !== resolved.provider
+      ? await getDefaultModelForRoutedProvider(explicitProvider)
+      : resolved.model);
 
   if (!provider || !model) {
     const ctx = errorContext ? ` for ${errorContext}` : '';
@@ -225,6 +237,7 @@ export async function createConfiguredAgent(opts: CreateAgentOptions): Promise<A
 
   // Build provider config for Agent (config.provider) and create real IProvider for options.provider
   const agentProviderConfig: ProviderConfig = {
+    id: opts.provider,
     provider: providerType as AIProvider,
     apiKey,
     resolvedAuth,
@@ -251,6 +264,7 @@ export async function createConfiguredAgent(opts: CreateAgentOptions): Promise<A
           primary: agentProviderConfig,
           fallbacks: [
             {
+              id: opts.fallbackProvider,
               provider: fbType as AIProvider,
               apiKey: fbApiKey,
               resolvedAuth: fbResolvedAuth,
@@ -784,7 +798,7 @@ async function recordTelemetry(
   workflowId?: string,
   agentId?: string,
   userId?: string,
-  usage?: { promptTokens?: number; completionTokens?: number }
+  usage?: { promptTokens?: number; completionTokens?: number } & CacheTokenCounts
 ): Promise<void> {
   try {
     const costUsd = calculateExecutionCost(provider, model, usage ?? null);
@@ -846,13 +860,15 @@ async function recordTelemetry(
 export function calculateExecutionCost(
   provider: string,
   model: string,
-  usage?: { promptTokens?: number; completionTokens?: number } | null
+  usage?: ({ promptTokens?: number; completionTokens?: number } & CacheTokenCounts) | null
 ): number {
   if (!usage) return 0;
   return calculateCost(
     provider as AIProvider,
     model,
     usage.promptTokens ?? 0,
-    usage.completionTokens ?? 0
+    usage.completionTokens ?? 0,
+    undefined,
+    usage
   );
 }

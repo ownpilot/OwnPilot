@@ -15,6 +15,7 @@ import type {
 } from '@ownpilot/core/channels';
 import type { NotificationPriority } from '@ownpilot/core/channels';
 import { getLog } from './log.js';
+import { getOwnerChatId } from './pairing-service.js';
 
 const log = getLog('NotificationRouter');
 
@@ -59,6 +60,19 @@ function isQuietHours(start?: string, end?: string): boolean {
     // Overnight range (e.g., 22:00 - 07:00)
     return currentMinutes >= startMinutes || currentMinutes < endMinutes;
   }
+}
+
+/**
+ * The chat a user-facing notification is delivered to on a platform: the
+ * owner's paired chat (set by `/connect`). The OwnPilot userId ('default') and
+ * a literal 'broadcast' are not chats on any platform — Telegram & co. reject
+ * them and WebChat silently drops them while reporting success. Throws when
+ * the platform has no paired owner so the caller records it and moves on.
+ */
+async function resolveOwnerChat(platform: string | undefined): Promise<string> {
+  const chatId = platform ? await getOwnerChatId(platform) : null;
+  if (!chatId) throw new Error(`No paired owner chat on platform '${platform ?? 'unknown'}'`);
+  return chatId;
 }
 
 export class NotificationRouter implements INotificationRouter {
@@ -110,15 +124,15 @@ export class NotificationRouter implements INotificationRouter {
       failed: [],
     };
 
+    const platformById = new Map(connectedChannels.map((ch) => [ch.pluginId, ch.platform]));
+
     // Try channels in priority order until one succeeds
     for (const channelId of channelOrder) {
       result.attempted.push(channelId);
 
       try {
-        // For notify(), we use userId as the platformChatId
-        // (each channel interprets this differently: phone number, email, room ID, etc.)
         await channelService.send(channelId, {
-          platformChatId: userId,
+          platformChatId: await resolveOwnerChat(platformById.get(channelId)),
           text: `${notification.title}\n\n${notification.body}`,
         });
         result.delivered.push(channelId);
@@ -173,7 +187,7 @@ export class NotificationRouter implements INotificationRouter {
       result.attempted.push(ch.pluginId);
       try {
         await channelService.send(ch.pluginId, {
-          platformChatId: 'broadcast',
+          platformChatId: await resolveOwnerChat(ch.platform),
           text: `${notification.title}\n\n${notification.body}`,
         });
         result.delivered.push(ch.pluginId);

@@ -17,8 +17,15 @@
 
 import type { ILLMRouter } from '@ownpilot/core/services';
 import { setLLMRouter } from '@ownpilot/core/services';
+import { setModelPriceOverrideResolver } from '@ownpilot/core/costs';
 import { resolveProviderAndModel, calculateExecutionCost } from '../agent/runner-utils.js';
-import { resolveContextWindow, resolveMaxOutput, computeMemoryMaxTokens } from '../agent/cache.js';
+import {
+  resolveContextWindow,
+  resolveMaxOutput,
+  computeMemoryMaxTokens,
+  resolvePriceOverride,
+  loadModelRuntimeOverrides,
+} from '../agent/cache.js';
 
 /** Gateway-side LLMRouter implementation — thin facade over scattered helpers. */
 const llmRouter: ILLMRouter = {
@@ -39,7 +46,15 @@ const llmRouter: ILLMRouter = {
  * Install the gateway LLMRouter into the core singleton + service registry.
  * Called once at gateway startup. Idempotent (setLLMRouter checks
  * registry.has() before re-registering).
+ *
+ * Also wires the user's AI Models "Edit Model" overrides into the runtime:
+ * context window / max output are read by the resolve helpers above, and the
+ * price override is installed into core `calculateCost` (runner costs AND the
+ * UsageTracker records behind the Costs page / budgets). The override snapshot
+ * is loaded in the background here (DB is initialized before this runs).
  */
 export function installLLMRouter(): void {
   setLLMRouter(llmRouter);
+  setModelPriceOverrideResolver(resolvePriceOverride);
+  void loadModelRuntimeOverrides();
 }

@@ -40,6 +40,10 @@ const MAX_PRIORITY = 20;
 export class EmbeddingQueue {
   private queue: QueueItem[] = [];
   private queuedIds = new Set<string>(); // O(1) dedup lookup (composite key: userId:memoryId)
+  // Items taken off the queue whose embedding call has not settled yet (keyed like queuedIds)
+  private inFlight = new Map<string, QueueItem>();
+  // Newer content that arrived for an in-flight memory; re-enqueued once it settles
+  private pendingContent = new Map<string, { content: string; priority: number }>();
   private processing = false;
   private timer: ReturnType<typeof setInterval> | null = null;
   private running = false;
@@ -113,7 +117,23 @@ export class EmbeddingQueue {
   enqueue(memoryId: string, userId: string, content: string, priority = 5): void {
     // Deduplicate: O(1) check via Set (composite key to avoid cross-user collisions)
     const key = this.queueKey(memoryId, userId);
-    if (this.queuedIds.has(key)) return;
+    if (this.queuedIds.has(key)) {
+      // Already queued or in flight. The newest content must win, otherwise the
+      // embedding stored for this memory describes text it no longer holds (and
+      // backfill never revisits it because the embedding column is non-null).
+      const queued = this.queue.find((q) => q.memoryId === memoryId && q.userId === userId);
+      if (queued) {
+        queued.content = content;
+        return;
+      }
+      const inFlight = this.inFlight.get(key);
+      if (inFlight && inFlight.content !== content) {
+        this.pendingContent.set(key, { content, priority });
+      } else {
+        this.pendingContent.delete(key);
+      }
+      return;
+    }
 
     // Cap queue size to prevent unbounded growth
     if (this.queue.length >= EMBEDDING_QUEUE_MAX_SIZE) return;
@@ -170,6 +190,7 @@ export class EmbeddingQueue {
 
       // Take a batch from the queue (keep in dedup Set until processed)
       const batch = this.queue.splice(0, EMBEDDING_QUEUE_BATCH_SIZE);
+      for (const item of batch) this.inFlight.set(this.queueKey(item.memoryId, item.userId), item);
       const texts = batch.map((item) => item.content);
 
       // Generate embeddings in batch
@@ -182,12 +203,7 @@ export class EmbeddingQueue {
           batchSize: batch.length,
           error: String(err),
         });
-        for (const item of batch) {
-          this.queuedIds.delete(this.queueKey(item.memoryId, item.userId));
-          if (item.priority < MAX_PRIORITY) {
-            this.enqueue(item.memoryId, item.userId, item.content, item.priority + 5);
-          }
-        }
+        for (const item of batch) this.settle(item, true);
         return;
       }
 
@@ -196,10 +212,9 @@ export class EmbeddingQueue {
       for (let i = 0; i < batch.length; i++) {
         const item = batch[i]!;
         const result = results[i]!;
-        const key = this.queueKey(item.memoryId, item.userId);
 
         if (result.embedding.length === 0) {
-          this.queuedIds.delete(key);
+          this.settle(item, false);
           continue;
         }
 
@@ -210,26 +225,40 @@ export class EmbeddingQueue {
             repoCache.set(item.userId, repo);
           }
           await repo.updateEmbedding(item.memoryId, result.embedding);
-          this.queuedIds.delete(key);
+          this.settle(item, false);
 
           log.debug('Embedding generated', {
             memoryId: item.memoryId,
             cached: result.cached,
           });
         } catch (err) {
-          this.queuedIds.delete(key);
           log.warn('Failed to update memory embedding', {
             memoryId: item.memoryId,
             error: String(err),
           });
           // Re-queue with lower priority on failure
-          if (item.priority < MAX_PRIORITY) {
-            this.enqueue(item.memoryId, item.userId, item.content, item.priority + 5);
-          }
+          this.settle(item, true);
         }
       }
     } finally {
       this.processing = false;
+    }
+  }
+
+  /**
+   * Release an item's dedup key once its batch settled. Newer content that
+   * arrived while it was in flight takes precedence over a retry of the old text.
+   */
+  private settle(item: QueueItem, retry: boolean): void {
+    const key = this.queueKey(item.memoryId, item.userId);
+    this.queuedIds.delete(key);
+    this.inFlight.delete(key);
+    const newer = this.pendingContent.get(key);
+    if (newer) {
+      this.pendingContent.delete(key);
+      this.enqueue(item.memoryId, item.userId, newer.content, newer.priority);
+    } else if (retry && item.priority < MAX_PRIORITY) {
+      this.enqueue(item.memoryId, item.userId, item.content, item.priority + 5);
     }
   }
 

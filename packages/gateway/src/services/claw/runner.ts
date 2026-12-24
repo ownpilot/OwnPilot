@@ -48,12 +48,28 @@ import {
 
 const log = getLog('ClawRunner');
 
-/** Read a .claw/ file from workspace, return content or null */
+/**
+ * Max characters of one .claw/ directive file injected into a cycle prompt.
+ * The files are re-read every cycle and the claw is told to keep appending to
+ * them; unbounded, a grown MEMORY.md eventually exceeds the model context
+ * window and every cycle then fails before the claw can run a tool to shrink
+ * it (same reason working memory is capped at 64 KB).
+ */
+const MAX_CLAW_FILE_PROMPT_CHARS = 32_000;
+
+/** Read a .claw/ file from workspace, return (size-capped) content or null */
 function readClawFile(workspaceId: string | undefined, filename: string): string | null {
   if (!workspaceId) return null;
   try {
     const buf = readSessionWorkspaceFile(workspaceId, `.claw/${filename}`);
-    return buf ? buf.toString('utf-8') : null;
+    if (!buf) return null;
+    const content = buf.toString('utf-8');
+    if (content.length <= MAX_CLAW_FILE_PROMPT_CHARS) return content;
+    return (
+      `${content.slice(0, MAX_CLAW_FILE_PROMPT_CHARS)}\n\n` +
+      `[... truncated: .claw/${filename} is ${content.length} characters; only the first ` +
+      `${MAX_CLAW_FILE_PROMPT_CHARS} are shown. Read it with read_file and condense it.]`
+    );
   } catch {
     return null;
   }
@@ -129,6 +145,10 @@ export class ClawRunner {
       resolvedModel: model,
     });
 
+    // Closed when this cycle returns: tool calls from a chat that outlived its
+    // cycle (timeout / stop / steer) are refused by the guardrail.
+    const cycleState = { ended: false };
+
     try {
       // Reuse cached agent if provider/model unchanged, otherwise create and cache
       if (!this.agent || this.cachedProvider !== provider || this.cachedModel !== model) {
@@ -160,7 +180,7 @@ export class ClawRunner {
         abortSignal,
         agentId: this.config.id,
         userId: this.config.userId,
-        onBeforeToolCall: this.buildGuardrail(cycleNumber),
+        onBeforeToolCall: this.buildGuardrail(cycleNumber, cycleState),
       });
 
       const toolCalls: ClawToolCall[] = pipelineResult.toolCalls.map((tc) => ({
@@ -203,6 +223,8 @@ export class ClawRunner {
 
       log.error(`[${this.config.id}] Cycle ${cycleNumber} failed: ${errorMsg}`);
 
+      this.discardAgent();
+
       return {
         success: false,
         toolCalls: [],
@@ -212,6 +234,28 @@ export class ClawRunner {
         turns: 0,
         error: errorMsg,
       };
+    } finally {
+      cycleState.ended = true;
+    }
+  }
+
+  /**
+   * Drop the cached agent after a cycle that did not finish cleanly. On a
+   * timeout / abort executeAgentPipeline returns while agent.chat() keeps
+   * running: cancel it (aborts the in-flight provider request and the tool
+   * signal) and never hand that Agent to the next cycle, whose reset() would
+   * clear `isProcessing` under the still-running orphan.
+   */
+  private discardAgent(): void {
+    const agent = this.agent;
+    this.agent = null;
+    this.cachedProvider = '';
+    this.cachedModel = '';
+    if (!agent) return;
+    try {
+      agent.cancel();
+    } catch (err) {
+      log.warn(`[${this.config.id}] agent.cancel() failed: ${getErrorMessage(err)}`);
     }
   }
 
@@ -546,7 +590,8 @@ export class ClawRunner {
    * category so operators get a watcher trail.
    */
   private buildGuardrail(
-    cycleNumber: number
+    cycleNumber: number,
+    cycle: { ended: boolean }
   ): (tc: ToolCall) => Promise<{ approved: boolean; reason?: string }> {
     const policy = this.config.autonomyPolicy ?? DEFAULT_CLAW_AUTONOMY_POLICY;
 
@@ -554,7 +599,18 @@ export class ClawRunner {
       ? getSessionWorkspacePath(this.config.workspaceId)
       : undefined;
 
+    // Tool allowlist + skill scoping. Claw agents run in direct tool mode,
+    // which advertises every registered tool regardless of the tool filter, so
+    // this per-call check is the only place `allowedTools` / `skills` bind.
+    const allowedTools = this.config.allowedTools?.length
+      ? resolveToolFilter(this.config.allowedTools, this.config.skills, this.config.id)
+      : undefined;
+    const skillAccessAllowed = this.config.skills?.length ? this.config.skills : undefined;
+    const endedReason = 'Claw cycle has already ended (cancelled or timed out)';
+
     return async (tc: ToolCall) => {
+      if (cycle.ended) return { approved: false, reason: endedReason };
+
       let args: Record<string, unknown> = {};
       try {
         args = tc.arguments ? (JSON.parse(tc.arguments) as Record<string, unknown>) : {};
@@ -567,13 +623,17 @@ export class ClawRunner {
         tool: tc.name,
         context: {
           actorType: 'claw',
+          allowedTools,
+          skillAccessAllowed,
           autonomyPolicy: policy,
           workspaceDir,
           args,
         },
       });
 
-      if (decision.type === 'allow') return { approved: true };
+      if (decision.type === 'allow') {
+        return cycle.ended ? { approved: false, reason: endedReason } : { approved: true };
+      }
 
       const reason = decision.reason;
       log.warn(`[${this.config.id}] Guardrail blocked tool "${tc.name}": ${reason}`);

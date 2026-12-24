@@ -20,6 +20,7 @@ vi.mock('@ownpilot/core/services', async (importOriginal) => ({
 vi.mock('../../db/repositories/extensions.js', () => ({
   extensionsRepo: {
     getAll: vi.fn(() => [{ id: 'ext-1' }, { id: 'ext-2' }]),
+    getEnabled: vi.fn(() => []),
   },
 }));
 
@@ -27,8 +28,14 @@ vi.mock('../log.js', () => ({
   getLog: () => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() }),
 }));
 
-const { activateExtensionTriggers, deactivateExtensionTriggers, cleanupOrphanTriggers } =
-  await import('./trigger-manager.js');
+const {
+  activateExtensionTriggers,
+  deactivateExtensionTriggers,
+  cleanupOrphanTriggers,
+  activateMissingTriggers,
+} = await import('./trigger-manager.js');
+const { getTriggerService } = await import('@ownpilot/core/services');
+const { extensionsRepo } = await import('../../db/repositories/extensions.js');
 
 // ── Tests ──
 
@@ -44,6 +51,19 @@ describe('activateExtensionTriggers', () => {
 
   it('does nothing when triggers is undefined', async () => {
     await activateExtensionTriggers({ id: 'ext-1', name: 'Test' } as never, 'user-1');
+    expect(mockTriggerService.createTrigger).not.toHaveBeenCalled();
+  });
+
+  it('removes the previous version triggers when the new manifest declares none', async () => {
+    mockTriggerService.listTriggers.mockResolvedValue([
+      { id: 'old-1', name: '[Ext:ext-1] Old trigger' },
+      { id: 'sib', name: '[Ext:ext-10] Sibling' },
+    ]);
+
+    await activateExtensionTriggers({ id: 'ext-1', name: 'Test' } as never, 'user-1');
+
+    expect(mockTriggerService.deleteTrigger).toHaveBeenCalledTimes(1);
+    expect(mockTriggerService.deleteTrigger).toHaveBeenCalledWith('user-1', 'old-1');
     expect(mockTriggerService.createTrigger).not.toHaveBeenCalled();
   });
 
@@ -163,5 +183,40 @@ describe('cleanupOrphanTriggers', () => {
     mockTriggerService.listTriggers.mockRejectedValue(new Error('DB error'));
     const cleaned = await cleanupOrphanTriggers();
     expect(cleaned).toBe(0);
+  });
+});
+
+describe('activateMissingTriggers', () => {
+  const trig = { name: 'daily', type: 'schedule', config: {}, action: { type: 'chat' } };
+
+  it('activates only enabled extensions that declare triggers and have none yet', async () => {
+    // Regression: the boot scan installs extensions before the trigger service
+    // exists, so their triggers were never created. Existing triggers must be
+    // left alone (no delete/recreate) so user toggles and history survive.
+    vi.mocked(extensionsRepo.getEnabled).mockReturnValue([
+      { id: 'boot-ext', manifest: { id: 'boot-ext', name: 'Boot', triggers: [trig] } },
+      { id: 'has-trig', manifest: { id: 'has-trig', name: 'Has', triggers: [trig] } },
+      { id: 'no-trig', manifest: { id: 'no-trig', name: 'None' } },
+    ] as never);
+    mockTriggerService.listTriggers.mockResolvedValue([
+      { id: 't1', name: '[Ext:has-trig] daily' },
+    ] as never);
+
+    expect(await activateMissingTriggers('default')).toBe(1);
+
+    expect(mockTriggerService.createTrigger).toHaveBeenCalledTimes(1);
+    expect(mockTriggerService.createTrigger).toHaveBeenCalledWith(
+      'default',
+      expect.objectContaining({ name: '[Ext:boot-ext] daily' })
+    );
+    expect(mockTriggerService.deleteTrigger).not.toHaveBeenCalled();
+  });
+
+  it('returns 0 without touching anything when the trigger service is unavailable', async () => {
+    vi.mocked(getTriggerService).mockImplementationOnce(() => {
+      throw new Error('not initialized');
+    });
+    expect(await activateMissingTriggers('default')).toBe(0);
+    expect(mockTriggerService.listTriggers).not.toHaveBeenCalled();
   });
 });

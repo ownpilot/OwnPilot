@@ -16,8 +16,33 @@ import {
   MemoriesRepository,
   CustomDataRepository,
 } from '../../db/repositories/index.js';
+import { clamp } from '../../utils/common.js';
 
 const log = getLog('ArtifactDataResolver');
+
+/** Row cap for a custom-table binding (matches the custom-data records route). */
+const MAX_CUSTOM_BINDING_ROWS = 1000;
+
+/**
+ * Same bound for tasks/goals/memories bindings. The repos drop LIMIT for a
+ * falsy limit (0 = whole table) and Postgres rejects negative / fractional
+ * LIMIT/OFFSET (the binding would silently resolve to null).
+ */
+function bindingLimit(value: unknown, fallback: number): number {
+  return Math.trunc(clamp(value, { min: 1, max: MAX_CUSTOM_BINDING_ROWS }, fallback));
+}
+
+/** Pagination keys from a binding filter, normalized for the repo list() calls. */
+function bindingPage(filter: Record<string, unknown>): { limit: number; offset?: number } {
+  const { offset } = filter;
+  return {
+    limit: bindingLimit(filter.limit, 100),
+    offset:
+      typeof offset === 'number' && Number.isFinite(offset) && offset >= 1
+        ? Math.trunc(offset)
+        : undefined,
+  };
+}
 
 /**
  * Resolve a single data binding to its current value.
@@ -80,23 +105,25 @@ async function resolveQuery(
   switch (entity) {
     case 'tasks': {
       const repo = new TasksRepository(userId);
-      return repo.list({ ...filter, limit: (filter.limit as number) ?? 100 });
+      return repo.list({ ...filter, ...bindingPage(filter) });
     }
     case 'goals': {
       const repo = new GoalsRepository(userId);
-      return repo.list({ ...filter, limit: (filter.limit as number) ?? 100 });
+      return repo.list({ ...filter, ...bindingPage(filter) });
     }
     case 'memories': {
       const repo = new MemoriesRepository(userId);
-      return repo.list({ ...filter, limit: (filter.limit as number) ?? 100 });
+      return repo.list({ ...filter, ...bindingPage(filter) });
     }
     default: {
-      // Try custom data table
+      // Try custom data table. Plugin-owned (protected) tables are off limits,
+      // same boundary as the custom-data routes and agent tools.
       const repo = new CustomDataRepository();
-      const records = await repo.listRecords(entity, {
-        limit: (filter.limit as number) ?? 100,
+      const table = await repo.getTable(entity);
+      if (!table || table.isProtected) return null;
+      return repo.listRecords(table.id, {
+        limit: Math.trunc(clamp(filter.limit, { min: 1, max: MAX_CUSTOM_BINDING_ROWS }, 100)),
       });
-      return records;
     }
   }
 }
@@ -178,5 +205,5 @@ async function resolveMemory(
   source: Extract<DataBindingSource, { type: 'memory' }>
 ): Promise<unknown> {
   const repo = new MemoriesRepository(userId);
-  return repo.search(source.query, { limit: source.limit ?? 10 });
+  return repo.search(source.query, { limit: bindingLimit(source.limit, 10) });
 }

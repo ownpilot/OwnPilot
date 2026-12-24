@@ -248,6 +248,31 @@ describe('executeTool', () => {
       expect(result.toolName).toBe('custom:mytool');
       expect(mockGetByName).toHaveBeenCalledWith('mytool', 'user-1');
     });
+
+    it('refuses a deactivated custom provider (hidden from discovery) without spawning', async () => {
+      mockGetByName.mockResolvedValue({ binary: 'mytool', isActive: false });
+      mockGetPolicy.mockResolvedValue('allowed');
+      mockSpawnCliProcess.mockResolvedValue({ stdout: 'ok', stderr: '', exitCode: 0 });
+
+      const svc = new CliToolService();
+      const result = await svc.executeTool('custom:mytool', [], '/tmp', 'user-1');
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain("Tool 'custom:mytool' not found");
+      expect(mockSpawnCliProcess).not.toHaveBeenCalled();
+    });
+
+    it('runs an active custom provider', async () => {
+      mockGetByName.mockResolvedValue({ binary: 'mytool', isActive: true });
+      mockGetPolicy.mockResolvedValue('allowed');
+      mockSpawnCliProcess.mockResolvedValue({ stdout: 'ok', stderr: '', exitCode: 0 });
+
+      const svc = new CliToolService();
+      const result = await svc.executeTool('custom:mytool', [], '/tmp', 'user-1');
+
+      expect(result.success).toBe(true);
+      expect(mockSpawnCliProcess).toHaveBeenCalledWith('mytool', [], expect.anything());
+    });
   });
 
   describe('policy check', () => {
@@ -769,6 +794,13 @@ describe('setToolPolicy', () => {
     expect(mockSetPolicy).toHaveBeenCalledWith('eslint', 'blocked', 'user-1');
   });
 
+  it("invalidates that user's discovery cache so listTools reports the new policy", async () => {
+    const svc = new CliToolService();
+    await svc.setToolPolicy('eslint', 'blocked', 'user-1');
+
+    expect(mockClearDiscoveryCache).toHaveBeenCalledWith('user-1');
+  });
+
   it('uses "default" userId when none provided', async () => {
     const svc = new CliToolService();
     await svc.setToolPolicy('prettier', 'allowed');
@@ -781,6 +813,7 @@ describe('setToolPolicy', () => {
 
     const svc = new CliToolService();
     await expect(svc.setToolPolicy('eslint', 'allowed', 'user-1')).rejects.toThrow('DB error');
+    expect(mockClearDiscoveryCache).not.toHaveBeenCalled();
   });
 });
 

@@ -40,6 +40,7 @@ vi.mock('../log.js', () => ({
 }));
 
 import { pricingByExactKey } from '@ownpilot/core/costs';
+import { getDefaultModelForProvider } from '@ownpilot/core/agent';
 import {
   getProcessRouting,
   getAllRouting,
@@ -225,6 +226,8 @@ describe('model-routing', () => {
         if (key === 'model_routing:pulse:provider') return 'anthropic';
         return null;
       });
+      // Same provider as the global default -> the saved global model applies.
+      mockGetDefaultProvider.mockResolvedValue('anthropic');
       mockGetDefaultModel.mockResolvedValue('claude-sonnet-4-20250514');
 
       const result = await resolveForProcess('pulse');
@@ -232,6 +235,29 @@ describe('model-routing', () => {
       expect(result.model).toBe('claude-sonnet-4-20250514');
       expect(result.source).toBe('process');
       expect(mockGetDefaultModel).toHaveBeenCalledWith('anthropic');
+    });
+
+    it('never pairs a process provider with the global default model of another provider', async () => {
+      mockSettingsRepo.get.mockImplementation((key: string) => {
+        if (key === 'model_routing:pulse:provider') return 'anthropic';
+        return null;
+      });
+      // Global default is openai/gpt-4o (beforeEach) — gpt-4o is not an anthropic model.
+      const result = await resolveForProcess('pulse');
+      expect(result.provider).toBe('anthropic');
+      expect(result.model).toBe(getDefaultModelForProvider('anthropic')?.id);
+      expect(result.model).not.toBe('gpt-4o');
+      expect(mockGetDefaultModel).not.toHaveBeenCalled();
+    });
+
+    it('falls back to the global model lookup for a provider without a catalog entry', async () => {
+      mockSettingsRepo.get.mockImplementation((key: string) => {
+        if (key === 'model_routing:pulse:provider') return 'my-local-lmstudio';
+        return null;
+      });
+      const result = await resolveForProcess('pulse');
+      expect(result).toMatchObject({ provider: 'my-local-lmstudio', model: 'gpt-4o' });
+      expect(mockGetDefaultModel).toHaveBeenCalledWith('my-local-lmstudio');
     });
 
     it('passes through fallback fields independently', async () => {

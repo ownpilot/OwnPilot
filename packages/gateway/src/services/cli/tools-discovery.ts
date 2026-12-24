@@ -37,6 +37,16 @@ interface CachedDiscovery {
 
 const discoveryCache = new Map<string, CachedDiscovery>();
 
+/**
+ * Scans in progress, shared by concurrent callers (the scan is a run of
+ * synchronous binary probes that blocks the event loop — never run it twice
+ * at once). Tagged with the epoch they started in: clearDiscoveryCache() bumps
+ * the epoch, so a scan that began before a clear neither repopulates the cache
+ * with its pre-change snapshot nor is handed to callers that arrive after it.
+ */
+const inFlight = new Map<string, { promise: Promise<CliToolStatus[]>; epoch: number }>();
+let cacheEpoch = 0;
+
 // =============================================================================
 // DISCOVERY
 // =============================================================================
@@ -55,6 +65,27 @@ export async function discoverTools(
     return cached.tools;
   }
 
+  const epoch = cacheEpoch;
+  const pending = inFlight.get(userId);
+  if (!forceRefresh && pending && pending.epoch === epoch) {
+    return pending.promise;
+  }
+
+  const promise = scanTools(userId, forceRefresh).then((tools) => {
+    if (cacheEpoch === epoch) {
+      discoveryCache.set(userId, { tools, cachedAt: Date.now() });
+    }
+    return tools;
+  });
+  inFlight.set(userId, { promise, epoch });
+  const release = () => {
+    if (inFlight.get(userId)?.promise === promise) inFlight.delete(userId);
+  };
+  promise.then(release, release);
+  return promise;
+}
+
+async function scanTools(userId: string, forceRefresh: boolean): Promise<CliToolStatus[]> {
   log.debug('Discovering CLI tools', { userId, forceRefresh });
 
   // Load user policies
@@ -112,8 +143,6 @@ export async function discoverTools(
     // DB not ready — return only catalog tools
   }
 
-  // Update cache
-  discoveryCache.set(userId, { tools: results, cachedAt: Date.now() });
   log.debug(`Discovered ${results.length} CLI tools`, { userId });
   return results;
 }
@@ -123,6 +152,7 @@ export async function discoverTools(
  * Call after installing/uninstalling tools or changing custom providers.
  */
 export function clearDiscoveryCache(userId?: string): void {
+  cacheEpoch++;
   if (userId) {
     discoveryCache.delete(userId);
   } else {

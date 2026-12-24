@@ -106,18 +106,15 @@ describe('VoiceService', () => {
       );
     });
 
-    it('uses https://api.openai.com as baseUrl for ElevenLabs (STT fallback)', async () => {
+    it('refuses STT for ElevenLabs instead of sending its key to another vendor', async () => {
+      // Regression (F600): the ElevenLabs key used to be sent as a Bearer token
+      // to https://api.openai.com.
       mockResolveAudioConfig.mockResolvedValueOnce(elevenLabsConfig);
-      mockCallWhisperTranscribe.mockResolvedValueOnce(whisperResult);
 
-      await service.transcribe(Buffer.from('audio'), 'test.mp3');
-      expect(mockCallWhisperTranscribe).toHaveBeenCalledWith(
-        'el-key',
-        'https://api.openai.com', // ElevenLabs falls back to OpenAI for STT
-        expect.any(Buffer),
-        'test.mp3',
-        expect.any(Object)
+      await expect(service.transcribe(Buffer.from('audio'), 'test.mp3')).rejects.toThrow(
+        'Speech-to-text is not supported by the ElevenLabs audio provider'
       );
+      expect(mockCallWhisperTranscribe).not.toHaveBeenCalled();
     });
 
     it('passes language and prompt options', async () => {
@@ -180,7 +177,8 @@ describe('VoiceService', () => {
         'alloy', // default voice
         'tts-1', // default model
         1.0, // default speed
-        'mp3' // default format
+        'mp3', // default format
+        undefined // no cancellation signal
       );
     });
 
@@ -195,9 +193,22 @@ describe('VoiceService', () => {
         'el-key',
         'https://api.elevenlabs.io',
         'Hello ElevenLabs',
-        'alloy' // default voice
+        'alloy', // default voice
+        undefined // no cancellation signal
       );
       expect(mockCallOpenAITTS).not.toHaveBeenCalled();
+    });
+
+    it('labels ElevenLabs output as MP3 whatever format was requested', async () => {
+      // Regression (F601): callElevenLabsTTS always returns MP3; an 'opus' label made
+      // the Telegram voice path skip its OGG/Opus conversion.
+      mockResolveAudioConfig.mockResolvedValueOnce(elevenLabsConfig);
+      mockCallElevenLabsTTS.mockResolvedValueOnce(Buffer.from('ID3-mp3'));
+
+      const result = await service.synthesize('Hello', { format: 'opus' });
+
+      expect(result.format).toBe('mp3');
+      expect(result.contentType).toBe('audio/mpeg');
     });
 
     it('synthesizes using local Piper when providerType is local', async () => {
@@ -210,7 +221,13 @@ describe('VoiceService', () => {
       expect(result.audio).toBe(audioBuffer);
       expect(result.format).toBe('wav');
       expect(result.contentType).toBe('audio/wav');
-      expect(mockCallLocalPiperTTS).toHaveBeenCalledWith(localConfig, 'Merhaba', 'alloy', 1);
+      expect(mockCallLocalPiperTTS).toHaveBeenCalledWith(
+        localConfig,
+        'Merhaba',
+        'alloy',
+        1,
+        undefined // no cancellation signal
+      );
       expect(mockCallOpenAITTS).not.toHaveBeenCalled();
       expect(mockCallElevenLabsTTS).not.toHaveBeenCalled();
     });
@@ -233,7 +250,8 @@ describe('VoiceService', () => {
         'nova',
         'tts-1-hd',
         1.5,
-        'opus'
+        'opus',
+        undefined
       );
     });
 
@@ -249,7 +267,8 @@ describe('VoiceService', () => {
         expect.anything(),
         expect.anything(),
         0.25,
-        expect.anything()
+        expect.anything(),
+        undefined
       );
     });
 
@@ -265,8 +284,30 @@ describe('VoiceService', () => {
         expect.anything(),
         expect.anything(),
         4.0,
-        expect.anything()
+        expect.anything(),
+        undefined
       );
+    });
+
+    it('forwards the cancellation signal to the TTS provider call', async () => {
+      // Regression (F662): POST /voice/synthesize passes the request's abort signal
+      // so a client disconnect cancels the provider request.
+      const signal = new AbortController().signal;
+      mockResolveAudioConfig.mockResolvedValueOnce(openaiConfig);
+      mockCallOpenAITTS.mockResolvedValueOnce(Buffer.from('audio'));
+      await service.synthesize('a', { signal });
+      expect(mockCallOpenAITTS.mock.calls[0]![7]).toBe(signal);
+
+      mockResolveAudioConfig.mockResolvedValueOnce(elevenLabsConfig);
+      mockCallElevenLabsTTS.mockResolvedValueOnce(Buffer.from('audio'));
+      await service.synthesize('b', { signal });
+      expect(mockCallElevenLabsTTS.mock.calls[0]![4]).toBe(signal);
+
+      // F711: local Piper is cancellable too (the process is killed on abort).
+      mockResolveAudioConfig.mockResolvedValueOnce(localConfig);
+      mockCallLocalPiperTTS.mockResolvedValueOnce(Buffer.from('wav'));
+      await service.synthesize('c', { signal });
+      expect(mockCallLocalPiperTTS.mock.calls[0]![4]).toBe(signal);
     });
 
     it('uses audio/mpeg for unknown format', async () => {

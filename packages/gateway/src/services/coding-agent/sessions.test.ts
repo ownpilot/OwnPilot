@@ -612,5 +612,33 @@ describe('CodingAgentSessionManager', () => {
       expect(manager.getSession(session.id, USER_A)?.state).toBe('terminated');
       expect(repoHooks.save).not.toHaveBeenCalled();
     });
+
+    it('keeps a terminated session terminated when its in-flight prompt then rejects or resolves', async () => {
+      // Regression: terminate() closes the ACP connection, which rejects the
+      // pending prompt ("ACP connection closed"); runAcpPrompt's catch had no
+      // terminal-state guard and flipped the session to 'failed'.
+      for (const settle of ['reject', 'resolve'] as const) {
+        let finish!: (ok: boolean) => void;
+        acpHooks.promptResult = new Promise((resolve, reject) => {
+          finish = (ok) =>
+            ok
+              ? resolve({ toolCalls: [], plan: null, output: 'late', stopReason: 'end_turn' })
+              : reject(new Error('ACP connection closed'));
+        });
+        const session = await manager.createAcpSession(
+          defaultInput(),
+          USER_A,
+          {},
+          'claude-acp',
+          [],
+          []
+        );
+        manager.terminateSession(session.id, USER_A);
+        finish(settle === 'resolve');
+        await new Promise((r) => setImmediate(r));
+
+        expect(manager.getSession(session.id, USER_A)?.state).toBe('terminated');
+      }
+    });
   });
 });

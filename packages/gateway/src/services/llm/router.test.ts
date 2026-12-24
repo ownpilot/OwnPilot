@@ -15,6 +15,8 @@ const mockCost = vi.fn();
 const mockCtx = vi.fn();
 const mockMaxOut = vi.fn();
 const mockMemBudget = vi.fn();
+const mockPriceOverride = vi.fn();
+const mockLoadOverrides = vi.fn().mockResolvedValue(undefined);
 
 vi.mock('../agent/runner-utils.js', () => ({
   resolveProviderAndModel: mockResolve,
@@ -25,10 +27,13 @@ vi.mock('../agent/cache.js', () => ({
   resolveContextWindow: mockCtx,
   resolveMaxOutput: mockMaxOut,
   computeMemoryMaxTokens: mockMemBudget,
+  resolvePriceOverride: mockPriceOverride,
+  loadModelRuntimeOverrides: mockLoadOverrides,
 }));
 
 const { installLLMRouter } = await import('./router.js');
 const { getLLMRouter } = await import('@ownpilot/core');
+const { calculateCost } = await import('@ownpilot/core/costs');
 
 describe('LLMRouter facade', () => {
   beforeAll(() => {
@@ -117,6 +122,22 @@ describe('LLMRouter facade', () => {
       mockCost.mockReturnValueOnce(0);
       getLLMRouter().calculateCost('openai', 'gpt-4', null);
       expect(mockCost).toHaveBeenCalledWith('openai', 'gpt-4', null);
+    });
+  });
+
+  describe('AI Models overrides wiring', () => {
+    it('installs the stored price override into core calculateCost and loads the snapshot', () => {
+      installLLMRouter();
+      expect(mockLoadOverrides).toHaveBeenCalledOnce();
+
+      // gpt-4o catalog: $2.50 / $10.00 per 1M
+      expect(calculateCost('openai', 'gpt-4o', 1_000_000, 1_000_000)).toBeCloseTo(12.5, 6);
+      mockPriceOverride.mockReturnValueOnce({
+        inputPricePerMillion: 100,
+        outputPricePerMillion: 200,
+      });
+      expect(calculateCost('openai', 'gpt-4o', 1_000_000, 1_000_000)).toBe(300);
+      expect(mockPriceOverride).toHaveBeenCalledWith('openai', 'gpt-4o');
     });
   });
 });

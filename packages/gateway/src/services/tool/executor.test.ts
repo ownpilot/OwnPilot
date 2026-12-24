@@ -1708,4 +1708,41 @@ describe('Tool Executor', () => {
       expect(mockDynamicRegistry.setCallableTools).toHaveBeenCalled();
     });
   });
+
+  // F1250: executeTool deduplicates identical (user, tool, args) calls through the idempotency store. It used to
+  // store EVERY result for the repo default of 24h, so one transient failure was replayed for a day and a repeated
+  // read (e.g. list_tasks after add_task) returned a day-old answer.
+  describe('executeTool - idempotency store', () => {
+    it('F1250: does not cache failed results (a retry must re-run the tool)', async () => {
+      mockToolRegistry.has.mockReturnValue(true);
+      mockToolRegistry.execute.mockResolvedValue({
+        ok: true,
+        value: { content: 'ECONNRESET', isError: true },
+      });
+      const failed = await executeTool('flaky_tool', { q: 1 }, 'user-1');
+      expect(failed.success).toBe(false);
+      expect(mockIdempotencyRepo.setRecord).not.toHaveBeenCalled();
+    });
+
+    it('F1251: caches successful results only for a short dedup window', async () => {
+      mockToolRegistry.has.mockReturnValue(true);
+      mockToolRegistry.execute.mockResolvedValue({
+        ok: true,
+        value: { content: 'fine', isError: false },
+      });
+      await executeTool('read_tool', { q: 1 }, 'user-1');
+      expect(mockIdempotencyRepo.setRecord).toHaveBeenCalledTimes(1);
+      const ttlMs = (mockIdempotencyRepo.setRecord.mock.calls[0] as unknown[])[3] as number;
+      expect(ttlMs).toBeGreaterThan(0);
+      expect(ttlMs).toBeLessThanOrEqual(60_000);
+    });
+
+    it('F1250: a registry-level failure (ok:false) is not cached either', async () => {
+      mockToolRegistry.has.mockReturnValue(true);
+      mockToolRegistry.execute.mockResolvedValue({ ok: false, error: new Error('boom') });
+      const failed = await executeTool('flaky_tool', { q: 2 }, 'user-1');
+      expect(failed.success).toBe(false);
+      expect(mockIdempotencyRepo.setRecord).not.toHaveBeenCalled();
+    });
+  });
 });

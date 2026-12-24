@@ -2,7 +2,8 @@
  * CLI Chat Provider Tests
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { EventEmitter } from 'node:events';
 
 // Mock binary-utils before importing the module
 vi.mock('../binary-utils.js', () => ({
@@ -28,6 +29,18 @@ vi.mock('node:child_process', async (importOriginal) => {
   return {
     ...actual,
     spawn: (...args: unknown[]) => mockSpawn(...args),
+  };
+});
+
+// IS_WIN override for the cancel/kill tests (null = real platform value).
+const platformOverride = vi.hoisted(() => ({ win: null as boolean | null }));
+vi.mock('./chat-parsers.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./chat-parsers.js')>();
+  return {
+    ...actual,
+    get IS_WIN() {
+      return platformOverride.win ?? actual.IS_WIN;
+    },
   };
 });
 
@@ -466,6 +479,208 @@ describe('CliChatProvider', () => {
       expect(chunks.some((c) => Array.isArray(c.toolCalls) && c.toolCalls.length === 1)).toBe(true);
       expect(chunks.at(-1)?.content).toBe('Pending tasks loaded.');
       expect(chunks.at(-1)?.done).toBe(true);
+    });
+  });
+
+  describe('cancel', () => {
+    type FakeProc = EventEmitter & {
+      stdout: EventEmitter;
+      stderr: EventEmitter;
+      stdin: { write: () => boolean; end: () => void };
+      pid: number;
+      killed: boolean;
+      exitCode: number | null;
+      signalCode: string | null;
+      kill: (sig?: string) => boolean;
+    };
+    const request = { messages: [{ role: 'user' as const, content: 'go' }], model: { model: '' } };
+
+    /** Fake CLI: emits `stdout` and exits, or (stdout undefined) runs until killed. */
+    function fakeProc(
+      stdout?: string,
+      opts: { ignoreSigterm?: boolean; kills?: string[] } = {}
+    ): FakeProc {
+      const p = new EventEmitter() as FakeProc;
+      p.stdout = new EventEmitter();
+      p.stderr = new EventEmitter();
+      p.stdin = { write: () => true, end: () => undefined };
+      p.pid = 4242;
+      p.killed = false;
+      p.exitCode = null;
+      p.signalCode = null;
+      const exit = (code: number | null, sig: string | null) => {
+        p.exitCode = code;
+        p.signalCode = sig;
+        p.emit('exit', code, sig);
+        p.emit('close', code, sig);
+      };
+      p.kill = (sig = 'SIGTERM') => {
+        opts.kills?.push(sig);
+        p.killed = true; // Node sets this once the signal is sent
+        if (sig === 'SIGKILL' || !opts.ignoreSigterm) exit(null, sig);
+        return true;
+      };
+      if (stdout !== undefined) {
+        queueMicrotask(() => {
+          p.stdout.emit('data', Buffer.from(stdout));
+          exit(0, null);
+        });
+      }
+      return p;
+    }
+
+    const INTENT = '{"type":"ownpilot_tool_intent","calls":[{"name":"t1","arguments":{}}]}';
+    const FINAL = '{"type":"ownpilot_final_response","content":"done"}';
+
+    // mockReset, not clearAllMocks: unconsumed mockImplementationOnce entries
+    // (a cancelled bridge leaves scripted rounds unused) must not leak.
+    beforeEach(() => mockSpawn.mockReset());
+    afterEach(() => {
+      mockSpawn.mockReset();
+      platformOverride.win = null;
+      vi.useRealTimers();
+    });
+
+    it('stops a ToolBridge loop cancelled mid-tool: no further CLI round or tool call (complete + stream)', async () => {
+      for (const mode of ['complete', 'stream'] as const) {
+        mockSpawn.mockReset();
+        mockSpawn
+          .mockImplementationOnce(() => fakeProc(INTENT))
+          .mockImplementationOnce(() => fakeProc(INTENT))
+          .mockImplementationOnce(() => fakeProc(FINAL));
+        const executed: string[] = [];
+        const provider: CliChatProvider = new CliChatProvider({
+          binary: 'gemini',
+          toolBridge: {
+            tools: {
+              executeToolCall: async (tc: { id: string; name: string }) => {
+                executed.push(tc.name);
+                provider.cancel(); // user pressed Stop while the tool ran
+                return { toolCallId: tc.id, content: 'ok', isError: false };
+              },
+            } as unknown as ToolRegistry,
+            toolDefinitions: [
+              { name: 't1', description: 'd', parameters: { type: 'object', properties: {} } },
+            ],
+            conversationId: 'c',
+          },
+        });
+
+        let ok = true;
+        if (mode === 'complete') {
+          ok = (await provider.complete(request)).ok;
+        } else {
+          for await (const chunk of provider.stream(request)) if (!chunk.ok) ok = false;
+        }
+
+        expect(ok).toBe(false);
+        expect(mockSpawn).toHaveBeenCalledTimes(1);
+        expect(executed).toEqual(['t1']);
+      }
+    });
+
+    it('skips the rest of a round when cancel() lands during its first tool call (complete + stream)', async () => {
+      const INTENT3 =
+        '{"type":"ownpilot_tool_intent","calls":[{"name":"t1","arguments":{}},{"name":"t2","arguments":{}},{"name":"t3","arguments":{}}]}';
+      for (const mode of ['complete', 'stream'] as const) {
+        mockSpawn.mockReset();
+        mockSpawn
+          .mockImplementationOnce(() => fakeProc(INTENT3))
+          .mockImplementationOnce(() => fakeProc(FINAL));
+        const executed: string[] = [];
+        const provider: CliChatProvider = new CliChatProvider({
+          binary: 'gemini',
+          toolBridge: {
+            tools: {
+              executeToolCall: async (tc: { id: string; name: string }) => {
+                executed.push(tc.name);
+                if (tc.name === 't1') provider.cancel(); // Stop while t1 runs
+                return { toolCallId: tc.id, content: 'ok', isError: false };
+              },
+            } as unknown as ToolRegistry,
+            toolDefinitions: ['t1', 't2', 't3'].map((name) => ({
+              name,
+              description: 'd',
+              parameters: { type: 'object' as const, properties: {} },
+            })),
+            conversationId: 'c',
+          },
+        });
+
+        let ok = true;
+        if (mode === 'complete') {
+          ok = (await provider.complete(request)).ok;
+        } else {
+          for await (const chunk of provider.stream(request)) if (!chunk.ok) ok = false;
+        }
+
+        expect(ok).toBe(false);
+        expect(executed).toEqual(['t1']);
+      }
+    });
+
+    it('a cancel() with nothing in flight does not affect the next request', async () => {
+      mockSpawn.mockImplementationOnce(() => fakeProc('{"response":"hello"}'));
+      const provider = new CliChatProvider({ binary: 'gemini' });
+      provider.cancel();
+      const result = await provider.complete(request);
+      expect(result.ok && result.value.content).toBe('hello');
+    });
+
+    it('escalates to SIGKILL 5 s after SIGTERM when the CLI ignores it (POSIX)', async () => {
+      platformOverride.win = false;
+      vi.useFakeTimers();
+      const kills: string[] = [];
+      mockSpawn.mockImplementationOnce(() => fakeProc(undefined, { ignoreSigterm: true, kills }));
+      const provider = new CliChatProvider({ binary: 'gemini', timeout: 60_000 });
+      const done = provider.complete(request);
+      await vi.advanceTimersByTimeAsync(0);
+      provider.cancel();
+      await vi.advanceTimersByTimeAsync(4_999);
+      expect(kills).toEqual(['SIGTERM']);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(kills).toEqual(['SIGTERM', 'SIGKILL']);
+      await done;
+    });
+
+    it('does not SIGKILL a CLI that exited on SIGTERM (POSIX)', async () => {
+      platformOverride.win = false;
+      vi.useFakeTimers();
+      const kills: string[] = [];
+      mockSpawn.mockImplementationOnce(() => fakeProc(undefined, { kills }));
+      const provider = new CliChatProvider({ binary: 'gemini', timeout: 60_000 });
+      const done = provider.complete(request);
+      await vi.advanceTimersByTimeAsync(0);
+      provider.cancel();
+      await vi.advanceTimersByTimeAsync(6_000);
+      await done;
+      expect(kills).toEqual(['SIGTERM']);
+    });
+
+    it('kills the whole process tree on Windows (cmd.exe wraps the CLI)', async () => {
+      platformOverride.win = true;
+      const kills: string[] = [];
+      const cli = fakeProc(undefined, { kills });
+      const taskkill = new EventEmitter();
+      mockSpawn.mockImplementation((cmd: string) => {
+        if (cmd !== 'taskkill') return cli;
+        queueMicrotask(() => {
+          cli.kill('SIGKILL'); // taskkill /T /F ends the tree
+          taskkill.emit('exit', 0);
+        });
+        return taskkill;
+      });
+      const provider = new CliChatProvider({ binary: 'gemini', timeout: 60_000 });
+      const done = provider.complete(request);
+      await vi.waitFor(() => expect(mockSpawn).toHaveBeenCalledTimes(1));
+      provider.cancel();
+      await done;
+      expect(mockSpawn).toHaveBeenLastCalledWith(
+        'taskkill',
+        ['/pid', '4242', '/T', '/F'],
+        expect.objectContaining({ windowsHide: true })
+      );
+      expect(kills).toEqual(['SIGKILL']); // only via taskkill, no direct cmd.exe-only kill
     });
   });
 

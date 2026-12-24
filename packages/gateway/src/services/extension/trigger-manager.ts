@@ -20,13 +20,13 @@ const log = getLog('ExtTriggerManager');
 /**
  * Activate all triggers defined in an extension manifest.
  * De-duplicates by removing existing triggers with the same prefix first.
+ * The de-dup runs even when the manifest declares no triggers: an update that
+ * drops every trigger must still remove the previous version's triggers.
  */
 export async function activateExtensionTriggers(
   manifest: ExtensionManifest,
   userId: string
 ): Promise<void> {
-  if (!manifest.triggers?.length) return;
-
   let triggerService;
   try {
     triggerService = getTriggerService();
@@ -48,7 +48,7 @@ export async function activateExtensionTriggers(
     log.warn(`Failed to clean existing triggers for ${manifest.id}`, { error: String(e) });
   }
 
-  for (const trigger of manifest.triggers) {
+  for (const trigger of manifest.triggers ?? []) {
     try {
       await triggerService.createTrigger(userId, {
         name: `${prefix} ${trigger.name}`,
@@ -65,6 +65,35 @@ export async function activateExtensionTriggers(
       });
     }
   }
+}
+
+/**
+ * Activate triggers for enabled extensions that have none yet. Extensions
+ * installed while the trigger service was unavailable (the boot scan runs
+ * before it is installed) were skipped by activateExtensionTriggers. Existing
+ * triggers are left alone so user toggles and run history survive restarts.
+ */
+export async function activateMissingTriggers(userId = 'default'): Promise<number> {
+  let triggerService;
+  try {
+    triggerService = getTriggerService();
+  } catch {
+    return 0; // Trigger service not yet available
+  }
+  let activated = 0;
+  try {
+    const names = (await triggerService.listTriggers(userId)).map((t) => t.name);
+    for (const ext of extensionsRepo.getEnabled()) {
+      if (!ext.manifest.triggers?.length) continue;
+      const prefix = `[Ext:${ext.id}]`;
+      if (names.some((n) => n.startsWith(prefix))) continue;
+      await activateExtensionTriggers(ext.manifest, userId);
+      activated++;
+    }
+  } catch (e) {
+    log.warn('Failed to activate missing extension triggers', { error: String(e) });
+  }
+  return activated;
 }
 
 /**

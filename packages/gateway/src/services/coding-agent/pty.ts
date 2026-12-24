@@ -59,6 +59,43 @@ export function resolveCommand(
   return { file: 'cmd.exe', args: ['/c', `"${inner}"`] };
 }
 
+/**
+ * Arguments for node-pty's spawn().
+ *
+ * On Windows node-pty builds the command line itself from an args ARRAY,
+ * escaping every `"` as `\"` (MSVCRT rules cmd.exe does not understand), and it
+ * ignores child_process's `windowsVerbatimArguments`. The cmd.exe line from
+ * resolveCommand() then arrives as `/c \"\"prog\" ...` and cmd fails ("The
+ * network path was not found."), so no PTY session ever started the CLI.
+ * node-pty passes a STRING args value through verbatim, so hand it the
+ * already-quoted command line instead.
+ */
+function ptySpawnArgs(resolved: { args: string[] }): string[] | string {
+  return IS_WINDOWS ? resolved.args.join(' ') : resolved.args;
+}
+
+/**
+ * Kill a node-pty process.
+ *
+ * node-pty's Windows kill(signal) throws "Signals not supported on windows."
+ * for ANY signal argument; every caller here swallows that throw, so the CLI
+ * was never killed on Windows (terminate, timeout and shutdown all leaked it).
+ * Without a signal node-pty kills the whole console process list, which also
+ * reaches the CLI that cmd.exe launched. That is already a hard kill, so on
+ * Windows kill only once: a second immediate kill() on the same pty can crash
+ * node-pty natively (and the SIGTERM→SIGKILL escalation has nothing to add).
+ */
+const killedWindowsPtys = new WeakSet<IPty>();
+function killPty(proc: IPty, signal?: string): void {
+  if (!IS_WINDOWS) {
+    proc.kill(signal);
+    return;
+  }
+  if (killedWindowsPtys.has(proc)) return;
+  killedWindowsPtys.add(proc);
+  proc.kill();
+}
+
 // ANSI escape code regex (compatible with strip-ansi)
 
 const ANSI_REGEX =
@@ -92,7 +129,7 @@ interface IPty {
 interface IPtyModule {
   spawn: (
     file: string,
-    args: string[],
+    args: string[] | string,
     options: {
       name?: string;
       cols?: number;
@@ -144,13 +181,12 @@ export async function runWithPty(
 
     let proc: IPty;
     try {
-      proc = ptyModule.spawn(resolved.file, resolved.args, {
+      proc = ptyModule.spawn(resolved.file, ptySpawnArgs(resolved), {
         name: 'xterm-color',
         cols,
         rows,
         cwd,
         env,
-        ...(IS_WINDOWS ? { windowsVerbatimArguments: true } : {}),
       });
     } catch (err) {
       // EBADF on macOS or other spawn errors
@@ -162,12 +198,12 @@ export async function runWithPty(
     const timer = setTimeout(() => {
       killed = true;
       try {
-        proc.kill('SIGTERM');
+        killPty(proc, 'SIGTERM');
         // Force kill after 5s. unref so this fallback doesn't hold the
         // event loop after SIGTERM successfully exits the process.
         setTimeout(() => {
           try {
-            proc.kill('SIGKILL');
+            killPty(proc, 'SIGKILL');
           } catch {
             // Process may already be dead
           }
@@ -265,13 +301,12 @@ export async function spawnStreamingPty(
 
   let proc: IPty;
   try {
-    proc = ptyModule.spawn(resolved.file, resolved.args, {
+    proc = ptyModule.spawn(resolved.file, ptySpawnArgs(resolved), {
       name: 'xterm-color',
       cols,
       rows,
       cwd,
       env,
-      ...(IS_WINDOWS ? { windowsVerbatimArguments: true } : {}),
     });
   } catch (err) {
     throw new Error(`Failed to spawn PTY process: ${err}`);
@@ -283,12 +318,12 @@ export async function spawnStreamingPty(
   const timer = setTimeout(() => {
     killed = true;
     try {
-      proc.kill('SIGTERM');
+      killPty(proc, 'SIGTERM');
       // unref the SIGKILL fallback so it doesn't keep the loop alive
       // when SIGTERM exits cleanly.
       setTimeout(() => {
         try {
-          proc.kill('SIGKILL');
+          killPty(proc, 'SIGKILL');
         } catch {
           // Process may already be dead
         }
@@ -320,7 +355,7 @@ export async function spawnStreamingPty(
       killed = true;
       clearTimeout(timer);
       try {
-        proc.kill(signal);
+        killPty(proc, signal);
       } catch {
         // Process may already be dead
       }
@@ -404,8 +439,17 @@ export function spawnStreamingProcess(
     killed = true;
     proc.kill('SIGTERM');
     // unref so this SIGKILL fallback doesn't hold the loop after clean exit.
+    // Guard on exitCode/signalCode, NOT `.killed`: Node sets `.killed` the
+    // moment SIGTERM is *sent*, so `!proc.killed` was always false here and a
+    // CLI ignoring SIGTERM was never force-killed.
     setTimeout(() => {
-      if (!proc.killed) proc.kill('SIGKILL');
+      if (proc.exitCode === null && proc.signalCode === null) {
+        try {
+          proc.kill('SIGKILL');
+        } catch {
+          // Process may already be dead
+        }
+      }
     }, 5000).unref?.();
     callbacks.onError(`Process timed out after ${timeout}ms`);
   }, timeout);

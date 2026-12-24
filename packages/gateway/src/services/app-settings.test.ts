@@ -59,7 +59,11 @@ import {
   API_KEY_PREFIX,
   PROVIDER_OAUTH_CONFIG_PREFIX,
   getEffectiveAllowedDirs,
+  getDefaultModel,
+  resolveDefaultProviderAndModel,
 } from './app-settings.js';
+import { localProvidersRepo } from '../db/repositories/index.js';
+import { getDefaultModelForProvider } from '@ownpilot/core/agent';
 
 describe('getResolvedAuth', () => {
   beforeEach(() => {
@@ -268,5 +272,61 @@ describe('getEffectiveAllowedDirs (CODING-AGENT-CWD)', () => {
     mockGet.mockResolvedValue(JSON.stringify(['/work']));
     process.env.OWNPILOT_CODING_AGENT_ANY_DIR = 'true';
     expect(await getEffectiveAllowedDirs()).toEqual(['/work']);
+  });
+});
+
+describe('getDefaultModel (provider-aware)', () => {
+  // The saved global model belongs to the saved global provider; another
+  // provider must never be handed it (e.g. anthropic + gpt-4o).
+  let store: Map<string, string>;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    store = new Map([
+      ['default_ai_provider', 'openai'],
+      ['default_ai_model', 'gpt-4o'],
+    ]);
+    mockGet.mockImplementation(async (key: string) => store.get(key) ?? null);
+    mockGetByPrefix.mockResolvedValue([
+      { key: `${API_KEY_PREFIX}openai`, value: 'k1' },
+      { key: `${API_KEY_PREFIX}anthropic`, value: 'k2' },
+    ]);
+    vi.mocked(localProvidersRepo.getProvider).mockResolvedValue(null);
+    vi.mocked(localProvidersRepo.getDefault).mockResolvedValue(null);
+  });
+
+  const anthropicDefault = getDefaultModelForProvider('anthropic')?.id;
+
+  it('never returns the saved global model for a different provider', async () => {
+    expect(anthropicDefault).toBeTruthy();
+    expect(await getDefaultModel('anthropic')).toBe(anthropicDefault);
+    expect(await resolveDefaultProviderAndModel('anthropic', 'default')).toEqual({
+      provider: 'anthropic',
+      model: anthropicDefault,
+    });
+  });
+
+  it('returns the saved model for its own provider and when no provider is given', async () => {
+    expect(await getDefaultModel('openai')).toBe('gpt-4o');
+    expect(await getDefaultModel()).toBe('gpt-4o');
+  });
+
+  it('keeps the saved model as fallback for a provider without a catalog entry', async () => {
+    expect(await getDefaultModel('custom-local-provider-xyz')).toBe('gpt-4o');
+  });
+
+  it('does not lend a disabled saved local provider model to the fallback provider', async () => {
+    store.set('default_ai_provider', 'ollama');
+    store.set('default_ai_model', 'llama3.2:latest');
+    vi.mocked(localProvidersRepo.getProvider).mockImplementation(async (id: string) =>
+      id === 'ollama' ? ({ id: 'ollama', isEnabled: false } as never) : null
+    );
+
+    const resolved = await resolveDefaultProviderAndModel('default', 'default');
+    expect(resolved).toEqual({
+      provider: 'openai',
+      model: getDefaultModelForProvider('openai')?.id,
+    });
+    expect(await getDefaultModel('ollama')).toBe('llama3.2:latest');
   });
 });

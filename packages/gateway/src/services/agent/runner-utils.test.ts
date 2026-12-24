@@ -28,6 +28,9 @@ const mockCalculateCost = vi.hoisted(() => vi.fn(() => 0.005));
 const mockResolveForProcess = vi.hoisted(() =>
   vi.fn(() => ({ provider: 'openai', model: 'gpt-4o' }))
 );
+const mockDefaultModelForRoutedProvider = vi.hoisted(() =>
+  vi.fn(async (provider: string) => `${provider}-default-model`)
+);
 const mockGetProviderApiKey = vi.hoisted(() => vi.fn(() => 'test-api-key'));
 const mockLoadProviderConfig = vi.hoisted(() => vi.fn(() => null));
 const mockNativeProviders = vi.hoisted(() => new Set(['openai', 'anthropic']));
@@ -109,6 +112,7 @@ vi.mock('@ownpilot/core/costs', async (importOriginal) => ({
 
 vi.mock('../llm/model-routing.js', () => ({
   resolveForProcess: mockResolveForProcess,
+  getDefaultModelForRoutedProvider: mockDefaultModelForRoutedProvider,
 }));
 
 vi.mock('./cache.js', () => ({
@@ -116,6 +120,8 @@ vi.mock('./cache.js', () => ({
   loadProviderConfig: mockLoadProviderConfig,
   NATIVE_PROVIDERS: mockNativeProviders,
 }));
+
+vi.mock('../../tools/overrides/index.js', () => ({ registerToolOverrides: vi.fn() }));
 
 vi.mock('../../tools/agent-tool-registry.js', () => ({
   registerGatewayTools: mockRegisterGatewayTools,
@@ -172,6 +178,25 @@ describe('agent-runner-utils', () => {
   // --------------------------------------------------------------------------
 
   describe('resolveProviderAndModel()', () => {
+    it('resolves default provider and model sentinels through the process route', async () => {
+      expect(await resolveProviderAndModel('default', 'default', 'pulse')).toMatchObject({
+        provider: 'openai',
+        model: 'gpt-4o',
+      });
+    });
+    it('resolves the default model sentinel for an explicitly selected provider', async () => {
+      expect(await resolveProviderAndModel('anthropic', 'default')).toMatchObject({
+        provider: 'anthropic',
+        model: 'anthropic-default-model',
+      });
+    });
+    it('preserves an explicit model while resolving the default provider sentinel', async () => {
+      expect(await resolveProviderAndModel('default', 'custom-model')).toMatchObject({
+        provider: 'openai',
+        model: 'custom-model',
+      });
+    });
+
     it('returns explicit provider and model when both provided', async () => {
       const result = await resolveProviderAndModel('anthropic', 'claude-3-opus');
       expect(result).toEqual({ provider: 'anthropic', model: 'claude-3-opus' });
@@ -184,10 +209,18 @@ describe('agent-runner-utils', () => {
       expect(mockResolveForProcess).toHaveBeenCalledWith('pulse');
     });
 
-    it('uses explicit provider with resolved model', async () => {
+    it('uses the explicit provider default model, never the routed provider model', async () => {
+      // Routed pair is openai/gpt-4o — gpt-4o must not be sent to anthropic.
       const result = await resolveProviderAndModel('anthropic', undefined);
       expect(result.provider).toBe('anthropic');
-      expect(result.model).toBe('gpt-4o'); // from resolver
+      expect(result.model).toBe('anthropic-default-model');
+      expect(mockDefaultModelForRoutedProvider).toHaveBeenCalledWith('anthropic');
+    });
+
+    it('keeps the routed model when the explicit provider equals the routed provider', async () => {
+      const result = await resolveProviderAndModel('openai', undefined);
+      expect(result).toMatchObject({ provider: 'openai', model: 'gpt-4o' });
+      expect(mockDefaultModelForRoutedProvider).not.toHaveBeenCalled();
     });
 
     it('uses resolved provider with explicit model', async () => {
@@ -398,14 +431,22 @@ describe('agent-runner-utils', () => {
       const result = calculateExecutionCost('openai', 'gpt-4', {
         promptTokens: 100,
         completionTokens: 50,
+        cachedTokens: 80,
       });
-      expect(mockCalculateCost).toHaveBeenCalledWith('openai', 'gpt-4', 100, 50);
+      expect(mockCalculateCost).toHaveBeenCalledWith(
+        'openai',
+        'gpt-4',
+        100,
+        50,
+        undefined,
+        expect.objectContaining({ cachedTokens: 80 })
+      );
       expect(result).toBe(0.005);
     });
 
     it('defaults missing token counts to 0', () => {
       calculateExecutionCost('openai', 'gpt-4', {});
-      expect(mockCalculateCost).toHaveBeenCalledWith('openai', 'gpt-4', 0, 0);
+      expect(mockCalculateCost).toHaveBeenCalledWith('openai', 'gpt-4', 0, 0, undefined, {});
     });
   });
 

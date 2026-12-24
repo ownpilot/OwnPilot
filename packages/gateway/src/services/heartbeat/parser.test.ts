@@ -153,6 +153,13 @@ describe('parseSchedule', () => {
     expect(result.cron).toBe('0 9 1 * *');
   });
 
+  it('does not read the hour of a bare "Every Month HH:MM" as the day of month', () => {
+    expect(parseSchedule('Every Month 9:30').cron).toBe('30 9 1 * *');
+    expect(parseSchedule('Every Month 23:00').cron).toBe('0 23 1 * *');
+    expect(parseSchedule('Every Month 0:15').cron).toBe('15 0 1 * *');
+    expect(parseSchedule('Every Month 15 10:00').cron).toBe('0 10 15 * *');
+  });
+
   // ==========================================================================
   // Case insensitivity
   // ==========================================================================

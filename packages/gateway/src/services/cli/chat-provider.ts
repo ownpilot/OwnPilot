@@ -76,6 +76,55 @@ export function escapeWindowsArg(arg: string): string {
   return escaped;
 }
 
+/** Grace period between SIGTERM and SIGKILL when stopping a CLI (POSIX). */
+const KILL_GRACE_MS = 5000;
+
+/**
+ * Stop a CLI process on cancel / timeout.
+ *
+ * - Windows: the CLI is spawned through cmd.exe (`shell: true`), so
+ *   `proc.kill()` only terminates cmd.exe and leaves the CLI itself running
+ *   (still holding the stdout pipe, so the stream/completion never ends).
+ *   Kill the whole process tree instead.
+ * - POSIX: SIGTERM, then SIGKILL if still alive after the grace period.
+ *   `proc.killed` turns true as soon as SIGTERM is *sent*, so liveness is
+ *   judged by exitCode/signalCode.
+ */
+function stopCliProcess(proc: ChildProcess): void {
+  const alive = () => proc.exitCode === null && proc.signalCode === null;
+  if (!alive()) return;
+  const killDirect = (signal?: NodeJS.Signals) => {
+    try {
+      proc.kill(signal);
+    } catch {
+      // already gone
+    }
+  };
+
+  if (IS_WIN && proc.pid !== undefined) {
+    try {
+      const killer = spawn('taskkill', ['/pid', String(proc.pid), '/T', '/F'], {
+        windowsHide: true,
+        stdio: 'ignore',
+      });
+      killer.on('error', () => killDirect());
+      killer.on('exit', (code) => {
+        if (code !== 0 && alive()) killDirect();
+      });
+    } catch {
+      killDirect();
+    }
+    return;
+  }
+
+  killDirect('SIGTERM');
+  // unref so this fallback timer doesn't hold the event loop after SIGTERM
+  // successfully exits the process.
+  setTimeout(() => {
+    if (alive()) killDirect('SIGKILL');
+  }, KILL_GRACE_MS).unref?.();
+}
+
 interface CliChatProviderConfig {
   /** CLI binary name */
   binary: CliChatBinary;
@@ -176,6 +225,10 @@ export class CliChatProvider implements IProvider {
   private readonly config: CliChatProviderConfig;
   private readonly definition: (typeof CLI_DEFINITIONS)[CliChatBinary];
   private currentProcess: ChildProcess | null = null;
+  /** Bumped by cancel(); a ToolBridge loop started earlier must not run another round. */
+  private cancelGeneration = 0;
+  /** Aborted by cancel(); stops a ToolBridge loop between the tool calls of a round. */
+  private cancelController = new AbortController();
 
   /** Correlation ID for real-time MCP tool call tracking */
   readonly correlationId?: string;
@@ -339,27 +392,22 @@ export class CliChatProvider implements IProvider {
     model: string
   ): Promise<Result<CompletionResponse, InternalError>> {
     const bridge = this.config.toolBridge!;
+    const completeFn = this.bridgeCompleteFn(model);
+    const signal = this.cancelController.signal;
 
     // Import ToolBridge dynamically to avoid circular deps
     const { runToolBridgeLoop } = await import('./tool-bridge.js');
 
     try {
-      const bridgeResult = await runToolBridgeLoop(
-        request.messages,
-        async (msgs) => {
-          const result = await this.completeSingle(msgs, model);
-          if (!result.ok) throw new Error(result.error.message);
-          return result.value.content;
-        },
-        {
-          tools: bridge.tools,
-          toolDefinitions: bridge.toolDefinitions,
-          conversationId: bridge.conversationId,
-          userId: bridge.userId,
-          workspaceDir: this.config.cwd,
-          maxRounds: bridge.maxRounds,
-        }
-      );
+      const bridgeResult = await runToolBridgeLoop(request.messages, completeFn, {
+        tools: bridge.tools,
+        toolDefinitions: bridge.toolDefinitions,
+        conversationId: bridge.conversationId,
+        userId: bridge.userId,
+        workspaceDir: this.config.cwd,
+        maxRounds: bridge.maxRounds,
+        signal,
+      });
 
       // Convert ToolBridge result to CompletionResponse
       const response: CompletionResponse = {
@@ -447,18 +495,31 @@ export class CliChatProvider implements IProvider {
     return ok([...this.definition.models]);
   }
 
-  /** Cancel ongoing CLI process */
+  /** Cancel ongoing CLI process (and any ToolBridge loop driving it) */
   cancel(): void {
-    if (this.currentProcess && !this.currentProcess.killed) {
-      this.currentProcess.kill('SIGTERM');
-      // unref so this fallback timer doesn't hold the event loop for 5s
-      // after SIGTERM successfully exits the process.
-      setTimeout(() => {
-        if (this.currentProcess && !this.currentProcess.killed) {
-          this.currentProcess.kill('SIGKILL');
-        }
-      }, 5000).unref?.();
-    }
+    this.cancelGeneration++;
+    this.cancelController.abort();
+    this.cancelController = new AbortController();
+    if (this.currentProcess) stopCliProcess(this.currentProcess);
+  }
+
+  /**
+   * ToolBridge completion fn bound to the current cancel generation: once
+   * cancel() is called, no further CLI round is spawned and the output of a
+   * round that was running is not acted on (no tool calls from it).
+   */
+  private bridgeCompleteFn(model: string): (msgs: readonly Message[]) => Promise<string> {
+    const generation = this.cancelGeneration;
+    const ensureNotCancelled = () => {
+      if (this.cancelGeneration !== generation) throw new Error('CLI request cancelled');
+    };
+    return async (msgs) => {
+      ensureNotCancelled();
+      const result = await this.completeSingle(msgs, model);
+      ensureNotCancelled();
+      if (!result.ok) throw new Error(result.error.message);
+      return result.value.content;
+    };
   }
 
   // ---------------------------------------------------------------------------
@@ -491,7 +552,7 @@ export class CliChatProvider implements IProvider {
     }
 
     const timer = setTimeout(() => {
-      proc.kill('SIGTERM');
+      stopCliProcess(proc);
     }, timeout);
 
     let buffer = '';
@@ -573,6 +634,8 @@ export class CliChatProvider implements IProvider {
     id: string
   ): AsyncGenerator<Result<StreamChunk, InternalError>, void, unknown> {
     const bridge = this.config.toolBridge!;
+    const completeFn = this.bridgeCompleteFn(model);
+    const signal = this.cancelController.signal;
     const queue: Array<Result<StreamChunk, InternalError> | null> = [];
     let wake: (() => void) | null = null;
 
@@ -593,88 +656,81 @@ export class CliChatProvider implements IProvider {
 
     void (async () => {
       try {
-        const bridgeResult = await runToolBridgeLoop(
-          request.messages,
-          async (msgs) => {
-            const result = await this.completeSingle(msgs, model);
-            if (!result.ok) throw new Error(result.error.message);
-            return result.value.content;
+        const bridgeResult = await runToolBridgeLoop(request.messages, completeFn, {
+          tools: bridge.tools,
+          toolDefinitions: bridge.toolDefinitions,
+          conversationId: bridge.conversationId,
+          userId: bridge.userId,
+          workspaceDir: this.config.cwd,
+          maxRounds: bridge.maxRounds,
+          signal,
+          onRoundStart: (round) => {
+            push(
+              ok({
+                id,
+                done: false,
+                metadata: { type: 'tool_bridge_status', phase: 'round_start', round },
+              })
+            );
           },
-          {
-            tools: bridge.tools,
-            toolDefinitions: bridge.toolDefinitions,
-            conversationId: bridge.conversationId,
-            userId: bridge.userId,
-            workspaceDir: this.config.cwd,
-            maxRounds: bridge.maxRounds,
-            onRoundStart: (round) => {
-              push(
-                ok({
-                  id,
-                  done: false,
-                  metadata: { type: 'tool_bridge_status', phase: 'round_start', round },
-                })
-              );
-            },
-            onToolCallsParsed: (calls, round) => {
-              push(
-                ok({
-                  id,
-                  done: false,
-                  toolCalls: calls.map((call, index) => ({
-                    id: `bridge_${round}_${index}_${Date.now()}`,
-                    name: call.name,
-                    arguments: JSON.stringify(call.arguments),
-                  })),
-                  metadata: {
-                    type: 'tool_bridge_status',
-                    phase: 'tool_calls_parsed',
-                    round,
-                    count: calls.length,
+          onToolCallsParsed: (calls, round) => {
+            push(
+              ok({
+                id,
+                done: false,
+                toolCalls: calls.map((call, index) => ({
+                  id: `bridge_${round}_${index}_${Date.now()}`,
+                  name: call.name,
+                  arguments: JSON.stringify(call.arguments),
+                })),
+                metadata: {
+                  type: 'tool_bridge_status',
+                  phase: 'tool_calls_parsed',
+                  round,
+                  count: calls.length,
+                },
+              })
+            );
+          },
+          onToolStart: (toolCall) => {
+            push(
+              ok({
+                id,
+                done: false,
+                metadata: {
+                  type: 'tool_bridge_progress',
+                  phase: 'tool_start',
+                  toolCall: {
+                    id: toolCall.id,
+                    name: toolCall.name,
+                    arguments: toolCall.arguments,
                   },
-                })
-              );
-            },
-            onToolStart: (toolCall) => {
-              push(
-                ok({
-                  id,
-                  done: false,
-                  metadata: {
-                    type: 'tool_bridge_progress',
-                    phase: 'tool_start',
-                    toolCall: {
-                      id: toolCall.id,
-                      name: toolCall.name,
-                      arguments: toolCall.arguments,
-                    },
+                },
+              })
+            );
+          },
+          onToolEnd: (toolCall, result) => {
+            push(
+              ok({
+                id,
+                done: false,
+                metadata: {
+                  type: 'tool_bridge_progress',
+                  phase: 'tool_end',
+                  toolCall: {
+                    id: toolCall.id,
+                    name: toolCall.name,
+                    arguments: toolCall.arguments,
                   },
-                })
-              );
-            },
-            onToolEnd: (toolCall, result) => {
-              push(
-                ok({
-                  id,
-                  done: false,
-                  metadata: {
-                    type: 'tool_bridge_progress',
-                    phase: 'tool_end',
-                    toolCall: {
-                      id: toolCall.id,
-                      name: toolCall.name,
-                      arguments: toolCall.arguments,
-                    },
-                    result: {
-                      success: !(result.isError ?? false),
-                      preview: result.content.substring(0, 500),
-                    },
+                  result: {
+                    success: !(result.isError ?? false),
+                    preview: result.content.substring(0, 500),
                   },
-                })
-              );
-            },
-          }
-        );
+                },
+              })
+            );
+          },
+        });
 
         push(
           ok({
@@ -784,12 +840,7 @@ export class CliChatProvider implements IProvider {
 
       const timer = setTimeout(() => {
         killed = true;
-        proc.kill('SIGTERM');
-        // unref so this SIGKILL fallback doesn't hold the event loop for
-        // 5s after SIGTERM successfully exits the process.
-        setTimeout(() => {
-          if (!proc.killed) proc.kill('SIGKILL');
-        }, 5000).unref?.();
+        stopCliProcess(proc);
       }, timeout);
 
       proc.stdout?.on('data', (chunk: Buffer) => {
