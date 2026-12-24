@@ -324,7 +324,6 @@ export {
   HeartbeatMetricsCollector,
   BudgetForecaster,
   SoulEvolutionEngine,
-  CrewManager,
   getCrewTemplate,
   listCrewTemplates,
 } from './soul/index.js';
@@ -385,9 +384,6 @@ export type {
   IHeartbeatLogRepository,
   HeartbeatLogEntry,
   IReflectionEngine,
-  ICrewRepository,
-  IAgentRepository as ISoulAgentRepository,
-  ITriggerRepository as ISoulTriggerRepository,
   CrewTemplate,
   AgentSoulTemplate,
 } from './soul/index.js';
