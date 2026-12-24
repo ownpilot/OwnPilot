@@ -211,6 +211,7 @@ vi.mock('../../db/seeds/default-agents.js', () => ({
 }));
 
 vi.mock('@ownpilot/core/agent', () => ({
+  getDefaultModelForProvider: vi.fn(() => ({ id: 'catalog-default' })),
   debugLog: {
     getRecent: vi.fn(() => []),
   },

@@ -5,6 +5,7 @@
  * for the daily briefing feature.
  */
 
+import { fallbackModel } from '../llm/fallback-model.js';
 import type { DailyBriefingData, AIBriefing } from './types.js';
 import { getLog } from '../log.js';
 
@@ -149,7 +150,7 @@ export async function generateAIBriefing(
 
     const { getDefaultProvider, getDefaultModel } = await import('../app-settings.js');
     const provider = options?.provider ?? (await getDefaultProvider()) ?? 'openai';
-    const model = options?.model ?? (await getDefaultModel(provider)) ?? 'gpt-4o-mini';
+    const model = options?.model ?? (await getDefaultModel(provider)) ?? fallbackModel(provider);
 
     try {
       const { getOrCreateChatAgent } = await import('../agent/service.js');

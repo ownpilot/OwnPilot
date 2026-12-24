@@ -5,6 +5,7 @@
  * Separated from chat.ts (AI streaming logic) for maintainability.
  */
 
+import { fallbackModel } from '../../services/llm/fallback-model.js';
 import { LOCAL_OWNER_ID } from '../../config/defaults.js';
 import { Hono } from 'hono';
 import {
@@ -939,7 +940,7 @@ chatHistoryRoutes.post('/reset-context', async (c) => {
 
   // Reset specific provider/model context
   const provider = body.provider ?? 'openai';
-  const model = body.model ?? (await getDefaultModel(provider)) ?? 'gpt-4o';
+  const model = body.model ?? (await getDefaultModel(provider)) ?? fallbackModel(provider);
 
   const result = resetChatAgentContext(provider, model);
   // Clear prompt tracking for the old conversation (new one will re-initialize)
@@ -967,7 +968,8 @@ chatHistoryRoutes.post('/reset-context', async (c) => {
  */
 chatHistoryRoutes.get('/context-detail', async (c) => {
   const provider = c.req.query('provider') ?? (await getDefaultProvider()) ?? 'openai';
-  const model = c.req.query('model') ?? (await getDefaultModel(provider)) ?? 'gpt-4o';
+  const model =
+    c.req.query('model') ?? (await getDefaultModel(provider)) ?? fallbackModel(provider);
   // The web chat's agent is cached per conversation — without the id the
   // lookup can only reach an agent created without one.
   const conversationId = c.req.query('conversationId') || undefined;
@@ -998,7 +1000,7 @@ chatHistoryRoutes.post('/compact', async (c) => {
   }>(c);
 
   const provider = body?.provider ?? (await getDefaultProvider()) ?? 'openai';
-  const model = body?.model ?? (await getDefaultModel(provider)) ?? 'gpt-4o';
+  const model = body?.model ?? (await getDefaultModel(provider)) ?? fallbackModel(provider);
   // The web chat's agent is cached per conversation (see getContextBreakdown).
   const conversationId =
     typeof body?.conversationId === 'string' && body.conversationId

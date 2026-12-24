@@ -5,6 +5,7 @@
  * pause/resume, checkpointing, and failure recovery.
  */
 
+import { fallbackModel } from '../services/llm/fallback-model.js';
 import { EventEmitter } from 'events';
 import {
   type Plan,
@@ -872,7 +873,7 @@ export class PlanExecutor extends EventEmitter {
         const resolved = await resolveDefaultProviderAndModel('default', 'default');
         const agent = await getOrCreateChatAgent(
           resolved.provider ?? 'openai',
-          resolved.model ?? 'gpt-4o-mini'
+          resolved.model ?? fallbackModel(resolved.provider ?? undefined)
         );
 
         // Build the prompt with choices if provided

@@ -8,6 +8,7 @@
  * Trust boundary: Channel plugin responses are normalised via per-plugin normalizers before reaching this code; the casts below adapt the normalised shape to the canonical channel-event type. The normalizer is the trust boundary.
  */
 
+import { fallbackModel } from '../services/llm/fallback-model.js';
 import { timingSafeEqual } from 'node:crypto';
 import { InboundFloodGuard } from './flood-guard.js';
 import {
@@ -847,7 +848,7 @@ export class ChannelServiceImpl implements IChannelService {
             : undefined;
         const agent = await getOrCreateChatAgent(
           routing.provider ?? 'openai',
-          routing.model ?? 'gpt-4o',
+          routing.model ?? fallbackModel(routing.provider ?? undefined),
           fallback
         );
         const systemPrompt = agent.getConversation().systemPrompt;

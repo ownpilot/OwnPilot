@@ -68,6 +68,7 @@ vi.mock('../../services/agent/cache.js', () => ({
 
 vi.mock('@ownpilot/core/agent', () => ({
   createProvider: (...args: unknown[]) => mockCreateProvider(...args),
+  getDefaultModelForProvider: () => ({ id: 'catalog-default' }),
 }));
 
 vi.mock('@ownpilot/core/services', () => ({
@@ -966,7 +967,7 @@ describe('image-overrides', () => {
         });
       });
 
-      it('defaults model to gpt-4o when resolvedModel is null', async () => {
+      it('defaults to the catalog model when resolvedModel is null', async () => {
         mockResolveProviderAndModel.mockResolvedValue({ provider: 'openai', model: null });
         mockGetProviderApiKey.mockResolvedValue('sk-key');
         mockLoadProviderConfig.mockReturnValue({});
@@ -976,7 +977,7 @@ describe('image-overrides', () => {
 
         expect(provider.complete).toHaveBeenCalledWith(
           expect.objectContaining({
-            model: expect.objectContaining({ model: 'gpt-4o' }),
+            model: expect.objectContaining({ model: 'catalog-default' }),
           })
         );
       });

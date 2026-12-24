@@ -11,6 +11,7 @@
  * - routes/chat.ts:             Route handlers (this file) + backward compat re-exports
  */
 
+import { fallbackModel } from '../../services/llm/fallback-model.js';
 import { restoreHistory } from '../../services/agent/restore-history.js';
 import { stripTurnContext } from '../../services/agent/turn-context.js';
 import { LOCAL_OWNER_ID } from '../../config/defaults.js';
@@ -283,13 +284,13 @@ chatRoutes.post('/', async (c) => {
     // User explicitly selected provider/model — honor it directly
     provider = body.provider ?? 'openai';
     requestedModel = body.model ?? (await getDefaultModel(provider));
-    model = requestedModel ?? 'gpt-4o';
+    model = requestedModel ?? fallbackModel(provider);
   } else {
     // Use per-process model routing with waterfall to global default
     const resolved = await getLLMRouter().pick({ process: 'chat' });
     provider = resolved.provider ?? 'openai';
     requestedModel = resolved.model;
-    model = requestedModel ?? 'gpt-4o';
+    model = requestedModel ?? fallbackModel(provider);
     if (resolved.fallbackProvider && resolved.fallbackModel) {
       routingFallback = { provider: resolved.fallbackProvider, model: resolved.fallbackModel };
     }

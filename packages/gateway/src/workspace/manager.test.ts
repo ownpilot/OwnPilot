@@ -11,6 +11,7 @@
  * `channel:message` subscription.
  */
 
+import { fallbackModel } from '../services/llm/fallback-model.js';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { WorkspaceMessage, WorkspaceState, Workspace } from './types.js';
 import type { IncomingMessage } from '../ws/types.js';
@@ -1382,7 +1383,7 @@ describe('WorkspaceManager', () => {
       expect(mockGetOrCreateChatAgent).toHaveBeenCalledWith('anthropic', 'claude-opus-4');
     });
 
-    it('falls back to openai/gpt-4o-mini when resolver returns null values', async () => {
+    it('falls back to the OpenAI catalog default when resolver returns null values', async () => {
       mockResolveProviderAndModel.mockReturnValue({ provider: null, model: null });
 
       const ws = manager.create({ name: 'WS', settings: { autoReply: false } });
@@ -1392,7 +1393,7 @@ describe('WorkspaceManager', () => {
       add(makeMessage({ role: 'user', content: 'test' }));
       await gen('test-channel');
 
-      expect(mockGetOrCreateChatAgent).toHaveBeenCalledWith('openai', 'gpt-4o-mini');
+      expect(mockGetOrCreateChatAgent).toHaveBeenCalledWith('openai', fallbackModel());
     });
 
     it('sends the response to the channel when a channel is found', async () => {
