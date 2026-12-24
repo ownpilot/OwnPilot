@@ -4,7 +4,7 @@ import {
   DEFAULT_ENABLED_GROUPS,
   getEnabledTools,
   getToolGroups,
-  getGroupForTool,
+  getGroupsForTool,
   getToolStats,
 } from './tool-config.js';
 
@@ -43,8 +43,8 @@ describe('TOOL_GROUPS', () => {
     }
   });
 
-  it('has exactly 14 groups', () => {
-    expect(groupIds.length).toBe(14);
+  it('has exactly 15 groups', () => {
+    expect(groupIds.length).toBe(15);
   });
 
   it('always-on groups have alwaysOn flag', () => {
@@ -89,7 +89,7 @@ describe('TOOL_GROUPS', () => {
   });
 
   describe('no duplicate tool names', () => {
-    it('has no duplicate tool names across all groups', () => {
+    it('has no duplicate tool names, except web search inside webFetch', () => {
       const seen = new Set<string>();
       const duplicates: string[] = [];
 
@@ -102,7 +102,7 @@ describe('TOOL_GROUPS', () => {
         }
       }
 
-      expect(duplicates).toEqual([]);
+      expect(duplicates.sort()).toEqual([...TOOL_GROUPS.webSearch!.tools].sort());
     });
   });
 
@@ -220,6 +220,7 @@ describe('DEFAULT_ENABLED_GROUPS', () => {
     expect(DEFAULT_ENABLED_GROUPS).toContain('goals');
     expect(DEFAULT_ENABLED_GROUPS).toContain('utilities');
     expect(DEFAULT_ENABLED_GROUPS).toContain('customTools');
+    expect(DEFAULT_ENABLED_GROUPS).toContain('webSearch');
   });
 
   it('does not contain disabled-by-default groups', () => {
@@ -380,106 +381,106 @@ describe('getToolGroups', () => {
 });
 
 // ===========================================================================
-// getGroupForTool
+// getGroupsForTool
 // ===========================================================================
 
-describe('getGroupForTool', () => {
+describe('getGroupsForTool', () => {
   it('finds the correct group for a core tool', () => {
-    const group = getGroupForTool('get_current_time');
+    const [group] = getGroupsForTool('get_current_time');
     expect(group).toBeDefined();
     expect(group?.id).toBe('core');
   });
 
   it('finds the correct group for a filesystem tool', () => {
-    const group = getGroupForTool('read_file');
+    const [group] = getGroupsForTool('read_file');
     expect(group).toBeDefined();
     expect(group?.id).toBe('filesystem');
   });
 
   it('finds the correct group for a task tool (personalData)', () => {
-    const group = getGroupForTool('add_task');
+    const [group] = getGroupsForTool('add_task');
     expect(group).toBeDefined();
     expect(group?.id).toBe('personalData');
   });
 
   it('finds the correct group for a note tool (personalData)', () => {
-    const group = getGroupForTool('add_note');
+    const [group] = getGroupsForTool('add_note');
     expect(group).toBeDefined();
     expect(group?.id).toBe('personalData');
   });
 
   it('finds the correct group for a memory tool', () => {
-    const group = getGroupForTool('create_memory');
+    const [group] = getGroupsForTool('create_memory');
     expect(group).toBeDefined();
     expect(group?.id).toBe('memory');
   });
 
   it('finds the correct group for a goal tool', () => {
-    const group = getGroupForTool('create_goal');
+    const [group] = getGroupsForTool('create_goal');
     expect(group).toBeDefined();
     expect(group?.id).toBe('goals');
   });
 
   it('finds the correct group for code execution tool', () => {
-    const group = getGroupForTool('execute_javascript');
+    const [group] = getGroupsForTool('execute_javascript');
     expect(group).toBeDefined();
     expect(group?.id).toBe('codeExecution');
   });
 
   it('finds the correct group for an email tool (communication)', () => {
-    const group = getGroupForTool('send_email');
+    const [group] = getGroupsForTool('send_email');
     expect(group).toBeDefined();
     expect(group?.id).toBe('communication');
   });
 
   it('finds the correct group for a weather tool (communication)', () => {
-    const group = getGroupForTool('get_weather');
+    const [group] = getGroupsForTool('get_weather');
     expect(group).toBeDefined();
     expect(group?.id).toBe('communication');
   });
 
   it('finds the correct group for a git tool (devTools)', () => {
-    const group = getGroupForTool('git_commit');
+    const [group] = getGroupsForTool('git_commit');
     expect(group).toBeDefined();
     expect(group?.id).toBe('devTools');
   });
 
   it('finds the correct group for a custom tools tool', () => {
-    const group = getGroupForTool('create_tool');
+    const [group] = getGroupsForTool('create_tool');
     expect(group).toBeDefined();
     expect(group?.id).toBe('customTools');
   });
 
   it('finds the correct group for an image tool (media)', () => {
-    const group = getGroupForTool('analyze_image');
+    const [group] = getGroupsForTool('analyze_image');
     expect(group).toBeDefined();
     expect(group?.id).toBe('media');
   });
 
   it('finds the correct group for an expense tool (finance)', () => {
-    const group = getGroupForTool('add_expense');
+    const [group] = getGroupsForTool('add_expense');
     expect(group).toBeDefined();
     expect(group?.id).toBe('finance');
   });
 
   it('finds the correct group for a utility tool', () => {
-    const group = getGroupForTool('format_json');
+    const [group] = getGroupsForTool('format_json');
     expect(group).toBeDefined();
     expect(group?.id).toBe('utilities');
   });
 
   it('returns undefined for an unknown tool', () => {
-    const group = getGroupForTool('nonexistent_tool_xyz');
+    const [group] = getGroupsForTool('nonexistent_tool_xyz');
     expect(group).toBeUndefined();
   });
 
   it('returns undefined for an empty string', () => {
-    const group = getGroupForTool('');
+    const [group] = getGroupsForTool('');
     expect(group).toBeUndefined();
   });
 
   it('resolves namespaced tool names via base name', () => {
-    const group = getGroupForTool('core.get_current_time');
+    const [group] = getGroupsForTool('core.get_current_time');
     expect(group).toBeDefined();
     expect(group?.id).toBe('core');
   });

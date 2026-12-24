@@ -49,7 +49,7 @@ export {
   FAMILIAR_TOOLS,
   getEnabledTools,
   getToolGroups,
-  getGroupForTool,
+  getGroupsForTool,
   type ToolGroupConfig,
 } from '../tool-config.js';
 

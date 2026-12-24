@@ -70,7 +70,7 @@ export {
   FAMILIAR_TOOLS,
   getEnabledTools,
   getToolGroups,
-  getGroupForTool,
+  getGroupsForTool,
   getToolStats,
   type ToolGroupConfig,
 } from './tool-config.js';

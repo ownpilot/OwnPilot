@@ -92,7 +92,7 @@ vi.mock('@ownpilot/core/tools', () => ({
   validateRequiredParams: mockValidateRequiredParams,
   qualifyToolName: mockQualifyToolName,
   getBaseName: mockGetBaseName,
-  getGroupForTool: vi.fn().mockReturnValue(undefined),
+  getGroupsForTool: vi.fn().mockReturnValue([]),
 }));
 
 vi.mock('@ownpilot/core/services', () => ({
