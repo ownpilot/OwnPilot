@@ -14,6 +14,7 @@ import { getSoulsRepository } from '../../db/repositories/souls.js';
 import { getHeartbeatLogRepository } from '../../db/repositories/heartbeats/log.js';
 import { getSharedToolRegistry } from '../../services/tool/executor.js';
 import { runAgentHeartbeat } from '../../services/heartbeat/soul-service.js';
+import { syncHeartbeatTriggers } from './heartbeat-triggers.js';
 import {
   apiResponse,
   apiError,
@@ -489,11 +490,13 @@ soulAgentRoutes.post('/:agentId/command', async (c) => {
       case 'pause':
         await repo.setHeartbeatEnabled(agentId, false);
         soul.heartbeat.enabled = false;
+        await syncHeartbeatTriggers(agentId, soul.heartbeat);
         result = { message: 'Agent paused', agentId };
         break;
       case 'resume':
         await repo.setHeartbeatEnabled(agentId, true);
         soul.heartbeat.enabled = true;
+        await syncHeartbeatTriggers(agentId, soul.heartbeat);
         result = { message: 'Agent resumed', agentId };
         break;
       case 'reset_budget':

@@ -106,8 +106,20 @@ debugRoutes.delete('/', async (c) => {
  * Enable/disable debug logging
  */
 debugRoutes.post('/toggle', async (c) => {
-  const body = await c.req.json<{ enabled?: boolean }>();
-  const enabled = body.enabled ?? !debugLog.isEnabled();
+  const body: unknown = await c.req.json();
+  const requested =
+    typeof body === 'object' && body !== null && !Array.isArray(body)
+      ? (body as { enabled?: unknown }).enabled
+      : null;
+  // A non-boolean (e.g. the string "false") is truthy and would turn capture ON.
+  if (requested === null || (requested !== undefined && typeof requested !== 'boolean')) {
+    return apiError(
+      c,
+      { code: ERROR_CODES.VALIDATION_ERROR, message: 'enabled must be a boolean when provided' },
+      400
+    );
+  }
+  const enabled = typeof requested === 'boolean' ? requested : !debugLog.isEnabled();
 
   debugLog.setEnabled(enabled);
 

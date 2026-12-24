@@ -247,6 +247,82 @@ describe('cliChatRoutes', () => {
         provider: 'claude-code',
       });
     });
+
+    describe('client abort', () => {
+      function setupInstalledProvider() {
+        mockIsCliChatProvider.mockReturnValue(true);
+        mockGetCliBinaryFromProviderId.mockReturnValue('claude');
+        mockIsBinaryInstalled.mockReturnValue(true);
+        mockGetCliChatProviderDefinition.mockReturnValue({
+          id: 'claude-code',
+          defaultModel: 'claude-3-5-sonnet',
+        });
+      }
+
+      it('cancels the CLI when the client aborts mid-run', async () => {
+        setupInstalledProvider();
+        let settle!: (v: unknown) => void;
+        let started!: () => void;
+        const startedP = new Promise<void>((r) => (started = r));
+        const mockProvider = {
+          complete: vi.fn().mockImplementation(() => {
+            started();
+            return new Promise((r) => (settle = r));
+          }),
+          cancel: vi.fn(() => settle({ ok: false, error: { message: 'CLI request cancelled' } })),
+        };
+        mockCreateCliChatProvider.mockReturnValue(mockProvider);
+
+        const ac = new AbortController();
+        const resP = createApp().request('/test/claude-code', {
+          method: 'POST',
+          signal: ac.signal,
+        });
+        await startedP;
+        ac.abort();
+        const body = await (await resP).json();
+
+        expect(mockProvider.cancel).toHaveBeenCalledTimes(1);
+        expect(body.data).toMatchObject({ success: false, error: 'CLI request cancelled' });
+      });
+
+      it('does not start the CLI for an already-aborted request', async () => {
+        setupInstalledProvider();
+        mockCreateCliChatProvider.mockReturnValue({
+          complete: vi.fn().mockResolvedValue({ ok: true, value: { content: 'hi', model: 'm' } }),
+          cancel: vi.fn(),
+        });
+        const ac = new AbortController();
+        ac.abort();
+        const res = await createApp().request('/test/claude-code', {
+          method: 'POST',
+          signal: ac.signal,
+        });
+        const body = await res.json();
+
+        expect(mockCreateCliChatProvider).not.toHaveBeenCalled();
+        expect(body.data).toMatchObject({ success: false, error: 'Request aborted' });
+      });
+
+      it('does not cancel after the test completed', async () => {
+        setupInstalledProvider();
+        const mockProvider = {
+          complete: vi.fn().mockResolvedValue({ ok: true, value: { content: 'hi', model: 'm' } }),
+          cancel: vi.fn(),
+        };
+        mockCreateCliChatProvider.mockReturnValue(mockProvider);
+
+        const ac = new AbortController();
+        const res = await createApp().request('/test/claude-code', {
+          method: 'POST',
+          signal: ac.signal,
+        });
+        expect((await res.json()).data.success).toBe(true);
+        ac.abort();
+
+        expect(mockProvider.cancel).not.toHaveBeenCalled();
+      });
+    });
   });
 
   describe('GET /models/:id', () => {

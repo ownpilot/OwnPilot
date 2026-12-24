@@ -216,119 +216,64 @@ costRoutes.get('/breakdown', async (c) => {
   const startDate = getPeriodStart(period);
   const endDate = new Date();
 
-  const summary = await usageTracker.getSummary(startDate, endDate, userId);
-
-  // Enrich with DB-backed records for durability (graceful — endpoint works even if repo unavailable)
-  type DbSummary = Awaited<
-    ReturnType<import('../db/repositories/costs/usage.js').UsageRepository['getSummary']>
-  >;
-  let dbSummary: DbSummary = {
-    totalRecords: 0,
-    totalInputTokens: 0,
-    totalOutputTokens: 0,
-    totalCost: 0,
-    byProvider: {},
-    byModel: {},
-    byDay: {},
+  // ONE source of truth. Every UsageTracker record is also persisted to
+  // usage_records (services/usage-tracking.ts), so adding the DB summary on top
+  // of the in-memory one counted the current process twice (and the rows no
+  // longer summed to totalCost). Prefer the durable DB summary — it also holds
+  // pre-restart usage — and fall back to in-memory when the DB is unavailable.
+  type Stats = {
+    requests: number;
+    inputTokens: number;
+    outputTokens: number;
+    cost: number;
+    averageLatencyMs: number;
+  };
+  let source: {
+    totalCost: number;
+    byProvider: Record<string, Stats>;
+    byModel: Record<string, Stats & { provider: string }>;
+    daily: Array<{
+      date: string;
+      requests: number;
+      cost: number;
+      inputTokens: number;
+      outputTokens: number;
+    }>;
   };
   try {
     const dbRepo = await getUsageRepository();
-    dbSummary = await dbRepo.getSummary(startDate, endDate, userId ?? undefined);
+    const db = await dbRepo.getSummary(startDate, endDate, userId ?? undefined);
+    source = {
+      totalCost: db.totalCost,
+      byProvider: db.byProvider,
+      byModel: db.byModel,
+      daily: Object.entries(db.byDay).map(([date, stats]) => ({ date, ...stats })),
+    };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     log.warn(`[costs] DB summary unavailable, using in-memory only: ${msg}`);
+    const summary = await usageTracker.getSummary(startDate, endDate, userId);
+    source = {
+      totalCost: summary.totalCost,
+      byProvider: summary.byProvider,
+      byModel: summary.byModel,
+      daily: summary.daily,
+    };
   }
 
-  // Merge: use in-memory summary totals, supplement with DB breakdown data
-  const mergedByProvider: Record<
-    string,
-    {
-      requests: number;
-      inputTokens: number;
-      outputTokens: number;
-      cost: number;
-      averageLatencyMs: number;
-    }
-  > = {};
-  for (const [provider, stats] of Object.entries(summary.byProvider)) {
-    mergedByProvider[provider] = { ...stats };
-  }
-  for (const [provider, stats] of Object.entries(dbSummary.byProvider)) {
-    if (mergedByProvider[provider]) {
-      mergedByProvider[provider].requests += stats.requests;
-      mergedByProvider[provider].inputTokens += stats.inputTokens;
-      mergedByProvider[provider].outputTokens += stats.outputTokens;
-      mergedByProvider[provider].cost += stats.cost;
-    } else {
-      mergedByProvider[provider] = { ...stats, averageLatencyMs: 0 };
-    }
-  }
-
-  const mergedByModel: Record<
-    string,
-    {
-      provider: string;
-      requests: number;
-      inputTokens: number;
-      outputTokens: number;
-      cost: number;
-      averageLatencyMs: number;
-    }
-  > = {};
-  for (const [model, stats] of Object.entries(summary.byModel)) {
-    mergedByModel[model] = { ...stats };
-  }
-  for (const [model, stats] of Object.entries(dbSummary.byModel)) {
-    if (mergedByModel[model]) {
-      mergedByModel[model].requests += stats.requests;
-      mergedByModel[model].inputTokens += stats.inputTokens;
-      mergedByModel[model].outputTokens += stats.outputTokens;
-      mergedByModel[model].cost += stats.cost;
-    } else {
-      mergedByModel[model] = { ...stats, averageLatencyMs: 0 };
-    }
-  }
-
-  // Merge daily data
-  const mergedDaily = new Map<
-    string,
-    { date: string; requests: number; cost: number; inputTokens: number; outputTokens: number }
-  >();
-  for (const d of summary.daily) {
-    mergedDaily.set(d.date, {
-      date: d.date,
-      requests: d.requests,
-      cost: d.cost,
-      inputTokens: d.inputTokens,
-      outputTokens: d.outputTokens,
-    });
-  }
-  for (const [day, stats] of Object.entries(dbSummary.byDay)) {
-    const existing = mergedDaily.get(day);
-    if (existing) {
-      existing.requests += stats.requests;
-      existing.cost += stats.cost;
-      existing.inputTokens += stats.inputTokens;
-      existing.outputTokens += stats.outputTokens;
-    } else {
-      mergedDaily.set(day, { date: day, ...stats });
-    }
-  }
-
-  // Format provider breakdown
-  const byProvider = Object.entries(mergedByProvider).map(([provider, stats]) => ({
+  // averageLatencyMs is already an average in both sources — don't divide again.
+  const byProvider = Object.entries(source.byProvider).map(([provider, stats]) => ({
     provider,
     requests: stats.requests,
     inputTokens: stats.inputTokens,
     outputTokens: stats.outputTokens,
     cost: stats.cost,
     costFormatted: formatCost(stats.cost),
-    averageLatencyMs: stats.requests > 0 ? stats.averageLatencyMs / stats.requests : 0,
-    percentOfTotal: summary.totalCost > 0 ? (stats.cost / summary.totalCost) * 100 : 0,
+    averageLatencyMs: stats.averageLatencyMs,
+    percentOfTotal: source.totalCost > 0 ? (stats.cost / source.totalCost) * 100 : 0,
   }));
 
-  // Format model breakdown
-  const byModel = Object.entries(mergedByModel).map(([model, stats]) => ({
+  const byModel = Object.entries(source.byModel).map(([model, stats]) => ({
     model,
     provider: stats.provider,
     requests: stats.requests,
@@ -336,8 +281,8 @@ costRoutes.get('/breakdown', async (c) => {
     outputTokens: stats.outputTokens,
     cost: stats.cost,
     costFormatted: formatCost(stats.cost),
-    averageLatencyMs: stats.requests > 0 ? stats.averageLatencyMs / stats.requests : 0,
-    percentOfTotal: summary.totalCost > 0 ? (stats.cost / summary.totalCost) * 100 : 0,
+    averageLatencyMs: stats.averageLatencyMs,
+    percentOfTotal: source.totalCost > 0 ? (stats.cost / source.totalCost) * 100 : 0,
   }));
 
   // Sort by cost descending
@@ -347,11 +292,11 @@ costRoutes.get('/breakdown', async (c) => {
   return apiResponse(c, {
     period,
     userId: userId ?? 'all',
-    totalCost: summary.totalCost,
-    totalCostFormatted: formatCost(summary.totalCost),
+    totalCost: source.totalCost,
+    totalCostFormatted: formatCost(source.totalCost),
     byProvider,
     byModel,
-    daily: Array.from(mergedDaily.values())
+    daily: [...source.daily]
       .sort((a, b) => a.date.localeCompare(b.date))
       .map((d) => ({
         date: d.date,

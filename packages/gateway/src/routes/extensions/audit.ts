@@ -10,7 +10,7 @@
 
 import { LOCAL_OWNER_ID } from '../../config/defaults.js';
 import { Hono } from 'hono';
-import { createProvider, getProviderConfig as coreGetProviderConfig } from '@ownpilot/core/agent';
+import { createProvider } from '@ownpilot/core/agent';
 import type { AIProvider } from '@ownpilot/core/costs';
 import { getGatewayExtensionService } from '../../services/extension/accessor.js';
 import type { ExtensionManifest } from '../../services/extension/types.js';
@@ -30,6 +30,8 @@ import {
 } from '../helpers.js';
 import { resolveDefaultProviderAndModel, getApiKey } from '../settings.js';
 import { localProvidersRepo } from '../../db/repositories/index.js';
+// Resolves gateway local providers (LM Studio, Ollama, bridge-*) as well as the core catalogue.
+import { loadProviderConfig } from '../../services/agent/cache.js';
 import { getLog } from '../../services/log.js';
 
 const log = getLog('ExtensionAudit');
@@ -159,7 +161,7 @@ async function runLlmAudit(
     }
 
     // 3. Create provider instance
-    const providerConfig = coreGetProviderConfig(resolved.provider);
+    const providerConfig = loadProviderConfig(resolved.provider);
     const providerType = NATIVE_PROVIDERS.has(resolved.provider) ? resolved.provider : 'openai';
 
     const providerInstance = createProvider({

@@ -90,6 +90,7 @@ vi.mock('../settings.js', () => ({
 vi.mock('../../db/repositories/index.js', () => ({
   localProvidersRepo: {
     getProvider: vi.fn(async () => null),
+    getProviderSync: vi.fn(() => null),
   },
 }));
 

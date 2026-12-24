@@ -257,6 +257,9 @@ voiceRoutes.post('/synthesize', async (c) => {
       voice: body.voice,
       speed: body.speed,
       format: body.format,
+      // Cancel the provider request when the client disconnects instead of
+      // letting it run to the provider timeout.
+      signal: c.req.raw.signal,
     });
 
     // Return raw audio binary

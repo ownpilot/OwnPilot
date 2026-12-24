@@ -217,6 +217,17 @@ function getProviderIds(): string[] {
 }
 
 /**
+ * Load a built-in provider config for an id taken from the URL.
+ * `loadProviderConfig` path.joins `${id}.json` onto the provider data dir and
+ * Hono decodes `%2F` in path params, so only ids actually discovered in that
+ * dir may reach it — otherwise `..%2F..` reads (and GET /:id echoes) any JSON
+ * file the gateway can read.
+ */
+function loadKnownProviderConfig(id: string) {
+  return getProviderIds().includes(id) ? loadProviderConfig(id) : null;
+}
+
+/**
  * GET /providers - List all available providers
  */
 app.get('/', async (c) => {
@@ -320,6 +331,11 @@ app.get('/', async (c) => {
   };
   for (const cli of cliChatProviders) {
     if (!cli.installed) continue;
+    // CLI providers take toggle / billing overrides too (PATCH toggle, PUT config).
+    // A CLI is never billed per token here, so only a subscription override
+    // changes its 'free' billing display.
+    const override = overrideMap.get(cli.id);
+    const subscription = override?.billingType === 'subscription';
     providers.push({
       id: cli.id,
       name: cli.displayName,
@@ -336,11 +352,11 @@ app.get('/', async (c) => {
       },
       modelCount: cli.models.length,
       isConfigured: cli.authenticated,
-      isEnabled: true,
-      hasOverride: false,
-      billingType: 'free' as const,
-      subscriptionCostUsd: undefined,
-      subscriptionPlan: undefined,
+      isEnabled: override?.isEnabled !== false,
+      hasOverride: !!override,
+      billingType: subscription ? ('subscription' as const) : ('free' as const),
+      subscriptionCostUsd: subscription ? override.subscriptionCostUsd : undefined,
+      subscriptionPlan: subscription ? override.subscriptionPlan : undefined,
       configSource: 'database' as const, // CLI providers are auto-detected
       color: cliProviderColors[cli.id] ?? '#666666',
       apiKeyPlaceholder: undefined,
@@ -406,7 +422,7 @@ app.get('/:id', async (c) => {
     });
   }
 
-  const config = loadProviderConfig(id);
+  const config = loadKnownProviderConfig(id);
 
   if (!config) {
     return apiError(
@@ -472,7 +488,7 @@ app.get('/:id/models', (c) => {
     });
   }
 
-  const config = loadProviderConfig(id);
+  const config = loadKnownProviderConfig(id);
 
   if (!config) {
     return apiError(
@@ -515,6 +531,9 @@ app.get('/:id/config', async (c) => {
             baseUrl: userConfig.baseUrl,
             isEnabled: userConfig.isEnabled,
             notes: userConfig.notes,
+            billingType: userConfig.billingType,
+            subscriptionCostUsd: userConfig.subscriptionCostUsd,
+            subscriptionPlan: userConfig.subscriptionPlan,
           }
         : null,
       effectiveConfig: {
@@ -526,7 +545,7 @@ app.get('/:id/config', async (c) => {
     });
   }
 
-  const config = loadProviderConfig(id);
+  const config = loadKnownProviderConfig(id);
 
   if (!config) {
     return apiError(
@@ -555,6 +574,9 @@ app.get('/:id/config', async (c) => {
           isEnabled: userConfig.isEnabled,
           apiKeyEnv: userConfig.apiKeyEnv,
           notes: userConfig.notes,
+          billingType: userConfig.billingType,
+          subscriptionCostUsd: userConfig.subscriptionCostUsd,
+          subscriptionPlan: userConfig.subscriptionPlan,
         }
       : null,
     // Effective config (merged)
@@ -575,7 +597,7 @@ app.put('/:id/config', async (c) => {
   const userId = LOCAL_OWNER_ID;
 
   // CLI providers and regular providers both support config overrides
-  const config = loadProviderConfig(id);
+  const config = loadKnownProviderConfig(id);
   const isCli = !config && detectCliChatProviders().some((p) => p.id === id);
 
   if (!config && !isCli) {
@@ -595,7 +617,16 @@ app.put('/:id/config', async (c) => {
       return zodValidationError(c, parsed.error.issues);
     }
 
-    const { baseUrl, providerType, isEnabled, apiKeyEnv, notes } = parsed.data;
+    const {
+      baseUrl,
+      providerType,
+      isEnabled,
+      apiKeyEnv,
+      notes,
+      billingType,
+      subscriptionCostUsd,
+      subscriptionPlan,
+    } = parsed.data;
 
     const updated = await modelConfigsRepo.upsertUserProviderConfig({
       userId,
@@ -605,6 +636,9 @@ app.put('/:id/config', async (c) => {
       isEnabled,
       apiKeyEnv,
       notes,
+      billingType,
+      subscriptionCostUsd,
+      subscriptionPlan,
     });
 
     return apiResponse(c, {
@@ -615,6 +649,9 @@ app.put('/:id/config', async (c) => {
         isEnabled: updated.isEnabled,
         apiKeyEnv: updated.apiKeyEnv,
         notes: updated.notes,
+        billingType: updated.billingType,
+        subscriptionCostUsd: updated.subscriptionCostUsd,
+        subscriptionPlan: updated.subscriptionPlan,
       },
     });
   } catch (error) {
@@ -650,7 +687,7 @@ app.delete('/:id/config', async (c) => {
 app.patch('/:id/toggle', async (c) => {
   const id = c.req.param('id');
   const userId = LOCAL_OWNER_ID;
-  const config = loadProviderConfig(id);
+  const config = loadKnownProviderConfig(id);
   const isCli = !config && detectCliChatProviders().some((p) => p.id === id);
 
   if (!config && !isCli) {

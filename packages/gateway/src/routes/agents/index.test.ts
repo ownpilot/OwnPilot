@@ -110,6 +110,8 @@ vi.mock('@ownpilot/core/plugins', async (importOriginal) => ({
 
 vi.mock('../../db/repositories/index.js', () => ({
   agentsRepo: {
+    transaction: vi.fn(async (fn: () => Promise<unknown>) => fn()),
+    lockForUpdate: vi.fn(),
     getAll: vi.fn(),
     getPage: vi.fn(),
     count: vi.fn(),
@@ -123,6 +125,17 @@ vi.mock('../../db/repositories/index.js', () => ({
     getProviderSync: vi.fn(() => null),
     getProvider: vi.fn(async () => null),
   },
+}));
+
+vi.mock('../../db/repositories/agents/index.js', async () => ({
+  agentsRepo: (await import('../../db/repositories/index.js')).agentsRepo,
+}));
+vi.mock('../../db/repositories/souls.js', () => ({
+  getSoulsRepository: () => ({
+    lockForUpdate: vi.fn(),
+    getByAgentId: async () => null,
+    update: vi.fn(),
+  }),
 }));
 
 vi.mock('../../services/app-settings.js', () => ({

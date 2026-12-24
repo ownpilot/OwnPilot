@@ -7,6 +7,7 @@
 
 import { Hono, type Context } from 'hono';
 import { getTunnelService } from '../services/tunnel-service.js';
+import { isPasswordConfigured } from '../services/ui-session.js';
 import { apiError, apiResponse, ERROR_CODES, getErrorMessage } from './helpers.js';
 
 const app = new Hono();
@@ -105,6 +106,22 @@ app.post('/start', async (c) => {
   const password = validatePassword(body.password);
   if (!password.ok) {
     return apiError(c, { code: ERROR_CODES.INVALID_INPUT, message: password.error }, 400);
+  }
+
+  // cloudflared forwards internet traffic over loopback, and a loopback-bound
+  // gateway with no UI password treats every request as the implicit owner
+  // (bypassing API-key/JWT auth). Refuse to publish that until a UI password
+  // makes the gateway authenticate callers itself.
+  if (!isPasswordConfigured()) {
+    return apiError(
+      c,
+      {
+        code: 'TUNNEL_AUTH_REQUIRED',
+        message:
+          'Set a UI password before starting a tunnel: without one, every request reaching the gateway through the tunnel is treated as the authenticated owner.',
+      },
+      409
+    );
   }
 
   try {

@@ -18,7 +18,6 @@ import {
   apiResponse,
   apiError,
   ERROR_CODES,
-  sanitizeId,
   notFoundError,
   getErrorMessage,
   parseJsonBody,
@@ -41,7 +40,6 @@ import {
   evictAgentFromCache,
   generateAgentId,
   agentCache,
-  getProviderApiKey,
 } from '../../services/agent/cache.js';
 import { getOrCreateAgentInstance } from '../../services/agent/service.js';
 
@@ -73,6 +71,12 @@ export { getDefaultModel } from '../../services/app-settings.js';
 // =============================================================================
 
 export const agentRoutes = new Hono();
+import { profileDirectoryRoutes } from './profiles.js';
+import {
+  updateChatProfile,
+  ProfileConfigurationValidationError,
+} from '../../services/agent/profile-config.js';
+agentRoutes.route('/profiles', profileDirectoryRoutes);
 
 /**
  * List all agents (capped at 100)
@@ -205,68 +209,48 @@ agentRoutes.patch('/:id', async (c) => {
   const rawBody = await parseJsonBody(c);
   const { validateBody, updateAgentSchema } = await import('../../middleware/validation.js');
   const body = validateBody(updateAgentSchema, rawBody) as UpdateAgentRequest;
-
-  const existing = await agentsRepo.getById(id);
-  if (!existing) {
-    return notFoundError(c, 'Agent', id);
+  let config: Record<string, unknown> | undefined;
+  try {
+    const updated = await updateChatProfile(id, async (existing) => {
+      config = { ...existing.config };
+      for (const key of [
+        'maxTokens',
+        'temperature',
+        'maxTurns',
+        'maxToolCalls',
+        'tools',
+        'toolGroups',
+      ] as const) {
+        if (body[key] !== undefined) config[key] = body[key];
+      }
+      return {
+        name: body.name,
+        systemPrompt: body.systemPrompt,
+        provider: body.provider,
+        model: body.model,
+        config,
+      };
+    });
+    if (!updated) return notFoundError(c, 'Agent', id);
+    const newConfig = config ?? updated.config;
+    const { configuredTools, configuredToolGroups, tools } = resolveRecordTools(newConfig);
+    wsGateway.broadcast('data:changed', { entity: 'agent', action: 'updated', id });
+    return apiResponse(c, {
+      id: updated.id,
+      name: updated.name,
+      provider: updated.provider,
+      model: updated.model,
+      systemPrompt: updated.systemPrompt ?? '',
+      tools,
+      config: buildAgentConfigResponse(newConfig, configuredTools, configuredToolGroups),
+      createdAt: updated.createdAt.toISOString(),
+      updatedAt: updated.updatedAt.toISOString(),
+    });
+  } catch (error) {
+    if (error instanceof ProfileConfigurationValidationError)
+      return apiError(c, { code: error.code, message: error.message }, 400);
+    return apiError(c, { code: ERROR_CODES.UPDATE_FAILED, message: getErrorMessage(error) }, 500);
   }
-
-  // If provider is being changed to a specific provider (not 'default'), validate API key
-  if (body.provider && body.provider !== 'default' && body.provider !== existing.provider) {
-    const apiKey = await getProviderApiKey(body.provider);
-    if (!apiKey) {
-      return apiError(
-        c,
-        {
-          code: ERROR_CODES.INVALID_REQUEST,
-          message: `API key not configured for provider: ${sanitizeId(body.provider)}`,
-        },
-        400
-      );
-    }
-  }
-
-  // Build config updates
-  const existingConfig = existing.config as Record<string, unknown>;
-  const newConfig = { ...existingConfig };
-
-  if (body.maxTokens !== undefined) newConfig.maxTokens = body.maxTokens;
-  if (body.temperature !== undefined) newConfig.temperature = body.temperature;
-  if (body.maxTurns !== undefined) newConfig.maxTurns = body.maxTurns;
-  if (body.maxToolCalls !== undefined) newConfig.maxToolCalls = body.maxToolCalls;
-  if (body.tools !== undefined) newConfig.tools = body.tools;
-  if (body.toolGroups !== undefined) newConfig.toolGroups = body.toolGroups;
-
-  // Update database
-  const updated = await agentsRepo.update(id, {
-    name: body.name,
-    systemPrompt: body.systemPrompt,
-    provider: body.provider,
-    model: body.model,
-    config: newConfig,
-  });
-
-  if (!updated) {
-    return apiError(c, { code: ERROR_CODES.UPDATE_FAILED, message: 'Failed to update agent' }, 500);
-  }
-
-  // Invalidate cache to force recreation with new config
-  evictAgentFromCache(id);
-
-  const { configuredTools, configuredToolGroups, tools } = resolveRecordTools(newConfig);
-
-  wsGateway.broadcast('data:changed', { entity: 'agent', action: 'updated', id });
-  return apiResponse(c, {
-    id: updated.id,
-    name: updated.name,
-    provider: updated.provider,
-    model: updated.model,
-    systemPrompt: updated.systemPrompt ?? '',
-    tools,
-    config: buildAgentConfigResponse(newConfig, configuredTools, configuredToolGroups),
-    createdAt: updated.createdAt.toISOString(),
-    updatedAt: updated.updatedAt.toISOString(),
-  });
 });
 
 /**

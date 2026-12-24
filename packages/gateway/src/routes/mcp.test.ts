@@ -140,6 +140,7 @@ describe('MCP Routes', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockMcpClientService.isConnected.mockReturnValue(false);
+    mockMcpClientService.disconnect.mockResolvedValue(undefined);
     mockMcpClientService.getServerTools.mockReturnValue([]);
     mockToolRegistry.getAllTools.mockReturnValue([]);
     app = createApp();
@@ -658,7 +659,9 @@ describe('MCP Routes', () => {
       expect(mockRepo.update).toHaveBeenCalled();
     });
 
-    it('skips disconnect when server is not connected', async () => {
+    it('disconnects even when not connected yet (cancels an in-flight connect)', async () => {
+      // Regression: a connect still in its handshake is not "connected"; skipping
+      // disconnect let it commit afterwards with the old config.
       mockRepo.getById.mockResolvedValue(sampleServer);
       mockMcpClientService.isConnected.mockReturnValue(false);
       mockRepo.update.mockResolvedValue(sampleServer);
@@ -669,7 +672,7 @@ describe('MCP Routes', () => {
         body: JSON.stringify({ displayName: 'Updated' }),
       });
 
-      expect(mockMcpClientService.disconnect).not.toHaveBeenCalled();
+      expect(mockMcpClientService.disconnect).toHaveBeenCalledWith('test-server');
     });
 
     it('broadcasts update event via WebSocket', async () => {
@@ -754,14 +757,16 @@ describe('MCP Routes', () => {
       expect(mockRepo.delete).toHaveBeenCalledWith('mcp-1');
     });
 
-    it('skips disconnect when server is not connected', async () => {
+    it('disconnects even when not connected yet (cancels an in-flight connect)', async () => {
+      // Regression: a connect still in its handshake committed after the row
+      // was deleted (tools registered, child process alive).
       mockRepo.getById.mockResolvedValue(sampleServer);
       mockMcpClientService.isConnected.mockReturnValue(false);
       mockRepo.delete.mockResolvedValue(true);
 
       await app.request('/mcp/mcp-1', { method: 'DELETE' });
 
-      expect(mockMcpClientService.disconnect).not.toHaveBeenCalled();
+      expect(mockMcpClientService.disconnect).toHaveBeenCalledWith('test-server');
     });
 
     it('broadcasts deletion event via WebSocket', async () => {

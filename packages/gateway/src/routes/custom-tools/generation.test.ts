@@ -815,6 +815,22 @@ describe('Custom Tools Generation Routes', () => {
 
     // --- toggle_custom_tool ---
     describe('toggle_custom_tool', () => {
+      it('refuses to enable (or disable) a pending_approval tool', async () => {
+        // Regression: repo.enable() sets 'active' unconditionally, so the LLM
+        // could approve its own dangerous tool; disable-then-enable did the
+        // same in two steps.
+        for (const enabled of [true, false]) {
+          const result = await executeCustomToolTool('toggle_custom_tool', {
+            name: 'pending_tool',
+            enabled,
+          });
+          expect(result.success).toBe(false);
+          expect(result.requiresApproval).toBe(true);
+        }
+        expect(mockRepo.enable).not.toHaveBeenCalled();
+        expect(mockRepo.disable).not.toHaveBeenCalled();
+      });
+
       it('enables a tool', async () => {
         const result = await executeCustomToolTool('toggle_custom_tool', {
           name: 'test_tool',
@@ -867,6 +883,42 @@ describe('Custom Tools Generation Routes', () => {
 
     // --- update_custom_tool ---
     describe('update_custom_tool', () => {
+      it('refuses to add a dangerous permission without review', async () => {
+        // Regression: create_tool parks shell/filesystem/email tools in
+        // pending_approval, but update_custom_tool granted them to an active
+        // tool directly (and accepted unknown permission strings).
+        const result = await executeCustomToolTool('update_custom_tool', {
+          name: 'test_tool',
+          permissions: ['shell'],
+        });
+
+        expect(result.success).toBe(false);
+        expect(result.requiresApproval).toBe(true);
+        expect(mockRepo.update).not.toHaveBeenCalled();
+      });
+
+      it('rejects unknown permissions on update', async () => {
+        const result = await executeCustomToolTool('update_custom_tool', {
+          name: 'test_tool',
+          permissions: ['root'],
+        });
+
+        expect(result.success).toBe(false);
+        expect(result.error).toContain('Invalid permissions');
+      });
+
+      it('refuses to rewrite the code of a tool holding a dangerous permission', async () => {
+        mockRepo.getByName.mockResolvedValueOnce({ ...sampleTool, permissions: ['filesystem'] });
+
+        const result = await executeCustomToolTool('update_custom_tool', {
+          name: 'test_tool',
+          code: 'return { content: "new" };',
+        });
+
+        expect(result.success).toBe(false);
+        expect(mockRepo.update).not.toHaveBeenCalled();
+      });
+
       it('updates description', async () => {
         const result = await executeCustomToolTool('update_custom_tool', {
           name: 'test_tool',

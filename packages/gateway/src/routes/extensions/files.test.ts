@@ -40,6 +40,7 @@ vi.mock('node:fs', () => ({
   readdirSync: (...args: unknown[]) => mockReaddirSync(...args),
   // statSync is accessed via require('node:fs') inside scanDir
   statSync: (...args: unknown[]) => mockStatSync(...args),
+  realpathSync: (p: string) => p,
 }));
 
 // ---------------------------------------------------------------------------

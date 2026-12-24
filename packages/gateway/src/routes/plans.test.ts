@@ -362,6 +362,25 @@ describe('Plans Routes', () => {
       expect(res.status).toBe(500);
     });
 
+    it('answers 200 when the run ends paused (user_input step) or cancelled (user abort)', async () => {
+      // Pausing for input / a user Pause / a user Abort is the requested outcome,
+      // not a server error — only a failed run maps to 500.
+      mockPlanService.getPlan.mockResolvedValue({ id: 'p1', status: 'pending' });
+      for (const [status, message] of [
+        ['paused', 'Plan paused.'],
+        ['cancelled', 'Plan execution cancelled.'],
+      ] as const) {
+        for (const path of ['/plans/p1/execute', '/plans/p1/start']) {
+          mockPlanExecutor.execute.mockResolvedValueOnce({ status });
+          const res = await app.request(path, { method: 'POST' });
+          expect(res.status).toBe(200);
+          const json = await res.json();
+          expect(json.data.result.status).toBe(status);
+          expect(json.data.message).toBe(message);
+        }
+      }
+    });
+
     it('returns 500 when executor throws', async () => {
       mockPlanService.getPlan.mockResolvedValue({ id: 'p1', status: 'pending' });
       mockPlanExecutor.execute.mockRejectedValueOnce(new Error('Executor crashed'));
@@ -454,6 +473,18 @@ describe('Plans Routes', () => {
       expect(res.status).toBe(500);
       const json = await res.json();
       expect(json.error.code).toBe('RESUME_ERROR');
+    });
+
+    it('answers 200 when the resumed run pauses again', async () => {
+      mockPlanService.getPlan.mockResolvedValue({ id: 'p1', status: 'paused' });
+      mockPlanExecutor.resume.mockResolvedValueOnce({ status: 'paused' });
+
+      const res = await app.request('/plans/p1/resume', { method: 'POST' });
+
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.data.result.status).toBe('paused');
+      expect(json.data.message).toBe('Plan paused.');
     });
 
     it('returns 500 when resume executor throws', async () => {

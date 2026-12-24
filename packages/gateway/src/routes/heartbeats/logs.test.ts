@@ -27,6 +27,16 @@ vi.mock('../../db/repositories/heartbeats/log.js', () => ({
   getHeartbeatLogRepository: vi.fn(() => mockRepo),
 }));
 
+const { mockSoulsRepo } = vi.hoisted(() => ({
+  mockSoulsRepo: {
+    getByAgentId: vi.fn(async (_agentId: string): Promise<unknown> => ({ agentId: 'agent-1' })),
+  },
+}));
+
+vi.mock('../../db/repositories/souls.js', () => ({
+  getSoulsRepository: vi.fn(() => mockSoulsRepo),
+}));
+
 const { heartbeatLogRoutes } = await import('./logs.js');
 
 // ---------------------------------------------------------------------------
@@ -60,12 +70,27 @@ describe('Heartbeat Log Routes', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    mockRepo.listByUser.mockResolvedValue([sampleLog]);
-    mockRepo.countByUser.mockResolvedValue(1);
+    mockRepo.list.mockResolvedValue([sampleLog]);
+    mockRepo.count.mockResolvedValue(1);
     mockRepo.listByAgent.mockResolvedValue([sampleLog]);
-    mockRepo.getStatsByUser.mockResolvedValue({ total: 10, ok: 8, error: 2 });
-    mockRepo.isAgentOwnedByUser.mockResolvedValue(true);
+    mockRepo.getStats.mockResolvedValue({ total: 10, ok: 8, error: 2 });
+    mockSoulsRepo.getByAgentId.mockResolvedValue({ agentId: 'agent-1' });
     app = createApp();
+  });
+
+  // heartbeat_log.agent_id is a SOUL agent id. The repo's *ByUser /
+  // isAgentOwnedByUser helpers join the NL-cron `heartbeats` table (a different
+  // entity), so routing through them made every list empty, every per-agent
+  // request 404 and every stat zero (F930).
+  it('never scopes through the heartbeats-table join helpers', async () => {
+    await app.request('/heartbeat-logs');
+    await app.request('/heartbeat-logs/agent/agent-1');
+    await app.request('/heartbeat-logs/stats');
+    await app.request('/heartbeat-logs/stats?agentId=agent-1');
+    expect(mockRepo.listByUser).not.toHaveBeenCalled();
+    expect(mockRepo.countByUser).not.toHaveBeenCalled();
+    expect(mockRepo.getStatsByUser).not.toHaveBeenCalled();
+    expect(mockRepo.isAgentOwnedByUser).not.toHaveBeenCalled();
   });
 
   // ========================================================================
@@ -73,26 +98,28 @@ describe('Heartbeat Log Routes', () => {
   // ========================================================================
 
   describe('GET /heartbeat-logs', () => {
-    it('returns paginated list of logs scoped by userId', async () => {
+    it('returns the paginated list of logged cycles', async () => {
       const res = await app.request('/heartbeat-logs');
       expect(res.status).toBe(200);
       const json = await res.json();
       expect(json.data.items).toHaveLength(1);
       expect(json.data.total).toBe(1);
-      expect(mockRepo.listByUser).toHaveBeenCalledWith(
-        'default',
-        expect.any(Number),
-        expect.any(Number)
-      );
+      expect(mockRepo.list).toHaveBeenCalledWith(expect.any(Number), expect.any(Number));
+      expect(mockRepo.count).toHaveBeenCalled();
     });
 
     it('passes limit and offset to repo', async () => {
       await app.request('/heartbeat-logs?limit=5&offset=10');
-      expect(mockRepo.listByUser).toHaveBeenCalledWith('default', 5, 10);
+      expect(mockRepo.list).toHaveBeenCalledWith(5, 10);
+    });
+
+    it('clamps an oversized limit', async () => {
+      await app.request('/heartbeat-logs?limit=100000&offset=-3');
+      expect(mockRepo.list).toHaveBeenCalledWith(100, 0);
     });
 
     it('returns 500 when repo throws', async () => {
-      mockRepo.listByUser.mockRejectedValueOnce(new Error('DB error'));
+      mockRepo.list.mockRejectedValueOnce(new Error('DB error'));
       const res = await app.request('/heartbeat-logs');
       expect(res.status).toBe(500);
     });
@@ -103,12 +130,12 @@ describe('Heartbeat Log Routes', () => {
   // ========================================================================
 
   describe('GET /heartbeat-logs/agent/:id', () => {
-    it('returns logs for specific agent owned by user', async () => {
+    it('returns logs for an agent that has a soul', async () => {
       const res = await app.request('/heartbeat-logs/agent/agent-1');
       expect(res.status).toBe(200);
       const json = await res.json();
       expect(json.data).toHaveLength(1);
-      expect(mockRepo.isAgentOwnedByUser).toHaveBeenCalledWith('agent-1', 'default');
+      expect(mockSoulsRepo.getByAgentId).toHaveBeenCalledWith('agent-1');
       expect(mockRepo.listByAgent).toHaveBeenCalledWith(
         'agent-1',
         expect.any(Number),
@@ -116,8 +143,8 @@ describe('Heartbeat Log Routes', () => {
       );
     });
 
-    it('returns 404 when agent is not owned by user', async () => {
-      mockRepo.isAgentOwnedByUser.mockResolvedValueOnce(false);
+    it('returns 404 when the agent has no soul', async () => {
+      mockSoulsRepo.getByAgentId.mockResolvedValueOnce(null);
       const res = await app.request('/heartbeat-logs/agent/agent-other');
       expect(res.status).toBe(404);
       expect(mockRepo.listByAgent).not.toHaveBeenCalled();
@@ -140,29 +167,30 @@ describe('Heartbeat Log Routes', () => {
   // ========================================================================
 
   describe('GET /heartbeat-logs/stats', () => {
-    it('returns stats scoped to user without agentId filter', async () => {
+    it('returns overall stats without agentId filter', async () => {
       const res = await app.request('/heartbeat-logs/stats');
       expect(res.status).toBe(200);
       const json = await res.json();
       expect(json.data.total).toBe(10);
-      expect(mockRepo.getStatsByUser).toHaveBeenCalledWith('default', undefined);
+      expect(mockRepo.getStats).toHaveBeenCalledWith(undefined);
+      expect(mockSoulsRepo.getByAgentId).not.toHaveBeenCalled();
     });
 
-    it('passes agentId to getStatsByUser when provided and owned', async () => {
+    it('passes agentId to getStats when the agent has a soul', async () => {
       await app.request('/heartbeat-logs/stats?agentId=agent-42');
-      expect(mockRepo.isAgentOwnedByUser).toHaveBeenCalledWith('agent-42', 'default');
-      expect(mockRepo.getStatsByUser).toHaveBeenCalledWith('default', 'agent-42');
+      expect(mockSoulsRepo.getByAgentId).toHaveBeenCalledWith('agent-42');
+      expect(mockRepo.getStats).toHaveBeenCalledWith('agent-42');
     });
 
-    it('returns 404 when agentId is not owned by user', async () => {
-      mockRepo.isAgentOwnedByUser.mockResolvedValueOnce(false);
+    it('returns 404 when agentId has no soul', async () => {
+      mockSoulsRepo.getByAgentId.mockResolvedValueOnce(null);
       const res = await app.request('/heartbeat-logs/stats?agentId=agent-other');
       expect(res.status).toBe(404);
-      expect(mockRepo.getStatsByUser).not.toHaveBeenCalled();
+      expect(mockRepo.getStats).not.toHaveBeenCalled();
     });
 
     it('returns 500 when repo throws', async () => {
-      mockRepo.getStatsByUser.mockRejectedValueOnce(new Error('DB error'));
+      mockRepo.getStats.mockRejectedValueOnce(new Error('DB error'));
       const res = await app.request('/heartbeat-logs/stats');
       expect(res.status).toBe(500);
     });

@@ -26,6 +26,8 @@ const {
   mockAgentMsgsRepo,
   mockSettingsRepo,
   mockRunAgentHeartbeat,
+  mockClawService,
+  mockCodingService,
 } = vi.hoisted(() => {
   const mockSoulsRepo = {
     list: vi.fn(),
@@ -74,6 +76,8 @@ const {
     mockAgentMsgsRepo,
     mockSettingsRepo,
     mockRunAgentHeartbeat,
+    mockClawService: { listClaws: vi.fn(), listSessions: vi.fn() },
+    mockCodingService: { listSessions: vi.fn() },
   };
 });
 
@@ -107,6 +111,10 @@ vi.mock('../../db/repositories/index.js', () => ({
 
 vi.mock('../../services/heartbeat/soul-service.js', () => ({
   runAgentHeartbeat: mockRunAgentHeartbeat,
+}));
+vi.mock('../../services/claw/service.js', () => ({ getClawService: () => mockClawService }));
+vi.mock('../../services/coding-agent/service.js', () => ({
+  getCodingAgentService: () => mockCodingService,
 }));
 
 // =============================================================================
@@ -260,6 +268,10 @@ describe('Agent Command Center Routes', () => {
     });
     mockAgentMsgsRepo.listByAgent.mockResolvedValue([]);
     mockSettingsRepo.get.mockResolvedValue(null);
+    mockHbLogRepo.getStatsByAgentIds.mockReset().mockResolvedValue(new Map());
+    mockClawService.listClaws.mockResolvedValue([]);
+    mockClawService.listSessions.mockReturnValue([]);
+    mockCodingService.listSessions.mockReturnValue([]);
   });
 
   // ===========================================================================
@@ -267,6 +279,21 @@ describe('Agent Command Center Routes', () => {
   // ===========================================================================
 
   describe('POST /acc/command', () => {
+    it.each(['/command', '/execute'])(
+      'rejects the retired background target in %s',
+      async (path) => {
+        const res = await app.request('/acc' + path, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            targets: [{ type: 'background', id: 'retired' }],
+            command: 'resume',
+          }),
+        });
+        expect(res.status).toBe(400);
+        expect(mockRunAgentHeartbeat).not.toHaveBeenCalled();
+      }
+    );
     it('returns 400 when targets array is missing', async () => {
       const res = await app.request('/acc/command', {
         method: 'POST',
@@ -368,6 +395,20 @@ describe('Agent Command Center Routes', () => {
       expect(mockRunAgentHeartbeat).toHaveBeenCalledWith('agent-1');
     });
 
+    it('counts a failed heartbeat as a failed command target', async () => {
+      mockSoulsRepo.getByAgentId.mockResolvedValue(makeSoul('agent-1'));
+      mockRunAgentHeartbeat.mockResolvedValue({ success: false, error: 'Budget exhausted' });
+      const response = await app.request('/acc/command', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ targets: [{ type: 'soul', id: 'agent-1' }], command: 'run_once' }),
+      });
+      const json = await response.json();
+      expect(json.data.success).toBe(0);
+      expect(json.data.failed).toBe(1);
+      expect(json.data.results[0].error).toBe('Budget exhausted');
+    });
+
     it('records failure when soul is not found', async () => {
       mockSoulsRepo.getByAgentId.mockResolvedValue(null);
 
@@ -402,7 +443,8 @@ describe('Agent Command Center Routes', () => {
 
       expect(res.status).toBe(200);
       const json = await res.json();
-      expect(json.data.results[0].result.status).toBe('unknown_command');
+      expect(json.data.results[0].success).toBe(false);
+      expect(json.data.results[0].error).toMatch(/unsupported/i);
     });
 
     it('succeeds: pause command on crew — pauses all member souls', async () => {
@@ -528,6 +570,90 @@ describe('Agent Command Center Routes', () => {
   });
 
   // ===========================================================================
+  // GET /acc/overview
+  // ===========================================================================
+
+  describe('GET /acc/overview', () => {
+    it('keeps other sources available when the coding runtime cannot be observed', async () => {
+      mockCodingService.listSessions.mockImplementationOnce(() => {
+        throw new Error('runtime unavailable');
+      });
+      const json = await (await app.request('/acc/overview')).json();
+      expect(json.data.coding.stats).toBeNull();
+      expect(json.data.coding.health.status).toBe('unknown');
+      expect(json.data.claw.stats).toMatchObject({ total: 0, running: 0 });
+      expect(json.data.summary.runningRuntimes).toBeNull();
+    });
+    // Soul stats come from every heartbeat_log row (rows carry the soul's
+    // agent id; there is no per-user column). The old per-user helper joined
+    // the NL-cron `heartbeats` table and always reported 0 cycles / score 90.
+    it('reports soul heartbeat stats and health from the log', async () => {
+      mockSoulsRepo.list.mockResolvedValue([makeSoul('agent-1')]);
+      mockHbLogRepo.getStatsByAgentIds.mockResolvedValue(
+        new Map([
+          [
+            'agent-1',
+            {
+              totalCycles: 4,
+              totalCost: 2,
+              avgDurationMs: 100,
+              failureRate: 0.75,
+            },
+          ],
+        ])
+      );
+
+      const res = await app.request('/acc/overview');
+
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(mockHbLogRepo.getStatsByAgentIds).toHaveBeenCalledWith(['agent-1']);
+      expect(mockHbLogRepo.getStatsByAgentIds).toHaveBeenCalledTimes(1);
+      expect(json.data.soul.stats).toMatchObject({ totalCycles: 4, totalCost: 2 });
+      expect(json.data.soul.health).toMatchObject({
+        status: 'failed',
+        score: 30,
+        totalCycles: 4,
+        failureRate: 0.75,
+      });
+    });
+
+    it('does not fabricate zero metrics and healthy status when the log query fails', async () => {
+      mockHbLogRepo.getStats.mockRejectedValue(new Error('db down'));
+      mockSoulsRepo.list.mockResolvedValue([makeSoul('agent-1')]);
+      mockHbLogRepo.getStatsByAgentIds.mockRejectedValueOnce(new Error('db down'));
+
+      const res = await app.request('/acc/overview');
+
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.data.soul.stats).toBeNull();
+      expect(json.data.soul.health).toMatchObject({ status: 'unknown', score: null });
+      expect(json.data.errors).toContain('Profile history unavailable');
+    });
+
+    it('includes real coding session states without counting configured teams as running', async () => {
+      mockCrewsRepo.list.mockResolvedValue([makeCrew('team-1')]);
+      mockCodingService.listSessions.mockReturnValue([
+        { id: 'code-1', state: 'running', provider: 'codex' },
+        { id: 'code-2', state: 'completed', provider: 'claude-code' },
+      ]);
+      const response = await app.request('/acc/overview');
+      const json = await response.json();
+      expect(json.data.coding.stats).toMatchObject({
+        total: 2,
+        running: 1,
+        byState: { running: 1, completed: 1 },
+      });
+      expect(json.data.summary.runningRuntimes).toBe(1);
+      expect(mockCrewsRepo.list).toHaveBeenCalledTimes(1);
+      expect(mockClawService.listClaws).toHaveBeenCalledTimes(1);
+      expect(mockSoulsRepo.list).toHaveBeenCalledTimes(1);
+      expect(mockCodingService.listSessions).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  // ===========================================================================
   // GET /acc/status
   // ===========================================================================
 
@@ -560,7 +686,9 @@ describe('Agent Command Center Routes', () => {
       const json = await res.json();
       expect(json.data.souls).toHaveLength(1);
       expect(json.data.souls[0].id).toBe('agent-1');
-      expect(json.data.souls[0].status).toBe('running');
+      expect(json.data.souls[0].status).toBe('scheduled');
+      expect(json.data.summary.running).toBeNull();
+      expect(json.data.summary.scheduled).toBe(1);
       expect(json.data.souls[0].lastActivity).not.toBeNull();
     });
 
@@ -616,6 +744,29 @@ describe('Agent Command Center Routes', () => {
   // ===========================================================================
 
   describe('POST /acc/mission', () => {
+    it.each(['missing', 'empty', 'missing-member'])(
+      'does not count a %s team as a successful assignment',
+      async (scenario) => {
+        mockCrewsRepo.getById.mockResolvedValue(scenario === 'missing' ? null : makeCrew());
+        mockCrewsRepo.getMembers.mockResolvedValue(
+          scenario === 'missing-member'
+            ? [makeCrewMember('member-1'), makeCrewMember('missing')]
+            : []
+        );
+        mockSoulsRepo.getByAgentId.mockImplementation(async (id) =>
+          id === 'member-1' ? makeSoul(id) : null
+        );
+        const response = await app.request('/acc/mission', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ crewIds: ['crew-1'], mission: 'Actual work required' }),
+        });
+        const json = await response.json();
+        expect(json.data.assigned).toBe(0);
+        expect(json.data.failed).toBe(1);
+        expect(mockSoulsRepo.update).not.toHaveBeenCalled();
+      }
+    );
     it('returns 400 when mission is missing', async () => {
       const res = await app.request('/acc/mission', {
         method: 'POST',
@@ -683,6 +834,7 @@ describe('Agent Command Center Routes', () => {
     });
 
     it('assigns mission to crew members', async () => {
+      mockCrewsRepo.getById.mockResolvedValue(makeCrew());
       const soul = makeSoul('member-1');
       const members = [makeCrewMember('member-1')];
       mockCrewsRepo.getMembers.mockResolvedValue(members);
@@ -853,6 +1005,17 @@ describe('Agent Command Center Routes', () => {
   // ===========================================================================
 
   describe('POST /acc/execute', () => {
+    it('rejects custom task text rather than silently running a different configured checklist', async () => {
+      const response = await app.request('/acc/execute', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          targets: [{ type: 'soul', id: 'agent-1', task: 'A different task' }],
+        }),
+      });
+      expect(response.status).toBe(400);
+      expect(mockRunAgentHeartbeat).not.toHaveBeenCalled();
+    });
     it('returns 400 when targets is missing', async () => {
       const res = await app.request('/acc/execute', {
         method: 'POST',

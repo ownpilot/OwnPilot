@@ -188,7 +188,15 @@ goalsRoutes.patch('/:id', async (c) => {
   const body = validateBody(updateGoalSchema, rawBody);
 
   const service = getGoalService();
-  const updated = await service.updateGoal(userId, id, body);
+  let updated;
+  try {
+    updated = await service.updateGoal(userId, id, body);
+  } catch (err) {
+    if (err instanceof GoalServiceError && err.code === 'VALIDATION_ERROR') {
+      return apiError(c, { code: ERROR_CODES.INVALID_REQUEST, message: err.message }, 400);
+    }
+    throw err;
+  }
 
   if (!updated) {
     return notFoundError(c, 'Goal', id);

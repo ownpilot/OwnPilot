@@ -43,6 +43,20 @@ app.get('/', pagination({ defaultLimit: 100, maxLimit: 1000 }), async (c) => {
 
   const from = c.req.query('from');
   const to = c.req.query('to');
+  const fromDate = from ? new Date(from) : undefined;
+  const toDate = to ? new Date(to) : undefined;
+  // An unparseable date is an Invalid Date whose comparisons are always false,
+  // so the logger would silently drop the filter and return an unfiltered page.
+  if (
+    (fromDate && Number.isNaN(fromDate.getTime())) ||
+    (toDate && Number.isNaN(toDate.getTime()))
+  ) {
+    return apiError(
+      c,
+      { code: ERROR_CODES.INVALID_INPUT, message: 'from/to must be valid ISO 8601 dates' },
+      400
+    );
+  }
 
   const result = await logger.query({
     types: types as import('@ownpilot/core').AuditEventType[] | undefined,
@@ -60,8 +74,8 @@ app.get('/', pagination({ defaultLimit: 100, maxLimit: 1000 }), async (c) => {
       'critical',
     ] as const),
     outcome: validateQueryEnum(c.req.query('outcome'), ['success', 'failure', 'unknown'] as const),
-    from: from ? new Date(from) : undefined,
-    to: to ? new Date(to) : undefined,
+    from: fromDate,
+    to: toDate,
     correlationId: c.req.query('correlationId'),
     limit,
     offset,

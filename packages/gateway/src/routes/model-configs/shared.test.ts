@@ -317,6 +317,61 @@ describe('getMergedModels', () => {
     expect(result.find((m) => m.modelId === 'llama-3')?.pricingInput).toBe(0);
   });
 
+  it('applies AI Models overrides and disable state to local models (F1070)', async () => {
+    mockLocalListProviders.mockResolvedValue([
+      { id: 'ollama', name: 'Ollama', baseUrl: 'http://localhost:11434', isEnabled: true },
+    ]);
+    const lm = (modelId: string, isEnabled = true) => ({
+      localProviderId: 'ollama',
+      modelId,
+      displayName: modelId,
+      capabilities: ['chat'],
+      contextWindow: 4096,
+      maxOutput: 4096,
+      isEnabled,
+    });
+    mockLocalListModels.mockResolvedValue([
+      lm('llama3'),
+      lm('qwen'),
+      lm('phi', false),
+      lm('plain'),
+    ]);
+    mockGetDisabledModelIds.mockResolvedValue(new Set(['ollama/llama3']));
+    mockListModels.mockResolvedValue([
+      {
+        providerId: 'ollama',
+        modelId: 'qwen',
+        displayName: 'Qwen Local',
+        capabilities: [],
+        contextWindow: 32768,
+        maxOutput: 8192,
+        isEnabled: true,
+      },
+    ]);
+
+    const local = (await getMergedModels('user-1')).filter((m) => m.source === 'local');
+    const byId = new Map(local.map((m) => [m.modelId, m]));
+    // disabled via the AI Models toggle (override row) -> reported disabled
+    expect(byId.get('llama3')).toMatchObject({ isEnabled: false });
+    // edited via Edit Model -> override values, hasOverride
+    expect(byId.get('qwen')).toMatchObject({
+      displayName: 'Qwen Local',
+      contextWindow: 32768,
+      maxOutput: 8192,
+      capabilities: ['chat'],
+      isEnabled: true,
+      hasOverride: true,
+    });
+    // disabled local_models flag -> still listed (so it can be re-enabled), as disabled
+    expect(byId.get('phi')).toMatchObject({ isEnabled: false });
+    expect(byId.get('plain')).toMatchObject({
+      displayName: 'plain',
+      contextWindow: 4096,
+      isEnabled: true,
+      hasOverride: false,
+    });
+  });
+
   it('skips disabled local provider', async () => {
     mockLocalListProviders.mockResolvedValue([{ id: 'ollama', name: 'Ollama', isEnabled: false }]);
     mockLocalListModels.mockResolvedValue([

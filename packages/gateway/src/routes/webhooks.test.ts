@@ -7,10 +7,11 @@
  *   POST /webhooks/trigger/:triggerId
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, beforeAll, afterEach } from 'vitest';
 import { Hono } from 'hono';
 import { createHmac } from 'node:crypto';
 import { errorHandler } from '../middleware/error-handler.js';
+import { setChannelService } from '@ownpilot/core/channels';
 
 // ---------------------------------------------------------------------------
 // vi.hoisted() mocks — must be hoisted so vi.mock factories can reference them
@@ -830,5 +831,124 @@ describe('Webhook Routes', () => {
       expect(MockTriggersRepository).toHaveBeenCalledTimes(1);
       expect(mockTriggersRepo.getByIdGlobal).toHaveBeenCalledWith('trig-001');
     });
+  });
+});
+
+// ============================================================================
+// Inbound email + SMS (round 43: F430 sender auth, F432 SMS mount)
+// ============================================================================
+
+describe('Webhook Routes — inbound email and SMS', () => {
+  const OWNER = 'owner@example.com';
+  const EMAIL_SECRET = 'email-secret';
+  const TWILIO_TOKEN = 'twilio-token';
+  const delivered: string[] = [];
+  let smsStatus = 'connected';
+
+  beforeAll(() => {
+    setChannelService({
+      processIncomingMessage: async (m: { sender: { platformUserId: string } }) => {
+        delivered.push(m.sender.platformUserId);
+      },
+      getChannel: (id: string) =>
+        id === 'channel.sms'
+          ? {
+              getStatus: () => smsStatus,
+              getAuthInfo: () => ({ accountSid: 'AC1', authToken: TWILIO_TOKEN }),
+            }
+          : undefined,
+    } as never);
+  });
+
+  beforeEach(() => {
+    delivered.length = 0;
+    smsStatus = 'connected';
+    vi.stubEnv('EMAIL_WEBHOOK_SECRET', EMAIL_SECRET);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  async function postEmail(fields: Record<string, string>) {
+    const form = new FormData();
+    for (const [k, v] of Object.entries({
+      to: 'in@example.net',
+      subject: 's',
+      text: 't',
+      ...fields,
+    }))
+      form.append(k, v);
+    const res = await createApp().request(`/webhooks/email/inbound?secret=${EMAIL_SECRET}`, {
+      method: 'POST',
+      body: form,
+    });
+    return res.status;
+  }
+
+  // processInboundEmail reaches the channel service before its first await,
+  // so delivery is settled by the time the route has responded.
+  it('drops mail whose From is forged to the owner (SPF fail, DKIM only for another domain)', async () => {
+    const status = await postEmail({
+      from: `Owner <${OWNER}>`,
+      dkim: '{@evil.test : pass}',
+      SPF: 'fail',
+      envelope: JSON.stringify({ to: ['in@example.net'], from: 'x@evil.test' }),
+    });
+    expect(status).toBe(200);
+    expect(delivered).toEqual([]);
+  });
+
+  it('drops mail when the provider reported no authentication verdicts', async () => {
+    await postEmail({ from: OWNER });
+    expect(delivered).toEqual([]);
+  });
+
+  it('delivers mail with a DKIM pass aligned to the From domain', async () => {
+    await postEmail({ from: `Owner <${OWNER}>`, dkim: '{@example.com : pass}' });
+    expect(delivered).toEqual([OWNER]);
+  });
+
+  it('never takes an angle-addr inside the display name as the sender', async () => {
+    await postEmail({ from: `"<${OWNER}>" <attacker@evil.test>`, dkim: '{@evil.test : pass}' });
+    expect(delivered).toEqual(['attacker@evil.test']);
+  });
+
+  it('EMAIL_WEBHOOK_TRUST_UNAUTHENTICATED_SENDER=true restores legacy delivery', async () => {
+    vi.stubEnv('EMAIL_WEBHOOK_TRUST_UNAUTHENTICATED_SENDER', 'true');
+    await postEmail({ from: OWNER });
+    expect(delivered).toEqual([OWNER]);
+  });
+
+  function twilioSignature(url: string, params: Record<string, string>): string {
+    let data = url;
+    for (const key of Object.keys(params).sort()) data += key + params[key];
+    return createHmac('sha1', TWILIO_TOKEN).update(data).digest('base64');
+  }
+
+  const smsParams = { From: '+15551234567', To: '+15550000000', Body: 'hi', MessageSid: 'SM1' };
+
+  async function postSms(signature: string) {
+    return createApp().request('/webhooks/sms', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'X-Twilio-Signature': signature,
+      },
+      body: new URLSearchParams(smsParams).toString(),
+    });
+  }
+
+  it('POST /webhooks/sms delivers a correctly signed Twilio request', async () => {
+    const res = await postSms(twilioSignature('http://localhost/webhooks/sms', smsParams));
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe('<Response/>');
+    expect(delivered).toEqual(['+15551234567']);
+  });
+
+  it('POST /webhooks/sms rejects a signature that does not cover the public path', async () => {
+    const res = await postSms(twilioSignature('http://localhost/', smsParams));
+    expect(res.status).toBe(403);
+    expect(delivered).toEqual([]);
   });
 });

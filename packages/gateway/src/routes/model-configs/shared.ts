@@ -202,25 +202,29 @@ export async function getMergedModels(userId: string): Promise<MergedModel[]> {
     if (!lp.isEnabled) continue;
     const localModels = localModelsByProvider.get(lp.id) ?? [];
     for (const lm of localModels) {
-      if (!lm.isEnabled) continue;
       // Skip duplicates (local provider ID + model ID)
       const key = `${lp.id}/${lm.modelId}`;
       if (seenKeys.has(key)) continue;
       seenKeys.add(key);
+      const userConfig = userConfigMap.get(key);
 
+      // Disabled local models stay listed (as disabled) so they can be
+      // re-enabled here; AI Models edits are stored as user overrides.
       models.push({
         providerId: lp.id,
         providerName: lp.name,
         modelId: lm.modelId,
-        displayName: lm.displayName,
-        capabilities: lm.capabilities as ModelCapability[],
-        pricingInput: 0,
-        pricingOutput: 0,
-        contextWindow: lm.contextWindow,
-        maxOutput: lm.maxOutput,
-        isEnabled: true,
+        displayName: userConfig?.displayName || lm.displayName,
+        capabilities: userConfig?.capabilities?.length
+          ? userConfig.capabilities
+          : (lm.capabilities as ModelCapability[]),
+        pricingInput: userConfig?.pricingInput ?? 0,
+        pricingOutput: userConfig?.pricingOutput ?? 0,
+        contextWindow: userConfig?.contextWindow ?? lm.contextWindow,
+        maxOutput: userConfig?.maxOutput ?? lm.maxOutput,
+        isEnabled: lm.isEnabled && !disabledSet.has(key),
         isCustom: false,
-        hasOverride: false,
+        hasOverride: !!userConfig,
         isConfigured: true, // local = always configured
         source: 'local',
       });

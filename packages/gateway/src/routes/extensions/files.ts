@@ -15,9 +15,10 @@ import {
   mkdirSync,
   unlinkSync,
   readdirSync,
+  realpathSync,
   statSync,
 } from 'node:fs';
-import { join, dirname, basename } from 'node:path';
+import { join, dirname, basename, resolve } from 'node:path';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { getGatewayExtensionService } from '../../services/extension/accessor.js';
@@ -46,6 +47,38 @@ function isPathSafe(filePath: string): boolean {
     return false;
   }
   return true;
+}
+
+/**
+ * True when `fullPath` stays inside `skillDir` after symlinks/junctions are resolved. The lexical
+ * check alone lets a link inside the skill directory read, write or delete files outside it. For
+ * paths that do not exist yet (PUT of a new file) the nearest existing ancestor is resolved.
+ */
+function isRealPathWithin(skillDir: string, fullPath: string): boolean {
+  try {
+    const realBase = realpathSync(skillDir);
+    let probe = fullPath;
+    for (;;) {
+      try {
+        return isWithinDirectory(realBase, realpathSync(probe));
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException).code;
+        const parent = dirname(probe);
+        if ((code !== 'ENOENT' && code !== 'ENOTDIR') || parent === probe) return false;
+        probe = parent;
+      }
+    }
+  } catch {
+    return false;
+  }
+}
+
+/** Path equality that survives './x' spellings and case-insensitive filesystems. */
+function isSameFile(a: string, b: string): boolean {
+  const fold = process.platform === 'win32' || process.platform === 'darwin';
+  const left = resolve(a);
+  const right = resolve(b);
+  return fold ? left.toLowerCase() === right.toLowerCase() : left === right;
 }
 
 interface FileEntry {
@@ -161,7 +194,7 @@ fileRoutes.get('/:id/files/:path{.+}', (c) => {
   }
 
   const fullPath = join(skillDir, filePath);
-  if (!isWithinDirectory(skillDir, fullPath)) {
+  if (!isWithinDirectory(skillDir, fullPath) || !isRealPathWithin(skillDir, fullPath)) {
     return apiError(
       c,
       { code: ERROR_CODES.VALIDATION_ERROR, message: 'Path traversal not allowed' },
@@ -236,7 +269,7 @@ fileRoutes.put('/:id/files/:path{.+}', async (c) => {
   }
 
   const fullPath = join(skillDir, filePath);
-  if (!isWithinDirectory(skillDir, fullPath)) {
+  if (!isWithinDirectory(skillDir, fullPath) || !isRealPathWithin(skillDir, fullPath)) {
     return apiError(
       c,
       { code: ERROR_CODES.VALIDATION_ERROR, message: 'Path traversal not allowed' },
@@ -292,16 +325,6 @@ fileRoutes.delete('/:id/files/:path{.+}', (c) => {
     return apiError(c, { code: ERROR_CODES.VALIDATION_ERROR, message: 'Invalid file path' }, 400);
   }
 
-  // Don't allow deleting the manifest file
-  const manifestFile = basename(pkg.sourcePath ?? '');
-  if (filePath === manifestFile) {
-    return apiError(
-      c,
-      { code: ERROR_CODES.VALIDATION_ERROR, message: 'Cannot delete the manifest file' },
-      400
-    );
-  }
-
   const skillDir = getSkillDir(pkg.sourcePath);
   if (!skillDir) {
     return apiError(
@@ -312,7 +335,17 @@ fileRoutes.delete('/:id/files/:path{.+}', (c) => {
   }
 
   const fullPath = join(skillDir, filePath);
-  if (!isWithinDirectory(skillDir, fullPath)) {
+
+  // Don't allow deleting the manifest file (compared as a resolved path, not as a string)
+  if (pkg.sourcePath && isSameFile(fullPath, pkg.sourcePath)) {
+    return apiError(
+      c,
+      { code: ERROR_CODES.VALIDATION_ERROR, message: 'Cannot delete the manifest file' },
+      400
+    );
+  }
+
+  if (!isWithinDirectory(skillDir, fullPath) || !isRealPathWithin(skillDir, fullPath)) {
     return apiError(
       c,
       { code: ERROR_CODES.VALIDATION_ERROR, message: 'Path traversal not allowed' },

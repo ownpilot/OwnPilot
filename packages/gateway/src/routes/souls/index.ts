@@ -16,6 +16,12 @@ import { Hono } from 'hono';
 import type { AgentSoul } from '@ownpilot/core/agent';
 import { getSoulsRepository } from '../../db/repositories/souls.js';
 import { getHeartbeatLogRepository } from '../../db/repositories/heartbeats/log.js';
+import { createTriggersRepository } from '../../db/repositories/triggers.js';
+import { isValidHeartbeatCron, syncHeartbeatTriggers } from './heartbeat-triggers.js';
+import {
+  updateScheduledProfile,
+  ProfileConfigurationValidationError,
+} from '../../services/agent/profile-config.js';
 import {
   apiResponse,
   apiError,
@@ -75,7 +81,7 @@ soulRoutes.get('/stats', async (c) => {
     }
     const hbRepo = getHeartbeatLogRepository();
 
-    const stats = await hbRepo.getStatsByUser(userId ?? 'default');
+    const stats = await hbRepo.getStats();
 
     return apiResponse(c, {
       totalCycles: stats.totalCycles,
@@ -103,7 +109,7 @@ soulRoutes.get('/health', async (c) => {
     }
     const hbRepo = getHeartbeatLogRepository();
 
-    const stats = await hbRepo.getStatsByUser(userId ?? 'default');
+    const stats = await hbRepo.getStats();
 
     const signals: string[] = [];
     const recommendations: string[] = [];
@@ -247,12 +253,6 @@ soulRoutes.get('/:agentId', async (c) => {
 soulRoutes.put('/:agentId', async (c) => {
   try {
     const agentId = c.req.param('agentId');
-    const repo = getSoulsRepository();
-    const existing = await repo.getByAgentId(agentId);
-    if (!existing) {
-      return apiError(c, { code: ERROR_CODES.NOT_FOUND, message: 'Soul not found' }, 404);
-    }
-
     const rawBody = await c.req.json();
     if (!rawBody || typeof rawBody !== 'object' || Array.isArray(rawBody)) {
       return apiError(
@@ -262,12 +262,6 @@ soulRoutes.put('/:agentId', async (c) => {
       );
     }
     const body = rawBody as Partial<AgentSoul>;
-
-    // AGENT-HIGH-005: Validate evolution changes protect core traits
-    const validation = validateEvolutionChanges(existing, body);
-    if (!validation.valid) {
-      return apiError(c, { code: ERROR_CODES.VALIDATION_ERROR, message: validation.error }, 400);
-    }
 
     // Only allow explicitly listed fields — prevent mass assignment
     const allowedUpdates: Partial<AgentSoul> = {};
@@ -289,17 +283,32 @@ soulRoutes.put('/:agentId', async (c) => {
     if (body.skillAccess !== undefined) allowedUpdates.skillAccess = body.skillAccess;
     if (body.workspaceId !== undefined) allowedUpdates.workspaceId = body.workspaceId;
 
-    const updated = {
-      ...existing,
-      ...allowedUpdates,
-      agentId,
-      id: existing.id,
-      updatedAt: new Date(),
-    };
-    await repo.update(updated);
-    const soul = await repo.getByAgentId(agentId);
+    const soul = await updateScheduledProfile(agentId, allowedUpdates, {
+      validate: (existing, updated) => {
+        const validation = validateEvolutionChanges(existing, allowedUpdates);
+        if (!validation.valid) throw new ProfileConfigurationValidationError(validation.error);
+        if (
+          allowedUpdates.heartbeat &&
+          updated.heartbeat.enabled &&
+          updated.heartbeat.interval !== existing.heartbeat.interval &&
+          !isValidHeartbeatCron(updated.heartbeat.interval)
+        ) {
+          throw new ProfileConfigurationValidationError(
+            'heartbeat.interval must be a valid cron expression (e.g. "0 */6 * * *")'
+          );
+        }
+      },
+      afterSave: allowedUpdates.heartbeat
+        ? async (updated) => {
+            await syncHeartbeatTriggers(agentId, updated.heartbeat);
+          }
+        : undefined,
+    });
+    if (!soul) return apiError(c, { code: ERROR_CODES.NOT_FOUND, message: 'Soul not found' }, 404);
     return apiResponse(c, soul);
   } catch (err) {
+    if (err instanceof ProfileConfigurationValidationError)
+      return apiError(c, { code: err.code, message: err.message }, 400);
     return apiError(c, { code: ERROR_CODES.INTERNAL_ERROR, message: getErrorMessage(err) }, 500);
   }
 });
@@ -309,6 +318,9 @@ soulRoutes.put('/:agentId', async (c) => {
 soulRoutes.delete('/:agentId', async (c) => {
   try {
     const agentId = c.req.param('agentId');
+    // Drop the soul's heartbeat schedule first (as crew delete does): without
+    // a soul it would keep waking run_heartbeat every interval, forever.
+    await createTriggersRepository().deleteHeartbeatTriggersForAgent(agentId);
     const deleted = await getSoulsRepository().delete(agentId);
     if (!deleted) {
       return apiError(c, { code: ERROR_CODES.NOT_FOUND, message: 'Soul not found' }, 404);

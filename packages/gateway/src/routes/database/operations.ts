@@ -131,13 +131,42 @@ operationRoutes.post('/maintenance', async (c) => {
   }
   const maintenanceType = body.type || 'vacuum';
 
+  // Same in-process single-flight gate as backup/restore/import/migrate.
+  // Without it a maintenance run replaced the status of a running backup and
+  // its completion cleared isRunning while pg_dump was still running, so a
+  // restore was then accepted concurrently. Claim before the lock await.
+  if (operationStatus.isRunning) {
+    return apiError(
+      c,
+      {
+        code: ERROR_CODES.OPERATION_IN_PROGRESS,
+        message: `A ${operationStatus.operation} operation is already in progress`,
+      },
+      409
+    );
+  }
+  setOperationStatus({
+    isRunning: true,
+    operation: 'maintenance',
+    lastRun: new Date().toISOString(),
+    output: [],
+  });
+  const claim = operationStatus;
+
   // Use PostgreSQL advisory lock for cross-instance mutual exclusion.
   // pg_try_advisory_lock returns true if acquired, false if held by another session.
-  const lockResult = await adapter.queryOne<{ acquired: boolean }>(
-    'SELECT pg_try_advisory_lock(1) as acquired'
-  );
+  let lockResult: { acquired: boolean } | null;
+  try {
+    lockResult = await adapter.queryOne<{ acquired: boolean }>(
+      'SELECT pg_try_advisory_lock(1) as acquired'
+    );
+  } catch (err) {
+    claim.isRunning = false;
+    throw err;
+  }
 
   if (!lockResult?.acquired) {
+    claim.isRunning = false;
     return apiError(
       c,
       {
@@ -147,13 +176,6 @@ operationRoutes.post('/maintenance', async (c) => {
       409
     );
   }
-
-  setOperationStatus({
-    isRunning: true,
-    operation: 'maintenance',
-    lastRun: new Date().toISOString(),
-    output: [],
-  });
 
   // Run maintenance asynchronously
   (async () => {

@@ -133,6 +133,13 @@ crudRoutes.post('/', async (c) => {
       userId
     );
     wsGateway.broadcast('data:changed', { entity: 'extension', action: 'created', id: record.id });
+    // Same audit trail as /install and /upload: this registers code, tools and triggers too.
+    getEventSystem().emit('audit.extension.installed', 'extensions', {
+      ip: getClientIp(c.req),
+      extensionId: record.id,
+      source: 'manifest',
+      userId,
+    });
     const security = getExtensionManifestSecurity(record.manifest);
     return apiResponse(
       c,
@@ -216,9 +223,18 @@ crudRoutes.patch('/:id', async (c) => {
     }>(c)) ?? {};
 
   const updates: Record<string, unknown> = {};
-  if (typeof body.name === 'string') updates.name = body.name;
+  if (typeof body.name === 'string') updates.name = body.name.trim();
   if (typeof body.description === 'string') updates.description = body.description;
-  if (typeof body.version === 'string') updates.version = body.version;
+  if (typeof body.version === 'string') updates.version = body.version.trim();
+
+  // name and version identify the extension in lists and downloads; a blank value is never valid
+  if (updates.name === '' || updates.version === '') {
+    return apiError(
+      c,
+      { code: ERROR_CODES.VALIDATION_ERROR, message: 'name and version must not be blank' },
+      400
+    );
+  }
 
   if (Object.keys(updates).length === 0) {
     return apiError(
@@ -251,6 +267,8 @@ crudRoutes.patch('/:id', async (c) => {
       status: record.status,
       sourcePath: record.sourcePath,
       settings: record.settings,
+      // upsert() overwrites granted_permissions with `?? []`; carry them over or a rename revokes them
+      grantedPermissions: record.grantedPermissions,
       toolCount: record.toolCount,
       triggerCount: record.triggerCount,
     });

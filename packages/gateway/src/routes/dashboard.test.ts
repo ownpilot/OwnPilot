@@ -323,6 +323,52 @@ describe('Dashboard Routes', () => {
       expect(json.data.date).toBeDefined();
     });
 
+    it('formats Date-typed task due dates and reports the LOCAL day (F852)', async () => {
+      // due_date is a TIMESTAMP column: rows carry a Date (stored day at UTC
+      // midnight), not the declared string. Interpolating it produced an
+      // unparseable "Sat Jan 31 2026 ...T17:00"; the date field was the UTC day.
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        vi.setSystemTime(new Date(2026, 0, 31, 23, 30)); // local 01-31 23:30
+        mockDashboardService.aggregateDailyData.mockResolvedValueOnce({
+          ...sampleDailyData,
+          tasks: {
+            ...sampleDailyData.tasks,
+            dueToday: [
+              {
+                ...sampleDailyData.tasks.dueToday[0]!,
+                dueDate: new Date('2026-01-31T00:00:00Z') as unknown as string,
+              },
+              {
+                ...sampleDailyData.tasks.dueToday[0]!,
+                id: 'task-2',
+                dueDate: new Date('2026-01-31T00:00:00Z') as unknown as string,
+                dueTime: undefined as unknown as string,
+              },
+            ],
+          },
+        });
+
+        const res = await app.request('/dashboard/timeline');
+        const json = await res.json();
+        const times = Object.fromEntries(
+          (json.data.timeline as Array<{ id: string; time: string }>).map((t) => [t.id, t.time])
+        );
+
+        expect(times['task-1']).toBe('2026-01-31T17:00');
+        expect(times['task-2']).toBe('2026-01-31T23:59:59');
+        expect(json.data.date).toBe('2026-01-31');
+
+        // Just after local midnight the UTC day lags in UTC+ zones (23:30
+        // above covers UTC− zones) — the date must still be the local day.
+        vi.setSystemTime(new Date(2026, 0, 31, 0, 30));
+        const early = await (await app.request('/dashboard/timeline')).json();
+        expect(early.data.date).toBe('2026-01-31');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it('returns 500 on failure', async () => {
       mockDashboardService.aggregateDailyData.mockRejectedValue(new Error('fail'));
 

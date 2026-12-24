@@ -79,6 +79,17 @@ const mockBudgetManager = {
   emit: vi.fn(),
 };
 
+// Default: DB unavailable (the route falls back to the in-memory tracker).
+const mockUsageRepo = {
+  getSummary: vi.fn(async (): Promise<unknown> => {
+    throw new Error('db unavailable');
+  }),
+};
+
+vi.mock('../db/repositories/costs/usage.js', () => ({
+  getUsageRepository: () => mockUsageRepo,
+}));
+
 vi.mock('@ownpilot/core/costs', async (importOriginal) => {
   const original = await importOriginal<Record<string, unknown>>();
   return {
@@ -225,6 +236,53 @@ describe('Cost Routes', () => {
       expect(json.data.byModel).toBeDefined();
       expect(json.data.daily).toBeDefined();
       expect(json.data.byProvider[0].percentOfTotal).toBeDefined();
+    });
+
+    it('uses the DB summary alone when it is available (no double count)', async () => {
+      // Regression: every tracker record is also persisted to usage_records, and
+      // the route added the DB summary on top of the in-memory one — each
+      // request of the current process counted twice, rows summed to 2x total.
+      mockUsageRepo.getSummary.mockResolvedValueOnce({
+        totalRecords: 60,
+        totalInputTokens: 30000,
+        totalOutputTokens: 15000,
+        totalCost: 0.75,
+        byProvider: {
+          openai: {
+            requests: 60,
+            inputTokens: 30000,
+            outputTokens: 15000,
+            cost: 0.75,
+            averageLatencyMs: 400,
+          },
+        },
+        byModel: {},
+        byDay: {
+          '2026-01-15': { requests: 60, cost: 0.75, inputTokens: 30000, outputTokens: 15000 },
+        },
+      });
+
+      const json = await (await app.request('/costs/breakdown')).json();
+
+      expect(json.data.totalCost).toBe(0.75);
+      expect(json.data.byProvider).toHaveLength(1);
+      expect(json.data.byProvider[0]).toMatchObject({
+        provider: 'openai',
+        requests: 60,
+        averageLatencyMs: 400,
+        percentOfTotal: 100,
+      });
+      expect(json.data.daily).toEqual([expect.objectContaining({ requests: 60 })]);
+    });
+
+    it('falls back to in-memory and does not divide the average latency again', async () => {
+      // Regression: averageLatencyMs (already an average) was divided by requests.
+      const json = await (await app.request('/costs/breakdown')).json();
+
+      const openai = json.data.byProvider.find(
+        (p: { provider: string }) => p.provider === 'openai'
+      );
+      expect(openai).toMatchObject({ requests: 60, averageLatencyMs: 400 });
     });
   });
 

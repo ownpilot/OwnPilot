@@ -25,6 +25,19 @@ import { sanitizeFilePath } from './shared.js';
 const app = new Hono();
 
 /**
+ * Take everything after `/${workspaceId}/files/` in the request path.
+ * c.req.path is the FULL path, so stripping a hardcoded `/workspaces/...`
+ * prefix left the mount prefix glued on in production (`/api/v1/workspaces`
+ * → "api/v1src/main.ts"), sending every read/write/delete to the wrong file
+ * (F342). Same marker approach as routes/file-workspaces.ts.
+ */
+function extractFilePath(requestPath: string, workspaceId: string): string {
+  const marker = `/${workspaceId}/files/`;
+  const idx = requestPath.indexOf(marker);
+  return idx >= 0 ? requestPath.slice(idx + marker.length) : '';
+}
+
+/**
  * GET /workspaces/:id/files - List files in workspace
  */
 app.get('/:id/files', async (c) => {
@@ -81,7 +94,7 @@ app.get('/:id/files', async (c) => {
 app.get('/:id/files/*', async (c) => {
   const userId = LOCAL_OWNER_ID;
   const workspaceId = c.req.param('id');
-  const rawPath = c.req.path.replace(`/workspaces/${workspaceId}/files/`, '');
+  const rawPath = extractFilePath(c.req.path, workspaceId);
   const repo = new WorkspacesRepository(userId);
 
   // Validate path to prevent directory traversal
@@ -132,7 +145,7 @@ app.get('/:id/files/*', async (c) => {
 app.put('/:id/files/*', async (c) => {
   const userId = LOCAL_OWNER_ID;
   const workspaceId = c.req.param('id');
-  const rawPath = c.req.path.replace(`/workspaces/${workspaceId}/files/`, '');
+  const rawPath = extractFilePath(c.req.path, workspaceId);
   const repo = new WorkspacesRepository(userId);
 
   // Validate path to prevent directory traversal
@@ -195,7 +208,7 @@ app.put('/:id/files/*', async (c) => {
 app.delete('/:id/files/*', async (c) => {
   const userId = LOCAL_OWNER_ID;
   const workspaceId = c.req.param('id');
-  const rawPath = c.req.path.replace(`/workspaces/${workspaceId}/files/`, '');
+  const rawPath = extractFilePath(c.req.path, workspaceId);
   const repo = new WorkspacesRepository(userId);
 
   // Validate path to prevent directory traversal

@@ -98,11 +98,7 @@ import {
   generateDemoResponse,
   tryGetMessageBus,
 } from '../../services/chat/prompt.js';
-import {
-  ConversationService,
-  runPostChatProcessing,
-  toAttachmentMeta,
-} from '../../services/conversation-service.js';
+import { ConversationService, toAttachmentMeta } from '../../services/conversation-service.js';
 import { handleLegacySend } from './legacy-send.js';
 import type { McpToolEvent } from '../../mcp/mcp-events.js';
 
@@ -129,6 +125,32 @@ function toMcpTraceEvent(event: McpToolEvent): {
 // =============================================================================
 
 export const chatRoutes = new Hono();
+
+// Both chat and isolated generation share the same request budget.
+chatRoutes.on('POST', ['/', '/generate'], async (c, next) => {
+  // Per-IP throttle — see chatThrottle declaration. Skip in test env so
+  // sequential test runs don't collide on the shared in-memory bucket.
+  if (process.env.NODE_ENV !== 'test') {
+    const ip = getClientIp(c.req);
+    const throttleResult = chatThrottle.check(ip);
+    if (!throttleResult.allowed) {
+      c.header('Retry-After', String(Math.ceil(throttleResult.retryAfterMs / 1000)));
+      return apiError(
+        c,
+        {
+          code: ERROR_CODES.ACCESS_DENIED,
+          message: 'Chat rate limit exceeded. Please retry later.',
+        },
+        429
+      );
+    }
+  }
+
+  return next();
+});
+
+import { chatGenerationRoutes } from './generate.js';
+chatRoutes.route('/generate', chatGenerationRoutes);
 
 // Mount history, logs, and context reset sub-routes (extracted for maintainability)
 import { chatHistoryRoutes } from './history.js';
@@ -203,24 +225,6 @@ async function processNonStreamingViaBus(
  * Send a chat message
  */
 chatRoutes.post('/', async (c) => {
-  // Per-IP throttle — see chatThrottle declaration. Skip in test env so
-  // sequential test runs don't collide on the shared in-memory bucket.
-  if (process.env.NODE_ENV !== 'test') {
-    const ip = getClientIp(c.req);
-    const throttleResult = chatThrottle.check(ip);
-    if (!throttleResult.allowed) {
-      c.header('Retry-After', String(Math.ceil(throttleResult.retryAfterMs / 1000)));
-      return apiError(
-        c,
-        {
-          code: ERROR_CODES.ACCESS_DENIED,
-          message: 'Chat rate limit exceeded. Please retry later.',
-        },
-        429
-      );
-    }
-  }
-
   const rawBody = await parseJsonBody(c);
   const body = validateBody(chatMessageSchema, rawBody) as ChatRequest & {
     provider?: string;
@@ -748,6 +752,7 @@ chatRoutes.post('/', async (c) => {
             conversationId,
             provider,
             model,
+            usage: agent.getRunUsage(),
             error: result.error.message,
           });
         } else {
@@ -756,12 +761,14 @@ chatRoutes.post('/', async (c) => {
             conversationId,
             provider,
             model,
+            usage: result.value.usage,
           });
 
           // Save streaming chat to database
           const { content: legacyMemStripped } = extractMemoriesFromResponse(result.value.content);
           const { content: legacySuggestionsStripped } = extractSuggestions(legacyMemStripped);
           const legacyCleanContent = normalizeChatWidgets(legacySuggestionsStripped);
+          state.runUsage = result.value.usage;
           await new ConversationService(streamUserId).saveStreamingChat(state, {
             conversationId: body.conversationId || conversationId,
             agentId: body.agentId,
@@ -855,7 +862,7 @@ chatRoutes.post('/', async (c) => {
 
     const conversation = agent.getConversation();
     const busUsage = busResult.response.metadata.tokens as
-      { input: number; output: number } | undefined;
+      { input: number; output: number; context?: number } | undefined;
     const { content: busMemStripped, memories: busMemories } = extractMemoriesFromResponse(
       busResult.response.content
     );
@@ -914,8 +921,10 @@ chatRoutes.post('/', async (c) => {
         log.warn('Failed to save chat history (MessageBus path):', err);
       });
 
-    // Post-processing middleware skips web UI memory extraction — run it here.
-    runPostChatProcessing(userId, body.message, busCleanContent, busToolCalls as never);
+    // No runPostChatProcessing() here: the post-processing middleware already
+    // ran goal-progress + trigger evaluation for this turn (a second call made
+    // triggers fire twice), and its memory step was a no-op on the
+    // <memories>-stripped content — web memories go back in `memories` below.
 
     // Build response object (used for both JSON return and idempotency cache)
     const responseObj = {
@@ -940,7 +949,13 @@ chatRoutes.post('/', async (c) => {
       finishReason: 'stop',
       // Use real prompt token count from the provider when available so the
       // UI context bar shows ground truth, not a char/4 estimate.
-      session: getSessionInfo(agent, provider, model, userContextWindow, busUsage?.input),
+      session: getSessionInfo(
+        agent,
+        provider,
+        model,
+        userContextWindow,
+        busUsage?.context ?? busUsage?.input
+      ),
       suggestions: busSuggestions.length > 0 ? busSuggestions : undefined,
       memories: busMemories.length > 0 ? busMemories : undefined,
       trace: busTrace,

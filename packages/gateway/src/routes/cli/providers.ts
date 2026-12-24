@@ -10,6 +10,7 @@ import { execFileSync } from 'node:child_process';
 import { Hono } from 'hono';
 import { cliProvidersRepo } from '../../db/repositories/cli/providers.js';
 import { validateCliBinaryPath } from '../../services/binary-utils.js';
+import { clearDiscoveryCache } from '../../services/cli/tools-discovery.js';
 import { apiResponse, apiError, ERROR_CODES, getErrorMessage, parseJsonBody } from '../helpers.js';
 
 export const cliProvidersRoutes = new Hono();
@@ -118,6 +119,8 @@ cliProvidersRoutes.post('/', async (c) => {
       userId,
     });
 
+    // Providers are listed as custom:<name> CLI tools — refresh discovery.
+    clearDiscoveryCache(userId);
     return apiResponse(c, provider, 201);
   } catch (err) {
     return apiError(c, { code: ERROR_CODES.INTERNAL_ERROR, message: getErrorMessage(err) }, 500);
@@ -186,6 +189,7 @@ cliProvidersRoutes.put('/:id', async (c) => {
       return apiError(c, { code: ERROR_CODES.NOT_FOUND, message: 'Provider not found' }, 404);
     }
 
+    clearDiscoveryCache(userId);
     return apiResponse(c, updated);
   } catch (err) {
     return apiError(c, { code: ERROR_CODES.INTERNAL_ERROR, message: getErrorMessage(err) }, 500);
@@ -209,6 +213,7 @@ cliProvidersRoutes.delete('/:id', async (c) => {
     if (!deleted) {
       return apiError(c, { code: ERROR_CODES.NOT_FOUND, message: 'Provider not found' }, 404);
     }
+    clearDiscoveryCache(userId);
     return apiResponse(c, { deleted: true });
   } catch (err) {
     return apiError(c, { code: ERROR_CODES.INTERNAL_ERROR, message: getErrorMessage(err) }, 500);

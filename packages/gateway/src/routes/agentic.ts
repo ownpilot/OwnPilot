@@ -139,6 +139,7 @@ function createOrchestrator(): AgenticOrchestrator {
         output: result.output,
         error: result.error,
         costUsd: result.costUsd,
+        retryable: result.retryable,
       };
     };
     _sharedOrchestrator = new AgenticOrchestrator(undefined, handler);

@@ -97,7 +97,9 @@ export function getIntParam(
   max?: number
 ): number {
   let value = parseInt(c.req.query(name) ?? String(defaultValue), 10);
-  if (Number.isNaN(value)) value = defaultValue;
+  // Not just NaN: parseInt of a 309+ digit value is Infinity, which slipped
+  // through callers without a `max` (round 42/F422).
+  if (!Number.isFinite(value)) value = defaultValue;
 
   if (min !== undefined) value = Math.max(min, value);
   if (max !== undefined) value = Math.min(max, value);
@@ -128,7 +130,7 @@ export function getOptionalIntParam(
   if (raw === undefined) return undefined;
 
   let value = parseInt(raw, 10);
-  if (Number.isNaN(value)) return undefined;
+  if (!Number.isFinite(value)) return undefined; // NaN or Infinity (F422)
 
   if (min !== undefined) value = Math.max(min, value);
   if (max !== undefined) value = Math.min(max, value);

@@ -454,11 +454,11 @@ mcpRoutes.put('/:id', async (c) => {
       return apiError(c, { code: ERROR_CODES.NOT_FOUND, message: 'MCP server not found' }, 404);
     }
 
-    // If connected, disconnect first (config is changing)
+    // Disconnect first (config is changing). Unconditional: a connect still in
+    // its handshake is not "connected" yet but would otherwise commit with the
+    // old config; disconnect() cancels it and is a no-op when idle.
     const mcpService = getMcpClientService();
-    if (mcpService.isConnected(existing.name)) {
-      await mcpService.disconnect(existing.name);
-    }
+    await mcpService.disconnect(existing.name);
 
     // Note: name/displayName are intentionally NOT updateable (the schema
     // omits them and the routing layer caches by them). The repo.update()
@@ -502,11 +502,10 @@ mcpRoutes.delete('/:id', async (c) => {
       return apiError(c, { code: ERROR_CODES.NOT_FOUND, message: 'MCP server not found' }, 404);
     }
 
-    // Disconnect if connected
+    // Disconnect unconditionally so an in-flight connect is cancelled too —
+    // otherwise it commits after the server row is gone.
     const mcpService = getMcpClientService();
-    if (mcpService.isConnected(server.name)) {
-      await mcpService.disconnect(server.name);
-    }
+    await mcpService.disconnect(server.name);
 
     await repo.delete(id);
 

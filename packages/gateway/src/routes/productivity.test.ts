@@ -481,6 +481,47 @@ describe('Productivity Routes', () => {
 
         expect(res.status).toBe(404);
       });
+
+      it('rejects bodies POST /habits would reject with 400 (F623)', async () => {
+        for (const body of [
+          { frequency: 'hourly' },
+          { targetCount: 1.5 },
+          { targetCount: 0 },
+          { targetDays: [7] },
+          { name: '' },
+          { isArchived: 'yes' },
+          null,
+        ]) {
+          const res = await app.request('/productivity/habits/hab_001', {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+          });
+          expect(res.status).toBe(400);
+          const json = await res.json();
+          expect(json.error.code).toBe('VALIDATION_ERROR');
+        }
+        expect(mockHabitsMethods.update).not.toHaveBeenCalled();
+      });
+
+      it('passes the HabitsPage edit / unarchive shapes through (F623)', async () => {
+        const edit = {
+          name: 'Read',
+          frequency: 'weekdays',
+          targetCount: 2,
+          unit: 'pages',
+          category: 'growth',
+        };
+        for (const body of [edit, { isArchived: false }]) {
+          const res = await app.request('/productivity/habits/hab_001', {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+          });
+          expect(res.status).toBe(200);
+          expect(mockHabitsMethods.update).toHaveBeenLastCalledWith('hab_001', body);
+        }
+      });
     });
 
     describe('DELETE /productivity/habits/:id', () => {
@@ -529,6 +570,42 @@ describe('Productivity Routes', () => {
         const json = await res.json();
         expect(json.data.log.habitId).toBe('hab_001');
         expect(json.data.habit).toBeDefined();
+      });
+
+      it('rejects malformed log bodies with 400 before touching the repo (F485)', async () => {
+        // count went straight into habit_logs.count: 1.5 was a Postgres 500, "2"
+        // was string-concatenated onto the day's count; a bad date was stored.
+        for (const body of [
+          { count: '2' },
+          { count: 1.5 },
+          { count: -50 },
+          { count: 0 },
+          { date: 'yesterday' },
+          { date: '2026-02-30' },
+        ]) {
+          const res = await app.request('/productivity/habits/hab_001/log', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+          });
+          expect(res.status, JSON.stringify(body)).toBe(400);
+        }
+        expect(mockHabitsMethods.logHabit).not.toHaveBeenCalled();
+      });
+
+      it('forwards a valid date/count/notes to the repo (F485)', async () => {
+        const res = await app.request('/productivity/habits/hab_001/log', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ date: '2024-02-29', count: 2, notes: 'n' }),
+        });
+
+        expect(res.status).toBe(200);
+        expect(mockHabitsMethods.logHabit).toHaveBeenCalledWith('hab_001', {
+          date: '2024-02-29',
+          count: 2,
+          notes: 'n',
+        });
       });
 
       it('returns 404 for unknown habit', async () => {

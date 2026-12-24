@@ -11,12 +11,15 @@ import { writeFile } from 'fs/promises';
 import { join } from 'path';
 import { apiResponse, apiError, ERROR_CODES, getErrorMessage } from '../helpers.js';
 import { getAdapter } from '../../db/adapters/index.js';
+import { LOCAL_OWNER_ID } from '../../config/defaults.js';
 import {
   EXPORT_TABLES,
   validateTableName,
   validateColumnName,
   quoteIdentifier,
   getUserFilter,
+  getTableColumnInfo,
+  toJsonParam,
   operationStatus,
   setOperationStatus,
   getBackupDir,
@@ -63,10 +66,13 @@ transferRoutes.get('/export', async (c) => {
       errors.push(`Skipped invalid tables: ${skippedTables.join(', ')}`);
     }
 
-    // Plan 11 Step 3 (CSV-002): every per-user export is scoped to the
-    // calling user. Tables without a user_id (e.g. settings, channels)
-    // are still exported as-is because they're system-wide.
-    const userId = c.get('userId') as string | undefined;
+    // Plan 11 Step 3 (CSV-002): per-user tables are scoped to the data owner.
+    // Tables without a user_id (e.g. settings, channels) are system-wide.
+    // The owner is LOCAL_OWNER_ID — the id every writer route stores rows
+    // under — never the auth principal: api-key auth sets userId to
+    // "apikey:<prefix>..." (JWT: the token sub), which owns no rows, so a
+    // backup taken with an API key came back without any personal data.
+    const userId = LOCAL_OWNER_ID;
 
     for (const table of tables) {
       try {
@@ -235,6 +241,8 @@ transferRoutes.post('/import', async (c) => {
             continue;
           }
 
+          const { jsonColumns, primaryKey } = await getTableColumnInfo(adapter, table);
+
           // Truncate if requested
           if (options.truncate) {
             await adapter.exec(`TRUNCATE TABLE ${quoteIdentifier(table)} CASCADE`);
@@ -253,8 +261,13 @@ transferRoutes.post('/import', async (c) => {
                 const col = rawColumns[i];
                 if (!col) continue;
                 try {
-                  validColumns.push(validateColumnName(col));
-                  validValues.push(rawValues[i]);
+                  const name = validateColumnName(col);
+                  validColumns.push(name);
+                  // Exported json/jsonb values are parsed JS values: bind them
+                  // as JSON text, or pg sends arrays as ARRAY literals.
+                  validValues.push(
+                    jsonColumns.has(name) ? toJsonParam(rawValues[i]) : rawValues[i]
+                  );
                 } catch {
                   // Skip invalid column names silently
                 }
@@ -265,20 +278,21 @@ transferRoutes.post('/import', async (c) => {
               const placeholders = validColumns.map((_, i) => `$${i + 1}`).join(', ');
               const quotedTable = quoteIdentifier(table);
 
-              let sql: string;
-              if (options.skipExisting) {
-                sql = `INSERT INTO ${quotedTable} (${quotedColumns.join(', ')}) VALUES (${placeholders}) ON CONFLICT DO NOTHING`;
-              } else {
-                // Use EXCLUDED to reference the proposed row values
-                const updateSet = validColumns
-                  .filter((col) => col !== 'id')
-                  .map((col) => `${quoteIdentifier(col)} = EXCLUDED.${quoteIdentifier(col)}`)
-                  .join(', ');
-                // If all columns are 'id', just do nothing
-                sql = updateSet
-                  ? `INSERT INTO ${quotedTable} (${quotedColumns.join(', ')}) VALUES (${placeholders}) ON CONFLICT ("id") DO UPDATE SET ${updateSet}`
-                  : `INSERT INTO ${quotedTable} (${quotedColumns.join(', ')}) VALUES (${placeholders}) ON CONFLICT DO NOTHING`;
-              }
+              const insert = `INSERT INTO ${quotedTable} (${quotedColumns.join(', ')}) VALUES (${placeholders})`;
+              // Upsert on the table's real primary key — not every table is
+              // keyed by "id" (settings: key, pomodoro_settings: user_id).
+              const canUpsert =
+                primaryKey.length > 0 && primaryKey.every((col) => validColumns.includes(col));
+              // Use EXCLUDED to reference the proposed row values
+              const updateSet = validColumns
+                .filter((col) => !primaryKey.includes(col))
+                .map((col) => `${quoteIdentifier(col)} = EXCLUDED.${quoteIdentifier(col)}`)
+                .join(', ');
+              // skipExisting, no usable key, or only key columns: just do nothing
+              const sql =
+                options.skipExisting || !canUpsert || !updateSet
+                  ? `${insert} ON CONFLICT DO NOTHING`
+                  : `${insert} ON CONFLICT (${primaryKey.map(quoteIdentifier).join(', ')}) DO UPDATE SET ${updateSet}`;
 
               await adapter.execute(sql, validValues);
               results[table].imported++;
@@ -345,9 +359,9 @@ transferRoutes.post('/export/save', async (c) => {
     const tables = EXPORT_TABLES;
     const exportData: Record<string, unknown[]> = {};
 
-    // Plan 11 Step 3 (CSV-002): same user filter as GET /export. The
+    // Plan 11 Step 3 (CSV-002): same owner filter as GET /export. The
     // save-to-disk path used to dump every user's data unfiltered.
-    const userId = c.get('userId') as string | undefined;
+    const userId = LOCAL_OWNER_ID;
 
     for (const table of tables) {
       try {

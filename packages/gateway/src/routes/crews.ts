@@ -8,12 +8,17 @@ import { getLog } from '../services/log.js';
 
 const log = getLog('CrewsRoute');
 import { randomUUID } from 'node:crypto';
-import { listCrewTemplates, getCrewTemplate } from '@ownpilot/core/agent';
+import {
+  listCrewTemplates,
+  getCrewTemplate,
+  getDefaultModelForProvider,
+} from '@ownpilot/core/agent';
 import { getCrewsRepository } from '../db/repositories/crew/index.js';
 import { getSoulsRepository } from '../db/repositories/souls.js';
 import { getHeartbeatLogRepository } from '../db/repositories/heartbeats/log.js';
 import { agentsRepo } from '../db/repositories/agents/index.js';
 import { createTriggersRepository } from '../db/repositories/triggers.js';
+import { syncHeartbeatTriggers } from './souls/heartbeat-triggers.js';
 import {
   apiResponse,
   apiError,
@@ -61,13 +66,18 @@ crewRoutes.get('/stats', async (c) => {
       crewRepo.count(userId),
     ]);
 
-    const allStats = await Promise.all(crews.map((crew) => hbRepo.getStatsByUser(userId, crew.id)));
+    // heartbeat_log rows carry the member soul's agent id, never a crew id —
+    // aggregate over the members (each agent once, even if in several crews).
+    const allMembers = await Promise.all(crews.map((crew) => crewRepo.getMembers(crew.id)));
+    const memberIds = [...new Set(allMembers.flatMap((m) => m.map((mem) => mem.agentId)))];
+    const allStats = [...(await hbRepo.getStatsByAgentIds(memberIds)).values()];
 
     const combined = allStats.reduce(
       (acc, s) => ({
         totalCycles: acc.totalCycles + s.totalCycles,
         totalCost: acc.totalCost + s.totalCost,
-        totalFailures: acc.totalFailures + Math.floor(s.failureRate * s.totalCycles),
+        // round, not floor: failureRate * cycles can land just under the integer (15/22).
+        totalFailures: acc.totalFailures + Math.round(s.failureRate * s.totalCycles),
       }),
       { totalCycles: 0, totalCost: 0, totalFailures: 0 }
     );
@@ -187,7 +197,8 @@ crewRoutes.post('/deploy', async (c) => {
 
     // Use provided values, or defaults, or system fallback
     const agentProvider = provider ?? defaultProvider ?? 'anthropic';
-    const agentModel = model ?? defaultModel ?? 'claude-sonnet-4-5-20251001';
+    const agentModel =
+      model ?? defaultModel ?? getDefaultModelForProvider(agentProvider)?.id ?? 'default';
 
     // 1. Create crew record
     const crew = await crewRepo.create({
@@ -270,8 +281,11 @@ crewRoutes.post('/deploy', async (c) => {
             await triggerRepo.create({
               name: `${agentName} Heartbeat`,
               type: 'schedule' as never,
-              config: { expression: tmpl.heartbeat.interval } as never,
-              action: { type: 'run_heartbeat', agentId } as never,
+              // Schedule triggers are keyed on `cron`; the engine hands the
+              // handler only `action.payload`. Top-level `agentId` stays for
+              // deleteHeartbeatTriggersForAgent (crew delete).
+              config: { cron: tmpl.heartbeat.interval },
+              action: { type: 'run_heartbeat', agentId, payload: { agentId } } as never,
               enabled: true,
             });
           } catch (triggerError) {
@@ -381,6 +395,9 @@ crewRoutes.post('/:id/pause', async (c) => {
     const soulRepo = getSoulsRepository();
     for (const m of members) {
       await soulRepo.setHeartbeatEnabled(m.agentId, false);
+      // Disable (not delete) the member's heartbeat trigger so resume keeps
+      // its id + history; a paused soul's trigger would only fire failures.
+      await syncHeartbeatTriggers(m.agentId, { enabled: false });
     }
     await repo.updateStatus(crewId, 'paused');
     return apiResponse(c, { status: 'paused' });
@@ -405,6 +422,11 @@ crewRoutes.post('/:id/resume', async (c) => {
     const soulRepo = getSoulsRepository();
     for (const m of members) {
       await soulRepo.setHeartbeatEnabled(m.agentId, true);
+      const soul = await soulRepo.getByAgentId(m.agentId);
+      await syncHeartbeatTriggers(m.agentId, {
+        enabled: true,
+        interval: soul?.heartbeat.interval,
+      });
     }
     await repo.updateStatus(crewId, 'active');
     return apiResponse(c, { status: 'active' });
@@ -622,7 +644,7 @@ crewRoutes.get('/:id/status', async (c) => {
     });
 
     // Calculate coordination metrics
-    const activeAgents = agents.filter((a) => a.status === 'healthy').length;
+    const activeAgents = agents.filter((a) => a.status === 'running').length;
     const totalMessages = agents.reduce((sum, a) => sum + a.unreadMessages, 0);
 
     return apiResponse(c, {

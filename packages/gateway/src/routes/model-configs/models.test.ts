@@ -13,20 +13,37 @@ import { errorHandler } from '../../middleware/error-handler.js';
 // Hoisted mocks
 // ---------------------------------------------------------------------------
 
-const { mockModelConfigsRepo, mockGetMergedModels, mockWsBroadcast, mockLog } = vi.hoisted(() => {
+const {
+  mockModelConfigsRepo,
+  mockLocalProvidersRepo,
+  mockGetMergedModels,
+  mockWsBroadcast,
+  mockLog,
+} = vi.hoisted(() => {
   const mockLog = vi.fn(() => ({ error: vi.fn(), info: vi.fn() }));
   const mockModelConfigsRepo = {
     upsertModel: vi.fn(),
     deleteModel: vi.fn(),
   };
+  const mockLocalProvidersRepo = {
+    listModels: vi.fn(),
+    toggleModel: vi.fn(),
+  };
   const mockGetMergedModels = vi.fn();
   const mockWsBroadcast = vi.fn();
 
-  return { mockModelConfigsRepo, mockGetMergedModels, mockWsBroadcast, mockLog };
+  return {
+    mockModelConfigsRepo,
+    mockLocalProvidersRepo,
+    mockGetMergedModels,
+    mockWsBroadcast,
+    mockLog,
+  };
 });
 
 vi.mock('../../db/repositories/index.js', () => ({
   modelConfigsRepo: mockModelConfigsRepo,
+  localProvidersRepo: mockLocalProvidersRepo,
 }));
 
 vi.mock('./shared.js', () => ({
@@ -148,6 +165,8 @@ describe('Model Routes', () => {
     mockGetMergedModels.mockResolvedValue([sampleModel, sampleModelOpenAI, sampleModelDisabled]);
     mockModelConfigsRepo.upsertModel.mockResolvedValue(sampleModel);
     mockModelConfigsRepo.deleteModel.mockResolvedValue(true);
+    mockLocalProvidersRepo.listModels.mockResolvedValue([]);
+    mockLocalProvidersRepo.toggleModel.mockResolvedValue(undefined);
     app = createApp();
   });
 
@@ -851,6 +870,70 @@ describe('Model Routes', () => {
       expect(mockModelConfigsRepo.upsertModel).toHaveBeenCalledWith(
         expect.objectContaining({ isCustom: true })
       );
+    });
+  });
+  // ========================================================================
+  // Local models (F1070): the chat picker reads local_models.is_enabled
+  // ========================================================================
+
+  describe('local model enable state (F1070)', () => {
+    const localModel = {
+      ...sampleModel,
+      providerId: 'lp-ollama',
+      modelId: 'llama3:8b',
+      source: 'local',
+    };
+    const localRows = [
+      { id: 'lm-row-1', localProviderId: 'lp-ollama', modelId: 'llama3:8b', isEnabled: true },
+      { id: 'lm-row-2', localProviderId: 'lp-ollama', modelId: 'qwen', isEnabled: true },
+    ];
+
+    beforeEach(() => {
+      mockGetMergedModels.mockResolvedValue([localModel, { ...sampleModel, source: 'builtin' }]);
+      mockLocalProvidersRepo.listModels.mockResolvedValue(localRows);
+    });
+
+    const toggle = (path: string, enabled: boolean) =>
+      app.request(path, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled }),
+      });
+
+    it('toggle writes the override AND the local_models flag of that model only', async () => {
+      const res = await toggle(
+        `/models/lp-ollama/${encodeURIComponent('llama3:8b')}/toggle`,
+        false
+      );
+
+      expect(res.status).toBe(200);
+      expect(mockModelConfigsRepo.upsertModel).toHaveBeenCalledWith(
+        expect.objectContaining({ providerId: 'lp-ollama', modelId: 'llama3:8b', isEnabled: false })
+      );
+      expect(mockLocalProvidersRepo.listModels).toHaveBeenCalledWith('default', 'lp-ollama');
+      expect(mockLocalProvidersRepo.toggleModel).toHaveBeenCalledTimes(1);
+      expect(mockLocalProvidersRepo.toggleModel).toHaveBeenCalledWith('lm-row-1', false);
+    });
+
+    it('PUT syncs the flag only when isEnabled is sent', async () => {
+      const put = (body: unknown) =>
+        app.request(`/models/lp-ollama/${encodeURIComponent('llama3:8b')}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+
+      expect((await put({ displayName: 'Llama' })).status).toBe(200);
+      expect(mockLocalProvidersRepo.toggleModel).not.toHaveBeenCalled();
+
+      expect((await put({ displayName: 'Llama', isEnabled: true })).status).toBe(200);
+      expect(mockLocalProvidersRepo.toggleModel).toHaveBeenCalledWith('lm-row-1', true);
+    });
+
+    it('non-local models never touch local_models', async () => {
+      expect((await toggle('/models/anthropic/claude-3-sonnet/toggle', false)).status).toBe(200);
+      expect(mockLocalProvidersRepo.listModels).not.toHaveBeenCalled();
+      expect(mockLocalProvidersRepo.toggleModel).not.toHaveBeenCalled();
     });
   });
 });

@@ -38,6 +38,7 @@ const {
   };
   const mockHbRepo = {
     getLatestByAgentIds: vi.fn(),
+    getStatsByAgentIds: vi.fn(),
   };
   const mockAgentsRepo = {
     create: vi.fn(),
@@ -46,6 +47,8 @@ const {
   const mockTriggersRepo = {
     create: vi.fn(),
     deleteHeartbeatTriggersForAgent: vi.fn(),
+    list: vi.fn(),
+    update: vi.fn(),
   };
   const mockAgentMsgsRepo = {
     create: vi.fn(),
@@ -172,7 +175,10 @@ describe('Crew Routes', () => {
     vi.clearAllMocks();
     // Reset default mock behaviors
     mockHbRepo.getLatestByAgentIds.mockResolvedValue(new Map());
+    mockHbRepo.getStatsByAgentIds.mockResolvedValue(new Map());
     mockAgentMsgsRepo.countUnreadByAgentIds.mockResolvedValue(new Map());
+    mockTriggersRepo.list.mockResolvedValue([]);
+    mockTriggersRepo.update.mockResolvedValue(null);
   });
 
   // ─── GET / — list crews ──────────────────────────────────────────────────
@@ -226,6 +232,62 @@ describe('Crew Routes', () => {
       const data = await res.json();
       expect(data.success).toBe(false);
       expect(data.error.code).toBe('INTERNAL_ERROR');
+    });
+  });
+
+  // ─── GET /stats — aggregate crew statistics ─────────────────────────────
+
+  describe('GET /crews/stats - Aggregate stats', () => {
+    // heartbeat_log rows carry the member soul's agent id; the route used to
+    // look stats up by CREW id (and through a join on the wrong table), so it
+    // always reported 0 cycles.
+    it('aggregates heartbeat stats of the crew members, not the crew ids', async () => {
+      mockCrewsRepo.list.mockResolvedValue([
+        mockCrewRecord({ id: 'crew-1' }),
+        mockCrewRecord({ id: 'crew-2', status: 'paused' }),
+      ]);
+      mockCrewsRepo.count.mockResolvedValue(2);
+      mockCrewsRepo.getMembers.mockImplementation(async (crewId: string) =>
+        crewId === 'crew-1'
+          ? [mockMember('agent-a'), mockMember('agent-b')]
+          : [mockMember('agent-b'), mockMember('agent-c')]
+      );
+      mockHbRepo.getStatsByAgentIds.mockResolvedValue(
+        new Map([
+          ['agent-a', { totalCycles: 22, totalCost: 1, avgDurationMs: 10, failureRate: 15 / 22 }],
+          ['agent-b', { totalCycles: 2, totalCost: 0.5, avgDurationMs: 10, failureRate: 0.5 }],
+        ])
+      );
+
+      const res = await app.request('/crews/stats');
+
+      expect(res.status).toBe(200);
+      const data = await res.json();
+      // agent-b sits in both crews but its cycles count once.
+      expect(mockHbRepo.getStatsByAgentIds).toHaveBeenCalledWith(['agent-a', 'agent-b', 'agent-c']);
+      expect(data.data).toMatchObject({
+        totalCrews: 2,
+        totalCycles: 24,
+        totalCost: 1.5,
+        failureRate: 16 / 24,
+        byStatus: { active: 1, paused: 1 },
+      });
+    });
+
+    it('returns zeros when there are no crews', async () => {
+      mockCrewsRepo.list.mockResolvedValue([]);
+      mockCrewsRepo.count.mockResolvedValue(0);
+
+      const res = await app.request('/crews/stats');
+
+      expect(res.status).toBe(200);
+      const data = await res.json();
+      expect(data.data).toMatchObject({
+        totalCrews: 0,
+        totalCycles: 0,
+        totalCost: 0,
+        failureRate: 0,
+      });
     });
   });
 
@@ -373,6 +435,56 @@ describe('Crew Routes', () => {
       expect(data.data.crewId).toBe('crew-new');
       expect(data.data.createdCount).toBe(1);
       expect(data.data.failedCount).toBe(0);
+    });
+
+    it('creates a cron-keyed run_heartbeat trigger whose payload carries the agentId', async () => {
+      // Schedule triggers are keyed on config.cron (TriggersRepository.create
+      // throws without it) and the engine hands the handler only
+      // action.payload — `{ expression }` + top-level agentId meant no
+      // deployed crew ever got a working heartbeat.
+      const template = {
+        id: 'tpl-hb',
+        name: 'HB Crew',
+        description: 'd',
+        coordinationPattern: 'sequential' as const,
+        agents: [
+          {
+            identity: { name: 'Pulse', role: 'Watcher' },
+            purpose: { mission: 'watch' },
+            heartbeat: {
+              enabled: true,
+              interval: '0 */4 * * *',
+              checklist: [],
+              selfHealingEnabled: false,
+              maxDurationMs: 120000,
+            },
+            relationships: {},
+          },
+        ],
+      };
+      vi.mocked(getCrewTemplate).mockReturnValue(template as never);
+      mockSettingsRepo.get.mockResolvedValue(null);
+      mockCrewsRepo.create.mockResolvedValue(mockCrewRecord({ id: 'crew-hb' }));
+      mockAgentsRepo.create.mockResolvedValue({});
+      mockSoulsRepo.create.mockResolvedValue(undefined);
+      mockCrewsRepo.addMember.mockResolvedValue(undefined);
+      mockTriggersRepo.create.mockResolvedValue({ id: 'trig-1' });
+
+      const res = await app.request('/crews/deploy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ templateId: 'tpl-hb' }),
+      });
+
+      expect(res.status).toBe(201);
+      const agentId = (await res.json()).data.agents[0];
+      expect(mockTriggersRepo.create).toHaveBeenCalledOnce();
+      const input = mockTriggersRepo.create.mock.calls[0]![0];
+      expect(input.type).toBe('schedule');
+      expect(input.config).toEqual({ cron: '0 */4 * * *' });
+      // payload.agentId for the run_heartbeat handler; top-level agentId for
+      // deleteHeartbeatTriggersForAgent (crew delete).
+      expect(input.action).toEqual({ type: 'run_heartbeat', agentId, payload: { agentId } });
     });
 
     it('should return 500 when all agents fail to create', async () => {
@@ -560,6 +672,43 @@ describe('Crew Routes', () => {
       const res = await app.request('/crews/nonexistent/resume', { method: 'POST' });
 
       expect(res.status).toBe(404);
+    });
+
+    // F572: a paused member's trigger would keep firing "heartbeat disabled"
+    // failures; pause/resume must disable/enable the SAME trigger (history is
+    // keyed by trigger id), using the member soul's current interval on resume.
+    it('pause disables and resume re-enables each member heartbeat trigger in place', async () => {
+      const trigger = (agentId: string, enabled: boolean) => ({
+        id: `trigger-${agentId}`,
+        type: 'schedule',
+        enabled,
+        config: { cron: '0 */4 * * *' },
+        action: { type: 'run_heartbeat', agentId, payload: { agentId } },
+      });
+      mockCrewsRepo.getById.mockResolvedValue(mockCrewRecord());
+      mockCrewsRepo.getMembers.mockResolvedValue([mockMember('agent-1')]);
+      mockTriggersRepo.list.mockResolvedValue([
+        trigger('agent-1', true),
+        trigger('agent-outside', true),
+      ]);
+
+      expect((await app.request('/crews/crew-1/pause', { method: 'POST' })).status).toBe(200);
+      expect(mockTriggersRepo.update).toHaveBeenCalledOnce();
+      expect(mockTriggersRepo.update).toHaveBeenCalledWith('trigger-agent-1', { enabled: false });
+
+      mockTriggersRepo.update.mockClear();
+      mockTriggersRepo.list.mockResolvedValue([trigger('agent-1', false)]);
+      mockSoulsRepo.getByAgentId.mockResolvedValue({
+        agentId: 'agent-1',
+        heartbeat: { enabled: true, interval: '30 8 * * 1-5' },
+      });
+      expect((await app.request('/crews/crew-1/resume', { method: 'POST' })).status).toBe(200);
+      expect(mockTriggersRepo.update).toHaveBeenCalledWith('trigger-agent-1', {
+        enabled: true,
+        config: { cron: '30 8 * * 1-5' },
+      });
+      expect(mockTriggersRepo.create).not.toHaveBeenCalled();
+      expect(mockTriggersRepo.deleteHeartbeatTriggersForAgent).not.toHaveBeenCalled();
     });
   });
 
@@ -776,6 +925,43 @@ describe('Crew Routes', () => {
       expect(data.data.metrics.totalAgents).toBe(1);
       expect(data.data.agents).toHaveLength(1);
       expect(data.data.agents[0].unreadMessages).toBe(3);
+    });
+
+    // Regression (F1200): activeAgents counted status === 'healthy', a value
+    // the route never assigns — every crew showed 0 running / 0% health.
+    it('should count heartbeat-enabled members as active', async () => {
+      const crew = mockCrewRecord({ id: 'crew-1' });
+      const paused = mockSoul('agent-3');
+      paused.heartbeat = { ...paused.heartbeat, enabled: false };
+
+      mockCrewsRepo.getById.mockResolvedValue(crew);
+      mockCrewsRepo.getMembers.mockResolvedValue([
+        mockMember('agent-1'),
+        mockMember('agent-2'),
+        mockMember('agent-3'),
+      ]);
+      mockSoulsRepo.getByAgentId
+        .mockResolvedValueOnce(mockSoul('agent-1'))
+        .mockResolvedValueOnce(mockSoul('agent-2'))
+        .mockResolvedValueOnce(paused);
+      mockHbRepo.getLatestByAgentIds.mockResolvedValue(new Map());
+      mockAgentMsgsRepo.countUnreadByAgentIds.mockResolvedValue(new Map());
+
+      const res = await app.request('/crews/crew-1/status');
+
+      expect(res.status).toBe(200);
+      const { data } = await res.json();
+      expect(data.agents.map((a: { status: string }) => a.status)).toEqual([
+        'running',
+        'running',
+        'paused',
+      ]);
+      expect(data.metrics).toMatchObject({
+        totalAgents: 3,
+        activeAgents: 2,
+        pausedAgents: 1,
+        health: 67,
+      });
     });
 
     it('should return 404 when crew not found', async () => {

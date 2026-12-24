@@ -72,6 +72,7 @@ const mockAgent = {
 
 vi.mock('../agents/index.js', () => ({
   getAgent: vi.fn(),
+  getCliCorrelationId: vi.fn(() => undefined),
   getOrCreateDefaultAgent: vi.fn(async () => mockAgent),
   getOrCreateChatAgent: vi.fn(async () => mockAgent),
   isDemoMode: vi.fn(async () => false),
@@ -1460,6 +1461,36 @@ describe('Chat Routes', () => {
       expect(vi.mocked(getAgent)).toHaveBeenCalledWith('my-agent');
       // Should not error - returns a response
       expect(res.status).toBe(200);
+    });
+  });
+
+  describe('POST /chat - MessageBus non-streaming path (F332 regression)', () => {
+    it('does not re-run post-chat processing (the bus middleware already did)', async () => {
+      const bus = {
+        process: vi.fn(async () => ({
+          response: {
+            id: 'resp-1',
+            content: 'Reply <memories>[{"type":"fact","content":"x"}]</memories>',
+            metadata: { toolCalls: [], tokens: { input: 5, output: 7 } },
+          },
+          stages: ['agent-execution'],
+        })),
+      };
+      vi.mocked(tryGetMessageBus).mockReturnValue(bus as never);
+      mockRunPostChatProcessing.mockClear();
+
+      const res = await app.request('/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: 'Hello' }),
+      });
+
+      expect(res.status).toBe(200);
+      expect(bus.process).toHaveBeenCalledOnce();
+      // Regression: goal progress + trigger evaluation ran in the bus
+      // post-processing middleware AND again here, firing triggers twice.
+      expect(mockRunPostChatProcessing).not.toHaveBeenCalled();
+      vi.mocked(tryGetMessageBus).mockReturnValue(null);
     });
   });
 

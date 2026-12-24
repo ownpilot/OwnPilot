@@ -92,7 +92,7 @@ const MAX_ZIP_FILE_SIZE = 5 * 1024 * 1024;
 interface AdmZipEntry {
   entryName?: unknown;
   isDirectory?: boolean;
-  header?: { externalFileAttribute?: number };
+  header?: { externalFileAttribute?: number; size?: number };
   getData(): Buffer;
 }
 
@@ -139,7 +139,7 @@ function extractZipSafely(zip: AdmZipArchive, tempDir: string): void {
     // Reject symlink entries (UPLOAD-002 hardening)
     const unixPermissions = entry.header?.externalFileAttribute ?? 0;
     const attr = (unixPermissions >> 16) & 0xffff;
-    if (attr === 0o120000) {
+    if ((attr & 0o170000) === 0o120000) {
       // symlink
       throw new ExtensionError(
         'ZIP contains symbolic links which are not allowed',
@@ -163,6 +163,15 @@ function extractZipSafely(zip: AdmZipArchive, tempDir: string): void {
     }
 
     mkdirSync(dirname(destPath), { recursive: true });
+    // Check the DECLARED uncompressed size first: getData() inflates the whole entry into memory,
+    // so a tiny ZIP declaring gigabytes must be refused before it is decompressed.
+    const declaredSize = Number(entry.header?.size ?? 0);
+    if (declaredSize > MAX_TOTAL_DECOMPRESSED - totalDecompressedSize) {
+      throw new ExtensionError(
+        'ZIP decompressed size exceeds 50 MB limit',
+        ERROR_CODES.VALIDATION_ERROR
+      );
+    }
     const data = entry.getData();
     totalDecompressedSize += data.length;
 
@@ -397,6 +406,11 @@ installRoutes.post('/upload', async (c) => {
         }
 
         if (!manifestPath) {
+          try {
+            rmSync(tempDir, { recursive: true, force: true });
+          } catch {
+            /* ignore cleanup errors */
+          }
           return apiError(
             c,
             {

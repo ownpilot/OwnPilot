@@ -927,6 +927,35 @@ describe('executeCustomDataTool', () => {
       expect(result.success).toBe(true);
       expect(result.result.count).toBe(2);
     });
+
+    // F682: the array was unbounded (one call = one transaction of N inserts,
+    // N events, every record echoed back into the tool result).
+    it('rejects more than 100 records before touching the table (F682)', async () => {
+      const records = Array.from({ length: 101 }, (_, i) => ({ title: `T${i}` }));
+
+      const result = await executeCustomDataTool('batch_add_custom_records', {
+        table: 'tbl-1',
+        records,
+      });
+
+      expect(result).toEqual({ success: false, error: 'Batch size exceeds maximum of 100' });
+      expect(mockCustomDataService.getTable).not.toHaveBeenCalled();
+      expect(mockCustomDataService.batchAddRecords).not.toHaveBeenCalled();
+    });
+
+    it('accepts exactly 100 records (F682)', async () => {
+      const records = Array.from({ length: 100 }, (_, i) => ({ title: `T${i}` }));
+      mockCustomDataService.getTable.mockResolvedValue({ displayName: 'Books' });
+      mockCustomDataService.batchAddRecords.mockResolvedValue(records.map((_, i) => ({ id: i })));
+
+      const result = await executeCustomDataTool('batch_add_custom_records', {
+        table: 'tbl-1',
+        records,
+      });
+
+      expect(result.success).toBe(true);
+      expect(mockCustomDataService.batchAddRecords).toHaveBeenCalledWith('tbl-1', records);
+    });
   });
 
   describe('list_custom_records', () => {
@@ -947,6 +976,55 @@ describe('executeCustomDataTool', () => {
       expect(result.result.total).toBe(5);
       expect(result.result.hasMore).toBe(true);
     });
+
+    // F682: applyToolLimits lets 0 / negative / fractional through (Postgres
+    // rejected the query) and the direct executeTool path skips it entirely.
+    it.each([
+      [
+        { limit: -1, offset: -1 },
+        { limit: 1, offset: 0 },
+      ],
+      [
+        { limit: 2.5, offset: 2.5 },
+        { limit: 2, offset: 2 },
+      ],
+      [{ limit: 1e6 }, { limit: 50, offset: 0 }],
+      [
+        { limit: '5', offset: '10' },
+        { limit: 5, offset: 10 },
+      ],
+      [{}, { limit: 20, offset: 0 }],
+    ])('normalizes %j to %j (F682)', async (args, expected) => {
+      mockCustomDataService.listRecords.mockResolvedValue({ records: [], total: 0 });
+      mockCustomDataService.getTable.mockResolvedValue({ displayName: 'Books' });
+
+      const result = await executeCustomDataTool('list_custom_records', {
+        table: 'tbl-1',
+        ...args,
+      });
+
+      expect(result.success).toBe(true);
+      expect(mockCustomDataService.listRecords).toHaveBeenCalledWith('tbl-1', {
+        ...expected,
+        filter: undefined,
+      });
+    });
+
+    it('computes hasMore numerically for a string offset (F682)', async () => {
+      mockCustomDataService.listRecords.mockResolvedValue({
+        records: [{ id: 'r1', data: {}, createdAt: '2024-01-01' }],
+        total: 12,
+      });
+      mockCustomDataService.getTable.mockResolvedValue({ displayName: 'Books' });
+
+      const result = await executeCustomDataTool('list_custom_records', {
+        table: 'tbl-1',
+        limit: 1,
+        offset: '10',
+      });
+
+      expect(result.result.hasMore).toBe(true);
+    });
   });
 
   describe('search_custom_records', () => {
@@ -963,6 +1041,21 @@ describe('executeCustomDataTool', () => {
 
       expect(result.success).toBe(true);
       expect(result.result.records).toHaveLength(1);
+    });
+
+    it.each([
+      [-1, 1],
+      [500, 50],
+      [undefined, 20],
+    ])('clamps search limit %j to %d (F682)', async (limit, expected) => {
+      mockCustomDataService.searchRecords.mockResolvedValue([]);
+      mockCustomDataService.getTable.mockResolvedValue({ displayName: 'Books' });
+
+      await executeCustomDataTool('search_custom_records', { table: 'tbl-1', query: 'q', limit });
+
+      expect(mockCustomDataService.searchRecords).toHaveBeenCalledWith('tbl-1', 'q', {
+        limit: expected,
+      });
     });
   });
 

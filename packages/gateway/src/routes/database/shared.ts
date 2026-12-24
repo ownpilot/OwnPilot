@@ -8,6 +8,7 @@
 import { existsSync, mkdirSync } from 'fs';
 import { join } from 'path';
 import { getDataPaths } from '../../paths/index.js';
+import type { DatabaseAdapter } from '../../db/adapters/types.js';
 
 // Tables to export (in dependency order) — also serves as whitelist for SQL operations
 export const EXPORT_TABLES = [
@@ -162,6 +163,9 @@ const PER_USER_TABLES = new Set<string>([
   // custom data
   'custom_data',
   'custom_tools',
+  // CSV-exportable (not in EXPORT_TABLES, but GET /export/csv/:table scopes
+  // through getUserFilter — without this entry it fell through to 'system')
+  'expenses',
   // browser
   'browser_workflows',
   // artifacts
@@ -275,6 +279,56 @@ export function getUserFilter(
 export function quoteIdentifier(name: string): string {
   // Double-quote PostgreSQL identifier (escape any embedded quotes)
   return `"${name.replace(/"/g, '""')}"`;
+}
+
+/** Column facts the import paths need to bind values and pick an upsert target. */
+export interface TableColumnInfo {
+  /** Columns of SQL type json/jsonb — their bound params must be JSON text. */
+  jsonColumns: Set<string>;
+  /** Primary-key columns (the upsert conflict target); empty when there is no PK. */
+  primaryKey: string[];
+}
+
+/**
+ * Look up the json/jsonb columns and primary key of an (already validated)
+ * public table. node-postgres binds a JS array as a Postgres ARRAY literal,
+ * which a JSONB column rejects (or, for [], stores as the object {}), and not
+ * every table is keyed by `id` (settings: key, pomodoro_settings: user_id).
+ */
+export async function getTableColumnInfo(
+  adapter: Pick<DatabaseAdapter, 'query'>,
+  table: string
+): Promise<TableColumnInfo> {
+  const columns = await adapter.query<{ column_name?: unknown; data_type?: unknown }>(
+    `SELECT column_name, data_type FROM information_schema.columns
+     WHERE table_schema = 'public' AND table_name = $1`,
+    [table]
+  );
+  const pkRows = await adapter.query<{ column_name?: unknown }>(
+    `SELECT a.attname AS column_name
+     FROM pg_index i
+     JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey)
+     WHERE i.indrelid = to_regclass($1) AND i.indisprimary`,
+    ['public.' + quoteIdentifier(table)]
+  );
+  const jsonColumns = new Set<string>();
+  for (const col of columns) {
+    if (
+      typeof col.column_name === 'string' &&
+      (col.data_type === 'json' || col.data_type === 'jsonb')
+    ) {
+      jsonColumns.add(col.column_name);
+    }
+  }
+  const primaryKey = pkRows
+    .map((r) => r.column_name)
+    .filter((name): name is string => typeof name === 'string');
+  return { jsonColumns, primaryKey };
+}
+
+/** Bind value for a json/jsonb column: JSON text (null stays SQL NULL). */
+export function toJsonParam(value: unknown): string | null {
+  return value === null || value === undefined ? null : JSON.stringify(value);
 }
 
 // Backup directory

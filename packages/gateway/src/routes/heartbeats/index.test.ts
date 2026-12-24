@@ -308,6 +308,29 @@ describe('Heartbeats Routes', () => {
       expect(json.error.message).toContain('Invalid JSON');
     });
 
+    it.each([
+      [{ scheduleText: 5, taskDescription: 'x' }, 'scheduleText must be a string'],
+      [
+        { scheduleText: 'every hour', taskDescription: { t: 1 } },
+        'taskDescription must be a string',
+      ],
+      [
+        { scheduleText: 'every hour', taskDescription: 'x', tags: 'a' },
+        'tags must be an array of strings',
+      ],
+    ])('returns 400 (not 500) for mistyped body %j', async (body, message) => {
+      const res = await app.request('/heartbeats', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+
+      expect(res.status).toBe(400);
+      const json = await res.json();
+      expect(json.error.message).toBe(message);
+      expect(mockService.createHeartbeat).not.toHaveBeenCalled();
+    });
+
     it('returns 400 when scheduleText is missing', async () => {
       const res = await app.request('/heartbeats', {
         method: 'POST',
@@ -525,6 +548,32 @@ describe('Heartbeats Routes', () => {
       const json = await res.json();
       expect(json.success).toBe(false);
       expect(json.error.message).toContain('Invalid JSON');
+    });
+
+    // The service re-syncs the backing trigger before writing the heartbeat
+    // row, so a mistyped field must be rejected before it is called (F932):
+    // `name: null` + new schedule used to reschedule the trigger, then 500.
+    it.each([
+      [{ scheduleText: 'every minute', name: null }, 'name must be a string'],
+      [{ taskDescription: 42 }, 'taskDescription must be a string'],
+      [{ scheduleText: ['every minute'] }, 'scheduleText must be a string'],
+      [{ enabled: 'false' }, 'enabled must be a boolean'],
+      [{ tags: 'daily' }, 'tags must be an array of strings'],
+      [{ tags: [1] }, 'tags must be an array of strings'],
+      [[{ name: 'x' }], 'Invalid JSON body'],
+      [null, 'Invalid JSON body'],
+    ])('returns 400 without calling the service for body %j', async (body, message) => {
+      const res = await app.request('/heartbeats/hb-1', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+
+      expect(res.status).toBe(400);
+      const json = await res.json();
+      expect(json.error.code).toBe('VALIDATION_ERROR');
+      expect(json.error.message).toBe(message);
+      expect(mockService.updateHeartbeat).not.toHaveBeenCalled();
     });
 
     it('returns 404 for unknown heartbeat', async () => {
