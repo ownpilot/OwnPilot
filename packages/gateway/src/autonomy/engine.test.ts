@@ -733,6 +733,48 @@ describe('AutonomyEngine pulse agent', () => {
     expect(Object.keys(times).sort()).toEqual(['create_memory', 'send_notification']);
   });
 
+  describe('repeated signals', () => {
+    const scheduled = () => new AutonomyEngine({ userId: 'default' }).runPulse('default', false);
+    async function setSignals(...signals: Array<{ id: string; subject?: string }>) {
+      const { evaluatePulseContext } = await import('./evaluator.js');
+      (evaluatePulseContext as ReturnType<typeof vi.fn>).mockReturnValue({
+        shouldCallLLM: true,
+        signals: signals.map((s) => ({ severity: 'warning', label: 'L', description: 'D', ...s })),
+        urgencyScore: 50,
+      });
+    }
+
+    it('calls the model once a day for unchanged signals', async () => {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 24, 9) });
+      await setSignals({ id: 'stale_goals', subject: 'g1' });
+
+      expect((await scheduled()).llmCalled).toBe(true);
+      const second = await scheduled();
+      expect(second.llmCalled).toBe(false);
+      expect(second.signalsFound).toBe(1);
+
+      vi.setSystemTime(new Date(2026, 11, 25, 9));
+      expect((await scheduled()).llmCalled).toBe(true);
+    });
+
+    it('calls the model again for a new subject and for a manual pulse', async () => {
+      await setSignals({ id: 'stale_goals', subject: 'g1' });
+      await scheduled();
+      await setSignals({ id: 'stale_goals', subject: 'g1,g2' });
+      expect((await scheduled()).llmCalled).toBe(true);
+      expect((await scheduled()).llmCalled).toBe(false);
+      expect((await runPulse()).llmCalled).toBe(true);
+    });
+
+    it('tries again after a failed model call', async () => {
+      agentCache.factory = null;
+      expect((await scheduled()).llmCalled).toBe(true);
+      await installAgentFactory();
+      expect((await scheduled()).llmCalled).toBe(true);
+      expect((await scheduled()).llmCalled).toBe(false);
+    });
+  });
+
   it('enforces blockedActions at tool-call time, not only in the prompt', async () => {
     settings.set('pulse.directives', { blockedActions: ['create_memory'] });
     plan = [useTool('core.create_memory'), useTool('core.send_user_notification')];
