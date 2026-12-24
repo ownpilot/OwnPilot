@@ -108,7 +108,6 @@ docs/T4F-POC-*.md
 **/HANDOFF-*.md
 **/SESSION_HANDOFF_*.md
 **/POSTMORTEM-*.md
-.dfmt/
 # Security review output — generated, not source
 security-report/
 security-reports/
@@ -126,6 +125,11 @@ security-reports/*
 # UI vite config is authored in vite.config.ts; never commit compiled output
 packages/ui/vite.config.js
 packages/ui/vite.config.d.ts
-!/.wrongstack/
 /.wrongstack/*
+.temp_files/
+
+# Browser authentication state can contain session credentials.
+packages/ui/playwright/.auth/
+acp-sessions/
+!/.wrongstack/
 !/.wrongstack/project.json

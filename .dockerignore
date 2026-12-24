@@ -15,6 +15,12 @@ dist
 .github
 .vscode
 .idea
+.temp_files
+.wrongstack
+.antigravitycli
+**/playwright/.auth
+**/playwright-report
+**/test-results
 
 # Test files
 **/*.test.ts
