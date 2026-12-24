@@ -85,7 +85,7 @@ const features = [
     badge: 'AES-256-GCM',
     badgeVariant: 'red' as const,
     description:
-      'Critical pattern blocking → permission matrix → approval callback → sandbox isolation. PII detection (15+ categories), zero-dep crypto, tamper-evident audit logs.',
+      'Critical pattern blocking → permission matrix → approval callback → sandbox isolation. Encrypted credentials and tamper-evident audit logs.',
     color: 'from-red-500/20 to-rose-500/20',
     iconColor: 'text-red-500',
   },
@@ -155,7 +155,7 @@ const features = [
     badge: 'Fully Owned',
     badgeVariant: 'blue' as const,
     description:
-      'Notes, tasks, bookmarks, contacts, calendar, expenses, habits, Pomodoro timer, goals, custom data tables, and encrypted long-term memory with vector search.',
+      'Notes, tasks, bookmarks, contacts, calendar, expenses, habits, Pomodoro timer, goals, custom data tables, and long-term memory with vector search.',
     color: 'from-blue-500/20 to-indigo-500/20',
     iconColor: 'text-blue-500',
   },
@@ -175,7 +175,7 @@ const features = [
     badge: 'Extensible',
     badgeVariant: 'blue' as const,
     description:
-      'PluginRegistry with isolation, marketplace, signing, and runtime. Channel plugins use builder pattern with standardized lifecycle hooks and UCP protocol.',
+      'A plugin registry for tools and channels. Channel plugins use builder pattern with standardized lifecycle hooks and UCP protocol.',
     color: 'from-blue-500/20 to-violet-500/20',
     iconColor: 'text-blue-500',
   },
@@ -222,9 +222,9 @@ export function Features() {
               A complete AI platform, <span className="text-gradient">not a SaaS</span>
             </h2>
             <p className="text-lg text-[var(--color-text-muted)] leading-relaxed">
-              OwnPilot runs entirely on your infrastructure. No data sent to third parties, no
-              subscription fees, no vendor lock-in. Just a powerful, extensible AI assistant that
-              respects your privacy.
+              OwnPilot runs entirely on your infrastructure. Your data is stored on your server,
+              with no telemetry, no subscription fees and no vendor lock-in. Just a powerful,
+              extensible AI assistant that respects your privacy.
             </p>
           </div>
         </div>

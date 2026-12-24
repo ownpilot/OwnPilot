@@ -209,8 +209,8 @@ v0.8.3
 
 ### Security
 
-- **Zero-Dependency Crypto** — AES-256-GCM encryption + PBKDF2 key derivation using only Node.js built-ins
-- **PII Detection & Redaction** — 15+ categories (SSN, credit cards, emails, phone, etc.)
+- **Encrypted Credentials** — API keys and service settings in the Config Center are stored AES-256-GCM encrypted, using only Node.js built-ins. Other data, including memories and conversations, is stored as plain text in your database
+- **PII Detection** — the browser tool warns when it fills a form with personal data (SSN, credit cards, emails, phone, etc.)
 - **Sandboxed Code Execution** — Docker container isolation, local execution with approval, critical pattern blocking
 - **4-Layer Security** — Critical patterns -> permission matrix -> approval callback -> sandbox isolation
 - **Code Execution Approval** — Real-time SSE approval dialog for sensitive operations with 120s timeout
@@ -393,14 +393,14 @@ ownpilot/
 │   │   │   ├── agent/           # Agent engine, orchestrator, providers
 │   │   │   │   ├── providers/   # Multi-provider implementations
 │   │   │   │   └── tools/       # 250+ built-in tool definitions
-│   │   │   ├── plugins/         # Plugin system with isolation, marketplace
+│   │   │   ├── plugins/         # Plugin registry and plugin API
 │   │   │   ├── events/          # EventBus, HookBus, ScopedBus
 │   │   │   ├── services/        # Service registry (DI container)
-│   │   │   ├── memory/          # Encrypted personal memory (AES-256-GCM)
+│   │   │   ├── memory/          # Personal memory, extraction, vector utilities
 │   │   │   ├── sandbox/         # Code execution isolation (VM, Docker, Worker)
 │   │   │   ├── crypto/          # Zero-dep encryption, vault, keychain
 │   │   │   ├── audit/           # Tamper-evident hash chain logging
-│   │   │   ├── privacy/         # PII detection & redaction
+│   │   │   ├── privacy/         # PII detection
 │   │   │   ├── security/        # Critical pattern blocking, permissions
 │   │   │   ├── channels/        # Channel plugin architecture + UCP
 │   │   │   ├── edge/            # Edge device types and interfaces
@@ -469,14 +469,14 @@ The foundational runtime library. Contains the AI engine, tool system, plugin ar
 | `agent/`           | Agent engine with multi-provider support, orchestrator, tool-calling loop                        |
 | `agent/providers/` | Provider implementations (OpenAI, Anthropic, Google, Zhipu, OpenAI-compatible, 8 aggregators)    |
 | `agent/tools/`     | 250+ built-in tool definitions across 33 tool categories                                         |
-| `plugins/`         | Plugin system with isolation, marketplace, signing, runtime                                      |
+| `plugins/`         | Plugin registry, plugin builder and built-in core plugin                                         |
 | `events/`          | 3-in-1 event system: EventBus (fire-and-forget), HookBus (interceptable), ScopedBus (namespaced) |
 | `services/`        | Service registry (DI container) with typed tokens                                                |
-| `memory/`          | AES-256-GCM encrypted personal memory with vector search and deduplication                       |
+| `memory/`          | Personal memory with vector search and deduplication                                             |
 | `sandbox/`         | 5 sandbox implementations: VM, Docker, Worker threads, Local, Scoped APIs                        |
 | `crypto/`          | PBKDF2, AES-256-GCM, RSA, SHA256 — zero dependency                                               |
 | `audit/`           | Tamper-evident logging with hash chain verification                                              |
-| `privacy/`         | PII detection (15+ categories) and redaction                                                     |
+| `privacy/`         | PII detection (15+ categories)                                                                   |
 | `security/`        | Critical pattern blocking (100+ patterns), permission matrix                                     |
 | `channels/`        | Channel plugin architecture, Universal Channel Protocol (UCP)                                    |
 | `edge/`            | Edge device types (sensors, actuators, telemetry, commands)                                      |
@@ -1020,7 +1020,7 @@ Mosquitto Broker ←→ OwnPilot Gateway (EdgeMqttClient)
 
 ### Memory System
 
-Persistent long-term memory for the AI assistant with AES-256-GCM encryption:
+Persistent long-term memory for the AI assistant. Memories are stored as plain text in your PostgreSQL database; use disk or database encryption if you need them encrypted at rest.
 
 | Memory Type    | Description                        |
 | -------------- | ---------------------------------- |
@@ -1157,7 +1157,7 @@ Keys are loaded into `process.env` at server startup for provider SDK compatibil
 ### PII Detection
 
 - 15+ detection categories: SSN, credit cards, emails, phone numbers, IP addresses, passport, etc.
-- Configurable redaction modes: mask, label, remove
+- Used by the browser tool, which warns when a form field contains personal data. Chat messages, logs and model requests are not redacted
 - Severity-based filtering
 
 ### Code Execution
@@ -1483,7 +1483,7 @@ POSTGRES_DB=ownpilot
 # RATE_LIMIT_MAX=500
 
 # ─── Security & Encryption ────────────────────────
-# ENCRYPTION_KEY=               # 32 bytes hex (for OAuth token encryption)
+# OWNPILOT_ENCRYPTION_KEY=      # Key for stored credentials (auto-generated if unset)
 # ADMIN_API_KEY=                # Admin key for debug endpoints (production)
 
 # ─── Data Storage ─────────────────────────────────
@@ -1502,7 +1502,6 @@ LOG_LEVEL=info
 # ─── Sandbox (advanced) ──────────────────────────
 # ALLOW_HOME_DIR_ACCESS=false
 # DOCKER_SANDBOX_RELAXED_SECURITY=false
-# MEMORY_SALT=change-this-in-production
 ```
 
 ### Configuration Priority

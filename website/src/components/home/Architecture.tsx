@@ -13,7 +13,7 @@ const packages = [
       'agent/ — Multi-provider AI engine',
       'agent/orchestra/ — Fan-out, race, pipeline',
       'agent/tools/ — 250+ tool definitions',
-      'plugins/ — Isolation + marketplace',
+      'plugins/ — Plugin registry',
       'sandbox/ — VM, Docker, Worker threads',
       'crypto/ — Zero-dep AES-256-GCM',
       'privacy/ — PII detection (15+ types)',

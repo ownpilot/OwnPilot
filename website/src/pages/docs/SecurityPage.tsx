@@ -44,38 +44,24 @@ export function SecurityPage() {
       </p>
       <ul>
         <li>
-          <strong>AES-256-GCM</strong> — Authenticated encryption for sensitive stored data (API
-          keys, memories)
-        </li>
-        <li>
-          <strong>PBKDF2</strong> — Key derivation for password-based encryption
+          <strong>AES-256-GCM</strong> — Authenticated encryption for API keys and service settings
+          in the Config Center
         </li>
         <li>
           <strong>SHA-256</strong> — Hash chain verification for audit logs
         </li>
-        <li>
-          <strong>RSA</strong> — Asymmetric encryption where needed
-        </li>
       </ul>
+      <p>
+        Memories, conversations and other personal data are stored as plain text in your database.
+        Use disk or database encryption if you need them encrypted at rest.
+      </p>
 
-      <h2>PII Detection & Redaction</h2>
-      <p>OwnPilot detects and can redact 15+ categories of personally identifiable information:</p>
-      <ul>
-        <li>Social Security Numbers (SSN)</li>
-        <li>Credit card numbers</li>
-        <li>Email addresses</li>
-        <li>Phone numbers</li>
-        <li>IP addresses</li>
-        <li>Passport numbers</li>
-        <li>Driver's license numbers</li>
-        <li>Bank account numbers</li>
-        <li>Medical record identifiers</li>
-        <li>Dates of birth</li>
-        <li>Full names with context</li>
-        <li>Physical addresses</li>
-        <li>National ID numbers</li>
-        <li>And more...</li>
-      </ul>
+      <h2>PII Detection</h2>
+      <p>
+        The browser tool checks the values it types into web forms for 15+ kinds of personal data,
+        such as Social Security numbers, credit card numbers, email addresses and phone numbers, and
+        reports what it found. Chat messages, logs and requests to AI providers are not redacted.
+      </p>
 
       <h2>Tamper-Evident Audit Logs</h2>
       <p>

@@ -88,8 +88,8 @@ MQTT_BROKER_URL=mqtt://localhost:1883
 MQTT_USERNAME=ownpilot
 MQTT_PASSWORD=secret
 
-# Encryption (auto-generated on first run if not set)
-ENCRYPTION_KEY=base64-encoded-32-byte-key
+# Key for stored credentials, any string (auto-generated on first run if not set)
+OWNPILOT_ENCRYPTION_KEY=a-long-random-string
 
 # Composio (1000+ app integrations)
 COMPOSIO_API_KEY=...`;
@@ -113,9 +113,7 @@ const CONFIG_CENTER = `# The Config Center web UI (Settings → Config Center) p
 
 # Encrypted keys in the database:
 # - All API keys (openai, anthropic, etc.)
-# - JWT secret
 # - Telegram bot token
-# - MQTT password
 # - Any key containing: key, secret, password, token`;
 
 const AGENT_DEFAULTS = `# Agent runtime defaults (configurable per agent):
@@ -156,9 +154,9 @@ export function ConfigurationPage() {
       <h1>Configuration</h1>
       <p className="text-lg text-[var(--color-text-muted)] mb-8">
         OwnPilot has four configuration sources with a clear priority order: CLI flags override DB
-        values, which override environment variables, which override built-in defaults. All
-        sensitive values are stored AES-256-GCM encrypted in PostgreSQL — no plain-text secrets in{' '}
-        <code>.env</code>.
+        values, which override environment variables, which override built-in defaults. API keys
+        entered in the Config Center are stored AES-256-GCM encrypted in PostgreSQL, so they do not
+        have to be in <code>.env</code>.
       </p>
 
       <h2>Configuration priority</h2>
@@ -167,8 +165,8 @@ export function ConfigurationPage() {
       <h2>Config Center (web UI)</h2>
       <p>
         The recommended way to manage configuration. Navigate to{' '}
-        <strong>Settings → Config Center</strong> in the OwnPilot web UI. All API keys and sensitive
-        values are stored encrypted in PostgreSQL.
+        <strong>Settings → Config Center</strong> in the OwnPilot web UI. API keys and other service
+        settings are stored encrypted in PostgreSQL.
       </p>
       <CodeBlock code={CONFIG_CENTER} language="bash" />
 

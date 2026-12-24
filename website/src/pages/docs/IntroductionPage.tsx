@@ -35,9 +35,9 @@ export function IntroductionPage() {
         single, self-hosted package.
       </p>
       <p>
-        Unlike cloud-based AI assistants, OwnPilot never sends your personal data to third parties.
-        Your conversations, memories, notes, tasks, contacts, and all other personal data stay on
-        your server.
+        Your conversations, memories, notes, tasks, contacts, and all other personal data are stored
+        on your server. What the assistant needs to answer is sent to the AI provider you choose;
+        with a local model, nothing leaves your machine.
       </p>
 
       <h2>Core principles</h2>
@@ -47,7 +47,7 @@ export function IntroductionPage() {
           {
             icon: Shield,
             title: 'Privacy by design',
-            desc: 'AES-256-GCM encryption for sensitive data, PII detection and redaction, tamper-evident audit logs, and sandboxed code execution. Your data never leaves your infrastructure.',
+            desc: 'Self-hosted storage, AES-256-GCM encrypted credentials, tamper-evident audit logs, and sandboxed code execution. Only the AI provider you choose sees your prompts.',
           },
           {
             icon: Cpu,
