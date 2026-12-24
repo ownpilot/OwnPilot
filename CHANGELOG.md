@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - The claw stop condition `on_report` never fired.
+- A chat reloaded into a new agent lost its workspace and code execution instructions.
 - `MEMORY_SALT` is no longer required in production; nothing used it.
 - Documentation claimed encrypted memories, PII redaction and plugin isolation. Only credentials in the Config Center are encrypted, redaction and isolation are not wired in, and prompts go to the AI provider you choose.
 
