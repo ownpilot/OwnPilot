@@ -158,9 +158,3 @@ export type Intent =
   | 'settings' // Change settings
   | 'help' // Help request
   | 'unknown';
-
-// =============================================================================
-// Memory Oversight
-// =============================================================================
-
-export * from './memory-oversight.js';
