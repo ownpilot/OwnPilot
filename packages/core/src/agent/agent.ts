@@ -963,6 +963,8 @@ export function createSimpleAgent(
       maxTokens: 4096,
       temperature: 0.7,
     },
+    // No compactor here, so the size of the history needs its own limit.
+    memory: { maxMessages: 100, maxTokens: 60_000 },
   };
 
   return createAgent(config);

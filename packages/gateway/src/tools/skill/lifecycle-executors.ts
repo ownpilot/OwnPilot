@@ -151,7 +151,9 @@ export async function executeGetInfo(args: Record<string, unknown>): Promise<Exe
     }
 
     const service = getExtensionService();
-    const pkg = service.getById(skillId) ?? service.getAll().find((p) => p.name === skillId);
+    const pkg =
+      service.getById(skillId) ??
+      service.getAll().find((p) => p.name === skillId || p.manifest.name === skillId);
 
     if (!pkg) {
       return { success: false, error: `Skill not found: ${skillId}` };
@@ -172,8 +174,7 @@ export async function executeGetInfo(args: Record<string, unknown>): Promise<Exe
         category: pkg.category,
         author: pkg.authorName,
         installedAt: pkg.installedAt,
-        // For agentskills format: full instruction text
-        ...(fmt === 'agentskills' && instructions ? { instructions } : {}),
+        ...(instructions ? { instructions } : {}),
         tools: pkg.manifest.tools.map((t) => ({
           name: t.name,
           description: t.description,

@@ -593,6 +593,7 @@ const happyOwnpilotExtension = {
     ...happyExtension.manifest,
     format: 'ownpilot' as const,
     instructions: undefined,
+    system_prompt: 'Track every parcel.',
   },
 };
 
@@ -895,7 +896,7 @@ describe('Happy Path Tests', () => {
       expect(result.error).toContain('nonexistent');
     });
 
-    it('omits instructions for ownpilot format', async () => {
+    it('returns the instructions of an ownpilot-format extension too', async () => {
       stableMocks.mockService.getById.mockReturnValue(happyOwnpilotExtension);
 
       const result = await executeSkillTool('skill_get_info', { skillId: 'ext-456' }, 'user-1');
@@ -903,7 +904,7 @@ describe('Happy Path Tests', () => {
       expect(result.success).toBe(true);
       const r = result.result as Record<string, unknown>;
       expect(r.format).toBe('ownpilot');
-      expect(r.instructions).toBeUndefined();
+      expect(r.instructions).toBe('Track every parcel.');
     });
   });
 

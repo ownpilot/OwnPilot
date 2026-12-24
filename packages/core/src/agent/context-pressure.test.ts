@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Agent } from './agent.js';
+import { Agent, createSimpleAgent } from './agent.js';
 import { ToolRegistry } from './tools.js';
 import type { Message } from './types.js';
 
@@ -112,5 +112,12 @@ describe('context pressure', () => {
     );
     await agent.chat('next');
     expect(agent.getRunUsage()?.promptTokens).toBe(510);
+  });
+
+  it('bounds the history of a simple agent, which has no compactor', () => {
+    const agent = createSimpleAgent('openai', 'k');
+    const { id } = agent.getConversation();
+    for (let i = 0; i < 150; i++) agent.getMemory().addUserMessage(id, `msg ${i}`);
+    expect(agent.getMemory().getContextMessages(id).length).toBeLessThanOrEqual(100);
   });
 });
