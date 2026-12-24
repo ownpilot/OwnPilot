@@ -24,6 +24,8 @@ test('dashboard keyboard navigation and refresh work with the real gateway', asy
   await page.getByRole('button', { name: 'Refresh dashboard' }).click();
   await refreshed;
   await expect(page.getByRole('button', { name: 'Refresh dashboard' })).toBeEnabled();
+  // The sidebar starts as a compact rail; the recent list is in the expanded one.
+  await page.getByRole('button', { name: 'Expand quick access' }).click();
   await expect(page.getByTestId('sidebar-recents-search')).toHaveAttribute(
     'placeholder',
     'Search…'
@@ -134,6 +136,9 @@ for (const width of [1440, 375]) {
     try {
       await page.goto('/dashboard');
       await expect(page.getByText('Cached briefing fixture', { exact: true })).toBeVisible();
+      // React's development double mount reads the cache twice, so compare with the
+      // count before the change: choosing a model must not read it again.
+      const initialReads = cachedReads;
       await page.getByTitle('Change AI model', { exact: true }).click();
       await page.getByRole('button', { name: 'Model B model-b', exact: true }).click();
       await expect(page.getByText('generating...', { exact: true })).toBeVisible();
@@ -141,7 +146,7 @@ for (const width of [1440, 375]) {
       expect(selections).toEqual([{ provider: 'openai', model: 'model-b' }]);
       release();
       await expect(page.getByText('Selected Model B result', { exact: true })).toBeVisible();
-      expect(cachedReads).toBe(1);
+      expect(cachedReads).toBe(initialReads);
       expect(selections).toHaveLength(1);
       expect(errors).toEqual([]);
     } finally {
