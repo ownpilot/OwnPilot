@@ -57,7 +57,7 @@
     "@agentclientprotocol/sdk": "^2.0.2",
     "@composio/core": "^0.27.0",
     "@hapi/boom": "^10.0.1",
-    "@hono/node-server": "^2.1.5",
+    "@hono/node-server": "^2.1.6",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@ownpilot/core": "workspace:*",
     "@slack/socket-mode": "^3.1.0",
@@ -68,7 +68,7 @@
     "discord.js": "^14.27.0",
     "dotenv": "^18.0.9",
     "grammy": "^1.46.0",
-    "hono": "^4.13.13",
+    "hono": "^4.13.26",
     "imapflow": "^2.9.1",
     "jose": "^6.2.13",
     "mqtt": "^5.16.1",
@@ -79,7 +79,7 @@
     "puppeteer-core": "^25.16.0",
     "sharp": "^0.35.5",
     "undici": "^8.12.3",
-    "ws": "^8.22.0",
+    "ws": "^8.23.0",
     "zod": "^4.6.7"
   },
   "optionalDependencies": {

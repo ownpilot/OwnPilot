@@ -145,7 +145,7 @@ export function getOptionalIntParam(
  *   const response: ApiResponse = { success: true, data, meta: { requestId, timestamp } };
  *   return c.json(response);
  */
-export function apiResponse<T>(c: Context, data: T, status?: ContentfulStatusCode) {
+export function apiResponse<T>(c: Context, data: T, status?: ContentfulStatusCode): Response {
   const response: ApiResponse<T> = {
     success: true,
     data,
