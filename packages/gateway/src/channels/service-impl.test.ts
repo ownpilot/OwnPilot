@@ -100,6 +100,14 @@ const mockResolveForProcess = vi.hoisted(() =>
 // ============================================================================
 
 const mockGetConversationWithMessages = vi.hoisted(() => vi.fn(async (): Promise<unknown> => null));
+const mockChannelsRepo = vi.hoisted(() => ({
+  upsert: vi.fn(async () => {}),
+  updateStatus: vi.fn(async () => {}),
+}));
+vi.mock('../db/repositories/channels/index.js', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  channelsRepo: mockChannelsRepo,
+}));
 vi.mock('../db/repositories/chat/index.js', () => ({
   ChatRepository: class {
     getConversationWithMessages = mockGetConversationWithMessages;
@@ -1009,7 +1017,7 @@ describe('ChannelServiceImpl', () => {
       expect(channelPlugin.api.connect).not.toHaveBeenCalled();
     });
 
-    it('should skip channels without required services', async () => {
+    it('should connect channels that need no credentials', async () => {
       const noServices = createChannelPlugin({ id: 'no-svc', requiredServices: [] });
       const reg = createMockPluginRegistry([noServices]);
       const svc = new ChannelServiceImpl(reg as never, {
@@ -1019,7 +1027,10 @@ describe('ChannelServiceImpl', () => {
       });
 
       await svc.autoConnectChannels();
-      expect(noServices.api.connect).not.toHaveBeenCalled();
+      expect(noServices.api.connect).toHaveBeenCalled();
+      expect(mockChannelsRepo.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'no-svc' })
+      );
       svc.dispose();
     });
 
