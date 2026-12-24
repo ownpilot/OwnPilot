@@ -23,7 +23,7 @@
         "function_calling",
         "streaming"
       ],
-      "default": true,
+      "default": false,
       "releaseDate": "2026-04-22"
     },
     {
@@ -32,7 +32,8 @@
       "contextWindow": 32000,
       "maxOutput": 4096,
       "inputPrice": 0.09,
-      "outputPrice": 0.09,
+      "outputPrice": 0,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -42,20 +43,20 @@
       "releaseDate": "2026-02-05"
     },
     {
-      "id": "openai/gpt-oss-120b",
-      "name": "GPT OSS 120B",
-      "contextWindow": 131000,
-      "maxOutput": 8192,
-      "inputPrice": 0.53,
-      "outputPrice": 0.76,
+      "id": "Qwen/Qwen3-VL-235B-A22B-Instruct-FP8",
+      "name": "Qwen3-VL 235B",
+      "contextWindow": 218000,
+      "maxOutput": 16384,
+      "inputPrice": 1.76,
+      "outputPrice": 2.05,
       "capabilities": [
         "chat",
+        "vision",
         "function_calling",
-        "reasoning",
         "streaming"
       ],
-      "default": false,
-      "releaseDate": "2025-08-05"
+      "default": true,
+      "releaseDate": "2025-09-23"
     },
     {
       "id": "openai/gpt-oss-20b",
@@ -74,25 +75,26 @@
       "releaseDate": "2025-08-05"
     },
     {
-      "id": "google/gemma-3-27b-it",
-      "name": "Gemma 3 27B",
-      "contextWindow": 37000,
-      "maxOutput": 4096,
+      "id": "openai/gpt-oss-120b",
+      "name": "GPT OSS 120B",
+      "contextWindow": 131000,
+      "maxOutput": 8192,
       "inputPrice": 0.53,
       "outputPrice": 0.76,
       "capabilities": [
         "chat",
-        "vision",
+        "function_calling",
+        "reasoning",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2025-05-17"
+      "releaseDate": "2025-08-05"
     },
     {
       "id": "cortecs/Llama-3.3-70B-Instruct-FP8-Dynamic",
       "name": "Llama 3.3 70B",
       "contextWindow": 128000,
-      "maxOutput": 4096,
+      "maxOutput": 128000,
       "inputPrice": 0.53,
       "outputPrice": 0.76,
       "capabilities": [
@@ -101,31 +103,16 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2024-12-05"
-    },
-    {
-      "id": "Qwen/Qwen3-VL-235B-A22B-Instruct-FP8",
-      "name": "Qwen3-VL 235B",
-      "contextWindow": 218000,
-      "maxOutput": 16384,
-      "inputPrice": 1.76,
-      "outputPrice": 2.05,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2024-11-01"
+      "releaseDate": "2024-12-06"
     },
     {
       "id": "intfloat/e5-mistral-7b-instruct",
       "name": "E5 Mistral 7B",
       "contextWindow": 4096,
       "maxOutput": 4096,
-      "inputPrice": 0.02,
-      "outputPrice": 0.02,
+      "inputPrice": 0.02243,
+      "outputPrice": 0,
+      "temperature": false,
       "capabilities": [
         "chat",
         "streaming"

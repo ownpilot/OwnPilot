@@ -16,25 +16,8 @@
       "name": "AGI-01 Frontier",
       "contextWindow": 300000,
       "maxOutput": 120000,
-      "inputPrice": 4.5,
-      "outputPrice": 22,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": true,
-      "releaseDate": "2026-06-16"
-    },
-    {
-      "id": "lucidquery-agi-01-swift",
-      "name": "AGI-01 Swift",
-      "contextWindow": 300000,
-      "maxOutput": 120000,
-      "inputPrice": 2.5,
-      "outputPrice": 15,
+      "inputPrice": 5.04675,
+      "outputPrice": 24.673,
       "capabilities": [
         "chat",
         "vision",
@@ -46,12 +29,30 @@
       "releaseDate": "2026-06-16"
     },
     {
+      "id": "lucidquery-agi-01-swift",
+      "name": "AGI-01 Swift",
+      "contextWindow": 300000,
+      "maxOutput": 120000,
+      "inputPrice": 2.80375,
+      "outputPrice": 16.8225,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-06-16"
+    },
+    {
       "id": "lucidquery-nexus-coder",
       "name": "LucidQuery Nexus Coder",
       "contextWindow": 250000,
       "maxOutput": 60000,
       "inputPrice": 2,
       "outputPrice": 5,
+      "temperature": false,
       "capabilities": [
         "chat",
         "function_calling",
@@ -68,6 +69,7 @@
       "maxOutput": 8000,
       "inputPrice": 2,
       "outputPrice": 5,
+      "temperature": false,
       "capabilities": [
         "chat",
         "function_calling",

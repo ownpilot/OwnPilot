@@ -1,0 +1,34 @@
+{
+  "id": "frequency",
+  "name": "Frequency",
+  "type": "openai-compatible",
+  "apiKeyEnv": "FREQUENCY_API_KEY",
+  "features": {
+    "streaming": true,
+    "toolUse": true,
+    "vision": false,
+    "jsonMode": true,
+    "systemMessage": true
+  },
+  "models": [
+    {
+      "id": "google/gemma-4-26b-a4b-it",
+      "name": "Gemma 4 26B A4B IT",
+      "contextWindow": 32768,
+      "maxOutput": 8192,
+      "inputPrice": 0.15,
+      "outputPrice": 0.55,
+      "cacheReadPrice": 0.093,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-04-02"
+    }
+  ],
+  "baseUrl": "https://llm.scalefrequency.com/v2",
+  "docsUrl": "https://docs.miraiminds.co/v2/llm"
+}

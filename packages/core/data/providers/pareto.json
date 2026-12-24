@@ -1,0 +1,54 @@
+{
+  "id": "pareto",
+  "name": "Pareto Inference",
+  "type": "openai-compatible",
+  "apiKeyEnv": "PARETO_API_KEY",
+  "features": {
+    "streaming": true,
+    "toolUse": true,
+    "vision": true,
+    "jsonMode": true,
+    "systemMessage": true
+  },
+  "models": [
+    {
+      "id": "deepseek/deepseek-v4.1-flash",
+      "name": "DeepSeek V4.1 Flash",
+      "contextWindow": 1000000,
+      "maxOutput": 131072,
+      "inputPrice": 0.105,
+      "outputPrice": 0.42,
+      "cacheReadPrice": 0.0021,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-09-10"
+    },
+    {
+      "id": "z-ai/glm-5.3-flash",
+      "name": "GLM-5.3-Flash",
+      "contextWindow": 1000000,
+      "maxOutput": 131072,
+      "inputPrice": 0.06,
+      "outputPrice": 0.2,
+      "cacheReadPrice": 0.012,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-26"
+    }
+  ],
+  "baseUrl": "https://api.paretoinference.com/v1",
+  "docsUrl": "https://docs.paretoinference.com/"
+}

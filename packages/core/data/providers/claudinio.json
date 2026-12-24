@@ -12,12 +12,31 @@
   },
   "models": [
     {
-      "id": "claudius",
-      "name": "Claudius",
+      "id": "deepseek-v4.1-flash",
+      "name": "DeepSeek V4.1 Flash",
+      "contextWindow": 1000000,
+      "maxOutput": 384000,
+      "inputPrice": 0.15,
+      "outputPrice": 0.6,
+      "cacheReadPrice": 0.003,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-10"
+    },
+    {
+      "id": "claudinio",
+      "name": "Claudinio",
       "contextWindow": 256000,
       "maxOutput": 64000,
-      "inputPrice": 3,
-      "outputPrice": 8,
+      "inputPrice": 0.5,
+      "outputPrice": 2,
+      "cacheReadPrice": 0.15,
       "capabilities": [
         "chat",
         "vision",
@@ -30,12 +49,13 @@
       "releaseDate": "2026-05-12"
     },
     {
-      "id": "claudinio",
-      "name": "Claudinio",
+      "id": "claudius",
+      "name": "Claudius",
       "contextWindow": 256000,
       "maxOutput": 64000,
-      "inputPrice": 0.5,
-      "outputPrice": 2,
+      "inputPrice": 3,
+      "outputPrice": 8,
+      "cacheReadPrice": 0.9,
       "capabilities": [
         "chat",
         "vision",

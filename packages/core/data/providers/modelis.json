@@ -18,6 +18,7 @@
       "maxOutput": 128000,
       "inputPrice": 10,
       "outputPrice": 50,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -32,7 +33,7 @@
       "id": "qwen/qwen3.7-plus",
       "name": "Qwen3.7 Plus",
       "contextWindow": 1000000,
-      "maxOutput": 64000,
+      "maxOutput": 131072,
       "inputPrice": 0.768,
       "outputPrice": 3.072,
       "capabilities": [
@@ -52,6 +53,7 @@
       "maxOutput": 128000,
       "inputPrice": 5,
       "outputPrice": 25,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -66,7 +68,7 @@
       "id": "qwen/qwen3.7-max",
       "name": "Qwen3.7 Max",
       "contextWindow": 1000000,
-      "maxOutput": 65536,
+      "maxOutput": 131072,
       "inputPrice": 3,
       "outputPrice": 9,
       "capabilities": [
@@ -116,7 +118,7 @@
       "id": "claude-sonnet-4-6",
       "name": "Claude Sonnet 4.6",
       "contextWindow": 1000000,
-      "maxOutput": 64000,
+      "maxOutput": 128000,
       "inputPrice": 3,
       "outputPrice": 15,
       "capabilities": [

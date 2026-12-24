@@ -12,6 +12,24 @@
   },
   "models": [
     {
+      "id": "step-5",
+      "name": "Step 5",
+      "contextWindow": 1000000,
+      "maxOutput": 65536,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-12-01"
+    },
+    {
       "id": "step-3.7-flash",
       "name": "Step 3.7 Flash",
       "contextWindow": 256000,
@@ -22,10 +40,11 @@
         "chat",
         "vision",
         "function_calling",
+        "json_mode",
         "reasoning",
         "streaming"
       ],
-      "default": true,
+      "default": false,
       "releaseDate": "2026-05-29"
     },
     {
@@ -38,6 +57,7 @@
       "capabilities": [
         "chat",
         "function_calling",
+        "json_mode",
         "reasoning",
         "streaming"
       ],
@@ -54,6 +74,7 @@
       "capabilities": [
         "chat",
         "function_calling",
+        "json_mode",
         "reasoning",
         "streaming"
       ],

@@ -1,0 +1,55 @@
+{
+  "id": "hopper",
+  "name": "Hopper",
+  "type": "openai-compatible",
+  "apiKeyEnv": "HOPPER_API_KEY",
+  "features": {
+    "streaming": true,
+    "toolUse": true,
+    "vision": true,
+    "jsonMode": true,
+    "systemMessage": true
+  },
+  "models": [
+    {
+      "id": "deepseek-v4.1-flash-1017-abliterated",
+      "name": "DeepSeek V4.1 Flash 1017 Abliterated",
+      "contextWindow": 1048576,
+      "maxOutput": 1048576,
+      "inputPrice": 0.3,
+      "outputPrice": 1.2,
+      "cacheReadPrice": 0.03,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-17"
+    },
+    {
+      "id": "deepseek-v4.1-flash-1017",
+      "name": "DeepSeek V4.1 Flash 1017",
+      "contextWindow": 1048576,
+      "maxOutput": 1048576,
+      "inputPrice": 0.09,
+      "outputPrice": 0.85,
+      "cacheReadPrice": 0.007,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-10-17"
+    }
+  ],
+  "baseUrl": "https://api.withhopper.com/v1",
+  "docsUrl": "https://withhopper.com/agents/deepseek-v4.1-flash-1017"
+}

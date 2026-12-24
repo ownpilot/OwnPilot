@@ -18,6 +18,7 @@
       "maxOutput": 32768,
       "inputPrice": 2,
       "outputPrice": 8,
+      "temperature": false,
       "capabilities": [
         "chat",
         "reasoning",
@@ -25,6 +26,21 @@
       ],
       "default": true,
       "releaseDate": "2025-02-01"
+    },
+    {
+      "id": "sonar-pro",
+      "name": "Sonar Pro",
+      "contextWindow": 200000,
+      "maxOutput": 8192,
+      "inputPrice": 3,
+      "outputPrice": 15,
+      "capabilities": [
+        "chat",
+        "vision",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-01-21"
     },
     {
       "id": "sonar",
@@ -38,7 +54,7 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2024-01-01"
+      "releaseDate": "2025-01-21"
     },
     {
       "id": "sonar-reasoning-pro",
@@ -51,21 +67,6 @@
         "chat",
         "vision",
         "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2024-01-01"
-    },
-    {
-      "id": "sonar-pro",
-      "name": "Sonar Pro",
-      "contextWindow": 200000,
-      "maxOutput": 8192,
-      "inputPrice": 3,
-      "outputPrice": 15,
-      "capabilities": [
-        "chat",
-        "vision",
         "streaming"
       ],
       "default": false,

@@ -12,12 +12,15 @@
   },
   "models": [
     {
-      "id": "claude-opus-5",
-      "name": "Claude Opus 5",
+      "id": "claude-opus-5-6",
+      "name": "Claude Opus 5.6",
       "contextWindow": 1000000,
       "maxOutput": 128000,
-      "inputPrice": 5,
-      "outputPrice": 25,
+      "inputPrice": 4,
+      "outputPrice": 20,
+      "cacheReadPrice": 0.2,
+      "cacheWritePrice": 5,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -27,6 +30,153 @@
         "streaming"
       ],
       "default": true,
+      "releaseDate": "2026-12-21"
+    },
+    {
+      "id": "claude-sonnet-5-6",
+      "name": "Claude Sonnet 5.6",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 2,
+      "outputPrice": 10,
+      "cacheReadPrice": 0.1,
+      "cacheWritePrice": 2.5,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-12-21"
+    },
+    {
+      "id": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 8,
+      "outputPrice": 40,
+      "cacheReadPrice": 0.2,
+      "cacheWritePrice": 10,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-11-09"
+    },
+    {
+      "id": "claude-haiku-5-5",
+      "name": "Claude Haiku 5.5",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 0.1,
+      "outputPrice": 0.5,
+      "cacheReadPrice": 0.01,
+      "cacheWritePrice": 0.125,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-07"
+    },
+    {
+      "id": "claude-sonnet-5-5",
+      "name": "Claude Sonnet 5.5",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 2,
+      "outputPrice": 10,
+      "cacheReadPrice": 0.1,
+      "cacheWritePrice": 2.5,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-28"
+    },
+    {
+      "id": "claude-opus-5-5",
+      "name": "Claude Opus 5.5",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 4,
+      "outputPrice": 20,
+      "cacheReadPrice": 0.2,
+      "cacheWritePrice": 5,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-22"
+    },
+    {
+      "id": "claude-fable-5-1",
+      "name": "Claude Fable 5.1",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 10,
+      "outputPrice": 50,
+      "cacheReadPrice": 0.25,
+      "cacheWritePrice": 12.5,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-01"
+    },
+    {
+      "id": "claude-opus-5",
+      "name": "Claude Opus 5",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 5,
+      "outputPrice": 25,
+      "cacheReadPrice": 0.5,
+      "cacheWritePrice": 6.25,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
       "releaseDate": "2026-07-24"
     },
     {
@@ -36,6 +186,9 @@
       "maxOutput": 128000,
       "inputPrice": 2,
       "outputPrice": 10,
+      "cacheReadPrice": 0.2,
+      "cacheWritePrice": 2.5,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -54,6 +207,9 @@
       "maxOutput": 128000,
       "inputPrice": 10,
       "outputPrice": 50,
+      "cacheReadPrice": 1,
+      "cacheWritePrice": 12.5,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -72,6 +228,9 @@
       "maxOutput": 128000,
       "inputPrice": 5,
       "outputPrice": 25,
+      "cacheReadPrice": 0.5,
+      "cacheWritePrice": 6.25,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -90,6 +249,9 @@
       "maxOutput": 128000,
       "inputPrice": 5,
       "outputPrice": 25,
+      "cacheReadPrice": 0.5,
+      "cacheWritePrice": 6.25,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -108,6 +270,8 @@
       "maxOutput": 128000,
       "inputPrice": 3,
       "outputPrice": 15,
+      "cacheReadPrice": 0.3,
+      "cacheWritePrice": 3.75,
       "capabilities": [
         "chat",
         "vision",
@@ -126,6 +290,8 @@
       "maxOutput": 128000,
       "inputPrice": 5,
       "outputPrice": 25,
+      "cacheReadPrice": 0.5,
+      "cacheWritePrice": 6.25,
       "capabilities": [
         "chat",
         "vision",
@@ -138,12 +304,14 @@
       "releaseDate": "2026-02-04"
     },
     {
-      "id": "claude-opus-4-5",
-      "name": "Claude Opus 4.5 (latest)",
+      "id": "claude-opus-4-5-20251101",
+      "name": "Claude Opus 4.5",
       "contextWindow": 200000,
       "maxOutput": 64000,
       "inputPrice": 5,
       "outputPrice": 25,
+      "cacheReadPrice": 0.5,
+      "cacheWritePrice": 6.25,
       "capabilities": [
         "chat",
         "vision",
@@ -156,12 +324,14 @@
       "releaseDate": "2025-11-24"
     },
     {
-      "id": "claude-opus-4-5-20251101",
-      "name": "Claude Opus 4.5",
+      "id": "claude-opus-4-5",
+      "name": "Claude Opus 4.5 (latest)",
       "contextWindow": 200000,
       "maxOutput": 64000,
       "inputPrice": 5,
       "outputPrice": 25,
+      "cacheReadPrice": 0.5,
+      "cacheWritePrice": 6.25,
       "capabilities": [
         "chat",
         "vision",
@@ -180,6 +350,8 @@
       "maxOutput": 64000,
       "inputPrice": 1,
       "outputPrice": 5,
+      "cacheReadPrice": 0.1,
+      "cacheWritePrice": 1.25,
       "capabilities": [
         "chat",
         "vision",
@@ -198,6 +370,8 @@
       "maxOutput": 64000,
       "inputPrice": 1,
       "outputPrice": 5,
+      "cacheReadPrice": 0.1,
+      "cacheWritePrice": 1.25,
       "capabilities": [
         "chat",
         "vision",
@@ -208,42 +382,6 @@
       ],
       "default": false,
       "releaseDate": "2025-10-15"
-    },
-    {
-      "id": "claude-sonnet-4-5-20250929",
-      "name": "Claude Sonnet 4.5",
-      "contextWindow": 1000000,
-      "maxOutput": 64000,
-      "inputPrice": 3,
-      "outputPrice": 15,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-09-29"
-    },
-    {
-      "id": "claude-sonnet-4-5",
-      "name": "Claude Sonnet 4.5 (latest)",
-      "contextWindow": 1000000,
-      "maxOutput": 64000,
-      "inputPrice": 3,
-      "outputPrice": 15,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-09-29"
     }
   ],
   "baseUrl": "https://api.anthropic.com/v1",

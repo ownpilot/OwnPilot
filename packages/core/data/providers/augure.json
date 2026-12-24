@@ -1,0 +1,123 @@
+{
+  "id": "augure",
+  "name": "Augure",
+  "type": "openai-compatible",
+  "apiKeyEnv": "AUGURE_API_KEY",
+  "features": {
+    "streaming": true,
+    "toolUse": true,
+    "vision": true,
+    "jsonMode": true,
+    "systemMessage": true
+  },
+  "models": [
+    {
+      "id": "open-qwen-3.8-flash-next",
+      "name": "Qwen3.8 Flash Next",
+      "contextWindow": 262144,
+      "maxOutput": 32768,
+      "inputPrice": 1.42,
+      "outputPrice": 2.85,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-27"
+    },
+    {
+      "id": "tofino-3",
+      "name": "Tofino 3",
+      "contextWindow": 262144,
+      "maxOutput": 16384,
+      "inputPrice": 0.43,
+      "outputPrice": 1.42,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-08-20"
+    },
+    {
+      "id": "open-glm-5-3",
+      "name": "GLM-5.3",
+      "contextWindow": 262144,
+      "maxOutput": 49152,
+      "inputPrice": 2.14,
+      "outputPrice": 4.99,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-14"
+    },
+    {
+      "id": "ossington-5",
+      "name": "Ossington 5",
+      "contextWindow": 262144,
+      "maxOutput": 32768,
+      "inputPrice": 1.07,
+      "outputPrice": 2.14,
+      "cacheReadPrice": 0.43,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-13"
+    },
+    {
+      "id": "ossington-4-1",
+      "name": "Ossington 4.1",
+      "contextWindow": 262144,
+      "maxOutput": 32768,
+      "inputPrice": 1.78,
+      "outputPrice": 4.27,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08"
+    },
+    {
+      "id": "rosedale-1",
+      "name": "Rosedale One",
+      "contextWindow": 1048576,
+      "maxOutput": 32768,
+      "inputPrice": 1.78,
+      "outputPrice": 4.27,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08"
+    }
+  ],
+  "baseUrl": "https://api.augureai.ca/v1",
+  "docsUrl": "https://augureai.ca/docs/api"
+}

@@ -1,0 +1,35 @@
+{
+  "id": "gnani",
+  "name": "Gnani AI",
+  "type": "openai-compatible",
+  "apiKeyEnv": "GNANI_API_KEY",
+  "features": {
+    "streaming": true,
+    "toolUse": true,
+    "vision": false,
+    "jsonMode": true,
+    "systemMessage": true
+  },
+  "models": [
+    {
+      "id": "evon-v3.5",
+      "name": "Evon v3.5",
+      "contextWindow": 65536,
+      "maxOutput": 16384,
+      "inputPrice": 0.15055523,
+      "outputPrice": 0.59146698,
+      "cacheReadPrice": 0.04301578,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-11"
+    }
+  ],
+  "baseUrl": "https://api.vachana.ai/v1",
+  "docsUrl": "https://docs.gnani.ai/api/LLM/overview"
+}

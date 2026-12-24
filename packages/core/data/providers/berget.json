@@ -12,12 +12,14 @@
   },
   "models": [
     {
-      "id": "moonshotai/Kimi-K3",
-      "name": "Kimi K3",
+      "id": "moonshotai/Kimi-K3.1-Pro",
+      "name": "Kimi K3.1 Pro",
       "contextWindow": 327680,
       "maxOutput": 32768,
-      "inputPrice": 3,
-      "outputPrice": 15,
+      "inputPrice": 3.2967,
+      "outputPrice": 10.989,
+      "cacheReadPrice": 0.98901,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -27,32 +29,15 @@
         "streaming"
       ],
       "default": true,
-      "releaseDate": "2026-07-27"
+      "releaseDate": "2026-10-23"
     },
     {
-      "id": "zai-org/GLM-5.2",
-      "name": "GLM-5.2",
-      "contextWindow": 524288,
+      "id": "zai-org/GLM-5.3-Flash",
+      "name": "GLM-5.3-Flash",
+      "contextWindow": 1048576,
       "maxOutput": 32768,
-      "inputPrice": 1.54,
-      "outputPrice": 4.84,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-06-13"
-    },
-    {
-      "id": "moonshotai/Kimi-K2.6",
-      "name": "Kimi K2.6",
-      "contextWindow": 262144,
-      "maxOutput": 262144,
-      "inputPrice": 0.83,
-      "outputPrice": 3.85,
+      "inputPrice": 0.29,
+      "outputPrice": 0.58,
       "capabilities": [
         "chat",
         "vision",
@@ -62,33 +47,15 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-05-07"
-    },
-    {
-      "id": "mistralai/Mistral-Medium-3.5-128B",
-      "name": "Mistral Medium 3.5 128B",
-      "contextWindow": 262144,
-      "maxOutput": 131072,
-      "inputPrice": 1.65,
-      "outputPrice": 5.5,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-04-29"
+      "releaseDate": "2026-08-26"
     },
     {
       "id": "google/gemma-4-31B-it",
       "name": "Gemma 4 31B Instruct",
-      "contextWindow": 128000,
+      "contextWindow": 262144,
       "maxOutput": 8192,
-      "inputPrice": 0.275,
-      "outputPrice": 0.55,
+      "inputPrice": 0.280375,
+      "outputPrice": 0.56075,
       "capabilities": [
         "chat",
         "vision",
@@ -102,29 +69,12 @@
       "releaseDate": "2026-04-02"
     },
     {
-      "id": "zai-org/GLM-4.7",
-      "name": "GLM 4.7",
-      "contextWindow": 128000,
-      "maxOutput": 8192,
-      "inputPrice": 0.77,
-      "outputPrice": 2.75,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-01-19"
-    },
-    {
       "id": "mistralai/Mistral-Small-3.2-24B-Instruct-2506",
       "name": "Mistral Small 3.2 24B Instruct 2506",
-      "contextWindow": 32000,
-      "maxOutput": 8192,
-      "inputPrice": 0.33,
-      "outputPrice": 0.33,
+      "contextWindow": 32768,
+      "maxOutput": 16384,
+      "inputPrice": 0.33645,
+      "outputPrice": 0.33645,
       "capabilities": [
         "chat",
         "function_calling",
@@ -133,41 +83,7 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2025-10-01"
-    },
-    {
-      "id": "openai/gpt-oss-120b",
-      "name": "GPT-OSS-120B",
-      "contextWindow": 128000,
-      "maxOutput": 8192,
-      "inputPrice": 0.22,
-      "outputPrice": 0.83,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-08-05"
-    },
-    {
-      "id": "meta-llama/Llama-3.3-70B-Instruct",
-      "name": "Llama 3.3 70B Instruct",
-      "contextWindow": 128000,
-      "maxOutput": 8192,
-      "inputPrice": 0.99,
-      "outputPrice": 0.99,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-04-27"
+      "releaseDate": "2025-06-20"
     }
   ],
   "baseUrl": "https://api.berget.ai/v1",

@@ -1,0 +1,138 @@
+{
+  "id": "bee",
+  "name": "Bee by HEOSSI",
+  "type": "openai-compatible",
+  "apiKeyEnv": "BEE_API_KEY",
+  "features": {
+    "streaming": true,
+    "toolUse": true,
+    "vision": true,
+    "jsonMode": true,
+    "systemMessage": true
+  },
+  "models": [
+    {
+      "id": "bee-cell",
+      "name": "Bee Cell 1.0",
+      "contextWindow": 131072,
+      "maxOutput": 8192,
+      "inputPrice": 0.3,
+      "outputPrice": 1.2,
+      "cacheReadPrice": 0.03,
+      "cacheWritePrice": 0.36,
+      "capabilities": [
+        "chat",
+        "vision",
+        "audio",
+        "function_calling",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-07-10"
+    },
+    {
+      "id": "bee-swarm",
+      "name": "Bee Swarm 1.0",
+      "contextWindow": 1000000,
+      "maxOutput": 64000,
+      "inputPrice": 25,
+      "outputPrice": 150,
+      "cacheReadPrice": 2.5,
+      "cacheWritePrice": 30,
+      "capabilities": [
+        "chat",
+        "vision",
+        "audio",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07-10"
+    },
+    {
+      "id": "bee-comb",
+      "name": "Bee Comb 2.0",
+      "contextWindow": 262144,
+      "maxOutput": 16384,
+      "inputPrice": 1.25,
+      "outputPrice": 5,
+      "cacheReadPrice": 0.125,
+      "cacheWritePrice": 1.5,
+      "capabilities": [
+        "chat",
+        "vision",
+        "audio",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07-10"
+    },
+    {
+      "id": "bee-buzz",
+      "name": "Bee Buzz 1.0",
+      "contextWindow": 262144,
+      "maxOutput": 24576,
+      "inputPrice": 2.5,
+      "outputPrice": 10,
+      "cacheReadPrice": 0.25,
+      "cacheWritePrice": 3,
+      "capabilities": [
+        "chat",
+        "vision",
+        "audio",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07-10"
+    },
+    {
+      "id": "bee-brood",
+      "name": "Bee Brood 1.0",
+      "contextWindow": 262144,
+      "maxOutput": 16384,
+      "inputPrice": 0.6,
+      "outputPrice": 2.4,
+      "cacheReadPrice": 0.06,
+      "cacheWritePrice": 0.72,
+      "capabilities": [
+        "chat",
+        "vision",
+        "audio",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07-10"
+    },
+    {
+      "id": "bee-hive",
+      "name": "Bee Hive 1.0",
+      "contextWindow": 262144,
+      "maxOutput": 32768,
+      "inputPrice": 5,
+      "outputPrice": 20,
+      "cacheReadPrice": 0.5,
+      "cacheWritePrice": 6,
+      "capabilities": [
+        "chat",
+        "vision",
+        "audio",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07-10"
+    }
+  ],
+  "baseUrl": "https://api.bee.heossi.com/bee",
+  "docsUrl": "https://bee.heossi.com/docs/sdks"
+}

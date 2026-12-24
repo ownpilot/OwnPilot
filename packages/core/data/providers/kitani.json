@@ -1,0 +1,81 @@
+{
+  "id": "kitani",
+  "name": "Kitani",
+  "type": "openai-compatible",
+  "apiKeyEnv": "KITANI_API_KEY",
+  "features": {
+    "streaming": true,
+    "toolUse": true,
+    "vision": false,
+    "jsonMode": false,
+    "systemMessage": true
+  },
+  "models": [
+    {
+      "id": "google/gemma-4-12b-it",
+      "name": "Gemma 4 12B IT",
+      "contextWindow": 8192,
+      "maxOutput": 4096,
+      "inputPrice": 0.045,
+      "outputPrice": 0.23,
+      "cacheReadPrice": 0.0225,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-06-09"
+    },
+    {
+      "id": "mistralai/ministral-8b-2512",
+      "name": "Ministral 3 8B 2512",
+      "contextWindow": 8192,
+      "maxOutput": 4096,
+      "inputPrice": 0.135,
+      "outputPrice": 0.135,
+      "cacheReadPrice": 0.0675,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-12-02"
+    },
+    {
+      "id": "meta-llama/llama-3.1-8b-instruct",
+      "name": "Llama-3.1-8B-Instruct",
+      "contextWindow": 8192,
+      "maxOutput": 4096,
+      "inputPrice": 0.04896,
+      "outputPrice": 0.0765,
+      "cacheReadPrice": 0.02448,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2024-07-23"
+    },
+    {
+      "id": "mistralai/mistral-nemo-instruct-2407",
+      "name": "Mistral Nemo",
+      "contextWindow": 8192,
+      "maxOutput": 4096,
+      "inputPrice": 0.09027,
+      "outputPrice": 0.10863,
+      "cacheReadPrice": 0.045135,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2024-07-18"
+    }
+  ],
+  "baseUrl": "https://api.kitani.ai/v1",
+  "docsUrl": "https://kitani.ai/docs"
+}

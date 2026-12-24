@@ -1,0 +1,177 @@
+{
+  "id": "aistupidlevel",
+  "name": "AI Stupid Level",
+  "type": "openai-compatible",
+  "apiKeyEnv": "AISTUPIDLEVEL_API_KEY",
+  "features": {
+    "streaming": true,
+    "toolUse": true,
+    "vision": false,
+    "jsonMode": true,
+    "systemMessage": true
+  },
+  "models": [
+    {
+      "id": "auto-value-coding",
+      "name": "Auto Value Coding",
+      "contextWindow": 262144,
+      "maxOutput": 64000,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-25"
+    },
+    {
+      "id": "auto-fastest-quality",
+      "name": "Auto Fastest Quality",
+      "contextWindow": 262144,
+      "maxOutput": 64000,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-25"
+    },
+    {
+      "id": "auto-value-tooling",
+      "name": "Auto Value Tool Use",
+      "contextWindow": 262144,
+      "maxOutput": 64000,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-25"
+    },
+    {
+      "id": "auto-value-reasoning",
+      "name": "Auto Value Reasoning",
+      "contextWindow": 262144,
+      "maxOutput": 64000,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-25"
+    },
+    {
+      "id": "auto-value",
+      "name": "Auto Value",
+      "contextWindow": 262144,
+      "maxOutput": 64000,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-09-25"
+    },
+    {
+      "id": "auto-tooling",
+      "name": "Auto Tool Use",
+      "contextWindow": 262144,
+      "maxOutput": 64000,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-08"
+    },
+    {
+      "id": "auto-best",
+      "name": "Auto Best",
+      "contextWindow": 262144,
+      "maxOutput": 64000,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-05-26"
+    },
+    {
+      "id": "auto",
+      "name": "Auto (account strategy)",
+      "contextWindow": 262144,
+      "maxOutput": 64000,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-10-09"
+    },
+    {
+      "id": "auto-reasoning",
+      "name": "Auto Reasoning",
+      "contextWindow": 262144,
+      "maxOutput": 64000,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-10-09"
+    },
+    {
+      "id": "auto-coding",
+      "name": "Auto Coding",
+      "contextWindow": 262144,
+      "maxOutput": 64000,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-10-09"
+    }
+  ],
+  "baseUrl": "https://aistupidlevel.info/v1",
+  "docsUrl": "https://aistupidlevel.info/router/docs"
+}

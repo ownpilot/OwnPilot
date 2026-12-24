@@ -1,0 +1,55 @@
+{
+  "id": "superbot-gg",
+  "name": "superbot",
+  "type": "openai-compatible",
+  "apiKeyEnv": "SUPERBOT_API_KEY",
+  "features": {
+    "streaming": true,
+    "toolUse": true,
+    "vision": true,
+    "jsonMode": false,
+    "systemMessage": true
+  },
+  "models": [
+    {
+      "id": "superbot-fast",
+      "name": "superbot-fast",
+      "contextWindow": 500000,
+      "maxOutput": 131072,
+      "inputPrice": 1,
+      "outputPrice": 5,
+      "cacheReadPrice": 0.05,
+      "cacheWritePrice": 1.25,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-10"
+    },
+    {
+      "id": "superbot",
+      "name": "superbot",
+      "contextWindow": 1000000,
+      "maxOutput": 131072,
+      "inputPrice": 1,
+      "outputPrice": 5,
+      "cacheReadPrice": 0.05,
+      "cacheWritePrice": 1.25,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-09-10"
+    }
+  ],
+  "baseUrl": "https://api.superbot.gg/v1",
+  "docsUrl": "https://superbot.gg/api"
+}

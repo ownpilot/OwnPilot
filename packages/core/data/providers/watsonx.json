@@ -31,7 +31,7 @@
       "id": "openai/gpt-oss-120b",
       "name": "GPT OSS 120B",
       "contextWindow": 131072,
-      "maxOutput": 32768,
+      "maxOutput": 131072,
       "inputPrice": 0.159,
       "outputPrice": 0.636,
       "capabilities": [
@@ -63,7 +63,7 @@
     {
       "id": "mistralai/mistral-small-3-1-24b-instruct-2503",
       "name": "Mistral Small 3.1 24B",
-      "contextWindow": 131072,
+      "contextWindow": 128000,
       "maxOutput": 16384,
       "inputPrice": 0.106,
       "outputPrice": 0.318,
@@ -81,7 +81,7 @@
       "id": "meta-llama/llama-3-3-70b-instruct",
       "name": "Llama-3.3-70B-Instruct",
       "contextWindow": 131072,
-      "maxOutput": 4096,
+      "maxOutput": 128000,
       "inputPrice": 0.7526,
       "outputPrice": 0.7526,
       "capabilities": [

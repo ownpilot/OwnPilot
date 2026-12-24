@@ -12,30 +12,13 @@
   },
   "models": [
     {
-      "id": "gpt-5.6-sol",
-      "name": "GPT-5.6 Sol",
-      "contextWindow": 372000,
-      "maxOutput": 128000,
-      "inputPrice": 1.5,
-      "outputPrice": 12,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": true,
-      "releaseDate": "2026-07-09"
-    },
-    {
       "id": "gpt-5.6",
       "name": "GPT-5.6",
       "contextWindow": 372000,
       "maxOutput": 128000,
       "inputPrice": 1.5,
       "outputPrice": 12,
+      "cacheReadPrice": 0.15,
       "capabilities": [
         "chat",
         "vision",
@@ -54,6 +37,26 @@
       "maxOutput": 128000,
       "inputPrice": 1.5,
       "outputPrice": 2,
+      "cacheReadPrice": 0.15,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07-09"
+    },
+    {
+      "id": "gpt-5.6-sol",
+      "name": "GPT-5.6 Sol",
+      "contextWindow": 372000,
+      "maxOutput": 128000,
+      "inputPrice": 1.5,
+      "outputPrice": 12,
+      "cacheReadPrice": 0.15,
       "capabilities": [
         "chat",
         "vision",
@@ -72,6 +75,8 @@
       "maxOutput": 128000,
       "inputPrice": 3,
       "outputPrice": 18.5,
+      "cacheReadPrice": 0.3,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -83,30 +88,14 @@
       "releaseDate": "2026-06-09"
     },
     {
-      "id": "xpersona-gpt-5.5",
-      "name": "GPT-5.5",
-      "contextWindow": 1000000,
-      "maxOutput": 128000,
-      "inputPrice": 3,
-      "outputPrice": 18,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-05-29"
-    },
-    {
       "id": "claude-opus-4-8",
       "name": "Claude Opus 4.8",
       "contextWindow": 200000,
       "maxOutput": 128000,
       "inputPrice": 1.5,
       "outputPrice": 9.25,
+      "cacheReadPrice": 0.15,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -124,6 +113,7 @@
       "maxOutput": 128000,
       "inputPrice": 1.55,
       "outputPrice": 12.2,
+      "cacheReadPrice": 0.155,
       "capabilities": [
         "chat",
         "vision",
@@ -142,6 +132,8 @@
       "maxOutput": 384000,
       "inputPrice": 1.5,
       "outputPrice": 6,
+      "cacheReadPrice": 0.15,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -150,7 +142,7 @@
         "reasoning",
         "streaming"
       ],
-      "default": false,
+      "default": true,
       "releaseDate": "2026-05-01"
     },
     {
@@ -160,6 +152,26 @@
       "maxOutput": 128000,
       "inputPrice": 1.5,
       "outputPrice": 12,
+      "cacheReadPrice": 0.15,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-04-23"
+    },
+    {
+      "id": "xpersona-gpt-5.5",
+      "name": "GPT-5.5",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 3,
+      "outputPrice": 18,
+      "cacheReadPrice": 0.3,
       "capabilities": [
         "chat",
         "vision",
@@ -178,6 +190,7 @@
       "maxOutput": 128000,
       "inputPrice": 0.375,
       "outputPrice": 4,
+      "cacheReadPrice": 0.0375,
       "capabilities": [
         "chat",
         "vision",
@@ -196,6 +209,7 @@
       "maxOutput": 128000,
       "inputPrice": 0.75,
       "outputPrice": 6,
+      "cacheReadPrice": 0.075,
       "capabilities": [
         "chat",
         "vision",
@@ -214,6 +228,7 @@
       "maxOutput": 128000,
       "inputPrice": 0.9,
       "outputPrice": 5.55,
+      "cacheReadPrice": 0.09,
       "capabilities": [
         "chat",
         "vision",
@@ -231,6 +246,7 @@
       "maxOutput": 128000,
       "inputPrice": 0.6,
       "outputPrice": 3.7,
+      "cacheReadPrice": 0.06,
       "capabilities": [
         "chat",
         "vision",

@@ -1,0 +1,55 @@
+{
+  "id": "isoquant",
+  "name": "Isoquant",
+  "type": "openai-compatible",
+  "apiKeyEnv": "ISOQUANT_API_KEY",
+  "features": {
+    "streaming": true,
+    "toolUse": true,
+    "vision": true,
+    "jsonMode": true,
+    "systemMessage": true
+  },
+  "models": [
+    {
+      "id": "deepseek-v4.1-flash-1017-fast",
+      "name": "DeepSeek V4.1 Flash 1017 Fast",
+      "contextWindow": 1048576,
+      "maxOutput": 943718,
+      "inputPrice": 0.035,
+      "outputPrice": 0.37,
+      "cacheReadPrice": 0.005,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-10-17"
+    },
+    {
+      "id": "glm-5.3-flash",
+      "name": "GLM-5.3-Flash",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 0.07,
+      "outputPrice": 0.15,
+      "cacheReadPrice": 0.025,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-26"
+    }
+  ],
+  "baseUrl": "https://api.isoquant.ai/v1",
+  "docsUrl": "https://isoquant.ai/docs"
+}

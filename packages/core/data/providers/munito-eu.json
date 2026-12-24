@@ -1,0 +1,236 @@
+{
+  "id": "munito-eu",
+  "name": "Munito AI (EU)",
+  "type": "openai-compatible",
+  "apiKeyEnv": "MUNITO_API_KEY",
+  "features": {
+    "streaming": true,
+    "toolUse": true,
+    "vision": true,
+    "jsonMode": true,
+    "systemMessage": true
+  },
+  "models": [
+    {
+      "id": "deepseek-ai/deepseek-v4.1-flash-1214",
+      "name": "DeepSeek V4.1 Flash 1214",
+      "contextWindow": 1048576,
+      "maxOutput": 943718,
+      "inputPrice": 0.25,
+      "outputPrice": 1,
+      "cacheReadPrice": 0.005,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-12-14"
+    },
+    {
+      "id": "qwen/qwen4-35b-a3b",
+      "name": "Qwen4 35B-A3B",
+      "contextWindow": 1048576,
+      "maxOutput": 943718,
+      "inputPrice": 0.066,
+      "outputPrice": 0.4,
+      "cacheReadPrice": 0.0033,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-12-04"
+    },
+    {
+      "id": "allenai/molmo3-4b",
+      "name": "Molmo 3 4B",
+      "contextWindow": 12800,
+      "maxOutput": 11520,
+      "inputPrice": 0.28,
+      "outputPrice": 0.83,
+      "cacheReadPrice": 0.28,
+      "capabilities": [
+        "chat",
+        "vision",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-11-24"
+    },
+    {
+      "id": "thinkingmachines/inkling-2-mini",
+      "name": "Inkling 2 Mini",
+      "contextWindow": 1048576,
+      "maxOutput": 943718,
+      "inputPrice": 0.11,
+      "outputPrice": 0.44,
+      "cacheReadPrice": 0.022,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-11-20"
+    },
+    {
+      "id": "munito/deepseek-v4.1-flash-1017-abliterated",
+      "name": "DeepSeek V4.1 Flash 1017 Abliterated",
+      "contextWindow": 1048576,
+      "maxOutput": 943718,
+      "inputPrice": 0.3,
+      "outputPrice": 1,
+      "cacheReadPrice": 0.02,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-17"
+    },
+    {
+      "id": "deepseek-ai/deepseek-v4.1-flash-1017",
+      "name": "DeepSeek V4.1 Flash 1017",
+      "contextWindow": 1048576,
+      "maxOutput": 943718,
+      "inputPrice": 0.3,
+      "outputPrice": 1.2,
+      "cacheReadPrice": 0.006,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-17"
+    },
+    {
+      "id": "aleph-alpha/kolibri-1",
+      "name": "Kolibri 1",
+      "contextWindow": 1048576,
+      "maxOutput": 943718,
+      "inputPrice": 0.16,
+      "outputPrice": 0.56,
+      "cacheReadPrice": 0.094,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-03"
+    },
+    {
+      "id": "zai-org/glm-5.3-flash",
+      "name": "GLM-5.3-Flash",
+      "contextWindow": 1048576,
+      "maxOutput": 943718,
+      "inputPrice": 0.15,
+      "outputPrice": 0.5,
+      "cacheReadPrice": 0.03,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-26"
+    },
+    {
+      "id": "qwen/qwen3.8-27b",
+      "name": "Qwen3.8 27B",
+      "contextWindow": 262144,
+      "maxOutput": 235929,
+      "inputPrice": 0.2,
+      "outputPrice": 2.7,
+      "cacheReadPrice": 0.11,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-14"
+    },
+    {
+      "id": "deepseek-ai/deepseek-v4-flash",
+      "name": "DeepSeek V4 Flash 0731",
+      "contextWindow": 1048576,
+      "maxOutput": 943718,
+      "inputPrice": 0.11,
+      "outputPrice": 0.28,
+      "cacheReadPrice": 0.022,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07-31"
+    },
+    {
+      "id": "xiaofengalg/mechvl-4b-rl",
+      "name": "MechVL 4B RL",
+      "contextWindow": 16384,
+      "maxOutput": 14745,
+      "inputPrice": 0.28,
+      "outputPrice": 0.83,
+      "cacheReadPrice": 0.28,
+      "capabilities": [
+        "chat",
+        "vision",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-06-25"
+    },
+    {
+      "id": "google/gemma-4-12b",
+      "name": "Gemma 4 12B IT",
+      "contextWindow": 32768,
+      "maxOutput": 29491,
+      "inputPrice": 0.11,
+      "outputPrice": 0.33,
+      "cacheReadPrice": 0.11,
+      "capabilities": [
+        "chat",
+        "audio",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-06-09"
+    }
+  ],
+  "baseUrl": "https://api.eu.munito.ai/inference/v1",
+  "docsUrl": "https://docs.munito.ai/regions"
+}

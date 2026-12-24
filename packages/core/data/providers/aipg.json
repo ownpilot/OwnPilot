@@ -1,0 +1,52 @@
+{
+  "id": "aipg",
+  "name": "AI Power Grid",
+  "type": "openai-compatible",
+  "apiKeyEnv": "AIPG_API_KEY",
+  "features": {
+    "streaming": true,
+    "toolUse": true,
+    "vision": true,
+    "jsonMode": true,
+    "systemMessage": true
+  },
+  "models": [
+    {
+      "id": "qwen38-flash-next-nvfp4",
+      "name": "Qwen3.8 Flash Next",
+      "contextWindow": 40000,
+      "maxOutput": 32768,
+      "inputPrice": 0.075,
+      "outputPrice": 0.3,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-08-27"
+    },
+    {
+      "id": "gpt-oss-120b",
+      "name": "GPT OSS 120B",
+      "contextWindow": 40000,
+      "maxOutput": 32768,
+      "inputPrice": 0.075,
+      "outputPrice": 0.3,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-08-05"
+    }
+  ],
+  "baseUrl": "https://api.aipowergrid.io/v1",
+  "docsUrl": "https://aipowergrid.io/docs/integrations"
+}

@@ -12,29 +12,51 @@
   },
   "models": [
     {
-      "id": "zai-org/GLM-5.2",
-      "name": "GLM-5.2",
-      "contextWindow": 1000000,
+      "id": "zai-org/GLM-5.4",
+      "name": "GLM-5.4",
+      "contextWindow": 1048576,
       "maxOutput": 131072,
       "inputPrice": 1.4,
       "outputPrice": 4.4,
+      "cacheReadPrice": 0.26,
       "capabilities": [
         "chat",
+        "vision",
         "function_calling",
         "json_mode",
         "reasoning",
         "streaming"
       ],
       "default": true,
-      "releaseDate": "2026-06-13"
+      "releaseDate": "2026-11-23"
     },
     {
-      "id": "zai-org/GLM-5.1",
-      "name": "GLM-5.1",
-      "contextWindow": 202752,
-      "maxOutput": 202752,
-      "inputPrice": 1.4,
-      "outputPrice": 4.4,
+      "id": "zai-org/GLM-5.3-Flash",
+      "name": "GLM-5.3-Flash",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 0.15,
+      "outputPrice": 0.5,
+      "cacheReadPrice": 0.03,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-26"
+    },
+    {
+      "id": "zai-org/GLM-5.3",
+      "name": "GLM-5.3",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 1.26,
+      "outputPrice": 3.96,
+      "cacheReadPrice": 0.234,
       "capabilities": [
         "chat",
         "function_calling",
@@ -43,7 +65,25 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-04-07"
+      "releaseDate": "2026-08-14"
+    },
+    {
+      "id": "zai-org/GLM-5.2",
+      "name": "GLM-5.2",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 1.4,
+      "outputPrice": 4.4,
+      "cacheReadPrice": 0.26,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-06-16"
     },
     {
       "id": "google/gemma-4-31B-it",
@@ -62,40 +102,6 @@
       ],
       "default": false,
       "releaseDate": "2026-04-02"
-    },
-    {
-      "id": "MiniMaxAI/MiniMax-M2.5",
-      "name": "MiniMax-M2.5",
-      "contextWindow": 196608,
-      "maxOutput": 196608,
-      "inputPrice": 0.3,
-      "outputPrice": 1.2,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-02-12"
-    },
-    {
-      "id": "deepseek-ai/DeepSeek-V3.2",
-      "name": "DeepSeek-V3.2",
-      "contextWindow": 163840,
-      "maxOutput": 163840,
-      "inputPrice": 0.5,
-      "outputPrice": 1.5,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-12-01"
     }
   ],
   "baseUrl": "https://api.friendli.ai/serverless/v1",

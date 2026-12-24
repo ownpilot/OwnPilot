@@ -12,12 +12,13 @@
   },
   "models": [
     {
-      "id": "Qwen3.8-27B",
-      "name": "Qwen3.8-27B",
-      "contextWindow": 262144,
-      "maxOutput": 262144,
-      "inputPrice": 0,
-      "outputPrice": 0,
+      "id": "Qwen/Qwen4-35B-A3B",
+      "name": "Qwen4 35B-A3B",
+      "contextWindow": 1048576,
+      "maxOutput": 65536,
+      "inputPrice": 0.065,
+      "outputPrice": 0.389,
+      "cacheReadPrice": 0.012,
       "capabilities": [
         "chat",
         "vision",
@@ -27,15 +28,34 @@
         "streaming"
       ],
       "default": true,
-      "releaseDate": "2026-08-14"
+      "releaseDate": "2026-12-04"
     },
     {
-      "id": "Qwen/Qwen3.6-35B-A3B-FP8",
-      "name": "Qwen3.6 35B A3B FP8",
+      "id": "Aleph-Alpha/Kolibri-1",
+      "name": "Kolibri 1",
       "contextWindow": 262144,
       "maxOutput": 262144,
-      "inputPrice": 0,
-      "outputPrice": 0,
+      "inputPrice": 0.08,
+      "outputPrice": 0.33,
+      "cacheReadPrice": 0.021,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-03"
+    },
+    {
+      "id": "zai-org/GLM-5.3-Flash",
+      "name": "GLM-5.3-Flash",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 0.12,
+      "outputPrice": 0.47,
+      "cacheReadPrice": 0.03,
       "capabilities": [
         "chat",
         "vision",
@@ -45,9 +65,27 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-04-17"
+      "releaseDate": "2026-08-26"
+    },
+    {
+      "id": "zai-org/GLM-5.3",
+      "name": "GLM-5.3",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 0.74,
+      "outputPrice": 2.97,
+      "cacheReadPrice": 0.186,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-14"
     }
   ],
   "baseUrl": "https://inference.hetzner.com/api/v1",
-  "docsUrl": "https://experiments.hetzner.com/docs/inference"
+  "docsUrl": "https://docs.hetzner.com/ai/inference-api/overview"
 }

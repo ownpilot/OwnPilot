@@ -12,24 +12,251 @@
   },
   "models": [
     {
+      "id": "morph-dsv41flash-1214",
+      "name": "DeepSeek V4.1 Flash 1214",
+      "contextWindow": 1048576,
+      "maxOutput": 1048576,
+      "inputPrice": 0.12,
+      "outputPrice": 0.8,
+      "cacheReadPrice": 0.008,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-12-14"
+    },
+    {
+      "id": "morph-qwen4-35b-a3b",
+      "name": "Qwen4 35B-A3B",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 0.06,
+      "outputPrice": 0.36,
+      "cacheReadPrice": 0.003,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-12-04"
+    },
+    {
+      "id": "morph-ergo",
+      "name": "Ergo 1.0",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 1,
+      "outputPrice": 3,
+      "cacheReadPrice": 0.03,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-12-01"
+    },
+    {
+      "id": "morph-kimik31",
+      "name": "Kimi K3.1 Pro",
+      "contextWindow": 1048576,
+      "maxOutput": 1048576,
+      "inputPrice": 2.5,
+      "outputPrice": 14,
+      "cacheReadPrice": 0.29,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-23"
+    },
+    {
+      "id": "morph-dsv41flash-1017",
+      "name": "DeepSeek V4.1 Flash 1017",
+      "contextWindow": 1048576,
+      "maxOutput": 1048576,
+      "inputPrice": 0.12,
+      "outputPrice": 0.8,
+      "cacheReadPrice": 0.008,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-17"
+    },
+    {
+      "id": "morph-dsv41flash",
+      "name": "DeepSeek V4.1 Flash",
+      "contextWindow": 1048576,
+      "maxOutput": 1048576,
+      "inputPrice": 0.12,
+      "outputPrice": 0.8,
+      "cacheReadPrice": 0.008,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-10"
+    },
+    {
+      "id": "morph-glm53flash",
+      "name": "GLM-5.3-Flash",
+      "contextWindow": 1048576,
+      "maxOutput": 1048576,
+      "inputPrice": 0.18,
+      "outputPrice": 0.6,
+      "cacheReadPrice": 0.036,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-26"
+    },
+    {
+      "id": "morph-glm53-744b",
+      "name": "GLM-5.3",
+      "contextWindow": 1048576,
+      "maxOutput": 1048576,
+      "inputPrice": 1.68,
+      "outputPrice": 5.28,
+      "cacheReadPrice": 0.312,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-14"
+    },
+    {
+      "id": "morph-dsv4flash",
+      "name": "DeepSeek V4 Flash 0731",
+      "contextWindow": 1048576,
+      "maxOutput": 1048576,
+      "inputPrice": 0.141953125,
+      "outputPrice": 0.399625,
+      "cacheReadPrice": 0.0359375,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07-31"
+    },
+    {
+      "id": "morph-kimik3",
+      "name": "Kimi K3",
+      "contextWindow": 1048576,
+      "maxOutput": 1048576,
+      "inputPrice": 2.5,
+      "outputPrice": 14,
+      "cacheReadPrice": 0.29,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07-16"
+    },
+    {
+      "id": "morph-kimik3-fast",
+      "name": "Kimi K3 Fast",
+      "contextWindow": 1048576,
+      "maxOutput": 1048576,
+      "inputPrice": 6,
+      "outputPrice": 22.5,
+      "cacheReadPrice": 0.6,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07-16"
+    },
+    {
+      "id": "morph-glm52-744b",
+      "name": "GLM-5.2",
+      "contextWindow": 1048576,
+      "maxOutput": 1048576,
+      "inputPrice": 1.68,
+      "outputPrice": 5.28,
+      "cacheReadPrice": 0.312,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-06-16"
+    },
+    {
       "id": "morph-v3-large",
-      "name": "Morph v3 Large",
-      "contextWindow": 32000,
-      "maxOutput": 32000,
+      "name": "Morph V3 Large",
+      "contextWindow": 262144,
+      "maxOutput": 131072,
       "inputPrice": 0.9,
       "outputPrice": 1.9,
       "capabilities": [
         "chat",
         "streaming"
       ],
-      "default": true,
-      "releaseDate": "2024-08-15"
+      "default": false,
+      "releaseDate": "2025-07-07"
     },
     {
       "id": "morph-v3-fast",
-      "name": "Morph v3 Fast",
-      "contextWindow": 16000,
-      "maxOutput": 16000,
+      "name": "Morph V3 Fast",
+      "contextWindow": 262144,
+      "maxOutput": 131072,
       "inputPrice": 0.8,
       "outputPrice": 1.2,
       "capabilities": [
@@ -37,7 +264,7 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2024-08-15"
+      "releaseDate": "2025-07-07"
     },
     {
       "id": "auto",
@@ -46,6 +273,7 @@
       "maxOutput": 32000,
       "inputPrice": 0.85,
       "outputPrice": 1.55,
+      "temperature": false,
       "capabilities": [
         "chat",
         "streaming"
@@ -55,5 +283,5 @@
     }
   ],
   "baseUrl": "https://api.morphllm.com/v1",
-  "docsUrl": "https://docs.morphllm.com/api-reference/introduction"
+  "docsUrl": "https://docs.morphllm.com/introduction"
 }

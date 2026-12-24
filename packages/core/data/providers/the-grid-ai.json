@@ -12,46 +12,13 @@
   },
   "models": [
     {
-      "id": "code-prime",
-      "name": "Code Prime",
-      "contextWindow": 196608,
-      "maxOutput": 30000,
-      "inputPrice": 0,
-      "outputPrice": 0,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": true,
-      "releaseDate": "2026-05-04"
-    },
-    {
-      "id": "agent-prime",
-      "name": "Agent Prime",
-      "contextWindow": 196608,
-      "maxOutput": 30000,
-      "inputPrice": 0,
-      "outputPrice": 0,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-05-04"
-    },
-    {
-      "id": "agent-max",
-      "name": "Agent Max",
+      "id": "claude-opus-latest",
+      "name": "Claude Opus Latest",
       "contextWindow": 1000000,
       "maxOutput": 128000,
       "inputPrice": 0,
       "outputPrice": 0,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -61,13 +28,176 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-05-04"
+      "releaseDate": "2026-07-06"
+    },
+    {
+      "id": "bytedance-pro-latest",
+      "name": "ByteDance Pro Latest",
+      "contextWindow": 262144,
+      "maxOutput": 131072,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07-06"
+    },
+    {
+      "id": "glm-latest",
+      "name": "GLM Latest",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-07-06"
+    },
+    {
+      "id": "gemini-pro-latest",
+      "name": "Gemini Pro Latest",
+      "contextWindow": 1000000,
+      "maxOutput": 65536,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07-06"
+    },
+    {
+      "id": "deepseek-pro-latest",
+      "name": "DeepSeek Pro Latest",
+      "contextWindow": 1000000,
+      "maxOutput": 384000,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07-06"
+    },
+    {
+      "id": "kimi-latest",
+      "name": "Kimi Latest",
+      "contextWindow": 1048576,
+      "maxOutput": 943718,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07-06"
+    },
+    {
+      "id": "gpt-sol-latest",
+      "name": "GPT Sol Latest",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07-06"
+    },
+    {
+      "id": "minimax-latest",
+      "name": "MiniMax Latest",
+      "contextWindow": 1000000,
+      "maxOutput": 512000,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07-06"
     },
     {
       "id": "code-standard",
       "name": "Code Standard",
       "contextWindow": 128000,
-      "maxOutput": 16000,
+      "maxOutput": 65536,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-05-04"
+    },
+    {
+      "id": "code-prime",
+      "name": "Code Prime",
+      "contextWindow": 196608,
+      "maxOutput": 131072,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-05-04"
+    },
+    {
+      "id": "agent-standard",
+      "name": "Agent Standard",
+      "contextWindow": 128000,
+      "maxOutput": 65536,
       "inputPrice": 0,
       "outputPrice": 0,
       "capabilities": [
@@ -87,6 +217,7 @@
       "maxOutput": 128000,
       "inputPrice": 0,
       "outputPrice": 0,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -99,10 +230,29 @@
       "releaseDate": "2026-05-04"
     },
     {
-      "id": "agent-standard",
-      "name": "Agent Standard",
-      "contextWindow": 128000,
-      "maxOutput": 16000,
+      "id": "agent-max",
+      "name": "Agent Max",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-05-04"
+    },
+    {
+      "id": "agent-prime",
+      "name": "Agent Prime",
+      "contextWindow": 196608,
+      "maxOutput": 131072,
       "inputPrice": 0,
       "outputPrice": 0,
       "capabilities": [
@@ -116,10 +266,29 @@
       "releaseDate": "2026-05-04"
     },
     {
+      "id": "text-max",
+      "name": "Text Max",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-02-26"
+    },
+    {
       "id": "text-prime",
       "name": "Text Prime",
       "contextWindow": 196608,
-      "maxOutput": 30000,
+      "maxOutput": 131072,
       "inputPrice": 0,
       "outputPrice": 0,
       "capabilities": [
@@ -136,29 +305,11 @@
       "id": "text-standard",
       "name": "Text Standard",
       "contextWindow": 128000,
-      "maxOutput": 16000,
+      "maxOutput": 65536,
       "inputPrice": 0,
       "outputPrice": 0,
       "capabilities": [
         "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-02-26"
-    },
-    {
-      "id": "text-max",
-      "name": "Text Max",
-      "contextWindow": 1000000,
-      "maxOutput": 128000,
-      "inputPrice": 0,
-      "outputPrice": 0,
-      "capabilities": [
-        "chat",
-        "vision",
         "function_calling",
         "json_mode",
         "reasoning",

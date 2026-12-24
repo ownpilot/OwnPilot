@@ -1,0 +1,74 @@
+{
+  "id": "vispark",
+  "name": "Vispark",
+  "type": "openai-compatible",
+  "apiKeyEnv": "VISPARK_LAB_API_KEY",
+  "features": {
+    "streaming": true,
+    "toolUse": true,
+    "vision": true,
+    "jsonMode": true,
+    "systemMessage": true
+  },
+  "models": [
+    {
+      "id": "vispark/vision-medium",
+      "name": "Vision Medium",
+      "contextWindow": 1000000,
+      "maxOutput": 65536,
+      "inputPrice": 4.21,
+      "outputPrice": 12.63,
+      "capabilities": [
+        "chat",
+        "vision",
+        "audio",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2024-05-15"
+    },
+    {
+      "id": "vispark/vision-large",
+      "name": "Vision Large",
+      "contextWindow": 1000000,
+      "maxOutput": 65536,
+      "inputPrice": 7.37,
+      "outputPrice": 22.11,
+      "capabilities": [
+        "chat",
+        "vision",
+        "audio",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2024-05-15"
+    },
+    {
+      "id": "vispark/vision-small",
+      "name": "Vision Small",
+      "contextWindow": 1000000,
+      "maxOutput": 65536,
+      "inputPrice": 1.05,
+      "outputPrice": 3.16,
+      "capabilities": [
+        "chat",
+        "vision",
+        "audio",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2024-05-15"
+    }
+  ],
+  "baseUrl": "https://api.lab.vispark.in/v1",
+  "docsUrl": "https://lab.vispark.in/#vision"
+}

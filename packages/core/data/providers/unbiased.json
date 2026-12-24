@@ -1,0 +1,34 @@
+{
+  "id": "unbiased",
+  "name": "Pareto by Unbiased",
+  "type": "openai-compatible",
+  "apiKeyEnv": "UNBIASED_API_KEY",
+  "features": {
+    "streaming": true,
+    "toolUse": true,
+    "vision": true,
+    "jsonMode": false,
+    "systemMessage": true
+  },
+  "models": [
+    {
+      "id": "pareto",
+      "name": "Pareto 26.10",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 0.8,
+      "outputPrice": 3.2,
+      "cacheReadPrice": 0.03,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-10-15"
+    }
+  ],
+  "baseUrl": "https://api.unbiased.ai/v1",
+  "docsUrl": "https://unbiased.ai/developers/"
+}

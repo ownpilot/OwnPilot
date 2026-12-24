@@ -25,7 +25,7 @@
         "function_calling",
         "streaming"
       ],
-      "default": true,
+      "default": false,
       "releaseDate": "2026-07-24"
     },
     {
@@ -44,7 +44,7 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-04-21"
+      "releaseDate": "2026-04-20"
     },
     {
       "id": "google/gemma-4-31B-it",
@@ -60,7 +60,7 @@
         "reasoning",
         "streaming"
       ],
-      "default": false,
+      "default": true,
       "releaseDate": "2026-04-02"
     },
     {
@@ -156,6 +156,7 @@
       "maxOutput": 3584,
       "inputPrice": 0.08,
       "outputPrice": 0,
+      "temperature": false,
       "capabilities": [
         "chat",
         "streaming"
@@ -170,6 +171,7 @@
       "maxOutput": 384,
       "inputPrice": 0,
       "outputPrice": 0,
+      "temperature": false,
       "capabilities": [
         "chat",
         "streaming"

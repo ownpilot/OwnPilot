@@ -12,6 +12,24 @@
   },
   "models": [
     {
+      "id": "Qwen/Qwen3.8-27B",
+      "name": "Qwen3.8-27B",
+      "contextWindow": 262144,
+      "maxOutput": 262144,
+      "inputPrice": 0.87,
+      "outputPrice": 3.5,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-08-14"
+    },
+    {
       "id": "zai-org/GLM-5.2",
       "name": "GLM-5.2",
       "contextWindow": 524288,
@@ -25,8 +43,8 @@
         "reasoning",
         "streaming"
       ],
-      "default": true,
-      "releaseDate": "2026-06-13"
+      "default": false,
+      "releaseDate": "2026-06-16"
     },
     {
       "id": "evroc/roc",
@@ -62,7 +80,7 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-04-29"
+      "releaseDate": "2026-04-28"
     },
     {
       "id": "moonshotai/Kimi-K2.6",
@@ -80,10 +98,10 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-04-21"
+      "releaseDate": "2026-04-20"
     },
     {
-      "id": "Qwen/Qwen3.6-35B-A3B-FP8",
+      "id": "Qwen/Qwen3.6-35B-A3B",
       "name": "Qwen3.6 35B-A3B",
       "contextWindow": 262144,
       "maxOutput": 65536,
@@ -92,7 +110,6 @@
       "capabilities": [
         "chat",
         "vision",
-        "audio",
         "function_calling",
         "json_mode",
         "reasoning",
@@ -156,20 +173,21 @@
       "maxOutput": 4096,
       "inputPrice": 0.115,
       "outputPrice": 0.115,
+      "temperature": false,
       "capabilities": [
         "chat",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2025-07-30"
+      "releaseDate": "2025-06-05"
     },
     {
       "id": "mistralai/Voxtral-Small-24B-2507",
       "name": "Voxtral Small 24B",
       "contextWindow": 32000,
       "maxOutput": 32000,
-      "inputPrice": 0.0023,
-      "outputPrice": 0.0023,
+      "inputPrice": 0,
+      "outputPrice": 0,
       "capabilities": [
         "chat",
         "audio",
@@ -182,7 +200,7 @@
       "id": "nvidia/Llama-3.3-70B-Instruct-FP8",
       "name": "Llama-3.3-70B-Instruct",
       "contextWindow": 128000,
-      "maxOutput": 4096,
+      "maxOutput": 128000,
       "inputPrice": 1.15,
       "outputPrice": 1.15,
       "capabilities": [
@@ -198,23 +216,8 @@
       "name": "KB Whisper",
       "contextWindow": 448,
       "maxOutput": 448,
-      "inputPrice": 0.0023,
-      "outputPrice": 0.0023,
-      "capabilities": [
-        "chat",
-        "audio",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2024-10-01"
-    },
-    {
-      "id": "openai/whisper-large-v3",
-      "name": "Whisper 3 Large",
-      "contextWindow": 448,
-      "maxOutput": 4096,
-      "inputPrice": 0.0023,
-      "outputPrice": 0.0023,
+      "inputPrice": 0,
+      "outputPrice": 0,
       "capabilities": [
         "chat",
         "audio",
@@ -251,8 +254,23 @@
       ],
       "default": false,
       "releaseDate": "2024-06-01"
+    },
+    {
+      "id": "openai/whisper-large-v3",
+      "name": "Whisper 3 Large",
+      "contextWindow": 448,
+      "maxOutput": 448,
+      "inputPrice": 0.0023,
+      "outputPrice": 0.0023,
+      "capabilities": [
+        "chat",
+        "audio",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2023-11-06"
     }
   ],
   "baseUrl": "https://models.think.evroc.com/v1",
-  "docsUrl": "https://docs.evroc.com/products/think/overview.html"
+  "docsUrl": "https://docs.evroc.com/products/think/think.html"
 }

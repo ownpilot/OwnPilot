@@ -12,29 +12,238 @@
   },
   "models": [
     {
-      "id": "glm5.2-fast",
-      "name": "GLM5.2-Fast",
+      "id": "DeepSeek-V4.1-Flash-1214",
+      "name": "DeepSeek V4.1 Flash 1214",
       "contextWindow": 1048576,
-      "maxOutput": 131072,
-      "inputPrice": 3,
-      "outputPrice": 10.25,
+      "maxOutput": 384000,
+      "inputPrice": 0.066,
+      "outputPrice": 0.5,
+      "cacheReadPrice": 0.0065,
       "capabilities": [
         "chat",
+        "vision",
         "function_calling",
         "json_mode",
         "reasoning",
         "streaming"
       ],
       "default": true,
-      "releaseDate": "2026-06-13"
+      "releaseDate": "2026-12-14"
+    },
+    {
+      "id": "Ergo",
+      "name": "Ergo 1.0",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 1,
+      "outputPrice": 3,
+      "cacheReadPrice": 0.03,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-12-01"
+    },
+    {
+      "id": "Kimi-K3.1-Pro",
+      "name": "Kimi K3.1 Pro",
+      "contextWindow": 770000,
+      "maxOutput": 131072,
+      "inputPrice": 1.8,
+      "outputPrice": 9,
+      "cacheReadPrice": 0.18,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-23"
+    },
+    {
+      "id": "Kimi-K3.1-Pro-US",
+      "name": "Kimi K3.1 Pro (US)",
+      "contextWindow": 770000,
+      "maxOutput": 131072,
+      "inputPrice": 1.8,
+      "outputPrice": 8.1,
+      "cacheReadPrice": 0.18,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-23"
+    },
+    {
+      "id": "DeepSeek-V4.1-Flash-1017",
+      "name": "DeepSeek V4.1 Flash 1017",
+      "contextWindow": 1048576,
+      "maxOutput": 384000,
+      "inputPrice": 0.066,
+      "outputPrice": 0.5,
+      "cacheReadPrice": 0.0065,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-17"
+    },
+    {
+      "id": "DeepSeek-V4.1-Flash",
+      "name": "DeepSeek V4.1 Flash",
+      "contextWindow": 1048576,
+      "maxOutput": 384000,
+      "inputPrice": 0.19,
+      "outputPrice": 0.65,
+      "cacheReadPrice": 0.012,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-10"
+    },
+    {
+      "id": "GLM-5.3-Flash",
+      "name": "GLM-5.3-Flash",
+      "contextWindow": 1048576,
+      "maxOutput": 196608,
+      "inputPrice": 0.05,
+      "outputPrice": 0.2,
+      "cacheReadPrice": 0.03,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-26"
+    },
+    {
+      "id": "GLM-5.3",
+      "name": "GLM-5.3",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 0.179,
+      "outputPrice": 1.4,
+      "cacheReadPrice": 0.178,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-14"
+    },
+    {
+      "id": "Qwen3.8-27B",
+      "name": "Qwen3.8 27B",
+      "contextWindow": 262144,
+      "maxOutput": 120000,
+      "inputPrice": 0.06,
+      "outputPrice": 1.96,
+      "cacheReadPrice": 0.05,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-14"
+    },
+    {
+      "id": "DeepSeek-V4-Pro",
+      "name": "DeepSeek V4 Pro 0813",
+      "contextWindow": 1048576,
+      "maxOutput": 384000,
+      "inputPrice": 0.28,
+      "outputPrice": 3.96,
+      "cacheReadPrice": 0.044,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-13"
+    },
+    {
+      "id": "DeepSeek-V4-Flash-0731-Fast",
+      "name": "DeepSeek V4 Flash 0731 Fast",
+      "contextWindow": 1048576,
+      "maxOutput": 384000,
+      "inputPrice": 0.13,
+      "outputPrice": 0.23,
+      "cacheReadPrice": 0.028,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07-31"
+    },
+    {
+      "id": "Kimi-K3",
+      "name": "Kimi K3",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 0.192,
+      "outputPrice": 15,
+      "cacheReadPrice": 0.182,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07-16"
     },
     {
       "id": "GLM-5.2",
       "name": "GLM-5.2",
       "contextWindow": 1048576,
       "maxOutput": 131072,
-      "inputPrice": 1.2,
-      "outputPrice": 4.1,
+      "inputPrice": 0.19,
+      "outputPrice": 4.4,
+      "cacheReadPrice": 0.18,
+      "temperature": false,
       "capabilities": [
         "chat",
         "function_calling",
@@ -43,51 +252,16 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-06-13"
+      "releaseDate": "2026-06-16"
     },
     {
-      "id": "MiniMax-M3",
-      "name": "MiniMax-M3",
+      "id": "DeepSeek-V4-Flash-0423",
+      "name": "DeepSeek V4 Flash 0423",
       "contextWindow": 1048576,
-      "maxOutput": 128000,
-      "inputPrice": 0.33,
-      "outputPrice": 1.32,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-06-01"
-    },
-    {
-      "id": "Kimi-K2.6",
-      "name": "Kimi K2.6",
-      "contextWindow": 262144,
-      "maxOutput": 65536,
-      "inputPrice": 1.14,
-      "outputPrice": 4.8,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-04-21"
-    },
-    {
-      "id": "GLM-5.1",
-      "name": "GLM-5.1",
-      "contextWindow": 202752,
-      "maxOutput": 131072,
-      "inputPrice": 1,
-      "outputPrice": 3.2,
+      "maxOutput": 384000,
+      "inputPrice": 0.12,
+      "outputPrice": 0.17,
+      "cacheReadPrice": 0.024,
       "capabilities": [
         "chat",
         "function_calling",
@@ -96,9 +270,9 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-04-07"
+      "releaseDate": "2026-04-23"
     }
   ],
   "baseUrl": "https://pass.wafer.ai/v1",
-  "docsUrl": "https://docs.wafer.ai/wafer-pass"
+  "docsUrl": "https://docs.wafer.ai/serverless/models"
 }

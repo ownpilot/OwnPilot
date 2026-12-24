@@ -12,12 +12,15 @@
   },
   "models": [
     {
-      "id": "duo-chat-opus-5",
-      "name": "Agentic Chat (Claude Opus 5)",
+      "id": "duo-chat-haiku-5-5",
+      "name": "Agentic Chat (Claude Haiku 5.5)",
       "contextWindow": 1000000,
       "maxOutput": 128000,
       "inputPrice": 0,
       "outputPrice": 0,
+      "cacheReadPrice": 0,
+      "cacheWritePrice": 0,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -26,15 +29,18 @@
         "streaming"
       ],
       "default": true,
-      "releaseDate": "2026-07-24"
+      "releaseDate": "2026-10-07"
     },
     {
-      "id": "duo-chat-gpt-5-6-sol",
-      "name": "Agentic Chat (GPT-5.6 Sol)",
+      "id": "duo-chat-gpt-6-1-sol",
+      "name": "Agentic Chat (GPT-6.1 Sol)",
       "contextWindow": 1050000,
       "maxOutput": 128000,
       "inputPrice": 0,
       "outputPrice": 0,
+      "cacheReadPrice": 0,
+      "cacheWritePrice": 0,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -44,7 +50,148 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-07-09"
+      "releaseDate": "2026-09-29"
+    },
+    {
+      "id": "duo-chat-sonnet-5-5",
+      "name": "Agentic Chat (Claude Sonnet 5.5)",
+      "contextWindow": 1000000,
+      "maxOutput": 64000,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "cacheReadPrice": 0,
+      "cacheWritePrice": 0,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-28"
+    },
+    {
+      "id": "duo-chat-opus-5-5",
+      "name": "Agentic Chat (Claude Opus 5.5)",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "cacheReadPrice": 0,
+      "cacheWritePrice": 0,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-22"
+    },
+    {
+      "id": "duo-chat-gpt-6-sol",
+      "name": "Agentic Chat (GPT-6 Sol)",
+      "contextWindow": 1050000,
+      "maxOutput": 128000,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "cacheReadPrice": 0,
+      "cacheWritePrice": 0,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-22"
+    },
+    {
+      "id": "duo-chat-gpt-6-luna",
+      "name": "Agentic Chat (GPT-6 Luna)",
+      "contextWindow": 1050000,
+      "maxOutput": 128000,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "cacheReadPrice": 0,
+      "cacheWritePrice": 0,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-22"
+    },
+    {
+      "id": "duo-chat-gpt-6-astra",
+      "name": "Agentic Chat (GPT-6 Astra)",
+      "contextWindow": 1050000,
+      "maxOutput": 128000,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "cacheReadPrice": 0,
+      "cacheWritePrice": 0,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-04"
+    },
+    {
+      "id": "duo-chat-fable-5-1",
+      "name": "Agentic Chat (Claude Fable 5.1)",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "cacheReadPrice": 0,
+      "cacheWritePrice": 0,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-01"
+    },
+    {
+      "id": "duo-chat-opus-5",
+      "name": "Agentic Chat (Claude Opus 5)",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "cacheReadPrice": 0,
+      "cacheWritePrice": 0,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07-24"
     },
     {
       "id": "duo-chat-gpt-5-6-luna",
@@ -53,6 +200,8 @@
       "maxOutput": 128000,
       "inputPrice": 0,
       "outputPrice": 0,
+      "cacheReadPrice": 0,
+      "cacheWritePrice": 0,
       "capabilities": [
         "chat",
         "vision",
@@ -71,6 +220,28 @@
       "maxOutput": 128000,
       "inputPrice": 0,
       "outputPrice": 0,
+      "cacheReadPrice": 0,
+      "cacheWritePrice": 0,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07-09"
+    },
+    {
+      "id": "duo-chat-gpt-5-6-sol",
+      "name": "Agentic Chat (GPT-5.6 Sol)",
+      "contextWindow": 1050000,
+      "maxOutput": 128000,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "cacheReadPrice": 0,
+      "cacheWritePrice": 0,
       "capabilities": [
         "chat",
         "vision",
@@ -89,6 +260,9 @@
       "maxOutput": 64000,
       "inputPrice": 0,
       "outputPrice": 0,
+      "cacheReadPrice": 0,
+      "cacheWritePrice": 0,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -106,6 +280,9 @@
       "maxOutput": 128000,
       "inputPrice": 0,
       "outputPrice": 0,
+      "cacheReadPrice": 0,
+      "cacheWritePrice": 0,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -123,6 +300,9 @@
       "maxOutput": 128000,
       "inputPrice": 0,
       "outputPrice": 0,
+      "cacheReadPrice": 0,
+      "cacheWritePrice": 0,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -155,9 +335,12 @@
       "id": "duo-chat-opus-4-7",
       "name": "Agentic Chat (Claude Opus 4.7)",
       "contextWindow": 1000000,
-      "maxOutput": 64000,
+      "maxOutput": 128000,
       "inputPrice": 0,
       "outputPrice": 0,
+      "cacheReadPrice": 0,
+      "cacheWritePrice": 0,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -226,9 +409,11 @@
       "id": "duo-chat-sonnet-4-6",
       "name": "Agentic Chat (Claude Sonnet 4.6)",
       "contextWindow": 1000000,
-      "maxOutput": 64000,
+      "maxOutput": 128000,
       "inputPrice": 0,
       "outputPrice": 0,
+      "cacheReadPrice": 0,
+      "cacheWritePrice": 0,
       "capabilities": [
         "chat",
         "vision",
@@ -238,23 +423,6 @@
       ],
       "default": false,
       "releaseDate": "2026-02-17"
-    },
-    {
-      "id": "duo-chat-opus-4-6",
-      "name": "Agentic Chat (Claude Opus 4.6)",
-      "contextWindow": 1000000,
-      "maxOutput": 64000,
-      "inputPrice": 0,
-      "outputPrice": 0,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-02-05"
     },
     {
       "id": "duo-chat-gpt-5-3-codex",
@@ -268,6 +436,25 @@
         "vision",
         "function_calling",
         "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-02-05"
+    },
+    {
+      "id": "duo-chat-opus-4-6",
+      "name": "Agentic Chat (Claude Opus 4.6)",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "cacheReadPrice": 0,
+      "cacheWritePrice": 0,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
         "reasoning",
         "streaming"
       ],
@@ -290,25 +477,26 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-01-23"
+      "releaseDate": "2025-12-11"
     },
     {
-      "id": "duo-chat-gpt-5-2-codex",
-      "name": "Agentic Chat (GPT-5.2 Codex)",
-      "contextWindow": 400000,
-      "maxOutput": 128000,
+      "id": "duo-chat-opus-4-5",
+      "name": "Agentic Chat (Claude Opus 4.5)",
+      "contextWindow": 200000,
+      "maxOutput": 64000,
       "inputPrice": 0,
       "outputPrice": 0,
+      "cacheReadPrice": 0,
+      "cacheWritePrice": 0,
       "capabilities": [
         "chat",
         "vision",
         "function_calling",
-        "json_mode",
         "reasoning",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-01-22"
+      "releaseDate": "2025-11-24"
     },
     {
       "id": "duo-chat-gpt-5-1",
@@ -326,77 +514,7 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-01-22"
-    },
-    {
-      "id": "duo-chat-gpt-5-codex",
-      "name": "Agentic Chat (GPT-5 Codex)",
-      "contextWindow": 400000,
-      "maxOutput": 128000,
-      "inputPrice": 0,
-      "outputPrice": 0,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-01-22"
-    },
-    {
-      "id": "duo-chat-gpt-5-mini",
-      "name": "Agentic Chat (GPT-5 Mini)",
-      "contextWindow": 400000,
-      "maxOutput": 128000,
-      "inputPrice": 0,
-      "outputPrice": 0,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-01-22"
-    },
-    {
-      "id": "duo-chat-opus-4-5",
-      "name": "Agentic Chat (Claude Opus 4.5)",
-      "contextWindow": 200000,
-      "maxOutput": 64000,
-      "inputPrice": 0,
-      "outputPrice": 0,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-01-08"
-    },
-    {
-      "id": "duo-chat-sonnet-4-5",
-      "name": "Agentic Chat (Claude Sonnet 4.5)",
-      "contextWindow": 200000,
-      "maxOutput": 64000,
-      "inputPrice": 0,
-      "outputPrice": 0,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-01-08"
+      "releaseDate": "2025-11-13"
     },
     {
       "id": "duo-chat-haiku-4-5",
@@ -405,6 +523,8 @@
       "maxOutput": 64000,
       "inputPrice": 0,
       "outputPrice": 0,
+      "cacheReadPrice": 0,
+      "cacheWritePrice": 0,
       "capabilities": [
         "chat",
         "vision",
@@ -413,7 +533,26 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-01-08"
+      "releaseDate": "2025-10-15"
+    },
+    {
+      "id": "duo-chat-gpt-5-mini",
+      "name": "Agentic Chat (GPT-5 Mini)",
+      "contextWindow": 400000,
+      "maxOutput": 128000,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-08-07"
     }
   ],
   "baseUrl": "https://api.gitlab.com/v1",

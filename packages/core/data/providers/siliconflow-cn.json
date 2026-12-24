@@ -12,12 +12,49 @@
   },
   "models": [
     {
-      "id": "zai-org/GLM-5.2",
-      "name": "GLM-5.2",
-      "contextWindow": 1049000,
-      "maxOutput": 262000,
-      "inputPrice": 1.4,
-      "outputPrice": 4.4,
+      "id": "deepseek-ai/DeepSeek-V4.1-Flash",
+      "name": "DeepSeek V4.1 Flash",
+      "contextWindow": 1000000,
+      "maxOutput": 384000,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-09-10"
+    },
+    {
+      "id": "zai-org/GLM-5.3-Flash",
+      "name": "GLM-5.3-Flash",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 0.11994783,
+      "outputPrice": 0.41981742,
+      "cacheReadPrice": 0.034485,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-26"
+    },
+    {
+      "id": "zai-org/GLM-5.3",
+      "name": "GLM-5.3",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 1.19947835,
+      "outputPrice": 4.19817421,
+      "cacheReadPrice": 0.29986959,
       "capabilities": [
         "chat",
         "function_calling",
@@ -25,16 +62,92 @@
         "reasoning",
         "streaming"
       ],
-      "default": true,
-      "releaseDate": "2026-06-13"
+      "default": false,
+      "releaseDate": "2026-08-14"
+    },
+    {
+      "id": "Qwen/Qwen3.8-27B",
+      "name": "Qwen3.8 27B",
+      "contextWindow": 262144,
+      "maxOutput": 131072,
+      "inputPrice": 0.44980438,
+      "outputPrice": 1.79921752,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-14"
+    },
+    {
+      "id": "meituan-longcat/LongCat-2.0",
+      "name": "LongCat-2.0",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 0.74967397,
+      "outputPrice": 2.99869587,
+      "cacheReadPrice": 0.01499348,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-06-30"
+    },
+    {
+      "id": "zai-org/GLM-5.2",
+      "name": "GLM-5.2",
+      "contextWindow": 1049000,
+      "maxOutput": 262000,
+      "inputPrice": 1.19557982,
+      "outputPrice": 4.18452938,
+      "cacheReadPrice": 0.29889496,
+      "cacheWritePrice": 0,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-06-16"
+    },
+    {
+      "id": "moonshotai/Kimi-K2.7-Code",
+      "name": "Kimi K2.7 Code",
+      "contextWindow": 262144,
+      "maxOutput": 262144,
+      "inputPrice": 0.97457616,
+      "outputPrice": 4.04823942,
+      "cacheReadPrice": 0.19491523,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-06-12"
     },
     {
       "id": "deepseek-ai/DeepSeek-V4-Pro",
       "name": "deepseek-ai/DeepSeek-V4-Pro",
       "contextWindow": 1049000,
       "maxOutput": 393000,
-      "inputPrice": 1.74,
-      "outputPrice": 3.48,
+      "inputPrice": 1.79336973,
+      "outputPrice": 3.58673947,
+      "cacheReadPrice": 0.14944748,
       "capabilities": [
         "chat",
         "function_calling",
@@ -49,8 +162,9 @@
       "name": "DeepSeek V4 Flash",
       "contextWindow": 1000000,
       "maxOutput": 384000,
-      "inputPrice": 0.14,
-      "outputPrice": 0.28,
+      "inputPrice": 0.44834243,
+      "outputPrice": 1.3450273,
+      "cacheReadPrice": 0.04483424,
       "capabilities": [
         "chat",
         "function_calling",
@@ -62,12 +176,12 @@
       "releaseDate": "2026-04-24"
     },
     {
-      "id": "Pro/moonshotai/Kimi-K2.6",
-      "name": "Pro/moonshotai/Kimi-K2.6",
-      "contextWindow": 262000,
-      "maxOutput": 262000,
-      "inputPrice": 0.95,
-      "outputPrice": 4,
+      "id": "Qwen/Qwen3.6-27B",
+      "name": "Qwen3.6 27B",
+      "contextWindow": 262144,
+      "maxOutput": 65536,
+      "inputPrice": 0.44980438,
+      "outputPrice": 2.69882628,
       "capabilities": [
         "chat",
         "vision",
@@ -77,15 +191,34 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-04-21"
+      "releaseDate": "2026-04-22"
+    },
+    {
+      "id": "Pro/moonshotai/Kimi-K2.6",
+      "name": "Pro/moonshotai/Kimi-K2.6",
+      "contextWindow": 262000,
+      "maxOutput": 262000,
+      "inputPrice": 0.97140861,
+      "outputPrice": 4.0350819,
+      "cacheReadPrice": 0.16439223,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-04-20"
     },
     {
       "id": "Qwen/Qwen3.6-35B-A3B",
       "name": "Qwen/Qwen3.6-35B-A3B",
       "contextWindow": 262144,
       "maxOutput": 65536,
-      "inputPrice": 0.23,
-      "outputPrice": 1.86,
+      "inputPrice": 0.26900546,
+      "outputPrice": 1.61403276,
       "capabilities": [
         "chat",
         "vision",
@@ -94,40 +227,6 @@
       ],
       "default": false,
       "releaseDate": "2026-04-17"
-    },
-    {
-      "id": "Pro/zai-org/GLM-5.1",
-      "name": "Pro/zai-org/GLM-5.1",
-      "contextWindow": 205000,
-      "maxOutput": 205000,
-      "inputPrice": 1.4,
-      "outputPrice": 4.4,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-04-08"
-    },
-    {
-      "id": "Qwen/Qwen3.5-9B",
-      "name": "Qwen/Qwen3.5-9B",
-      "contextWindow": 262144,
-      "maxOutput": 65536,
-      "inputPrice": 0.22,
-      "outputPrice": 1.74,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-03-03"
     },
     {
       "id": "Qwen/Qwen3.5-4B",
@@ -144,15 +243,15 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-03-03"
+      "releaseDate": "2026-03-02"
     },
     {
-      "id": "Qwen/Qwen3.5-122B-A10B",
-      "name": "Qwen/Qwen3.5-122B-A10B",
+      "id": "Qwen/Qwen3.5-9B",
+      "name": "Qwen/Qwen3.5-9B",
       "contextWindow": 262144,
       "maxOutput": 65536,
-      "inputPrice": 0.29,
-      "outputPrice": 2.32,
+      "inputPrice": 0.07472374,
+      "outputPrice": 0.59778991,
       "capabilities": [
         "chat",
         "vision",
@@ -161,32 +260,15 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-02-26"
-    },
-    {
-      "id": "Qwen/Qwen3.5-27B",
-      "name": "Qwen/Qwen3.5-27B",
-      "contextWindow": 262144,
-      "maxOutput": 65536,
-      "inputPrice": 0.26,
-      "outputPrice": 2.09,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-02-25"
+      "releaseDate": "2026-02-23"
     },
     {
       "id": "Qwen/Qwen3.5-35B-A3B",
       "name": "Qwen/Qwen3.5-35B-A3B",
       "contextWindow": 262144,
       "maxOutput": 65536,
-      "inputPrice": 0.23,
-      "outputPrice": 1.86,
+      "inputPrice": 0.05977899,
+      "outputPrice": 0.47823193,
       "capabilities": [
         "chat",
         "vision",
@@ -195,15 +277,15 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-02-25"
+      "releaseDate": "2026-02-23"
     },
     {
-      "id": "Qwen/Qwen3.5-397B-A17B",
-      "name": "Qwen/Qwen3.5-397B-A17B",
+      "id": "Qwen/Qwen3.5-27B",
+      "name": "Qwen/Qwen3.5-27B",
       "contextWindow": 262144,
       "maxOutput": 65536,
-      "inputPrice": 0.29,
-      "outputPrice": 1.74,
+      "inputPrice": 0.08966849,
+      "outputPrice": 0.71734789,
       "capabilities": [
         "chat",
         "vision",
@@ -212,57 +294,7 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-02-16"
-    },
-    {
-      "id": "Pro/MiniMaxAI/MiniMax-M2.5",
-      "name": "Pro/MiniMaxAI/MiniMax-M2.5",
-      "contextWindow": 192000,
-      "maxOutput": 131000,
-      "inputPrice": 0.3,
-      "outputPrice": 1.22,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-02-13"
-    },
-    {
-      "id": "Pro/zai-org/GLM-5",
-      "name": "Pro/zai-org/GLM-5",
-      "contextWindow": 205000,
-      "maxOutput": 205000,
-      "inputPrice": 1,
-      "outputPrice": 3.2,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-02-12"
-    },
-    {
-      "id": "stepfun-ai/Step-3.5-Flash",
-      "name": "stepfun-ai/Step-3.5-Flash",
-      "contextWindow": 262000,
-      "maxOutput": 262000,
-      "inputPrice": 0.1,
-      "outputPrice": 0.3,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-02-11"
+      "releaseDate": "2026-02-23"
     },
     {
       "id": "PaddlePaddle/PaddleOCR-VL-1.5",
@@ -280,30 +312,31 @@
       "releaseDate": "2026-01-29"
     },
     {
-      "id": "Pro/moonshotai/Kimi-K2.5",
-      "name": "Pro/moonshotai/Kimi-K2.5",
-      "contextWindow": 262000,
-      "maxOutput": 262000,
-      "inputPrice": 0.45,
-      "outputPrice": 2.25,
+      "id": "Pro/deepseek-ai/DeepSeek-V3.2",
+      "name": "Pro/deepseek-ai/DeepSeek-V3.2",
+      "contextWindow": 164000,
+      "maxOutput": 164000,
+      "inputPrice": 0.59778991,
+      "outputPrice": 0.89668487,
+      "cacheReadPrice": 0.05977899,
       "capabilities": [
         "chat",
-        "vision",
         "function_calling",
         "json_mode",
         "reasoning",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-01-27"
+      "releaseDate": "2025-12-01"
     },
     {
       "id": "deepseek-ai/DeepSeek-V3.2",
       "name": "deepseek-ai/DeepSeek-V3.2",
       "contextWindow": 164000,
       "maxOutput": 164000,
-      "inputPrice": 0.27,
-      "outputPrice": 0.42,
+      "inputPrice": 0.59778991,
+      "outputPrice": 0.89668487,
+      "cacheReadPrice": 0.05977899,
       "capabilities": [
         "chat",
         "function_calling",
@@ -312,55 +345,38 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2025-12-03"
-    },
-    {
-      "id": "Pro/deepseek-ai/DeepSeek-V3.2",
-      "name": "Pro/deepseek-ai/DeepSeek-V3.2",
-      "contextWindow": 164000,
-      "maxOutput": 164000,
-      "inputPrice": 0.27,
-      "outputPrice": 0.42,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-12-03"
-    },
-    {
-      "id": "Qwen/Qwen3-VL-32B-Thinking",
-      "name": "Qwen/Qwen3-VL-32B-Thinking",
-      "contextWindow": 262000,
-      "maxOutput": 262000,
-      "inputPrice": 0.2,
-      "outputPrice": 1.5,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-10-21"
+      "releaseDate": "2025-12-01"
     },
     {
       "id": "Qwen/Qwen3-VL-32B-Instruct",
       "name": "Qwen/Qwen3-VL-32B-Instruct",
       "contextWindow": 262000,
       "maxOutput": 262000,
-      "inputPrice": 0.2,
-      "outputPrice": 0.6,
+      "inputPrice": 0.14944748,
+      "outputPrice": 0.59778991,
       "capabilities": [
         "chat",
         "vision",
         "function_calling",
         "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-10-21"
+    },
+    {
+      "id": "Qwen/Qwen3-VL-32B-Thinking",
+      "name": "Qwen/Qwen3-VL-32B-Thinking",
+      "contextWindow": 262000,
+      "maxOutput": 262000,
+      "inputPrice": 0.14944748,
+      "outputPrice": 1.49447478,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
         "streaming"
       ],
       "default": false,
@@ -386,8 +402,8 @@
       "name": "Qwen/Qwen3-VL-8B-Instruct",
       "contextWindow": 262000,
       "maxOutput": 262000,
-      "inputPrice": 0.18,
-      "outputPrice": 0.68,
+      "inputPrice": 0.07472374,
+      "outputPrice": 0.29889496,
       "capabilities": [
         "chat",
         "vision",
@@ -399,47 +415,12 @@
       "releaseDate": "2025-10-15"
     },
     {
-      "id": "Qwen/Qwen3-VL-30B-A3B-Thinking",
-      "name": "Qwen/Qwen3-VL-30B-A3B-Thinking",
-      "contextWindow": 262000,
-      "maxOutput": 262000,
-      "inputPrice": 0.29,
-      "outputPrice": 1,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-10-11"
-    },
-    {
       "id": "Qwen/Qwen3-VL-30B-A3B-Instruct",
       "name": "Qwen/Qwen3-VL-30B-A3B-Instruct",
       "contextWindow": 262000,
       "maxOutput": 262000,
-      "inputPrice": 0.29,
-      "outputPrice": 1,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-10-05"
-    },
-    {
-      "id": "Qwen/Qwen3-VL-235B-A22B-Instruct",
-      "name": "Qwen/Qwen3-VL-235B-A22B-Instruct",
-      "contextWindow": 262000,
-      "maxOutput": 262000,
-      "inputPrice": 0.3,
-      "outputPrice": 1.5,
+      "inputPrice": 0.10461323,
+      "outputPrice": 0.41845294,
       "capabilities": [
         "chat",
         "vision",
@@ -451,30 +432,13 @@
       "releaseDate": "2025-10-04"
     },
     {
-      "id": "Qwen/Qwen3-VL-235B-A22B-Thinking",
-      "name": "Qwen/Qwen3-VL-235B-A22B-Thinking",
-      "contextWindow": 262000,
-      "maxOutput": 262000,
-      "inputPrice": 0.45,
-      "outputPrice": 3.5,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-10-04"
-    },
-    {
-      "id": "deepseek-ai/DeepSeek-V3.1-Terminus",
-      "name": "deepseek-ai/DeepSeek-V3.1-Terminus",
+      "id": "Pro/deepseek-ai/DeepSeek-V3.1-Terminus",
+      "name": "Pro/deepseek-ai/DeepSeek-V3.1-Terminus",
       "contextWindow": 164000,
       "maxOutput": 164000,
-      "inputPrice": 0.27,
-      "outputPrice": 1,
+      "inputPrice": 0.59778991,
+      "outputPrice": 1.79336973,
+      "cacheReadPrice": 0.05977899,
       "capabilities": [
         "chat",
         "function_calling",
@@ -486,12 +450,13 @@
       "releaseDate": "2025-09-29"
     },
     {
-      "id": "Pro/deepseek-ai/DeepSeek-V3.1-Terminus",
-      "name": "Pro/deepseek-ai/DeepSeek-V3.1-Terminus",
+      "id": "deepseek-ai/DeepSeek-V3.1-Terminus",
+      "name": "deepseek-ai/DeepSeek-V3.1-Terminus",
       "contextWindow": 164000,
       "maxOutput": 164000,
-      "inputPrice": 0.27,
-      "outputPrice": 1,
+      "inputPrice": 0.59778991,
+      "outputPrice": 1.79336973,
+      "cacheReadPrice": 0.05977899,
       "capabilities": [
         "chat",
         "function_calling",
@@ -507,8 +472,8 @@
       "name": "inclusionAI/Ling-flash-2.0",
       "contextWindow": 131000,
       "maxOutput": 131000,
-      "inputPrice": 0.14,
-      "outputPrice": 0.57,
+      "inputPrice": 0.14944748,
+      "outputPrice": 0.59778991,
       "capabilities": [
         "chat",
         "function_calling",
@@ -523,8 +488,8 @@
       "name": "ByteDance-Seed/Seed-OSS-36B-Instruct",
       "contextWindow": 262000,
       "maxOutput": 262000,
-      "inputPrice": 0.21,
-      "outputPrice": 0.57,
+      "inputPrice": 0.22417122,
+      "outputPrice": 0.59778991,
       "capabilities": [
         "chat",
         "function_calling",
@@ -535,12 +500,12 @@
       "releaseDate": "2025-09-04"
     },
     {
-      "id": "Qwen/Qwen3-Coder-30B-A3B-Instruct",
-      "name": "Qwen/Qwen3-Coder-30B-A3B-Instruct",
-      "contextWindow": 262000,
-      "maxOutput": 262000,
-      "inputPrice": 0.07,
-      "outputPrice": 0.28,
+      "id": "zai-org/GLM-4.5-Air",
+      "name": "zai-org/GLM-4.5-Air",
+      "contextWindow": 131000,
+      "maxOutput": 131000,
+      "inputPrice": 0.14944748,
+      "outputPrice": 0.89668487,
       "capabilities": [
         "chat",
         "function_calling",
@@ -548,64 +513,15 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2025-08-01"
-    },
-    {
-      "id": "Qwen/Qwen3-Coder-480B-A35B-Instruct",
-      "name": "Qwen/Qwen3-Coder-480B-A35B-Instruct",
-      "contextWindow": 262000,
-      "maxOutput": 262000,
-      "inputPrice": 0.25,
-      "outputPrice": 1,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-07-31"
+      "releaseDate": "2025-07-28"
     },
     {
       "id": "Qwen/Qwen3-30B-A3B-Instruct-2507",
       "name": "Qwen/Qwen3-30B-A3B-Instruct-2507",
       "contextWindow": 262000,
       "maxOutput": 262000,
-      "inputPrice": 0.09,
-      "outputPrice": 0.3,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-07-30"
-    },
-    {
-      "id": "Qwen/Qwen3-235B-A22B-Thinking-2507",
-      "name": "Qwen/Qwen3-235B-A22B-Thinking-2507",
-      "contextWindow": 262000,
-      "maxOutput": 262000,
-      "inputPrice": 0.13,
-      "outputPrice": 0.6,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-07-28"
-    },
-    {
-      "id": "zai-org/GLM-4.5-Air",
-      "name": "zai-org/GLM-4.5-Air",
-      "contextWindow": 131000,
-      "maxOutput": 131000,
-      "inputPrice": 0.14,
-      "outputPrice": 0.86,
+      "inputPrice": 0.10461323,
+      "outputPrice": 0.41845294,
       "capabilities": [
         "chat",
         "function_calling",
@@ -616,45 +532,13 @@
       "releaseDate": "2025-07-28"
     },
     {
-      "id": "baidu/ERNIE-4.5-300B-A47B",
-      "name": "baidu/ERNIE-4.5-300B-A47B",
-      "contextWindow": 131000,
-      "maxOutput": 131000,
-      "inputPrice": 0.28,
-      "outputPrice": 1.1,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-07-02"
-    },
-    {
-      "id": "tencent/Hunyuan-A13B-Instruct",
-      "name": "tencent/Hunyuan-A13B-Instruct",
-      "contextWindow": 131000,
-      "maxOutput": 131000,
-      "inputPrice": 0.14,
-      "outputPrice": 0.57,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-06-30"
-    },
-    {
-      "id": "deepseek-ai/DeepSeek-R1",
-      "name": "deepseek-ai/DeepSeek-R1",
+      "id": "Pro/deepseek-ai/DeepSeek-R1",
+      "name": "Pro/deepseek-ai/DeepSeek-R1",
       "contextWindow": 164000,
       "maxOutput": 164000,
-      "inputPrice": 0.5,
-      "outputPrice": 2.18,
+      "inputPrice": 0.59778991,
+      "outputPrice": 2.39115964,
+      "cacheReadPrice": 0.05977899,
       "capabilities": [
         "chat",
         "function_calling",
@@ -666,12 +550,13 @@
       "releaseDate": "2025-05-28"
     },
     {
-      "id": "Pro/deepseek-ai/DeepSeek-R1",
-      "name": "Pro/deepseek-ai/DeepSeek-R1",
+      "id": "deepseek-ai/DeepSeek-R1",
+      "name": "deepseek-ai/DeepSeek-R1",
       "contextWindow": 164000,
       "maxOutput": 164000,
-      "inputPrice": 0.5,
-      "outputPrice": 2.18,
+      "inputPrice": 0.59778991,
+      "outputPrice": 2.39115964,
+      "cacheReadPrice": 0.05977899,
       "capabilities": [
         "chat",
         "function_calling",
@@ -687,25 +572,8 @@
       "name": "Qwen/Qwen3-14B",
       "contextWindow": 131000,
       "maxOutput": 131000,
-      "inputPrice": 0.07,
-      "outputPrice": 0.28,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-04-30"
-    },
-    {
-      "id": "Qwen/Qwen3-32B",
-      "name": "Qwen/Qwen3-32B",
-      "contextWindow": 131000,
-      "maxOutput": 131000,
-      "inputPrice": 0.14,
-      "outputPrice": 0.57,
+      "inputPrice": 0.07472374,
+      "outputPrice": 0.29889496,
       "capabilities": [
         "chat",
         "function_calling",
@@ -721,8 +589,8 @@
       "name": "Qwen/Qwen3-8B",
       "contextWindow": 131000,
       "maxOutput": 131000,
-      "inputPrice": 0.06,
-      "outputPrice": 0.06,
+      "inputPrice": 0,
+      "outputPrice": 0,
       "capabilities": [
         "chat",
         "function_calling",
@@ -731,31 +599,33 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2025-04-30"
+      "releaseDate": "2025-04-29"
     },
     {
-      "id": "deepseek-ai/DeepSeek-V3",
-      "name": "deepseek-ai/DeepSeek-V3",
-      "contextWindow": 164000,
-      "maxOutput": 164000,
-      "inputPrice": 0.25,
-      "outputPrice": 1,
+      "id": "Qwen/Qwen3-32B",
+      "name": "Qwen/Qwen3-32B",
+      "contextWindow": 131000,
+      "maxOutput": 131000,
+      "inputPrice": 0.14944748,
+      "outputPrice": 0.59778991,
       "capabilities": [
         "chat",
         "function_calling",
         "json_mode",
+        "reasoning",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2024-12-26"
+      "releaseDate": "2025-04-28"
     },
     {
       "id": "Pro/deepseek-ai/DeepSeek-V3",
       "name": "Pro/deepseek-ai/DeepSeek-V3",
       "contextWindow": 164000,
       "maxOutput": 164000,
-      "inputPrice": 0.25,
-      "outputPrice": 1,
+      "inputPrice": 0.29889496,
+      "outputPrice": 1.19557982,
+      "cacheReadPrice": 0.0298895,
       "capabilities": [
         "chat",
         "function_calling",
@@ -763,15 +633,16 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2024-12-26"
+      "releaseDate": "2025-03-24"
     },
     {
-      "id": "Qwen/Qwen2.5-72B-Instruct",
-      "name": "Qwen/Qwen2.5-72B-Instruct",
-      "contextWindow": 33000,
-      "maxOutput": 4000,
-      "inputPrice": 0.59,
-      "outputPrice": 0.59,
+      "id": "deepseek-ai/DeepSeek-V3",
+      "name": "deepseek-ai/DeepSeek-V3",
+      "contextWindow": 164000,
+      "maxOutput": 164000,
+      "inputPrice": 0.29889496,
+      "outputPrice": 1.19557982,
+      "cacheReadPrice": 0.0298895,
       "capabilities": [
         "chat",
         "function_calling",
@@ -779,15 +650,31 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2024-09-18"
+      "releaseDate": "2025-03-24"
     },
     {
       "id": "Qwen/Qwen2.5-7B-Instruct",
       "name": "Qwen/Qwen2.5-7B-Instruct",
       "contextWindow": 33000,
       "maxOutput": 4000,
-      "inputPrice": 0.05,
-      "outputPrice": 0.05,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2024-09-19"
+    },
+    {
+      "id": "Qwen/Qwen2.5-72B-Instruct",
+      "name": "Qwen/Qwen2.5-72B-Instruct",
+      "contextWindow": 33000,
+      "maxOutput": 4000,
+      "inputPrice": 0.61721808,
+      "outputPrice": 0.61721808,
       "capabilities": [
         "chat",
         "function_calling",

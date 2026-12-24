@@ -1,0 +1,35 @@
+{
+  "id": "tokenwatt",
+  "name": "TokenWatt",
+  "type": "openai-compatible",
+  "apiKeyEnv": "TOKENWATT_API_KEY",
+  "features": {
+    "streaming": true,
+    "toolUse": true,
+    "vision": false,
+    "jsonMode": true,
+    "systemMessage": true
+  },
+  "models": [
+    {
+      "id": "qwen/qwen3.8-27b",
+      "name": "Qwen3.8 27B",
+      "contextWindow": 262144,
+      "maxOutput": 65536,
+      "inputPrice": 0.06,
+      "outputPrice": 2,
+      "cacheReadPrice": 0.03,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-08-14"
+    }
+  ],
+  "baseUrl": "https://api.tokenwatt.io/v1",
+  "docsUrl": "https://www.tokenwatt.io/api.html"
+}

@@ -1,0 +1,128 @@
+{
+  "id": "primalabs",
+  "name": "PrimaLabs",
+  "type": "openai-compatible",
+  "apiKeyEnv": "PRIMALABS_API_KEY",
+  "features": {
+    "streaming": true,
+    "toolUse": true,
+    "vision": true,
+    "jsonMode": true,
+    "systemMessage": true
+  },
+  "models": [
+    {
+      "id": "primalabs-ai/Kimi-K3.1-Pro",
+      "name": "Kimi K3.1 Pro",
+      "contextWindow": 1048576,
+      "maxOutput": 1048576,
+      "inputPrice": 1.8,
+      "outputPrice": 9,
+      "cacheReadPrice": 0.18,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-10-23"
+    },
+    {
+      "id": "primalabs-ai/DeepSeek-V4.1-Flash-1017",
+      "name": "DeepSeek V4.1 Flash 1017",
+      "contextWindow": 1048576,
+      "maxOutput": 1048576,
+      "inputPrice": 0.24,
+      "outputPrice": 0.96,
+      "cacheReadPrice": 0.0048,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-17"
+    },
+    {
+      "id": "primalabs-ai/Nemotron-3.5-Super-VL-NVFP4",
+      "name": "Nemotron 3.5 Super VL 120B A12B",
+      "contextWindow": 1048576,
+      "maxOutput": 1048576,
+      "inputPrice": 0.25,
+      "outputPrice": 1.5,
+      "cacheReadPrice": 0.05,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-15"
+    },
+    {
+      "id": "primalabs-ai/MiMo-V2.6-Pro",
+      "name": "MiMo-V2.6-Pro",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 4,
+      "outputPrice": 8,
+      "cacheReadPrice": 0.036,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-22"
+    },
+    {
+      "id": "primalabs-ai/GLM-5.3-Flash",
+      "name": "GLM-5.3-Flash",
+      "contextWindow": 262144,
+      "maxOutput": 262144,
+      "inputPrice": 0.15,
+      "outputPrice": 0.5,
+      "cacheReadPrice": 0.03,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-26"
+    },
+    {
+      "id": "primalabs-ai/Nemotron-3.5-Lightning-NVFP4",
+      "name": "Nemotron 3.5 Lightning 30B A3B",
+      "contextWindow": 1048576,
+      "maxOutput": 1048576,
+      "inputPrice": 0.15,
+      "outputPrice": 0.5,
+      "cacheReadPrice": 0.03,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-11"
+    }
+  ],
+  "baseUrl": "https://api.primalabs.ai/v1",
+  "docsUrl": "https://docs.primalabs.ai/inference/models"
+}

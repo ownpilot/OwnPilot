@@ -1,0 +1,90 @@
+{
+  "id": "agnes",
+  "name": "Agnes AI",
+  "type": "openai-compatible",
+  "apiKeyEnv": "AGNES_API_KEY",
+  "features": {
+    "streaming": true,
+    "toolUse": true,
+    "vision": true,
+    "jsonMode": true,
+    "systemMessage": true
+  },
+  "models": [
+    {
+      "id": "agnes-3.0-flash",
+      "name": "Agnes 3.0 Flash",
+      "contextWindow": 512000,
+      "maxOutput": 65536,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-09"
+    },
+    {
+      "id": "agnes-2.5-pro-alpha",
+      "name": "Agnes 2.5 Pro Alpha",
+      "contextWindow": 1000000,
+      "maxOutput": 65536,
+      "inputPrice": 0.45,
+      "outputPrice": 0.9,
+      "cacheReadPrice": 0.0038,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07-24"
+    },
+    {
+      "id": "agnes-2.5-flash",
+      "name": "Agnes 2.5 Flash",
+      "contextWindow": 512000,
+      "maxOutput": 65536,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07"
+    },
+    {
+      "id": "agnes-2.0-flash",
+      "name": "Agnes 2.0 Flash",
+      "contextWindow": 512000,
+      "maxOutput": 65536,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-05-25"
+    }
+  ],
+  "baseUrl": "https://apihub.agnes-ai.com/v1",
+  "docsUrl": "https://agnes-ai.com/en/docs/overview"
+}

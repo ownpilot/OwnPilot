@@ -12,36 +12,96 @@
   },
   "models": [
     {
-      "id": "Ling-1T",
-      "name": "Ling-1T",
-      "contextWindow": 128000,
-      "maxOutput": 32000,
-      "inputPrice": 0.57,
-      "outputPrice": 2.29,
+      "id": "Ling-3.2-flash",
+      "name": "Ling 3.2 Flash",
+      "contextWindow": 1000000,
+      "maxOutput": 32768,
+      "inputPrice": 0,
+      "outputPrice": 0,
       "capabilities": [
         "chat",
+        "vision",
         "function_calling",
+        "json_mode",
+        "reasoning",
         "streaming"
       ],
       "default": true,
-      "releaseDate": "2025-10"
+      "releaseDate": "2026-11-05"
     },
     {
-      "id": "Ring-1T",
-      "name": "Ring-1T",
-      "contextWindow": 128000,
-      "maxOutput": 32000,
-      "inputPrice": 0.57,
-      "outputPrice": 2.29,
+      "id": "Ling-3.1-flash",
+      "name": "Ling 3.1 Flash",
+      "contextWindow": 1000000,
+      "maxOutput": 32768,
+      "inputPrice": 0.3,
+      "outputPrice": 0.9,
+      "cacheReadPrice": 0.06,
       "capabilities": [
         "chat",
+        "function_calling",
+        "json_mode",
         "reasoning",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2025-10"
+      "releaseDate": "2026-09-29"
+    },
+    {
+      "id": "Ling-3.0-flash-VL",
+      "name": "Ling 3.0 Flash VL",
+      "contextWindow": 262144,
+      "maxOutput": 32768,
+      "inputPrice": 0.075,
+      "outputPrice": 0.224,
+      "cacheReadPrice": 0.015,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-10"
+    },
+    {
+      "id": "Ling-3.0-tiny",
+      "name": "Ling 3.0 Tiny",
+      "contextWindow": 131072,
+      "maxOutput": 32768,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-07"
+    },
+    {
+      "id": "Ling-3.0-flash",
+      "name": "Ling 3.0 Flash",
+      "contextWindow": 262144,
+      "maxOutput": 32768,
+      "inputPrice": 0.075,
+      "outputPrice": 0.224,
+      "cacheReadPrice": 0.015,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07-23"
     }
   ],
   "baseUrl": "https://api.tbox.cn/api/llm/v1/chat/completions",
-  "docsUrl": "https://alipaytbox.yuque.com/sxs0ba/ling/intro"
+  "docsUrl": "https://developer.ant-ling.com/zh-CN/docs"
 }

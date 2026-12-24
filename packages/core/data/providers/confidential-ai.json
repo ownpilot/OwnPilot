@@ -1,0 +1,35 @@
+{
+  "id": "confidential-ai",
+  "name": "Confidential AI",
+  "type": "openai-compatible",
+  "apiKeyEnv": "CONFIDENTIAL_API_KEY",
+  "features": {
+    "streaming": true,
+    "toolUse": true,
+    "vision": false,
+    "jsonMode": true,
+    "systemMessage": true
+  },
+  "models": [
+    {
+      "id": "deepseek-ai/DeepSeek-V4-Flash-0731",
+      "name": "DeepSeek V4 Flash 0731",
+      "contextWindow": 1000000,
+      "maxOutput": 384000,
+      "inputPrice": 0.2,
+      "outputPrice": 0.4,
+      "cacheReadPrice": 0.018,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-07-31"
+    }
+  ],
+  "baseUrl": "https://api.confidential.ai/v1",
+  "docsUrl": "https://confidential.ai/docs/inference-api/get-started"
+}

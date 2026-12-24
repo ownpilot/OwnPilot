@@ -12,12 +12,89 @@
   },
   "models": [
     {
-      "id": "zai/GLM-5.2",
-      "name": "GLM-5.2",
+      "id": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+      "name": "DeepSeek V4.1 Flash 1214",
+      "contextWindow": 1048576,
+      "maxOutput": 384000,
+      "inputPrice": 0.29,
+      "outputPrice": 1.2,
+      "cacheReadPrice": 0.007,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-12-14"
+    },
+    {
+      "id": "deepseek-ai/DeepSeek-V4.1-Flash",
+      "name": "DeepSeek V4.1 Flash 1017",
+      "contextWindow": 1000000,
+      "maxOutput": 384000,
+      "inputPrice": 0.29,
+      "outputPrice": 1.2,
+      "cacheReadPrice": 0.007,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-17"
+    },
+    {
+      "id": "nvidia/NVIDIA-Nemotron-3.5-Super-VL",
+      "name": "Nemotron 3.5 Super VL 120B A12B",
+      "contextWindow": 1048576,
+      "maxOutput": 262144,
+      "inputPrice": 0.1,
+      "outputPrice": 0.4,
+      "cacheReadPrice": 0.08,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-15"
+    },
+    {
+      "id": "zai-org/GLM-5.3-Flash",
+      "name": "GLM-5.3-Flash",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 0.15,
+      "outputPrice": 0.5,
+      "cacheReadPrice": 0.03,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-26"
+    },
+    {
+      "id": "zai-org/GLM-5.3",
+      "name": "GLM-5.3",
       "contextWindow": 1000000,
       "maxOutput": 131072,
       "inputPrice": 1.4,
       "outputPrice": 4.4,
+      "cacheReadPrice": 0.26,
       "capabilities": [
         "chat",
         "function_calling",
@@ -25,8 +102,63 @@
         "reasoning",
         "streaming"
       ],
-      "default": true,
-      "releaseDate": "2026-06-13"
+      "default": false,
+      "releaseDate": "2026-08-14"
+    },
+    {
+      "id": "Qwen/Qwen3.8-27B",
+      "name": "Qwen3.8 27B",
+      "contextWindow": 262144,
+      "maxOutput": 131072,
+      "inputPrice": 0.25,
+      "outputPrice": 2,
+      "cacheReadPrice": 0.15,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-14"
+    },
+    {
+      "id": "nvidia/Nemotron-3.5-Lightning-30B-A3B",
+      "name": "Nemotron 3.5 Lightning 30B A3B",
+      "contextWindow": 262144,
+      "maxOutput": 262144,
+      "inputPrice": 0.05,
+      "outputPrice": 0.2,
+      "cacheReadPrice": 0.03,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-11"
+    },
+    {
+      "id": "zai/GLM-5.2",
+      "name": "GLM-5.2",
+      "contextWindow": 1000000,
+      "maxOutput": 131072,
+      "inputPrice": 1.4,
+      "outputPrice": 4.4,
+      "cacheReadPrice": 0.26,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-06-16"
     },
     {
       "id": "nvidia/Nemotron-3-Nano-Omni-Reasoning-30B-A3B",
@@ -35,6 +167,7 @@
       "maxOutput": 65536,
       "inputPrice": 0.3,
       "outputPrice": 1.83,
+      "cacheReadPrice": 0.3,
       "capabilities": [
         "chat",
         "vision",
@@ -53,6 +186,7 @@
       "maxOutput": 262144,
       "inputPrice": 0.7,
       "outputPrice": 3.5,
+      "cacheReadPrice": 0.35,
       "capabilities": [
         "chat",
         "vision",
@@ -62,15 +196,16 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-04-21"
+      "releaseDate": "2026-04-20"
     },
     {
       "id": "zai/GLM-5.1",
       "name": "GLM-5.1",
-      "contextWindow": 200000,
+      "contextWindow": 202752,
       "maxOutput": 131072,
       "inputPrice": 1.2,
       "outputPrice": 4.4,
+      "cacheReadPrice": 0.25,
       "capabilities": [
         "chat",
         "function_calling",
@@ -88,6 +223,7 @@
       "maxOutput": 32768,
       "inputPrice": 0.14,
       "outputPrice": 0.4,
+      "cacheReadPrice": 0.14,
       "capabilities": [
         "chat",
         "vision",
@@ -100,12 +236,47 @@
       "releaseDate": "2026-04-02"
     },
     {
+      "id": "nvidia/NVIDIA-Nemotron-3-Super-120B-A12B",
+      "name": "Nemotron 3 Super 120B A12B",
+      "contextWindow": 262144,
+      "maxOutput": 262144,
+      "inputPrice": 0.3,
+      "outputPrice": 2.4,
+      "cacheReadPrice": 0.15,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-03-11"
+    },
+    {
+      "id": "nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B",
+      "name": "Nemotron 3 Nano 30B A3B",
+      "contextWindow": 262144,
+      "maxOutput": 262144,
+      "inputPrice": 0.05,
+      "outputPrice": 0.2,
+      "cacheReadPrice": 0.03,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-12-15"
+    },
+    {
       "id": "openai/gpt-oss-120b",
       "name": "GPT OSS 120B",
       "contextWindow": 131072,
-      "maxOutput": 32768,
+      "maxOutput": 131072,
       "inputPrice": 0.05,
-      "outputPrice": 0.2,
+      "outputPrice": 0.25,
+      "cacheReadPrice": 0.05,
       "capabilities": [
         "chat",
         "function_calling",
@@ -117,12 +288,29 @@
       "releaseDate": "2025-08-05"
     },
     {
+      "id": "Qwen/Qwen3-235B-A22B-Instruct-2507",
+      "name": "Qwen3 235B-A22B Instruct 2507",
+      "contextWindow": 262144,
+      "maxOutput": 16384,
+      "inputPrice": 0.22,
+      "outputPrice": 0.8,
+      "cacheReadPrice": 0.11,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-07-21"
+    },
+    {
       "id": "deepseek-ai/DeepSeek-V3-0324",
       "name": "DeepSeek V3 0324",
       "contextWindow": 163840,
       "maxOutput": 163840,
       "inputPrice": 0.5,
       "outputPrice": 1.5,
+      "cacheReadPrice": 0.25,
       "capabilities": [
         "chat",
         "function_calling",
@@ -135,9 +323,10 @@
       "id": "meta-llama/Llama-3.3-70B-Instruct",
       "name": "Llama-3.3-70B-Instruct",
       "contextWindow": 128000,
-      "maxOutput": 4096,
+      "maxOutput": 128000,
       "inputPrice": 0.25,
       "outputPrice": 0.75,
+      "cacheReadPrice": 0.13,
       "capabilities": [
         "chat",
         "function_calling",
@@ -148,5 +337,5 @@
     }
   ],
   "baseUrl": "https://api.inference.crusoecloud.com/v1",
-  "docsUrl": "https://docs.crusoecloud.com/managed-inference/overview"
+  "docsUrl": "https://docs.crusoe.ai/serverless-inference/overview/index.html"
 }

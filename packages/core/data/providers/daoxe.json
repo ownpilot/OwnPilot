@@ -18,6 +18,7 @@
       "maxOutput": 500000,
       "inputPrice": 2,
       "outputPrice": 6,
+      "cacheReadPrice": 0.5,
       "capabilities": [
         "chat",
         "vision",
@@ -36,6 +37,9 @@
       "maxOutput": 128000,
       "inputPrice": 5,
       "outputPrice": 25,
+      "cacheReadPrice": 0.5,
+      "cacheWritePrice": 6.25,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -53,6 +57,7 @@
       "maxOutput": 128000,
       "inputPrice": 5,
       "outputPrice": 30,
+      "cacheReadPrice": 0.5,
       "capabilities": [
         "chat",
         "vision",
@@ -71,6 +76,7 @@
       "maxOutput": 30000,
       "inputPrice": 1.25,
       "outputPrice": 2.5,
+      "cacheReadPrice": 0.2,
       "capabilities": [
         "chat",
         "vision",
@@ -89,6 +95,7 @@
       "maxOutput": 128000,
       "inputPrice": 2.5,
       "outputPrice": 15,
+      "cacheReadPrice": 0.25,
       "capabilities": [
         "chat",
         "vision",
@@ -107,6 +114,7 @@
       "maxOutput": 65536,
       "inputPrice": 2,
       "outputPrice": 12,
+      "cacheReadPrice": 0.2,
       "capabilities": [
         "chat",
         "vision",
@@ -123,9 +131,11 @@
       "id": "claude-sonnet-4-6",
       "name": "Claude Sonnet 4.6",
       "contextWindow": 1000000,
-      "maxOutput": 64000,
+      "maxOutput": 128000,
       "inputPrice": 3,
       "outputPrice": 15,
+      "cacheReadPrice": 0.3,
+      "cacheWritePrice": 3.75,
       "capabilities": [
         "chat",
         "vision",
@@ -141,8 +151,10 @@
       "name": "Kimi K2.5",
       "contextWindow": 262144,
       "maxOutput": 262144,
-      "inputPrice": 0.6,
-      "outputPrice": 3,
+      "inputPrice": 4,
+      "outputPrice": 16,
+      "cacheReadPrice": 0.8,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -152,7 +164,7 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-01"
+      "releaseDate": "2026-01-27"
     },
     {
       "id": "claude-haiku-4-5-20251001",
@@ -161,6 +173,8 @@
       "maxOutput": 64000,
       "inputPrice": 1,
       "outputPrice": 5,
+      "cacheReadPrice": 0.1,
+      "cacheWritePrice": 5,
       "capabilities": [
         "chat",
         "vision",

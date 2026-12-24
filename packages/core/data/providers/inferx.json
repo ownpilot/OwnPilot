@@ -72,7 +72,6 @@
       "capabilities": [
         "chat",
         "vision",
-        "audio",
         "function_calling",
         "json_mode",
         "reasoning",
@@ -109,7 +108,6 @@
       "capabilities": [
         "chat",
         "vision",
-        "audio",
         "function_calling",
         "json_mode",
         "reasoning",
@@ -128,7 +126,6 @@
       "capabilities": [
         "chat",
         "vision",
-        "audio",
         "function_calling",
         "json_mode",
         "streaming"
@@ -155,9 +152,9 @@
       "releaseDate": "2026-04-02"
     },
     {
-      "id": "Qwen3-Coder-Next-FP8",
-      "name": "Qwen3 Coder Next FP8",
-      "contextWindow": 256144,
+      "id": "Qwen3-Coder-Next-FP8-no-thinking",
+      "name": "Qwen3-Coder-Next-FP8-no-thinking",
+      "contextWindow": 260000,
       "maxOutput": 65536,
       "inputPrice": 0,
       "outputPrice": 0,
@@ -171,9 +168,9 @@
       "releaseDate": "2026-02-03"
     },
     {
-      "id": "Qwen3-Coder-Next-FP8-no-thinking",
-      "name": "Qwen3-Coder-Next-FP8-no-thinking",
-      "contextWindow": 260000,
+      "id": "Qwen3-Coder-Next-FP8",
+      "name": "Qwen3 Coder Next FP8",
+      "contextWindow": 256144,
       "maxOutput": 65536,
       "inputPrice": 0,
       "outputPrice": 0,
@@ -208,6 +205,7 @@
       "maxOutput": 0,
       "inputPrice": 0,
       "outputPrice": 0,
+      "temperature": false,
       "capabilities": [
         "chat",
         "streaming"
@@ -217,5 +215,5 @@
     }
   ],
   "baseUrl": "https://model.inferx.net/endpoints/v1",
-  "docsUrl": "https://model.inferx.net/endpoints"
+  "docsUrl": "https://model.inferx.net/catalog/endpoints"
 }

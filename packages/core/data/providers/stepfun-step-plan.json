@@ -12,19 +12,40 @@
   },
   "models": [
     {
-      "id": "step-router-v1",
-      "name": "Step Router v1",
-      "contextWindow": 256000,
-      "maxOutput": 256000,
+      "id": "step-5",
+      "name": "Step 5",
+      "contextWindow": 1000000,
+      "maxOutput": 65536,
       "inputPrice": 0,
       "outputPrice": 0,
       "capabilities": [
         "chat",
+        "vision",
         "function_calling",
+        "json_mode",
+        "reasoning",
         "streaming"
       ],
       "default": true,
-      "releaseDate": "2026-05-29"
+      "releaseDate": "2026-12-01"
+    },
+    {
+      "id": "deepseek-v4.1-flash",
+      "name": "DeepSeek V4.1 Flash",
+      "contextWindow": 1000000,
+      "maxOutput": 384000,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-10"
     },
     {
       "id": "step-3.7-flash",
@@ -37,11 +58,27 @@
         "chat",
         "vision",
         "function_calling",
+        "json_mode",
         "reasoning",
         "streaming"
       ],
       "default": false,
       "releaseDate": "2026-05-29"
+    },
+    {
+      "id": "stepaudio-2.5-chat",
+      "name": "StepAudio 2.5 Chat",
+      "contextWindow": 0,
+      "maxOutput": 0,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "capabilities": [
+        "chat",
+        "audio",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-05-09"
     },
     {
       "id": "step-3.5-flash-2603",
@@ -53,6 +90,7 @@
       "capabilities": [
         "chat",
         "function_calling",
+        "json_mode",
         "reasoning",
         "streaming"
       ],
@@ -69,6 +107,7 @@
       "capabilities": [
         "chat",
         "function_calling",
+        "json_mode",
         "reasoning",
         "streaming"
       ],

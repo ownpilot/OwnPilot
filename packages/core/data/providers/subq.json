@@ -1,0 +1,57 @@
+{
+  "id": "subq",
+  "name": "SubQ",
+  "type": "openai-compatible",
+  "apiKeyEnv": "SUBQ_API_KEY",
+  "features": {
+    "streaming": true,
+    "toolUse": true,
+    "vision": true,
+    "jsonMode": true,
+    "systemMessage": true
+  },
+  "models": [
+    {
+      "id": "subq-savant-1.5",
+      "name": "SubQ Savant 1.5",
+      "contextWindow": 4194304,
+      "maxOutput": 4194304,
+      "inputPrice": 0.1,
+      "outputPrice": 0.5,
+      "cacheReadPrice": 0.01,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-12-21"
+    },
+    {
+      "id": "subq-savant-1.4",
+      "name": "SubQ Savant 1.4",
+      "contextWindow": 4194304,
+      "maxOutput": 4194304,
+      "inputPrice": 0.1,
+      "outputPrice": 0.5,
+      "cacheReadPrice": 0.01,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-12-02"
+    }
+  ],
+  "baseUrl": "https://api.subq.ai/v1",
+  "docsUrl": "https://docs.subq.ai/"
+}
