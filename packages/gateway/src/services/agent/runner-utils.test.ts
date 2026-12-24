@@ -49,14 +49,20 @@ const mockSetWorkspaceDir = vi.hoisted(() => vi.fn());
 vi.mock('@ownpilot/core/agent', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@ownpilot/core')>()),
   Agent: vi.fn().mockImplementation(function () {
-    return { setDirectToolMode: vi.fn(), setPreflightCompactor: vi.fn() };
+    return { setPreflightCompactor: vi.fn() };
   }),
 }));
 
 vi.mock('@ownpilot/core/tools', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   ToolRegistry: vi.fn().mockImplementation(function () {
-    return { setConfigCenter: vi.fn(), setWorkspaceDir: mockSetWorkspaceDir };
+    return {
+      setConfigCenter: vi.fn(),
+      setWorkspaceDir: mockSetWorkspaceDir,
+      updateExecutor: vi.fn(),
+      get: vi.fn(),
+      getDefinitionsByNames: vi.fn(() => []),
+    };
   }),
   registerAllTools: mockRegisterAllTools,
   qualifyToolName: mockQualifyToolName,
@@ -509,7 +515,6 @@ describe('agent-runner-utils', () => {
       });
 
       expect(agent).toBeDefined();
-      expect(agent.setDirectToolMode).toHaveBeenCalledWith(true);
       expect(mockGetProviderApiKey).toHaveBeenCalledWith('openai');
     });
 

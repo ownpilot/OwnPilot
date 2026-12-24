@@ -66,7 +66,8 @@ export async function executeUseTool(
    * entry points pass 'mcp' (non-interactive) so approval-required tools are
    * blocked rather than auto-passed for an external client with no UI.
    */
-  execSource: ToolExecContext['source'] = 'chat'
+  execSource: ToolExecContext['source'] = 'chat',
+  permissionOptions: Pick<ToolExecContext, 'ignoreToolGroups'> = {}
 ): Promise<CoreToolResult> {
   const { arguments: toolArgs } = args as {
     tool_name: string;
@@ -104,6 +105,7 @@ export async function executeUseTool(
   const perm = await checkToolPermission(context.userId ?? 'default', tool_name, {
     source: execSource,
     executionPermissions: context.executionPermissions,
+    ...permissionOptions,
   });
   if (!perm.allowed) {
     return { content: `Tool '${tool_name}' is not available: ${perm.reason}`, isError: true };
@@ -146,7 +148,8 @@ export async function executeBatchUseTool(
   args: Record<string, unknown>,
   context: ToolContext,
   /** See executeUseTool — defaults to 'chat'; MCP entry points pass 'mcp'. */
-  execSource: ToolExecContext['source'] = 'chat'
+  execSource: ToolExecContext['source'] = 'chat',
+  permissionOptions: Pick<ToolExecContext, 'ignoreToolGroups'> = {}
 ): Promise<CoreToolResult> {
   const { calls } = args as {
     calls: Array<{ tool_name: string; arguments: Record<string, unknown> }>;
@@ -208,6 +211,7 @@ export async function executeBatchUseTool(
       const perm = await checkToolPermission(context.userId ?? 'default', tool_name, {
         source: execSource,
         executionPermissions: context.executionPermissions,
+        ...permissionOptions,
       });
       if (!perm.allowed) {
         return {

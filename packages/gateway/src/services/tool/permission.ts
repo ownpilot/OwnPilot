@@ -117,7 +117,7 @@ export async function checkToolPermission(
   // 1. Tool group check
   // =========================================================================
   const group = getGroupForTool(baseName);
-  if (group) {
+  if (group && !context.ignoreToolGroups) {
     const enabledGroupIds = await loadEnabledToolGroupIds();
     if (!enabledGroupIds.includes(group.id)) {
       log.info('Tool blocked by disabled group', {

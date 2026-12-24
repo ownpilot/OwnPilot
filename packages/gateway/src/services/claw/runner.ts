@@ -15,6 +15,7 @@
  * - Supports both cyclic and single-shot modes
  */
 
+import { CLAW_TOOL_NAMES } from '../../tools/claw/definitions.js';
 import { getErrorMessage } from '@ownpilot/core/services';
 import { CLAW_REFLECTION_THRESHOLD, CLAW_TASK_STALL_THRESHOLD } from '@ownpilot/core/services/claw';
 import type { Agent } from '@ownpilot/core/agent';
@@ -322,7 +323,9 @@ export class ClawRunner {
       conversationId,
       maxTurns: this.config.limits.maxTurnsPerCycle,
       maxToolCalls: this.config.limits.maxToolCallsPerCycle,
-      toolFilter,
+      // An empty filter would mean no tools at all.
+      toolFilter: toolFilter?.length ? toolFilter : undefined,
+      runtimeTools: CLAW_TOOL_NAMES,
       fallbackProvider,
       fallbackModel,
       workspaceDir,
@@ -501,7 +504,10 @@ export class ClawRunner {
 
     // System tools (concise)
     parts.push('## System Tools');
-    parts.push('search_tools(query) to discover. Common categories:');
+    parts.push(
+      'Call the tools declared to you directly. For any other tool: search_tools(query) to find it, ' +
+        'then use_tool("name", { ...arguments }). Common categories:'
+    );
     parts.push(
       '- **Files**: read_file, write_file, edit_file (in-place find/replace), move_file, copy_file, delete_file, create_directory, list_directory, search_files'
     );
@@ -599,9 +605,9 @@ export class ClawRunner {
       ? getSessionWorkspacePath(this.config.workspaceId)
       : undefined;
 
-    // Tool allowlist + skill scoping. Claw agents run in direct tool mode,
-    // which advertises every registered tool regardless of the tool filter, so
-    // this per-call check is the only place `allowedTools` / `skills` bind.
+    // Tool allowlist + skill scoping. use_tool reaches every
+    // registered tool whatever is declared to the model, so this per-call check
+    // is the only place `allowedTools` / `skills` bind.
     const allowedTools = this.config.allowedTools?.length
       ? resolveToolFilter(this.config.allowedTools, this.config.skills, this.config.id)
       : undefined;

@@ -43,8 +43,11 @@ import {
   registerPluginTools,
   registerExtensionTools,
   registerMcpTools,
+  executeUseTool,
+  executeBatchUseTool,
 } from '../../tools/agent-tool-registry.js';
 import { AGENT_DEFAULT_MAX_TOKENS, AGENT_DEFAULT_TEMPERATURE } from '../../config/defaults.js';
+import { selectAutonomousTools } from './native-tools.js';
 import { installCompactor } from './compactor.js';
 import { registerToolOverrides } from '../../tools/overrides/index.js';
 import { getLlmSemaphore } from '../llm/semaphore.js';
@@ -179,7 +182,13 @@ interface CreateAgentOptions {
   maxTurns?: number;
   maxToolCalls?: number;
   temperature?: number;
+  /**
+   * Tools to declare besides the usual ones. An empty list means no tools at
+   * all, for one-shot completions.
+   */
   toolFilter?: ToolId[];
+  /** The runtime's own tools, always declared. */
+  runtimeTools?: readonly string[];
   /** Optional backup provider/model for failover (resolved via LLM routing). */
   fallbackProvider?: string;
   fallbackModel?: string;
@@ -224,7 +233,22 @@ export async function createConfiguredAgent(opts: CreateAgentOptions): Promise<A
 
   // Create and populate tool registry
   const tools = new ToolRegistry();
-  await registerAllToolSources(tools, opts.userId, opts.conversationId, opts.name);
+  const withoutTools = opts.toolFilter?.length === 0;
+  if (!withoutTools) {
+    await registerAllToolSources(tools, opts.userId, opts.conversationId, opts.name);
+    // These agents were never limited to the enabled tool groups, only by their
+    // own permission gate; reaching a tool through use_tool keeps it that way.
+    const options = { ignoreToolGroups: true };
+    tools.updateExecutor('use_tool', (args, context) =>
+      executeUseTool(tools, args, context, 'chat', options)
+    );
+    tools.updateExecutor('batch_use_tool', (args, context) =>
+      executeBatchUseTool(tools, args, context, 'chat', options)
+    );
+  }
+  const declaredTools = withoutTools
+    ? []
+    : selectAutonomousTools(tools, [...(opts.runtimeTools ?? []), ...(opts.toolFilter ?? [])]);
 
   // Scope file-system tools to the caller's workspace dir if supplied. The
   // file-system tools read this via context.workspaceDir, and the registry
@@ -294,7 +318,10 @@ export async function createConfiguredAgent(opts: CreateAgentOptions): Promise<A
   const modelMaxOutput = router.getMaxOutput(opts.provider, opts.model);
   const desiredOutput = opts.maxTokens ?? AGENT_DEFAULT_MAX_TOKENS;
   const outputBuffer = Math.min(desiredOutput, modelMaxOutput);
-  const systemPromptTokens = Math.ceil(opts.systemPrompt.length / 4);
+  const schemas = declaredTools.length
+    ? JSON.stringify(tools.getDefinitionsByNames(declaredTools))
+    : '';
+  const systemPromptTokens = Math.ceil((opts.systemPrompt.length + schemas.length) / 4);
   const memoryMaxTokens = router.computeMemoryMaxTokens({
     ctxWindow,
     systemPromptTokens,
@@ -316,14 +343,11 @@ export async function createConfiguredAgent(opts: CreateAgentOptions): Promise<A
       },
       maxTurns: opts.maxTurns,
       maxToolCalls: opts.maxToolCalls,
-      tools: opts.toolFilter,
+      tools: declaredTools as ToolId[],
       memory: { maxTokens: memoryMaxTokens },
     },
     { tools, provider: providerInstance }
   );
-
-  // Enable direct tool mode for autonomous agents (no meta-tool indirection)
-  agent.setDirectToolMode(true);
 
   installCompactor(agent, {
     name: opts.name,
@@ -445,13 +469,25 @@ export function createToolCallCollector(): {
     tc: ToolCall,
     result: { content: string; isError: boolean; durationMs: number }
   ) => {
-    toolCalls.push({
-      tool: tc.name,
-      args: safeParseJson(tc.arguments),
-      result: result.content,
-      success: !result.isError,
-      durationMs: result.durationMs,
-    });
+    const args = safeParseJson(tc.arguments);
+    // Record the tools that ran, not the dispatcher they were reached through.
+    const dispatched =
+      tc.name === 'use_tool' ? [args] : tc.name === 'batch_use_tool' ? args.calls : undefined;
+    const targets = (Array.isArray(dispatched) ? dispatched : []).filter(
+      (call): call is { tool_name: string; arguments?: Record<string, unknown> } =>
+        typeof (call as { tool_name?: unknown } | null)?.tool_name === 'string'
+    );
+    const ran = targets.length
+      ? targets.map((call) => ({ tool: call.tool_name, args: call.arguments ?? {} }))
+      : [{ tool: tc.name, args }];
+    for (const call of ran) {
+      toolCalls.push({
+        ...call,
+        result: result.content,
+        success: !result.isError,
+        durationMs: result.durationMs,
+      });
+    }
   };
   return { toolCalls, onToolEnd };
 }

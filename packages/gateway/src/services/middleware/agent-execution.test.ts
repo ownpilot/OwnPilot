@@ -975,10 +975,6 @@ describe('createAgentExecutionMiddleware', () => {
     });
   });
 
-  // =========================================================================
-  // directToolMode
-  // =========================================================================
-
   it('sends the turn context in front of the message without changing the message', async () => {
     const agent = createAgent();
     const message = createMessage({ content: 'Hi there' });
