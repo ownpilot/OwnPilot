@@ -206,6 +206,45 @@ describe('Bot CLI Command', () => {
       );
     });
 
+    // Regression (F311): Telegram group/supergroup/channel chat IDs are
+    // negative; `--chats` must keep them (user IDs stay positive-only).
+    it('accepts negative group/supergroup chat IDs but not negative user IDs', async () => {
+      mockGetDefaultProvider.mockResolvedValue('openai');
+      mockGetApiKey.mockResolvedValue('test-key');
+
+      await startBot({
+        token: 'test-token',
+        users: '42,-7',
+        chats: '777,-1001234567890,-4567,0',
+      });
+
+      expect(mockCreateTelegramBot).toHaveBeenCalledWith(
+        expect.objectContaining({
+          allowedUserIds: [42],
+          allowedChatIds: [777, -1001234567890, -4567],
+        })
+      );
+      expect(errorSpy).toHaveBeenCalledWith(
+        expect.stringContaining('--users: ignoring invalid IDs: -7')
+      );
+      expect(errorSpy).toHaveBeenCalledWith(
+        expect.stringContaining('--chats: ignoring invalid IDs: 0')
+      );
+    });
+
+    // Regression (F312): an empty (fail-closed) allow-list must not be shown as "all".
+    it('banner reports an empty allow-list as refusing all, and an absent one as all', async () => {
+      mockGetDefaultProvider.mockResolvedValue('openai');
+      mockGetApiKey.mockResolvedValue('test-key');
+
+      await startBot({ token: 'test-token', users: 'abc' });
+
+      expect(logSpy).toHaveBeenCalledWith(
+        expect.stringContaining('Allowed Users: none (all messages refused)')
+      );
+      expect(logSpy).toHaveBeenCalledWith(expect.stringMatching(/Allowed Chats: all$/));
+    });
+
     it('uses token from options over database', async () => {
       mockSettingsRepo.get.mockResolvedValue('db-token');
       mockGetDefaultProvider.mockResolvedValue('openai');

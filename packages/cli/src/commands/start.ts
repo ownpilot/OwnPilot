@@ -13,6 +13,7 @@ import {
   isDemoModeFromSettings,
 } from '@ownpilot/gateway/config';
 import { replaceShutdownSignalHandlers } from './shutdown-signals.js';
+import { resolveGatewayAuth } from './gateway-auth.js';
 
 interface StartOptions {
   port: string;
@@ -51,14 +52,11 @@ export async function startAll(options: StartOptions): Promise<void> {
     corsOrigins: process.env.CORS_ORIGINS?.split(',') ?? [
       `http://localhost:${process.env.UI_PORT || '8199'}`,
     ],
-    auth: { type: 'none' },
+    // Same resolution as `ownpilot server`: DB gateway_api_keys / gateway_jwt_secret,
+    // then API_KEYS / JWT_SECRET env. Reading only API_KEYS here served an
+    // unauthenticated gateway on 0.0.0.0 when auth was configured in the DB.
+    auth: await resolveGatewayAuth(),
   };
-
-  // API keys for gateway authentication (not provider API keys)
-  const apiKeys = process.env.API_KEYS?.split(',').filter(Boolean);
-  if (apiKeys && apiKeys.length > 0) {
-    serverConfig.auth = { type: 'api-key', apiKeys };
-  }
 
   const app = createApp(serverConfig);
 

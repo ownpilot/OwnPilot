@@ -15,7 +15,11 @@
  */
 
 export function getBaseUrl(): string {
-  return process.env.OWNPILOT_GATEWAY_URL ?? 'http://localhost:8080';
+  // Treat an empty value as unset, and strip trailing slashes: callers append
+  // `/api/v1/...`, and "http://host:8080/" would otherwise yield "//api/v1/..."
+  // which the gateway router 404s.
+  const raw = process.env.OWNPILOT_GATEWAY_URL?.trim() || 'http://localhost:8080';
+  return raw.replace(/\/+$/, '');
 }
 
 /**

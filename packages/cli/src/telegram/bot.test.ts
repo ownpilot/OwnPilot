@@ -203,6 +203,23 @@ describe('TelegramBot splitMessage', () => {
     expect(parts.length).toBeGreaterThan(1);
     expect(parts[0].length).toBeLessThanOrEqual(3500);
   });
+
+  // Regression (F314): the hard-cut fallback must not split a surrogate pair.
+  it('never splits an emoji surrogate pair on a hard cut', () => {
+    const bot = new TelegramBot({ botToken: 'token', enabled: true });
+    const split = (bot as unknown as { splitMessage(text: string, maxLength: number): string[] })
+      .splitMessage;
+    const loneSurrogate = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+    const text = 'x' + '\u{1F600}'.repeat(12);
+    const parts = split(text, 10);
+    expect(parts.join('')).toBe(text);
+    for (const p of parts) {
+      expect(p.length).toBeLessThanOrEqual(10);
+      expect(loneSurrogate.test(p)).toBe(false);
+    }
+    // Degenerate limit of 1 terminates and keeps each pair whole.
+    expect(split('\u{1F600}\u{1F600}', 1)).toEqual(['\u{1F600}', '\u{1F600}']);
+  });
 });
 
 // ── Webhook ────────────────────────────────────────────────────────────

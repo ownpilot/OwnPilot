@@ -289,6 +289,11 @@ export class TelegramBot {
       }
       if (splitIndex === -1 || splitIndex < maxLength * 0.5) {
         splitIndex = maxLength;
+        // Never cut between the halves of a surrogate pair (emoji etc.) —
+        // both parts would carry an unpaired surrogate (invalid UTF-16). With
+        // a degenerate maxLength of 1 the whole pair is taken instead.
+        const prev = remaining.charCodeAt(splitIndex - 1);
+        if (prev >= 0xd800 && prev <= 0xdbff) splitIndex += splitIndex > 1 ? -1 : 1;
       }
 
       parts.push(remaining.slice(0, splitIndex));

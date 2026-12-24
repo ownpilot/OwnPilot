@@ -78,24 +78,38 @@ export async function startBot(options: BotOptions): Promise<void> {
   // the operator passed a value that parsed to nothing — the bot will
   // refuse all messages (fail-closed, see TelegramBot.isUserAllowed), which
   // would otherwise look like a silent outage.
-  const parseAllowList = (raw: string | undefined, flagName: string): number[] | undefined => {
+  // User IDs are positive; chat IDs may be negative (groups, supergroups
+  // `-100…`, channels), so `--chats` must accept any non-zero integer.
+  const parseAllowList = (
+    raw: string | undefined,
+    flagName: string,
+    isValid: (n: number) => boolean
+  ): number[] | undefined => {
     if (raw === undefined) return undefined;
-    const ids = raw
+    const entries = raw
       .split(',')
       .map((s) => s.trim())
-      .filter(Boolean)
-      .map(Number)
-      .filter((n) => Number.isFinite(n) && n > 0);
+      .filter(Boolean);
+    const ids = entries.map(Number).filter((n) => Number.isSafeInteger(n) && isValid(n));
+    const rejected = entries.filter((s) => {
+      const n = Number(s);
+      return !(Number.isSafeInteger(n) && isValid(n));
+    });
     if (ids.length === 0) {
       console.error(
         `⚠️  --${flagName} was provided but parsed to no valid numeric IDs — ` +
           'the bot will refuse all messages. Pass comma-separated integer IDs.'
       );
+    } else if (rejected.length > 0) {
+      console.error(`⚠️  --${flagName}: ignoring invalid IDs: ${rejected.join(', ')}`);
     }
     return ids;
   };
-  const allowedUserIds = parseAllowList(options.users, 'users');
-  const allowedChatIds = parseAllowList(options.chats, 'chats');
+  const allowedUserIds = parseAllowList(options.users, 'users', (n) => n > 0);
+  const allowedChatIds = parseAllowList(options.chats, 'chats', (n) => n !== 0);
+  // An empty list is fail-closed (refuse everyone), not "all".
+  const describeAllowList = (ids: number[] | undefined): string =>
+    ids === undefined ? 'all' : ids.join(', ') || 'none (all messages refused)';
 
   // Create bot config. parseMode is intentionally left undefined (plain text)
   // so LLM-generated content containing `<`, `&`, or arbitrary tag-like
@@ -153,8 +167,8 @@ export async function startBot(options: BotOptions): Promise<void> {
   console.log('\n🤖 Starting Telegram Bot...\n');
   console.log(`   Provider:      ${provider}`);
   console.log(`   Model:         ${model ?? 'default'}`);
-  console.log(`   Allowed Users: ${config.allowedUserIds?.join(', ') || 'all'}`);
-  console.log(`   Allowed Chats: ${config.allowedChatIds?.join(', ') || 'all'}`);
+  console.log(`   Allowed Users: ${describeAllowList(config.allowedUserIds)}`);
+  console.log(`   Allowed Chats: ${describeAllowList(config.allowedChatIds)}`);
   console.log('');
 
   // Start bot
