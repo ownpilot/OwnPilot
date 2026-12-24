@@ -441,6 +441,9 @@ chatRoutes.post('/', async (c) => {
             dbData.conversation.systemPrompt || agentInitialPrompt,
             { restoredFromDb: true, restoredAt: new Date().toISOString() }
           );
+        // This agent's prompt does not have the sections added below yet, even if
+        // the agent that held the conversation before did.
+        promptInitializedConversations.delete(dbData.conversation.id);
         // Replay messages from DB into agent memory
         restoreHistory(agent.getMemory(), dbData.conversation.id, dbData.messages);
         // Now loadConversation should find it in memory

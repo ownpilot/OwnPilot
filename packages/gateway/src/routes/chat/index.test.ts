@@ -114,6 +114,7 @@ vi.mock('../../audit/index.js', () => ({
 }));
 
 vi.mock('../../workspace/file-workspace.js', () => ({
+  getOrCreateSessionWorkspacePath: vi.fn(() => '/tmp/ws/session-1'),
   getOrCreateSessionWorkspace: vi.fn(() => ({ id: 'session-1', path: '/tmp/ws/session-1' })),
   getSessionWorkspace: vi.fn(),
 }));
@@ -1529,6 +1530,30 @@ describe('Chat Routes', () => {
       expect(data.data.session).toBeDefined();
       expect(data.meta).toBeDefined();
       expect(data.meta.processingTime).toBeDefined();
+    });
+
+    it('sets the prompt up again for a conversation reloaded into another agent', async () => {
+      // Set up earlier by an agent that has been evicted since
+      promptInitializedConversations.add('conv-1');
+      mockAgent.loadConversation.mockReturnValueOnce(false).mockReturnValueOnce(true);
+      mockChatRepo.getConversationWithMessages.mockResolvedValueOnce({
+        conversation: { id: 'conv-1' },
+        messages: [],
+      });
+      mockAgent.getMemory.mockReturnValueOnce({ createWithId: vi.fn() });
+      mockAgent.getMemory.mockReturnValueOnce({});
+      mockAgent.updateSystemPrompt.mockClear();
+
+      const res = await app.request('/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: 'Hello again', conversationId: 'conv-1' }),
+      });
+
+      expect(res.status).toBe(200);
+      const prompts = mockAgent.updateSystemPrompt.mock.calls.map(([prompt]) => String(prompt));
+      expect(prompts.some((prompt) => prompt.includes('## File Operations'))).toBe(true);
+      expect(prompts.some((prompt) => prompt.includes('## Code Execution'))).toBe(true);
     });
 
     it('should handle chat error in legacy non-streaming path', async () => {
