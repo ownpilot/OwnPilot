@@ -190,23 +190,6 @@ export {
 // Agent
 export { Agent, createAgent, createSimpleAgent } from './agent.js';
 
-// Orchestrator
-export {
-  AgentOrchestrator,
-  AgentBuilder,
-  MultiAgentOrchestrator,
-  createAgent as createAgentBuilder,
-  createPlanningPrompt,
-  parsePlan,
-  type AgentConfig as OrchestratorAgentConfig,
-  type OrchestratorContext,
-  type ToolCallRecord,
-  type AgentStep,
-  type AgentTeam,
-  type Plan,
-  type PlanStep,
-} from './orchestrator.js';
-
 // Provider Presets
 export { PROVIDER_PRESETS, type ProviderPreset } from './presets.js';
 
