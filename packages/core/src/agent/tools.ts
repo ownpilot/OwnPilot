@@ -2,6 +2,7 @@
  * Tool registry and management
  */
 
+import { applyToolLimits } from './tools/tool-limits.js';
 import { randomUUID } from 'node:crypto';
 import type { Result } from '../types/result.js';
 import { ok, err } from '../types/result.js';
@@ -794,7 +795,7 @@ export class ToolRegistry {
       });
     }
 
-    const result = await this.execute(effectiveName, args, {
+    const result = await this.execute(effectiveName, applyToolLimits(effectiveName, args), {
       conversationId,
       userId,
       requestApproval: extraContext?.requestApproval,

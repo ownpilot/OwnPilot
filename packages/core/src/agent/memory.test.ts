@@ -167,23 +167,25 @@ describe('ConversationMemory', () => {
       expect(messages).toHaveLength(0);
     });
 
-    it('truncates tool results in messages older than the last 4', () => {
+    it('sends old tool results unchanged until history is pruned', () => {
       const conversation = memory.create();
-      const longContent = 'x'.repeat(3000); // exceeds 2000 char limit
-
-      // Add 5 messages so the first one is outside the 4-message safe zone
+      const long = 'x'.repeat(3000);
       memory.addUserMessage(conversation.id, 'msg 1');
-      memory.addToolResults(conversation.id, [{ toolCallId: 'tc1', content: longContent }]);
-      memory.addUserMessage(conversation.id, 'msg 2');
-      memory.addUserMessage(conversation.id, 'msg 3');
-      memory.addUserMessage(conversation.id, 'msg 4');
-      memory.addUserMessage(conversation.id, 'msg 5');
+      memory.addToolResults(conversation.id, [{ toolCallId: 'tc1', content: long }]);
+      for (let i = 2; i <= 5; i++) memory.addUserMessage(conversation.id, `msg ${i}`);
+      const resultOf = () =>
+        memory.getContextMessages(conversation.id)[1]!.toolResults![0]!.content;
 
-      const messages = memory.getContextMessages(conversation.id);
-      const toolMsg = messages.find((m) => m.role === 'tool');
-      expect(toolMsg).toBeDefined();
-      expect(toolMsg!.toolResults![0]!.content).toContain('[...truncated]');
-      expect(toolMsg!.toolResults![0]!.content.length).toBeLessThan(longContent.length);
+      expect(resultOf()).toBe(long);
+      expect(memory.pruneOldToolResults(conversation.id)).toBe(true);
+      expect(resultOf()).toContain('[...truncated]');
+      expect(memory.pruneOldToolResults(conversation.id)).toBe(false);
+    });
+
+    it('keeps the whole conversation when only the message count is high', () => {
+      const conversation = memory.create();
+      for (let i = 0; i < 150; i++) memory.addUserMessage(conversation.id, `msg ${i}`);
+      expect(memory.getContextMessages(conversation.id)).toHaveLength(150);
     });
 
     it('does NOT truncate tool results in the last 4 messages', () => {

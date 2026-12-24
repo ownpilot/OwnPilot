@@ -36,6 +36,17 @@ const DEFAULT_CONFIG: Partial<AgentConfig> = {
   maxToolCalls: 200, // Allow many tool calls for complex multi-step tasks
 };
 
+/** Share of the memory budget above which old tool results are shortened. */
+const PRUNE_THRESHOLD = 0.6;
+/** Below this share, history is too small to be what fills the context. */
+const MIN_HISTORY_SHARE = 0.25;
+/**
+ * Growth since the last compaction, as a share of the budget, before the next
+ * one. Without it, recent messages that alone exceed the threshold would be
+ * summarized again on every turn.
+ */
+const RECOMPACT_GROWTH = 0.2;
+
 /**
  * Agent class - the main AI interaction orchestrator
  */
@@ -56,6 +67,10 @@ export class Agent {
   private abortController: AbortController | null = null;
   /** Usage summed over every model call of the current or last chat() run. */
   private runUsage: TokenUsage | undefined;
+  /** Provider-reported size of the last request, and the history it covered. */
+  private lastPrompt?: { conversationId: string; tokens: number; messageCount: number };
+  /** Size of the conversation right after its last compaction */
+  private compactedTo?: { conversationId: string; tokens: number };
   /** Additional tool names exposed to the LLM (for direct tool calls from picker) */
   private additionalToolNames: string[] = [];
   /** Per-request override for max tool calls (0 = unlimited, undefined = use config) */
@@ -132,7 +147,8 @@ export class Agent {
    * Get current conversation
    */
   getConversation(): Conversation {
-    return this.state.conversation;
+    // Memory replaces the object on every change; the one in state goes stale.
+    return this.memory.get(this.state.conversation.id) ?? this.state.conversation;
   }
 
   /**
@@ -310,9 +326,14 @@ export class Agent {
       turnCount++;
       this.state = { ...this.state, turnCount: this.state.turnCount + 1 };
 
-      // Preflight compaction: only at the start of a fresh turn (turn 1), never
-      // mid tool-call roundtrip, so we don't split assistant.toolCalls from
-      // their tool results. No-op unless a compactor was installed.
+      // Relieve context pressure before it reaches the memory window, which
+      // drops history without a summary. Shortening old tool results is free
+      // and safe at any point; summarizing runs only at the start of a fresh
+      // turn, so it never lands inside a tool-call roundtrip.
+      const convId = this.state.conversation.id;
+      if (this.contextPressure() > PRUNE_THRESHOLD && this.memory.pruneOldToolResults(convId)) {
+        this.lastPrompt = undefined;
+      }
       if (turnCount === 1) {
         await this.maybePreflightCompact(options);
         if (signal.aborted) return cancelled();
@@ -399,6 +420,20 @@ export class Agent {
         response.toolCalls,
         response.thinkingBlocks ? { thinkingBlocks: response.thinkingBlocks } : undefined
       );
+
+      if (response.usage) {
+        this.lastPrompt = {
+          conversationId: convId,
+          // Only the conversation: the budget already excludes the fixed parts.
+          tokens: Math.max(
+            0,
+            response.usage.promptTokens +
+              response.usage.completionTokens -
+              this.fixedPromptTokens(request.tools)
+          ),
+          messageCount: this.memory.get(convId)?.messages.length ?? 0,
+        };
+      }
 
       // Check for tool calls - execute if present regardless of finishReason
       // (Some providers like Google may return 'stop' even with tool calls)
@@ -784,6 +819,38 @@ export class Agent {
     }
   }
 
+  /** Count tokens spent on this run outside the agent loop, such as a summary. */
+  addRunUsage(usage: TokenUsage): void {
+    this.runUsage = addTokenUsage(this.runUsage, usage);
+  }
+
+  /** Estimated size of the system prompt and tool schemas. */
+  private fixedPromptTokens(tools: readonly ToolDefinition[] | undefined): number {
+    const systemPrompt = this.getConversation().systemPrompt ?? '';
+    const schemas = tools?.length ? JSON.stringify(tools) : '';
+    return Math.ceil((systemPrompt.length + schemas.length) / 4);
+  }
+
+  /**
+   * How full the memory token budget is (1 = full, 0 = unlimited budget).
+   *
+   * Uses the provider's own count of the last request where there is one: the
+   * chars/4 estimate runs far low for non-English text. A small history never
+   * counts as pressure, since shrinking it would not help.
+   */
+  private contextPressure(): number {
+    const maxTokens = this.memory.getMaxTokens();
+    if (maxTokens <= 0) return 0;
+    const convId = this.state.conversation.id;
+    const estimated = this.memory.estimateContextTokens(convId);
+    const last = this.lastPrompt;
+    if (last?.conversationId !== convId || estimated < MIN_HISTORY_SHARE * maxTokens) {
+      return estimated / maxTokens;
+    }
+    const measured = last.tokens + this.memory.estimateContextTokens(convId, last.messageCount);
+    return Math.max(estimated, measured) / maxTokens;
+  }
+
   /**
    * Run preflight compaction if a compactor is installed and the conversation
    * exceeds the threshold. Fails open: any error leaves the conversation
@@ -795,30 +862,37 @@ export class Agent {
     const compactor = this.preflightCompactor;
     if (!compactor) return;
 
-    const maxTokens = this.memory.getMaxTokens();
-    if (maxTokens <= 0) return; // unlimited budget — nothing to relieve
+    const pressure = this.contextPressure();
+    if (pressure <= this.preflightThreshold) return;
+
+    const compacted = this.compactedTo;
+    if (compacted?.conversationId === this.state.conversation.id) {
+      const growth = this.memory.estimateContextTokens(compacted.conversationId) - compacted.tokens;
+      if (growth < RECOMPACT_GROWTH * this.memory.getMaxTokens()) return;
+    }
 
     const convId = this.state.conversation.id;
-    const used = this.memory.estimateContextTokens(convId);
-    if (used <= this.preflightThreshold * maxTokens) return;
-
+    const maxTokens = this.memory.getMaxTokens();
     try {
-      const conv = this.memory.get(convId);
-      if (!conv) return;
       const keep = this.preflightKeepRecent;
-      if (conv.messages.length <= keep) return;
-
-      const older = conv.messages.slice(0, conv.messages.length - keep);
-      if (older.length === 0) return;
+      const older = this.memory
+        .get(convId)
+        ?.messages.slice(0, this.memory.getCompactionCut(convId, keep));
+      if (!older?.length) return;
 
       options?.onProgress?.('Compacting earlier context...', {
-        usedTokens: used,
+        usedTokens: Math.round(pressure * maxTokens),
         maxTokens,
       });
 
       const summary = await compactor(older);
       if (summary && summary.trim()) {
         this.memory.compactOlderIntoSummary(convId, keep, summary.trim());
+        this.lastPrompt = undefined;
+        this.compactedTo = {
+          conversationId: convId,
+          tokens: this.memory.estimateContextTokens(convId),
+        };
       }
     } catch {
       // Fail open — proceed with the existing (window-truncated) context.

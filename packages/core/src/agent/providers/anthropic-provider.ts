@@ -61,6 +61,8 @@ interface AnthropicResponse {
   usage?: AnthropicUsage;
 }
 
+const CACHE_CONTROL = { type: 'ephemeral' } as const;
+
 /** `input_tokens` counts only the uncached remainder of the prompt. */
 interface AnthropicUsage {
   input_tokens?: number;
@@ -169,7 +171,10 @@ export class AnthropicProvider extends BaseProvider {
       model: request.model.model,
       max_tokens: request.model.maxTokens ?? 4096,
       system: systemMessage ? this.buildSystemBlocks(systemMessage) : undefined,
-      messages: this.buildAnthropicMessages(otherMessages),
+      messages: this.withTailBreakpoint(
+        this.buildAnthropicMessages(otherMessages),
+        !!request.tools?.length
+      ),
       // Temperature is incompatible with thinking — omit when enabled
       ...(thinkingEnabled || fixedSampling ? {} : { temperature: request.model.temperature }),
       top_p: fixedSampling ? undefined : request.model.topP,
@@ -334,7 +339,10 @@ export class AnthropicProvider extends BaseProvider {
       model: request.model.model,
       max_tokens: request.model.maxTokens ?? 4096,
       system: systemMessage ? this.buildSystemBlocks(systemMessage) : undefined,
-      messages: this.buildAnthropicMessages(otherMessages),
+      messages: this.withTailBreakpoint(
+        this.buildAnthropicMessages(otherMessages),
+        !!request.tools?.length
+      ),
       // Temperature is incompatible with thinking — omit when enabled
       ...(thinkingEnabled || fixedSampling ? {} : { temperature: request.model.temperature }),
       tools: streamTools,
@@ -700,13 +708,38 @@ export class AnthropicProvider extends BaseProvider {
     });
   }
 
+  /**
+   * Cache the conversation up to its last block, so the next request reads all
+   * of it back. Skipped for one-off requests, which would only pay the
+   * cache-write premium.
+   */
+  private withTailBreakpoint(
+    messages: Array<{ role: string; content: string | unknown[] }>,
+    hasTools: boolean
+  ) {
+    const last = messages.at(-1);
+    if (!last || (messages.length === 1 && !hasTools)) return messages;
+    const blocks =
+      typeof last.content === 'string' ? [{ type: 'text', text: last.content }] : last.content;
+    const tail = blocks.at(-1) as Record<string, unknown> | undefined;
+    if (!tail || tail.type === 'thinking' || tail.type === 'redacted_thinking') return messages;
+    return [
+      ...messages.slice(0, -1),
+      { ...last, content: [...blocks.slice(0, -1), { ...tail, cache_control: CACHE_CONTROL }] },
+    ];
+  }
+
   private buildAnthropicTools(request: CompletionRequest) {
     if (!request.tools?.length) return undefined;
 
-    return request.tools.map((tool) => ({
+    // Tools precede the system prompt; their own breakpoint keeps them cached
+    // when the system prompt changes.
+    const lastIndex = request.tools.length - 1;
+    return request.tools.map((tool, i) => ({
       name: sanitizeToolName(tool.name),
       description: tool.description,
       input_schema: tool.parameters,
+      ...(i === lastIndex && { cache_control: CACHE_CONTROL }),
     }));
   }
 
