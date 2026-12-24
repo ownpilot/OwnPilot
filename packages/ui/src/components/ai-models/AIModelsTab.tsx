@@ -366,9 +366,10 @@ export function AIModelsTab() {
   };
 
   // Handle toggle local provider
-  const handleToggleLocalProvider = async (providerId: string) => {
+  const handleToggleLocalProvider = async (providerId: string, enabled: boolean) => {
     try {
-      await apiClient.patch(`/local-providers/${providerId}/toggle`);
+      // The route validates { enabled: boolean }; a bodyless PATCH is rejected with 400.
+      await apiClient.patch(`/local-providers/${providerId}/toggle`, { enabled });
       await loadData();
     } catch {
       setError('Failed to toggle provider');
@@ -526,7 +527,7 @@ export function AIModelsTab() {
                           </button>
                         )}
                         <button
-                          onClick={() => handleToggleLocalProvider(lp.id)}
+                          onClick={() => handleToggleLocalProvider(lp.id, !lp.isEnabled)}
                           className={`p-1 rounded transition-colors ${
                             lp.isEnabled
                               ? 'hover:bg-error/10 text-success hover:text-error'

@@ -33,6 +33,8 @@ interface ArtifactRendererProps {
 }
 
 function buildIframeDoc(content: string, dataBindings?: DataBinding[], autoHeight = false): string {
+  // `<` is escaped so bound record text containing "</script" (or "<!--") cannot end the
+  // data script early and inject markup/script into the artifact.
   const dataScript = dataBindings?.length
     ? `<script>window.__DATA__ = ${JSON.stringify(
         Object.fromEntries(
@@ -40,8 +42,13 @@ function buildIframeDoc(content: string, dataBindings?: DataBinding[], autoHeigh
             .filter((b) => b.lastValue !== undefined)
             .map((b) => [b.variableName, b.lastValue])
         )
-      )};</script>`
+      ).replace(/</g, '\\u003c')};</script>`
     : '';
+
+  // When live personal data is bound into window.__DATA__, `img-src https:` would let
+  // artifact script (LLM-written, possibly prompt-injected) silently beacon it to any host
+  // via an image request. Remote images stay allowed for artifacts without bound data.
+  const imgSrc = dataScript ? 'data: blob:' : 'data: https:';
 
   const resizeObserver = autoHeight
     ? `<script>
@@ -65,7 +72,7 @@ function buildIframeDoc(content: string, dataBindings?: DataBinding[], autoHeigh
 <html>
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'unsafe-inline' https://cdn.jsdelivr.net; img-src data: https:; font-src https://cdn.jsdelivr.net;">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'unsafe-inline' https://cdn.jsdelivr.net; img-src ${imgSrc}; font-src https://cdn.jsdelivr.net;">
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body { font-family: system-ui, -apple-system, sans-serif; padding: 16px; color: #1a1a2e; background: transparent; }

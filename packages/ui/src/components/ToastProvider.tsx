@@ -8,6 +8,8 @@
  *   const toast = useToast();
  *   toast.success('Saved!');
  *   toast.error('Failed to load data');
+ *
+ *   const { history, unreadCount, markAllAsRead } = useNotificationHistory();
  */
 
 import {
@@ -16,6 +18,7 @@ import {
   useState,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   type ReactNode,
 } from 'react';
@@ -48,6 +51,10 @@ interface Toast {
   exiting?: boolean;
 }
 
+/**
+ * Toast actions. The object returned by `useToast()` is referentially stable for
+ * the provider's lifetime, so it is safe in effect/callback dependency lists.
+ */
 interface ToastContextValue {
   addToast: (toast: Omit<Toast, 'id' | 'duration'> & { duration?: number }) => void;
   removeToast: (id: string) => void;
@@ -55,7 +62,10 @@ interface ToastContextValue {
   error: (message: string, title?: string) => void;
   warning: (message: string, title?: string) => void;
   info: (message: string, title?: string) => void;
-  // Notification history
+}
+
+/** Notification history. Changes whenever history changes — read it via `useNotificationHistory()`. */
+interface NotificationHistoryContextValue {
   history: NotificationHistoryItem[];
   unreadCount: number;
   markAsRead: (id: string) => void;
@@ -69,10 +79,17 @@ interface ToastContextValue {
 // ============================================================================
 
 const ToastContext = createContext<ToastContextValue | null>(null);
+const NotificationHistoryContext = createContext<NotificationHistoryContextValue | null>(null);
 
 export function useToast(): ToastContextValue {
   const ctx = useContext(ToastContext);
   if (!ctx) throw new Error('useToast must be used within <ToastProvider>');
+  return ctx;
+}
+
+export function useNotificationHistory(): NotificationHistoryContextValue {
+  const ctx = useContext(NotificationHistoryContext);
+  if (!ctx) throw new Error('useNotificationHistory must be used within <ToastProvider>');
   return ctx;
 }
 
@@ -177,6 +194,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [history, setHistory] = useState<NotificationHistoryItem[]>([]);
   const exitTimersRef = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  // Latest toasts for removeToast, so it does not depend on `toasts`: a changing
+  // removeToast would re-arm every visible toast's auto-dismiss timer (ToastItem
+  // effect deps) and change the useToast() identity on every toast.
+  const toastsRef = useRef(toasts);
+  toastsRef.current = toasts;
 
   // Load history from localStorage on mount
   useEffect(() => {
@@ -234,7 +256,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       if (exitTimersRef.current.has(id)) return;
 
       // Find toast before removing to add to history
-      const toast = toasts.find((t) => t.id === id);
+      const toast = toastsRef.current.find((t) => t.id === id);
       if (toast) {
         addToHistory(toast);
       }
@@ -249,7 +271,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       }, 300);
       exitTimersRef.current.set(id, timer);
     },
-    [toasts, addToHistory]
+    [addToHistory]
   );
 
   const addToast = useCallback((input: Omit<Toast, 'id' | 'duration'> & { duration?: number }) => {
@@ -301,26 +323,29 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setHistory((prev) => prev.filter((item) => item.id !== id));
   }, []);
 
-  const unreadCount = history.filter((item) => !item.read).length;
+  // Built only from stable callbacks: identity never changes as toasts/history change.
+  const actions = useMemo<ToastContextValue>(
+    () => ({ addToast, removeToast, success, error, warning, info }),
+    [addToast, removeToast, success, error, warning, info]
+  );
 
-  const value: ToastContextValue = {
-    addToast,
-    removeToast,
-    success,
-    error,
-    warning,
-    info,
-    history,
-    unreadCount,
-    markAsRead,
-    markAllAsRead,
-    clearHistory,
-    removeFromHistory,
-  };
+  const historyValue = useMemo<NotificationHistoryContextValue>(
+    () => ({
+      history,
+      unreadCount: history.filter((item) => !item.read).length,
+      markAsRead,
+      markAllAsRead,
+      clearHistory,
+      removeFromHistory,
+    }),
+    [history, markAsRead, markAllAsRead, clearHistory, removeFromHistory]
+  );
 
   return (
-    <ToastContext.Provider value={value}>
-      {children}
+    <ToastContext.Provider value={actions}>
+      <NotificationHistoryContext.Provider value={historyValue}>
+        {children}
+      </NotificationHistoryContext.Provider>
       {/* Toast container — top-right, stacked */}
       {toasts.length > 0 && (
         <div

@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 
-import { act } from 'react';
+import { act, useEffect } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ToastProvider, useToast } from './ToastProvider';
+import { ToastProvider, useNotificationHistory, useToast } from './ToastProvider';
 
 // Mock icons
 vi.mock('./icons', () => ({
@@ -41,7 +41,7 @@ function ToastTester() {
 function ToastHistoryTester() {
   const toast = useToast();
   const { history, unreadCount, markAsRead, markAllAsRead, clearHistory, removeFromHistory } =
-    toast;
+    useNotificationHistory();
   return (
     <div>
       <button data-testid="btn-success" onClick={() => toast.success('Saved!')}>
@@ -518,5 +518,97 @@ describe('ToastProvider', () => {
       vi.advanceTimersByTime(350);
     });
     expect(document.querySelectorAll('[role="alert"]').length).toBe(0);
+  });
+});
+
+describe('ToastProvider context identity (F1090/F1091)', () => {
+  const seen = new Set<unknown>();
+  let loadRuns = 0;
+
+  // Mirrors the common page shape: useCallback(load, [toast]) + useEffect([load]).
+  function LoadingConsumer() {
+    const toast = useToast();
+    seen.add(toast);
+    useEffect(() => {
+      loadRuns++;
+      toast.error('Load failed'); // a failing load must not re-fire itself via its own toast
+    }, [toast]);
+    return null;
+  }
+
+  beforeEach(() => {
+    seen.clear();
+    loadRuns = 0;
+  });
+
+  it('useToast() is stable across toast add/dismiss, so [toast]-keyed loads run once', () => {
+    vi.useFakeTimers();
+    render(
+      <ToastProvider>
+        <LoadingConsumer />
+        <ToastTester />
+      </ToastProvider>
+    );
+
+    clickButton('btn-success');
+    act(() => {
+      vi.advanceTimersByTime(6300); // both toasts auto-dismiss into history
+    });
+
+    expect(document.querySelectorAll('[role="alert"]').length).toBe(0);
+    expect(loadRuns).toBe(1);
+    expect(seen.size).toBe(1);
+  });
+
+  it('history consumers update while useToast() stays stable', () => {
+    vi.useFakeTimers();
+    let historyApi: ReturnType<typeof useNotificationHistory> | null = null;
+    function HistoryReader() {
+      historyApi = useNotificationHistory();
+      return <span data-testid="unread-count">{historyApi.unreadCount}</span>;
+    }
+
+    render(
+      <ToastProvider>
+        <LoadingConsumer />
+        <HistoryReader />
+        <ToastTester />
+      </ToastProvider>
+    );
+
+    clickButton('btn-success');
+    act(() => {
+      vi.advanceTimersByTime(6300);
+    });
+    expect(document.querySelector('[data-testid="unread-count"]')?.textContent).toBe('2');
+    act(() => historyApi!.markAsRead(historyApi!.history[0]!.id));
+    expect(document.querySelector('[data-testid="unread-count"]')?.textContent).toBe('1');
+    act(() => historyApi!.clearHistory());
+    expect(document.querySelector('[data-testid="unread-count"]')?.textContent).toBe('0');
+
+    expect(loadRuns).toBe(1);
+    expect(seen.size).toBe(1);
+  });
+
+  it("a new toast does not restart other visible toasts' auto-dismiss timers", () => {
+    vi.useFakeTimers();
+    render(
+      <ToastProvider>
+        <ToastTester />
+      </ToastProvider>
+    );
+
+    clickButton('btn-success'); // t=0, 3000ms
+    act(() => {
+      vi.advanceTimersByTime(2500);
+    });
+    clickButton('btn-info'); // t=2500, 4000ms
+    act(() => {
+      vi.advanceTimersByTime(800); // t=3300
+    });
+
+    const alerts = Array.from(document.querySelectorAll('[role="alert"]'));
+    expect(alerts.some((el) => el.textContent?.includes('Saved!'))).toBe(false);
+    expect(alerts.some((el) => el.textContent?.includes('Heads up'))).toBe(true);
   });
 });

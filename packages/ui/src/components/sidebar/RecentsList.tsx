@@ -6,7 +6,7 @@
  * and the "All conversations" link at the bottom.
  */
 
-import { useRef } from 'react';
+import { useRef, useId } from 'react';
 import { NavLink } from 'react-router';
 import { ChevronRight, Edit2, Trash2, Globe, MessageSquare, Telegram, WhatsApp } from '../icons';
 import { getConvTitle, type SourceFilter } from '../../hooks/useSidebarRecents';
@@ -78,6 +78,7 @@ export function RecentsList({
   onToggleCollapse,
 }: RecentsListProps) {
   const editInputRef = useRef<HTMLInputElement>(null);
+  const contentsId = useId();
 
   return (
     <div data-testid="sidebar-recents">
@@ -87,28 +88,31 @@ export function RecentsList({
           onClick={onToggleCollapse}
           className="p-0.5 rounded text-text-muted dark:text-dark-text-muted hover:text-text-secondary dark:hover:text-dark-text-secondary transition-colors"
           aria-label={collapsed ? 'Expand recents' : 'Collapse recents'}
+          aria-expanded={!collapsed}
+          aria-controls={contentsId}
         >
           <ChevronRight
             className={`w-[17px] h-[17px] shrink-0 transition-transform duration-150 ${!collapsed ? 'rotate-90' : ''}`}
           />
         </button>
-        <button
+        <NavLink
+          to="/history"
           onClick={onAllConversationsClick}
-          className="flex-1 text-left text-[15px] font-semibold text-text-muted dark:text-dark-text-muted uppercase tracking-wider hover:text-text-secondary dark:hover:text-dark-text-secondary transition-colors"
+          className="flex-1 rounded-md py-2 text-left text-sm font-medium text-text-secondary hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary dark:text-dark-text-secondary"
         >
           Recent
-        </button>
+        </NavLink>
       </div>
 
       {!collapsed && (
-        <>
+        <div id={contentsId}>
           {/* Search input */}
           <div className="px-2 pb-1">
             <input
               type="text"
               value={search}
               onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Search\u2026"
+              placeholder="Search…"
               data-testid="sidebar-recents-search"
               className="w-full px-2 py-1 text-xs rounded border border-border dark:border-dark-border bg-bg-primary dark:bg-dark-bg-primary text-text-primary dark:text-dark-text-primary placeholder:text-text-muted focus:outline-none focus:border-primary"
             />
@@ -128,6 +132,7 @@ export function RecentsList({
                 <button
                   key={tab}
                   onClick={() => onSourceFilterChange(tab)}
+                  aria-pressed={sourceFilter === tab}
                   className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium whitespace-nowrap transition-colors ${
                     sourceFilter === tab
                       ? 'bg-primary text-white'
@@ -175,10 +180,13 @@ export function RecentsList({
               {optimisticEntries.map((entry) => {
                 const isActive = activeConversationId === entry.id;
                 return (
-                  <div key={entry.id}>
-                    <div
+                  <div key={entry.id} className="mx-1">
+                    <button
+                      type="button"
+                      aria-label={`Open ${entry.title}`}
+                      aria-current={isActive ? 'page' : undefined}
                       onClick={() => onRecentClick(entry.id)}
-                      className={`group relative flex items-center gap-1.5 px-2 py-1.5 mx-1 my-0.5 rounded-md cursor-pointer transition-colors ${
+                      className={`group relative flex w-full items-center gap-1.5 px-2 py-2 my-0.5 rounded-md text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                         isActive
                           ? 'bg-primary/10 text-primary'
                           : 'hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary text-text-secondary dark:text-dark-text-secondary'
@@ -186,7 +194,7 @@ export function RecentsList({
                     >
                       <MessageSquare className="w-3 h-3 shrink-0 opacity-50" />
                       <span className="truncate text-xs flex-1">{entry.title}</span>
-                    </div>
+                    </button>
                   </div>
                 );
               })}
@@ -203,26 +211,25 @@ export function RecentsList({
                     const title = getConvTitle(conv);
                     const isChannel = conv.source === 'channel';
                     const isTelegram = conv.channelPlatform === 'telegram';
+                    const SourceIcon =
+                      isTelegram && isChannel
+                        ? Telegram
+                        : isChannel && conv.channelPlatform === 'whatsapp'
+                          ? WhatsApp
+                          : isChannel
+                            ? MessageSquare
+                            : Globe;
                     return (
                       <div
                         key={conv.id}
                         data-testid={`recent-item-${conv.id}`}
-                        onClick={isEditing ? undefined : () => onRecentClick(conv.id)}
-                        className={`group relative flex items-center gap-1.5 px-2 py-1.5 mx-1 my-0.5 rounded-md cursor-pointer transition-colors ${
+                        className={`group relative flex items-center gap-1.5 px-2 py-1 mx-1 my-0.5 rounded-md transition-colors ${
                           isActiveConv
                             ? 'bg-primary/10 text-primary'
                             : 'hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary text-text-secondary dark:text-dark-text-secondary'
                         }`}
                       >
-                        {isChannel && isTelegram ? (
-                          <Telegram className="w-3 h-3 shrink-0 opacity-60" />
-                        ) : isChannel && conv.channelPlatform === 'whatsapp' ? (
-                          <WhatsApp className="w-3 h-3 shrink-0 opacity-60" />
-                        ) : isChannel ? (
-                          <MessageSquare className="w-3 h-3 shrink-0 opacity-60" />
-                        ) : (
-                          <Globe className="w-3 h-3 shrink-0 opacity-30" />
-                        )}
+                        {isEditing && <SourceIcon className="h-3 w-3 shrink-0 opacity-60" />}
                         {isEditing ? (
                           <input
                             ref={editInputRef}
@@ -238,26 +245,35 @@ export function RecentsList({
                             autoFocus
                           />
                         ) : (
-                          <span
-                            className="flex-1 min-w-0 text-xs truncate leading-snug"
+                          <button
+                            type="button"
+                            aria-label={`Open ${title}`}
+                            aria-current={isActiveConv ? 'page' : undefined}
+                            onClick={() => onRecentClick(conv.id)}
+                            className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md py-1 text-left text-xs leading-snug focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                             title={title}
                           >
-                            {title}
-                          </span>
+                            <SourceIcon className="h-3 w-3 shrink-0 opacity-60" />
+                            <span className="truncate">{title}</span>
+                          </button>
                         )}
                         {!isEditing && (
-                          <div className="hidden group-hover:flex items-center gap-0.5 shrink-0">
+                          <div className="flex items-center gap-0.5 shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100">
                             <button
+                              type="button"
+                              aria-label={`Rename ${title}`}
                               onClick={(e) => onStartEdit(conv, e)}
                               title="Rename"
-                              className="p-0.5 rounded transition-colors hover:text-text-primary dark:hover:text-dark-text-primary"
+                              className="p-1.5 rounded transition-colors hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary dark:hover:text-dark-text-primary"
                             >
                               <Edit2 className="w-2.5 h-2.5" />
                             </button>
                             <button
+                              type="button"
+                              aria-label={`Delete ${title}`}
                               onClick={(e) => onDeleteConv(conv.id, e)}
                               title="Delete"
-                              className="p-0.5 rounded hover:text-error transition-colors"
+                              className="p-1.5 rounded hover:text-error transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                             >
                               <Trash2 className="w-2.5 h-2.5" />
                             </button>
@@ -287,7 +303,7 @@ export function RecentsList({
           >
             All conversations &rarr;
           </NavLink>
-        </>
+        </div>
       )}
     </div>
   );

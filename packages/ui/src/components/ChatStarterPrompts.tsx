@@ -282,14 +282,31 @@ function DefaultWelcome({
   currentProviderName: string;
   model: string;
 }) {
+  if (!currentProviderName) {
+    return (
+      <div className="mb-4 space-y-2">
+        <p className="text-text-secondary dark:text-dark-text-secondary">
+          Choose a provider and model above to start your first conversation.
+        </p>
+        <a href="/settings/providers" className="text-sm text-primary hover:underline">
+          Manage providers
+        </a>
+      </div>
+    );
+  }
   return (
     <>
       <p className="text-text-muted dark:text-dark-text-muted mb-2">
         Start a conversation by typing a message below.
       </p>
       <p className="text-sm text-text-muted dark:text-dark-text-muted mb-4">
-        Currently using: <span className="font-medium text-primary">{currentProviderName}</span> /{' '}
-        <span className="font-mono">{model}</span>
+        Currently using: <span className="font-medium text-primary">{currentProviderName}</span>
+        {model && (
+          <>
+            {' '}
+            / <span className="font-mono">{model}</span>
+          </>
+        )}
       </p>
     </>
   );

@@ -2,6 +2,15 @@ import { useState, useEffect } from 'react';
 import { Calendar, CheckCircle2, Zap, Clock, AlertTriangle } from './icons';
 import { dashboardApi } from '../api';
 import type { DailyBriefingData } from '../api';
+import { isDayString, parseLocalDay } from '../utils/formatters';
+
+/**
+ * A task dueDate is often a bare calendar day ('YYYY-MM-DD'). new Date() reads
+ * that as UTC midnight — a clock time the task never had (8:00 PM the evening
+ * before in New York, 9:00 AM in Tokyo) — so place it at the local start of
+ * its day and label it "All day" instead.
+ */
+const toDate = (time: string) => (isDayString(time) ? parseLocalDay(time) : new Date(time));
 
 interface TimelineItem {
   id: string;
@@ -95,8 +104,8 @@ export function TimelineView() {
 
     // Sort by time
     items.sort((a, b) => {
-      const timeA = new Date(a.time).getTime();
-      const timeB = new Date(b.time).getTime();
+      const timeA = toDate(a.time).getTime();
+      const timeB = toDate(b.time).getTime();
       return timeA - timeB;
     });
 
@@ -104,6 +113,7 @@ export function TimelineView() {
   };
 
   const formatTime = (isoString: string) => {
+    if (isDayString(isoString)) return 'All day';
     const date = new Date(isoString);
     return date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
   };

@@ -7,7 +7,7 @@
  * gateway holds the credential and surfaces only the method label.
  */
 
-import { apiClient } from '../client';
+import { apiClient, type RequestOptions } from '../client';
 
 export interface DeviceFlowStart {
   provider: string;
@@ -45,10 +45,18 @@ export interface ProviderOAuthOverride {
 }
 
 export const providerAuthApi = {
-  startDeviceFlow: (provider: string) =>
-    apiClient.post<DeviceFlowStart>('/provider-auth/oauth/device/start', { provider }),
-  pollDeviceFlow: (provider: string) =>
-    apiClient.post<DeviceFlowPollResult>('/provider-auth/oauth/device/poll', { provider }),
+  startDeviceFlow: (provider: string, options?: RequestOptions) =>
+    options
+      ? apiClient.post<DeviceFlowStart>('/provider-auth/oauth/device/start', { provider }, options)
+      : apiClient.post<DeviceFlowStart>('/provider-auth/oauth/device/start', { provider }),
+  pollDeviceFlow: (provider: string, options?: RequestOptions) =>
+    options
+      ? apiClient.post<DeviceFlowPollResult>(
+          '/provider-auth/oauth/device/poll',
+          { provider },
+          options
+        )
+      : apiClient.post<DeviceFlowPollResult>('/provider-auth/oauth/device/poll', { provider }),
   signOut: (provider: string) =>
     apiClient.post<{ provider: string; signedOut: boolean }>('/provider-auth/signout', {
       provider,

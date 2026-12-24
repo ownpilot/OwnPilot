@@ -99,6 +99,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const [sessionInfo, setSessionInfo] = useState<SessionInfo | null>(null);
 
   // Auto-compact concern
+  // Stable getter so compactSession (and the context value) aren't rebuilt every render.
+  const getConversationId = useCallback(() => sessionIdRef.current, []);
   const {
     isCompacting,
     autoCompactPrompt,
@@ -110,7 +112,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     clearLastCompactionSummary,
     resetAutoCompactPrompt,
     compactSession,
-  } = useAutoCompact({ provider, model, setSessionInfo });
+  } = useAutoCompact({ provider, model, setSessionInfo, getConversationId });
 
   const [isThinking, setIsThinking] = useState(false);
   const [thinkingContent, setThinkingContent] = useState('');
@@ -119,8 +121,16 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   // AbortController persists across navigation
   const abortControllerRef = useRef<AbortController | null>(null);
 
-  // Stream generation counter — orphaned streams keep reading but suppress UI updates
+  // Stream generation of the live conversation — orphaned streams keep reading but
+  // suppress UI updates. Generations are allocated from a monotonic sequence so a
+  // tab snapshot can hand its generation back on restore (re-attaching a stream
+  // that is still running) without colliding with any other generation.
   const streamGenRef = useRef(0);
+  const streamGenSeqRef = useRef(0);
+  // Wired to useChatSessions.updateSnapshots below (the hook is called after sendMessage).
+  const updateSnapshotsRef = useRef<
+    (fn: (snap: ChatSessionSnapshot) => ChatSessionSnapshot) => void
+  >(() => {});
 
   // Refs for capturing current state without stale closures
   const messagesRef = useRef(messages);
@@ -239,6 +249,23 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 
       const gen = streamGenRef.current;
       const isCurrentStream = () => streamGenRef.current === gen;
+      // When the tab was switched away, write into the background snapshot that
+      // captured this stream instead of the live UI (no-op if none: closed/evicted
+      // tab, or the conversation was cleared/reloaded).
+      const patchOwnerSnapshot = (fn: (snap: ChatSessionSnapshot) => ChatSessionSnapshot) =>
+        updateSnapshotsRef.current((snap) => (snap.streamGen === gen ? fn(snap) : snap));
+      const settleOwnerSnapshot = (fn: (snap: ChatSessionSnapshot) => ChatSessionSnapshot) =>
+        patchOwnerSnapshot((snap) =>
+          fn({
+            ...snap,
+            isLoading: false,
+            streamingContent: '',
+            thinkingContent: '',
+            isThinking: false,
+            progressEvents: [],
+            abortController: null,
+          })
+        );
 
       for (const mem of extractedMemoriesRef.current) {
         ignoreError(
@@ -265,9 +292,12 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       setSuggestions([]);
       setExtractedMemories([]);
 
-      let currentMessages: Message[] = [];
+      // Read history from the ref, not from inside the setMessages updater: React
+      // defers that updater to the next render (this component already has
+      // pending updates), so a local assigned there is still [] when the request
+      // body is built below.
+      const currentMessages: Message[] = messagesRef.current;
       setMessages((prev) => {
-        currentMessages = prev;
         if (isRetry && prev.length > 0 && prev[prev.length - 1]!.isError) {
           return prev.slice(0, -1);
         }
@@ -375,6 +405,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           let accumulatedThinking = '';
           let buffer = '';
           let finalResponse: ChatResponse | null = null;
+          let finalSession: SessionInfo | null = null;
           let routingData: TraceInfo['routing'] | undefined;
 
           try {
@@ -382,7 +413,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
               const { done, value } = await reader.read();
               if (done) break;
               if (controller.signal.aborted) break;
-              if (!isCurrentStream()) continue;
+              // Keep accumulating while orphaned (the tab may be restored mid-stream
+              // and re-attach); only the live UI writes are suppressed.
+              const live = isCurrentStream();
 
               buffer += decoder.decode(value, { stream: true });
               const lines = buffer.split('\n');
@@ -391,17 +424,20 @@ export function ChatProvider({ children }: { children: ReactNode }) {
               for (const line of lines) {
                 const event = parseSSELine(line);
                 switch (event.kind) {
-                  case 'approval':
-                    setPendingApproval({
+                  case 'approval': {
+                    const approval: ApprovalRequest = {
                       approvalId: event.data.approvalId,
                       category: event.data.category,
                       description: event.data.description,
                       code: event.data.code,
                       riskAnalysis: event.data.riskAnalysis as ApprovalRequest['riskAnalysis'],
-                    });
+                    };
+                    if (live) setPendingApproval(approval);
+                    else patchOwnerSnapshot((snap) => ({ ...snap, pendingApproval: approval }));
                     break;
+                  }
                   case 'progress': {
-                    const progressEvent = parseProgressEvent(event.data);
+                    const progressEvent = live ? parseProgressEvent(event.data) : null;
                     if (progressEvent) {
                       setProgressEvents((prev) => [...prev, progressEvent]);
                     }
@@ -410,15 +446,21 @@ export function ChatProvider({ children }: { children: ReactNode }) {
                   case 'delta':
                     if (event.data.thinkingDelta) {
                       accumulatedThinking += event.data.thinkingDelta;
-                      setThinkingContent(accumulatedThinking);
-                      setIsThinking(true);
+                      if (live) {
+                        setThinkingContent(accumulatedThinking);
+                        setIsThinking(true);
+                      }
                     }
                     if (event.data.delta) {
                       accumulatedContent += event.data.delta;
-                      setStreamingContent(accumulatedContent);
-                      if (isThinking) setIsThinking(false);
+                      if (live) {
+                        setStreamingContent(accumulatedContent);
+                        // Not `if (isThinking)`: that is the value captured when this
+                        // callback was created, not the live state.
+                        setIsThinking(false);
+                      }
                     }
-                    if (!event.data.thinkingDelta && !event.data.delta) {
+                    if (live && !event.data.thinkingDelta && !event.data.delta) {
                       setIsThinking(!!event.data.thinking);
                     }
                     if (event.data.done) {
@@ -440,12 +482,14 @@ export function ChatProvider({ children }: { children: ReactNode }) {
                       if (event.data.session) {
                         const s = event.data.session as SessionInfo;
                         const usage = event.data.usage as { cachedTokens?: number } | undefined;
-                        setSessionId(s.sessionId);
-                        applySessionInfo(
+                        finalSession =
                           usage?.cachedTokens != null
                             ? { ...s, cachedTokens: usage.cachedTokens }
-                            : s
-                        );
+                            : s;
+                        if (live) {
+                          setSessionId(s.sessionId);
+                          applySessionInfo(finalSession);
+                        }
                       }
                     }
                     break;
@@ -462,14 +506,6 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           }
 
           if (controller.signal.aborted) return;
-          if (!isCurrentStream()) return;
-
-          setLastFailedMessage(null);
-          setLastFailedRequest(null);
-          setStreamingContent('');
-          setThinkingContent('');
-          setProgressEvents([]);
-          setIsThinking(false);
 
           const finalThinking =
             ((finalResponse as Record<string, unknown> | null)?.thinkingContent as
@@ -494,6 +530,27 @@ export function ChatProvider({ children }: { children: ReactNode }) {
             trace,
             ...(finalThinking && { thinkingContent: finalThinking }),
           };
+
+          if (!isCurrentStream()) {
+            const done = finalSession;
+            settleOwnerSnapshot((snap) => ({
+              ...snap,
+              messages: [...snap.messages, assistantMessage],
+              lastFailedMessage: null,
+              lastFailedRequest: null,
+              ...(done && { sessionId: done.sessionId, sessionInfo: done }),
+              ...(finalResponse?.suggestions?.length && { suggestions: finalResponse.suggestions }),
+              ...(finalResponse?.memories?.length && { extractedMemories: finalResponse.memories }),
+            }));
+            return;
+          }
+
+          setLastFailedMessage(null);
+          setLastFailedRequest(null);
+          setStreamingContent('');
+          setThinkingContent('');
+          setProgressEvents([]);
+          setIsThinking(false);
           setMessages((prev) => [...prev, assistantMessage]);
 
           if (finalResponse?.suggestions?.length) {
@@ -504,12 +561,10 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           }
         } else {
           const data: ApiResponse<ChatResponse> = await response.json();
-          if (controller.signal.aborted || !isCurrentStream()) return;
+          if (controller.signal.aborted) return;
           if (!data.success || !data.data) {
             throw new Error(data.error?.message ?? 'Failed to get response');
           }
-          setLastFailedMessage(null);
-          setLastFailedRequest(null);
           const assistantMessage: Message = {
             id: crypto.randomUUID(),
             role: 'assistant',
@@ -520,6 +575,24 @@ export function ChatProvider({ children }: { children: ReactNode }) {
             model: data.data.model ?? model,
             trace: data.data.trace,
           };
+          if (!isCurrentStream()) {
+            const result = data.data;
+            settleOwnerSnapshot((snap) => ({
+              ...snap,
+              messages: [...snap.messages, assistantMessage],
+              lastFailedMessage: null,
+              lastFailedRequest: null,
+              ...(result.session && {
+                sessionId: result.session.sessionId,
+                sessionInfo: result.session,
+              }),
+              ...(result.suggestions?.length && { suggestions: result.suggestions }),
+              ...(result.memories?.length && { extractedMemories: result.memories }),
+            }));
+            return;
+          }
+          setLastFailedMessage(null);
+          setLastFailedRequest(null);
           setMessages((prev) => [...prev, assistantMessage]);
           if (data.data.session) {
             setSessionId(data.data.session.sessionId);
@@ -534,21 +607,15 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         }
       } catch (err) {
         if (err instanceof Error && err.name === 'AbortError') return;
-        if (!isCurrentStream()) return;
 
         const errorText = err instanceof Error ? err.message : 'An error occurred';
-        setError(errorText);
-        setLastFailedMessage(content);
-        setLastFailedRequest({
+        const failedRequest: FailedChatRequest = {
           content,
           ...(directTools?.length && { directTools: [...directTools] }),
           ...(imageAttachments?.length && {
             imageAttachments: imageAttachments.map((attachment) => ({ ...attachment })),
           }),
-        });
-        setStreamingContent('');
-        setProgressEvents([]);
-
+        };
         const errorMessage: Message = {
           id: crypto.randomUUID(),
           role: 'assistant',
@@ -556,6 +623,23 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           timestamp: new Date().toISOString(),
           isError: true,
         };
+
+        if (!isCurrentStream()) {
+          settleOwnerSnapshot((snap) => ({
+            ...snap,
+            messages: [...snap.messages, errorMessage],
+            error: errorText,
+            lastFailedMessage: content,
+            lastFailedRequest: failedRequest,
+          }));
+          return;
+        }
+
+        setError(errorText);
+        setLastFailedMessage(content);
+        setLastFailedRequest(failedRequest);
+        setStreamingContent('');
+        setProgressEvents([]);
         setMessages((prev) => [...prev, errorMessage]);
       } finally {
         if (abortControllerRef.current === controller) {
@@ -577,7 +661,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   }, [lastFailedMessage, lastFailedRequest, sendMessage]);
 
   const clearMessages = useCallback(() => {
-    streamGenRef.current++;
+    streamGenRef.current = ++streamGenSeqRef.current;
     abortControllerRef.current = null;
     if (pendingApproval) {
       ignoreError(
@@ -603,7 +687,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 
   const loadConversation = useCallback(
     (id: string, msgs: Message[]) => {
-      streamGenRef.current++;
+      streamGenRef.current = ++streamGenSeqRef.current;
       abortControllerRef.current = null;
       if (pendingApproval) {
         ignoreError(
@@ -627,7 +711,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       setSessionInfo(null);
       resetAutoCompactPrompt();
       ignoreError(
-        chatApi.getContextDetail(provider, model).then((r) => {
+        chatApi.getContextDetail(provider, model, id).then((r) => {
           const b = r.breakdown;
           if (!b) return;
           const total = (b.systemPromptTokens ?? 0) + (b.messageHistoryTokens ?? 0);
@@ -649,7 +733,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const refreshSessionInfo = useCallback(async () => {
     if (!provider || !model) return;
     try {
-      const r = await chatApi.getContextDetail(provider, model);
+      const r = await chatApi.getContextDetail(provider, model, sessionIdRef.current ?? undefined);
       const b = r.breakdown;
       if (!b) return;
       const total = (b.systemPromptTokens ?? 0) + (b.messageHistoryTokens ?? 0);
@@ -685,6 +769,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       suggestions: s.suggestions,
       extractedMemories: s.extractedMemories,
       pendingApproval: s.pendingApproval,
+      streamGen: streamGenRef.current,
+      abortController: abortControllerRef.current,
     };
   }, []);
 
@@ -703,10 +789,14 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     setSuggestions(snap.suggestions);
     setExtractedMemories(snap.extractedMemories);
     setPendingApproval(snap.pendingApproval);
+    // Re-attach the tab's stream: if it is still running it resumes driving the
+    // UI (and Stop can abort it); if it already finished it settled into `snap`.
+    if (snap.streamGen !== undefined) streamGenRef.current = snap.streamGen;
+    abortControllerRef.current = snap.abortController ?? null;
   }, []);
 
   const orphanStream = useCallback(() => {
-    streamGenRef.current++;
+    streamGenRef.current = ++streamGenSeqRef.current;
     abortControllerRef.current = null;
   }, []);
 
@@ -738,15 +828,22 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const { activeSessionId, sessionTabs, createSession, switchSession, closeSession } =
-    useChatSessions<ChatSessionSnapshot>({
-      capture: captureSnapshot,
-      restore: restoreSnapshot,
-      clear: clearAllState,
-      orphanStream,
-      setSessionId,
-      rejectPendingApproval,
-    });
+  const {
+    activeSessionId,
+    sessionTabs,
+    createSession,
+    switchSession,
+    closeSession,
+    updateSnapshots,
+  } = useChatSessions<ChatSessionSnapshot>({
+    capture: captureSnapshot,
+    restore: restoreSnapshot,
+    clear: clearAllState,
+    orphanStream,
+    setSessionId,
+    rejectPendingApproval,
+  });
+  updateSnapshotsRef.current = updateSnapshots;
 
   const value: ChatStore = {
     messages,

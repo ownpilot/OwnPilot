@@ -1,5 +1,10 @@
 import { lazy, Suspense, type ReactNode } from 'react';
 import { Routes, Route, Navigate } from 'react-router';
+import {
+  AgentsCenterPage,
+  LegacyAgentRedirect,
+  ScheduledProfilesRedirect,
+} from './pages/AgentsCenterPage';
 import { Layout } from './components/Layout';
 import { PageErrorBoundary } from './components/PageErrorBoundary';
 import { useAuth } from './hooks/useAuth';
@@ -258,20 +263,35 @@ export function App() {
         <Route path="pomodoro" element={page(<PomodoroPage />)} />
         <Route path="custom-data" element={page(<CustomDataPage />)} />
         <Route path="data-browser" element={page(<DataBrowserPage />)} />
-        <Route path="coding-agents" element={page(<CodingAgentsPage />)} />
+
         <Route
           path="orchestration"
           element={<Navigate to="/coding-agents?tab=pipelines" replace />}
         />
-        <Route path="autonomous" element={page(<AutonomousHubPage />)} />
-        <Route path="autonomous/agent/:id" element={page(<AgentProfilePage />)} />
+
+        <Route path="agents" element={<AgentsCenterPage />}>
+          <Route index element={<Navigate to="runners" replace />} />
+          <Route path="runners" element={page(<ClawsPage />)} />
+          <Route path="code" element={page(<CodingAgentsPage />)} />
+          <Route path="profiles" element={page(<AgentsPage />)} />
+          <Route path="profiles/scheduled" element={<ScheduledProfilesRedirect />} />
+          <Route path="profiles/:id" element={page(<AgentProfilePage />)} />
+          <Route path="teams" element={page(<AutonomousHubPage />)} />
+          <Route path="tasks" element={page(<AgenticPage />)} />
+          <Route path="activity" element={page(<MissionControlPage />)} />
+          <Route path="activity/metrics" element={page(<AgentsObservabilityPage />)} />
+        </Route>
+        <Route path="claws" element={<LegacyAgentRedirect />} />
+        <Route path="coding-agents" element={<LegacyAgentRedirect />} />
+        <Route path="autonomous" element={<LegacyAgentRedirect />} />
+        <Route path="autonomous/agent/:id" element={<LegacyAgentRedirect />} />
+        <Route path="agentic" element={<LegacyAgentRedirect />} />
+        <Route path="mission-control" element={<LegacyAgentRedirect />} />
+        <Route path="agent-observability" element={<LegacyAgentRedirect />} />
         <Route path="artifacts" element={page(<ArtifactsPage />)} />
         <Route path="canvas" element={page(<CanvasPage />)} />
         <Route path="edge-devices" element={page(<EdgeDevicesPage />)} />
-        <Route path="claws" element={page(<ClawsPage />)} />
-        <Route path="agentic" element={page(<AgenticPage />)} />
-        <Route path="mission-control" element={page(<MissionControlPage />)} />
-        <Route path="agent-observability" element={page(<AgentsObservabilityPage />)} />
+
         {/* /customize removed — CustomizePage is now a persistent panel in Layout */}
         {/* Old autonomous routes → redirect to unified hub */}
         <Route path="background-agents" element={<Navigate to="/autonomous" replace />} />
@@ -283,7 +303,7 @@ export function App() {
         <Route path="channels" element={page(<ChannelsPage />)} />
         <Route path="inbox" element={<Navigate to="/history" replace />} />
         <Route path="history" element={page(<ChatHistoryPage />)} />
-        <Route path="agents" element={page(<AgentsPage />)} />
+
         <Route path="tools" element={page(<ToolsPage />)} />
         <Route path="custom-tools" element={page(<CustomToolsPage />)} />
         <Route path="plugins" element={page(<PluginsPage />)} />

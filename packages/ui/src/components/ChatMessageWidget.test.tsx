@@ -106,7 +106,7 @@ describe('ChatMessageWidget', () => {
     expect(html).toContain('javascript');
   });
 
-  it('renders image widget with src and alt', () => {
+  it('renders a remote image widget as click-to-load with its alt and URL', () => {
     const html = renderToStaticMarkup(
       <ChatMessageWidget
         name="image"
@@ -116,6 +116,8 @@ describe('ChatMessageWidget', () => {
 
     expect(html).toContain('photo.jpg');
     expect(html).toContain('A photo');
+    expect(html).toContain('Load remote image from example.com');
+    expect(html).not.toContain('<img');
   });
 
   it('blocks unsafe image widget sources', () => {
@@ -148,6 +150,7 @@ describe('ChatMessageWidget', () => {
     expect(html).toContain('2.jpg');
     expect(html).toContain('First');
     expect(html).toContain('Second');
+    expect(html).not.toContain('<img');
   });
 
   it('renders file widget with name and size', () => {
@@ -179,13 +182,14 @@ describe('ChatMessageWidget', () => {
     expect(html).toContain('doc2.pdf');
   });
 
-  it('renders video widget with url', () => {
+  it('renders a remote video widget as click-to-load', () => {
     const html = renderToStaticMarkup(
       <ChatMessageWidget name="video" data={{ src: 'https://example.com/video.mp4' }} />
     );
 
     expect(html).toContain('video.mp4');
-    expect(html).toContain('<video');
+    expect(html).toContain('Load remote video from example.com');
+    expect(html).not.toContain('<video');
   });
 
   it('blocks unsafe video widget sources', () => {
@@ -197,13 +201,14 @@ describe('ChatMessageWidget', () => {
     expect(html).not.toContain('<video');
   });
 
-  it('renders audio widget with url', () => {
+  it('renders a remote audio widget as click-to-load', () => {
     const html = renderToStaticMarkup(
       <ChatMessageWidget name="audio" data={{ src: 'https://example.com/podcast.mp3' }} />
     );
 
     expect(html).toContain('podcast.mp3');
-    expect(html).toContain('<audio');
+    expect(html).toContain('Load remote audio from example.com');
+    expect(html).not.toContain('<audio');
   });
 
   it('blocks unsafe audio widget sources', () => {
@@ -252,7 +257,7 @@ describe('ChatMessageWidget', () => {
     expect(html).toContain('B');
   });
 
-  it('renders embed widget with iframe src', () => {
+  it('renders an embed widget as click-to-load', () => {
     const html = renderToStaticMarkup(
       <ChatMessageWidget
         name="embed"
@@ -260,8 +265,8 @@ describe('ChatMessageWidget', () => {
       />
     );
 
-    expect(html).toContain('example.com');
-    expect(html).toContain('<iframe');
+    expect(html).toContain('Load remote embed from example.com');
+    expect(html).not.toContain('<iframe');
   });
 
   it('blocks unsafe embed widget sources', () => {
@@ -273,7 +278,7 @@ describe('ChatMessageWidget', () => {
     expect(html).not.toContain('<iframe');
   });
 
-  it('renders iframe widget', () => {
+  it('renders iframe widget as a click-to-load embed', () => {
     const html = renderToStaticMarkup(
       <ChatMessageWidget
         name="iframe"
@@ -281,8 +286,8 @@ describe('ChatMessageWidget', () => {
       />
     );
 
-    expect(html).toContain('youtube.com');
-    expect(html).toContain('<iframe');
+    expect(html).toContain('Load remote embed from youtube.com');
+    expect(html).not.toContain('<iframe');
   });
 
   it('renders html widget with sanitized content', () => {

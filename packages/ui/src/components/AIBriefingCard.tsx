@@ -14,6 +14,7 @@ import { providersApi, dashboardApi } from '../api';
 import type { AIBriefing } from '../api';
 import type { ProviderInfo } from '../types';
 import { STORAGE_KEYS } from '../constants/storage-keys';
+import { ignoreError } from '../utils/ignore-error';
 
 interface ProviderModel {
   provider: string;
@@ -52,6 +53,7 @@ export function AIBriefingCard() {
   });
 
   const abortControllerRef = useRef<AbortController | null>(null);
+  const regenerateOnModelChangeRef = useRef(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   // Fetch available providers and their models (two-step process)
@@ -139,14 +141,21 @@ export function AIBriefingCard() {
       if (abortControllerRef.current) {
         abortControllerRef.current.abort();
       }
-      abortControllerRef.current = new AbortController();
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+      const isCurrent = () =>
+        abortControllerRef.current === controller && !controller.signal.aborted;
+      let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+      const cancelReader = () => {
+        ignoreError(reader?.cancel(), 'briefing.cancelReader');
+      };
 
-      if (refresh || useStreaming) {
-        setIsStreaming(true);
-        setStreamingText('');
+      const streaming = refresh || useStreaming;
+      setIsLoading(!streaming);
+      setIsStreaming(streaming);
+      setStreamingText('');
+      if (streaming) {
         setBriefing(null);
-      } else {
-        setIsLoading(true);
       }
       setError(null);
 
@@ -154,20 +163,26 @@ export function AIBriefingCard() {
         // If streaming, use the streaming endpoint
         if (useStreaming || refresh) {
           const response = await dashboardApi.briefingStream({
-            signal: abortControllerRef.current.signal,
+            signal: controller.signal,
             params: { provider: model.provider, model: model.model },
           });
 
-          const reader = response.body?.getReader();
+          if (!isCurrent()) {
+            await response.body?.cancel();
+            return;
+          }
+          reader = response.body?.getReader();
           if (!reader) {
             throw new Error('No response body');
           }
+          controller.signal.addEventListener('abort', cancelReader, { once: true });
 
           const decoder = new TextDecoder();
           let buffer = '';
 
           while (true) {
             const { done, value } = await reader.read();
+            if (!isCurrent()) return;
             if (done) break;
 
             buffer += decoder.decode(value, { stream: true });
@@ -204,10 +219,11 @@ export function AIBriefingCard() {
         } else {
           // Non-streaming fetch for initial load (use cache)
           const data = await dashboardApi.briefing({
-            signal: abortControllerRef.current.signal,
+            signal: controller.signal,
             params: { provider: model.provider, model: model.model },
           });
 
+          if (!isCurrent()) return;
           if (data.aiBriefing) {
             setBriefing(data.aiBriefing ?? null);
           } else if (data.error) {
@@ -215,20 +231,27 @@ export function AIBriefingCard() {
           }
         }
       } catch (err) {
+        if (!isCurrent()) return;
         if (err instanceof Error && err.name === 'AbortError') {
           return;
         }
         setError('Failed to load AI briefing');
       } finally {
-        setIsLoading(false);
-        setIsStreaming(false);
+        controller.signal.removeEventListener('abort', cancelReader);
+        reader?.releaseLock();
+        if (isCurrent()) {
+          setIsLoading(false);
+          setIsStreaming(false);
+        }
       }
     },
     [selectedModel]
   );
 
   useEffect(() => {
-    fetchBriefing(false, false);
+    const regenerate = regenerateOnModelChangeRef.current;
+    regenerateOnModelChangeRef.current = false;
+    fetchBriefing(regenerate, regenerate);
 
     return () => {
       if (abortControllerRef.current) {
@@ -259,11 +282,16 @@ export function AIBriefingCard() {
   };
 
   const handleModelChange = (model: ProviderModel) => {
-    setSelectedModel(model);
     localStorage.setItem(STORAGE_KEYS.BRIEFING_MODEL, JSON.stringify(model));
     setShowModelSelector(false);
-    // Refresh with new model — pass explicitly to avoid stale closure
-    fetchBriefing(true, true, model);
+    if (selectedModel.provider === model.provider && selectedModel.model === model.model) {
+      fetchBriefing(true, true, model);
+    } else {
+      // The model-change effect owns regeneration; starting it here as well
+      // would let that effect immediately cancel the new stream.
+      regenerateOnModelChangeRef.current = true;
+      setSelectedModel(model);
+    }
   };
 
   // Loading state

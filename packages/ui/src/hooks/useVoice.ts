@@ -5,7 +5,7 @@
  * Returns controls for recording and transcription state.
  */
 
-import { useState, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback, useEffect } from 'react';
 import { voiceApi } from '../api/endpoints/voice';
 import { useVoiceAvailability } from './useVoiceAvailability';
 
@@ -29,6 +29,10 @@ export function useVoice(): UseVoiceReturn {
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const streamRef = useRef<MediaStream | null>(null);
+  // Bumped by every start, cancel and unmount. A getUserMedia() that resolves
+  // after its start was superseded must release its stream instead of
+  // installing it — an orphaned stream keeps the microphone live.
+  const startGenRef = useRef(0);
 
   const isBrowserSupported =
     typeof navigator !== 'undefined' &&
@@ -58,10 +62,20 @@ export function useVoice(): UseVoiceReturn {
       return;
     }
 
+    // Already recording: a second start would overwrite (and orphan) the live stream.
+    const active = mediaRecorderRef.current;
+    if (active && active.state !== 'inactive') return;
+
     setError(null);
+    const gen = ++startGenRef.current;
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (gen !== startGenRef.current) {
+        // Superseded by another start, a cancel, or unmount while pending.
+        for (const track of stream.getTracks()) track.stop();
+        return;
+      }
       streamRef.current = stream;
 
       // Prefer webm/opus, fall back to whatever is available
@@ -82,6 +96,7 @@ export function useVoice(): UseVoiceReturn {
       recorder.start();
       setIsRecording(true);
     } catch (err) {
+      if (gen !== startGenRef.current) return;
       cleanup();
       const message = err instanceof Error ? err.message : 'Failed to start recording';
       if (message.includes('Permission denied') || message.includes('NotAllowedError')) {
@@ -132,6 +147,7 @@ export function useVoice(): UseVoiceReturn {
   }, [cleanup]);
 
   const cancelRecording = useCallback(() => {
+    startGenRef.current++;
     const recorder = mediaRecorderRef.current;
     if (recorder && recorder.state !== 'inactive') {
       recorder.stop();
@@ -139,6 +155,26 @@ export function useVoice(): UseVoiceReturn {
     cleanup();
     setIsRecording(false);
   }, [cleanup]);
+
+  // Unmount (e.g. navigating away mid-recording): abandon a pending start and
+  // release the microphone. An in-flight stopRecording() (recorder already
+  // inactive) keeps its onstop handler and finishes on its own.
+  useEffect(
+    () => () => {
+      startGenRef.current++;
+      const recorder = mediaRecorderRef.current;
+      if (recorder && recorder.state !== 'inactive') {
+        recorder.ondataavailable = null;
+        recorder.onstop = null;
+        recorder.stop();
+      }
+      if (streamRef.current) {
+        for (const track of streamRef.current.getTracks()) track.stop();
+        streamRef.current = null;
+      }
+    },
+    []
+  );
 
   return {
     isRecording,

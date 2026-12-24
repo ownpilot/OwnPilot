@@ -501,4 +501,26 @@ describe('useWebSocket', () => {
     // Should create a new WebSocket connection
     expect(FakeWebSocket.instances).toHaveLength(2);
   });
+
+  test('logout during the reconnect back-off cancels the pending reconnect', () => {
+    const { result, unmount } = renderHook(() =>
+      useWebSocket({ reconnect: true, reconnectDelay: 1000 })
+    );
+    act(() => FakeWebSocket.instances[0]!.simulateOpen());
+    // Gateway restart drops the socket -> reconnect scheduled.
+    act(() => FakeWebSocket.instances[0]!.simulateClose());
+
+    const listener = vi.mocked(onSessionChanged).mock.calls.at(-1)![0];
+    act(() => listener({ authenticated: false }));
+    act(() => vi.advanceTimersByTime(120_000));
+
+    // The scheduled tokenless reconnect must not fire after logout.
+    expect(FakeWebSocket.instances).toHaveLength(1);
+    expect(result.current.status).toBe('disconnected');
+
+    // Login still reconnects exactly once.
+    act(() => listener({ authenticated: true }));
+    expect(FakeWebSocket.instances).toHaveLength(2);
+    unmount();
+  });
 });

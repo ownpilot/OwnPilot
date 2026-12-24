@@ -9,6 +9,38 @@
 import { useState, useEffect, useMemo } from 'react';
 import { modelsApi, toolsApi } from '../api';
 import type { Tool, ModelInfo } from '../types';
+import { WizardAIButton } from './wizard/WizardAIButton';
+
+const PERSONA_TEMPLATES: Array<{ name: string; prompt: string; description: string }> = [
+  {
+    name: 'General Assistant',
+    prompt: 'You are a helpful AI assistant. Be concise, accurate, and friendly.',
+    description: 'Balanced all-purpose assistant',
+  },
+  {
+    name: 'Code Expert',
+    prompt:
+      'You are an expert software engineer. Write clean, efficient code. Explain your reasoning. Follow best practices and modern patterns.',
+    description: 'Specialized in programming and technical tasks',
+  },
+  {
+    name: 'Creative Writer',
+    prompt:
+      'You are a creative writing assistant. Help with stories, articles, and content. Be imaginative and engaging while maintaining clarity.',
+    description: 'Writing, storytelling, and content creation',
+  },
+  {
+    name: 'Research Analyst',
+    prompt:
+      'You are a research analyst. Provide thorough, well-sourced analysis. Consider multiple perspectives. Present findings clearly with supporting evidence.',
+    description: 'Deep analysis and research tasks',
+  },
+  {
+    name: 'Custom',
+    prompt: '',
+    description: 'Write your own system prompt from scratch',
+  },
+];
 
 // ---------------------------------------------------------------------------
 // Data hook
@@ -77,14 +109,16 @@ export function AgentInfoStep({
   systemPrompt: string;
   onSystemPromptChange: (value: string) => void;
 }) {
+  const [description, setDescription] = useState('');
   return (
     <div className="space-y-4">
       <div>
         <label className="block text-sm font-medium text-text-secondary dark:text-dark-text-secondary mb-1">
-          Agent Name
+          Profile Name
         </label>
         <input
           type="text"
+          aria-label="Profile Name"
           value={name}
           onChange={(e) => onNameChange(e.target.value)}
           className="w-full px-3 py-2 bg-bg-tertiary dark:bg-dark-bg-tertiary border border-border dark:border-dark-border rounded-lg text-text-primary dark:text-dark-text-primary focus:outline-none focus:ring-2 focus:ring-primary/50"
@@ -92,11 +126,45 @@ export function AgentInfoStep({
         />
       </div>
 
+      <label className="block text-sm text-text-secondary dark:text-dark-text-secondary">
+        Purpose (optional)
+        <input
+          aria-label="Profile purpose"
+          value={description}
+          onChange={(event) => setDescription(event.target.value)}
+          placeholder="What should this profile help with?"
+          className="mt-1 w-full rounded-lg border border-border bg-bg-tertiary px-3 py-2 dark:border-dark-border dark:bg-dark-bg-tertiary"
+        />
+      </label>
+      <div className="flex flex-wrap gap-2" aria-label="Persona templates">
+        {PERSONA_TEMPLATES.filter((template) => template.prompt).map((template) => (
+          <button
+            key={template.name}
+            type="button"
+            title={template.description}
+            aria-pressed={systemPrompt === template.prompt}
+            onClick={() => onSystemPromptChange(template.prompt)}
+            className="rounded-full border border-border px-3 py-1.5 text-xs text-text-secondary hover:border-primary dark:border-dark-border dark:text-dark-text-secondary"
+          >
+            {template.name}
+          </button>
+        ))}
+      </div>
+      <WizardAIButton
+        label="Draft instructions with AI"
+        buildPrompt={() =>
+          name.trim()
+            ? `Write a system prompt for a chat profile named "${name.trim()}". Purpose: ${description.trim() || 'Assist with user requests'}. Current instructions: ${systemPrompt}. Define its role, expertise, behavior, and tone. Return only the system prompt text, without markdown fences.`
+            : null
+        }
+        onResult={(text) => onSystemPromptChange(text.trim())}
+      />
       <div>
         <label className="block text-sm font-medium text-text-secondary dark:text-dark-text-secondary mb-1">
           System Prompt
         </label>
         <textarea
+          aria-label="System Prompt"
           value={systemPrompt}
           onChange={(e) => onSystemPromptChange(e.target.value)}
           rows={6}
@@ -104,7 +172,7 @@ export function AgentInfoStep({
           placeholder="You are a helpful AI assistant."
         />
         <p className="text-xs text-text-muted dark:text-dark-text-muted mt-1">
-          Define how your agent should behave and respond.
+          Define the profile's behavior and responses.
         </p>
       </div>
     </div>
@@ -204,7 +272,8 @@ export function AgentToolsStep({
   return (
     <div className="space-y-4">
       <p className="text-sm text-text-muted dark:text-dark-text-muted">
-        Select tools this agent can use:
+        Select a specific tool set for this profile. Leave the selection empty to use global tool
+        settings.
       </p>
       {tools.length === 0 ? (
         <p className="text-text-muted dark:text-dark-text-muted text-center py-8">

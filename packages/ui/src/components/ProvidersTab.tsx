@@ -5,7 +5,7 @@
  * These settings survive models.dev sync
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useDialog } from './ConfirmDialog';
 import {
   Check,
@@ -31,6 +31,8 @@ const PROVIDER_TYPES = [
   { value: 'anthropic', label: 'Anthropic (Native)' },
   { value: 'google', label: 'Google Gemini (Native)' },
 ];
+
+type ProviderWrite = 'save' | 'reset' | 'toggle';
 
 export function ProvidersTab() {
   const { confirm } = useDialog();
@@ -60,44 +62,98 @@ export function ProvidersTab() {
     notes: '',
     billingType: 'pay-per-use',
   });
-  const [saving, setSaving] = useState(false);
+  const mountedRef = useRef(false);
+  const listRequestRef = useRef(0);
+  const editorSessionRef = useRef(0);
+  const pendingEditorRef = useRef<{ providerId: string; session: number } | null>(null);
+  const editRevisionRef = useRef(0);
+  const pendingWritesRef = useRef(new Map<string, ProviderWrite>());
+  const [pendingWrites, setPendingWrites] = useState<ReadonlyMap<string, ProviderWrite>>(new Map());
+  const saving = editingProvider !== null && pendingWrites.has(editingProvider);
+
+  const updateEditForm = (update: (form: typeof editForm) => typeof editForm) => {
+    editRevisionRef.current++;
+    setEditForm(update);
+  };
+  const closeEditor = () => {
+    editorSessionRef.current++;
+    pendingEditorRef.current = null;
+    setEditingProvider(null);
+  };
+  const ownsEditor = (session: number) =>
+    mountedRef.current && editorSessionRef.current === session;
+  const beginWrite = (providerId: string, kind: ProviderWrite = 'save') => {
+    if (pendingWritesRef.current.has(providerId)) return false;
+    pendingWritesRef.current.set(providerId, kind);
+    setPendingWrites(new Map(pendingWritesRef.current));
+    return true;
+  };
+  const finishWrite = (providerId: string) => {
+    pendingWritesRef.current.delete(providerId);
+    if (mountedRef.current) setPendingWrites(new Map(pendingWritesRef.current));
+  };
 
   const fetchProviders = useCallback(async () => {
+    if (!mountedRef.current) return;
+    const request = ++listRequestRef.current;
+    const isCurrent = () => mountedRef.current && listRequestRef.current === request;
     try {
       setIsLoading(true);
       setError(null);
       const { providers: list } = await providersApi.list();
-      setProviders(list as ProviderInfo[]);
+      if (isCurrent()) setProviders(list as ProviderInfo[]);
     } catch {
-      setError('Failed to load providers');
+      if (isCurrent()) setError('Failed to load providers');
     } finally {
-      setIsLoading(false);
+      if (isCurrent()) setIsLoading(false);
     }
   }, []);
 
   useEffect(() => {
+    mountedRef.current = true;
     fetchProviders();
+    return () => {
+      mountedRef.current = false;
+      listRequestRef.current++;
+      editorSessionRef.current++;
+      pendingEditorRef.current = null;
+    };
   }, [fetchProviders]);
 
   const handleToggle = async (providerId: string, enabled: boolean) => {
+    if (!beginWrite(providerId, 'toggle')) return;
+    if (pendingEditorRef.current?.providerId === providerId) {
+      editorSessionRef.current++;
+      pendingEditorRef.current = null;
+    }
     try {
       await providersApi.toggle(providerId, enabled);
+      if (!mountedRef.current) return;
       // Update local state
       setProviders((prev) =>
         prev.map((p) => (p.id === providerId ? { ...p, isEnabled: enabled, hasOverride: true } : p))
       );
-      toast.success(enabled ? 'Provider enabled' : 'Provider disabled');
+      // This newer read also invalidates any pre-toggle list snapshot.
+      await fetchProviders();
+      if (mountedRef.current) toast.success(enabled ? 'Provider enabled' : 'Provider disabled');
     } catch {
-      toast.error('Failed to toggle provider');
+      if (mountedRef.current) toast.error('Failed to toggle provider');
+    } finally {
+      finishWrite(providerId);
     }
   };
 
   const handleEdit = async (providerId: string) => {
+    if (pendingWritesRef.current.get(providerId) === 'toggle') return;
+    const session = ++editorSessionRef.current;
+    pendingEditorRef.current = { providerId, session };
     // Fetch current config
     try {
       const data = await providersApi.getConfig(providerId);
+      if (!ownsEditor(session)) return;
       const override: UserOverride = data.userOverride || ({} as UserOverride);
       const baseConfig = data.baseConfig || {};
+      editRevisionRef.current = 0;
       setEditForm({
         baseUrl: override.baseUrl || (baseConfig as Record<string, string>).baseUrl || '',
         providerType: override.providerType || (baseConfig as Record<string, string>).type || '',
@@ -109,45 +165,72 @@ export function ProvidersTab() {
       });
       setEditingProvider(providerId);
     } catch {
-      toast.error('Failed to load provider config');
+      if (ownsEditor(session)) toast.error('Failed to load provider config');
+    } finally {
+      if (pendingEditorRef.current?.session === session) pendingEditorRef.current = null;
     }
   };
 
   const handleSaveEdit = async () => {
-    if (!editingProvider) return;
-    setSaving(true);
+    const providerId = editingProvider;
+    if (!providerId || !beginWrite(providerId)) return;
+    const session = editorSessionRef.current;
+    const revision = editRevisionRef.current;
     try {
-      await providersApi.updateConfig(editingProvider, {
-        baseUrl: editForm.baseUrl || undefined,
+      // Cleared text fields are sent as '' rather than omitted: the server only
+      // overwrites fields present in the body (COALESCE), so an omitted field
+      // would silently keep its old value.
+      await providersApi.updateConfig(providerId, {
+        baseUrl: editForm.baseUrl,
         providerType: editForm.providerType || undefined,
         isEnabled: editForm.isEnabled,
-        notes: editForm.notes || undefined,
+        notes: editForm.notes,
         billingType: editForm.billingType,
         subscriptionCostUsd:
           editForm.billingType === 'subscription' ? editForm.subscriptionCostUsd : undefined,
         subscriptionPlan:
-          editForm.billingType === 'subscription' ? editForm.subscriptionPlan : undefined,
+          editForm.billingType === 'subscription' ? (editForm.subscriptionPlan ?? '') : undefined,
       });
+      if (!mountedRef.current) return;
       // Refresh providers
       await fetchProviders();
-      setEditingProvider(null);
-      toast.success('Provider config saved');
+      if (!mountedRef.current) return;
+      const newerEdits = ownsEditor(session) && editRevisionRef.current !== revision;
+      if (ownsEditor(session) && !newerEdits) closeEditor();
+      toast.success(
+        newerEdits
+          ? 'Provider config saved; newer edits are still unsaved'
+          : 'Provider config saved'
+      );
     } catch {
-      toast.error('Failed to save provider config');
+      if (mountedRef.current) toast.error('Failed to save provider config');
     } finally {
-      setSaving(false);
+      finishWrite(providerId);
     }
   };
 
   const handleResetOverride = async (providerId: string) => {
+    if (pendingWritesRef.current.has(providerId)) return;
+    const session = editorSessionRef.current;
     if (!(await confirm({ message: 'Reset this provider to default settings?' }))) return;
+    if (!ownsEditor(session) || !beginWrite(providerId, 'reset')) return;
+    const revision = editRevisionRef.current;
     try {
       await providersApi.resetConfig(providerId);
+      if (!mountedRef.current) return;
       await fetchProviders();
-      setEditingProvider(null);
-      toast.success('Provider reset to default');
+      if (!mountedRef.current) return;
+      const newerEdits = ownsEditor(session) && editRevisionRef.current !== revision;
+      if (ownsEditor(session) && !newerEdits) closeEditor();
+      toast.success(
+        newerEdits
+          ? 'Provider reset to default; newer edits are still unsaved'
+          : 'Provider reset to default'
+      );
     } catch {
-      toast.error('Failed to reset provider config');
+      if (mountedRef.current) toast.error('Failed to reset provider config');
+    } finally {
+      finishWrite(providerId);
     }
   };
 
@@ -172,6 +255,7 @@ export function ProvidersTab() {
 
   const renderProviderCard = (provider: ProviderInfo) => {
     const isDisabled = !provider.isEnabled;
+    const isLocal = provider.type === 'local';
     const docsHref = safeHref(provider.docsUrl);
 
     return (
@@ -238,31 +322,46 @@ export function ProvidersTab() {
           </div>
 
           <div className="flex items-center gap-2">
+            {/* Local providers (Ollama, LM Studio, ...) are not served by the /providers/:id
+                routes; they are toggled and edited on the AI Models page. */}
+            {isLocal && (
+              <span className="text-xs text-gray-500 dark:text-gray-400">Managed in AI Models</span>
+            )}
+
             {/* Enable/Disable toggle */}
-            <button
-              onClick={() => handleToggle(provider.id, !provider.isEnabled)}
-              className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                provider.isEnabled ? 'bg-green-500' : 'bg-gray-300 dark:bg-gray-600'
-              }`}
-              title={
-                provider.isEnabled ? 'Enabled - Click to disable' : 'Disabled - Click to enable'
-              }
-            >
-              <span
-                className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                  provider.isEnabled ? 'translate-x-6' : 'translate-x-1'
+            {!isLocal && (
+              <button
+                onClick={() => handleToggle(provider.id, !provider.isEnabled)}
+                disabled={pendingWrites.has(provider.id)}
+                role="switch"
+                aria-checked={provider.isEnabled}
+                aria-busy={pendingWrites.has(provider.id)}
+                className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                  provider.isEnabled ? 'bg-green-500' : 'bg-gray-300 dark:bg-gray-600'
                 }`}
-              />
-            </button>
+                title={
+                  provider.isEnabled ? 'Enabled - Click to disable' : 'Disabled - Click to enable'
+                }
+              >
+                <span
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                    provider.isEnabled ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            )}
 
             {/* Edit button */}
-            <button
-              onClick={() => handleEdit(provider.id)}
-              className="p-1.5 text-gray-500 hover:text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded transition-colors"
-              title="Edit provider settings"
-            >
-              <Edit2 className="w-4 h-4" />
-            </button>
+            {!isLocal && (
+              <button
+                onClick={() => handleEdit(provider.id)}
+                disabled={pendingWrites.get(provider.id) === 'toggle'}
+                className="p-1.5 text-gray-500 hover:text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded transition-colors disabled:opacity-50 disabled:cursor-wait"
+                title="Edit provider settings"
+              >
+                <Edit2 className="w-4 h-4" />
+              </button>
+            )}
 
             {/* Docs link */}
             {docsHref && (
@@ -282,7 +381,7 @@ export function ProvidersTab() {
     );
   };
 
-  if (isLoading) {
+  if (isLoading && providers.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center h-64 gap-3">
         <div className="w-8 h-8 border-2 border-primary/30 border-t-primary rounded-full animate-spin" />
@@ -291,7 +390,7 @@ export function ProvidersTab() {
     );
   }
 
-  if (error) {
+  if (error && providers.length === 0) {
     return (
       <EmptyState
         icon={AlertTriangle}
@@ -305,6 +404,29 @@ export function ProvidersTab() {
 
   return (
     <div className="space-y-6">
+      {error && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-3 rounded-lg border border-warning/30 bg-warning/10 p-4"
+        >
+          <AlertTriangle className="h-5 w-5 shrink-0 text-warning" />
+          <p className="flex-1 text-sm text-text-primary dark:text-dark-text-primary">
+            {error}. Showing previously loaded data.
+          </p>
+          <button
+            onClick={fetchProviders}
+            disabled={isLoading}
+            className="rounded-lg px-3 py-2 text-sm font-medium text-primary hover:bg-primary/10 disabled:opacity-50"
+          >
+            Try Again
+          </button>
+        </div>
+      )}
+      {isLoading && (
+        <p role="status" className="text-sm text-text-muted dark:text-dark-text-muted">
+          Refreshing providers...
+        </p>
+      )}
       {/* Header */}
       <div>
         <h3 className="text-lg font-semibold text-gray-900 dark:text-white">AI Providers</h3>
@@ -395,7 +517,7 @@ export function ProvidersTab() {
       {editingProvider && (
         <div
           className="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
-          onClick={() => setEditingProvider(null)}
+          onClick={closeEditor}
         >
           <div
             className="bg-white dark:bg-gray-800 rounded-xl shadow-xl max-w-lg w-full mx-4 max-h-[90vh] overflow-y-auto"
@@ -407,7 +529,7 @@ export function ProvidersTab() {
                   Edit Provider: {providers.find((p) => p.id === editingProvider)?.name}
                 </h3>
                 <button
-                  onClick={() => setEditingProvider(null)}
+                  onClick={closeEditor}
                   className="p-1 text-gray-500 hover:text-gray-700 dark:hover:text-gray-300"
                 >
                   <X className="w-5 h-5" />
@@ -422,7 +544,9 @@ export function ProvidersTab() {
                   </label>
                   <select
                     value={editForm.providerType}
-                    onChange={(e) => setEditForm((f) => ({ ...f, providerType: e.target.value }))}
+                    onChange={(e) =>
+                      updateEditForm((f) => ({ ...f, providerType: e.target.value }))
+                    }
                     className="w-full px-3 py-2 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
                   >
                     {PROVIDER_TYPES.map((type) => (
@@ -444,7 +568,7 @@ export function ProvidersTab() {
                   <input
                     type="text"
                     value={editForm.baseUrl}
-                    onChange={(e) => setEditForm((f) => ({ ...f, baseUrl: e.target.value }))}
+                    onChange={(e) => updateEditForm((f) => ({ ...f, baseUrl: e.target.value }))}
                     placeholder="https://api.example.com/v1"
                     className="w-full px-3 py-2 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg font-mono text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
                   />
@@ -464,7 +588,7 @@ export function ProvidersTab() {
                     </p>
                   </div>
                   <button
-                    onClick={() => setEditForm((f) => ({ ...f, isEnabled: !f.isEnabled }))}
+                    onClick={() => updateEditForm((f) => ({ ...f, isEnabled: !f.isEnabled }))}
                     className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
                       editForm.isEnabled ? 'bg-green-500' : 'bg-gray-300 dark:bg-gray-600'
                     }`}
@@ -484,7 +608,7 @@ export function ProvidersTab() {
                   </label>
                   <textarea
                     value={editForm.notes}
-                    onChange={(e) => setEditForm((f) => ({ ...f, notes: e.target.value }))}
+                    onChange={(e) => updateEditForm((f) => ({ ...f, notes: e.target.value }))}
                     placeholder="Optional notes about this configuration..."
                     rows={2}
                     className="w-full px-3 py-2 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
@@ -499,7 +623,7 @@ export function ProvidersTab() {
                   <select
                     value={editForm.billingType ?? 'pay-per-use'}
                     onChange={(e) =>
-                      setEditForm((f) => ({ ...f, billingType: e.target.value as never }))
+                      updateEditForm((f) => ({ ...f, billingType: e.target.value as never }))
                     }
                     className="w-full px-3 py-2 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
                   >
@@ -526,7 +650,7 @@ export function ProvidersTab() {
                         min="0"
                         value={editForm.subscriptionCostUsd ?? ''}
                         onChange={(e) =>
-                          setEditForm((f) => ({
+                          updateEditForm((f) => ({
                             ...f,
                             subscriptionCostUsd: e.target.value
                               ? parseFloat(e.target.value)
@@ -545,7 +669,7 @@ export function ProvidersTab() {
                         type="text"
                         value={editForm.subscriptionPlan ?? ''}
                         onChange={(e) =>
-                          setEditForm((f) => ({
+                          updateEditForm((f) => ({
                             ...f,
                             subscriptionPlan: e.target.value || undefined,
                           }))
@@ -562,13 +686,14 @@ export function ProvidersTab() {
               <div className="flex items-center justify-between mt-6 pt-4 border-t border-gray-200 dark:border-gray-700">
                 <button
                   onClick={() => handleResetOverride(editingProvider)}
-                  className="text-sm text-red-600 hover:text-red-700 dark:text-red-400"
+                  disabled={saving}
+                  className="text-sm text-red-600 hover:text-red-700 dark:text-red-400 disabled:opacity-50"
                 >
                   Reset to Default
                 </button>
                 <div className="flex gap-2">
                   <button
-                    onClick={() => setEditingProvider(null)}
+                    onClick={closeEditor}
                     className="px-4 py-2 text-sm text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors"
                   >
                     Cancel

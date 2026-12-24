@@ -239,6 +239,14 @@ export function useWebSocket(options: UseWebSocketOptions = {}): UseWebSocketRes
   // Reconnect when UI session changes (login/logout).
   useEffect(() => {
     return onSessionChanged(({ authenticated }) => {
+      // Cancel a reconnect an earlier close already scheduled: on logout it
+      // would reconnect tokenless (and, rejected, keep retrying forever); on
+      // login the connect() below supersedes it.
+      if (reconnectTimerRef.current) {
+        clearTimeout(reconnectTimerRef.current);
+        reconnectTimerRef.current = null;
+      }
+
       // Close existing connection
       if (wsRef.current) {
         wsRef.current.close();

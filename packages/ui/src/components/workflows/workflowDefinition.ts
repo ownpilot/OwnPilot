@@ -373,6 +373,21 @@ function serializeNode(node: Node): Record<string, unknown> {
   };
 }
 
+/**
+ * Fields the copilot prompt documents for (most) node types — `outputAlias` on any node,
+ * `retryCount`/`timeoutMs` on retryable ones. Carried generically in both directions so a
+ * definition round-trip (export, copilot apply, JSON import) keeps them.
+ */
+function commonDefinitionFields(source: Record<string, unknown>): Record<string, unknown> {
+  return {
+    ...(typeof source.outputAlias === 'string' && source.outputAlias
+      ? { outputAlias: source.outputAlias }
+      : {}),
+    ...(typeof source.retryCount === 'number' ? { retryCount: source.retryCount } : {}),
+    ...(typeof source.timeoutMs === 'number' ? { timeoutMs: source.timeoutMs } : {}),
+  };
+}
+
 export function buildWorkflowDefinition(
   name: string,
   nodes: Node[],
@@ -381,13 +396,10 @@ export function buildWorkflowDefinition(
 ): WorkflowDefinition {
   return {
     name,
-    nodes: nodes.map((node) => {
-      const serialized = serializeNode(node);
-      const outputAlias = (node.data as Record<string, unknown>).outputAlias;
-      return typeof outputAlias === 'string' && outputAlias
-        ? { ...serialized, outputAlias }
-        : serialized;
-    }),
+    nodes: nodes.map((node) => ({
+      ...serializeNode(node),
+      ...commonDefinitionFields(node.data as Record<string, unknown>),
+    })),
     edges: edges.map((edge) => ({
       source: edge.source,
       target: edge.target,
@@ -493,9 +505,12 @@ export function convertDefinitionToReactFlow(
           triggerType: def.triggerType ?? 'manual',
           label: def.label ?? 'Trigger',
           ...(def.cron != null ? { cron: def.cron } : {}),
+          ...(def.timezone != null ? { timezone: def.timezone } : {}),
           ...(def.eventType != null ? { eventType: def.eventType } : {}),
           ...(def.condition != null ? { condition: def.condition } : {}),
           ...(def.threshold != null ? { threshold: def.threshold } : {}),
+          ...(def.checkInterval != null ? { checkInterval: def.checkInterval } : {}),
+          ...(def.filters != null ? { filters: def.filters } : {}),
           ...(def.webhookPath != null ? { webhookPath: def.webhookPath } : {}),
         },
       };
@@ -864,7 +879,13 @@ export function convertDefinitionToReactFlow(
     ...(e.targetHandle ? { targetHandle: e.targetHandle } : {}),
   }));
 
-  return { nodes, edges: rfEdges, skippedNodes };
+  // dedupedNodes and nodes are index-aligned (1:1 map above).
+  const withCommonFields = nodes.map((node, i) => ({
+    ...node,
+    data: { ...node.data, ...commonDefinitionFields(dedupedNodes[i]!) },
+  }));
+
+  return { nodes: withCommonFields, edges: rfEdges, skippedNodes };
 }
 
 /**

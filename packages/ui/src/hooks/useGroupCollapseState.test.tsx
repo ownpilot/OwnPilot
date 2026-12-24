@@ -39,6 +39,23 @@ afterEach(() => {
 });
 
 describe('useGroupCollapseState', () => {
+  it('persists sidebar groups separately from main-menu categories', () => {
+    const sidebarKey = 'ownpilot-sidebar-group-state';
+    localStorage.setItem(STORAGE_KEYS.GROUP_COLLAPSE, JSON.stringify({ workflows: false }));
+    const main = renderHook(() => useGroupCollapseState());
+    const sidebar = renderHook(() => useGroupCollapseState(sidebarKey));
+    expect(main.result.current.isOpen('workflows')).toBe(false);
+    expect(sidebar.result.current.isOpen('workflows')).toBe(true);
+    act(() => sidebar.result.current.toggle('workflows'));
+    expect(JSON.parse(localStorage.getItem(sidebarKey)!)).toEqual({ workflows: false });
+    sidebar.unmount();
+    const restored = renderHook(() => useGroupCollapseState(sidebarKey));
+    expect(restored.result.current.isOpen('workflows')).toBe(false);
+    expect(main.result.current.isOpen('workflows')).toBe(false);
+    main.unmount();
+    restored.unmount();
+  });
+
   it('defaults unknown groups to open', () => {
     const { result } = renderHook(() => useGroupCollapseState());
 

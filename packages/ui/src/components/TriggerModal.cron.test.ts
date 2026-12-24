@@ -65,6 +65,48 @@ describe('validateCron', () => {
     });
   });
 
+  describe('value with step (n/s) parity with the backend', () => {
+    it('accepts n/s in the minute field (every 3 minutes from minute 1)', () => {
+      const result = validateCron('1/3 * * * *');
+      expect(result.valid, result.error).toBe(true);
+    });
+
+    it('accepts n/s in the day field (every 2 days from the 1st)', () => {
+      const result = validateCron('0 0 1/2 * *');
+      expect(result.valid, result.error).toBe(true);
+    });
+
+    it('accepts n/s in the weekday field (every 2 days starting Monday)', () => {
+      const result = validateCron('0 0 * * 1/2');
+      expect(result.valid, result.error).toBe(true);
+    });
+
+    it('accepts n/s in the month field (every 3 months from January)', () => {
+      const result = validateCron('0 0 * 1/3 *');
+      expect(result.valid, result.error).toBe(true);
+    });
+
+    it('accepts n/s in a comma-separated list', () => {
+      const result = validateCron('1/3,15 * * * *');
+      expect(result.valid, result.error).toBe(true);
+    });
+
+    it('rejects n/s with step <= 0', () => {
+      expect(validateCron('1/0 * * * *').valid).toBe(false);
+      expect(validateCron('5/-1 * * * *').valid).toBe(false);
+    });
+
+    it('rejects n/s with start value out of field range', () => {
+      expect(validateCron('60/3 * * * *').valid).toBe(false); // minute 60 > 59
+      expect(validateCron('0 25/1 * * *').valid).toBe(false); // hour 25 > 23
+    });
+
+    it('rejects n/s with non-numeric step', () => {
+      expect(validateCron('1/abc * * * *').valid).toBe(false);
+      expect(validateCron('5/x * * * *').valid).toBe(false);
+    });
+  });
+
   describe('established behavior (unchanged)', () => {
     it('accepts a plain 5-field expression', () => {
       const result = validateCron('0 9 1 * *');

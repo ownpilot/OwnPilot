@@ -89,7 +89,9 @@ export function usePageData<T>(
       setError(message);
       onErrorRef.current?.(err);
     } finally {
-      if (generationRef.current === generation && !silent) setIsLoading(false);
+      // The newest load clears the spinner even when silent: a silent refetch
+      // that superseded an in-flight loud load is the only one left to do it.
+      if (generationRef.current === generation) setIsLoading(false);
     }
   }, []);
 

@@ -60,6 +60,21 @@ interface FileContentResult {
   size: number;
 }
 
+/**
+ * Encode a relative file path for the `/files/*` route segment by segment: the
+ * `/` separators stay, but `#`, `?` and `%` inside a name are escaped so the
+ * URL parser cannot truncate it into a different file's path. Dot segments
+ * cannot be escaped (the URL parser collapses `..` and `%2e%2e` alike, so
+ * `../../ext-2` would hit `/extensions/ext-2`), so they are refused.
+ */
+function encodeFilePath(path: string): string {
+  const segments = path.split('/');
+  if (segments.some((s) => s === '.' || s === '..')) {
+    throw new Error(`Invalid file path: ${path}`);
+  }
+  return segments.map(encodeURIComponent).join('/');
+}
+
 export const extensionsApi = {
   list: (params?: { status?: string; category?: string; format?: string }) => {
     const search = new URLSearchParams();
@@ -114,18 +129,20 @@ export const extensionsApi = {
 
   /** Read a single file's content */
   readFile: (id: string, path: string) =>
-    apiClient.get<FileContentResult>(`/extensions/${id}/files/${path}`),
+    apiClient.get<FileContentResult>(`/extensions/${id}/files/${encodeFilePath(path)}`),
 
   /** Write/create a file */
   writeFile: (id: string, path: string, content: string) =>
     apiClient.put<{ path: string; size: number; saved: boolean }>(
-      `/extensions/${id}/files/${path}`,
+      `/extensions/${id}/files/${encodeFilePath(path)}`,
       { content }
     ),
 
   /** Delete a file */
   deleteFile: (id: string, path: string) =>
-    apiClient.delete<{ path: string; deleted: boolean }>(`/extensions/${id}/files/${path}`),
+    apiClient.delete<{ path: string; deleted: boolean }>(
+      `/extensions/${id}/files/${encodeFilePath(path)}`
+    ),
 
   upload: async (file: File): Promise<{ package: ExtensionInfo; message: string }> => {
     const formData = new FormData();

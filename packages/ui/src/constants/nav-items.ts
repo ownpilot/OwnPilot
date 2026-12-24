@@ -3,6 +3,7 @@
  * Imported by Sidebar (Phase 2) and CustomizePage (Phase 3).
  * Source of truth for all nav items — do NOT duplicate in Layout.tsx.
  */
+import { AGENT_ROUTE_ALIASES } from './agent-routes';
 import type React from 'react';
 import {
   MessageSquare,
@@ -101,11 +102,7 @@ export const navGroups: NavGroup[] = [
       { to: '/plans', icon: ListChecks, label: 'Plans' },
       { to: '/triggers', icon: Zap, label: 'Triggers' },
       { to: '/workflows', icon: GitBranch, label: 'Workflows' },
-      { to: '/agentic', icon: Brain, label: 'Agentic Center' },
-      { to: '/autonomous', icon: Bot, label: 'Soul & Crew Hub' },
-      { to: '/mission-control', icon: Activity, label: 'Mission Control' },
-      { to: '/claws', icon: Zap, label: 'Claw Runners' },
-      { to: '/coding-agents', icon: Terminal, label: 'Code Runners (CLI)' },
+      { to: '/agents', icon: Bot, label: 'Agents' },
       { to: '/artifacts', icon: LayoutTemplate, label: 'Artifacts' },
       { to: '/canvas', icon: LayoutTemplate, label: 'Live Canvas' },
       { to: '/approvals', icon: ShieldCheck, label: 'Approvals' },
@@ -128,13 +125,11 @@ export const navGroups: NavGroup[] = [
     label: 'System',
     icon: Cpu,
     items: [
-      { to: '/agents', icon: Bot, label: 'Agent Presets' },
       { to: '/wizards', icon: Sparkles, label: 'Wizards' },
       { to: '/workspaces', icon: HardDrive, label: 'Workspaces' },
       { to: '/custom-data', icon: Database, label: 'Custom Data' },
       { to: '/costs', icon: DollarSign, label: 'Costs' },
       { to: '/logs', icon: Activity, label: 'Logs' },
-      { to: '/agent-observability', icon: Activity, label: 'Live Runtime' },
       { to: '/edge-devices', icon: Wifi, label: 'Edge Devices' },
       { to: '/tunnel', icon: Wifi, label: 'Tunnel' },
     ],
@@ -182,3 +177,20 @@ export const ALL_NAV_ITEMS: NavItem[] = [
 
 /** Lookup map: route path → NavItem (shared by Sidebar, HeaderItemsBar, etc.) */
 export const NAV_ITEM_MAP = new Map<string, NavItem>(ALL_NAV_ITEMS.map((item) => [item.to, item]));
+
+// Saved sidebar/header items retain their targets without cluttering the main menu.
+const agentFeatures: NavItem[] = [
+  { to: '/agents/runners', icon: Zap, label: 'Runners' },
+  { to: '/agents/code', icon: Terminal, label: 'Code' },
+  { to: '/agents/profiles', icon: Bot, label: 'Profiles' },
+  { to: '/agents/profiles/scheduled', icon: UserCircle, label: 'Scheduled Profiles' },
+  { to: '/agents/teams', icon: Users, label: 'Teams' },
+  { to: '/agents/tasks', icon: Brain, label: 'Tasks' },
+  { to: '/agents/activity', icon: Activity, label: 'Activity' },
+  { to: '/agents/activity/metrics', icon: Activity, label: 'Runtime Metrics' },
+];
+for (const item of agentFeatures) NAV_ITEM_MAP.set(item.to, item);
+for (const [alias, target] of Object.entries(AGENT_ROUTE_ALIASES)) {
+  NAV_ITEM_MAP.set(alias, NAV_ITEM_MAP.get(target)!);
+}
+NAV_ITEM_MAP.set('/autonomous', NAV_ITEM_MAP.get('/agents/profiles/scheduled')!);

@@ -121,8 +121,10 @@ export function useAutoCompact(opts: {
   model: string;
   /** The ChatProvider's sessionInfo setter — applySessionInfo writes through it. */
   setSessionInfo: (info: SessionInfo | null) => void;
+  /** Current conversation (session) id, read at call time — the gateway caches the chat agent per conversation. */
+  getConversationId?: () => string | null;
 }): UseAutoCompactResult {
-  const { provider, model, setSessionInfo } = opts;
+  const { provider, model, setSessionInfo, getConversationId } = opts;
 
   const [isCompacting, setIsCompacting] = useState(false);
   const [autoCompactPrompt, setAutoCompactPrompt] = useState<AutoCompactPromptState | null>(null);
@@ -195,7 +197,12 @@ export function useAutoCompact(opts: {
       setIsCompacting(true);
       setAutoCompactPrompt(null);
       try {
-        const d = await chatApi.compactContext(provider, model, keepRecentMessages);
+        const d = await chatApi.compactContext(
+          provider,
+          model,
+          keepRecentMessages,
+          getConversationId?.() ?? undefined
+        );
         if (d?.session) {
           // Server returns post-compact SessionInfo — apply it directly so
           // the bar reflects the new state without waiting for the next msg.
@@ -223,7 +230,7 @@ export function useAutoCompact(opts: {
         setIsCompacting(false);
       }
     },
-    [provider, model, applySessionInfo]
+    [provider, model, applySessionInfo, getConversationId]
   );
 
   return {

@@ -19,7 +19,7 @@
 
   --color-text-primary: #0f172a;
   --color-text-secondary: #475569;
-  --color-text-muted: #94a3b8;
+  --color-text-muted: oklch(0.49 0.03 260);
 
   --color-border: #e2e8f0;
   --color-border-focus: #3b82f6;
@@ -31,7 +31,7 @@
 
   --color-dark-text-primary: #f8fafc;
   --color-dark-text-secondary: #cbd5e1;
-  --color-dark-text-muted: #64748b;
+  --color-dark-text-muted: oklch(0.78 0.02 260);
 
   --color-dark-border: #334155;
 
@@ -196,7 +196,7 @@ html.claude body {
 
 /* Focus styles */
 *:focus-visible {
-  @apply outline-none ring-2 ring-primary ring-offset-2;
+  @apply outline-none ring-2 ring-primary ring-offset-2 ring-offset-bg-primary dark:ring-offset-dark-bg-primary;
 }
 
 /* Selection */

@@ -1,6 +1,7 @@
 import type { WidgetProps } from './widget-types';
 import { WidgetShell } from './WidgetShell';
 import { safeAudioSrc } from './media-url';
+import { RemoteMediaGate } from './RemoteMediaGate';
 
 interface AudioItem {
   src: string;
@@ -80,13 +81,15 @@ function AudioItemRenderer({ item }: { item: AudioItem }) {
         </div>
       )}
       {safeSrc ? (
-        <audio
-          src={safeSrc}
-          autoPlay={autoplay}
-          loop={loop}
-          controls={controls}
-          className="w-full"
-        />
+        <RemoteMediaGate srcs={[safeSrc]} kind="audio">
+          <audio
+            src={safeSrc}
+            autoPlay={autoplay}
+            loop={loop}
+            controls={controls}
+            className="w-full"
+          />
+        </RemoteMediaGate>
       ) : (
         <p className="text-sm text-error">Blocked audio URL</p>
       )}

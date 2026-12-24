@@ -197,6 +197,66 @@ describe('apiClient.post', () => {
   });
 });
 
+describe('non-JSON request and response bodies (F502)', () => {
+  const CSV = 'id,name\n1,Alice\n2,"Bob, Jr."';
+
+  it('sends a string body with a caller-chosen text Content-Type verbatim', async () => {
+    mockFetch.mockResolvedValueOnce(okEnvelope({ imported: 2 }));
+
+    await apiClient.post('/db/import/csv/notes', CSV, {
+      headers: { 'Content-Type': 'text/csv', 'X-Admin-Key': 'k' },
+    });
+
+    const [, init] = mockFetch.mock.calls[0]! as [string, RequestInit];
+    // JSON-encoding would quote the text and escape its newlines -> one bogus row.
+    expect(init.body).toBe(CSV);
+    expect((init.headers as Record<string, string>)['Content-Type']).toBe('text/csv');
+  });
+
+  it('still JSON-encodes a string body when no or a JSON Content-Type is given', async () => {
+    mockFetch.mockResolvedValue(okEnvelope({}));
+
+    await apiClient.post('/notes', 'plain');
+    await apiClient.post('/notes', 'plain', { headers: { 'Content-Type': 'application/json' } });
+
+    for (const [, init] of mockFetch.mock.calls as Array<[string, RequestInit]>) {
+      expect(init.body).toBe(JSON.stringify('plain'));
+      expect((init.headers as Record<string, string>)['Content-Type']).toBe('application/json');
+    }
+  });
+
+  it("responseType 'text' returns a raw 2xx body instead of failing JSON parsing", async () => {
+    mockFetch.mockResolvedValueOnce(
+      new Response(CSV, { status: 200, headers: { 'Content-Type': 'text/csv' } })
+    );
+
+    await expect(
+      apiClient.get<string>('/db/export/csv/notes', { responseType: 'text' })
+    ).resolves.toBe(CSV);
+  });
+
+  it("responseType 'text' still surfaces the JSON error envelope on failure", async () => {
+    mockFetch.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({ success: false, error: { code: 'ACCESS_DENIED', message: 'bad key' } }),
+        { status: 403, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
+    const err = await apiClient
+      .get<string>('/db/export/csv/notes', { responseType: 'text' })
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err).toMatchObject({ status: 403, code: 'ACCESS_DENIED', message: 'bad key' });
+  });
+
+  it('without responseType a text body is still a PARSE_ERROR (envelope endpoints unchanged)', async () => {
+    mockFetch.mockResolvedValueOnce(new Response(CSV, { status: 200 }));
+
+    await expect(apiClient.get('/tasks')).rejects.toMatchObject({ code: 'PARSE_ERROR' });
+  });
+});
+
 describe('apiClient.put', () => {
   it('uses PUT method', async () => {
     mockFetch.mockResolvedValueOnce(okEnvelope({ id: 'task-1' }));

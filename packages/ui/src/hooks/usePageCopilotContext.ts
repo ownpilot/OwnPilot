@@ -12,6 +12,7 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useLocation } from 'react-router';
+import { agentContextPath } from '../constants/agent-routes';
 import { PAGE_COPILOT_REGISTRY } from '../constants/page-copilot-registry';
 import type { PageCopilotConfig, PageContextData } from '../types/page-copilot';
 
@@ -29,6 +30,7 @@ function buildCacheKey(sectionId: string, entityId: string | undefined): string 
 /** Parse route pathname into sectionId and optional entityId.
  * Exported for testing. */
 export function parseRoute(pathname: string): { sectionId: string; entityId: string | undefined } {
+  pathname = agentContextPath(pathname);
   const segments = pathname.split('/').filter(Boolean);
 
   // /settings/mcp-servers → sectionId='mcp-servers', no entityId

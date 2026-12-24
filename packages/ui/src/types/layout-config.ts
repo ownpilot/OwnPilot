@@ -15,7 +15,7 @@
  *   - If in config array → shown. If not → hidden.
  */
 
-export const LAYOUT_CONFIG_VERSION = 11;
+export const LAYOUT_CONFIG_VERSION = 12;
 
 /** How pinned header items render */
 export type HeaderItemDisplayMode = 'icon' | 'icon-text' | 'text';
@@ -121,30 +121,14 @@ export const DEFAULT_SIDEBAR_SECTIONS: SidebarSectionConfig[] = [
   // Nav items (individual page links — was "pinned" section)
   { id: '/', order: 0 },
   { id: '/dashboard', order: 1 },
-  // Mission Control — single-pane operator view of the entire autonomous
-  // fleet (claw cards + inline controls + escalation queue + activity feed).
-  // Pinned right after Dashboard so it's the headline operator surface.
-  { id: '/mission-control', order: 2 },
+  { id: '/agents', order: 2 },
   // Core UI controls
   { id: 'search', order: 3 },
   { id: 'scheduled', order: 4 },
   { id: 'customize', order: 5 },
-  // Headline autonomous-agent runtime — pinned by default so the Claw
-  // operator surface (plan, queue intent, reset failures, live events) is
-  // one click away without an enable-via-customize step. Was previously
-  // only reachable through the "AI & Automation" nav group, which itself
-  // had to be enabled, making the entire claw stack invisible by default.
-  { id: '/claws', order: 6 },
-  // Agentic Center — unified autonomous task execution across all agent types
-  { id: '/agentic', order: 7 },
   // Data (shown by default, user can remove)
   { id: 'workspaces', order: 8, style: 'accordion' },
   { id: 'workflows', order: 9, style: 'accordion' },
-  // Live claw list (top 5) right alongside workspaces/workflows so the
-  // running runtimes are visible at a glance.
-  { id: 'claws', order: 10, style: 'accordion' },
-  // Recent agentic executions
-  { id: 'agentic-executions', order: 11, style: 'accordion' },
   { id: 'recents', order: 12, style: 'accordion' },
 ];
 
@@ -159,9 +143,9 @@ export const SIDEBAR_SECTION_LABELS: Record<string, string> = {
   workflows: 'Workflows',
   recents: 'Recent Chats',
   // AI & Automation
-  agents: 'Agents',
-  claws: 'Claws',
-  'agentic-executions': 'Agentic Tasks',
+  agents: 'Profiles',
+  claws: 'Runners',
+  'agentic-executions': 'Task History',
   triggers: 'Triggers',
   artifacts: 'Artifacts',
   // Tools & Extensions

@@ -1,3 +1,4 @@
+import { agentContextPath } from '../constants/agent-routes';
 /**
  * usePageContext — route-based context detection hook
  *
@@ -132,7 +133,7 @@ export function usePageContext(): UsePageContextResult {
   }, []);
 
   useEffect(() => {
-    resolveContext(location.pathname);
+    resolveContext(agentContextPath(location.pathname));
   }, [location.pathname, resolveContext]);
 
   return { context, isLoading };

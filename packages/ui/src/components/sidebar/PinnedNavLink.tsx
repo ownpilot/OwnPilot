@@ -16,6 +16,7 @@ interface PinnedNavLinkProps {
   badge?: number;
   onCloseCustomize?: () => void;
   isCustomizeOpen?: boolean;
+  isCollapsed?: boolean;
 }
 
 export function PinnedNavLink({
@@ -23,6 +24,7 @@ export function PinnedNavLink({
   badge,
   onCloseCustomize,
   isCustomizeOpen,
+  isCollapsed = false,
 }: PinnedNavLinkProps) {
   const Icon = item.icon;
   const location = useLocation();
@@ -51,18 +53,26 @@ export function PinnedNavLink({
       to={item.to}
       end={item.to === '/'}
       onClick={handleClick}
+      title={isCollapsed ? item.label : undefined}
+      aria-label={item.label}
       className={({ isActive }) =>
-        `flex items-center gap-2 px-3 py-2.5 md:py-1.5 rounded-md transition-all text-base ${
+        `relative flex min-w-0 items-center border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${isCollapsed ? 'min-h-14 flex-col justify-center gap-1 rounded-xl px-1 py-2' : 'gap-2 rounded-lg px-3 py-2.5 md:py-2'} text-sm ${
           isActive && !isCustomizeOpen && !hasActiveConversation
-            ? 'bg-primary/10 text-primary border-l-[3px] border-primary'
-            : 'text-text-secondary dark:text-dark-text-secondary hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary hover:translate-x-0.5'
+            ? 'border-primary/25 bg-primary/10 font-medium text-primary'
+            : 'border-transparent text-text-secondary dark:text-dark-text-secondary hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary'
         }`
       }
     >
-      <Icon className="w-4 h-4 shrink-0" />
-      <span className="truncate flex-1">{item.label}</span>
+      <Icon className={`${isCollapsed ? 'h-5 w-5' : 'h-4 w-4'} shrink-0`} />
+      <span
+        className={isCollapsed ? 'max-w-full truncate text-[10px] leading-3' : 'truncate flex-1'}
+      >
+        {item.label}
+      </span>
       {badge != null && badge > 0 && (
-        <span className="ml-auto min-w-[1.25rem] h-5 px-1 flex items-center justify-center rounded-full bg-error text-white text-[10px] font-bold leading-none">
+        <span
+          className={`${isCollapsed ? 'absolute -right-1 -top-1' : 'ml-auto'} min-w-[1.25rem] h-5 px-1 flex items-center justify-center rounded-full bg-error text-white text-[10px] font-bold leading-none`}
+        >
           {badge > 99 ? '99+' : badge}
         </span>
       )}

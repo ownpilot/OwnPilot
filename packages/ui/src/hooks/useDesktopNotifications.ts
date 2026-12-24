@@ -11,6 +11,14 @@ import { STORAGE_KEYS } from '../constants/storage-keys';
 
 type Permission = NotificationPermission | 'unsupported';
 
+function readEnabled(): boolean {
+  try {
+    return localStorage.getItem(STORAGE_KEYS.DESKTOP_NOTIFICATIONS) === 'true';
+  } catch {
+    return false;
+  }
+}
+
 export function useDesktopNotifications() {
   const supported = typeof window !== 'undefined' && 'Notification' in window;
 
@@ -41,7 +49,12 @@ export function useDesktopNotifications() {
 
   const notify = useCallback(
     (title: string, options?: NotificationOptions) => {
-      if (!supported || !enabled || permission !== 'granted') return;
+      if (!supported) return;
+      // Read the live permission and the persisted toggle, not this instance's
+      // state: the always-mounted RealtimeBridge calls notify() while the
+      // Settings page owns a separate instance that requests/toggles, so this
+      // instance's copy goes stale until a reload.
+      if (Notification.permission !== 'granted' || !readEnabled()) return;
       // Only notify when tab is not focused
       if (document.hasFocus()) return;
 
@@ -59,7 +72,7 @@ export function useDesktopNotifications() {
         clearTimeout(timer);
       };
     },
-    [supported, enabled, permission]
+    [supported]
   );
 
   return {

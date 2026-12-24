@@ -165,7 +165,11 @@ describe('computeAutoCompactPrompt', () => {
 // ── useAutoCompact ──
 
 /** Manual renderHook equivalent using createRoot */
-function mountAutoCompact(provider: string, model: string) {
+function mountAutoCompact(
+  provider: string,
+  model: string,
+  getConversationId?: () => string | null
+) {
   const setSessionInfo = vi.fn();
   const resultRef: { current: ReturnType<typeof useAutoCompact> | null } = { current: null };
   const container = document.createElement('div');
@@ -173,7 +177,7 @@ function mountAutoCompact(provider: string, model: string) {
   const root = createRoot(container);
 
   function TestComponent() {
-    const result = useAutoCompact({ provider, model, setSessionInfo });
+    const result = useAutoCompact({ provider, model, setSessionInfo, getConversationId });
     resultRef.current = result;
     return null;
   }
@@ -283,11 +287,30 @@ describe('useAutoCompact', () => {
     } as never);
     const t = mountAutoCompact('openai', 'gpt-4');
     const res = await act(async () => t.resultRef.current!.compactSession(6));
-    expect(chatApi.compactContext).toHaveBeenCalledWith('openai', 'gpt-4', 6);
+    expect(chatApi.compactContext).toHaveBeenCalledWith('openai', 'gpt-4', 6, undefined);
     expect(res.compacted).toBe(true);
     expect(res.removedMessages).toBe(5);
     expect(res.savedTokens).toBe(70_000);
     expect(t.resultRef.current!.lastCompactionSummary).toBe('Compacted summary');
+    t.cleanup();
+  });
+
+  it('compactSession sends the current conversation id', async () => {
+    // Regression: the gateway caches the web chat agent per conversation, so a
+    // compaction request without the id always came back `no_agent`.
+    vi.mocked(chatApi.compactContext).mockResolvedValue({
+      compacted: false,
+      reason: 'too_few_messages',
+      removedMessages: 0,
+      newTokenEstimate: 0,
+    } as never);
+    let current: string | null = 'conv-a';
+    const t = mountAutoCompact('openai', 'gpt-4', () => current);
+    await act(async () => t.resultRef.current!.compactSession());
+    expect(chatApi.compactContext).toHaveBeenLastCalledWith('openai', 'gpt-4', undefined, 'conv-a');
+    current = 'conv-b'; // read at call time, not captured at mount
+    await act(async () => t.resultRef.current!.compactSession(4));
+    expect(chatApi.compactContext).toHaveBeenLastCalledWith('openai', 'gpt-4', 4, 'conv-b');
     t.cleanup();
   });
 

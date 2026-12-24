@@ -272,6 +272,7 @@ export function MiniTerminal() {
   // Hidden on /coding-agents and mobile
   if (
     location.pathname === '/coding-agents' ||
+    location.pathname === '/agents/code' ||
     location.pathname.startsWith('/settings/coding-agents') ||
     isMobile
   )

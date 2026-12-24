@@ -793,3 +793,40 @@ describe('convertDefinitionToReactFlow', () => {
     expect(result.nodes[0]!.position).toEqual({ x: 300, y: 100 });
   });
 });
+
+describe('definition round-trip of copilot-documented fields (round 76, F762)', () => {
+  it('carries outputAlias / retryCount / timeoutMs and trigger timezone into canvas nodes', () => {
+    const { nodes } = convertDefinitionToReactFlow({
+      name: 'wf',
+      nodes: [
+        {
+          id: 'node_1',
+          type: 'trigger',
+          triggerType: 'schedule',
+          cron: '0 8 * * *',
+          timezone: 'Europe/Istanbul',
+          checkInterval: 60000,
+        },
+        { id: 'node_2', tool: 'get_weather', outputAlias: 'weather', retryCount: 2 },
+        { id: 'node_3', type: 'llm', userMessage: '{{weather}}', timeoutMs: 5000 },
+        { id: 'node_4', type: 'code', code: '1', outputAlias: '' },
+      ],
+      edges: [],
+    });
+    const data = (id: string) => nodes.find((n) => n.id === id)!.data as Record<string, unknown>;
+    expect(data('node_1')).toMatchObject({ timezone: 'Europe/Istanbul', checkInterval: 60000 });
+    expect(data('node_2')).toMatchObject({ outputAlias: 'weather', retryCount: 2 });
+    expect(data('node_3')).toMatchObject({ timeoutMs: 5000 });
+    expect(data('node_4')).not.toHaveProperty('outputAlias');
+  });
+
+  it('survives canvas -> buildWorkflowDefinition -> convertDefinitionToReactFlow', () => {
+    const canvas = [
+      makeNode('httpRequestNode', { label: 'H', url: 'u', retryCount: 3, timeoutMs: 1000 }, 'h'),
+      makeNode('mapNode', { label: 'M', arrayExpression: 'x', outputAlias: 'mapped' }, 'm'),
+    ];
+    const { nodes } = convertDefinitionToReactFlow(buildWorkflowDefinition('wf', canvas));
+    expect(nodes.find((n) => n.id === 'h')!.data).toMatchObject({ retryCount: 3, timeoutMs: 1000 });
+    expect(nodes.find((n) => n.id === 'm')!.data).toMatchObject({ outputAlias: 'mapped' });
+  });
+});

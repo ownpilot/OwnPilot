@@ -21,7 +21,19 @@ export interface ChatRequestBody {
   historyLength?: number;
 }
 
+export interface GenerationRequestBody {
+  message: string;
+  systemPrompt?: string;
+  provider?: string;
+  model?: string;
+}
+
 export const chatApi = {
+  /** Tool-free, isolated completion; does not create an agent or chat history. */
+  generate: (body: GenerationRequestBody, options?: StreamOptions) =>
+    apiClient.post<{ message: string }>('/chat/generate', { ...body, stream: false }, options),
+  generateStream: (body: GenerationRequestBody, options?: StreamOptions) =>
+    apiClient.stream('/chat/generate', { ...body, stream: true }, options),
   /** Send a chat message — returns raw Response for SSE streaming */
   send: (body: ChatRequestBody, options?: StreamOptions) =>
     apiClient.stream('/chat', body, options),
@@ -115,14 +127,25 @@ export const chatApi = {
 
   // ---- Context Management ----
 
-  /** Get detailed context breakdown for current session */
-  getContextDetail: (provider: string, model: string) =>
+  /**
+   * Get detailed context breakdown for current session. The gateway caches the
+   * web chat agent per conversation, so pass the conversation (session) id.
+   */
+  getContextDetail: (provider: string, model: string, conversationId?: string) =>
     apiClient.get<{ breakdown: ContextBreakdown | null }>('/chat/context-detail', {
-      params: { provider, model } as Record<string, string>,
+      params: { provider, model, ...(conversationId && { conversationId }) } as Record<
+        string,
+        string
+      >,
     }),
 
-  /** Compact conversation context by summarizing old messages */
-  compactContext: (provider: string, model: string, keepRecentMessages?: number) =>
+  /** Compact conversation context by summarizing old messages (conversationId: see getContextDetail) */
+  compactContext: (
+    provider: string,
+    model: string,
+    keepRecentMessages?: number,
+    conversationId?: string
+  ) =>
     apiClient.post<{
       compacted: boolean;
       reason?: string;
@@ -131,7 +154,12 @@ export const chatApi = {
       newTokenEstimate: number;
       previousTokenEstimate?: number;
       session?: SessionInfo;
-    }>('/chat/compact', { provider, model, keepRecentMessages }),
+    }>('/chat/compact', {
+      provider,
+      model,
+      keepRecentMessages,
+      ...(conversationId && { conversationId }),
+    }),
 
   /** Fetch and extract text from a URL (for ToolPicker URL tab) */
   fetchUrl: (url: string) =>

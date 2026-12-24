@@ -165,6 +165,14 @@ export interface ChatSessionSnapshot {
   suggestions: Array<{ title: string; detail: string }>;
   extractedMemories: Array<{ type: string; content: string; importance?: number }>;
   pendingApproval: ApprovalRequest | null;
+  /**
+   * Stream generation that owned this conversation when it was captured. A
+   * stream still running in the background re-attaches on restore, and one
+   * that finishes while the tab is in the background lands in this snapshot.
+   */
+  streamGen?: number;
+  /** In-flight request's controller, so Stop still works after switching back. */
+  abortController?: AbortController | null;
 }
 
 export interface FailedChatRequest {

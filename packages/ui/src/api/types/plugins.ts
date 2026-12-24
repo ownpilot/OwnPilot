@@ -31,7 +31,8 @@ export interface PluginInfo {
   grantedPermissions?: string[];
   tools: string[];
   toolCount?: number;
-  handlers: string[];
+  /** GET /plugins sends only the number of message handlers, not their names. */
+  handlerCount: number;
   error?: string;
   installedAt: string;
   updatedAt?: string;

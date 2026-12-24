@@ -53,6 +53,46 @@ describe('useLayoutConfig', () => {
     localStorage.clear();
   });
 
+  it('consolidates legacy runtime navigation while preserving data panels and header pins', () => {
+    localStorage.setItem(
+      STORAGE_KEYS.LAYOUT_CONFIG,
+      JSON.stringify({
+        ...DEFAULT_LAYOUT_CONFIG,
+        version: 11,
+        header: {
+          ...DEFAULT_LAYOUT_CONFIG.header,
+          zones: {
+            ...DEFAULT_LAYOUT_CONFIG.header.zones,
+            left: { displayMode: 'icon', entries: [{ type: 'item', path: '/claws' }] },
+          },
+        },
+        sidebar: {
+          width: 'wide',
+          sections: [
+            { id: '/dashboard', order: 0 },
+            { id: '/claws', order: 1 },
+            { id: '/mission-control', order: 2 },
+            { id: '/agentic', order: 3 },
+            { id: 'claws', order: 4, style: 'accordion' },
+            { id: '/notes', order: 5 },
+          ],
+        },
+      })
+    );
+    const { result, unmount } = renderHook(() => useLayoutConfig(), { wrapper });
+    expect(result.current.config.sidebar.sections.map((section) => section.id)).toEqual([
+      '/dashboard',
+      '/agents',
+      'claws',
+      '/notes',
+    ]);
+    expect(result.current.config.sidebar.width).toBe('wide');
+    expect(result.current.config.header.zones.left.entries).toEqual([
+      { type: 'item', path: '/claws' },
+    ]);
+    unmount();
+  });
+
   // ── Provider guard ──
 
   it('throws when used outside LayoutConfigProvider', () => {
@@ -102,8 +142,6 @@ describe('useLayoutConfig', () => {
     expect(result.current.config.sidebar.width).toBe('wide');
     expect(result.current.config.sidebar.sections.map((section) => section.id)).toEqual([
       '/dashboard',
-      '/agentic',
-      'agentic-executions',
     ]);
 
     const persisted = JSON.parse(
@@ -346,242 +384,38 @@ describe('useLayoutConfig', () => {
     unmount();
   });
 
-  it('migrates v7 config adding claws sections', () => {
-    localStorage.setItem(
-      STORAGE_KEYS.LAYOUT_CONFIG,
-      JSON.stringify({
-        version: 7,
-        header: DEFAULT_LAYOUT_CONFIG.header,
-        customGroups: [],
-        sidebar: {
-          width: 'default',
-          sections: [
-            { id: '/dashboard', order: 0 },
-            { id: 'customize', order: 1 },
-          ],
-        },
-      })
-    );
-
-    const { result, unmount } = renderHook(() => useLayoutConfig(), { wrapper });
-
-    const ids = result.current.config.sidebar.sections.map((s) => s.id);
-    expect(ids).toContain('/claws');
-    expect(ids).toContain('claws');
-
-    unmount();
-  });
-
-  it('migrates v7 config skips adding claws when already present', () => {
-    localStorage.setItem(
-      STORAGE_KEYS.LAYOUT_CONFIG,
-      JSON.stringify({
-        version: 7,
-        header: DEFAULT_LAYOUT_CONFIG.header,
-        customGroups: [],
-        sidebar: {
-          width: 'default',
-          sections: [
-            { id: '/dashboard', order: 0 },
-            { id: '/claws', order: 1 },
-            { id: 'claws', order: 2 },
-          ],
-        },
-      })
-    );
-
-    const { result, unmount } = renderHook(() => useLayoutConfig(), { wrapper });
-
-    expect(result.current.config.version).toBe(LAYOUT_CONFIG_VERSION);
-    // Claws should not be duplicated
-    const ids = result.current.config.sidebar.sections.map((s) => s.id);
-    expect(ids.filter((id) => id === '/claws')).toHaveLength(1);
-
-    unmount();
-  });
-
-  it('chains v7→v8→v9→v10→v11 in a single load', () => {
-    localStorage.setItem(
-      STORAGE_KEYS.LAYOUT_CONFIG,
-      JSON.stringify({
-        version: 7,
-        header: DEFAULT_LAYOUT_CONFIG.header,
-        customGroups: [],
-        sidebar: {
-          width: 'default',
-          sections: [
-            { id: '/dashboard', order: 0 },
-            { id: 'customize', order: 1 },
-          ],
-        },
-      })
-    );
-
-    const { result, unmount } = renderHook(() => useLayoutConfig(), { wrapper });
-
-    expect(result.current.config.version).toBe(LAYOUT_CONFIG_VERSION);
-    const ids = result.current.config.sidebar.sections.map((s) => s.id);
-    expect(ids).toContain('/claws');
-    expect(ids).toContain('/mission-control');
-    expect(ids).toContain('/agentic');
-    expect(ids).toContain('agentic-executions');
-    expect(ids).toContain('claws');
-
-    unmount();
-  });
-
-  it('migrates v8 config adding mission-control section', () => {
-    localStorage.setItem(
-      STORAGE_KEYS.LAYOUT_CONFIG,
-      JSON.stringify({
-        version: 8,
-        header: DEFAULT_LAYOUT_CONFIG.header,
-        customGroups: [],
-        sidebar: {
-          width: 'default',
-          sections: [
-            { id: '/dashboard', order: 0 },
-            { id: 'workspaces', order: 1 },
-          ],
-        },
-      })
-    );
-
-    const { result, unmount } = renderHook(() => useLayoutConfig(), { wrapper });
-
-    const ids = result.current.config.sidebar.sections.map((s) => s.id);
-    expect(ids).toContain('/mission-control');
-
-    unmount();
-  });
-
-  it('migrates v8 config inserts mission-control at top when no /dashboard', () => {
-    localStorage.setItem(
-      STORAGE_KEYS.LAYOUT_CONFIG,
-      JSON.stringify({
-        version: 8,
-        header: DEFAULT_LAYOUT_CONFIG.header,
-        customGroups: [],
-        sidebar: {
-          width: 'default',
-          sections: [{ id: 'workspaces', order: 0 }],
-        },
-      })
-    );
-
-    const { result, unmount } = renderHook(() => useLayoutConfig(), { wrapper });
-
-    const ids = result.current.config.sidebar.sections.map((s) => s.id);
-    expect(ids[0]).toBe('/mission-control');
-
-    unmount();
-  });
-
-  it('migrates v9 config adding agentic sections', () => {
-    localStorage.setItem(
-      STORAGE_KEYS.LAYOUT_CONFIG,
-      JSON.stringify({
-        version: 9,
-        header: DEFAULT_LAYOUT_CONFIG.header,
-        customGroups: [],
-        sidebar: {
-          width: 'default',
-          sections: [
-            { id: '/dashboard', order: 0 },
-            { id: 'workspaces', order: 1 },
-          ],
-        },
-      })
-    );
-
-    const { result, unmount } = renderHook(() => useLayoutConfig(), { wrapper });
-
-    const ids = result.current.config.sidebar.sections.map((s) => s.id);
-    expect(ids).toContain('/agentic');
-    expect(ids).toContain('agentic-executions');
-
-    unmount();
-  });
-
-  it('migrates v9 config skips adding agentic sections when already present', () => {
-    localStorage.setItem(
-      STORAGE_KEYS.LAYOUT_CONFIG,
-      JSON.stringify({
-        version: 9,
-        header: DEFAULT_LAYOUT_CONFIG.header,
-        customGroups: [],
-        sidebar: {
-          width: 'default',
-          sections: [
-            { id: '/dashboard', order: 0 },
-            { id: '/agentic', order: 1 },
-            { id: 'agentic-executions', order: 2 },
-          ],
-        },
-      })
-    );
-
-    const { result, unmount } = renderHook(() => useLayoutConfig(), { wrapper });
-
-    const ids = result.current.config.sidebar.sections.map((s) => s.id);
-    expect(ids.filter((id) => id === '/agentic')).toHaveLength(1);
-
-    unmount();
-  });
-
-  it('migrates v9 config with /mission-control anchor for agentic insertion', () => {
-    localStorage.setItem(
-      STORAGE_KEYS.LAYOUT_CONFIG,
-      JSON.stringify({
-        version: 9,
-        header: DEFAULT_LAYOUT_CONFIG.header,
-        customGroups: [],
-        sidebar: {
-          width: 'default',
-          sections: [
-            { id: '/mission-control', order: 0 },
-            { id: 'workspaces', order: 1 },
-          ],
-        },
-      })
-    );
-
-    const { result, unmount } = renderHook(() => useLayoutConfig(), { wrapper });
-
-    const ids = result.current.config.sidebar.sections.map((s) => s.id);
-    const mcIdx = ids.indexOf('/mission-control');
-    const agenticIdx = ids.indexOf('/agentic');
-    expect(agenticIdx).toBe(mcIdx + 1);
-
-    unmount();
-  });
-
-  it('migrates v10 config that already has agentic sections', () => {
-    localStorage.setItem(
-      STORAGE_KEYS.LAYOUT_CONFIG,
-      JSON.stringify({
-        version: 10,
-        header: DEFAULT_LAYOUT_CONFIG.header,
-        customGroups: [],
-        sidebar: {
-          width: 'default',
-          sections: [
-            { id: '/dashboard', order: 0 },
-            { id: '/agentic', order: 1 },
-            { id: 'agentic-executions', order: 2 },
-          ],
-        },
-      })
-    );
-
-    const { result, unmount } = renderHook(() => useLayoutConfig(), { wrapper });
-
-    expect(result.current.config.version).toBe(LAYOUT_CONFIG_VERSION);
-    const ids = result.current.config.sidebar.sections.map((s) => s.id);
-    expect(ids.filter((id) => id === '/agentic')).toHaveLength(1);
-
-    unmount();
-  });
+  it.each([7, 8, 9, 10, 11])(
+    'preserves layout choices and consolidates runtime links from v%s',
+    (version) => {
+      localStorage.setItem(
+        STORAGE_KEYS.LAYOUT_CONFIG,
+        JSON.stringify({
+          ...DEFAULT_LAYOUT_CONFIG,
+          version,
+          sidebar: {
+            width: 'wide',
+            sections: [
+              { id: '/dashboard', order: 0 },
+              { id: '/mission-control', order: 1 },
+              { id: '/claws', order: 2 },
+              { id: '/coding-agents', order: 3 },
+              { id: '/agentic', order: 4 },
+              { id: 'workspaces', order: 5, style: 'flat' },
+            ],
+          },
+        })
+      );
+      const { result, unmount } = renderHook(() => useLayoutConfig(), { wrapper });
+      expect(result.current.config.version).toBe(LAYOUT_CONFIG_VERSION);
+      expect(result.current.config.sidebar.width).toBe('wide');
+      expect(result.current.config.sidebar.sections).toEqual([
+        { id: '/dashboard', order: 0 },
+        { id: '/agents', order: 1 },
+        { id: 'workspaces', order: 2, style: 'flat' },
+      ]);
+      unmount();
+    }
+  );
 
   it('removes pinned section from current-version config via re-run V6 migration', () => {
     // readConfig re-runs V6→...→V11 when hasPinned/hasFooter at current version.
@@ -615,7 +449,7 @@ describe('useLayoutConfig', () => {
     unmount();
   });
 
-  it('repairs config missing /agentic section at current version', () => {
+  it('does not re-add runtime sections removed by the user', () => {
     localStorage.setItem(
       STORAGE_KEYS.LAYOUT_CONFIG,
       JSON.stringify({
@@ -635,8 +469,7 @@ describe('useLayoutConfig', () => {
     const { result, unmount } = renderHook(() => useLayoutConfig(), { wrapper });
 
     const ids = result.current.config.sidebar.sections.map((s) => s.id);
-    expect(ids).toContain('/agentic');
-    expect(ids).toContain('agentic-executions');
+    expect(ids).toEqual(['/dashboard', 'workspaces']);
 
     unmount();
   });

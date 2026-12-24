@@ -5,6 +5,8 @@ import {
   formatToolName,
   formatCurrency,
   timeAgo,
+  parseLocalDay,
+  isDayString,
 } from './formatters.js';
 
 describe('formatNumber', () => {
@@ -128,5 +130,33 @@ describe('timeAgo', () => {
     expect(timeAgo('2026-07-02T12:00:00.000Z', { absoluteAfterDays: 5 })).toBe(
       new Date('2026-07-02T12:00:00.000Z').toLocaleDateString()
     );
+  });
+});
+
+describe('parseLocalDay / isDayString (round 89)', () => {
+  const ORIGINAL_TZ = process.env.TZ;
+  afterEach(() => {
+    if (ORIGINAL_TZ === undefined) delete process.env.TZ;
+    else process.env.TZ = ORIGINAL_TZ;
+  });
+  const ymd = (d: Date) => [d.getFullYear(), d.getMonth() + 1, d.getDate()];
+
+  it.each(['America/New_York', 'Asia/Tokyo'])(
+    'reads the stored day of a TIMESTAMP wire value in %s (F890)',
+    (tz) => {
+      process.env.TZ = tz;
+      // goal dueDate arrives as the pg-parsed TIMESTAMP: 'YYYY-MM-DDT00:00:00.000Z'.
+      // Splitting the whole string on '-' gave NaN -> "Invalid Date".
+      expect(ymd(parseLocalDay('2026-09-13T00:00:00.000Z'))).toEqual([2026, 9, 13]);
+      expect(ymd(parseLocalDay('2026-09-13T23:30:00.000Z'))).toEqual([2026, 9, 13]);
+      expect(ymd(parseLocalDay('2026-09-13'))).toEqual([2026, 9, 13]);
+    }
+  );
+
+  it('isDayString accepts only a bare YYYY-MM-DD', () => {
+    expect(isDayString('2026-10-06')).toBe(true);
+    for (const s of ['2026-10-06T00:00:00', '2026-10-06T14:00:00.000Z', '', '2026-1-6']) {
+      expect(isDayString(s)).toBe(false);
+    }
   });
 });

@@ -174,6 +174,56 @@ describe('usePageData', () => {
     expect(result.current.isLoading).toBe(false);
   });
 
+  it('a silent refetch that supersedes an in-flight loud load still clears isLoading', async () => {
+    // WS-driven refresh (ArtifactsPage / EdgeDevicesPage) landing while the
+    // mount or dep-change load is still pending: the superseded loud load may
+    // no longer clear the spinner, so the silent winner must (F501).
+    const loud = deferred<string>();
+    const silent = deferred<string>();
+    const fetcher = vi.fn().mockReturnValueOnce(loud.promise).mockReturnValueOnce(silent.promise);
+    const { result } = renderHook(() => usePageData(fetcher), undefined);
+    expect(result.current.isLoading).toBe(true);
+
+    let pending!: Promise<void>;
+    act(() => {
+      pending = result.current.refetch({ silent: true });
+    });
+    loud.resolve('stale');
+    await flush();
+    // Still loading: the superseded result is dropped, the silent one is pending.
+    expect(result.current.data).toBeNull();
+    expect(result.current.isLoading).toBe(true);
+
+    silent.resolve('fresh');
+    await act(async () => {
+      await pending;
+    });
+    expect(result.current.data).toBe('fresh');
+    expect(result.current.isLoading).toBe(false);
+  });
+
+  it('a superseding silent refetch that fails also clears isLoading', async () => {
+    const loud = deferred<string>();
+    const silent = deferred<string>();
+    const fetcher = vi.fn().mockReturnValueOnce(loud.promise).mockReturnValueOnce(silent.promise);
+    const { result } = renderHook(() => usePageData(fetcher), undefined);
+
+    let pending!: Promise<void>;
+    act(() => {
+      pending = result.current.refetch({ silent: true });
+    });
+    silent.reject(new Error('offline'));
+    await act(async () => {
+      await pending;
+    });
+    loud.resolve('stale');
+    await flush();
+
+    expect(result.current.error).toBe('offline');
+    expect(result.current.data).toBeNull();
+    expect(result.current.isLoading).toBe(false);
+  });
+
   it('does not fetch when enabled is false', async () => {
     const fetcher = vi.fn(async () => 'x');
     const { result, rerender } = renderHook(

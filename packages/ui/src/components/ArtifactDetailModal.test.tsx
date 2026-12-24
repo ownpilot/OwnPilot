@@ -482,4 +482,55 @@ describe('sanitizeArtifactForNewTab', () => {
     expect(out).not.toContain('http-equiv');
     expect(out).toContain('A');
   });
+
+  it('strips script URLs prefixed with C0 control characters (F612)', () => {
+    // The URL parser drops ALL leading C0 controls, so "\x01javascript:" is a live script URL.
+    const out = sanitizeArtifactForNewTab(
+      '<a href="&#1;javascript:alert(1)">a</a><form action="&#x1f;javascript:alert(1)"></form>',
+      'html'
+    );
+    const doc = parse(out);
+    expect(doc.querySelectorAll('[href], [action]').length).toBe(0);
+    // CONTROL: a plain https link survives.
+    expect(sanitizeArtifactForNewTab('<a href="https://e.com/">ok</a>', 'html')).toContain(
+      'href="https://e.com/"'
+    );
+  });
+
+  it('strips XLink hrefs that use a non-"xlink" namespace prefix in SVG artifacts (F613)', () => {
+    const XLINK = 'http://www.w3.org/1999/xlink';
+    // happy-dom's XML parser only knows the literal "xlink" prefix; browsers resolve any
+    // prefix bound via xmlns:<p>. Re-create prefixed attributes in their bound namespace.
+    const RealDOMParser = globalThis.DOMParser;
+    class NamespaceAwareDOMParser extends RealDOMParser {
+      parseFromString(str: string, type: DOMParserSupportedType): Document {
+        const doc = super.parseFromString(str, type);
+        if (type === 'text/html') return doc;
+        doc.querySelectorAll('*').forEach((el) => {
+          for (const a of Array.from(el.attributes)) {
+            const i = a.name.indexOf(':');
+            if (i < 0 || a.namespaceURI !== null || a.name.startsWith('xmlns')) continue;
+            const ns = doc.documentElement.getAttribute(`xmlns:${a.name.slice(0, i)}`);
+            if (!ns) continue;
+            el.removeAttribute(a.name);
+            el.setAttributeNS(ns, a.name, a.value);
+          }
+        });
+        return doc;
+      }
+    }
+    vi.stubGlobal('DOMParser', NamespaceAwareDOMParser);
+    try {
+      const out = sanitizeArtifactForNewTab(
+        `<svg xmlns="http://www.w3.org/2000/svg" xmlns:x="${XLINK}">` +
+          `<a x:href="javascript:alert(1)"><text>t</text></a><a x:href="https://e.com/"><rect/></a></svg>`,
+        'svg'
+      );
+      expect(out).not.toContain('javascript:');
+      expect(out).toContain('x:href="https://e.com/"');
+      expect(out).toContain('<rect');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

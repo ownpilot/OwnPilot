@@ -5,12 +5,28 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AudioWidget } from './AudioWidget';
 
-function render(element: React.ReactElement) {
+function mount(element: React.ReactElement) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   act(() => {
     createRoot(container).render(element);
   });
+  return container;
+}
+
+const remoteLoadButtons = (container: HTMLElement) =>
+  Array.from(container.querySelectorAll('button')).filter((b) =>
+    b.textContent?.includes('Load remote')
+  );
+
+/** Mounts and opts in to every remote source (remote media is click-to-load). */
+function render(element: React.ReactElement) {
+  const container = mount(element);
+  for (const button of remoteLoadButtons(container)) {
+    act(() => {
+      button.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+  }
   return container;
 }
 
@@ -130,5 +146,36 @@ describe('AudioWidget', () => {
     // No title element should appear
     const titleElements = container.querySelectorAll('.font-medium');
     expect(titleElements.length).toBe(0);
+  });
+
+  describe('remote audio is click-to-load', () => {
+    it('does not request remote audio until the user clicks load, per item', () => {
+      const container = mount(
+        <AudioWidget
+          data={{ items: [{ src: 'https://a.example/1.mp3' }, { src: '//b.example/2.mp3' }] }}
+        />
+      );
+
+      expect(container.querySelector('audio')).toBeNull();
+      const buttons = remoteLoadButtons(container);
+      expect(buttons.map((b) => b.textContent)).toEqual([
+        'Load remote audio from a.example',
+        'Load remote audio from b.example',
+      ]);
+      act(() => {
+        buttons[1]!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      });
+      expect(
+        Array.from(container.querySelectorAll('audio')).map((a) => a.getAttribute('src'))
+      ).toEqual(['//b.example/2.mp3']);
+    });
+
+    it('renders data: audio immediately', () => {
+      const container = mount(<AudioWidget data={{ src: 'data:audio/mpeg;base64,AAAA' }} />);
+      expect(container.querySelector('audio')!.getAttribute('src')).toBe(
+        'data:audio/mpeg;base64,AAAA'
+      );
+      expect(remoteLoadButtons(container)).toHaveLength(0);
+    });
   });
 });

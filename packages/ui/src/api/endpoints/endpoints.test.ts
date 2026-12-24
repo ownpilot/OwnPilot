@@ -5,7 +5,7 @@
  * Focuses on: URL construction, parameter building, response transforms, FormData upload.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, expectTypeOf, vi, beforeEach } from 'vitest';
 
 // ---------------------------------------------------------------------------
 // Mock apiClient before importing any endpoints
@@ -60,7 +60,13 @@ import { customToolsApi } from './custom-tools.js';
 import { composioApi } from './composio.js';
 import { executionPermissionsApi } from './execution-permissions.js';
 import { mcpApi } from './mcp.js';
-import { triggersApi } from './personal-data.js';
+import {
+  triggersApi,
+  type PlanActionResponse,
+  type PlanRollbackResponse,
+  type PomodoroStats,
+} from './personal-data.js';
+import type { AgenticExecutionReport, AgenticPlan } from './agentic.js';
 import {
   notesApi,
   bookmarksApi,
@@ -155,6 +161,37 @@ describe('extensionsApi', () => {
       const result = await extensionsApi.getById('ext-1');
       expect(result).toEqual({ id: 'ext-1', name: 'Test' });
       expect(mockGet).toHaveBeenCalledWith('/extensions/ext-1');
+    });
+  });
+
+  describe('file paths (F503)', () => {
+    it('keeps nested separators but escapes # ? % inside names', async () => {
+      mockGet.mockResolvedValue({});
+      mockPut.mockResolvedValue({});
+      mockDelete.mockResolvedValue({});
+
+      await extensionsApi.readFile('ext-1', 'scripts/main.js');
+      expect(mockGet).toHaveBeenLastCalledWith('/extensions/ext-1/files/scripts/main.js');
+
+      // An unescaped '#' would truncate the URL to `notes` and write a different file.
+      await extensionsApi.writeFile('ext-1', 'notes#1.md', 'x');
+      expect(mockPut).toHaveBeenLastCalledWith('/extensions/ext-1/files/notes%231.md', {
+        content: 'x',
+      });
+
+      await extensionsApi.deleteFile('ext-1', 'docs/a?b 100%.md');
+      expect(mockDelete).toHaveBeenLastCalledWith('/extensions/ext-1/files/docs/a%3Fb%20100%25.md');
+    });
+
+    it('refuses dot segments the URL parser would collapse onto another endpoint', () => {
+      mockDelete.mockResolvedValue({});
+      // `/extensions/ext-1/files/../../ext-2` normalizes to `/extensions/ext-2`.
+      expect(() => extensionsApi.deleteFile('ext-1', '../../ext-2')).toThrow('Invalid file path');
+      expect(() => extensionsApi.writeFile('ext-1', 'a/./b.md', '')).toThrow('Invalid file path');
+      expect(mockDelete).not.toHaveBeenCalled();
+      // A name merely starting with dots is a normal file.
+      void extensionsApi.deleteFile('ext-1', '..hidden/.env');
+      expect(mockDelete).toHaveBeenLastCalledWith('/extensions/ext-1/files/..hidden/.env');
     });
   });
 
@@ -1720,17 +1757,17 @@ describe('channelsApi', () => {
     await channelsApi.revokeOwner('telegram');
     expect(mockPost).toHaveBeenCalledWith('/channels/telegram/revoke-owner');
     await channelsApi.approvePairing('telegram', '123456');
-    expect(mockPost).toHaveBeenCalledWith('/dm-pairing/approve', {
+    expect(mockPost).toHaveBeenCalledWith('/channels/dm-pairing/approve', {
       platform: 'telegram',
       code: '123456',
     });
     await channelsApi.denyPairing('telegram', 'user-1');
-    expect(mockPost).toHaveBeenCalledWith('/dm-pairing/deny', {
+    expect(mockPost).toHaveBeenCalledWith('/channels/dm-pairing/deny', {
       platform: 'telegram',
       platformUserId: 'user-1',
     });
     await channelsApi.getPendingPairingSenders('telegram');
-    expect(mockGet).toHaveBeenLastCalledWith('/dm-pairing/pending/telegram');
+    expect(mockGet).toHaveBeenLastCalledWith('/channels/dm-pairing/pending/telegram');
   });
 });
 
@@ -1788,6 +1825,7 @@ describe('systemApi', () => {
     await systemApi.exportCsvTable('users', 'admin-key');
     expect(mockGet).toHaveBeenCalledWith('/db/export/csv/users', {
       headers: { 'X-Admin-Key': 'admin-key' },
+      responseType: 'text',
     });
     await systemApi.importCsv('users', 'id,name', 'admin-key');
     expect(mockPost).toHaveBeenCalledWith('/db/import/csv/users', 'id,name', {
@@ -2033,12 +2071,23 @@ describe('triggersApi', () => {
 // ---------------------------------------------------------------------------
 
 describe('tasksApi', () => {
-  it('list passes status array param', async () => {
+  it('list passes a single status param', async () => {
     mockGet.mockResolvedValueOnce([]);
-    await tasksApi.list({ status: ['pending', 'active'] });
+    await tasksApi.list({ status: ['completed'] });
     expect(mockGet).toHaveBeenCalledWith('/tasks', {
-      params: { status: ['pending', 'active'] },
+      params: { status: ['completed'] },
     });
+  });
+
+  it('list filters several statuses client-side (GET /tasks reads one status) (F1197)', async () => {
+    mockGet.mockResolvedValueOnce([
+      { id: 't1', status: 'pending' },
+      { id: 't2', status: 'in_progress' },
+      { id: 't3', status: 'completed' },
+    ]);
+    const res = await tasksApi.list({ status: ['pending', 'in_progress'] });
+    expect(mockGet).toHaveBeenCalledWith('/tasks', { params: undefined });
+    expect(res.map((t) => t.id)).toEqual(['t1', 't2']);
   });
 
   it('list omits status when not provided', async () => {
@@ -2344,13 +2393,22 @@ describe('simple passthrough endpoints', () => {
     expect(mockPost).toHaveBeenLastCalledWith('/auth/logout');
 
     await authApi.setPassword({ password: 'new' });
-    expect(mockPost).toHaveBeenLastCalledWith('/auth/password', { password: 'new' });
+    expect(mockPost).toHaveBeenLastCalledWith('/auth/password', { password: 'new' }, undefined);
 
     await authApi.setPassword({ password: 'new', currentPassword: 'old' });
-    expect(mockPost).toHaveBeenLastCalledWith('/auth/password', {
-      password: 'new',
-      currentPassword: 'old',
-    });
+    expect(mockPost).toHaveBeenLastCalledWith(
+      '/auth/password',
+      { password: 'new', currentPassword: 'old' },
+      undefined
+    );
+
+    // First-time setup carries the operator's bootstrap token as a header (F500).
+    await authApi.setPassword({ password: 'new' }, 'boot-token');
+    expect(mockPost).toHaveBeenLastCalledWith(
+      '/auth/password',
+      { password: 'new' },
+      { headers: { 'X-Bootstrap-Token': 'boot-token' } }
+    );
 
     await authApi.removePassword();
     expect(mockDelete).toHaveBeenLastCalledWith('/auth/password');
@@ -3069,5 +3127,60 @@ describe('heartbeatLogsApi', () => {
     expect(mockGet).toHaveBeenLastCalledWith('/heartbeat-logs/stats');
     await heartbeatLogsApi.getStats('agent-1');
     expect(mockGet).toHaveBeenLastCalledWith('/heartbeat-logs/stats?agentId=agent-1');
+  });
+});
+
+describe('plansApi.action response type (F1182)', () => {
+  // /execute|/start|/resume answer { result, message }, /pause { paused, message },
+  // /abort { aborted, message } — never a Plan. Enforced by `tsc` (expectTypeOf).
+  it('is typed as the run-control response, not a Plan', async () => {
+    mockPost.mockResolvedValue({ paused: false, message: 'Plan was not running.' });
+
+    const res = await plansApi.action('plan-1', 'pause');
+
+    expectTypeOf(res).toEqualTypeOf<PlanActionResponse>();
+    expectTypeOf(res).not.toHaveProperty('status');
+    expect(res).toEqual({ paused: false, message: 'Plan was not running.' });
+  });
+});
+
+describe('response types match the gateway bodies (F1190, F1193, F1199)', () => {
+  // Enforced by `tsc` (expectTypeOf): each type names the fields the route sends.
+  it('plansApi.rollback is { message, checkpoint }, not a Plan', async () => {
+    mockPost.mockResolvedValue({ message: 'Plan rolled back to last checkpoint.', checkpoint: {} });
+    const res = await plansApi.rollback('plan-1');
+    expectTypeOf(res).toEqualTypeOf<PlanRollbackResponse>();
+    expectTypeOf(res).not.toHaveProperty('status');
+    expect(mockPost).toHaveBeenCalledWith('/plans/plan-1/rollback');
+  });
+
+  it('pomodoroApi.listSessions counts with `count`; getStats carries totals + today', async () => {
+    mockGet.mockResolvedValueOnce({ sessions: [], count: 0 });
+    const list = await pomodoroApi.listSessions();
+    expectTypeOf(list).toHaveProperty('count');
+    expectTypeOf(list).not.toHaveProperty('total');
+
+    mockGet.mockResolvedValueOnce({ totalSessions: '3', today: null });
+    const stats = await pomodoroApi.getStats();
+    expectTypeOf(stats).toEqualTypeOf<PomodoroStats>();
+    expectTypeOf(stats).not.toHaveProperty('completedSessions');
+    expectTypeOf(stats).not.toHaveProperty('interruptions');
+  });
+
+  it('agenticApi.get / plan / list / execute use their own body shapes', async () => {
+    mockGet.mockResolvedValue({});
+    mockPost.mockResolvedValue({});
+    const report = await agenticApi.get('e1');
+    expectTypeOf(report).toEqualTypeOf<AgenticExecutionReport>();
+    expectTypeOf(report).not.toHaveProperty('taskName');
+    const plan = await agenticApi.plan({ name: 'n', description: 'd' });
+    expectTypeOf(plan).toEqualTypeOf<AgenticPlan>();
+    expectTypeOf(plan).not.toHaveProperty('steps');
+    mockGet.mockResolvedValueOnce({ executions: [], total: 0, limit: 20, offset: 0 });
+    const list = await agenticApi.list();
+    expectTypeOf(list.executions).items.not.toHaveProperty('completedSteps');
+    const executed = await agenticApi.execute({ name: 'n', description: 'd' });
+    expectTypeOf(executed).toHaveProperty('completedSteps');
+    expectTypeOf(executed).not.toHaveProperty('taskName');
   });
 });

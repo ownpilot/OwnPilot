@@ -34,9 +34,16 @@ export const authApi = {
   /** Logout current session */
   logout: () => apiClient.post<{ message: string }>('/auth/logout'),
 
-  /** Set or change password */
-  setPassword: (data: { password: string; currentPassword?: string }) =>
-    apiClient.post<PasswordResponse>('/auth/password', data),
+  /**
+   * Set or change password. First-time setup (no password configured yet) must
+   * carry the operator's BOOTSTRAP_TOKEN; the gateway rejects it otherwise.
+   */
+  setPassword: (data: { password: string; currentPassword?: string }, bootstrapToken?: string) =>
+    apiClient.post<PasswordResponse>(
+      '/auth/password',
+      data,
+      bootstrapToken ? { headers: { 'X-Bootstrap-Token': bootstrapToken } } : undefined
+    ),
 
   /** Remove password */
   removePassword: () => apiClient.delete<{ message: string }>('/auth/password'),

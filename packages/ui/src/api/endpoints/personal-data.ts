@@ -134,11 +134,28 @@ interface PomodoroSettings {
   autoStartWork: boolean;
 }
 
-export interface PomodoroStats {
+/** One day's row of pomodoro_daily_stats (`today` in GET /pomodoro/stats). */
+export interface PomodoroDailyStats {
+  date: string;
   completedSessions: number;
   totalWorkMinutes: number;
   totalBreakMinutes: number;
   interruptions: number;
+}
+
+/**
+ * Body of GET /pomodoro/stats: all-time totals plus today's row (null before the
+ * first session of the day). The totals are Postgres SUM()s (bigint), which the pg
+ * driver serializes as strings.
+ */
+export interface PomodoroStats {
+  totalSessions: number | string;
+  totalWorkMinutes: number | string;
+  totalBreakMinutes: number | string;
+  totalInterruptions: number | string;
+  currentStreak: number;
+  bestStreak: number;
+  today: PomodoroDailyStats | null;
 }
 
 export const pomodoroApi = {
@@ -150,7 +167,7 @@ export const pomodoroApi = {
   interruptSession: (id: string, reason?: string) =>
     apiClient.post<{ session: PomodoroSession }>(`/pomodoro/session/${id}/interrupt`, { reason }),
   listSessions: (params?: Record<string, string>) =>
-    apiClient.get<{ sessions: PomodoroSession[]; total: number }>('/pomodoro/sessions', { params }),
+    apiClient.get<{ sessions: PomodoroSession[]; count: number }>('/pomodoro/sessions', { params }),
   getSettings: () => apiClient.get<PomodoroSettings>('/pomodoro/settings'),
   updateSettings: (body: Partial<PomodoroSettings>) =>
     apiClient.patch<PomodoroSettings>('/pomodoro/settings', body),
@@ -186,7 +203,9 @@ export const goalsApi = {
 export const memoriesApi = {
   list: (params?: Record<string, string>) =>
     apiClient.get<{ memories: Memory[] }>('/memories', { params }),
-  create: (data: Record<string, unknown>) => apiClient.post<Memory>('/memories', data),
+  /** POST /memories wraps the row; `deduplicated` = an existing similar memory was boosted instead. */
+  create: (data: Record<string, unknown>) =>
+    apiClient.post<{ memory: Memory; message: string; deduplicated?: boolean }>('/memories', data),
   update: (id: string, data: Record<string, unknown>) =>
     apiClient.patch<Memory>(`/memories/${id}`, data),
   delete: (id: string) => apiClient.delete<void>(`/memories/${id}`),
@@ -194,14 +213,37 @@ export const memoriesApi = {
 
 // ---- Plans ----
 
+/** Run outcome returned by /execute, /start and /resume (gateway PlanExecutor ExecutionResult). */
+export interface PlanRunResult {
+  planId: string;
+  status: Plan['status'];
+  completedSteps: number;
+  totalSteps: number;
+  duration: number;
+  error?: string;
+}
+
+/** Body of POST /plans/:id/{execute|start|resume|pause|abort} — none of them returns a Plan. */
+export type PlanActionResponse =
+  | { result: PlanRunResult; message: string }
+  | { paused: boolean; message: string }
+  | { aborted: boolean; message: string };
+
+/** Body of POST /plans/:id/rollback — the restored checkpoint data, not the Plan. */
+export interface PlanRollbackResponse {
+  message: string;
+  checkpoint: unknown;
+}
+
 export const plansApi = {
   list: (params?: Record<string, string>) => apiClient.get<{ plans: Plan[] }>('/plans', { params }),
   create: (data: Record<string, unknown>) => apiClient.post<Plan>('/plans', data),
   update: (id: string, data: Record<string, unknown>) =>
     apiClient.patch<Plan>(`/plans/${id}`, data),
   delete: (id: string) => apiClient.delete<void>(`/plans/${id}`),
-  action: (id: string, endpoint: string) => apiClient.post<Plan>(`/plans/${id}/${endpoint}`),
-  rollback: (id: string) => apiClient.post<Plan>(`/plans/${id}/rollback`),
+  action: (id: string, endpoint: string) =>
+    apiClient.post<PlanActionResponse>(`/plans/${id}/${endpoint}`),
+  rollback: (id: string) => apiClient.post<PlanRollbackResponse>(`/plans/${id}/rollback`),
   history: (id: string) => apiClient.get<{ history: PlanHistoryEntry[] }>(`/plans/${id}/history`),
   steps: (id: string) => apiClient.get<{ steps: PlanStep[] }>(`/plans/${id}/steps`),
   addStep: (id: string, data: Record<string, unknown>) =>

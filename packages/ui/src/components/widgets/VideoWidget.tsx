@@ -1,6 +1,7 @@
 import type { WidgetProps } from './widget-types';
 import { WidgetShell } from './WidgetShell';
 import { safeImageSrc, safeVideoSrc } from './media-url';
+import { RemoteMediaGate } from './RemoteMediaGate';
 
 interface VideoItem {
   src: string;
@@ -89,17 +90,19 @@ function VideoItemRenderer({ item }: { item: VideoItem }) {
   return (
     <div className="rounded-md overflow-hidden border border-border dark:border-dark-border">
       {safeSrc ? (
-        <video
-          src={safeSrc}
-          poster={safePoster}
-          autoPlay={autoplay}
-          loop={loop}
-          muted={muted}
-          controls={controls}
-          width={width}
-          height={height}
-          className="max-w-full"
-        />
+        <RemoteMediaGate srcs={[safeSrc, safePoster]} kind="video">
+          <video
+            src={safeSrc}
+            poster={safePoster}
+            autoPlay={autoplay}
+            loop={loop}
+            muted={muted}
+            controls={controls}
+            width={width}
+            height={height}
+            className="max-w-full"
+          />
+        </RemoteMediaGate>
       ) : (
         <div className="p-3 text-sm text-error">Blocked video URL</div>
       )}

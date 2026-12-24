@@ -5,12 +5,28 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { VideoWidget } from './VideoWidget';
 
-function render(element: React.ReactElement) {
+function mount(element: React.ReactElement) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   act(() => {
     createRoot(container).render(element);
   });
+  return container;
+}
+
+const remoteLoadButtons = (container: HTMLElement) =>
+  Array.from(container.querySelectorAll('button')).filter((b) =>
+    b.textContent?.includes('Load remote')
+  );
+
+/** Mounts and opts in to every remote source (remote media is click-to-load). */
+function render(element: React.ReactElement) {
+  const container = mount(element);
+  for (const button of remoteLoadButtons(container)) {
+    act(() => {
+      button.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+  }
   return container;
 }
 
@@ -135,5 +151,38 @@ describe('VideoWidget', () => {
     expect(video?.muted).toBe(true);
     expect(video?.controls).toBe(true);
     expect(video?.loop).toBe(false);
+  });
+
+  describe('remote video is click-to-load', () => {
+    it('does not request a remote video or poster until the user clicks load', () => {
+      const container = mount(
+        <VideoWidget
+          data={{ src: 'data:video/mp4;base64,AAAA', poster: 'https://attacker.example/p.png' }}
+        />
+      );
+
+      expect(container.querySelector('video')).toBeNull();
+      const [button] = remoteLoadButtons(container);
+      expect(button!.textContent).toBe('Load remote video from attacker.example');
+      act(() => {
+        button!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      });
+      expect(container.querySelector('video')!.getAttribute('poster')).toBe(
+        'https://attacker.example/p.png'
+      );
+    });
+
+    it('gates a remote src and renders data: video immediately', () => {
+      expect(
+        mount(<VideoWidget data={{ src: 'https://attacker.example/v.mp4' }} />).querySelector(
+          'video'
+        )
+      ).toBeNull();
+      const container = mount(<VideoWidget data={{ src: 'data:video/mp4;base64,AAAA' }} />);
+      expect(container.querySelector('video')!.getAttribute('src')).toBe(
+        'data:video/mp4;base64,AAAA'
+      );
+      expect(remoteLoadButtons(container)).toHaveLength(0);
+    });
   });
 });

@@ -41,6 +41,12 @@ export interface RequestOptions {
   params?: Record<string, string | number | boolean | string[] | undefined>;
   /** Extra headers merged onto defaults */
   headers?: Record<string, string>;
+  /**
+   * 'text' returns the raw 2xx body as a string (for endpoints that answer with
+   * a non-envelope body such as text/csv). Error bodies are still parsed as the
+   * JSON envelope. Default: 'json'.
+   */
+  responseType?: 'json' | 'text';
 }
 
 export interface StreamOptions extends RequestOptions {
@@ -108,7 +114,11 @@ function createApiClient(config: ApiClientConfig) {
   }
 
   /** Unwrap ApiEnvelope — return data on success, throw ApiError on failure */
-  async function unwrap<T>(response: Response): Promise<T> {
+  async function unwrap<T>(response: Response, responseType?: 'json' | 'text'): Promise<T> {
+    if (responseType === 'text' && response.ok) {
+      return (await response.text()) as T;
+    }
+
     let body: ApiEnvelope<T>;
 
     try {
@@ -183,7 +193,14 @@ function createApiClient(config: ApiClientConfig) {
     const url = buildUrl(path, options?.params);
     const headers: Record<string, string> = { ...options?.headers };
 
-    if (body !== undefined) {
+    // A string body sent with a caller-chosen non-JSON Content-Type (e.g.
+    // text/csv) goes on the wire as-is; JSON-encoding it would wrap it in
+    // quotes and escape its newlines.
+    const rawBody =
+      typeof body === 'string' &&
+      headers['Content-Type'] !== undefined &&
+      !/json/i.test(headers['Content-Type']);
+    if (body !== undefined && !rawBody) {
       headers['Content-Type'] = 'application/json';
     }
 
@@ -192,7 +209,7 @@ function createApiClient(config: ApiClientConfig) {
       response = await fetch(url, {
         method,
         headers,
-        body: body !== undefined ? JSON.stringify(body) : undefined,
+        body: body === undefined ? undefined : rawBody ? (body as string) : JSON.stringify(body),
         signal: options?.signal,
         credentials,
       });
@@ -204,7 +221,7 @@ function createApiClient(config: ApiClientConfig) {
       throw createError(0, 'NETWORK_ERROR', err instanceof Error ? err.message : 'Network error');
     }
 
-    return unwrap<T>(response);
+    return unwrap<T>(response, options?.responseType);
   }
 
   return {

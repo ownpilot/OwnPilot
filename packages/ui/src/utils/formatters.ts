@@ -54,10 +54,19 @@ export function localDayString(date: Date = new Date()): string {
  * evening west of UTC — so formatting or reading it with local accessors lands
  * one day early (an expense stored 2026-09-13 renders "9/12/2026" in New York).
  * Use this whenever a stored day string must be displayed with local formatters.
+ *
+ * Only the leading 'YYYY-MM-DD' is read: a day stored in a TIMESTAMP column
+ * (goal dueDate) comes back as 'YYYY-MM-DDT00:00:00.000Z', whose first ten
+ * characters are the stored day — splitting the whole string gave NaN.
  */
 export function parseLocalDay(date: string): Date {
-  const [y, m, d] = date.split('-').map(Number);
+  const [y, m, d] = date.slice(0, 10).split('-').map(Number);
   return new Date(y ?? 1970, (m ?? 1) - 1, d ?? 1);
+}
+
+/** True for a bare calendar day 'YYYY-MM-DD' (no time part) — see parseLocalDay(). */
+export function isDayString(value: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value);
 }
 
 export function formatBytes(bytes: number, decimals = 1): string {

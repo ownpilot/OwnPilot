@@ -45,6 +45,34 @@ export function safeVideoSrc(src: unknown): string | undefined {
   return isCleanString(src) ? safeDataSrc(src, VIDEO_DATA_RE) : undefined;
 }
 
+function currentOrigin(): string {
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  return origin && origin !== 'null' ? origin : '';
+}
+
+/**
+ * True when loading `src` would contact another origin: an http(s) or
+ * protocol-relative URL whose origin differs from the app's. data:/blob: and
+ * same-origin URLs are app-produced and not remote.
+ */
+export function isRemoteMediaSrc(src: string): boolean {
+  if (!PROTOCOL_RELATIVE_RE.test(src) && !/^https?:/i.test(src)) return false;
+  const origin = currentOrigin();
+  try {
+    return new URL(src, origin || 'https://ownpilot.local').origin !== origin;
+  } catch {
+    return true;
+  }
+}
+
+export function remoteMediaHost(src: string): string {
+  try {
+    return new URL(src, 'https://ownpilot.local').host || src;
+  } catch {
+    return src;
+  }
+}
+
 export function safeEmbedSrc(src: unknown): string | undefined {
   const remote = safeRemoteMediaSrc(src);
   if (!remote) return undefined;
