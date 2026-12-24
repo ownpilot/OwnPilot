@@ -350,6 +350,21 @@ export const CLAW_MANAGEMENT_TOOLS: ToolDefinition[] = [
 // Executor
 // =============================================================================
 
+/**
+ * Run a claw route handler in-process — the same preset-aware doctor/fix logic
+ * the UI uses. A relative fetch('/api/v1/...') is rejected by Node's fetch, and
+ * the HTTP API would demand real credentials anyway.
+ */
+async function requestClawRoute(path: string, init?: RequestInit): Promise<Response> {
+  const { clawRoutes } = await import('../../routes/claws.js');
+  return clawRoutes.request(path, init);
+}
+
+async function routeError(res: Response): Promise<string> {
+  const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+  return body?.error?.message ?? `HTTP ${res.status}`;
+}
+
 export async function executeClawManagementTool(
   toolName: string,
   args: Record<string, unknown>,
@@ -374,11 +389,13 @@ export async function executeClawManagementTool(
         });
 
         // Auto-start if requested
+        let startError: string | undefined;
         if (args.auto_start) {
           try {
             await service.startClaw(config.id, userId);
-          } catch {
-            // Created but failed to start
+          } catch (err) {
+            // Created but failed to start — report it, don't claim it started
+            startError = getErrorMessage(err);
           }
         }
 
@@ -391,7 +408,9 @@ export async function executeClawManagementTool(
             sandbox: config.sandbox,
             workspaceId: config.workspaceId,
             message: args.auto_start
-              ? `Claw "${config.name}" created and started (${config.id})`
+              ? startError
+                ? `Claw "${config.name}" created (${config.id}) but failed to start: ${startError}`
+                : `Claw "${config.name}" created and started (${config.id})`
               : `Claw "${config.name}" created (${config.id}). Use start_claw to begin execution.`,
           },
         };
@@ -582,23 +601,22 @@ export async function executeClawManagementTool(
 
       case 'get_claw_doctor': {
         const clawId = args.claw_id as string;
-        // Fetch from the REST API like the UI does
-        const res = await fetch(`/api/v1/claws/${clawId}/doctor`, {
-          headers: { 'x-user-id': userId },
-        });
-        if (!res.ok) return { success: false, error: `Doctor check failed: ${res.statusText}` };
-        const report = (await res.json()) as Record<string, unknown>;
+        const res = await requestClawRoute(`/${encodeURIComponent(clawId)}/doctor`);
+        if (!res.ok) {
+          return { success: false, error: `Doctor check failed: ${await routeError(res)}` };
+        }
+        const report = ((await res.json()) as { data: Record<string, unknown> }).data;
         return { success: true, result: report };
       }
 
       case 'apply_claw_fixes': {
         const clawId = args.claw_id as string;
-        const res = await fetch(`/api/v1/claws/${clawId}/apply-recommendations`, {
+        const res = await requestClawRoute(`/${encodeURIComponent(clawId)}/apply-recommendations`, {
           method: 'POST',
-          headers: { 'x-user-id': userId, 'content-type': 'application/json' },
         });
-        if (!res.ok) return { success: false, error: `Apply fixes failed: ${res.statusText}` };
-        const result = (await res.json()) as Record<string, unknown>;
+        if (!res.ok)
+          return { success: false, error: `Apply fixes failed: ${await routeError(res)}` };
+        const result = ((await res.json()) as { data: Record<string, unknown> }).data;
         return {
           success: true,
           result: {

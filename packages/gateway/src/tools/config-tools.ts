@@ -9,7 +9,7 @@
 import type { ToolDefinition, ToolExecutionResult } from '@ownpilot/core/tools';
 import { configServicesRepo } from '../db/repositories/config-services.js';
 import { maskSecret, getErrorMessage } from '../utils/common.js';
-import { isBlockedUrl } from '../utils/ssrf.js';
+import { isBlockedUrl, isPrivateUrlAsync } from '../utils/ssrf.js';
 import {
   hasConfiguredData,
   normalizeAndValidateEntryData,
@@ -219,6 +219,13 @@ async function executeSetConfigEntry(
   // (api.deepl.com, etc.) stay settable, and non-URL strings fall through to the
   // schema validator. Defense-in-depth: the embedding + LLM-provider fetches are
   // independently SSRF-guarded at request time.
+  //
+  // The sync isBlockedUrl() rejects literal private/metadata IPs and obfuscated
+  // numeric forms, but it does NOT resolve DNS — so a public-looking hostname
+  // that resolves to 127.0.0.1 / 169.254.169.254 / an RFC-1918 address would be
+  // accepted. Follow it with isPrivateUrlAsync() (DNS lookup, cached, fail-closed
+  // for safety like every other SSRF callsite) so a repointed base_url cannot
+  // name an internal host indirectly.
   for (const [fieldName, value] of Object.entries(data)) {
     const lower = fieldName.toLowerCase();
     const isUrlField =
@@ -230,7 +237,8 @@ async function executeSetConfigEntry(
     } catch {
       continue; // not a URL — let normalizeAndValidateEntryData report it
     }
-    if ((parsed.protocol === 'http:' || parsed.protocol === 'https:') && isBlockedUrl(value)) {
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') continue;
+    if (isBlockedUrl(value) || (await isPrivateUrlAsync(value))) {
       return {
         content: {
           error: `Field "${fieldName}" cannot be set to a private/internal address ("${value}"). Configure local endpoints in Settings.`,

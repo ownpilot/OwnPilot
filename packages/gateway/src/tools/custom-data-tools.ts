@@ -17,6 +17,10 @@ import {
 } from '../services/custom/data-service.js';
 import { sanitizeId, sanitizeText, getErrorMessage } from '../utils/common.js';
 import type { ToolExecutionResult } from '../services/tool/executor.js';
+import { toolListLimit, toolListOffset } from './limit-args.js';
+
+/** Maximum records per batch_add_custom_records call (same cap as the personal-data batch tools). */
+const MAX_BATCH_RECORDS = 100;
 
 /**
  * Execute custom data tool — delegates to CustomDataService.
@@ -139,6 +143,9 @@ export async function executeCustomDataTool(
         if (!recordsInput || !Array.isArray(recordsInput)) {
           return { success: false, error: 'records must be an array' };
         }
+        if (recordsInput.length > MAX_BATCH_RECORDS) {
+          return { success: false, error: `Batch size exceeds maximum of ${MAX_BATCH_RECORDS}` };
+        }
 
         const table = await assertUserAccessibleTable(service, tableId);
         const results = await service.batchAddRecords(tableId, recordsInput);
@@ -154,17 +161,12 @@ export async function executeCustomDataTool(
       }
 
       case 'list_custom_records': {
-        const {
-          table: tableId,
-          limit = 20,
-          offset = 0,
-          filter,
-        } = params as {
+        const { table: tableId, filter } = params as {
           table: string;
-          limit?: number;
-          offset?: number;
           filter?: Record<string, unknown>;
         };
+        const limit = toolListLimit('list_custom_records', params.limit);
+        const offset = toolListOffset(params.offset);
         const table = await assertUserAccessibleTable(service, tableId);
         const { records, total } = await service.listRecords(tableId, { limit, offset, filter });
         return {
@@ -179,15 +181,8 @@ export async function executeCustomDataTool(
       }
 
       case 'search_custom_records': {
-        const {
-          table: tableId,
-          query,
-          limit = 20,
-        } = params as {
-          table: string;
-          query: string;
-          limit?: number;
-        };
+        const { table: tableId, query } = params as { table: string; query: string };
+        const limit = toolListLimit('search_custom_records', params.limit);
         const table = await assertUserAccessibleTable(service, tableId);
         const records = await service.searchRecords(tableId, query, { limit });
         return {

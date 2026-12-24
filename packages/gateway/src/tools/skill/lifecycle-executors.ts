@@ -15,8 +15,19 @@ import { getErrorMessage } from '@ownpilot/core/services';
 import { getNpmInstaller } from '../../services/skill/npm-installer.js';
 import { getExtensionService } from '../../services/extension/service.js';
 import { extensionsRepo } from '../../db/repositories/extensions.js';
+import { clampLimit } from './helpers.js';
 
 type ExecResult = { success: boolean; result?: unknown; error?: string };
+
+function parseBooleanArg(value: unknown): boolean | undefined {
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'string') {
+    const v = value.trim().toLowerCase();
+    if (v === 'true') return true;
+    if (v === 'false') return false;
+  }
+  return undefined;
+}
 
 export async function executeSearch(args: Record<string, unknown>): Promise<ExecResult> {
   try {
@@ -25,7 +36,7 @@ export async function executeSearch(args: Record<string, unknown>): Promise<Exec
       return { success: false, error: 'query is required' };
     }
 
-    const limit = Math.min(parseInt(String(args.limit ?? '10'), 10), 50);
+    const limit = clampLimit(args.limit, 10, 50);
 
     const installer = getNpmInstaller();
     const searchResult = await installer.search(query, limit);
@@ -193,10 +204,14 @@ export async function executeToggle(
 ): Promise<ExecResult> {
   try {
     const skillId = String(args.skillId ?? '');
-    const enabled = Boolean(args.enabled);
 
     if (!skillId) {
       return { success: false, error: 'skillId is required' };
+    }
+    // Tool-call arguments often arrive as strings; Boolean('false') would be true.
+    const enabled = parseBooleanArg(args.enabled);
+    if (enabled === undefined) {
+      return { success: false, error: 'enabled is required and must be true or false' };
     }
 
     const service = getExtensionService();

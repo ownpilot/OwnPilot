@@ -7,19 +7,18 @@
  *  - skill_read_script     — scripts/{file}
  *  - skill_list_resources  — directory listing
  *
- * All file reads go through `isWithinDirectory` to block path traversal.
+ * All file reads go through `resolveContainedPath` to block path traversal (lexical and symlink).
  */
 
 import { readFileSync, existsSync } from 'fs';
-import { join, resolve } from 'path';
+import { join } from 'path';
 import { getErrorMessage } from '@ownpilot/core/services';
 import { getExtensionService } from '../../services/extension/service.js';
 import {
   parseSkillMdFrontmatter,
   scanSkillDirectory,
 } from '../../services/skill/agentskills-parser.js';
-import { isWithinDirectory } from '../../utils/file-safety.js';
-import { resolveSkillDirectory } from './helpers.js';
+import { resolveContainedPath, resolveSkillDirectory } from './helpers.js';
 
 type ExecResult = { success: boolean; result?: unknown; error?: string };
 
@@ -114,8 +113,8 @@ export async function executeReadReference(args: Record<string, unknown>): Promi
       return { success: false, error: `Cannot locate skill directory for "${pkg.name}"` };
     }
 
-    const filePath = resolve(skillDir, referencePath);
-    if (!isWithinDirectory(skillDir, filePath)) {
+    const filePath = resolveContainedPath(skillDir, referencePath);
+    if (!filePath) {
       return { success: false, error: 'Invalid reference path: path traversal detected' };
     }
     if (!existsSync(filePath)) {
@@ -156,8 +155,8 @@ export async function executeReadScript(args: Record<string, unknown>): Promise<
       return { success: false, error: `Cannot locate skill directory for "${pkg.name}"` };
     }
 
-    const filePath = resolve(skillDir, scriptPath);
-    if (!isWithinDirectory(skillDir, filePath)) {
+    const filePath = resolveContainedPath(skillDir, scriptPath);
+    if (!filePath) {
       return { success: false, error: 'Invalid script path: path traversal detected' };
     }
     if (!existsSync(filePath)) {

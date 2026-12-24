@@ -9,7 +9,12 @@
 import type { ToolDefinition } from '@ownpilot/core/tools';
 import type { DataBinding } from '@ownpilot/core/services';
 import { getErrorMessage } from '@ownpilot/core/services';
+import type { ZodError } from 'zod';
 import { getArtifactService } from '../services/artifact/service.js';
+import {
+  createArtifactSchema,
+  updateArtifactSchema,
+} from '../middleware/schemas/workflow-claws.js';
 
 // =============================================================================
 // Tool Definitions
@@ -142,7 +147,7 @@ const listArtifactsDef: ToolDefinition = {
       },
       pinned: { type: 'boolean', description: 'Filter by pinned status' },
       search: { type: 'string', description: 'Search in title and content' },
-      limit: { type: 'number', description: 'Max results (default 20)' },
+      limit: { type: 'number', description: 'Max results (default 20, max 100)' },
     },
   },
   category: 'Artifacts',
@@ -155,6 +160,56 @@ export const ARTIFACT_TOOLS: ToolDefinition[] = [
 ];
 
 export const ARTIFACT_TOOL_NAMES = ARTIFACT_TOOLS.map((t) => t.name);
+
+// =============================================================================
+// Argument validation
+// =============================================================================
+
+// The tool registry only checks JSON types/enums, so these tools apply the
+// same zod schemas as POST/PATCH /artifacts. Unchecked, an agent stored empty
+// titles/content and content far past the route's size bound (the route also
+// sits behind a 1 MB body limit; the tool path has none).
+const updateArtifactArgsSchema = updateArtifactSchema.pick({
+  title: true,
+  content: true,
+  dataBindings: true,
+  pinned: true,
+  tags: true,
+});
+
+const LIST_LIMIT_DEFAULT = 20;
+const LIST_LIMIT_MAX = 100;
+
+const ARG_NAMES: Record<string, string> = {
+  dataBindings: 'data_bindings',
+  pinToDashboard: 'pin_to_dashboard',
+  dashboardSize: 'dashboard_size',
+};
+
+/** LLMs often send `null` for omitted optional args; treat it as absent. */
+function orUndefined(value: unknown): unknown {
+  return value === null ? undefined : value;
+}
+
+function invalidArgs(error: ZodError): { success: false; error: string } {
+  return {
+    success: false,
+    error: `Invalid arguments: ${error.issues
+      .map((i) => {
+        const [head, ...rest] = i.path.map(String);
+        const path = head ? [ARG_NAMES[head] ?? head, ...rest].join('.') : 'args';
+        return `${path}: ${i.message}`;
+      })
+      .join('; ')}`,
+  };
+}
+
+/** Postgres rejects a negative or fractional LIMIT; clamp like the REST pagination. */
+function clampListLimit(value: unknown): number {
+  const n = typeof value === 'number' && Number.isFinite(value) ? Math.trunc(value) : NaN;
+  if (Number.isNaN(n)) return LIST_LIMIT_DEFAULT;
+  return Math.min(Math.max(n, 1), LIST_LIMIT_MAX);
+}
 
 // =============================================================================
 // Executor
@@ -170,16 +225,27 @@ export async function executeArtifactTool(
 
   switch (toolName) {
     case 'create_artifact': {
+      const parsed = createArtifactSchema.safeParse({
+        title: orUndefined(args.title),
+        type: orUndefined(args.type),
+        content: orUndefined(args.content),
+        dataBindings: orUndefined(args.data_bindings),
+        pinToDashboard: orUndefined(args.pin_to_dashboard),
+        dashboardSize: orUndefined(args.dashboard_size),
+        tags: orUndefined(args.tags),
+      });
+      if (!parsed.success) return invalidArgs(parsed.error);
+      const input = parsed.data;
       try {
         const artifact = await service.createArtifact(userId, {
           conversationId,
-          type: args.type as 'html' | 'svg' | 'markdown' | 'form' | 'chart',
-          title: args.title as string,
-          content: args.content as string,
-          dataBindings: args.data_bindings as DataBinding[] | undefined,
-          pinToDashboard: args.pin_to_dashboard as boolean | undefined,
-          dashboardSize: args.dashboard_size as 'small' | 'medium' | 'large' | 'full' | undefined,
-          tags: args.tags as string[] | undefined,
+          type: input.type,
+          title: input.title,
+          content: input.content,
+          dataBindings: input.dataBindings as DataBinding[] | undefined,
+          pinToDashboard: input.pinToDashboard,
+          dashboardSize: input.dashboardSize,
+          tags: input.tags,
         });
 
         // Resolve initial data bindings if present
@@ -205,13 +271,22 @@ export async function executeArtifactTool(
 
     case 'update_artifact': {
       const artifactId = args.artifact_id as string;
+      const parsed = updateArtifactArgsSchema.safeParse({
+        title: orUndefined(args.title),
+        content: orUndefined(args.content),
+        dataBindings: orUndefined(args.data_bindings),
+        pinned: orUndefined(args.pinned),
+        tags: orUndefined(args.tags),
+      });
+      if (!parsed.success) return invalidArgs(parsed.error);
+      const input = parsed.data;
       try {
         const updated = await service.updateArtifact(userId, artifactId, {
-          title: args.title as string | undefined,
-          content: args.content as string | undefined,
-          dataBindings: args.data_bindings as DataBinding[] | undefined,
-          pinned: args.pinned as boolean | undefined,
-          tags: args.tags as string[] | undefined,
+          title: input.title,
+          content: input.content,
+          dataBindings: input.dataBindings as DataBinding[] | undefined,
+          pinned: input.pinned,
+          tags: input.tags,
         });
 
         if (!updated) {
@@ -237,7 +312,7 @@ export async function executeArtifactTool(
         type: args.type as 'html' | 'svg' | 'markdown' | 'form' | 'chart' | undefined,
         pinned: args.pinned as boolean | undefined,
         search: args.search as string | undefined,
-        limit: (args.limit as number) ?? 20,
+        limit: clampListLimit(args.limit),
       });
 
       return {

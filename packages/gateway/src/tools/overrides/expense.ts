@@ -7,7 +7,7 @@
  * The tool DEFINITIONS remain in core. Only the executors are swapped.
  */
 
-import type { ToolRegistry, ToolDefinition } from '@ownpilot/core/tools';
+import type { ToolRegistry } from '@ownpilot/core/tools';
 import { executeExpenseTool } from '../expense-tools.js';
 import { getLog } from '../../services/log.js';
 
@@ -31,14 +31,8 @@ export function registerExpenseOverrides(tools: ToolRegistry, userId: string): v
 
   let overridden = 0;
   for (const toolName of DB_BACKED_TOOLS) {
-    // Get the existing tool definition (registered by core)
-    const existing = tools.get(toolName);
-    if (!existing) continue;
-
-    const def: ToolDefinition = existing.definition;
-
-    // Re-register with DB-backed executor (overwrites the file-based one)
-    tools.register(def, async (args) => {
+    // Swap the executor in place: register() refuses names that already exist.
+    const replaced = tools.updateExecutor(toolName, async (args) => {
       const result = await executeExpenseTool(toolName, args as Record<string, unknown>, userId);
       return {
         content: result.success
@@ -47,8 +41,8 @@ export function registerExpenseOverrides(tools: ToolRegistry, userId: string): v
         isError: !result.success,
       };
     });
-    overridden++;
+    if (replaced) overridden++;
   }
 
-  log.info(`Registered ${overridden} DB-backed expense tool overrides`);
+  log.debug(`Registered ${overridden} DB-backed expense tool overrides`);
 }

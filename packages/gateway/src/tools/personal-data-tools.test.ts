@@ -38,6 +38,7 @@ const {
   const mockCalendarRepo = {
     create: vi.fn(),
     list: vi.fn(),
+    update: vi.fn(),
     delete: vi.fn(),
   };
   const mockContactsRepo = {
@@ -411,6 +412,57 @@ describe('executePersonalDataTool', () => {
       expect(result.success).toBe(false);
       expect(result.error).toContain('must be an array');
     });
+
+    // start_time holds the local wall clock; a Date was stored as UTC digits.
+    it('update_calendar_event: passes times through as given, like add (F920)', async () => {
+      mockCalendarRepo.update.mockResolvedValue({ id: 'e-1' });
+
+      await executePersonalDataTool('update_calendar_event', {
+        eventId: 'e-1',
+        startTime: '2026-10-08T15:00:00',
+        endTime: '2026-10-08T16:00:00',
+      });
+
+      const input = mockCalendarRepo.update.mock.calls[0]![1];
+      expect(input.startTime).toBe('2026-10-08T15:00:00');
+      expect(input.endTime).toBe('2026-10-08T16:00:00');
+    });
+
+    it('update_calendar_event: maps isAllDay/reminder, reminder 0 clears (F921)', async () => {
+      mockCalendarRepo.update.mockResolvedValue({ id: 'e-1' });
+
+      await executePersonalDataTool('update_calendar_event', {
+        eventId: 'e-1',
+        isAllDay: true,
+        reminder: 15,
+      });
+      await executePersonalDataTool('update_calendar_event', { eventId: 'e-1', reminder: 0 });
+      await executePersonalDataTool('update_calendar_event', { eventId: 'e-1', title: 'T' });
+
+      const [set, clear, untouched] = mockCalendarRepo.update.mock.calls.map((c) => c[1]);
+      expect(set).toMatchObject({ allDay: true, reminderMinutes: 15 });
+      expect(clear.reminderMinutes).toBeNull();
+      expect(untouched.allDay).toBeUndefined();
+      expect(untouched.reminderMinutes).toBeUndefined();
+    });
+
+    it('add_calendar_event: confirmation shows the stored wall clock (F922)', async () => {
+      // rowToEvent returns the stored local 14:00 as an ISO string with a Z.
+      mockCalendarRepo.create.mockResolvedValue({
+        id: 'e-1',
+        title: 'Dentist',
+        startTime: '2026-10-08T14:00:00.000Z',
+      });
+
+      const result = await executePersonalDataTool('add_calendar_event', {
+        title: 'Dentist',
+        startTime: '2026-10-08T14:00:00',
+      });
+
+      expect((result.result as Record<string, unknown>).message).toBe(
+        'Event "Dentist" created for 2026-10-08 14:00.'
+      );
+    });
   });
 
   // ─── CONTACTS ───────────────────────────────────────────────
@@ -509,6 +561,41 @@ describe('executePersonalDataTool', () => {
       await executePersonalDataTool('list_notes', {}, 'user-42');
 
       expect(MockNotesRepository).toHaveBeenCalledWith('user-42');
+    });
+  });
+
+  // ─── LIST LIMITS (F681) ─────────────────────────────────────
+  // use_tool's applyToolLimits lets 0 / negative / fractional through and the
+  // direct executeTool path skips it; the repos drop LIMIT for 0 (whole table).
+
+  describe('list limit normalization (F681)', () => {
+    const LIST_TOOLS = [
+      ['list_tasks', mockTasksRepo],
+      ['list_notes', mockNotesRepo],
+      ['list_bookmarks', mockBookmarksRepo],
+      ['list_contacts', mockContactsRepo],
+      ['list_calendar_events', mockCalendarRepo],
+    ] as const;
+
+    describe.each(LIST_TOOLS)('%s', (tool, repo) => {
+      it.each([
+        [0, 1],
+        [-1, 1],
+        [2.5, 2],
+        [7, 7],
+        [50, 50],
+        [1e9, 50],
+        ['10', 10],
+        ['abc', 20],
+        [undefined, 20],
+      ])('limit %j -> %d', async (limit, expected) => {
+        repo.list.mockResolvedValue([]);
+
+        const result = await executePersonalDataTool(tool, limit === undefined ? {} : { limit });
+
+        expect(result.success).toBe(true);
+        expect(repo.list).toHaveBeenCalledWith(expect.objectContaining({ limit: expected }));
+      });
     });
   });
 });

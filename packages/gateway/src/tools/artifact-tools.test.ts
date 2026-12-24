@@ -398,6 +398,82 @@ describe('Artifact Tools', () => {
   });
 
   // ========================================================================
+  // Argument validation (F622)
+  // ========================================================================
+
+  describe('argument validation (F622)', () => {
+    it('rejects create args the REST route rejects without calling the service', async () => {
+      for (const args of [
+        { title: '', type: 'html', content: 'x' },
+        { title: 't'.repeat(201), type: 'html', content: 'x' },
+        { title: 'T', type: 'html', content: '' },
+        { title: 'T', type: 'html', content: 'x'.repeat(500001) },
+        { title: 'T', type: 'html', content: 'x', tags: ['t'.repeat(101)] },
+      ]) {
+        const result = await executeArtifactTool('create_artifact', args, 'user-1', 'conv-1');
+        expect(result.success).toBe(false);
+        expect(result.error).toMatch(/^Invalid arguments: /);
+      }
+      expect(mockArtifactService.createArtifact).not.toHaveBeenCalled();
+    });
+
+    it('reports snake_case argument names', async () => {
+      const result = await executeArtifactTool(
+        'create_artifact',
+        {
+          title: 'T',
+          type: 'html',
+          content: 'x',
+          data_bindings: Array.from({ length: 51 }, (_, i) => ({ id: `b${i}` })),
+        },
+        'user-1',
+        'conv-1'
+      );
+      expect(result.error).toMatch(/data_bindings: /);
+    });
+
+    it('treats null optional args as omitted', async () => {
+      mockArtifactService.createArtifact.mockResolvedValue(makeArtifact());
+      const result = await executeArtifactTool(
+        'create_artifact',
+        { title: 'T', type: 'html', content: 'x', tags: null, dashboard_size: null },
+        'user-1',
+        'conv-1'
+      );
+      expect(result.success).toBe(true);
+      expect(mockArtifactService.createArtifact).toHaveBeenCalledWith(
+        'user-1',
+        expect.objectContaining({ tags: undefined, dashboardSize: undefined })
+      );
+    });
+
+    it('rejects empty/oversized update content and title before the write', async () => {
+      for (const args of [
+        { artifact_id: 'art-1', content: '' },
+        { artifact_id: 'art-1', content: 'x'.repeat(500001) },
+        { artifact_id: 'art-1', title: '' },
+      ]) {
+        const result = await executeArtifactTool('update_artifact', args, 'user-1', 'conv-1');
+        expect(result.success).toBe(false);
+        expect(result.error).toMatch(/^Invalid arguments: /);
+      }
+      expect(mockArtifactService.updateArtifact).not.toHaveBeenCalled();
+    });
+
+    it('clamps list_artifacts limit to 1..100', async () => {
+      mockArtifactService.listArtifacts.mockResolvedValue({ total: 0, artifacts: [] });
+      const limits: unknown[] = [];
+      for (const limit of [-1, 0, 2.5, 1e9, '7', null]) {
+        await executeArtifactTool('list_artifacts', { limit }, 'user-1', 'conv-1');
+        limits.push(
+          (mockArtifactService.listArtifacts.mock.lastCall?.[1] as { limit: number }).limit
+        );
+      }
+      expect(limits).toEqual([1, 1, 2, 100, 20, 20]);
+    });
+  });
+
+  // ========================================================================
   // Unknown tool
   // ========================================================================
 

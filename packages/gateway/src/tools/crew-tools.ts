@@ -697,6 +697,23 @@ async function handleShareKnowledge(
   };
 }
 
+// Page size for get_crew_memory — mirrors its core TOOL_MAX_LIMITS entry, but is
+// enforced here too: the direct executeTool path skips use_tool's applyToolLimits.
+const CREW_MEMORY_MAX_LIMIT = 50;
+const CREW_MEMORY_DEFAULT_LIMIT = 10;
+
+/** Integer in 1..50; default 10 when missing/not a number (numeric strings accepted). */
+function crewMemoryLimit(value: unknown): number {
+  const n =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string' && value.trim() !== ''
+        ? Number(value)
+        : NaN;
+  if (Number.isNaN(n)) return CREW_MEMORY_DEFAULT_LIMIT;
+  return Math.min(CREW_MEMORY_MAX_LIMIT, Math.max(1, Math.trunc(n)));
+}
+
 async function handleGetCrewMemory(
   args: Record<string, unknown>,
   crewId: string | undefined
@@ -707,7 +724,7 @@ async function handleGetCrewMemory(
 
   const category = args.category ? String(args.category).trim() : undefined;
   const query = args.query ? String(args.query).trim() : undefined;
-  const limit = args.limit ? Number(args.limit) : 10;
+  const limit = crewMemoryLimit(args.limit);
 
   const memRepo = getCrewMemoryRepository();
 

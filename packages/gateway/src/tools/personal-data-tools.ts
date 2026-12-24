@@ -15,6 +15,7 @@ import {
 import { sanitizeId, getErrorMessage } from '../utils/common.js';
 import type { ToolExecutionResult } from '../services/tool/executor.js';
 import { wsGateway } from '../ws/server.js';
+import { toolListLimit } from './limit-args.js';
 
 /** Maximum items allowed in a single batch operation. */
 const MAX_BATCH_SIZE = 100;
@@ -57,7 +58,7 @@ async function handleTaskTool(
           'low' | 'normal' | 'high' | 'urgent' | undefined,
         category: params.category as string | undefined,
         search: params.search as string | undefined,
-        limit: params.limit as number | undefined,
+        limit: toolListLimit('list_tasks', params.limit),
       });
       return {
         success: true,
@@ -187,7 +188,7 @@ async function handleBookmarkTool(
         category: params.category as string | undefined,
         isFavorite: params.favorite as boolean | undefined,
         search: params.search as string | undefined,
-        limit: params.limit as number | undefined,
+        limit: toolListLimit('list_bookmarks', params.limit),
       });
       return {
         success: true,
@@ -314,7 +315,7 @@ async function handleNoteTool(
         category: params.category as string | undefined,
         isPinned: params.pinned as boolean | undefined,
         search: params.search as string | undefined,
-        limit: params.limit as number | undefined,
+        limit: toolListLimit('list_notes', params.limit),
       });
       return {
         success: true,
@@ -398,6 +399,15 @@ async function handleNoteTool(
 
 // ─── Calendar Tools ─────────────────────────────────────────────
 
+/** 'YYYY-MM-DD HH:mm' of a stored start_time. It holds the user's local wall
+ * clock read back as an ISO string with a 'Z' (rowToEvent), so formatting it in
+ * the server zone (toLocaleString) shifted it by the UTC offset. */
+function storedWallClock(value: string): string {
+  return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value)
+    ? `${value.slice(0, 10)} ${value.slice(11, 16)}`
+    : value;
+}
+
 async function handleCalendarTool(
   toolId: string,
   params: Params,
@@ -419,7 +429,7 @@ async function handleCalendarTool(
       return {
         success: true,
         result: {
-          message: `Event "${event.title}" created for ${new Date(event.startTime).toLocaleString()}.`,
+          message: `Event "${event.title}" created for ${storedWallClock(event.startTime)}.`,
           event,
         },
       };
@@ -431,7 +441,7 @@ async function handleCalendarTool(
         startBefore: params.startBefore as string | undefined,
         category: params.category as string | undefined,
         search: params.search as string | undefined,
-        limit: params.limit as number | undefined,
+        limit: toolListLimit('list_calendar_events', params.limit),
       });
       return {
         success: true,
@@ -440,7 +450,7 @@ async function handleCalendarTool(
     }
 
     case 'update_calendar_event': {
-      const { eventId, ...updates } = params as {
+      const { eventId, isAllDay, reminder, ...updates } = params as {
         eventId: string;
         title?: string;
         startTime?: string;
@@ -453,8 +463,13 @@ async function handleCalendarTool(
       };
       const updated = await repo.update(eventId, {
         ...updates,
-        startTime: updates.startTime ? new Date(updates.startTime) : undefined,
-        endTime: updates.endTime ? new Date(updates.endTime) : undefined,
+        // Pass the times through as given, like add_calendar_event: start_time
+        // holds the local wall clock, and a Date would be stored as UTC digits.
+        startTime: updates.startTime || undefined,
+        endTime: updates.endTime || undefined,
+        // The tool's param names differ from UpdateEventInput's; reminder 0 disables.
+        allDay: isAllDay,
+        reminderMinutes: reminder === undefined ? undefined : reminder || null,
       });
       if (!updated) {
         return {
@@ -574,7 +589,7 @@ async function handleContactTool(
         company: params.company as string | undefined,
         isFavorite: params.favorite as boolean | undefined,
         search: params.search as string | undefined,
-        limit: params.limit as number | undefined,
+        limit: toolListLimit('list_contacts', params.limit),
       });
       return {
         success: true,

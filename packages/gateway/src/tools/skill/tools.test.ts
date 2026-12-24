@@ -33,6 +33,7 @@ vi.mock('fs', () => ({
   readFileSync: vi.fn(),
   existsSync: vi.fn(),
   readdirSync: vi.fn(),
+  realpathSync: vi.fn((p: string) => p),
 }));
 
 // =============================================================================

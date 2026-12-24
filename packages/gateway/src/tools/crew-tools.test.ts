@@ -41,6 +41,15 @@ vi.mock('../db/repositories/agents/messages.js', () => ({
   getAgentMessagesRepository: vi.fn().mockReturnValue(mockMessagesRepo),
 }));
 
+const mockCrewMemoryRepo = {
+  list: vi.fn(),
+  search: vi.fn(),
+};
+
+vi.mock('../db/repositories/crew/memory.js', () => ({
+  getCrewMemoryRepository: vi.fn().mockReturnValue(mockCrewMemoryRepo),
+}));
+
 // Mock core functions
 vi.mock('@ownpilot/core/services', async () => {
   const actual = await vi.importActual<typeof import('@ownpilot/core')>('@ownpilot/core');
@@ -443,6 +452,42 @@ describe('crew-tools', () => {
           type: 'coordination',
         })
       );
+    });
+  });
+
+  describe('get_crew_memory limit (F701)', () => {
+    beforeEach(() => {
+      mockCrewMemoryRepo.list.mockResolvedValue({ entries: [], total: 0 });
+      mockCrewMemoryRepo.search.mockResolvedValue([]);
+    });
+
+    it.each([
+      [undefined, 10],
+      [5, 5],
+      [50, 50],
+      [51, 50],
+      [1e9, 50],
+      [Infinity, 50],
+      [0, 1],
+      [-1, 1],
+      [2.5, 2],
+      ['7', 7],
+      ['abc', 10],
+      [null, 10],
+    ])('list: limit %j reaches the repo as %j', async (input, expected) => {
+      const result = await executeCrewTool(
+        'get_crew_memory',
+        input === undefined ? {} : { limit: input }
+      );
+
+      expect(result.success).toBe(true);
+      expect(mockCrewMemoryRepo.list).toHaveBeenCalledWith('crew_123', undefined, expected);
+    });
+
+    it('search: caps limit 1e9 to 50', async () => {
+      await executeCrewTool('get_crew_memory', { query: 'deploy', limit: 1e9 });
+
+      expect(mockCrewMemoryRepo.search).toHaveBeenCalledWith('crew_123', 'deploy', 50);
     });
   });
 

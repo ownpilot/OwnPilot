@@ -14,6 +14,7 @@ import { GoalServiceError } from '../services/goal-service.js';
 import { sanitizeId, getErrorMessage } from '../utils/common.js';
 import { wsGateway } from '../ws/server.js';
 import type { ToolExecutionResult } from '../services/tool/executor.js';
+import { toolListLimit } from './limit-args.js';
 
 /**
  * Execute goal tool — delegates to GoalService.
@@ -60,14 +61,11 @@ export async function executeGoalTool(
       }
 
       case 'list_goals': {
-        const { status, limit = 10 } = params as {
-          status?: GoalStatus;
-          limit?: number;
-        };
+        const { status } = params as { status?: GoalStatus };
 
         const goals = await service.listGoals(userId, {
           status: status ?? 'active',
-          limit,
+          limit: toolListLimit('list_goals', params.limit),
           orderBy: 'priority',
         });
 

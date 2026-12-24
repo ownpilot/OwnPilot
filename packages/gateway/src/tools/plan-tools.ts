@@ -471,7 +471,15 @@ export async function executePlanTool(
 
       const executor = getPlanExecutor({ userId });
       try {
-        await executor.pause(planId);
+        // pause() returns false when there is no live run to pause (pending,
+        // finished, or a stale 'running' row) — do not report that as paused.
+        const paused = await executor.pause(planId);
+        if (!paused) {
+          return {
+            success: false,
+            error: `Plan "${plan.name}" has no live run to pause (status: ${plan.status}); nothing was paused.`,
+          };
+        }
         return {
           success: true,
           result: { id: planId, message: `Plan "${plan.name}" paused.` },

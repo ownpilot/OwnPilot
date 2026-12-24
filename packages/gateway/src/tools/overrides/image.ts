@@ -19,6 +19,7 @@ import { configServicesRepo } from '../../db/repositories/config-services.js';
 import { getLog } from '../../services/log.js';
 import { getErrorMessage } from '../../utils/common.js';
 import { safeFetch } from '../../utils/safe-fetch.js';
+import { fetchProviderEndpoint } from './provider-fetch.js';
 
 const log = getLog('ImageOverrides');
 
@@ -304,18 +305,22 @@ async function callOpenAIImageGen(
   n: number
 ): Promise<ImageGenResult[]> {
   const url = `${baseUrl}/v1/images/generations`;
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      prompt,
-      model: model || 'dall-e-3',
-      size,
-      quality,
-      n,
-      response_format: 'b64_json',
-    }),
-  });
+  const response = await fetchProviderEndpoint(
+    url,
+    {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        prompt,
+        model: model || 'dall-e-3',
+        size,
+        quality,
+        n,
+        response_format: 'b64_json',
+      }),
+    },
+    { credentialed: true }
+  );
   if (!response.ok) {
     const text = await response.text();
     throw new Error(`OpenAI Image API ${response.status}: ${text.slice(0, 500)}`);
@@ -337,22 +342,26 @@ async function callStabilityImageGen(
 ): Promise<ImageGenResult[]> {
   const engineId = model || 'stable-diffusion-xl-1024-v1-0';
   const url = `${baseUrl}/v1/generation/${engineId}/text-to-image`;
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
+  const response = await fetchProviderEndpoint(
+    url,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        text_prompts: [{ text: prompt, weight: 1 }],
+        cfg_scale: 7,
+        width,
+        height,
+        samples: n,
+        steps: 30,
+      }),
     },
-    body: JSON.stringify({
-      text_prompts: [{ text: prompt, weight: 1 }],
-      cfg_scale: 7,
-      width,
-      height,
-      samples: n,
-      steps: 30,
-    }),
-  });
+    { credentialed: true }
+  );
   if (!response.ok) {
     const text = await response.text();
     throw new Error(`Stability API ${response.status}: ${text.slice(0, 500)}`);
@@ -370,11 +379,15 @@ async function callFalImageGen(
   n: number
 ): Promise<ImageGenResult[]> {
   const url = `${baseUrl}/${model || 'fal-ai/flux-pro'}`;
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: { Authorization: `Key ${apiKey}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ prompt, image_size: size, num_images: n }),
-  });
+  const response = await fetchProviderEndpoint(
+    url,
+    {
+      method: 'POST',
+      headers: { Authorization: `Key ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt, image_size: size, num_images: n }),
+    },
+    { credentialed: true }
+  );
   if (!response.ok) {
     const text = await response.text();
     throw new Error(`FAL API ${response.status}: ${text.slice(0, 500)}`);
@@ -403,18 +416,22 @@ async function callReplicateImageGen(
   n: number
 ): Promise<ImageGenResult[]> {
   const url = `${baseUrl}/v1/predictions`;
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      'Content-Type': 'application/json',
-      Prefer: 'wait',
+  const response = await fetchProviderEndpoint(
+    url,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        Prefer: 'wait',
+      },
+      body: JSON.stringify({
+        model: model || 'black-forest-labs/flux-schnell',
+        input: { prompt, width, height, num_outputs: n },
+      }),
     },
-    body: JSON.stringify({
-      model: model || 'black-forest-labs/flux-schnell',
-      input: { prompt, width, height, num_outputs: n },
-    }),
-  });
+    { credentialed: true }
+  );
   if (!response.ok) {
     const text = await response.text();
     throw new Error(`Replicate API ${response.status}: ${text.slice(0, 500)}`);
@@ -622,28 +639,32 @@ function getDefaultBaseUrl(providerType: string): string {
 // Registration
 // ============================================================================
 
-export async function registerImageOverrides(registry: ToolRegistry): Promise<void> {
+export async function registerImageOverrides(
+  registry: ToolRegistry,
+  ensureServices = true
+): Promise<void> {
   // Override analyze_image executor
   const analyzeName = 'analyze_image';
   if (registry.updateExecutor(analyzeName, analyzeImageOverride)) {
-    log.info(`Overrode ${analyzeName} with vision API implementation`);
+    log.debug(`Overrode ${analyzeName} with vision API implementation`);
   } else {
     // Try with qualified name
     if (registry.updateExecutor(`core.${analyzeName}`, analyzeImageOverride)) {
-      log.info(`Overrode core.${analyzeName} with vision API implementation`);
+      log.debug(`Overrode core.${analyzeName} with vision API implementation`);
     }
   }
 
   // Override generate_image executor
   const genName = 'generate_image';
   if (registry.updateExecutor(genName, generateImageOverride)) {
-    log.info(`Overrode ${genName} with provider-agnostic implementation`);
+    log.debug(`Overrode ${genName} with provider-agnostic implementation`);
   } else {
     if (registry.updateExecutor(`core.${genName}`, generateImageOverride)) {
-      log.info(`Overrode core.${genName} with provider-agnostic implementation`);
+      log.debug(`Overrode core.${genName} with provider-agnostic implementation`);
     }
   }
 
   // Register the image_generation Config Center service (async, non-blocking)
+  if (!ensureServices) return;
   ensureImageGenService().catch((err) => log.debug('ensureImageGenService:', getErrorMessage(err)));
 }

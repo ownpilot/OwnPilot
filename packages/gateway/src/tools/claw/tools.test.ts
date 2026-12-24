@@ -359,6 +359,55 @@ describe('Claw Tools', () => {
       expect(result.success).toBe(false);
       expect(result.error).toContain('50KB');
     });
+
+    it('runs promise reactions inside the sandbox evaluation window', async () => {
+      // Regression: the vm timeout only covered synchronous evaluation; the
+      // returned promise was awaited on the HOST microtask queue, so a
+      // `.then(() => { while (true) {} })` froze the gateway main thread.
+      // With microtaskMode 'afterEvaluate' the reaction runs before the
+      // result is assembled (and under the timeout).
+      setClawContext();
+
+      const result = await executeClawTool(
+        'claw_create_tool',
+        {
+          name: 'probe',
+          description: 'test',
+          code: 'function probe() { Promise.resolve().then(() => console.log("reaction")); return 1; }',
+        },
+        'user-1'
+      );
+      expect(result.success).toBe(true);
+      expect(result.result).toEqual(expect.objectContaining({ output: 1, logs: ['reaction'] }));
+    });
+
+    it('settles async tools in-context and fails a never-settling promise', async () => {
+      setClawContext();
+
+      const ok = await executeClawTool(
+        'claw_create_tool',
+        {
+          name: 'probe',
+          description: 'test',
+          code: 'async function probe(a) { return a.x + 1; }',
+          args: { x: 1 },
+        },
+        'user-1'
+      );
+      expect(ok.result).toEqual(expect.objectContaining({ output: 2 }));
+
+      const stuck = await executeClawTool(
+        'claw_create_tool',
+        {
+          name: 'probe',
+          description: 'test',
+          code: 'function probe() { return new Promise(() => {}); }',
+        },
+        'user-1'
+      );
+      expect(stuck.success).toBe(false);
+      expect(stuck.error).toContain('never settles');
+    });
   });
 
   describe('claw_spawn_subclaw', () => {
@@ -460,6 +509,58 @@ describe('Claw Tools', () => {
 
       expect(result.success).toBe(true);
       expect(result.result).toEqual(expect.objectContaining({ mode: 'continuous' }));
+    });
+
+    it('removes the persisted child when the start is rejected', async () => {
+      // Regression: the child row (autoStart:true for cyclic modes) was created
+      // before startClaw(); a rejected start (e.g. the concurrency cap) left it
+      // behind, and boot recovery started the subclaw this call reported failed.
+      setClawContext({ depth: 0 });
+
+      const mockRepo = {
+        getById: vi.fn().mockResolvedValue({ autonomyPolicy: { allowSubclaws: true } }),
+        create: vi.fn().mockResolvedValue({ id: 'sub-claw-3' }),
+        delete: vi.fn().mockResolvedValue(true),
+      };
+      mockGetClawsRepository.mockReturnValue(mockRepo);
+      mockGetClawManager.mockReturnValue({
+        startClaw: vi.fn().mockRejectedValue(new Error('Maximum concurrent claws (50) reached.')),
+        getSession: vi.fn().mockReturnValue(undefined),
+      });
+
+      const result = await executeClawTool(
+        'claw_spawn_subclaw',
+        { name: 'Cyclic sub', mission: 'Monitor something', mode: 'continuous' },
+        'user-1'
+      );
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('Maximum concurrent claws');
+      expect(mockRepo.delete).toHaveBeenCalledWith('sub-claw-3', 'user-1');
+    });
+
+    it('keeps the child when the start failed after the manager registered it', async () => {
+      setClawContext({ depth: 0 });
+
+      const mockRepo = {
+        getById: vi.fn().mockResolvedValue({ autonomyPolicy: { allowSubclaws: true } }),
+        create: vi.fn().mockResolvedValue({ id: 'sub-claw-4' }),
+        delete: vi.fn(),
+      };
+      mockGetClawsRepository.mockReturnValue(mockRepo);
+      mockGetClawManager.mockReturnValue({
+        startClaw: vi.fn().mockRejectedValue(new Error('persist failed')),
+        getSession: vi.fn().mockReturnValue({ state: 'running' }),
+      });
+
+      const result = await executeClawTool(
+        'claw_spawn_subclaw',
+        { name: 'Cyclic sub', mission: 'Monitor something', mode: 'continuous' },
+        'user-1'
+      );
+
+      expect(result.success).toBe(false);
+      expect(mockRepo.delete).not.toHaveBeenCalled();
     });
   });
 

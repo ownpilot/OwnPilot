@@ -870,13 +870,16 @@ const deleteEmailOverride: ToolExecutor = async (
 
 function tryUpdateExecutor(registry: ToolRegistry, name: string, executor: ToolExecutor): void {
   if (registry.updateExecutor(name, executor)) {
-    log.info(`Overrode ${name}`);
+    log.debug(`Overrode ${name}`);
   } else if (registry.updateExecutor(`core.${name}`, executor)) {
-    log.info(`Overrode core.${name}`);
+    log.debug(`Overrode core.${name}`);
   }
 }
 
-export async function registerEmailOverrides(registry: ToolRegistry): Promise<void> {
+export async function registerEmailOverrides(
+  registry: ToolRegistry,
+  ensureServices = true
+): Promise<void> {
   tryUpdateExecutor(registry, 'send_email', sendEmailOverride);
   tryUpdateExecutor(registry, 'list_emails', listEmailsOverride);
   tryUpdateExecutor(registry, 'read_email', readEmailOverride);
@@ -885,5 +888,6 @@ export async function registerEmailOverrides(registry: ToolRegistry): Promise<vo
   tryUpdateExecutor(registry, 'delete_email', deleteEmailOverride);
 
   // Register Config Center services (async, non-blocking)
+  if (!ensureServices) return;
   ensureEmailServices().catch((err) => log.debug('ensureEmailServices:', getErrorMessage(err)));
 }
