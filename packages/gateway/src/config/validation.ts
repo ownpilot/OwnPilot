@@ -17,7 +17,6 @@ const log = getLog('ConfigValidation');
 // ============================================================================
 
 const INSECURE_DEFAULTS = {
-  MEMORY_SALT: 'change-this-in-production',
   // Default Postgres password shipped in docker-compose.yml — warn in production
   POSTGRES_PASSWORD: 'ownpilot_secret',
   // Legacy placeholder JWT secret used by older gateway env templates
@@ -33,11 +32,6 @@ const REQUIRED_NON_DEFAULT: Array<{
   envKey: string;
   description: string;
 }> = [
-  {
-    key: 'MEMORY_SALT',
-    envKey: 'MEMORY_SALT',
-    description: 'Memory encryption salt — must be unique per deployment',
-  },
   {
     key: 'JWT_SECRET',
     envKey: 'JWT_SECRET',

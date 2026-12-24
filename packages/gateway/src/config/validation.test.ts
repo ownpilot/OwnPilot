@@ -16,12 +16,11 @@ describe('validateBootConfig', () => {
 
   beforeEach(() => {
     // Reset env to a valid production baseline — the validation checks
-    // multiple env vars (MEMORY_SALT, POSTGRES_PASSWORD, db config, etc.)
+    // multiple env vars (POSTGRES_PASSWORD, db config, etc.)
     // that are NOT set in test and would all trigger production errors.
     // Set safe production values so only the tested dimension causes a failure.
     Object.assign(process.env, {
       NODE_ENV: 'production',
-      MEMORY_SALT: 'test-non-default-salt-for-testing',
       POSTGRES_HOST: '127.0.0.1',
       POSTGRES_PORT: '25432',
       POSTGRES_DB: 'ownpilot_test',
