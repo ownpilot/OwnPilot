@@ -276,15 +276,14 @@ describe('SecureMemoryStore (real fs)', () => {
     await vi.waitFor(
       async () => {
         expect((await store.getStats('alice')).totalEntries).toBe(0);
+        // The file is written after the entry is gone from memory.
+        const raw = JSON.parse(
+          await readFile(join(storageDir, 'entries.encrypted.json'), 'utf-8')
+        ) as unknown[];
+        expect(raw).toEqual([]);
       },
       { timeout: 5000, interval: 50 }
     );
-
-    // The purge persisted: the entries file on disk is an empty array.
-    const raw = JSON.parse(
-      await readFile(join(storageDir, 'entries.encrypted.json'), 'utf-8')
-    ) as unknown[];
-    expect(raw).toEqual([]);
   });
 
   it('delete and deleteAll remove entries and persist across restarts', async () => {
