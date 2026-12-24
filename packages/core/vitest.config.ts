@@ -9,6 +9,10 @@ export default defineConfig({
     // Turbo runs package suites together; unbounded CPU-based pools can exhaust
     // Windows commit memory before a worker even starts evaluating a test.
     maxWorkers: Math.min(4, availableParallelism()),
+    // Credential and memory encryption derive keys with 600k PBKDF2 rounds, up to
+    // a second each on a shared CI runner. Same limit as the gateway package.
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
     globals: true,
     environment: 'node',
     include: ['src/**/*.test.ts', 'test/**/*.test.ts'],
