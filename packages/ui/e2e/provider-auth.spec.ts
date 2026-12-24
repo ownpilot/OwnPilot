@@ -141,7 +141,7 @@ for (const width of [1440, 375]) {
     try {
       await page.goto('/settings/api-keys?tab=oauth');
       await row(page, 'fixture-a').getByRole('button', { name: 'Sign in', exact: true }).click();
-      await page.locator('main').getByRole('button', { name: 'Home', exact: true }).click();
+      await page.locator('main').getByRole('button', { name: 'API Keys', exact: true }).click();
       await expect(
         page.locator('main').getByRole('button', { name: 'Sign in', exact: true })
       ).toHaveCount(0);
