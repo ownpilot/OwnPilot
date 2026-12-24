@@ -1,6 +1,6 @@
 # Proposal: fewer ways to run work
 
-Status: proposal, 2026-12-24. Nothing here is implemented.
+Status: proposal, 2026-12-24. Only step 0 is implemented.
 
 ## The problem
 
@@ -35,13 +35,11 @@ About 6,200 lines of code and 2,100 of tests.
 About 4,700 lines of code and 8,700 of tests, of which the risk assessment (`autonomy/risk.ts`) and the settings stay, because approvals use them.
 
 - It is on by default and wakes every 5 to 15 minutes outside quiet hours (22:00 to 07:00).
-- It calls the model whenever a signal is present. Signals such as a stale goal stay present until someone acts, so one forgotten goal can mean 60 to 180 model calls a day.
+- It used to call the model whenever a signal was present, so one forgotten goal could mean 60 to 180 model calls a day. Since step 0 the same signals cost one call a day.
 
 **Change:** one built-in "Daily check-in" trigger, morning and evening, using the existing `chat` action and the same signals. The user turns it on. The signal rules (about 8 small functions) are worth keeping; the engine, timers, cooldowns and separate log are not.
 
 **Users notice:** fewer unprompted messages, and lower cost. Existing installations with Pulse on get the trigger enabled, so check-ins do not stop silently.
-
-**Quick win, independent of the rest:** call the model for the same unchanged signals at most once a day.
 
 ## 3. Plans: convert to workflows
 
