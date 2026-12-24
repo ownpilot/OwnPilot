@@ -1,5 +1,4 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useSearchParams } from 'react-router';
 import {
   Globe,
   Key,
@@ -11,10 +10,7 @@ import {
   Server,
   X,
   Edit2,
-  Settings,
-  Home,
 } from '../components/icons';
-import { PageHomeTab } from '../components/PageHomeTab';
 import { ConfigureServiceModal } from '../components/ConfigureServiceModal';
 import { useDialog } from '../components/ConfirmDialog';
 import { LoadingSpinner } from '../components/LoadingSpinner';
@@ -22,14 +18,6 @@ import { configServicesApi } from '../api';
 import { useToast } from '../components/ToastProvider';
 import type { ConfigEntryView, ConfigServiceView, ConfigServiceStats } from '../api';
 import { normalizeConfigFormData } from '../utils/config-form-validation';
-import { useSkipHome } from '../hooks/useSkipHome';
-
-type TabId = 'home' | 'config';
-
-const TAB_LABELS: Record<TabId, string> = {
-  home: 'Home',
-  config: 'Configuration',
-};
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -65,28 +53,6 @@ function getCategoryColor(category: string): string {
 // ---------------------------------------------------------------------------
 
 export function ConfigCenterPage() {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const tabParam = searchParams.get('tab') as TabId | null;
-  const [activeTab, setActiveTab] = useState<TabId>(tabParam || 'home');
-
-  const { skipHome, onSkipHomeChange } = useSkipHome({
-    pageName: 'configcenter',
-    defaultTab: 'config',
-  });
-
-  useEffect(() => {
-    const urlTab = (searchParams.get('tab') as TabId | null) || 'home';
-    setActiveTab(urlTab);
-  }, [searchParams]);
-
-  const setTab = useCallback(
-    (tab: TabId) => {
-      setActiveTab(tab);
-      setSearchParams(tab === 'home' ? {} : { tab });
-    },
-    [setSearchParams]
-  );
-
   const { confirm } = useDialog();
   const toast = useToast();
 
@@ -115,6 +81,11 @@ export function ConfigCenterPage() {
 
   // Track which fields the user has actually modified (for secret masking)
   const dirtyFieldsRef = useRef<Set<string>>(new Set());
+
+  // Bumped whenever the modal opens, closes or switches entry. Save/delete/set-default
+  // capture it and skip their post-request modal refresh if the user navigated meanwhile
+  // (the modal stays interactive while a request is in flight).
+  const modalGenRef = useRef(0);
 
   // ----------------------------------
   // Data fetching
@@ -197,6 +168,7 @@ export function ConfigCenterPage() {
   // ----------------------------------
 
   const loadEntryIntoForm = useCallback((entry: ConfigEntryView) => {
+    modalGenRef.current++;
     setActiveEntryId(entry.id);
     setEntryFormValues({ ...entry.data });
     setEntryLabel(entry.label);
@@ -207,6 +179,7 @@ export function ConfigCenterPage() {
 
   const openConfigModal = useCallback(
     (service: ConfigServiceView) => {
+      modalGenRef.current++;
       setEditingService(service);
       setSaveMessage(null);
       dirtyFieldsRef.current = new Set();
@@ -233,6 +206,7 @@ export function ConfigCenterPage() {
   );
 
   const closeConfigModal = useCallback(() => {
+    modalGenRef.current++;
     setEditingService(null);
     setActiveEntryId(null);
     setSaveMessage(null);
@@ -241,6 +215,7 @@ export function ConfigCenterPage() {
 
   const startNewEntry = useCallback(() => {
     if (!editingService) return;
+    modalGenRef.current++;
     setActiveEntryId(null);
     setEntryLabel('');
     setEntryIsActive(true);
@@ -279,6 +254,8 @@ export function ConfigCenterPage() {
     setSaveMessage(null);
 
     const isCreating = activeEntryId === null;
+    const modalGen = modalGenRef.current;
+    const isStale = () => modalGenRef.current !== modalGen;
 
     try {
       let bodyData: Record<string, unknown>;
@@ -334,8 +311,10 @@ export function ConfigCenterPage() {
         ? await configServicesApi.createEntry(editingService.name, body)
         : await configServicesApi.updateEntry(editingService.name, activeEntryId!, body);
 
-      setSaveMessage({ type: 'success', text: isCreating ? 'Entry created' : 'Entry updated' });
       toast.success(isCreating ? 'Entry created' : 'Entry updated');
+      if (!isStale()) {
+        setSaveMessage({ type: 'success', text: isCreating ? 'Entry created' : 'Entry updated' });
+      }
 
       // Refresh services to get updated data
       await Promise.all([fetchServices(), fetchStats()]);
@@ -343,6 +322,7 @@ export function ConfigCenterPage() {
       // Re-fetch the service to get its updated entries
       try {
         const svcData = await configServicesApi.list();
+        if (isStale()) return;
         const updatedService = svcData.services.find((s) => s.name === editingService.name);
         if (updatedService) {
           setEditingService(updatedService);
@@ -356,10 +336,10 @@ export function ConfigCenterPage() {
         // Non-critical: modal data may be stale
       }
     } catch (err) {
-      setSaveMessage({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Failed to save entry',
-      });
+      const text = err instanceof Error ? err.message : 'Failed to save entry';
+      // The modal this message belonged to is gone; surface it as a toast instead.
+      if (isStale()) toast.error(text);
+      else setSaveMessage({ type: 'error', text });
     } finally {
       setIsSaving(false);
     }
@@ -391,17 +371,20 @@ export function ConfigCenterPage() {
 
     setIsSaving(true);
     setSaveMessage(null);
+    const modalGen = modalGenRef.current;
+    const isStale = () => modalGenRef.current !== modalGen;
 
     try {
       await configServicesApi.deleteEntry(editingService.name, activeEntryId);
 
-      setSaveMessage({ type: 'success', text: 'Entry deleted' });
       toast.success('Entry deleted');
+      if (!isStale()) setSaveMessage({ type: 'success', text: 'Entry deleted' });
       await Promise.all([fetchServices(), fetchStats()]);
 
       // Refresh modal
       try {
         const svcData = await configServicesApi.list();
+        if (isStale()) return;
         const updatedService = svcData.services.find((s) => s.name === editingService.name);
         if (updatedService) {
           setEditingService(updatedService);
@@ -414,13 +397,12 @@ export function ConfigCenterPage() {
           }
         }
       } catch {
-        closeConfigModal();
+        if (!isStale()) closeConfigModal();
       }
     } catch (err) {
-      setSaveMessage({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Failed to delete entry',
-      });
+      const text = err instanceof Error ? err.message : 'Failed to delete entry';
+      if (isStale()) toast.error(text);
+      else setSaveMessage({ type: 'error', text });
     } finally {
       setIsSaving(false);
     }
@@ -444,16 +426,19 @@ export function ConfigCenterPage() {
 
     setIsSaving(true);
     setSaveMessage(null);
+    const modalGen = modalGenRef.current;
+    const isStale = () => modalGenRef.current !== modalGen;
 
     try {
       await configServicesApi.setDefault(editingService.name, activeEntryId);
 
-      setSaveMessage({ type: 'success', text: 'Set as default' });
       toast.success('Set as default');
+      if (!isStale()) setSaveMessage({ type: 'success', text: 'Set as default' });
       await Promise.all([fetchServices(), fetchStats()]);
 
       try {
         const svcData = await configServicesApi.list();
+        if (isStale()) return;
         const updatedService = svcData.services.find((s) => s.name === editingService.name);
         if (updatedService) {
           setEditingService(updatedService);
@@ -466,10 +451,9 @@ export function ConfigCenterPage() {
         // Non-critical
       }
     } catch (err) {
-      setSaveMessage({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Failed to set default',
-      });
+      const text = err instanceof Error ? err.message : 'Failed to set default';
+      if (isStale()) toast.error(text);
+      else setSaveMessage({ type: 'error', text });
     } finally {
       setIsSaving(false);
     }
@@ -500,226 +484,142 @@ export function ConfigCenterPage() {
         </button>
       </header>
 
-      {/* Tab Bar */}
-      <div className="flex border-b border-border dark:border-dark-border px-6">
-        {(['home', 'config'] as TabId[]).map((tab) => (
-          <button
-            key={tab}
-            onClick={() => setTab(tab)}
-            className={`flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px ${
-              activeTab === tab
-                ? 'border-primary text-primary'
-                : 'border-transparent text-text-muted dark:text-dark-text-muted hover:text-text-secondary dark:hover:text-dark-text-secondary hover:border-border dark:hover:border-dark-border'
-            }`}
-          >
-            {tab === 'home' && <Home className="w-3.5 h-3.5" />}
-            {TAB_LABELS[tab]}
-          </button>
-        ))}
-      </div>
+      <div className="flex-1 overflow-y-auto p-6">
+        {/* Error banner */}
+        {error && (
+          <div className="mb-6 flex items-center gap-3 p-4 bg-error/10 border border-error/30 rounded-xl text-error">
+            <AlertCircle className="w-5 h-5 flex-shrink-0" />
+            <p className="text-sm flex-1">{error}</p>
+            <button
+              onClick={() => setError(null)}
+              className="p-1 hover:bg-error/10 rounded transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
 
-      {activeTab === 'home' && (
-        <PageHomeTab
-          heroIcons={[
-            { icon: Settings, color: 'text-primary bg-primary/10' },
-            { icon: Server, color: 'text-emerald-500 bg-emerald-500/10' },
-            { icon: Key, color: 'text-violet-500 bg-violet-500/10' },
-          ]}
-          title="API Service Configuration"
-          subtitle="Configure AI providers, API keys, and service endpoints — the central hub for connecting your AI to external services."
-          cta={{
-            label: 'Configure Services',
-            icon: Settings,
-            onClick: () => setTab('config'),
-          }}
-          skipHomeChecked={skipHome}
-          onSkipHomeChange={onSkipHomeChange}
-          skipHomeLabel="Skip this screen and go directly to Configuration"
-          features={[
-            {
-              icon: Server,
-              color: 'text-primary bg-primary/10',
-              title: 'Provider Setup',
-              description: 'Connect to AI providers and external services.',
-            },
-            {
-              icon: Key,
-              color: 'text-emerald-500 bg-emerald-500/10',
-              title: 'API Keys',
-              description: 'Securely manage API keys and credentials.',
-            },
-            {
-              icon: Globe,
-              color: 'text-violet-500 bg-violet-500/10',
-              title: 'Endpoint Config',
-              description: 'Configure custom endpoints and base URLs.',
-            },
-            {
-              icon: CheckCircle2,
-              color: 'text-amber-500 bg-amber-500/10',
-              title: 'Connection Test',
-              description: 'Verify service connectivity and credentials.',
-            },
-          ]}
-          steps={[
-            {
-              title: 'Choose a provider',
-              detail: 'Select from available AI and service providers.',
-            },
-            {
-              title: 'Enter API credentials',
-              detail: 'Provide your API key and configuration details.',
-            },
-            {
-              title: 'Test the connection',
-              detail: 'Verify the service is properly connected.',
-            },
-            {
-              title: 'Start using the service',
-              detail: 'Your AI can now use the configured service.',
-            },
-          ]}
-        />
-      )}
-
-      {activeTab === 'config' && (
-        <div className="flex-1 overflow-y-auto p-6">
-          {/* Error banner */}
-          {error && (
-            <div className="mb-6 flex items-center gap-3 p-4 bg-error/10 border border-error/30 rounded-xl text-error">
-              <AlertCircle className="w-5 h-5 flex-shrink-0" />
-              <p className="text-sm flex-1">{error}</p>
-              <button
-                onClick={() => setError(null)}
-                className="p-1 hover:bg-error/10 rounded transition-colors"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          )}
-
-          {/* Loading state */}
-          {isLoading ? (
-            <LoadingSpinner message="Loading services..." />
-          ) : (
-            <>
-              {/* Unconfigured Required Services Warning */}
-              {unconfiguredNeeded.length > 0 && (
-                <div className="mb-6 flex items-start gap-3 p-4 bg-warning/10 border border-warning/30 rounded-xl">
-                  <AlertCircle className="w-5 h-5 text-warning flex-shrink-0 mt-0.5" />
-                  <div>
-                    <p className="text-sm font-medium text-text-primary dark:text-dark-text-primary">
-                      {unconfiguredNeeded.length} service
-                      {unconfiguredNeeded.length > 1 ? 's' : ''} needed by your tools{' '}
-                      {unconfiguredNeeded.length > 1 ? 'are' : 'is'} not configured
-                    </p>
-                    <p className="text-xs text-text-muted dark:text-dark-text-muted mt-1">
-                      {unconfiguredNeeded.map((s) => s.displayName).join(', ')}
-                    </p>
-                  </div>
-                </div>
-              )}
-
-              {/* Stats Cards */}
-              {stats && (
-                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 mb-6">
-                  <StatsCard
-                    label="Total Services"
-                    value={stats.total}
-                    icon={<Server className="w-5 h-5 text-primary" />}
-                  />
-                  <StatsCard
-                    label="Configured"
-                    value={stats.configured}
-                    icon={<Key className="w-5 h-5 text-success" />}
-                  />
-                  <StatsCard
-                    label="Active"
-                    value={stats.active}
-                    icon={<CheckCircle2 className="w-5 h-5 text-success" />}
-                  />
-                  <StatsCard
-                    label="Needed by Tools"
-                    value={stats.neededByTools}
-                    icon={<Globe className="w-5 h-5 text-primary" />}
-                  />
-                  <StatsCard
-                    label="Missing Configs"
-                    value={stats.neededButUnconfigured}
-                    icon={
-                      <AlertCircle
-                        className={`w-5 h-5 ${stats.neededButUnconfigured > 0 ? 'text-warning' : 'text-success'}`}
-                      />
-                    }
-                  />
-                </div>
-              )}
-
-              {/* Search + Category Filter */}
-              <div className="flex flex-col sm:flex-row gap-4 mb-6">
-                <div className="relative flex-1">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted dark:text-dark-text-muted" />
-                  <input
-                    type="text"
-                    placeholder="Search services..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full pl-10 pr-3 py-2 bg-bg-tertiary dark:bg-dark-bg-tertiary border border-border dark:border-dark-border rounded-lg text-text-primary dark:text-dark-text-primary text-sm focus:outline-none focus:ring-2 focus:ring-primary/50 placeholder:text-text-muted"
-                  />
-                  {searchQuery && (
-                    <button
-                      onClick={() => setSearchQuery('')}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 p-0.5 text-text-muted hover:text-text-primary dark:hover:text-dark-text-primary"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
-
-                <select
-                  value={selectedCategory}
-                  onChange={(e) => setSelectedCategory(e.target.value)}
-                  className="px-3 py-2 bg-bg-tertiary dark:bg-dark-bg-tertiary border border-border dark:border-dark-border rounded-lg text-text-primary dark:text-dark-text-primary text-sm focus:outline-none focus:ring-2 focus:ring-primary/50 min-w-[160px]"
-                >
-                  <option value="all">All Categories</option>
-                  {categories.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Services Grid */}
-              {filteredServices.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-24">
-                  <Server className="w-16 h-16 text-text-muted dark:text-dark-text-muted mb-4" />
-                  <h3 className="text-xl font-medium text-text-primary dark:text-dark-text-primary mb-2">
-                    {searchQuery || selectedCategory !== 'all'
-                      ? 'No services match your filters'
-                      : 'No services found'}
-                  </h3>
-                  <p className="text-text-muted dark:text-dark-text-muted text-sm">
-                    {searchQuery || selectedCategory !== 'all'
-                      ? 'Try adjusting your search or category filter.'
-                      : 'Configuration services will appear here once available.'}
+        {/* Loading state */}
+        {isLoading ? (
+          <LoadingSpinner message="Loading services..." />
+        ) : (
+          <>
+            {/* Unconfigured Required Services Warning */}
+            {unconfiguredNeeded.length > 0 && (
+              <div className="mb-6 flex items-start gap-3 p-4 bg-warning/10 border border-warning/30 rounded-xl">
+                <AlertCircle className="w-5 h-5 text-warning flex-shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-sm font-medium text-text-primary dark:text-dark-text-primary">
+                    {unconfiguredNeeded.length} service
+                    {unconfiguredNeeded.length > 1 ? 's' : ''} needed by your tools{' '}
+                    {unconfiguredNeeded.length > 1 ? 'are' : 'is'} not configured
+                  </p>
+                  <p className="text-xs text-text-muted dark:text-dark-text-muted mt-1">
+                    {unconfiguredNeeded.map((s) => s.displayName).join(', ')}
                   </p>
                 </div>
-              ) : (
-                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                  {filteredServices.map((service) => (
-                    <ServiceCard
-                      key={service.id}
-                      service={service}
-                      onConfigure={() => openConfigModal(service)}
+              </div>
+            )}
+
+            {/* Stats Cards */}
+            {stats && (
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 mb-6">
+                <StatsCard
+                  label="Total Services"
+                  value={stats.total}
+                  icon={<Server className="w-5 h-5 text-primary" />}
+                />
+                <StatsCard
+                  label="Configured"
+                  value={stats.configured}
+                  icon={<Key className="w-5 h-5 text-success" />}
+                />
+                <StatsCard
+                  label="Active"
+                  value={stats.active}
+                  icon={<CheckCircle2 className="w-5 h-5 text-success" />}
+                />
+                <StatsCard
+                  label="Needed by Tools"
+                  value={stats.neededByTools}
+                  icon={<Globe className="w-5 h-5 text-primary" />}
+                />
+                <StatsCard
+                  label="Missing Configs"
+                  value={stats.neededButUnconfigured}
+                  icon={
+                    <AlertCircle
+                      className={`w-5 h-5 ${stats.neededButUnconfigured > 0 ? 'text-warning' : 'text-success'}`}
                     />
-                  ))}
-                </div>
-              )}
-            </>
-          )}
-        </div>
-      )}
+                  }
+                />
+              </div>
+            )}
+
+            {/* Search + Category Filter */}
+            <div className="flex flex-col sm:flex-row gap-4 mb-6">
+              <div className="relative flex-1">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted dark:text-dark-text-muted" />
+                <input
+                  type="text"
+                  placeholder="Search services..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full pl-10 pr-3 py-2 bg-bg-tertiary dark:bg-dark-bg-tertiary border border-border dark:border-dark-border rounded-lg text-text-primary dark:text-dark-text-primary text-sm focus:outline-none focus:ring-2 focus:ring-primary/50 placeholder:text-text-muted"
+                />
+                {searchQuery && (
+                  <button
+                    onClick={() => setSearchQuery('')}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 p-0.5 text-text-muted hover:text-text-primary dark:hover:text-dark-text-primary"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              <select
+                value={selectedCategory}
+                onChange={(e) => setSelectedCategory(e.target.value)}
+                className="px-3 py-2 bg-bg-tertiary dark:bg-dark-bg-tertiary border border-border dark:border-dark-border rounded-lg text-text-primary dark:text-dark-text-primary text-sm focus:outline-none focus:ring-2 focus:ring-primary/50 min-w-[160px]"
+              >
+                <option value="all">All Categories</option>
+                {categories.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Services Grid */}
+            {filteredServices.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-24">
+                <Server className="w-16 h-16 text-text-muted dark:text-dark-text-muted mb-4" />
+                <h3 className="text-xl font-medium text-text-primary dark:text-dark-text-primary mb-2">
+                  {searchQuery || selectedCategory !== 'all'
+                    ? 'No services match your filters'
+                    : 'No services found'}
+                </h3>
+                <p className="text-text-muted dark:text-dark-text-muted text-sm">
+                  {searchQuery || selectedCategory !== 'all'
+                    ? 'Try adjusting your search or category filter.'
+                    : 'Configuration services will appear here once available.'}
+                </p>
+              </div>
+            ) : (
+              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                {filteredServices.map((service) => (
+                  <ServiceCard
+                    key={service.id}
+                    service={service}
+                    onConfigure={() => openConfigModal(service)}
+                  />
+                ))}
+              </div>
+            )}
+          </>
+        )}
+      </div>
 
       {/* Configure Modal */}
       {editingService && (

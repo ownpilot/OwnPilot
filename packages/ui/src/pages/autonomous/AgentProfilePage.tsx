@@ -29,7 +29,7 @@ import { useToast } from '../../components/ToastProvider';
 import { useDialog } from '../../components/ConfirmDialog';
 import { AgentStatusBadge } from './components/AgentStatusBadge';
 import { SoulEditor } from './components/SoulEditor';
-import type { AgentStatus, ProfileTab } from './types';
+import { getProfileStatus, type ProfileTab } from './types';
 import type { Tool } from './components/ToolSelector';
 import {
   OverviewTab,
@@ -63,7 +63,7 @@ export function AgentProfilePage() {
   const name = soul?.identity.name ?? 'Unknown';
   const emoji = soul?.identity.emoji ?? '🤖';
   const role = soul?.identity.role ?? 'Agent';
-  const status = (soul?.heartbeat.enabled ? 'running' : 'idle') as AgentStatus;
+  const status = getProfileStatus(soul);
   const crewId = soul?.relationships?.crewId;
   const crewName = crewId ? (crews.find((c) => c.id === crewId)?.name ?? crewId) : undefined;
 
@@ -155,15 +155,15 @@ export function AgentProfilePage() {
     if (!id) return;
     if (
       !(await confirm({
-        message: `Delete "${name}"? This cannot be undone.`,
+        message: `Remove scheduled settings for "${name}"? Any separate chat profile will remain.`,
         variant: 'danger',
       }))
     )
       return;
     try {
       await soulsApi.delete(id);
-      toast.success('Agent deleted');
-      navigate('/autonomous');
+      toast.success('Scheduled settings removed');
+      navigate('/agents/profiles/scheduled');
     } catch {
       toast.error('Failed to delete agent');
     }
@@ -224,7 +224,7 @@ export function AgentProfilePage() {
 
   const profileTabs: { key: ProfileTab; label: string }[] = [
     { key: 'overview', label: 'Overview' },
-    ...(isSoul ? [{ key: 'soul' as const, label: 'Soul' }] : []),
+    ...(isSoul ? [{ key: 'soul' as const, label: 'Identity' }] : []),
     ...(isSoul ? [{ key: 'tools' as const, label: 'Tools' }] : []),
     { key: 'messages', label: 'Messages' },
     { key: 'activity', label: 'Activity' },
@@ -256,7 +256,7 @@ export function AgentProfilePage() {
           <>
             <p className="text-text-muted dark:text-dark-text-muted">Agent not found.</p>
             <button
-              onClick={() => navigate('/autonomous')}
+              onClick={() => navigate('/agents/profiles/scheduled')}
               className="mt-4 flex items-center gap-1 text-sm text-primary hover:text-primary-dark transition-colors mx-auto"
             >
               <ChevronLeft className="w-4 h-4" />
@@ -274,7 +274,7 @@ export function AgentProfilePage() {
       <header className="flex items-center justify-between px-6 py-4 border-b border-border dark:border-dark-border">
         <div className="flex items-center gap-4">
           <button
-            onClick={() => navigate('/autonomous')}
+            onClick={() => navigate('/agents/profiles/scheduled')}
             aria-label="Back to hub"
             className="p-1.5 text-text-muted hover:text-text-primary dark:hover:text-dark-text-primary"
           >
@@ -308,7 +308,10 @@ export function AgentProfilePage() {
               <FlaskConical className="w-4 h-4" /> Run Test
             </button>
           )}
-          {(status === 'running' || status === 'waiting') && (
+          {(status === 'needs_setup' ||
+            status === 'scheduled' ||
+            status === 'running' ||
+            status === 'waiting') && (
             <button
               onClick={handlePause}
               disabled={isActionInFlight}
@@ -330,10 +333,20 @@ export function AgentProfilePage() {
             onClick={handleDelete}
             className="flex items-center gap-1.5 px-3 py-1.5 text-sm border border-danger text-danger rounded-lg hover:bg-danger/10 transition-colors"
           >
-            <Trash2 className="w-4 h-4" /> Delete
+            <Trash2 className="w-4 h-4" /> Remove scheduled settings
           </button>
         </div>
       </header>
+
+      {status === 'needs_setup' && (
+        <div className="mx-4 mt-4 flex flex-wrap items-center gap-3 rounded-lg border border-warning/30 bg-warning/10 p-3 text-sm">
+          This profile has no configured tasks. Add a task under Identity → Heartbeat before running
+          it.
+          <button className="text-primary underline" onClick={() => setActiveTab('soul')}>
+            Configure tasks
+          </button>
+        </div>
+      )}
 
       {/* Tab bar */}
       <div className="flex border-b border-border dark:border-dark-border px-6">
@@ -370,7 +383,13 @@ export function AgentProfilePage() {
 
         {activeTab === 'soul' && id && (
           <TabContent>
-            <SoulEditor agentId={id} />
+            <SoulEditor
+              agentId={id}
+              onSaved={(updated) => {
+                setSoul(updated);
+                void fetchData();
+              }}
+            />
           </TabContent>
         )}
 

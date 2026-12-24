@@ -13,15 +13,7 @@ import {
   CheckCircle2,
   Info,
   RefreshCw,
-  Home,
-  Shield,
-  Lock,
-  Eye,
-  Activity,
-  Key,
-  ShieldAlert,
 } from '../components/icons';
-import { PageHomeTab } from '../components/PageHomeTab';
 import { useToast } from '../components/ToastProvider';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { securityApi } from '../api/endpoints/security';
@@ -31,14 +23,6 @@ import type {
   RiskItem,
   SectionScanResult,
 } from '../api/endpoints/security';
-import { useSkipHome } from '../hooks/useSkipHome';
-
-type TabId = 'home' | 'dashboard';
-
-const TAB_LABELS: Record<TabId, string> = {
-  home: 'Home',
-  dashboard: 'Dashboard',
-};
 
 // =============================================================================
 // Score Colors
@@ -287,13 +271,6 @@ function RiskList({ risks }: { risks: RiskItem[] }) {
 
 export function SecurityDashboardPage() {
   const toast = useToast();
-  const [activeTab, setActiveTab] = useState<TabId>('home');
-
-  const { skipHome, onSkipHomeChange } = useSkipHome({
-    pageName: 'securitydashboard',
-    defaultTab: 'dashboard',
-    onNavigate: (tab) => setActiveTab(tab as TabId),
-  });
 
   const [result, setResult] = useState<PlatformScanResult | null>(null);
   const [isScanning, setIsScanning] = useState(false);
@@ -352,228 +329,129 @@ export function SecurityDashboardPage() {
         </button>
       </header>
 
-      {/* Tab bar */}
-      <div className="flex border-b border-border dark:border-dark-border px-6">
-        {(['home', 'dashboard'] as TabId[]).map((tab) => (
-          <button
-            key={tab}
-            onClick={() => setActiveTab(tab)}
-            className={`flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px ${
-              activeTab === tab
-                ? 'border-primary text-primary'
-                : 'border-transparent text-text-muted dark:text-dark-text-muted hover:text-text-secondary dark:hover:text-dark-text-secondary hover:border-border dark:hover:border-dark-border'
-            }`}
-          >
-            {tab === 'home' && <Home className="w-3.5 h-3.5" />}
-            {TAB_LABELS[tab]}
-          </button>
-        ))}
-      </div>
-
-      {/* Home tab */}
-      {activeTab === 'home' && (
-        <div className="flex-1 overflow-y-auto">
-          <PageHomeTab
-            heroIcons={[
-              { icon: Shield, color: 'text-primary bg-primary/10' },
-              { icon: Lock, color: 'text-violet-500 bg-violet-500/10' },
-              { icon: Eye, color: 'text-emerald-500 bg-emerald-500/10' },
-            ]}
-            title="Security at a Glance"
-            subtitle="Monitor security events, review permissions, track authentication activity, and ensure your AI assistant operates safely."
-            cta={{
-              label: 'View Security Dashboard',
-              icon: Shield,
-              onClick: () => setActiveTab('dashboard'),
-            }}
-            skipHomeChecked={skipHome}
-            onSkipHomeChange={onSkipHomeChange}
-            skipHomeLabel="Skip this screen and go directly to Dashboard"
-            features={[
-              {
-                icon: Activity,
-                color: 'text-blue-500 bg-blue-500/10',
-                title: 'Event Monitoring',
-                description:
-                  'Scan all platform components for vulnerabilities and track security events in real time.',
-              },
-              {
-                icon: Lock,
-                color: 'text-purple-500 bg-purple-500/10',
-                title: 'Permission Audit',
-                description:
-                  'Review which tools and extensions have elevated permissions and identify over-privileged access.',
-              },
-              {
-                icon: Key,
-                color: 'text-emerald-500 bg-emerald-500/10',
-                title: 'Auth Tracking',
-                description:
-                  'Monitor authentication activity and detect suspicious login patterns or credential issues.',
-              },
-              {
-                icon: ShieldAlert,
-                color: 'text-orange-500 bg-orange-500/10',
-                title: 'Threat Detection',
-                description:
-                  'Identify risky configurations, insecure tool code, and potential attack vectors automatically.',
-              },
-            ]}
-            steps={[
-              {
-                title: 'Review security score',
-                detail: 'Run a scan to get an overall health score across all platform components.',
-              },
-              {
-                title: 'Check recent events',
-                detail: 'Examine the top risks and per-section breakdowns for issues.',
-              },
-              {
-                title: 'Audit permissions',
-                detail: 'Review extension and tool permissions to reduce attack surface.',
-              },
-              {
-                title: 'Set up alerts',
-                detail: 'Follow recommendations to harden your platform configuration.',
-              },
-            ]}
-            quickActions={[
-              {
-                icon: Shield,
-                label: 'View Dashboard',
-                description: 'Run scans and review security health',
-                onClick: () => setActiveTab('dashboard'),
-              },
-            ]}
-          />
-        </div>
-      )}
-
       {/* Content */}
-      {activeTab === 'dashboard' && (
-        <div className="flex-1 overflow-y-auto p-6">
-          {!result && !isScanning && (
-            <div className="flex flex-col items-center justify-center h-64 text-center">
-              <ShieldCheck className="w-12 h-12 text-text-muted dark:text-dark-text-muted mb-4" />
-              <h2 className="text-lg font-medium text-text-primary dark:text-dark-text-primary mb-2">
-                No scan results yet
-              </h2>
-              <p className="text-sm text-text-muted dark:text-dark-text-muted mb-4 max-w-md">
-                Run a security scan to analyze your extensions, custom tools, triggers, workflows,
-                and CLI tool policies for potential vulnerabilities.
-              </p>
-              <button
-                onClick={runScan}
-                className="px-4 py-2 text-sm rounded-lg bg-primary text-white font-medium hover:bg-primary/90 transition-colors"
-              >
-                Run First Scan
-              </button>
-            </div>
-          )}
+      <div className="flex-1 overflow-y-auto p-6">
+        {!result && !isScanning && (
+          <div className="flex flex-col items-center justify-center h-64 text-center">
+            <ShieldCheck className="w-12 h-12 text-text-muted dark:text-dark-text-muted mb-4" />
+            <h2 className="text-lg font-medium text-text-primary dark:text-dark-text-primary mb-2">
+              No scan results yet
+            </h2>
+            <p className="text-sm text-text-muted dark:text-dark-text-muted mb-4 max-w-md">
+              Run a security scan to analyze your extensions, custom tools, triggers, workflows, and
+              CLI tool policies for potential vulnerabilities.
+            </p>
+            <button
+              onClick={runScan}
+              className="px-4 py-2 text-sm rounded-lg bg-primary text-white font-medium hover:bg-primary/90 transition-colors"
+            >
+              Run First Scan
+            </button>
+          </div>
+        )}
 
-          {isScanning && !result && (
-            <div className="flex flex-col items-center justify-center h-64">
-              <LoadingSpinner size="md" />
-              <p className="text-sm text-text-muted dark:text-dark-text-muted mt-4">
-                Scanning all platform components...
-              </p>
-            </div>
-          )}
+        {isScanning && !result && (
+          <div className="flex flex-col items-center justify-center h-64">
+            <LoadingSpinner size="md" />
+            <p className="text-sm text-text-muted dark:text-dark-text-muted mt-4">
+              Scanning all platform components...
+            </p>
+          </div>
+        )}
 
-          {result && (
-            <div className="max-w-4xl mx-auto space-y-6">
-              {/* Overall Score */}
-              <div className="flex items-center gap-6 bg-bg-secondary dark:bg-dark-bg-secondary rounded-lg border border-border dark:border-dark-border p-6">
-                <ScoreGauge score={result.overallScore} />
-                <div>
-                  <h2 className="text-lg font-semibold text-text-primary dark:text-dark-text-primary">
-                    Overall Health Score
-                  </h2>
-                  <div className="mt-1">
-                    {(() => {
-                      const badge = levelBadge(result.overallLevel);
-                      return (
-                        <span className={`text-sm px-2 py-1 rounded ${badge.color}`}>
-                          {badge.text}
-                        </span>
-                      );
-                    })()}
-                  </div>
-                  <p className="text-xs text-text-muted dark:text-dark-text-muted mt-2">
-                    Scanned at {new Date(result.scannedAt).toLocaleString('en-US')}
-                  </p>
-                  <p className="text-xs text-text-muted dark:text-dark-text-muted">
-                    {result.topRisks.length} risk{result.topRisks.length !== 1 ? 's' : ''} detected
-                    across {Object.values(result.sections).reduce((a, s) => a + s.count, 0)} items
-                  </p>
+        {result && (
+          <div className="max-w-4xl mx-auto space-y-6">
+            {/* Overall Score */}
+            <div className="flex items-center gap-6 bg-bg-secondary dark:bg-dark-bg-secondary rounded-lg border border-border dark:border-dark-border p-6">
+              <ScoreGauge score={result.overallScore} />
+              <div>
+                <h2 className="text-lg font-semibold text-text-primary dark:text-dark-text-primary">
+                  Overall Health Score
+                </h2>
+                <div className="mt-1">
+                  {(() => {
+                    const badge = levelBadge(result.overallLevel);
+                    return (
+                      <span className={`text-sm px-2 py-1 rounded ${badge.color}`}>
+                        {badge.text}
+                      </span>
+                    );
+                  })()}
                 </div>
+                <p className="text-xs text-text-muted dark:text-dark-text-muted mt-2">
+                  Scanned at {new Date(result.scannedAt).toLocaleString('en-US')}
+                </p>
+                <p className="text-xs text-text-muted dark:text-dark-text-muted">
+                  {result.topRisks.length} risk{result.topRisks.length !== 1 ? 's' : ''} detected
+                  across {Object.values(result.sections).reduce((a, s) => a + s.count, 0)} items
+                </p>
               </div>
+            </div>
 
-              {/* Section Cards */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <SectionCard
-                  title="Extensions"
-                  section={result.sections.extensions}
-                  expanded={expandedSections.has('extensions')}
-                  onToggle={() => toggleSection('extensions')}
-                />
-                <SectionCard
-                  title="Custom Tools"
-                  section={result.sections.customTools}
-                  expanded={expandedSections.has('customTools')}
-                  onToggle={() => toggleSection('customTools')}
-                />
-                <SectionCard
-                  title="Triggers"
-                  section={result.sections.triggers}
-                  expanded={expandedSections.has('triggers')}
-                  onToggle={() => toggleSection('triggers')}
-                />
-                <SectionCard
-                  title="Workflows"
-                  section={result.sections.workflows}
-                  expanded={expandedSections.has('workflows')}
-                  onToggle={() => toggleSection('workflows')}
-                />
-                <SectionCard
-                  title="CLI Tools"
-                  section={result.sections.cliTools}
-                  expanded={expandedSections.has('cliTools')}
-                  onToggle={() => toggleSection('cliTools')}
-                />
-              </div>
+            {/* Section Cards */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <SectionCard
+                title="Extensions"
+                section={result.sections.extensions}
+                expanded={expandedSections.has('extensions')}
+                onToggle={() => toggleSection('extensions')}
+              />
+              <SectionCard
+                title="Custom Tools"
+                section={result.sections.customTools}
+                expanded={expandedSections.has('customTools')}
+                onToggle={() => toggleSection('customTools')}
+              />
+              <SectionCard
+                title="Triggers"
+                section={result.sections.triggers}
+                expanded={expandedSections.has('triggers')}
+                onToggle={() => toggleSection('triggers')}
+              />
+              <SectionCard
+                title="Workflows"
+                section={result.sections.workflows}
+                expanded={expandedSections.has('workflows')}
+                onToggle={() => toggleSection('workflows')}
+              />
+              <SectionCard
+                title="CLI Tools"
+                section={result.sections.cliTools}
+                expanded={expandedSections.has('cliTools')}
+                onToggle={() => toggleSection('cliTools')}
+              />
+            </div>
 
-              {/* Top Risks */}
+            {/* Top Risks */}
+            <div className="bg-bg-secondary dark:bg-dark-bg-secondary rounded-lg border border-border dark:border-dark-border p-4">
+              <h3 className="text-sm font-medium text-text-primary dark:text-dark-text-primary mb-3">
+                Top Risks
+              </h3>
+              <RiskList risks={result.topRisks} />
+            </div>
+
+            {/* Recommendations */}
+            {result.recommendations.length > 0 && (
               <div className="bg-bg-secondary dark:bg-dark-bg-secondary rounded-lg border border-border dark:border-dark-border p-4">
                 <h3 className="text-sm font-medium text-text-primary dark:text-dark-text-primary mb-3">
-                  Top Risks
+                  Recommendations
                 </h3>
-                <RiskList risks={result.topRisks} />
+                <ul className="space-y-2">
+                  {result.recommendations.map((rec, i) => (
+                    <li
+                      key={i}
+                      className="flex items-start gap-2 text-sm text-text-secondary dark:text-dark-text-secondary"
+                    >
+                      <Info className="w-4 h-4 text-primary shrink-0 mt-0.5" />
+                      {rec}
+                    </li>
+                  ))}
+                </ul>
               </div>
-
-              {/* Recommendations */}
-              {result.recommendations.length > 0 && (
-                <div className="bg-bg-secondary dark:bg-dark-bg-secondary rounded-lg border border-border dark:border-dark-border p-4">
-                  <h3 className="text-sm font-medium text-text-primary dark:text-dark-text-primary mb-3">
-                    Recommendations
-                  </h3>
-                  <ul className="space-y-2">
-                    {result.recommendations.map((rec, i) => (
-                      <li
-                        key={i}
-                        className="flex items-start gap-2 text-sm text-text-secondary dark:text-dark-text-secondary"
-                      >
-                        <Info className="w-4 h-4 text-primary shrink-0 mt-0.5" />
-                        {rec}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      )}
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

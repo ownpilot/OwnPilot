@@ -5,6 +5,9 @@ import { useToast } from '../components/ToastProvider';
 import { memoriesApi } from '../api/endpoints/personal-data';
 import type { Memory } from '../api/types';
 
+/** Preset importance values on the API's 0..1 scale. */
+const IMPORTANCE = { low: 0.3, normal: 0.5, high: 0.8 };
+
 interface MemoriesTabProps {
   memories: Memory[];
   onMemoriesChange: (memories: Memory[]) => void;
@@ -15,7 +18,12 @@ export function MemoriesTab({ memories, onMemoriesChange, onLoadAllData }: Memor
   const { confirm } = useDialog();
   const toast = useToast();
 
-  const [newMemory, setNewMemory] = useState({ content: '', type: 'fact' as const, importance: 2 });
+  // Importance is 0..1 on the API (createMemorySchema); the select offers three presets.
+  const [newMemory, setNewMemory] = useState({
+    content: '',
+    type: 'fact' as const,
+    importance: IMPORTANCE.normal,
+  });
   const [isAddingMemory, setIsAddingMemory] = useState(false);
   const [selectedMemoryIds, setSelectedMemoryIds] = useState<Set<string>>(new Set());
   const [memoryToDelete, setMemoryToDelete] = useState<{ ids: string[]; content: string } | null>(
@@ -34,13 +42,14 @@ export function MemoriesTab({ memories, onMemoriesChange, onLoadAllData }: Memor
     if (!newMemory.content.trim()) return;
     try {
       setIsAddingMemory(true);
-      const memory = await memoriesApi.create({
+      const { memory } = await memoriesApi.create({
         content: newMemory.content,
         type: newMemory.type,
         importance: newMemory.importance,
       });
-      onMemoriesChange([memory, ...memories]);
-      setNewMemory({ content: '', type: 'fact', importance: 2 });
+      // A deduplicated create returns the existing (boosted) memory — replace, don't duplicate.
+      onMemoriesChange([memory, ...memories.filter((m) => m.id !== memory.id)]);
+      setNewMemory({ content: '', type: 'fact', importance: IMPORTANCE.normal });
       toast.success('Memory added');
     } catch {
       toast.error('Failed to add memory');
@@ -207,12 +216,14 @@ export function MemoriesTab({ memories, onMemoriesChange, onLoadAllData }: Memor
             </select>
             <select
               value={newMemory.importance}
-              onChange={(e) => setNewMemory({ ...newMemory, importance: parseInt(e.target.value) })}
+              onChange={(e) =>
+                setNewMemory({ ...newMemory, importance: parseFloat(e.target.value) })
+              }
               className="px-3 py-2 bg-bg-tertiary dark:bg-dark-bg-tertiary border border-border dark:border-dark-border rounded-lg text-sm text-text-primary dark:text-dark-text-primary"
             >
-              <option value={1}>Low Priority</option>
-              <option value={2}>Normal</option>
-              <option value={3}>High Priority</option>
+              <option value={IMPORTANCE.low}>Low Priority</option>
+              <option value={IMPORTANCE.normal}>Normal</option>
+              <option value={IMPORTANCE.high}>High Priority</option>
             </select>
             <button
               onClick={addMemory}
@@ -254,9 +265,9 @@ export function MemoriesTab({ memories, onMemoriesChange, onLoadAllData }: Memor
                 />
                 <div
                   className={`w-2 h-2 rounded-full mt-2 shrink-0 ${
-                    memory.importance >= 3
+                    memory.importance >= IMPORTANCE.high
                       ? 'bg-error'
-                      : memory.importance <= 1
+                      : memory.importance <= IMPORTANCE.low
                         ? 'bg-text-muted'
                         : 'bg-primary'
                   }`}

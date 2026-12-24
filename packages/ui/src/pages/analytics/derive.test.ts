@@ -64,6 +64,20 @@ describe('format', () => {
   it('shortDate renders month/day', () => {
     expect(shortDate('2026-08-12T10:00:00Z')).toMatch(/^\d{1,2}\/\d{1,2}$/);
   });
+
+  it('shortDate labels a YYYY-MM-DD day key with that day west of UTC (F893)', () => {
+    const original = process.env.TZ;
+    process.env.TZ = 'America/New_York';
+    try {
+      // Cost `daily[].date` is a calendar day; new Date() read it as UTC
+      // midnight and labelled it 10/7.
+      expect(shortDate('2026-10-08')).toBe('10/8');
+      expect(shortDate('2026-01-01')).toBe('1/1');
+    } finally {
+      if (original === undefined) delete process.env.TZ;
+      else process.env.TZ = original;
+    }
+  });
 });
 
 describe('toDailySeries', () => {

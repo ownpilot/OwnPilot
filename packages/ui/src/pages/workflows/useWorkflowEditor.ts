@@ -13,6 +13,7 @@ import { useNodesState, useEdgesState, type Edge, type Node } from '@xyflow/reac
 import { workflowsApi, toolsApi } from '../../api';
 import type { Workflow } from '../../api';
 import type { ToolNodeType } from '../../components/workflows/ToolNode';
+import type { TriggerNodeData } from '../../components/workflows/TriggerNode';
 import type { WorkflowDefinition } from '../../components/workflows/workflowDefinition';
 import { useToast } from '../../components/ToastProvider';
 import { useDialog } from '../../components/ConfirmDialog';
@@ -108,15 +109,39 @@ export function useWorkflowEditor() {
     pushHistory,
   });
 
+  // syncTrigger reports a created/adopted trigger id only through updateNodeData; record it so
+  // handleSave can persist the id in the same save instead of leaving it out of the DB.
+  const syncedTriggerIdRef = useRef<{ nodeId: string; triggerId: unknown } | null>(null);
+  const updateNodeDataRecordingTriggerId = useCallback(
+    (nodeId: string, data: Record<string, unknown>) => {
+      if ('triggerId' in data) syncedTriggerIdRef.current = { nodeId, triggerId: data.triggerId };
+      updateNodeData(nodeId, data);
+    },
+    [updateNodeData]
+  );
+
   const { hasTriggerNode, addToolNode, syncTrigger, handleAddNode } = useWorkflowNodes({
     nodes,
     setNodes,
     setSelectedNodeId,
     setHasUnsavedChanges,
     nodeIdCounter,
-    updateNodeData,
+    updateNodeData: updateNodeDataRecordingTriggerId,
     toast,
   });
+
+  /** Sync the trigger node and resolve the id of the trigger it is now linked to. */
+  const syncTriggerAndGetId = useCallback(
+    async (workflowId: string, wfName: string, td: TriggerNodeData, nodeId: string) => {
+      syncedTriggerIdRef.current = null;
+      await syncTrigger(workflowId, wfName, td, nodeId);
+      const synced = syncedTriggerIdRef.current as { nodeId: string; triggerId: unknown } | null;
+      return synced?.nodeId === nodeId && typeof synced.triggerId === 'string'
+        ? synced.triggerId
+        : td.triggerId;
+    },
+    [syncTrigger]
+  );
 
   const { handleSave, handleExecute, handleCancel, executionProgress } = useWorkflowExecution({
     id,
@@ -136,7 +161,7 @@ export function useWorkflowEditor() {
     setHasUnsavedChanges,
     abortRef,
     updateNodeData,
-    syncTrigger,
+    syncTrigger: syncTriggerAndGetId,
     toast,
   });
 
@@ -217,17 +242,13 @@ export function useWorkflowEditor() {
               data: n.data as Record<string, unknown>,
             };
           }
-          const td = n.data as import('../../api/types').WorkflowToolNodeData;
+          // Keep every stored field: rebuilding the data from toolName/toolArgs/label/description
+          // dropped outputAlias / retryCount / timeoutMs, and the next save erased them.
           return {
             id: n.id,
             type: 'toolNode',
             position: n.position,
-            data: {
-              toolName: td.toolName,
-              toolArgs: td.toolArgs,
-              label: td.label,
-              description: td.description,
-            },
+            data: { ...(n.data as Record<string, unknown>) },
           };
         });
 

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router';
 import { useGateway } from '../hooks/useWebSocket';
 import { useSkipHome } from '../hooks/useSkipHome';
@@ -112,7 +112,13 @@ export function WorkflowsPage() {
     return unsub;
   }, [subscribe, fetchWorkflows, fetchRecentLogs]);
 
+  // Create/clone only navigate away once the POST returns; drop repeat clicks
+  // meanwhile so a double-click does not leave a duplicate workflow behind.
+  const creatingRef = useRef(false);
+
   const handleCreate = useCallback(async () => {
+    if (creatingRef.current) return;
+    creatingRef.current = true;
     try {
       const wf = await workflowsApi.create({
         name: 'Untitled Workflow',
@@ -122,6 +128,8 @@ export function WorkflowsPage() {
       navigate(`/workflows/${wf.id}`);
     } catch {
       toast.error('Failed to create workflow');
+    } finally {
+      creatingRef.current = false;
     }
   }, [navigate, toast]);
 
@@ -161,12 +169,16 @@ export function WorkflowsPage() {
 
   const handleClone = useCallback(
     async (id: string) => {
+      if (creatingRef.current) return;
+      creatingRef.current = true;
       try {
         const cloned = await workflowsApi.clone(id);
         toast.success('Workflow cloned');
         navigate(`/workflows/${cloned.id}`);
       } catch {
         toast.error('Failed to clone workflow');
+      } finally {
+        creatingRef.current = false;
       }
     },
     [toast, navigate]

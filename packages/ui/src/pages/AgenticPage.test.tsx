@@ -122,45 +122,60 @@ const defaultStats = {
   byExecutorKind: { claw: 30, direct_llm: 12 },
 };
 
+// Rows match GET /agentic/executions (AgenticExecution in api/endpoints/agentic.ts):
+// no completedSteps, no error, no per-step detail.
 const defaultExecutions = [
   {
     id: 'exec-1',
     taskName: 'Research AI',
     status: 'completed',
     summary: 'Completed 1/1 steps',
+    provider: null,
+    model: null,
     totalCostUsd: 0.005,
     totalDurationMs: 150,
     stepCount: 1,
-    completedSteps: 1,
     startedAt: '2026-06-15T10:00:00Z',
     completedAt: '2026-06-15T10:01:00Z',
-    steps: [
-      { index: 1, executorKind: 'claw', capabilityId: 'c1', status: 'completed', durationMs: 150 },
-    ],
   },
   {
     id: 'exec-2',
     taskName: 'Fix login bug',
     status: 'running',
     summary: 'In progress',
+    provider: null,
+    model: null,
     totalCostUsd: 0.01,
     totalDurationMs: 3000,
     stepCount: 2,
-    completedSteps: 1,
     startedAt: '2026-06-15T10:05:00Z',
     completedAt: null,
-    steps: [
-      { index: 1, executorKind: 'claw', capabilityId: 'c1', status: 'completed', durationMs: 100 },
-      {
-        index: 2,
-        executorKind: 'coding_agent',
-        capabilityId: 'c2',
-        status: 'running',
-        durationMs: 2900,
-      },
-    ],
   },
 ];
+
+// Matches GET /agentic/executions/:id (AgenticExecutionReport): task nested, steps with output.
+const defaultReport = {
+  id: 'exec-1',
+  task: { name: 'Research AI', description: 'Research AI trends', priority: 'normal' },
+  provider: null,
+  model: null,
+  status: 'completed',
+  summary: 'Completed 1/1 steps',
+  totalCostUsd: 0.005,
+  totalDurationMs: 150,
+  steps: [
+    {
+      index: 1,
+      executorKind: 'claw',
+      capabilityId: 'c1',
+      status: 'completed',
+      durationMs: 150,
+      output: 'done',
+    },
+  ],
+  startedAt: '2026-06-15T10:00:00Z',
+  completedAt: '2026-06-15T10:01:00Z',
+};
 
 const defaultCapabilities = {
   capabilities: [
@@ -193,7 +208,7 @@ describe('AgenticPage', () => {
     vi.clearAllMocks();
     mockList.mockResolvedValue({ executions: defaultExecutions, total: 2, limit: 20, offset: 0 });
     mockStats.mockResolvedValue(defaultStats);
-    mockGet.mockResolvedValue(defaultExecutions[0]);
+    mockGet.mockResolvedValue(defaultReport);
     mockCapabilities.mockResolvedValue(defaultCapabilities);
   });
 
@@ -248,7 +263,9 @@ describe('AgenticPage', () => {
       await new Promise((r) => setTimeout(r, 100));
     });
     // Check cost values appear somewhere in the DOM (they're inside nested elements)
-    expect(container.textContent).toContain('1/1 steps');
+    expect(container.textContent).toContain('1 steps');
+    expect(container.textContent).toContain('2 steps');
+    expect(container.textContent).not.toContain('undefined');
     expect(container.textContent).toContain('$0.0050');
     expect(container.textContent).toContain('$0.0100');
   });
@@ -795,7 +812,7 @@ describe('AgenticPage', () => {
 
   it('renders the error block and step error when present', async () => {
     mockGet.mockResolvedValueOnce({
-      ...defaultExecutions[0],
+      ...defaultReport,
       id: 'exec-err',
       error: 'Top-level failure',
       summary: 'Partial progress before failure',
@@ -850,7 +867,7 @@ describe('AgenticPage', () => {
 
   it('renders the no-step-details fallback when an execution has no steps', async () => {
     mockGet.mockResolvedValueOnce({
-      ...defaultExecutions[0],
+      ...defaultReport,
       id: 'exec-empty',
       steps: [],
     });
@@ -869,7 +886,7 @@ describe('AgenticPage', () => {
   });
 
   it('renders the Execution not found state when the API returns no record', async () => {
-    mockGet.mockResolvedValueOnce(null as unknown as (typeof defaultExecutions)[0]);
+    mockGet.mockResolvedValueOnce(null as unknown as typeof defaultReport);
     const container = render(<AgenticPage />);
     await act(async () => {
       await new Promise((r) => setTimeout(r, 30));
@@ -887,7 +904,7 @@ describe('AgenticPage', () => {
   it('renders a Cancel button for running executions and flips status after click', async () => {
     // Make the default lookup return a running execution so the cancel
     // branch (status === 'running' || 'pending') is reachable.
-    const runningExec = { ...defaultExecutions[0], status: 'running', summary: 'Working...' };
+    const runningExec = { ...defaultReport, status: 'running', summary: 'Working...' };
     mockGet.mockResolvedValueOnce(runningExec);
     mockCancel.mockResolvedValueOnce({ id: 'exec-1', status: 'cancelled' });
     const container = render(<AgenticPage />);
@@ -917,5 +934,35 @@ describe('AgenticPage', () => {
     expect(mockCancel).toHaveBeenCalledWith('exec-1');
     // The badge should now show 'cancelled' after the click
     expect(container.textContent).toContain('cancelled');
+  });
+  it('renders the detail modal from the real report shape (F1193)', async () => {
+    // GET /agentic/executions/:id nests the name under `task` and sends no
+    // taskName / stepCount / completedSteps: the title stayed on "Loading..."
+    // and the Steps card read "undefined/undefined".
+    mockGet.mockResolvedValueOnce({
+      ...defaultReport,
+      status: 'failed',
+      steps: [
+        { index: 1, executorKind: 'claw', capabilityId: 'c1', status: 'completed', durationMs: 5 },
+        { index: 2, executorKind: 'claw', capabilityId: 'c2', status: 'failed', durationMs: 5 },
+      ],
+    });
+    const container = render(<AgenticPage />);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30));
+    });
+    await act(async () => {
+      findByText(container, 'Research AI')!.click();
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+
+    expect(container.textContent).not.toContain('Loading...');
+    expect(container.textContent).not.toContain('undefined');
+    const stepsLabel = Array.from(container.querySelectorAll('div')).find(
+      (d) => d.children.length === 0 && d.textContent === 'Steps'
+    );
+    expect(stepsLabel?.parentElement?.textContent).toContain('1/2');
   });
 });

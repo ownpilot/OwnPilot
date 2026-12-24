@@ -29,6 +29,7 @@ import {
 import {
   agenticApi,
   type AgenticExecution,
+  type AgenticExecutionReport,
   type AgenticStats,
   type ExecuteTaskInput,
 } from '../api/endpoints/agentic';
@@ -523,9 +524,7 @@ function ExecutionRow({
       <div className="hidden md:flex items-center gap-4 text-xs text-text-muted dark:text-dark-text-muted">
         <div className="flex items-center gap-1">
           <ListChecks className="w-3.5 h-3.5" />
-          <span>
-            {exec.completedSteps}/{exec.stepCount} steps
-          </span>
+          <span>{exec.stepCount} steps</span>
         </div>
         <div className="flex items-center gap-1">
           <DollarSign className="w-3.5 h-3.5" />
@@ -570,7 +569,7 @@ function ExecutionDetailModal({
   executionId: string;
   onClose: () => void;
 }) {
-  const [exec, setExec] = useState<AgenticExecution | null>(null);
+  const [exec, setExec] = useState<AgenticExecutionReport | null>(null);
   const [loading, setLoading] = useState(true);
 
   const fetchDetail = useCallback(async () => {
@@ -616,7 +615,7 @@ function ExecutionDetailModal({
             )}
             <div>
               <div className="font-semibold text-text-primary dark:text-dark-text-primary">
-                {exec?.taskName ?? 'Loading...'}
+                {exec?.task.name ?? 'Loading...'}
               </div>
               {exec && <StatusBadge status={exec.status} />}
             </div>
@@ -663,7 +662,10 @@ function ExecutionDetailModal({
                       : `${exec.totalDurationMs}ms`
                   }
                 />
-                <SummaryCard label="Steps" value={`${exec.completedSteps}/${exec.stepCount}`} />
+                <SummaryCard
+                  label="Steps"
+                  value={`${exec.steps.filter((s) => s.status === 'completed').length}/${exec.steps.length}`}
+                />
               </div>
               {exec.error && (
                 <div className="p-3 bg-red-900/20 border border-red-700/30 rounded-lg text-sm text-red-400">

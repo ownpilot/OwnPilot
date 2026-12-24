@@ -46,10 +46,6 @@ vi.mock('react-router', async () => {
   };
 });
 
-vi.mock('../hooks/useSkipHome', () => ({
-  useSkipHome: () => ({ skipHome: false, onSkipHomeChange: () => {} }),
-}));
-
 const mockToast = { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() };
 vi.mock('../components/ToastProvider', () => ({ useToast: () => mockToast }));
 
@@ -136,15 +132,20 @@ describe('CodingAgentsPage', () => {
     mockListSessions.mockResolvedValue([
       {
         id: 'sess-1',
-        agentId: 'claude-code',
-        status: 'running',
-        workspaceDir: '/tmp/ws',
-        createdAt: '2026-08-12T10:00:00Z',
+        provider: 'claude-code',
+        displayName: 'Claude Code',
+        state: 'running',
+        mode: 'interactive',
+        cwd: '/tmp/ws',
+        prompt: 'Review the workspace',
+        startedAt: '2026-08-12T10:00:00Z',
       },
     ]);
 
     const container = render(<CodingAgentsPage />);
     await flushAsyncUpdates();
+
+    expect(container.textContent).toContain('Review the workspace');
 
     expect(container.querySelectorAll('*').length).toBeGreaterThan(10);
     expect(hasText(container, 'Coding') || container.textContent!.length > 0).toBe(true);

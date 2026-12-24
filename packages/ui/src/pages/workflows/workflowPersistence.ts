@@ -66,6 +66,34 @@ function pickDefined(source: Record<string, unknown>, keys: string[]): Record<st
   return picked;
 }
 
+/**
+ * HttpRequestConfigPanel edits auth as flat fields (authType/authToken/...), while the gateway
+ * executor reads the `auth` object. Derive `auth` from the flat fields when the panel set them;
+ * otherwise pass through an `auth` value that came from a definition (copilot/import).
+ */
+function httpAuth(data: Record<string, unknown>): unknown {
+  switch (data.authType) {
+    case undefined:
+      return data.auth === null || data.auth === '' ? undefined : data.auth;
+    case 'bearer':
+      return { type: 'bearer', token: data.authToken ?? '' };
+    case 'basic':
+      return {
+        type: 'basic',
+        username: data.authUsername ?? '',
+        password: data.authPassword ?? '',
+      };
+    case 'apiKey':
+      return {
+        type: 'apiKey',
+        token: data.authToken ?? '',
+        ...(optionalString(data.authHeaderName) ? { headerName: data.authHeaderName } : {}),
+      };
+    default:
+      return undefined; // 'none' (explicitly cleared in the panel)
+  }
+}
+
 function serializeNode(node: Node): WorkflowNode {
   const data = node.data as Record<string, unknown>;
   const base = { id: node.id, type: node.type || 'toolNode', position: node.position };
@@ -105,7 +133,14 @@ function serializeNode(node: Node): WorkflowNode {
         userMessage: data.userMessage,
         temperature: data.temperature,
         maxTokens: data.maxTokens,
-        ...pickDefined(data, ['apiKey', 'baseUrl', 'retryCount', 'timeoutMs']),
+        ...pickDefined(data, [
+          'apiKey',
+          'baseUrl',
+          'responseFormat',
+          'conversationMessages',
+          'retryCount',
+          'timeoutMs',
+        ]),
         ...alias(data),
       },
     };
@@ -175,6 +210,7 @@ function serializeNode(node: Node): WorkflowNode {
   }
 
   if (node.type === 'httpRequestNode') {
+    const auth = httpAuth(data);
     return {
       ...base,
       type: 'httpRequestNode',
@@ -187,12 +223,17 @@ function serializeNode(node: Node): WorkflowNode {
           'queryParams',
           'body',
           'bodyType',
-          'auth',
+          'authType',
+          'authToken',
+          'authUsername',
+          'authPassword',
+          'authHeaderName',
           'maxResponseSize',
           'description',
           'retryCount',
           'timeoutMs',
         ]),
+        ...(auth ? { auth } : {}),
         ...alias(data),
       },
     };

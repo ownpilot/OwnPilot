@@ -661,3 +661,71 @@ describe('serializeWorkflowCanvas', () => {
     expect(serialized.nodes[0]!.data).not.toHaveProperty('strict');
   });
 });
+
+describe('serializeWorkflowCanvas — fields edited in config panels (round 76)', () => {
+  it('F760: keeps LLM responseFormat and conversationMessages', () => {
+    const conversationMessages = [{ role: 'user', content: 'context' }];
+    const [node] = serializeWorkflowCanvas(
+      [
+        makeNode('llmNode', {
+          label: 'LLM',
+          provider: 'openai',
+          model: 'm',
+          userMessage: 'hi',
+          responseFormat: 'json',
+          conversationMessages,
+        }),
+      ],
+      []
+    ).nodes;
+    expect(node!.data).toMatchObject({ responseFormat: 'json', conversationMessages });
+  });
+
+  it.each([
+    [
+      { authType: 'bearer', authToken: 't' },
+      { type: 'bearer', token: 't' },
+    ],
+    [
+      { authType: 'basic', authUsername: 'u', authPassword: 'p' },
+      { type: 'basic', username: 'u', password: 'p' },
+    ],
+    [
+      { authType: 'apiKey', authToken: 'k', authHeaderName: 'X-Key' },
+      { type: 'apiKey', token: 'k', headerName: 'X-Key' },
+    ],
+    [
+      { authType: 'apiKey', authToken: 'k' },
+      { type: 'apiKey', token: 'k' },
+    ],
+  ])('F761: derives the executor auth object from panel fields %j', (panel, expected) => {
+    const [node] = serializeWorkflowCanvas(
+      [makeNode('httpRequestNode', { label: 'H', method: 'GET', url: 'https://x.test', ...panel })],
+      []
+    ).nodes;
+    const data = node!.data as Record<string, unknown>;
+    expect(data.auth).toEqual(expected);
+    // Flat fields are persisted too so the panel shows them again after reload.
+    expect(data).toMatchObject(panel);
+  });
+
+  it('F761: authType none clears auth; a definition auth object is kept when no panel fields', () => {
+    const [cleared, kept] = serializeWorkflowCanvas(
+      [
+        makeNode(
+          'httpRequestNode',
+          { label: 'H', method: 'GET', url: 'u', authType: 'none', auth: { type: 'bearer' } },
+          'a'
+        ),
+        makeNode(
+          'httpRequestNode',
+          { label: 'H', method: 'GET', url: 'u', auth: { type: 'bearer', token: 'x' } },
+          'b'
+        ),
+      ],
+      []
+    ).nodes;
+    expect(cleared!.data).not.toHaveProperty('auth');
+    expect((kept!.data as Record<string, unknown>).auth).toEqual({ type: 'bearer', token: 'x' });
+  });
+});

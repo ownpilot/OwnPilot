@@ -178,3 +178,23 @@ describe('GoalWizard Due Date min (America/New_York evening)', () => {
     expect(dateInput()!.value).toBe(LOCAL_TODAY);
   });
 });
+
+// Round 89 (F894): the step-4 "Goal Set!" summary rendered the picked day via
+// `new Date(dueDate).toLocaleDateString()` — UTC midnight, so in New York a goal
+// targeted for 2026-09-20 was confirmed as the 19th (the API got the right day).
+describe('GoalWizard completion summary target date (America/New_York)', () => {
+  it('confirms the picked day, not the day before', async () => {
+    mockGoalCreate.mockResolvedValue({ id: 'g1' });
+    const date = await openTargetStep();
+    await type(date, '2026-09-20');
+    await click(findButton('Next')!); // -> steps
+    await click(findButton('Next')!); // -> create
+    expect(mockGoalCreate.mock.calls[0]?.[0]).toMatchObject({ dueDate: '2026-09-20' });
+    await click(findButton('Next')!); // -> done
+    const summary = Array.from(container.querySelectorAll('p')).find((p) =>
+      (p.textContent ?? '').includes('Target date:')
+    )?.textContent;
+    expect(summary, 'step 4 summary did not render').toBeTruthy();
+    expect(summary).toContain(`Target date: ${new Date(2026, 8, 20).toLocaleDateString()}.`);
+  });
+});

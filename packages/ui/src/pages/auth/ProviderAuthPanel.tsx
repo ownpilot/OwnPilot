@@ -40,9 +40,18 @@ type FlowState =
   | { kind: 'polling'; provider: string };
 
 interface ConfigDialogState {
+  session: number;
   provider: string;
   form: ProviderOAuthOverride;
+  loading: boolean;
+  loadError?: string;
   saving: boolean;
+  action?: 'save' | 'clear';
+}
+
+interface DeviceAttempt {
+  provider: string;
+  controller: AbortController;
 }
 
 export function ProviderAuthPanel() {
@@ -54,36 +63,66 @@ export function ProviderAuthPanel() {
   const [configDialog, setConfigDialog] = useState<ConfigDialogState | null>(null);
 
   const pollTimerRef = useRef<number | null>(null);
+  const mountedRef = useRef(false);
+  const entriesRequestRef = useRef(0);
+  const attemptRef = useRef<DeviceAttempt | null>(null);
+  const configSessionRef = useRef(0);
+  const configRevisionRef = useRef(0);
+  const pendingConfigRef = useRef(new Set<string>());
+  const [pendingConfig, setPendingConfig] = useState<ReadonlySet<string>>(new Set());
 
-  const fetchEntries = useCallback(async () => {
-    setIsLoading(true);
-    try {
-      const data = await providerAuthApi.listProviders();
-      setEntries(data.providers);
-    } catch {
-      toast.error('Failed to load provider auth state');
-      setEntries([]);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [toast]);
-
-  useEffect(() => {
-    fetchEntries();
-  }, [fetchEntries]);
-
-  const cancelPollTimer = () => {
+  const cancelPollTimer = useCallback(() => {
     if (pollTimerRef.current !== null) {
       window.clearTimeout(pollTimerRef.current);
       pollTimerRef.current = null;
     }
-  };
+  }, []);
+  const stopAttempt = useCallback(() => {
+    const previous = attemptRef.current;
+    attemptRef.current = null;
+    cancelPollTimer();
+    previous?.controller.abort();
+  }, [cancelPollTimer]);
+  const ownsAttempt = useCallback(
+    (attempt: DeviceAttempt) => mountedRef.current && attemptRef.current === attempt,
+    []
+  );
 
-  useEffect(() => () => cancelPollTimer(), []);
+  const fetchEntries = useCallback(async () => {
+    if (!mountedRef.current) return;
+    const request = ++entriesRequestRef.current;
+    const isCurrent = () => mountedRef.current && entriesRequestRef.current === request;
+    setIsLoading(true);
+    try {
+      const data = await providerAuthApi.listProviders();
+      if (isCurrent()) setEntries(data.providers);
+    } catch {
+      if (isCurrent()) {
+        toast.error('Failed to load provider auth state');
+        setEntries((previous) => previous ?? []);
+      }
+    } finally {
+      if (isCurrent()) setIsLoading(false);
+    }
+  }, [toast]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    fetchEntries();
+    return () => {
+      mountedRef.current = false;
+      entriesRequestRef.current++;
+      configSessionRef.current++;
+      stopAttempt();
+    };
+  }, [fetchEntries, stopAttempt]);
 
   const pollOnce = useCallback(
-    async (provider: string, intervalSec: number, expiresAtMs: number) => {
-      if (Date.now() > expiresAtMs) {
+    async (attempt: DeviceAttempt, intervalSec: number, expiresAtMs: number) => {
+      if (!ownsAttempt(attempt)) return;
+      const { provider } = attempt;
+      if (Date.now() >= expiresAtMs) {
+        stopAttempt();
         toast.error('Device code expired before authorization completed');
         setFlow({ kind: 'idle' });
         await fetchEntries();
@@ -91,8 +130,12 @@ export function ProviderAuthPanel() {
       }
 
       try {
-        const result = await providerAuthApi.pollDeviceFlow(provider);
+        const result = await providerAuthApi.pollDeviceFlow(provider, {
+          signal: attempt.controller.signal,
+        });
+        if (!ownsAttempt(attempt)) return;
         if (result.status === 'success') {
+          stopAttempt();
           toast.success(`Signed in to ${provider}`);
           setFlow({ kind: 'idle' });
           await fetchEntries();
@@ -101,10 +144,12 @@ export function ProviderAuthPanel() {
         if (result.status === 'pending') {
           const nextInterval = result.intervalSec ?? intervalSec;
           pollTimerRef.current = window.setTimeout(() => {
-            pollOnce(provider, nextInterval, expiresAtMs);
+            pollTimerRef.current = null;
+            pollOnce(attempt, nextInterval, expiresAtMs);
           }, nextInterval * 1000);
           return;
         }
+        stopAttempt();
         if (result.status === 'expired') {
           toast.error('Device code expired');
         } else if (result.status === 'denied') {
@@ -115,29 +160,66 @@ export function ProviderAuthPanel() {
         setFlow({ kind: 'idle' });
         await fetchEntries();
       } catch {
+        if (!ownsAttempt(attempt)) return;
+        stopAttempt();
         toast.error('Polling failed');
         setFlow({ kind: 'idle' });
       }
     },
-    [fetchEntries, toast]
+    [fetchEntries, toast, ownsAttempt, stopAttempt]
   );
 
-  const openConfigDialog = useCallback(async (provider: string) => {
-    setConfigDialog({ provider, form: {}, saving: false });
+  const loadConfig = useCallback(async (provider: string, session: number) => {
     try {
       const { override } = await providerAuthApi.getConfig(provider);
+      if (!mountedRef.current || configSessionRef.current !== session) return;
       setConfigDialog((prev) =>
-        prev && prev.provider === provider
-          ? { provider, form: override ?? {}, saving: false }
+        prev?.session === session
+          ? { ...prev, form: { ...override, ...prev.form }, loading: false, loadError: undefined }
           : prev
       );
     } catch {
-      // Empty form is fine — user can fill it in fresh.
+      if (!mountedRef.current || configSessionRef.current !== session) return;
+      setConfigDialog((prev) =>
+        prev?.session === session
+          ? {
+              ...prev,
+              loading: false,
+              loadError: 'Failed to load OAuth config. Retry before saving changes.',
+            }
+          : prev
+      );
     }
   }, []);
 
+  const openConfigDialog = useCallback(
+    async (provider: string) => {
+      if (pendingConfigRef.current.has(provider)) return;
+      const session = ++configSessionRef.current;
+      configRevisionRef.current = 0;
+      setConfigDialog({ session, provider, form: {}, loading: true, saving: false });
+      await loadConfig(provider, session);
+    },
+    [loadConfig]
+  );
+
+  const closeConfigDialog = useCallback(() => {
+    configSessionRef.current++;
+    setConfigDialog(null);
+  }, []);
+
+  const retryConfig = useCallback(() => {
+    if (!configDialog || configDialog.loading) return;
+    const { provider, session } = configDialog;
+    setConfigDialog((prev) =>
+      prev?.session === session ? { ...prev, loading: true, loadError: undefined } : prev
+    );
+    void loadConfig(provider, session);
+  }, [configDialog, loadConfig]);
+
   const updateConfigField = useCallback(
     (field: keyof ProviderOAuthOverride, value: string | string[] | undefined) => {
+      configRevisionRef.current++;
       setConfigDialog((prev) =>
         prev ? { ...prev, form: { ...prev.form, [field]: value } } : prev
       );
@@ -146,38 +228,97 @@ export function ProviderAuthPanel() {
   );
 
   const handleConfigSave = useCallback(async () => {
-    if (!configDialog) return;
-    setConfigDialog((prev) => (prev ? { ...prev, saving: true } : prev));
+    if (
+      !configDialog ||
+      configDialog.loading ||
+      configDialog.loadError ||
+      pendingConfigRef.current.has(configDialog.provider)
+    )
+      return;
+    const { provider, session, form } = configDialog;
+    const revision = configRevisionRef.current;
+    pendingConfigRef.current.add(provider);
+    setPendingConfig(new Set(pendingConfigRef.current));
+    setConfigDialog((prev) =>
+      prev?.session === session ? { ...prev, saving: true, action: 'save' } : prev
+    );
     try {
-      await providerAuthApi.setConfig(configDialog.provider, configDialog.form);
-      toast.success(`Saved OAuth config for ${configDialog.provider}`);
-      setConfigDialog(null);
+      await providerAuthApi.setConfig(provider, form);
+      if (!mountedRef.current) return;
+      const newerEdits =
+        configSessionRef.current === session && configRevisionRef.current !== revision;
+      toast.success(
+        newerEdits
+          ? `Saved OAuth config for ${provider}; newer edits are still unsaved`
+          : `Saved OAuth config for ${provider}`
+      );
+      setConfigDialog((prev) =>
+        prev?.session !== session ? prev : newerEdits ? { ...prev, saving: false } : null
+      );
       await fetchEntries();
     } catch (err) {
+      if (!mountedRef.current) return;
       const message = err instanceof Error ? err.message : 'Failed to save config';
       toast.error(message);
-      setConfigDialog((prev) => (prev ? { ...prev, saving: false } : prev));
+      setConfigDialog((prev) => (prev?.session === session ? { ...prev, saving: false } : prev));
+    } finally {
+      pendingConfigRef.current.delete(provider);
+      if (mountedRef.current) setPendingConfig(new Set(pendingConfigRef.current));
     }
   }, [configDialog, fetchEntries, toast]);
 
   const handleConfigClear = useCallback(async () => {
-    if (!configDialog) return;
+    if (
+      !configDialog ||
+      configDialog.loading ||
+      configDialog.loadError ||
+      pendingConfigRef.current.has(configDialog.provider)
+    )
+      return;
+    const { provider, session } = configDialog;
+    const revision = configRevisionRef.current;
+    pendingConfigRef.current.add(provider);
+    setPendingConfig(new Set(pendingConfigRef.current));
+    setConfigDialog((prev) =>
+      prev?.session === session ? { ...prev, saving: true, action: 'clear' } : prev
+    );
     try {
-      await providerAuthApi.clearConfig(configDialog.provider);
-      toast.success(`Cleared OAuth config for ${configDialog.provider}`);
-      setConfigDialog(null);
+      await providerAuthApi.clearConfig(provider);
+      if (!mountedRef.current) return;
+      const newerEdits =
+        configSessionRef.current === session && configRevisionRef.current !== revision;
+      toast.success(
+        newerEdits
+          ? `Cleared OAuth config for ${provider}; newer edits are still unsaved`
+          : `Cleared OAuth config for ${provider}`
+      );
+      setConfigDialog((prev) =>
+        prev?.session !== session ? prev : newerEdits ? { ...prev, saving: false } : null
+      );
       await fetchEntries();
     } catch {
-      toast.error('Failed to clear config');
+      if (mountedRef.current) {
+        toast.error('Failed to clear config');
+        setConfigDialog((prev) => (prev?.session === session ? { ...prev, saving: false } : prev));
+      }
+    } finally {
+      pendingConfigRef.current.delete(provider);
+      if (mountedRef.current) setPendingConfig(new Set(pendingConfigRef.current));
     }
   }, [configDialog, fetchEntries, toast]);
 
   const handleStart = useCallback(
     async (provider: string) => {
+      if (!mountedRef.current || isLoading || attemptRef.current) return;
       cancelPollTimer();
+      const attempt: DeviceAttempt = { provider, controller: new AbortController() };
+      attemptRef.current = attempt;
       setFlow({ kind: 'starting' });
       try {
-        const start = await providerAuthApi.startDeviceFlow(provider);
+        const start = await providerAuthApi.startDeviceFlow(provider, {
+          signal: attempt.controller.signal,
+        });
+        if (!ownsAttempt(attempt)) return;
         const expiresAtMs = Date.now() + start.expiresIn * 1000;
         setFlow({
           kind: 'awaiting',
@@ -191,27 +332,31 @@ export function ProviderAuthPanel() {
         const target = start.verificationUriComplete ?? start.verificationUri;
         const safeTarget = safeExternalHref(target);
         if (!safeTarget) {
+          stopAttempt();
           toast.error('Provider returned an unsafe verification URL.');
           setFlow({ kind: 'idle' });
           return;
         }
         window.open(safeTarget, '_blank', 'noopener,noreferrer');
         pollTimerRef.current = window.setTimeout(() => {
-          pollOnce(provider, start.interval, expiresAtMs);
+          pollTimerRef.current = null;
+          pollOnce(attempt, start.interval, expiresAtMs);
         }, start.interval * 1000);
       } catch (err) {
+        if (!ownsAttempt(attempt)) return;
+        stopAttempt();
         const message = err instanceof Error ? err.message : 'Failed to start sign-in';
         toast.error(message);
         setFlow({ kind: 'idle' });
       }
     },
-    [pollOnce, toast]
+    [pollOnce, toast, isLoading, cancelPollTimer, ownsAttempt, stopAttempt]
   );
 
   const handleCancel = useCallback(() => {
-    cancelPollTimer();
+    stopAttempt();
     setFlow({ kind: 'idle' });
-  }, []);
+  }, [stopAttempt]);
 
   const handleSignOut = useCallback(
     async (provider: string) => {
@@ -226,7 +371,10 @@ export function ProviderAuthPanel() {
     [fetchEntries, toast]
   );
 
-  if (isLoading) {
+  const configBusy =
+    !!configDialog && (configDialog.saving || pendingConfig.has(configDialog.provider));
+
+  if (isLoading && entries === null) {
     return (
       <p className="text-sm text-text-muted dark:text-dark-text-muted py-4 text-center">
         Loading providers...
@@ -344,7 +492,9 @@ export function ProviderAuthPanel() {
                 {entry.oauthCapable && !isOAuth && entry.oauthReady && (
                   <button
                     onClick={() => handleStart(entry.provider)}
-                    disabled={busy || flow.kind === 'awaiting' || flow.kind === 'starting'}
+                    disabled={
+                      isLoading || busy || flow.kind === 'awaiting' || flow.kind === 'starting'
+                    }
                     className="px-2 py-1 text-xs rounded bg-primary text-white hover:bg-primary-hover disabled:opacity-50 flex items-center gap-1"
                   >
                     <Key className="w-3 h-3" />
@@ -370,7 +520,8 @@ export function ProviderAuthPanel() {
                 )}
                 <button
                   onClick={() => openConfigDialog(entry.provider)}
-                  className="px-2 py-1 text-xs rounded border border-border dark:border-dark-border hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary flex items-center gap-1"
+                  disabled={pendingConfig.has(entry.provider)}
+                  className="px-2 py-1 text-xs rounded border border-border dark:border-dark-border hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary flex items-center gap-1 disabled:opacity-50 disabled:cursor-wait"
                   title="Configure OAuth app (deviceCodeUrl, clientId, scopes...)"
                 >
                   <Settings className="w-3 h-3" />
@@ -385,7 +536,7 @@ export function ProviderAuthPanel() {
       {configDialog && (
         <div
           className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
-          onClick={() => !configDialog.saving && setConfigDialog(null)}
+          onClick={closeConfigDialog}
         >
           <div
             className="bg-bg-primary dark:bg-dark-bg-primary border border-border dark:border-dark-border rounded-lg p-5 max-w-lg w-full space-y-3"
@@ -398,6 +549,19 @@ export function ProviderAuthPanel() {
               Bring your own OAuth app. Empty fields fall back to the built-in catalog values.
               Required for sign-in: device code URL, token URL, and client ID.
             </p>
+            {configDialog.loading && (
+              <p role="status" className="text-xs text-text-muted dark:text-dark-text-muted">
+                Loading OAuth configuration...
+              </p>
+            )}
+            {configDialog.loadError && (
+              <div role="alert" className="rounded border border-error/30 bg-error/10 p-2 text-xs">
+                <p>{configDialog.loadError}</p>
+                <button onClick={retryConfig} className="mt-1 text-primary hover:underline">
+                  Retry
+                </button>
+              </div>
+            )}
             <div className="space-y-2 text-xs">
               {[
                 {
@@ -452,25 +616,24 @@ export function ProviderAuthPanel() {
             <div className="flex justify-between gap-2 pt-2">
               <button
                 onClick={handleConfigClear}
-                disabled={configDialog.saving}
+                disabled={configBusy || configDialog.loading || !!configDialog.loadError}
                 className="px-2 py-1 text-xs rounded border border-border dark:border-dark-border hover:bg-danger/10 hover:text-danger disabled:opacity-50"
               >
-                Clear override
+                {configBusy && configDialog.action === 'clear' ? 'Clearing...' : 'Clear override'}
               </button>
               <div className="flex gap-2">
                 <button
-                  onClick={() => setConfigDialog(null)}
-                  disabled={configDialog.saving}
+                  onClick={closeConfigDialog}
                   className="px-3 py-1 text-xs rounded border border-border dark:border-dark-border hover:bg-bg-secondary dark:hover:bg-dark-bg-secondary disabled:opacity-50"
                 >
                   Cancel
                 </button>
                 <button
                   onClick={handleConfigSave}
-                  disabled={configDialog.saving}
+                  disabled={configBusy || configDialog.loading || !!configDialog.loadError}
                   className="px-3 py-1 text-xs rounded bg-primary text-white hover:bg-primary-hover disabled:opacity-50"
                 >
-                  {configDialog.saving ? 'Saving...' : 'Save'}
+                  {configBusy && configDialog.action !== 'clear' ? 'Saving...' : 'Save'}
                 </button>
               </div>
             </div>

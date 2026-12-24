@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useGateway } from '../hooks/useWebSocket';
-import { useSkipHome } from '../hooks/useSkipHome';
 import { triggersApi } from '../api';
 import type {
   Trigger,
@@ -27,14 +26,9 @@ import {
   ChevronLeft,
   Filter,
   X,
-  Home,
-  Target,
-  Shuffle,
-  ListChecks,
   RefreshCw,
   AlertTriangle,
 } from '../components/icons';
-import { PageHomeTab } from '../components/PageHomeTab';
 import { useDialog } from '../components/ConfirmDialog';
 import { useToast } from '../components/ToastProvider';
 import { LoadingSpinner } from '../components/LoadingSpinner';
@@ -108,13 +102,9 @@ interface TriggerStats {
   [key: string]: unknown;
 }
 
-type TabId = 'home' | 'triggers' | 'activity';
+type TabId = 'triggers' | 'activity';
 
-const TAB_LABELS: Record<TabId, string> = {
-  home: 'Home',
-  triggers: 'Triggers',
-  activity: 'Activity',
-};
+const TAB_LABELS: Record<TabId, string> = { triggers: 'Triggers', activity: 'Activity' };
 
 export function TriggersPage() {
   const { confirm } = useDialog();
@@ -128,13 +118,8 @@ export function TriggersPage() {
   const [editingTrigger, setEditingTrigger] = useState<Trigger | null>(null);
   const [showHistory, setShowHistory] = useState<string | null>(null);
   const [history, setHistory] = useState<TriggerHistoryEntry[]>([]);
-  const [activeTab, setActiveTab] = useState<TabId>('home');
+  const [activeTab, setActiveTab] = useState<TabId>('triggers');
 
-  const { skipHome, onSkipHomeChange } = useSkipHome({
-    pageName: 'triggers',
-    defaultTab: 'triggers',
-    onNavigate: (tab) => setActiveTab(tab as TabId),
-  });
   const [stats, setStats] = useState<TriggerStats | null>(null);
   const [engineRunning, setEngineRunning] = useState<boolean | null>(null);
   const [engineLoading, setEngineLoading] = useState(false);
@@ -320,8 +305,16 @@ export function TriggersPage() {
     [toast, fetchTriggers, fetchStats]
   );
 
+  // POST /fire awaits the whole action run, so a second click before it
+  // returns would execute the trigger again (duplicate chat, tool, workflow).
+  const firingRef = useRef<Set<string>>(new Set());
+  const [firingIds, setFiringIds] = useState<Set<string>>(new Set());
+
   const handleFireNow = useCallback(
     async (triggerId: string) => {
+      if (firingRef.current.has(triggerId)) return;
+      firingRef.current.add(triggerId);
+      setFiringIds(new Set(firingRef.current));
       try {
         await triggersApi.fire(triggerId);
         toast.success('Trigger fired');
@@ -329,6 +322,9 @@ export function TriggersPage() {
         fetchStats();
       } catch {
         // API client handles error reporting
+      } finally {
+        firingRef.current.delete(triggerId);
+        setFiringIds(new Set(firingRef.current));
       }
     },
     [toast, fetchTriggers, fetchStats]
@@ -439,7 +435,7 @@ export function TriggersPage() {
 
       {/* Tab bar: Home | Triggers | Activity */}
       <div className="flex border-b border-border dark:border-dark-border px-6">
-        {(['home', 'triggers', 'activity'] as TabId[]).map((tab) => (
+        {(['triggers', 'activity'] as TabId[]).map((tab) => (
           <button
             key={tab}
             onClick={() => setActiveTab(tab)}
@@ -449,90 +445,11 @@ export function TriggersPage() {
                 : 'border-transparent text-text-muted dark:text-dark-text-muted hover:text-text-secondary dark:hover:text-dark-text-secondary hover:border-border dark:hover:border-dark-border'
             }`}
           >
-            {tab === 'home' && <Home className="w-3.5 h-3.5" />}
             {tab === 'activity' && <Activity className="w-3.5 h-3.5" />}
             {TAB_LABELS[tab]}
           </button>
         ))}
       </div>
-
-      {/* Home Tab */}
-      {activeTab === 'home' && (
-        <div className="flex-1 overflow-y-auto">
-          <PageHomeTab
-            heroIcons={[
-              { icon: Zap, color: 'text-primary bg-primary/10' },
-              { icon: Clock, color: 'text-orange-500 bg-orange-500/10' },
-              { icon: Target, color: 'text-violet-500 bg-violet-500/10' },
-            ]}
-            title="Automate with Smart Triggers"
-            subtitle="Triggers let your AI react to events automatically — schedules, webhooks, data changes, and custom conditions."
-            cta={{ label: 'Create Trigger', icon: Plus, onClick: () => setShowCreateModal(true) }}
-            skipHomeChecked={skipHome}
-            onSkipHomeChange={onSkipHomeChange}
-            skipHomeLabel="Skip this screen and go directly to Triggers"
-            features={[
-              {
-                icon: Clock,
-                color: 'text-blue-500 bg-blue-500/10',
-                title: 'Schedule-Based',
-                description:
-                  'Run actions on cron schedules — daily summaries, periodic checks, recurring tasks.',
-              },
-              {
-                icon: Zap,
-                color: 'text-purple-500 bg-purple-500/10',
-                title: 'Event-Driven',
-                description:
-                  'React to system events like messages, data changes, or external webhooks in real time.',
-              },
-              {
-                icon: Shuffle,
-                color: 'text-emerald-500 bg-emerald-500/10',
-                title: 'Conditional Logic',
-                description:
-                  'Define conditions that must be met before a trigger fires, enabling smart filtering.',
-              },
-              {
-                icon: ListChecks,
-                color: 'text-orange-500 bg-orange-500/10',
-                title: 'Execution History',
-                description:
-                  'Track every trigger execution with detailed logs, status, duration, and error details.',
-              },
-            ]}
-            steps={[
-              { title: 'Create trigger', detail: 'Define a new trigger with a name and type.' },
-              {
-                title: 'Set conditions',
-                detail: 'Configure when the trigger should fire — schedule, event, or condition.',
-              },
-              {
-                title: 'Define actions',
-                detail: 'Choose what happens — start a chat, run a tool, execute a workflow.',
-              },
-              {
-                title: 'Monitor executions',
-                detail: 'Track execution history and success rates in the Activity tab.',
-              },
-            ]}
-            quickActions={[
-              {
-                icon: Zap,
-                label: 'View Triggers',
-                description: 'See all configured triggers',
-                onClick: () => setActiveTab('triggers'),
-              },
-              {
-                icon: Activity,
-                label: 'Execution History',
-                description: 'View trigger activity log',
-                onClick: () => setActiveTab('activity'),
-              },
-            ]}
-          />
-        </div>
-      )}
 
       {/* Filters (only for triggers tab) */}
       {activeTab === 'triggers' && (
@@ -554,9 +471,7 @@ export function TriggersPage() {
       )}
 
       {/* Content */}
-      <div
-        className={`flex-1 overflow-y-auto p-6 animate-fade-in-up ${activeTab === 'home' ? 'hidden' : ''}`}
-      >
+      <div className={`flex-1 overflow-y-auto p-6 animate-fade-in-up ${''}`}>
         {activeTab === 'triggers' ? (
           // Triggers List
           isLoading ? (
@@ -594,6 +509,7 @@ export function TriggersPage() {
                   <TriggerItem
                     trigger={trigger}
                     isDue={dueTriggerIds.has(trigger.id)}
+                    isFiring={firingIds.has(trigger.id)}
                     onEdit={() => setEditingTrigger(trigger)}
                     onDelete={() => handleDelete(trigger.id)}
                     onToggle={(enabled) => handleToggle(trigger.id, enabled)}
@@ -616,8 +532,16 @@ export function TriggersPage() {
             dateRange={activityDateRange}
             page={activityPage}
             pageSize={ACTIVITY_PAGE_SIZE}
-            onStatusFilter={setActivityStatusFilter}
-            onTriggerFilter={setActivityTriggerFilter}
+            // Every filter change narrows the result set, so restart at page 0 —
+            // a stale offset past the new total renders an unrecoverable empty state.
+            onStatusFilter={(s) => {
+              setActivityStatusFilter(s);
+              setActivityPage(0);
+            }}
+            onTriggerFilter={(id) => {
+              setActivityTriggerFilter(id);
+              setActivityPage(0);
+            }}
             onDateRange={(d) => {
               setActivityDateRange(d);
               setActivityPage(0);
@@ -952,6 +876,7 @@ function ActivityLog({
 interface TriggerItemProps {
   trigger: Trigger;
   isDue?: boolean;
+  isFiring?: boolean;
   onEdit: () => void;
   onDelete: () => void;
   onToggle: (enabled: boolean) => void;
@@ -962,6 +887,7 @@ interface TriggerItemProps {
 function TriggerItem({
   trigger,
   isDue,
+  isFiring,
   onEdit,
   onDelete,
   onToggle,
@@ -1045,8 +971,9 @@ function TriggerItem({
         </button>
         <button
           onClick={onFireNow}
-          className="p-1 text-text-muted dark:text-dark-text-muted hover:text-success transition-colors"
-          title="Fire now"
+          disabled={isFiring}
+          className="p-1 text-text-muted dark:text-dark-text-muted hover:text-success transition-colors disabled:opacity-50 disabled:cursor-wait"
+          title={isFiring ? 'Firing…' : 'Fire now'}
           aria-label="Fire trigger now"
         >
           <Play className="w-4 h-4" />

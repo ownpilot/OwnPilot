@@ -3,7 +3,8 @@
  * Used by AIChatCreator (inline after AI response) and TemplateCatalog (expanded view).
  */
 
-import { Bot, Repeat, Cpu, Puzzle } from '../../../components/icons';
+import { Bot, Cpu, Puzzle } from '../../../components/icons';
+import { PROFILE_BUDGET } from '../data/profile-deployment';
 import { cronToHuman } from '../helpers';
 
 export interface ProposedAgentConfig {
@@ -18,7 +19,6 @@ export interface ProposedAgentConfig {
   heartbeatInterval?: string;
   heartbeatEnabled?: boolean;
   autonomyLevel?: number;
-  estimatedCost?: string;
   provider?: string;
   model?: string;
 }
@@ -31,7 +31,10 @@ interface Props {
 }
 
 export function AgentPreviewCard({ config, onConfirm, confirmLabel, isCreating }: Props) {
-  const schedule = config.heartbeatInterval ? cronToHuman(config.heartbeatInterval) : null;
+  const schedule =
+    config.heartbeatEnabled !== false && config.heartbeatInterval
+      ? cronToHuman(config.heartbeatInterval)
+      : 'Schedule disabled';
 
   return (
     <div className="border border-primary/30 bg-primary/5 rounded-xl p-4 space-y-3">
@@ -44,7 +47,7 @@ export function AgentPreviewCard({ config, onConfirm, confirmLabel, isCreating }
               {config.name}
             </h4>
             <span className="text-xs px-2 py-0.5 rounded-full shrink-0 bg-primary/10 text-primary">
-              Soul Agent
+              Profile
             </span>
           </div>
           <p className="text-xs text-text-muted dark:text-dark-text-muted">{config.role}</p>
@@ -60,12 +63,15 @@ export function AgentPreviewCard({ config, onConfirm, confirmLabel, isCreating }
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-text-muted dark:text-dark-text-muted">
         {schedule && (
           <span className="flex items-center gap-1">
-            {config.kind === 'soul' ? <Bot className="w-3 h-3" /> : <Repeat className="w-3 h-3" />}
+            <Bot className="w-3 h-3" />
             {schedule}
           </span>
         )}
         {config.autonomyLevel != null && <span>Autonomy: {config.autonomyLevel}/4</span>}
-        {config.estimatedCost && <span>{config.estimatedCost}</span>}
+        <span>
+          Spending limit: ${PROFILE_BUDGET.maxCostPerCycle.toFixed(2)}/cycle · $
+          {PROFILE_BUDGET.maxCostPerDay.toFixed(2)}/day
+        </span>
         {(config.provider || config.model) && (
           <span className="flex items-center gap-1">
             <Cpu className="w-3 h-3" />
@@ -117,7 +123,7 @@ export function AgentPreviewCard({ config, onConfirm, confirmLabel, isCreating }
           disabled={isCreating}
           className="w-full mt-1 px-4 py-2 bg-primary hover:bg-primary-dark text-white rounded-lg text-sm font-medium transition-colors disabled:opacity-50"
         >
-          {isCreating ? 'Creating...' : confirmLabel || 'Create Agent'}
+          {isCreating ? 'Creating...' : confirmLabel || 'Create Profile'}
         </button>
       )}
     </div>

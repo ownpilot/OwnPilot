@@ -3,26 +3,15 @@
  */
 
 import { useState, useEffect } from 'react';
-import { soulsApi, crewsApi } from '../../../api/endpoints/souls';
-import type { CrewTemplate } from '../../../api/endpoints/souls';
-import { settingsApi } from '../../../api/endpoints/settings';
 import { Bot, X, ChevronRight, CheckCircle2, BookOpen } from '../../../components/icons';
 import { useToast } from '../../../components/ToastProvider';
+import { deployProfile, DEFAULT_PROFILE_TOOLS } from '../data/profile-deployment';
 import type { AgentTemplate } from '../data/agent-templates';
 import { TemplateCatalog } from './TemplateCatalog';
 import { SkillSelector } from './SkillSelector';
 import { cronToHuman } from '../helpers';
 
-async function getDefaultProviderModel(): Promise<{ provider: string; model: string }> {
-  const settings = await settingsApi.get();
-  return {
-    provider: settings.defaultProvider || 'openai',
-    model: settings.defaultModel || 'gpt-4o',
-  };
-}
-
 interface Props {
-  templates: CrewTemplate[];
   initialStep?: 'type' | 'templates';
   onClose: () => void;
   onCreated: () => void;
@@ -31,13 +20,7 @@ interface Props {
 
 type Step = 'type' | 'templates' | 'identity' | 'config' | 'skills' | 'review';
 
-export function CreateAgentWizard({
-  templates,
-  initialStep,
-  onClose,
-  onCreated,
-  prefilledTemplate,
-}: Props) {
+export function CreateAgentWizard({ initialStep, onClose, onCreated, prefilledTemplate }: Props) {
   const toast = useToast();
   const [step, setStep] = useState<Step>(prefilledTemplate ? 'review' : (initialStep ?? 'type'));
   const [isCreating, setIsCreating] = useState(false);
@@ -58,17 +41,20 @@ export function CreateAgentWizard({
   const [role, setRole] = useState(prefilledTemplate?.role ?? '');
   const [personality, setPersonality] = useState(prefilledTemplate?.personality ?? '');
   const [mission, setMission] = useState(prefilledTemplate?.mission ?? '');
-  const [heartbeatEnabled, setHeartbeatEnabled] = useState(true);
+  const [heartbeatEnabled, setHeartbeatEnabled] = useState(
+    prefilledTemplate ? Boolean(prefilledTemplate.heartbeatInterval) : true
+  );
   const [heartbeatInterval, setHeartbeatInterval] = useState(
     prefilledTemplate?.heartbeatInterval ?? '0 */6 * * *'
   );
-  const [selectedTemplateId, setSelectedTemplateId] = useState('');
 
   // Skills selection
   const [selectedSkills, setSelectedSkills] = useState<string[]>(prefilledTemplate?.skills ?? []);
 
   // Template-derived fields (tools, autonomy, etc.)
-  const [templateTools, setTemplateTools] = useState<string[]>(prefilledTemplate?.tools ?? []);
+  const [templateTools, setTemplateTools] = useState<string[]>(
+    prefilledTemplate?.tools ?? DEFAULT_PROFILE_TOOLS
+  );
   const [templateAutonomyLevel, setTemplateAutonomyLevel] = useState<number>(
     prefilledTemplate?.autonomyLevel ?? 2
   );
@@ -85,7 +71,7 @@ export function CreateAgentWizard({
     setPersonality(t.personality);
     setMission(t.mission);
     setHeartbeatInterval(t.heartbeatInterval);
-    setHeartbeatEnabled(true);
+    setHeartbeatEnabled(Boolean(t.heartbeatInterval));
     // Set template-derived fields
     setTemplateTools(t.tools ?? []);
     setTemplateAutonomyLevel(t.autonomyLevel ?? 2);
@@ -103,80 +89,25 @@ export function CreateAgentWizard({
   const handleCreateSoul = async () => {
     setIsCreating(true);
     try {
-      // Use template provider/model or fetch defaults
-      const defaults = await getDefaultProviderModel();
-      const provider = templateProvider || defaults.provider;
-      const model = templateModel || defaults.model;
-
-      await soulsApi.deploy({
-        identity: {
-          name,
-          emoji,
-          role,
-          personality,
-          voice: { tone: 'professional', language: 'en' },
-          boundaries: [],
-        },
-        purpose: {
-          mission,
-          goals: [],
-          expertise: [],
-          toolPreferences: templateTools,
-        },
-        autonomy: {
-          level: templateAutonomyLevel,
-          allowedActions:
-            templateTools.length > 0
-              ? templateTools
-              : ['search_web', 'create_memory', 'search_memories'],
-          blockedActions: ['delete_data', 'execute_code'],
-          requiresApproval: templateAutonomyLevel <= 1 ? ['send_message_to_user'] : [],
-          maxCostPerCycle: 0.5,
-          maxCostPerDay: 5.0,
-          maxCostPerMonth: 100.0,
-        },
-        heartbeat: {
-          enabled: heartbeatEnabled,
-          interval: heartbeatInterval,
-          checklist: [],
-          selfHealingEnabled: true,
-          maxDurationMs: 120000,
-        },
-        relationships: { delegates: [], peers: [], channels: [] },
-        evolution: {
-          evolutionMode: 'supervised',
-          coreTraits: personality ? [personality] : [],
-          mutableTraits: [],
-        },
-        bootSequence: { onStart: [], onHeartbeat: ['read_inbox'], onMessage: [] },
-        skillAccess: {
-          allowed: selectedSkills,
-          blocked: [],
-        },
-        provider,
-        model,
+      await deployProfile({
+        name,
+        emoji,
+        role,
+        personality,
+        mission,
+        tools: templateTools,
+        skills: selectedSkills,
+        autonomyLevel: templateAutonomyLevel,
+        heartbeatEnabled,
+        heartbeatInterval,
+        provider: templateProvider,
+        model: templateModel,
       });
-      toast.success(`Soul agent "${name}" created`);
+      toast.success(`Profile "${name}" created`);
       onCreated();
       onClose();
     } catch {
       toast.error('Failed to create agent');
-    } finally {
-      setIsCreating(false);
-    }
-  };
-
-  const handleDeployTemplate = async (templateId?: string) => {
-    const deployId = templateId || selectedTemplateId;
-    if (!deployId) return;
-    setIsCreating(true);
-    try {
-      await crewsApi.deploy(deployId);
-      toast.success('Crew deployed from template');
-      onCreated();
-      onClose();
-    } catch {
-      toast.error('Failed to deploy crew');
     } finally {
       setIsCreating(false);
     }
@@ -197,7 +128,7 @@ export function CreateAgentWizard({
         {/* Header */}
         <div className="flex items-center justify-between p-4 border-b border-border dark:border-dark-border">
           <h2 className="text-lg font-semibold text-text-primary dark:text-dark-text-primary">
-            Create Agent
+            Create Profile
           </h2>
           <button
             onClick={onClose}
@@ -213,7 +144,7 @@ export function CreateAgentWizard({
           {step === 'type' && (
             <>
               <p className="text-sm text-text-muted dark:text-dark-text-muted">
-                Choose how to create your agent
+                Choose a profile template or define your own scheduled task
               </p>
               <div className="space-y-3">
                 {/* Browse Templates — quickest path */}
@@ -228,7 +159,7 @@ export function CreateAgentWizard({
                         Browse Templates
                       </h3>
                       <p className="text-xs text-text-muted dark:text-dark-text-muted mt-0.5">
-                        Pick from 16+ ready-made agents — one click to create
+                        Start from a small set of reusable task profiles
                       </p>
                     </div>
                     <ChevronRight className="w-4 h-4 text-text-muted ml-auto" />
@@ -256,7 +187,7 @@ export function CreateAgentWizard({
                     <Bot className="w-6 h-6 text-primary" />
                     <div>
                       <h3 className="font-medium text-text-primary dark:text-dark-text-primary">
-                        Soul Agent
+                        Scheduled Profile
                       </h3>
                       <p className="text-xs text-text-muted dark:text-dark-text-muted mt-0.5">
                         Rich personality with heartbeat cycles. Ideal for scheduled tasks like daily
@@ -266,63 +197,12 @@ export function CreateAgentWizard({
                     <ChevronRight className="w-4 h-4 text-text-muted ml-auto" />
                   </div>
                 </button>
-                {templates.length > 0 && (
-                  <>
-                    <div className="relative">
-                      <div className="absolute inset-0 flex items-center">
-                        <div className="w-full border-t border-border dark:border-dark-border" />
-                      </div>
-                      <div className="relative flex justify-center">
-                        <span className="bg-bg-primary dark:bg-dark-bg-primary px-2 text-xs text-text-muted dark:text-dark-text-muted">
-                          or deploy a crew template
-                        </span>
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      {templates.map((t) => (
-                        <button
-                          key={t.id}
-                          onClick={() => setSelectedTemplateId(t.id)}
-                          className={`text-left p-3 rounded-lg border-2 transition-colors ${
-                            selectedTemplateId === t.id
-                              ? 'border-primary bg-primary/5'
-                              : 'border-border dark:border-dark-border hover:border-primary/50'
-                          }`}
-                        >
-                          <span className="text-lg">{t.emoji}</span>
-                          <h4 className="text-sm font-medium text-text-primary dark:text-dark-text-primary mt-1">
-                            {t.name}
-                          </h4>
-                          <p className="text-xs text-text-muted dark:text-dark-text-muted">
-                            {t.agents.length} agents
-                          </p>
-                        </button>
-                      ))}
-                    </div>
-                    {selectedTemplateId && (
-                      <button
-                        onClick={() => handleDeployTemplate()}
-                        disabled={isCreating}
-                        className="w-full flex items-center justify-center gap-2 py-2 bg-primary hover:bg-primary-dark text-white rounded-lg transition-colors disabled:opacity-50"
-                      >
-                        <CheckCircle2 className="w-4 h-4" />
-                        {isCreating ? 'Deploying...' : 'Deploy Crew'}
-                      </button>
-                    )}
-                  </>
-                )}
               </div>
             </>
           )}
 
           {/* Step: Templates */}
-          {step === 'templates' && (
-            <TemplateCatalog
-              onSelect={applyTemplate}
-              crewTemplates={templates}
-              onDeployCrew={(id) => handleDeployTemplate(id)}
-            />
-          )}
+          {step === 'templates' && <TemplateCatalog onSelect={applyTemplate} />}
 
           {/* Step: Identity */}
           {step === 'identity' && (
@@ -462,7 +342,9 @@ export function CreateAgentWizard({
               <div className="space-y-2 text-sm">
                 <div className="flex justify-between">
                   <span className="text-text-muted dark:text-dark-text-muted">Type</span>
-                  <span className="text-text-primary dark:text-dark-text-primary">Soul Agent</span>
+                  <span className="text-text-primary dark:text-dark-text-primary">
+                    Scheduled Profile
+                  </span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-text-muted dark:text-dark-text-muted">Name</span>
@@ -571,13 +453,16 @@ export function CreateAgentWizard({
                   handleCreateSoul();
                 }
               }}
-              disabled={isCreating || (step === 'identity' && !name.trim())}
+              disabled={
+                isCreating ||
+                ((step === 'identity' || step === 'review') && (!name.trim() || !mission.trim()))
+              }
               className="flex items-center gap-1.5 px-4 py-2 text-sm bg-primary hover:bg-primary-dark text-white rounded-lg transition-colors disabled:opacity-50"
             >
               {step === 'review' ? (
                 <>
                   <CheckCircle2 className="w-4 h-4" />
-                  {isCreating ? 'Creating...' : 'Create Agent'}
+                  {isCreating ? 'Creating...' : 'Create Profile'}
                 </>
               ) : (
                 <>

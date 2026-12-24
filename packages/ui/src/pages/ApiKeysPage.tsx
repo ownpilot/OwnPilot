@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router';
 import {
   Settings,
@@ -6,30 +6,18 @@ import {
   AlertCircle,
   ChevronDown,
   ChevronRight,
-  Key,
-  Lock,
-  Shield,
-  BarChart,
   RefreshCw,
-  Gauge,
-  Home,
 } from '../components/icons';
 import { useDialog } from '../components/ConfirmDialog';
 import { useToast } from '../components/ToastProvider';
 import { LoadingSpinner } from '../components/LoadingSpinner';
-import { useSkipHome } from '../hooks/useSkipHome';
 import { settingsApi, providersApi, modelsApi, localProvidersApi } from '../api';
 import type { ProviderConfig, LocalProviderInfo, ModelInfo } from '../types';
-import { PageHomeTab } from '../components/PageHomeTab';
 import { EmptyState } from '../components/EmptyState';
 import { ProviderAuthPanel } from './auth/ProviderAuthPanel';
 
-type TabId = 'home' | 'keys' | 'oauth';
-const TAB_LABELS: Record<TabId, string> = {
-  home: 'Home',
-  keys: 'API Keys',
-  oauth: 'OAuth Sign-in',
-};
+type TabId = 'keys' | 'oauth';
+const TAB_LABELS: Record<TabId, string> = { keys: 'API Keys', oauth: 'OAuth Sign-in' };
 
 interface ProviderCategory {
   name: string;
@@ -41,15 +29,8 @@ const FALLBACK_PROVIDERS: ProviderConfig[] = [];
 
 export function ApiKeysPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab = (searchParams.get('tab') as TabId) || 'home';
-  const setActiveTab = (t: TabId) => setSearchParams(t === 'home' ? {} : { tab: t });
-
-  // Skip home preference (via useSkipHome hook)
-  const { skipHome, onSkipHomeChange } = useSkipHome({
-    pageName: 'apikeys',
-    defaultTab: 'keys',
-    onNavigate: (tab) => setActiveTab(tab as TabId),
-  });
+  const activeTab: TabId = searchParams.get('tab') === 'oauth' ? 'oauth' : 'keys';
+  const setActiveTab = (t: TabId) => setSearchParams({ tab: t });
 
   const { confirm } = useDialog();
   const toast = useToast();
@@ -69,6 +50,11 @@ export function ApiKeysPage() {
   const [defaultModel, setDefaultModel] = useState<string>('');
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [localProviderInfos, setLocalProviderInfos] = useState<LocalProviderInfo[]>([]);
+  // Last default provider/model the server confirmed, plus a sequence number for in-flight
+  // default changes: a superseded change must not run its follow-up (which would persist a
+  // model belonging to a different provider), and a failed one rolls the select back.
+  const savedDefaultsRef = useRef({ provider: '', model: '' });
+  const defaultsSeqRef = useRef(0);
 
   // Load settings on mount
   useEffect(() => {
@@ -91,11 +77,14 @@ export function ApiKeysPage() {
       // Set default provider from settings or first configured
       if (settingsData.defaultProvider) {
         setDefaultProvider(settingsData.defaultProvider);
+        savedDefaultsRef.current.provider = settingsData.defaultProvider;
       } else if (settingsData.configuredProviders.length > 0) {
         setDefaultProvider(settingsData.configuredProviders[0]!);
+        savedDefaultsRef.current.provider = settingsData.configuredProviders[0]!;
       }
       if (settingsData.defaultModel) {
         setDefaultModel(settingsData.defaultModel);
+        savedDefaultsRef.current.model = settingsData.defaultModel;
       }
 
       if (providersData.providers.length > 0) {
@@ -136,6 +125,7 @@ export function ApiKeysPage() {
           const firstModel = allModels.find((m) => m.provider === providerToUse);
           if (firstModel) {
             setDefaultModel(firstModel.id);
+            savedDefaultsRef.current.model = firstModel.id;
           }
         }
       }
@@ -153,42 +143,50 @@ export function ApiKeysPage() {
 
   const handleSave = async () => {
     setIsSaving(true);
+    // Inputs this save actually handled (persisted, or skipped as blank). Only these are
+    // reconciled afterwards: a later key failing must not hide the ones already saved, and a
+    // key typed while the save is in flight must not be wiped unsent.
+    const handled: Array<[provider: string, value: string]> = [];
 
     try {
-      const newConfigured = [...configuredProviders];
-
       // Send API keys to backend
       for (const [provider, apiKey] of Object.entries(apiKeys)) {
-        if (apiKey && apiKey.trim()) {
-          await settingsApi.saveApiKey(provider, apiKey);
-
-          // Add to configured list if not already there
-          if (!newConfigured.includes(provider)) {
-            newConfigured.push(provider);
-          }
+        const trimmed = apiKey.trim();
+        if (trimmed) {
+          await settingsApi.saveApiKey(provider, trimmed);
         }
+        handled.push([provider, apiKey]);
       }
-
-      // Update configured providers
-      setConfiguredProviders(newConfigured);
-
-      // Clear input fields after successful save
-      setApiKeys({});
 
       toast.success('Settings saved');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to save settings');
     } finally {
+      const saved = handled.filter(([, value]) => value.trim()).map(([provider]) => provider);
+      if (saved.length > 0) {
+        setConfiguredProviders((prev) => [...prev, ...saved.filter((p) => !prev.includes(p))]);
+      }
+      // Clear handled inputs unless the user has edited them since.
+      setApiKeys((prev) => {
+        const next = { ...prev };
+        for (const [provider, value] of handled) {
+          if (next[provider] === value) delete next[provider];
+        }
+        return next;
+      });
       setIsSaving(false);
     }
   };
 
   const handleDefaultProviderChange = async (providerId: string) => {
+    const seq = ++defaultsSeqRef.current;
     setDefaultProvider(providerId);
 
     // Save to backend
     try {
       await settingsApi.setDefaultProvider(providerId);
+      if (seq !== defaultsSeqRef.current) return; // superseded by a newer selection
+      savedDefaultsRef.current.provider = providerId;
       toast.success('Default provider updated');
 
       // Update default model to first model of this provider
@@ -200,18 +198,25 @@ export function ApiKeysPage() {
         await handleDefaultModelChange(newModel);
       }
     } catch {
+      if (seq !== defaultsSeqRef.current) return;
+      setDefaultProvider(savedDefaultsRef.current.provider);
       toast.error('Failed to save default provider');
     }
   };
 
   const handleDefaultModelChange = async (modelId: string) => {
+    const seq = ++defaultsSeqRef.current;
     setDefaultModel(modelId);
 
     // Save to backend
     try {
       await settingsApi.setDefaultModel(modelId);
+      if (seq !== defaultsSeqRef.current) return;
+      savedDefaultsRef.current.model = modelId;
       toast.success('Default model updated');
     } catch {
+      if (seq !== defaultsSeqRef.current) return;
+      setDefaultModel(savedDefaultsRef.current.model);
       toast.error('Failed to save default model');
     }
   };
@@ -442,7 +447,7 @@ export function ApiKeysPage() {
 
       {/* URL-based tabs */}
       <div className="flex border-b border-border dark:border-dark-border px-6">
-        {(['home', 'keys', 'oauth'] as TabId[]).map((t) => (
+        {(['keys', 'oauth'] as TabId[]).map((t) => (
           <button
             key={t}
             onClick={() => setActiveTab(t)}
@@ -452,74 +457,10 @@ export function ApiKeysPage() {
                 : 'border-transparent text-text-muted dark:text-dark-text-muted hover:text-text-secondary dark:hover:text-dark-text-secondary hover:border-border dark:hover:border-dark-border'
             }`}
           >
-            {t === 'home' && <Home className="w-3.5 h-3.5" />}
             {TAB_LABELS[t]}
           </button>
         ))}
       </div>
-
-      {/* Home Tab */}
-      {activeTab === 'home' && (
-        <div className="flex-1 overflow-y-auto p-6">
-          <PageHomeTab
-            heroIcons={[
-              { icon: Key, color: 'text-primary bg-primary/10' },
-              { icon: Lock, color: 'text-violet-500 bg-violet-500/10' },
-              { icon: Shield, color: 'text-emerald-500 bg-emerald-500/10' },
-            ]}
-            title="Manage API Keys"
-            subtitle="Create and manage API keys for programmatic access to your OwnPilot instance. Each key has scoped permissions and usage tracking."
-            cta={{ label: 'Manage Keys', icon: Key, onClick: () => setActiveTab('keys') }}
-            skipHomeChecked={skipHome}
-            onSkipHomeChange={onSkipHomeChange}
-            skipHomeLabel="Skip this screen and go directly to API Keys"
-            features={[
-              {
-                icon: Lock,
-                color: 'text-violet-500 bg-violet-500/10',
-                title: 'Scoped Permissions',
-                description: 'Each API key can be restricted to specific actions and resources.',
-              },
-              {
-                icon: BarChart,
-                color: 'text-blue-500 bg-blue-500/10',
-                title: 'Usage Tracking',
-                description: 'Monitor how each key is being used with detailed analytics.',
-              },
-              {
-                icon: RefreshCw,
-                color: 'text-green-500 bg-green-500/10',
-                title: 'Key Rotation',
-                description: 'Rotate keys regularly to maintain security best practices.',
-              },
-              {
-                icon: Gauge,
-                color: 'text-amber-500 bg-amber-500/10',
-                title: 'Rate Limiting',
-                description: 'Set per-key rate limits to prevent abuse and control costs.',
-              },
-            ]}
-            steps={[
-              {
-                title: 'Generate a new key',
-                detail: 'Create an API key with a descriptive name for easy identification.',
-              },
-              {
-                title: 'Set permission scope',
-                detail: 'Choose which APIs and resources the key can access.',
-              },
-              {
-                title: 'Use in your applications',
-                detail: 'Add the key to your application headers for authenticated requests.',
-              },
-              {
-                title: 'Monitor usage & rotate',
-                detail: 'Track usage patterns and rotate keys periodically for security.',
-              },
-            ]}
-          />
-        </div>
-      )}
 
       {/* Keys Tab */}
       {activeTab === 'keys' && (

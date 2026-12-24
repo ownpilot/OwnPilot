@@ -966,14 +966,19 @@ export function SecurityTab() {
   const [dirs, setDirs] = useState<string[]>([]);
   const [newDir, setNewDir] = useState('');
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const fetchDirs = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
     try {
       const result = await settingsApi.getAllowedDirs();
       setDirs(result.dirs);
-    } catch {
-      /* ignore */
+    } catch (err) {
+      // Never fall back to an empty list: it renders as "No restrictions" and
+      // Save would PUT it over the real allowlist.
+      setLoadError(err instanceof Error ? err.message : 'Failed to load allowed directories');
     } finally {
       setLoading(false);
     }
@@ -1028,6 +1033,20 @@ export function SecurityTab() {
         {loading ? (
           <div className="flex items-center justify-center py-4">
             <div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+          </div>
+        ) : loadError ? (
+          <div className="flex items-center gap-2 px-3 py-2 bg-error/10 border border-error/20 rounded-lg">
+            <AlertCircle className="w-3.5 h-3.5 text-error shrink-0" />
+            <span className="text-xs text-error flex-1">
+              Could not load allowed directories: {loadError}
+            </span>
+            <button
+              onClick={() => void fetchDirs()}
+              className="flex items-center gap-1 px-2 py-1 text-xs text-error hover:bg-error/10 rounded transition-colors"
+            >
+              <RefreshCw className="w-3 h-3" />
+              Retry
+            </button>
           </div>
         ) : (
           <>

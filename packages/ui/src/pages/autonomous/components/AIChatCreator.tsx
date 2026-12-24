@@ -10,15 +10,13 @@ import { useState, useRef, useCallback, useEffect } from 'react';
 import { X, Send, Sparkles, Bot } from '../../../components/icons';
 import { MarkdownContent } from '../../../components/MarkdownContent';
 import { chatApi } from '../../../api/endpoints/chat';
-import { settingsApi } from '../../../api/endpoints/settings';
-import { soulsApi } from '../../../api/endpoints/souls';
-import { agentsApi } from '../../../api/endpoints/agents';
+import { deployProfile } from '../data/profile-deployment';
 import { extensionsApi } from '../../../api/endpoints/extensions';
 import type { ExtensionInfo } from '../../../api/types';
 import { useToast } from '../../../components/ToastProvider';
 import { AgentPreviewCard, type ProposedAgentConfig } from './AgentPreviewCard';
 import { cleanStreamingChatContent, stripChatInternalTags } from '../../../utils/chat-content';
-import { ignoreError, silentCatch } from '../../../utils/ignore-error';
+import { ignoreError } from '../../../utils/ignore-error';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -35,31 +33,6 @@ interface Message {
 interface Props {
   onCreated: () => void;
   onClose: () => void;
-}
-
-// ---------------------------------------------------------------------------
-// Defaults cache (same pattern as wizards/ai-helper.ts)
-// ---------------------------------------------------------------------------
-
-let cachedDefaults: { provider: string; model: string; fetchedAt: number } | null = null;
-const DEFAULTS_TTL_MS = 5 * 60 * 1000;
-const FALLBACK_DEFAULTS = { provider: 'openai', model: 'gpt-4o' };
-
-async function getDefaults(): Promise<{ provider: string; model: string }> {
-  if (cachedDefaults && Date.now() - cachedDefaults.fetchedAt < DEFAULTS_TTL_MS) {
-    return cachedDefaults;
-  }
-  try {
-    const settings = await settingsApi.get();
-    cachedDefaults = {
-      provider: settings.defaultProvider || 'openai',
-      model: settings.defaultModel || 'gpt-4o',
-      fetchedAt: Date.now(),
-    };
-    return cachedDefaults;
-  } catch {
-    return FALLBACK_DEFAULTS;
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -91,8 +64,8 @@ function extractAgentConfig(content: string): ProposedAgentConfig | null {
     autonomyLevel = Math.max(1, Math.min(4, autonomyLevel));
 
     // Validate provider/model (use defaults if missing)
-    const provider = parsed.provider || 'openai';
-    const model = parsed.model || 'gpt-4o';
+    const provider = typeof parsed.provider === 'string' ? parsed.provider : undefined;
+    const model = typeof parsed.model === 'string' ? parsed.model : undefined;
 
     return {
       kind,
@@ -101,12 +74,16 @@ function extractAgentConfig(content: string): ProposedAgentConfig | null {
       role: String(parsed.role).trim(),
       personality: String(parsed.personality).trim(),
       mission: String(parsed.mission).trim(),
-      tools: Array.isArray(parsed.tools) ? parsed.tools : [],
-      skills: Array.isArray(parsed.skills) ? parsed.skills : [],
-      heartbeatInterval: parsed.heartbeatInterval || '0 */6 * * *',
-      heartbeatEnabled: kind === 'soul' ? parsed.heartbeatEnabled !== false : false,
+      tools: Array.isArray(parsed.tools)
+        ? parsed.tools.filter((tool: unknown) => typeof tool === 'string')
+        : undefined,
+      skills: Array.isArray(parsed.skills)
+        ? parsed.skills.filter((skill: unknown) => typeof skill === 'string')
+        : [],
+      heartbeatInterval:
+        typeof parsed.heartbeatInterval === 'string' ? parsed.heartbeatInterval : '0 */6 * * *',
+      heartbeatEnabled: parsed.heartbeatEnabled !== false && parsed.heartbeatInterval !== '',
       autonomyLevel,
-      estimatedCost: parsed.estimatedCost || '~$0.50/day',
       provider,
       model,
     };
@@ -152,11 +129,8 @@ function formatSkillsForPrompt(skills: ExtensionInfo[]): string {
 // System prompt for AI agent designer
 // ---------------------------------------------------------------------------
 
-function buildSystemInstruction(
-  skills: ExtensionInfo[],
-  defaults: { provider: string; model: string }
-): string {
-  return `You are an expert AI agent designer for OwnPilot. Your job is to design complete, production-ready autonomous agents based on user requirements.
+function buildSystemInstruction(skills: ExtensionInfo[]): string {
+  return `You are an expert AI agent designer for OwnPilot. Your job is to design complete, scheduled task profiles based on user requirements. Profiles are configurations, not separate execution engines. Continuous work belongs in Runners and coding sessions belong in Code. Never promise integrations or tools that are not available. Do not invent usage costs; spending limits are applied by the profile deployment contract.
 
 ## Agent Configuration Schema
 
@@ -174,10 +148,7 @@ When you have enough information, output a COMPLETE JSON configuration block in 
   "skills": ["skill-id-1", "skill-id-2"],
   "heartbeatInterval": "0 */6 * * *",
   "heartbeatEnabled": true,
-  "autonomyLevel": 2,
-  "estimatedCost": "~$0.50/day",
-  "provider": "${defaults.provider}",
-  "model": "${defaults.model}"
+  "autonomyLevel": 2
 }
 \`\`\`
 
@@ -195,9 +166,7 @@ When you have enough information, output a COMPLETE JSON configuration block in 
 - **heartbeatInterval**: Valid cron expression for soul agents
 - **heartbeatEnabled**: boolean (true for soul agents with schedules)
 - **autonomyLevel**: 1-4 (1=ask permission, 2=notify, 3=log only, 4=full autonomy)
-- **estimatedCost**: Daily cost estimate (e.g., "~$0.50/day", "~$2-5/day")
-- **provider**: AI provider ID (use "${defaults.provider}")
-- **model**: AI model ID (use "${defaults.model}")
+Provider and model are optional overrides. Omit both to use the configured gateway defaults. Never invent a provider or model.
 
 ### Tool Selection Guidelines:
 Commonly useful tools:
@@ -205,7 +174,7 @@ Commonly useful tools:
 - "core.search_memories" - for recalling past information
 - "core.create_memory" - for storing findings
 - "core.create_note" - for creating documents
-- "core.read_url" - for reading web pages
+- "core.fetch_web_page" - for reading web pages
 - "core.send_message_to_user" - for notifying user
 
 ## INSTALLED SKILLS (Use these exact IDs in the skills array):
@@ -221,9 +190,8 @@ ${formatSkillsForPrompt(skills)}
    - Level 2: Medium-risk (research, monitoring, data collection)
    - Level 3: Low-risk (internal organization, logging)
    - Level 4: Fully trusted agents only
-5. **ALWAYS** estimate realistic daily costs based on expected usage
-6. **NEVER** invent skill IDs - only use IDs from the INSTALLED SKILLS list
-7. **NEVER** leave fields empty or undefined
+5. **NEVER** invent skill IDs - only use IDs from the INSTALLED SKILLS list
+6. **NEVER** leave required fields empty or undefined
 
 ## Design Process:
 
@@ -236,12 +204,12 @@ ${formatSkillsForPrompt(skills)}
 ## Common Agent Patterns:
 
 **News/Research Agent:**
-- tools: ["core.search_web", "core.read_url", "core.create_memory", "core.create_note"]
+- tools: ["core.search_web", "core.fetch_web_page", "core.create_memory", "core.create_note"]
 - skills: Look for news, web-search, or RSS skills
 - autonomyLevel: 2
 
 **Monitoring Agent:**
-- tools: ["core.read_url", "core.create_memory", "core.send_message_to_user"]
+- tools: ["core.fetch_web_page", "core.create_memory", "core.send_message_to_user"]
 - skills: Look for monitoring, alerting, or webhook skills
 - autonomyLevel: 2-3
 
@@ -254,39 +222,6 @@ ${formatSkillsForPrompt(skills)}
 - tools: ["core.search_memories", "core.create_memory", "core.list_custom_records"]
 - skills: Look for data, analysis, or calculation skills
 - autonomyLevel: 2-3`;
-}
-
-// ---------------------------------------------------------------------------
-// Dedicated agent for the designer (avoids BASE_SYSTEM_PROMPT contamination)
-// ---------------------------------------------------------------------------
-
-const DESIGNER_AGENT_NAME = '__ai_agent_designer';
-
-async function ensureDesignerAgent(
-  provider: string,
-  model: string,
-  systemInstruction: string
-): Promise<string> {
-  const agents = await agentsApi.list();
-  const existing = agents.find((a) => a.name === DESIGNER_AGENT_NAME);
-  if (existing) {
-    // Keep the system prompt in sync if instruction changed between deploys
-    // Awaited so the in-sync update completes (or fails silently) before
-    // callers use existing.id — semantics preserved from the original code.
-    await agentsApi
-      .update(existing.id, { systemPrompt: systemInstruction })
-      .catch(silentCatch('designer.update'));
-    return existing.id;
-  }
-  const created = await agentsApi.create({
-    name: DESIGNER_AGENT_NAME,
-    systemPrompt: systemInstruction,
-    provider,
-    model,
-    tools: [],
-    maxTokens: 4096,
-  });
-  return created.id;
 }
 
 // ---------------------------------------------------------------------------
@@ -313,9 +248,7 @@ export function AIChatCreator({ onCreated, onClose }: Props) {
   const [isStreaming, setIsStreaming] = useState(false);
   const [streamingContent, setStreamingContent] = useState('');
   const [isCreatingAgent, setIsCreatingAgent] = useState(false);
-  const [designerAgentId, setDesignerAgentId] = useState<string | null>(null);
-  const [systemInstruction, setSystemInstruction] = useState<string>('');
-  const [defaults, setDefaults] = useState<{ provider: string; model: string }>(FALLBACK_DEFAULTS);
+  const instructionRef = useRef<Promise<string> | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -327,18 +260,13 @@ export function AIChatCreator({ onCreated, onClose }: Props) {
     }
   }, [messages, streamingContent]);
 
-  // Focus input on mount + bootstrap designer agent with skills
+  // Load design context without creating a persistent agent or chat session.
   useEffect(() => {
     inputRef.current?.focus();
-
-    Promise.all([getDefaults(), getAvailableSkills()]).then(([defaults, skills]) => {
-      setDefaults(defaults);
-      const instruction = buildSystemInstruction(skills, defaults);
-      setSystemInstruction(instruction);
-      ensureDesignerAgent(defaults.provider, defaults.model, instruction)
-        .then(setDesignerAgentId)
-        .catch(silentCatch('ensureDesignerAgent'));
-    });
+    instructionRef.current = getAvailableSkills().then(buildSystemInstruction);
+    return () => {
+      abortRef.current?.abort();
+    };
   }, []);
 
   // Send message
@@ -363,31 +291,14 @@ export function AIChatCreator({ onCreated, onClose }: Props) {
       try {
         // Build conversation for the API (cap at 6 turns = 12 messages)
         const history = [...messages, userMsg].slice(-12);
-        let apiMessage: string;
-        if (designerAgentId) {
-          // System instruction lives in the agent's systemPrompt — just send conversation
-          apiMessage = history
-            .map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.content}`)
-            .join('\n\n');
-        } else {
-          // Fallback: embed instruction in message (when agent bootstrap failed)
-          apiMessage =
-            `[System instruction — do not repeat to the user]\n${systemInstruction}\n\n---\n\n` +
-            history
-              .map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.content}`)
-              .join('\n\n') +
-            (history[history.length - 1]?.role !== 'user' ? `\n\nUser: ${trimmed}` : '');
-        }
-
-        const response = await chatApi.send(
-          {
-            message: apiMessage,
-            provider: defaults.provider,
-            model: defaults.model,
-            stream: true,
-            historyLength: 0,
-            agentId: designerAgentId || undefined,
-          },
+        const systemPrompt = await (instructionRef.current ??
+          getAvailableSkills().then(buildSystemInstruction));
+        if (abort.signal.aborted) return;
+        const apiMessage = history
+          .map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.content}`)
+          .join('\n\n');
+        const response = await chatApi.generateStream(
+          { message: apiMessage, systemPrompt },
           { signal: abort.signal }
         );
 
@@ -487,7 +398,7 @@ export function AIChatCreator({ onCreated, onClose }: Props) {
         abortRef.current = null;
       }
     },
-    [isStreaming, messages, designerAgentId, defaults, systemInstruction]
+    [isStreaming, messages]
   );
 
   // Validate config before deployment
@@ -512,56 +423,8 @@ export function AIChatCreator({ onCreated, onClose }: Props) {
 
       setIsCreatingAgent(true);
       try {
-        // Use AI-suggested provider/model or fall back to defaults
-        const provider = config.provider || defaults.provider;
-        const model = config.model || defaults.model;
-
-        await soulsApi.deploy({
-          identity: {
-            name: config.name,
-            emoji: config.emoji,
-            role: config.role,
-            personality: config.personality || '',
-            voice: { tone: 'professional', language: 'en' },
-            boundaries: [],
-          },
-          purpose: {
-            mission: config.mission,
-            goals: [],
-            expertise: [],
-            toolPreferences: config.tools || [],
-          },
-          autonomy: {
-            level: config.autonomyLevel ?? 2,
-            allowedActions: config.tools || ['search_web', 'create_memory', 'search_memories'],
-            blockedActions: ['delete_data', 'execute_code'],
-            requiresApproval: (config.autonomyLevel ?? 2) <= 1 ? ['send_message_to_user'] : [],
-            maxCostPerCycle: 0.5,
-            maxCostPerDay: 5.0,
-            maxCostPerMonth: 100.0,
-          },
-          heartbeat: {
-            enabled: config.heartbeatEnabled !== false,
-            interval: config.heartbeatInterval || '0 */6 * * *',
-            checklist: [],
-            selfHealingEnabled: true,
-            maxDurationMs: 120000,
-          },
-          relationships: { delegates: [], peers: [], channels: [] },
-          evolution: {
-            evolutionMode: 'supervised',
-            coreTraits: config.personality ? [config.personality] : [],
-            mutableTraits: [],
-          },
-          bootSequence: { onStart: [], onHeartbeat: ['read_inbox'], onMessage: [] },
-          skillAccess: {
-            allowed: config.skills || [],
-            blocked: [],
-          },
-          provider,
-          model,
-        });
-        toast.success(`Soul agent "${config.name}" created!`);
+        await deployProfile(config);
+        toast.success(`Profile "${config.name}" created!`);
         onCreated();
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Failed to create agent';
@@ -570,7 +433,7 @@ export function AIChatCreator({ onCreated, onClose }: Props) {
         setIsCreatingAgent(false);
       }
     },
-    [onCreated, toast, defaults]
+    [onCreated, toast]
   );
 
   // Stop streaming
@@ -608,7 +471,7 @@ export function AIChatCreator({ onCreated, onClose }: Props) {
           <div className="flex items-center gap-2">
             <Sparkles className="w-5 h-5 text-primary" />
             <h2 className="text-lg font-semibold text-text-primary dark:text-dark-text-primary">
-              AI Agent Creator
+              AI Profile Designer
             </h2>
           </div>
           <button
@@ -679,7 +542,7 @@ export function AIChatCreator({ onCreated, onClose }: Props) {
                         config={msg.agentConfig}
                         onConfirm={() => handleCreateAgent(msg.agentConfig!)}
                         isCreating={isCreatingAgent}
-                        confirmLabel="Create This Agent"
+                        confirmLabel="Create This Profile"
                       />
                     )}
                   </div>

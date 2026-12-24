@@ -432,9 +432,10 @@ export function DatabaseTabContent({
                         try {
                           const text = await file.text();
                           const data = JSON.parse(text);
+                          // importJson builds the { data, options } body itself.
                           await systemApi.importJson(
-                            { data, options: { truncate: false } },
-                            undefined,
+                            data,
+                            { truncate: false },
                             adminKey || undefined
                           );
                           onLoadSystemStatus();

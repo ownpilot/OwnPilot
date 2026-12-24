@@ -1,252 +1,85 @@
-/**
- * TemplateCatalog — browsable template gallery with categories,
- * search, and rich preview cards for solo agents + crew templates.
- */
+/** A small catalog of executable scheduled profile configurations. */
+import { useState } from 'react';
+import { Link } from 'react-router';
+import { Search } from '../../../components/icons';
+import { AGENT_TEMPLATES, type AgentTemplate } from '../data/agent-templates';
+import { cronToHuman } from '../helpers';
 
-import { useState, useMemo } from 'react';
-import { Search, ChevronDown, ChevronUp, Users } from '../../../components/icons';
-import type { CrewTemplate } from '../../../api/endpoints/souls';
-import {
-  AGENT_TEMPLATES,
-  TEMPLATE_CATEGORIES,
-  type AgentTemplate,
-  type TemplateCategory,
-} from '../data/agent-templates';
-import { cronToHuman, PATTERN_LABELS } from '../helpers';
-
-interface Props {
-  onSelect: (template: AgentTemplate) => void;
-  crewTemplates: CrewTemplate[];
-  onDeployCrew: (templateId: string) => void;
-}
-
-export function TemplateCatalog({ onSelect, crewTemplates, onDeployCrew }: Props) {
-  const [category, setCategory] = useState<TemplateCategory | 'all' | 'crews'>('all');
+export function TemplateCatalog({ onSelect }: { onSelect: (template: AgentTemplate) => void }) {
   const [search, setSearch] = useState('');
-  const [expandedId, setExpandedId] = useState<string | null>(null);
-
-  const filtered = useMemo(() => {
-    if (category === 'crews') return [];
-    return AGENT_TEMPLATES.filter((t) => {
-      if (category !== 'all' && t.category !== category) return false;
-      if (search) {
-        const q = search.toLowerCase();
-        return (
-          t.name.toLowerCase().includes(q) ||
-          t.description.toLowerCase().includes(q) ||
-          t.tags.some((tag) => tag.includes(q))
-        );
-      }
-      return true;
-    });
-  }, [category, search]);
-
+  const query = search.trim().toLowerCase();
+  const templates = AGENT_TEMPLATES.filter((template) =>
+    [template.name, template.description, ...template.tags].some((value) =>
+      value.toLowerCase().includes(query)
+    )
+  );
   return (
     <div className="space-y-4">
-      {/* Search */}
       <div className="relative">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted dark:text-dark-text-muted" />
+        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" />
         <input
-          type="text"
+          aria-label="Search profile templates"
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search templates..."
-          className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-border dark:border-dark-border bg-bg-primary dark:bg-dark-bg-primary text-text-primary dark:text-dark-text-primary placeholder-text-muted"
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Search profile templates..."
+          className="w-full rounded-lg border border-border bg-bg-primary py-2 pl-9 pr-3 text-sm dark:border-dark-border dark:bg-dark-bg-primary"
         />
       </div>
-
-      {/* Category pills */}
-      <div className="flex flex-wrap gap-1.5">
-        {TEMPLATE_CATEGORIES.map((cat) => (
-          <button
-            key={cat.key}
-            onClick={() => {
-              setCategory(cat.key);
-              setSearch('');
-            }}
-            className={`text-xs px-3 py-1.5 rounded-full transition-colors ${
-              category === cat.key
-                ? 'bg-primary text-white'
-                : 'bg-bg-tertiary dark:bg-dark-bg-tertiary text-text-secondary dark:text-dark-text-secondary hover:bg-primary/10'
-            }`}
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        {templates.map((template) => (
+          <article
+            key={template.id}
+            className="min-w-0 rounded-xl border border-border p-4 dark:border-dark-border"
           >
-            {cat.emoji} {cat.label}
-          </button>
-        ))}
-        {crewTemplates.length > 0 && (
-          <button
-            onClick={() => {
-              setCategory('crews');
-              setSearch('');
-            }}
-            className={`text-xs px-3 py-1.5 rounded-full transition-colors ${
-              category === 'crews'
-                ? 'bg-primary text-white'
-                : 'bg-bg-tertiary dark:bg-dark-bg-tertiary text-text-secondary dark:text-dark-text-secondary hover:bg-primary/10'
-            }`}
-          >
-            <span className="inline-flex items-center gap-1">
-              <Users className="w-3 h-3" />
-              Crew Templates
-            </span>
-          </button>
-        )}
-      </div>
-
-      {/* Solo agent templates grid */}
-      {category !== 'crews' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {filtered.map((template) => {
-            const isExpanded = expandedId === template.id;
-            return (
-              <div
-                key={template.id}
-                className="border border-border dark:border-dark-border rounded-xl p-4 bg-bg-primary dark:bg-dark-bg-primary hover:shadow-sm transition-shadow"
-              >
-                {/* Card header */}
-                <div className="flex items-start justify-between">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="text-xl">{template.emoji}</span>
-                    <div className="min-w-0">
-                      <h4 className="font-medium text-sm text-text-primary dark:text-dark-text-primary truncate">
-                        {template.name}
-                      </h4>
-                      <span className="text-xs px-1.5 py-0.5 rounded-full bg-primary/10 text-primary">
-                        Soul
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Description */}
-                <p className="mt-2 text-xs text-text-muted dark:text-dark-text-muted line-clamp-2">
-                  {template.description}
-                </p>
-
-                {/* Schedule + cost */}
-                <div className="mt-2 flex items-center gap-3 text-xs text-text-muted dark:text-dark-text-muted">
-                  <span>
-                    {template.heartbeatInterval
-                      ? cronToHuman(template.heartbeatInterval)
-                      : 'On demand'}
-                  </span>
-                  <span>{template.estimatedCost}</span>
-                </div>
-
-                {/* Expandable details */}
-                <button
-                  onClick={() => setExpandedId(isExpanded ? null : template.id)}
-                  className="mt-2 flex items-center gap-1 text-xs text-primary hover:text-primary-dark transition-colors"
-                >
-                  {isExpanded ? (
-                    <>
-                      <ChevronUp className="w-3 h-3" /> Less
-                    </>
-                  ) : (
-                    <>
-                      <ChevronDown className="w-3 h-3" /> Details
-                    </>
-                  )}
-                </button>
-
-                {isExpanded && (
-                  <div className="mt-2 space-y-2 border-t border-border dark:border-dark-border pt-2">
-                    <div>
-                      <p className="text-xs font-medium text-text-primary dark:text-dark-text-primary mb-1">
-                        When to use:
-                      </p>
-                      <ul className="text-xs text-text-muted dark:text-dark-text-muted space-y-0.5">
-                        {template.useCases.map((uc, i) => (
-                          <li key={i} className="flex gap-1.5">
-                            <span className="text-primary shrink-0">-</span> {uc}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                    <div className="flex flex-wrap gap-1">
-                      {template.tools.map((tool) => (
-                        <span
-                          key={tool}
-                          className="text-xs px-1.5 py-0.5 rounded bg-bg-tertiary dark:bg-dark-bg-tertiary text-text-muted dark:text-dark-text-muted"
-                        >
-                          {tool.replace(/_/g, ' ')}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Use button */}
-                <button
-                  onClick={() => onSelect(template)}
-                  className="mt-3 w-full px-3 py-1.5 text-xs font-medium text-primary border border-primary/30 rounded-lg hover:bg-primary/10 transition-colors"
-                >
-                  Use This Template
-                </button>
-              </div>
-            );
-          })}
-          {filtered.length === 0 && (
-            <div className="col-span-full text-center py-8 text-sm text-text-muted dark:text-dark-text-muted">
-              No templates match your search. Try a different keyword or category.
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Crew templates */}
-      {category === 'crews' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {crewTemplates.map((crew) => (
-            <div
-              key={crew.id}
-              className="border border-border dark:border-dark-border rounded-xl p-4 bg-bg-primary dark:bg-dark-bg-primary"
+            <h3 className="font-medium">
+              {template.emoji} {template.name}
+            </h3>
+            <p className="mt-2 text-sm text-text-muted dark:text-dark-text-muted">
+              {template.description}
+            </p>
+            <p className="mt-2 text-xs text-primary">{cronToHuman(template.heartbeatInterval)}</p>
+            <details className="mt-3 text-xs">
+              <summary className="cursor-pointer text-primary">Tasks and tools</summary>
+              <ul className="mt-2 list-inside list-disc space-y-1">
+                {template.useCases.map((useCase) => (
+                  <li key={useCase}>{useCase}</li>
+                ))}
+              </ul>
+              <p className="mt-2 break-words text-text-muted dark:text-dark-text-muted">
+                {template.tools.join(', ')}
+              </p>
+            </details>
+            <button
+              onClick={() => onSelect(template)}
+              className="mt-3 w-full rounded-lg border border-primary/30 px-3 py-2 text-sm text-primary"
             >
-              <div className="flex items-center gap-2.5">
-                <span className="text-xl">{crew.emoji}</span>
-                <div>
-                  <h4 className="font-medium text-sm text-text-primary dark:text-dark-text-primary">
-                    {crew.name}
-                  </h4>
-                  <span className="text-xs text-text-muted dark:text-dark-text-muted">
-                    {crew.agents?.length ?? 0} agents
-                    {crew.coordinationPattern &&
-                      ` · ${PATTERN_LABELS[crew.coordinationPattern] || crew.coordinationPattern}`}
-                  </span>
-                </div>
-              </div>
-              {crew.description && (
-                <p className="mt-2 text-xs text-text-muted dark:text-dark-text-muted">
-                  {crew.description}
-                </p>
-              )}
-              {crew.agents && crew.agents.length > 0 && (
-                <div className="mt-2 flex flex-wrap gap-1">
-                  {crew.agents.map((agent, i) => (
-                    <span
-                      key={i}
-                      className="text-xs px-2 py-0.5 rounded-full bg-primary/10 text-primary"
-                    >
-                      {agent.identity?.emoji} {agent.identity?.name}
-                    </span>
-                  ))}
-                </div>
-              )}
-              <button
-                onClick={() => onDeployCrew(crew.id)}
-                className="mt-3 w-full px-3 py-1.5 text-xs font-medium text-white bg-primary hover:bg-primary-dark rounded-lg transition-colors"
-              >
-                Deploy Crew
-              </button>
-            </div>
-          ))}
-          {crewTemplates.length === 0 && (
-            <div className="col-span-full text-center py-8 text-sm text-text-muted dark:text-dark-text-muted">
-              No crew templates available.
-            </div>
-          )}
-        </div>
+              Use This Template
+            </button>
+          </article>
+        ))}
+      </div>
+      {templates.length === 0 && (
+        <p className="text-sm text-text-muted">No profiles match your search.</p>
       )}
+      <p className="text-xs text-text-muted dark:text-dark-text-muted">
+        For one-shot work, use{' '}
+        <Link className="text-primary" to="/agents/profiles">
+          All profiles
+        </Link>{' '}
+        or{' '}
+        <Link className="text-primary" to="/agents/tasks">
+          Tasks
+        </Link>
+        . Continuous automation belongs in{' '}
+        <Link className="text-primary" to="/agents/runners">
+          Runners
+        </Link>
+        ; teams are managed in{' '}
+        <Link className="text-primary" to="/agents/teams">
+          Teams
+        </Link>
+        .
+      </p>
     </div>
   );
 }

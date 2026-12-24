@@ -28,7 +28,7 @@ export interface EditableSection {
   allergies: string[];
 }
 
-export type TabId = 'home' | 'overview' | 'identity' | 'behavior' | 'memories' | 'advanced';
+export type TabId = 'overview' | 'identity' | 'behavior' | 'memories' | 'advanced';
 
 export const DEFAULT_QUICK_SETUP: QuickSetupData = {
   name: '',

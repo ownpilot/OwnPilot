@@ -1,12 +1,10 @@
 import { useState, useEffect } from 'react';
 import { useSearchParams, useNavigate } from 'react-router';
-import { Database, Server, Activity, HardDrive, Home } from '../components/icons';
+import { Database } from '../components/icons';
 import { useToast } from '../components/ToastProvider';
-import { useSkipHome } from '../hooks/useSkipHome';
 import { systemApi } from '../api';
 import type { SandboxStatus, DatabaseStatus, BackupInfo, DatabaseStats } from '../api';
 import type { ToolDependenciesResponse } from '../api/endpoints/misc';
-import { PageHomeTab } from '../components/PageHomeTab';
 import { SystemTabContent } from './SystemTabContent';
 import { DatabaseTabContent } from './DatabaseTabContent';
 
@@ -15,27 +13,17 @@ export function SystemPage() {
   const navigate = useNavigate();
   const toast = useToast();
 
-  type TabId = 'home' | 'system' | 'database';
-  const TAB_LABELS: Record<TabId, string> = {
-    home: 'Home',
-    system: 'System',
-    database: 'Database',
-  };
+  type TabId = 'system' | 'database';
+  const TAB_LABELS: Record<TabId, string> = { system: 'System', database: 'Database' };
 
   const tabParam = searchParams.get('tab') as TabId | null;
   const activeTab: TabId =
-    tabParam && (['home', 'system', 'database'] as string[]).includes(tabParam) ? tabParam : 'home';
+    tabParam && (['system', 'database'] as string[]).includes(tabParam) ? tabParam : 'system';
   const setTab = (tab: TabId) => {
     const params = new URLSearchParams(searchParams);
     params.set('tab', tab);
     navigate({ search: params.toString() }, { replace: true });
   };
-
-  // Skip home preference
-  const { skipHome, onSkipHomeChange } = useSkipHome({
-    pageName: 'system',
-    defaultTab: 'system',
-  });
 
   // System status
   const [sandboxStatus, setSandboxStatus] = useState<SandboxStatus | null>(null);
@@ -213,7 +201,7 @@ export function SystemPage() {
 
       {/* Tab Bar */}
       <div className="flex border-b border-border dark:border-dark-border px-6">
-        {(['home', 'system', 'database'] as TabId[]).map((tab) => (
+        {(['system', 'database'] as TabId[]).map((tab) => (
           <button
             key={tab}
             onClick={() => setTab(tab)}
@@ -223,73 +211,11 @@ export function SystemPage() {
                 : 'border-transparent text-text-muted dark:text-dark-text-muted hover:text-text-secondary dark:hover:text-dark-text-secondary hover:border-border dark:hover:border-dark-border'
             }`}
           >
-            {tab === 'home' && <Home className="w-3.5 h-3.5" />}
             {tab === 'database' && <Database className="w-3.5 h-3.5" />}
             {TAB_LABELS[tab]}
           </button>
         ))}
       </div>
-
-      {activeTab === 'home' && (
-        <PageHomeTab
-          heroIcons={[
-            { icon: Server, color: 'text-primary bg-primary/10' },
-            { icon: Activity, color: 'text-emerald-500 bg-emerald-500/10' },
-            { icon: HardDrive, color: 'text-violet-500 bg-violet-500/10' },
-          ]}
-          title="System Health & Monitoring"
-          subtitle="Monitor server health, database connections, memory usage, and service status — your system dashboard at a glance."
-          cta={{
-            label: 'View System Status',
-            icon: Server,
-            onClick: () => setTab('system'),
-          }}
-          skipHomeChecked={skipHome}
-          onSkipHomeChange={onSkipHomeChange}
-          skipHomeLabel="Skip this screen and go directly to System"
-          features={[
-            {
-              icon: Activity,
-              color: 'text-primary bg-primary/10',
-              title: 'Health Checks',
-              description: 'Real-time health monitoring for all system components.',
-            },
-            {
-              icon: Database,
-              color: 'text-emerald-500 bg-emerald-500/10',
-              title: 'Database Status',
-              description: 'Monitor database connections, backups, and maintenance.',
-            },
-            {
-              icon: HardDrive,
-              color: 'text-violet-500 bg-violet-500/10',
-              title: 'Memory Usage',
-              description: 'Track memory consumption and resource utilization.',
-            },
-            {
-              icon: Server,
-              color: 'text-amber-500 bg-amber-500/10',
-              title: 'Service Monitor',
-              description: 'Check sandbox status, tool dependencies, and uptime.',
-            },
-          ]}
-          steps={[
-            {
-              title: 'Check system status',
-              detail: 'View overall health and version information.',
-            },
-            {
-              title: 'Review health indicators',
-              detail: 'Check database, sandbox, and service status.',
-            },
-            {
-              title: 'Monitor resource usage',
-              detail: 'Track memory, uptime, and database statistics.',
-            },
-            { title: 'Set up alerts', detail: 'Configure notifications for system events.' },
-          ]}
-        />
-      )}
 
       {activeTab === 'system' && (
         <SystemTabContent

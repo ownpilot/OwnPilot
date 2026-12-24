@@ -1,7 +1,5 @@
-import { useState, useEffect, useCallback, type ComponentType } from 'react';
-import { useSearchParams, useNavigate } from 'react-router';
+import { useState, useEffect, useCallback } from 'react';
 import { useGateway } from '../hooks/useWebSocket';
-import { useSkipHome } from '../hooks/useSkipHome';
 import {
   Plus,
   Trash2,
@@ -10,13 +8,8 @@ import {
   CheckCircle2,
   Circle,
   Archive,
-  Home,
-  ListChecks,
-  Repeat,
-  Sparkles,
   TrendingUp,
   Activity,
-  Calendar,
   Edit,
   RefreshCw,
   AlertTriangle,
@@ -28,7 +21,6 @@ import { EmptyState } from '../components/EmptyState';
 import { useModalClose, useDebouncedCallback } from '../hooks';
 import { useAnimatedList } from '../hooks/useAnimatedList';
 import { habitsApi, type Habit, type HabitWithTodayStatus } from '../api/endpoints/personal-data';
-import { PageHomeTab } from '../components/PageHomeTab';
 
 // ============================================================================
 // Streak Colors
@@ -90,28 +82,9 @@ function StreakHeatmap({ habit }: { habit: Habit }) {
 // ============================================================================
 
 export function HabitsPage() {
-  const [searchParams] = useSearchParams();
-  const navigate = useNavigate();
   const { confirm } = useDialog();
   const toast = useToast();
   const { subscribe } = useGateway();
-
-  type TabId = 'home' | 'habits';
-
-  // Skip home preference from localStorage
-  const { skipHome, onSkipHomeChange } = useSkipHome({
-    pageName: 'habits',
-    defaultTab: 'habits',
-  });
-
-  const tabParam = searchParams.get('tab') as TabId | null;
-  const activeTab: TabId =
-    tabParam && (['home', 'habits'] as string[]).includes(tabParam) ? tabParam : 'home';
-  const setTab = (tab: TabId) => {
-    const params = new URLSearchParams(searchParams);
-    params.set('tab', tab);
-    navigate({ search: params.toString() }, { replace: true });
-  };
 
   const [habits, setHabits] = useState<Habit[]>([]);
   const [todayHabits, setTodayHabits] = useState<HabitWithTodayStatus[]>([]);
@@ -230,33 +203,11 @@ export function HabitsPage() {
   const bestStreak = Math.max(0, ...habits.map((h) => h.streakLongest));
   const totalCompletions = habits.reduce((s, h) => s + h.totalCompletions, 0);
 
-  // ---- Tabs ----
-
-  const tabs: Array<{ id: TabId; label: string; icon: ComponentType<{ className?: string }> }> = [
-    { id: 'home', label: 'Home', icon: Home },
-    { id: 'habits', label: 'Habits', icon: ListChecks },
-  ];
-
   return (
     <div className="h-full flex flex-col">
-      {/* Tab bar */}
       <div className="shrink-0 border-b border-border dark:border-dark-border px-4 bg-surface dark:bg-dark-surface">
-        <div className="flex gap-1">
-          {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => setTab(tab.id)}
-              className={`flex items-center gap-1.5 px-3 py-2.5 text-sm font-medium border-b-2 transition-colors ${
-                activeTab === tab.id
-                  ? 'border-primary text-primary'
-                  : 'border-transparent text-text-muted dark:text-dark-text-muted hover:text-text dark:hover:text-dark-text'
-              }`}
-            >
-              <tab.icon className="w-4 h-4" />
-              {tab.label}
-            </button>
-          ))}
-          {/* Quick stats in tab bar */}
+        <div className="flex items-center justify-between gap-3 py-3">
+          <h2 className="text-lg font-semibold">Habits</h2>
           <div className="ml-auto flex items-center gap-3 text-xs text-text-muted dark:text-dark-text-muted">
             <span>{activeCount} active</span>
             <span className="flex items-center gap-1">
@@ -269,309 +220,240 @@ export function HabitsPage() {
 
       {/* Content */}
       <div className="flex-1 overflow-y-auto">
-        {activeTab === 'home' && (
-          <PageHomeTab
-            heroIcons={[
-              { icon: Repeat, color: 'text-primary bg-primary/10' },
-              { icon: Zap, color: 'text-amber-500 bg-amber-500/10' },
-              { icon: TrendingUp, color: 'text-emerald-500 bg-emerald-500/10' },
-            ]}
-            title="Build Better Habits"
-            subtitle="Track daily routines, build streaks, and let your AI help you stay consistent with habit tracking."
-            cta={{
-              label: 'Create Habit',
-              icon: Plus,
-              onClick: () => {
-                setTab('habits');
-                setShowCreate(true);
-              },
-            }}
-            skipHomeChecked={skipHome}
-            onSkipHomeChange={onSkipHomeChange}
-            skipHomeLabel="Skip this screen and go directly to Habits"
-            features={[
-              {
-                icon: Zap,
-                color: 'text-amber-500 bg-amber-500/10',
-                title: 'Streak Tracking',
-                description:
-                  'Build momentum with automatic streak counting. See your current and longest streaks at a glance.',
-              },
-              {
-                icon: Calendar,
-                color: 'text-emerald-500 bg-emerald-500/10',
-                title: 'Flexible Scheduling',
-                description:
-                  'Daily, weekdays, weekly, or custom frequency. Set target counts and units.',
-              },
-              {
-                icon: Sparkles,
-                color: 'text-violet-500 bg-violet-500/10',
-                title: 'AI Coaching',
-                description:
-                  'Your AI can log habits, check streaks, and motivate you during conversations.',
-              },
-              {
-                icon: Activity,
-                color: 'text-primary bg-primary/10',
-                title: 'Progress Insights',
-                description:
-                  'Track completion rates, total completions, and visualize your consistency over time.',
-              },
-            ]}
-            steps={[
-              {
-                title: 'Create a habit',
-                detail: 'Click "Create Habit" and set name, frequency, and target.',
-              },
-              { title: 'Log daily', detail: 'Check off habits as you complete them each day.' },
-              {
-                title: 'Build streaks',
-                detail: 'Watch your streak grow as you maintain consistency.',
-              },
-              {
-                title: 'Track progress',
-                detail: 'View stats, completion rates, and your longest streaks.',
-              },
-            ]}
-          >
-            {/* Today's habits preview */}
-            {todayHabits.length > 0 && (
-              <div className="rounded-xl border border-border dark:border-dark-border p-4 space-y-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-semibold">Today&apos;s Progress</h3>
-                  <span className="text-xs px-2 py-0.5 rounded-full bg-primary/10 text-primary font-medium">
-                    {todayProgress.completed}/{todayProgress.total}
-                  </span>
-                </div>
-                {/* Progress bar */}
-                <div className="w-full h-2 rounded-full bg-border dark:bg-dark-border overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-emerald-500 transition-all duration-500"
-                    style={{
-                      width: `${todayProgress.total > 0 ? (todayProgress.completed / todayProgress.total) * 100 : 0}%`,
-                    }}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  {todayHabits.slice(0, 5).map((h) => (
-                    <div key={h.id} className="flex items-center gap-2.5 text-sm">
-                      <button
-                        onClick={() => !h.completedToday && handleLog(h.id)}
-                        className={`shrink-0 transition-transform active:scale-90 ${
-                          h.completedToday
-                            ? 'text-emerald-500'
-                            : 'text-text-muted dark:text-dark-text-muted hover:text-primary'
-                        }`}
-                      >
-                        {h.completedToday ? (
-                          <CheckCircle2 className="w-4.5 h-4.5" />
-                        ) : (
-                          <Circle className="w-4.5 h-4.5" />
-                        )}
-                      </button>
-                      <span className={h.completedToday ? 'line-through opacity-50' : ''}>
-                        {h.name}
-                      </span>
-                      {h.streakCurrent > 0 && (
-                        <span
-                          className={`ml-auto flex items-center gap-0.5 text-xs font-medium ${streakColor(h.streakCurrent)}`}
-                        >
-                          <Zap className="w-3 h-3" />
-                          {h.streakCurrent}
-                        </span>
+        <>
+          {todayHabits.length > 0 && (
+            <div className="mx-6 my-4 rounded-xl border border-border dark:border-dark-border p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-semibold">Today&apos;s Progress</h3>
+                <span className="text-xs px-2 py-0.5 rounded-full bg-primary/10 text-primary font-medium">
+                  {todayProgress.completed}/{todayProgress.total}
+                </span>
+              </div>
+              {/* Progress bar */}
+              <div className="w-full h-2 rounded-full bg-border dark:bg-dark-border overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-emerald-500 transition-all duration-500"
+                  style={{
+                    width: `${todayProgress.total > 0 ? (todayProgress.completed / todayProgress.total) * 100 : 0}%`,
+                  }}
+                />
+              </div>
+              <div className="space-y-1.5">
+                {todayHabits.slice(0, 5).map((h) => (
+                  <div key={h.id} className="flex items-center gap-2.5 text-sm">
+                    <button
+                      aria-label={
+                        h.completedToday ? `${h.name} completed today` : `Log ${h.name} today`
+                      }
+                      onClick={() => !h.completedToday && handleLog(h.id)}
+                      className={`shrink-0 transition-transform active:scale-90 ${
+                        h.completedToday
+                          ? 'text-emerald-500'
+                          : 'text-text-muted dark:text-dark-text-muted hover:text-primary'
+                      }`}
+                    >
+                      {h.completedToday ? (
+                        <CheckCircle2 className="w-4.5 h-4.5" />
+                      ) : (
+                        <Circle className="w-4.5 h-4.5" />
                       )}
+                    </button>
+                    <span className={h.completedToday ? 'line-through opacity-50' : ''}>
+                      {h.name}
+                    </span>
+                    {h.streakCurrent > 0 && (
+                      <span
+                        className={`ml-auto flex items-center gap-0.5 text-xs font-medium ${streakColor(h.streakCurrent)}`}
+                      >
+                        <Zap className="w-3 h-3" />
+                        {h.streakCurrent}
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          {/* Filters */}
+          <div className="flex gap-2 px-6 py-3 border-b border-border dark:border-dark-border">
+            {(['active', 'archived'] as const).map((f) => (
+              <button
+                key={f}
+                onClick={() => setFilter(f)}
+                className={`px-3 py-1 text-sm rounded-full transition-colors ${
+                  filter === f
+                    ? 'bg-primary text-white'
+                    : 'bg-bg-tertiary dark:bg-dark-bg-tertiary text-text-secondary dark:text-dark-text-secondary hover:bg-bg-secondary dark:hover:bg-dark-bg-secondary'
+                }`}
+              >
+                {f === 'active' ? `Active (${activeCount})` : 'Archived'}
+              </button>
+            ))}
+            <div className="flex-1" />
+            <button
+              onClick={() => setShowCreate(true)}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary text-white text-sm font-medium hover:bg-primary/90 transition-colors"
+            >
+              <Plus className="w-4 h-4" />
+              New Habit
+            </button>
+          </div>
+
+          {/* Content */}
+          <div className="flex-1 overflow-y-auto p-6 animate-fade-in-up">
+            {loading ? (
+              <div className="space-y-3">
+                <SkeletonCard />
+                <SkeletonCard />
+                <SkeletonCard />
+              </div>
+            ) : error ? (
+              <EmptyState
+                icon={AlertTriangle}
+                title="Failed to load habits"
+                description={error}
+                variant="card"
+                action={{
+                  label: 'Try Again',
+                  onClick: fetchHabits,
+                  icon: RefreshCw,
+                }}
+              />
+            ) : habits.length === 0 ? (
+              <EmptyState
+                icon={Target}
+                title={filter === 'archived' ? 'No archived habits' : 'No habits yet'}
+                description={
+                  filter === 'archived'
+                    ? 'Archive habits you no longer track to keep your list clean.'
+                    : 'Create your first habit to start building consistent routines and track your progress.'
+                }
+                variant="card"
+                iconBgColor="bg-emerald-500/10 dark:bg-emerald-500/20"
+                iconColor="text-emerald-500"
+                action={
+                  filter === 'active'
+                    ? { label: 'Create Habit', icon: Plus, onClick: () => setShowCreate(true) }
+                    : undefined
+                }
+              />
+            ) : (
+              <div className="space-y-3">
+                {animatedItems.map(({ item: habit, animClass }) => (
+                  <div key={habit.id} className={animClass}>
+                    <div className="flex items-start gap-4 p-4 rounded-xl bg-surface dark:bg-dark-surface border border-border dark:border-dark-border hover:border-primary/30 transition-all group">
+                      {/* Check-in button */}
+                      {!habit.isArchived && (
+                        <button
+                          onClick={() => handleLog(habit.id)}
+                          className="mt-1 shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-semibold hover:bg-emerald-500/20 active:scale-95 transition-all"
+                          title="Log completion"
+                        >
+                          <CheckCircle2 className="w-4 h-4" />
+                          Check In
+                        </button>
+                      )}
+
+                      {/* Content */}
+                      <div className="flex-1 min-w-0 space-y-2">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <button
+                            onClick={() => openDetails(habit)}
+                            className="font-medium hover:text-primary transition-colors text-left"
+                          >
+                            {habit.name}
+                          </button>
+                          <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-primary/10 text-primary">
+                            {frequencyLabels[habit.frequency] ?? habit.frequency}
+                          </span>
+                          {habit.category && (
+                            <span className="px-1.5 py-0.5 rounded text-[10px] bg-bg-tertiary dark:bg-dark-bg-tertiary text-text-muted dark:text-dark-text-muted">
+                              {habit.category}
+                            </span>
+                          )}
+                          {habit.targetCount > 1 && (
+                            <span className="text-[10px] text-text-muted dark:text-dark-text-muted">
+                              {habit.targetCount}x{habit.unit ? `/${habit.unit}` : ''}
+                            </span>
+                          )}
+                        </div>
+
+                        {habit.description && (
+                          <p className="text-xs text-text-muted dark:text-dark-text-muted line-clamp-1">
+                            {habit.description}
+                          </p>
+                        )}
+
+                        {/* Streak + Stats Row */}
+                        <div className="flex items-center gap-4">
+                          {/* Current Streak Badge */}
+                          <div
+                            className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold ${streakBg(habit.streakCurrent)} ${streakColor(habit.streakCurrent)}`}
+                          >
+                            <Zap className="w-3 h-3" />
+                            {habit.streakCurrent}d streak
+                          </div>
+                          <span className="text-[10px] text-text-muted dark:text-dark-text-muted">
+                            Best: {habit.streakLongest}d
+                          </span>
+                          <span className="text-[10px] text-text-muted dark:text-dark-text-muted">
+                            {habit.totalCompletions} total
+                          </span>
+                          {/* Streak Heatmap */}
+                          <div className="hidden sm:block ml-auto">
+                            <StreakHeatmap habit={habit} />
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Actions */}
+                      <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <button
+                          onClick={() => setEditHabit(habit)}
+                          className="p-1.5 rounded hover:bg-primary/10 text-text-muted dark:text-dark-text-muted hover:text-primary transition-colors"
+                          title="Edit"
+                        >
+                          <Edit className="w-3.5 h-3.5" />
+                        </button>
+                        {habit.isArchived ? (
+                          <button
+                            onClick={() => handleUnarchive(habit)}
+                            className="p-1.5 rounded hover:bg-primary/10 text-text-muted dark:text-dark-text-muted hover:text-primary transition-colors"
+                            title="Restore"
+                          >
+                            <Archive className="w-3.5 h-3.5" />
+                          </button>
+                        ) : (
+                          <button
+                            onClick={() => handleArchive(habit)}
+                            className="p-1.5 rounded hover:bg-amber-500/10 text-text-muted dark:text-dark-text-muted hover:text-amber-500 transition-colors"
+                            title="Archive"
+                          >
+                            <Archive className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        <button
+                          onClick={() => handleDelete(habit)}
+                          className="p-1.5 rounded hover:bg-error/10 text-text-muted dark:text-dark-text-muted hover:text-error transition-colors"
+                          title="Delete"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
-                  ))}
+                  </div>
+                ))}
+
+                {/* Summary footer */}
+                <div className="flex items-center justify-center gap-6 py-4 text-xs text-text-muted dark:text-dark-text-muted">
+                  <span>{activeCount} habits</span>
+                  <span>Best streak: {bestStreak}d</span>
+                  <span>{totalCompletions} total completions</span>
                 </div>
               </div>
             )}
-          </PageHomeTab>
-        )}
-
-        {activeTab === 'habits' && (
-          <>
-            {/* Filters */}
-            <div className="flex gap-2 px-6 py-3 border-b border-border dark:border-dark-border">
-              {(['active', 'archived'] as const).map((f) => (
-                <button
-                  key={f}
-                  onClick={() => setFilter(f)}
-                  className={`px-3 py-1 text-sm rounded-full transition-colors ${
-                    filter === f
-                      ? 'bg-primary text-white'
-                      : 'bg-bg-tertiary dark:bg-dark-bg-tertiary text-text-secondary dark:text-dark-text-secondary hover:bg-bg-secondary dark:hover:bg-dark-bg-secondary'
-                  }`}
-                >
-                  {f === 'active' ? `Active (${activeCount})` : 'Archived'}
-                </button>
-              ))}
-              <div className="flex-1" />
-              <button
-                onClick={() => setShowCreate(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary text-white text-sm font-medium hover:bg-primary/90 transition-colors"
-              >
-                <Plus className="w-4 h-4" />
-                New Habit
-              </button>
-            </div>
-
-            {/* Content */}
-            <div className="flex-1 overflow-y-auto p-6 animate-fade-in-up">
-              {loading ? (
-                <div className="space-y-3">
-                  <SkeletonCard />
-                  <SkeletonCard />
-                  <SkeletonCard />
-                </div>
-              ) : error ? (
-                <EmptyState
-                  icon={AlertTriangle}
-                  title="Failed to load habits"
-                  description={error}
-                  variant="card"
-                  action={{
-                    label: 'Try Again',
-                    onClick: fetchHabits,
-                    icon: RefreshCw,
-                  }}
-                />
-              ) : habits.length === 0 ? (
-                <EmptyState
-                  icon={Target}
-                  title={filter === 'archived' ? 'No archived habits' : 'No habits yet'}
-                  description={
-                    filter === 'archived'
-                      ? 'Archive habits you no longer track to keep your list clean.'
-                      : 'Create your first habit to start building consistent routines and track your progress.'
-                  }
-                  variant="card"
-                  iconBgColor="bg-emerald-500/10 dark:bg-emerald-500/20"
-                  iconColor="text-emerald-500"
-                  action={
-                    filter === 'active'
-                      ? { label: 'Create Habit', icon: Plus, onClick: () => setShowCreate(true) }
-                      : undefined
-                  }
-                />
-              ) : (
-                <div className="space-y-3">
-                  {animatedItems.map(({ item: habit, animClass }) => (
-                    <div key={habit.id} className={animClass}>
-                      <div className="flex items-start gap-4 p-4 rounded-xl bg-surface dark:bg-dark-surface border border-border dark:border-dark-border hover:border-primary/30 transition-all group">
-                        {/* Check-in button */}
-                        {!habit.isArchived && (
-                          <button
-                            onClick={() => handleLog(habit.id)}
-                            className="mt-1 shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-semibold hover:bg-emerald-500/20 active:scale-95 transition-all"
-                            title="Log completion"
-                          >
-                            <CheckCircle2 className="w-4 h-4" />
-                            Check In
-                          </button>
-                        )}
-
-                        {/* Content */}
-                        <div className="flex-1 min-w-0 space-y-2">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <button
-                              onClick={() => openDetails(habit)}
-                              className="font-medium hover:text-primary transition-colors text-left"
-                            >
-                              {habit.name}
-                            </button>
-                            <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-primary/10 text-primary">
-                              {frequencyLabels[habit.frequency] ?? habit.frequency}
-                            </span>
-                            {habit.category && (
-                              <span className="px-1.5 py-0.5 rounded text-[10px] bg-bg-tertiary dark:bg-dark-bg-tertiary text-text-muted dark:text-dark-text-muted">
-                                {habit.category}
-                              </span>
-                            )}
-                            {habit.targetCount > 1 && (
-                              <span className="text-[10px] text-text-muted dark:text-dark-text-muted">
-                                {habit.targetCount}x{habit.unit ? `/${habit.unit}` : ''}
-                              </span>
-                            )}
-                          </div>
-
-                          {habit.description && (
-                            <p className="text-xs text-text-muted dark:text-dark-text-muted line-clamp-1">
-                              {habit.description}
-                            </p>
-                          )}
-
-                          {/* Streak + Stats Row */}
-                          <div className="flex items-center gap-4">
-                            {/* Current Streak Badge */}
-                            <div
-                              className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold ${streakBg(habit.streakCurrent)} ${streakColor(habit.streakCurrent)}`}
-                            >
-                              <Zap className="w-3 h-3" />
-                              {habit.streakCurrent}d streak
-                            </div>
-                            <span className="text-[10px] text-text-muted dark:text-dark-text-muted">
-                              Best: {habit.streakLongest}d
-                            </span>
-                            <span className="text-[10px] text-text-muted dark:text-dark-text-muted">
-                              {habit.totalCompletions} total
-                            </span>
-                            {/* Streak Heatmap */}
-                            <div className="hidden sm:block ml-auto">
-                              <StreakHeatmap habit={habit} />
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Actions */}
-                        <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
-                          <button
-                            onClick={() => setEditHabit(habit)}
-                            className="p-1.5 rounded hover:bg-primary/10 text-text-muted dark:text-dark-text-muted hover:text-primary transition-colors"
-                            title="Edit"
-                          >
-                            <Edit className="w-3.5 h-3.5" />
-                          </button>
-                          {habit.isArchived ? (
-                            <button
-                              onClick={() => handleUnarchive(habit)}
-                              className="p-1.5 rounded hover:bg-primary/10 text-text-muted dark:text-dark-text-muted hover:text-primary transition-colors"
-                              title="Restore"
-                            >
-                              <Archive className="w-3.5 h-3.5" />
-                            </button>
-                          ) : (
-                            <button
-                              onClick={() => handleArchive(habit)}
-                              className="p-1.5 rounded hover:bg-amber-500/10 text-text-muted dark:text-dark-text-muted hover:text-amber-500 transition-colors"
-                              title="Archive"
-                            >
-                              <Archive className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                          <button
-                            onClick={() => handleDelete(habit)}
-                            className="p-1.5 rounded hover:bg-error/10 text-text-muted dark:text-dark-text-muted hover:text-error transition-colors"
-                            title="Delete"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-
-                  {/* Summary footer */}
-                  <div className="flex items-center justify-center gap-6 py-4 text-xs text-text-muted dark:text-dark-text-muted">
-                    <span>{activeCount} habits</span>
-                    <span>Best streak: {bestStreak}d</span>
-                    <span>{totalCompletions} total completions</span>
-                  </div>
-                </div>
-              )}
-            </div>
-          </>
-        )}
+          </div>
+        </>
       </div>
 
       {/* Detail Panel */}

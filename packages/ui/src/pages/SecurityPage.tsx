@@ -4,11 +4,8 @@
  * Set, change, or remove UI password protection.
  */
 
-import { useState, useEffect, useCallback, type FormEvent } from 'react';
-import { useSearchParams } from 'react-router';
-import { useSkipHome } from '../hooks/useSkipHome';
-import { AlertCircle, Shield, Lock, Key, Users, FileText, Home } from '../components/icons';
-import { PageHomeTab } from '../components/PageHomeTab';
+import { useState, useEffect, type FormEvent } from 'react';
+import { AlertCircle } from '../components/icons';
 import { useToast } from '../components/ToastProvider';
 import { useDialog } from '../components/ConfirmDialog';
 import { useAuth } from '../hooks/useAuth';
@@ -16,36 +13,7 @@ import { authApi } from '../api/endpoints/auth';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { dispatchSessionChanged } from '../utils/session-events';
 
-type TabId = 'home' | 'security';
-
-const TAB_LABELS: Record<TabId, string> = {
-  home: 'Home',
-  security: 'Security',
-};
-
 export function SecurityPage() {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const tabParam = searchParams.get('tab') as TabId | null;
-  const [activeTab, setActiveTab] = useState<TabId>(tabParam || 'home');
-
-  const { skipHome, onSkipHomeChange } = useSkipHome({
-    pageName: 'security',
-    defaultTab: 'security',
-  });
-
-  useEffect(() => {
-    const urlTab = (searchParams.get('tab') as TabId | null) || 'home';
-    setActiveTab(urlTab);
-  }, [searchParams]);
-
-  const setTab = useCallback(
-    (tab: TabId) => {
-      setActiveTab(tab);
-      setSearchParams(tab === 'home' ? {} : { tab });
-    },
-    [setSearchParams]
-  );
-
   const toast = useToast();
   const { confirm } = useDialog();
   const { passwordConfigured, refreshStatus } = useAuth();
@@ -56,6 +24,8 @@ export function SecurityPage() {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  // First-time setup only: the gateway requires the operator's BOOTSTRAP_TOKEN.
+  const [bootstrapToken, setBootstrapToken] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -81,6 +51,7 @@ export function SecurityPage() {
     setCurrentPassword('');
     setNewPassword('');
     setConfirmPassword('');
+    setBootstrapToken('');
     setFormError(null);
   };
 
@@ -103,12 +74,20 @@ export function SecurityPage() {
       return;
     }
 
+    if (!passwordConfigured && !bootstrapToken) {
+      setFormError('Bootstrap token is required for first-time setup');
+      return;
+    }
+
     setIsSubmitting(true);
     try {
-      await authApi.setPassword({
-        password: newPassword,
-        currentPassword: passwordConfigured ? currentPassword : undefined,
-      });
+      await authApi.setPassword(
+        {
+          password: newPassword,
+          currentPassword: passwordConfigured ? currentPassword : undefined,
+        },
+        passwordConfigured ? undefined : bootstrapToken
+      );
 
       // Notify other components (WebSocket reconnect) after the server sets the HttpOnly cookie.
       dispatchSessionChanged(true);
@@ -158,206 +137,135 @@ export function SecurityPage() {
         </div>
       </header>
 
-      {/* Tab Bar */}
-      <div className="flex border-b border-border dark:border-dark-border px-6">
-        {(['home', 'security'] as TabId[]).map((tab) => (
-          <button
-            key={tab}
-            onClick={() => setTab(tab)}
-            className={`flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px ${
-              activeTab === tab
-                ? 'border-primary text-primary'
-                : 'border-transparent text-text-muted dark:text-dark-text-muted hover:text-text-secondary dark:hover:text-dark-text-secondary hover:border-border dark:hover:border-dark-border'
-            }`}
-          >
-            {tab === 'home' && <Home className="w-3.5 h-3.5" />}
-            {TAB_LABELS[tab]}
-          </button>
-        ))}
-      </div>
-
-      {activeTab === 'home' && (
-        <PageHomeTab
-          heroIcons={[
-            { icon: Shield, color: 'text-primary bg-primary/10' },
-            { icon: Lock, color: 'text-violet-500 bg-violet-500/10' },
-            { icon: Key, color: 'text-emerald-500 bg-emerald-500/10' },
-          ]}
-          title="Security Settings"
-          subtitle="Configure authentication, encryption, and access control to keep your AI assistant and data secure."
-          cta={{
-            label: 'Configure Security',
-            icon: Shield,
-            onClick: () => setTab('security'),
-          }}
-          skipHomeChecked={skipHome}
-          onSkipHomeChange={onSkipHomeChange}
-          skipHomeLabel="Skip this screen and go directly to Security"
-          features={[
-            {
-              icon: Key,
-              color: 'text-primary bg-primary/10',
-              title: 'Authentication',
-              description: 'Set up password protection for your dashboard.',
-            },
-            {
-              icon: Lock,
-              color: 'text-emerald-500 bg-emerald-500/10',
-              title: 'Encryption',
-              description: 'Protect your data with encryption at rest.',
-            },
-            {
-              icon: Users,
-              color: 'text-violet-500 bg-violet-500/10',
-              title: 'Access Control',
-              description: 'Manage who can access your AI assistant.',
-            },
-            {
-              icon: FileText,
-              color: 'text-amber-500 bg-amber-500/10',
-              title: 'Audit Logs',
-              description: 'Monitor security events and access history.',
-            },
-          ]}
-          steps={[
-            {
-              title: 'Review current settings',
-              detail: 'Check your current security configuration status.',
-            },
-            {
-              title: 'Enable two-factor auth',
-              detail: 'Set up password protection for enhanced security.',
-            },
-            {
-              title: 'Set access rules',
-              detail: 'Configure who can access your dashboard.',
-            },
-            {
-              title: 'Monitor security events',
-              detail: 'Track active sessions and security activity.',
-            },
-          ]}
-        />
-      )}
-
-      {activeTab === 'security' && (
-        <div className="flex-1 overflow-y-auto p-6 space-y-6 max-w-2xl">
-          {/* Status Card */}
-          <div className="bg-bg-secondary dark:bg-dark-bg-secondary rounded-lg border border-border dark:border-dark-border p-4">
-            <h2 className="text-sm font-medium text-text-primary dark:text-dark-text-primary mb-3">
-              Status
-            </h2>
-            <div className="space-y-2 text-sm">
+      <div className="flex-1 overflow-y-auto p-6 space-y-6 max-w-2xl">
+        {/* Status Card */}
+        <div className="bg-bg-secondary dark:bg-dark-bg-secondary rounded-lg border border-border dark:border-dark-border p-4">
+          <h2 className="text-sm font-medium text-text-primary dark:text-dark-text-primary mb-3">
+            Status
+          </h2>
+          <div className="space-y-2 text-sm">
+            <div className="flex justify-between">
+              <span className="text-text-muted dark:text-dark-text-muted">Password Protection</span>
+              <span
+                className={
+                  passwordConfigured ? 'text-success font-medium' : 'text-warning font-medium'
+                }
+              >
+                {passwordConfigured ? 'Enabled' : 'Disabled'}
+              </span>
+            </div>
+            {passwordConfigured && (
               <div className="flex justify-between">
-                <span className="text-text-muted dark:text-dark-text-muted">
-                  Password Protection
-                </span>
-                <span
-                  className={
-                    passwordConfigured ? 'text-success font-medium' : 'text-warning font-medium'
-                  }
-                >
-                  {passwordConfigured ? 'Enabled' : 'Disabled'}
+                <span className="text-text-muted dark:text-dark-text-muted">Active Sessions</span>
+                <span className="text-text-primary dark:text-dark-text-primary">
+                  {isLoadingSessions ? <LoadingSpinner size="sm" /> : (activeSessions ?? '-')}
                 </span>
               </div>
-              {passwordConfigured && (
-                <div className="flex justify-between">
-                  <span className="text-text-muted dark:text-dark-text-muted">Active Sessions</span>
-                  <span className="text-text-primary dark:text-dark-text-primary">
-                    {isLoadingSessions ? <LoadingSpinner size="sm" /> : (activeSessions ?? '-')}
-                  </span>
-                </div>
-              )}
-            </div>
+            )}
           </div>
-
-          {/* Password Form */}
-          <div className="bg-bg-secondary dark:bg-dark-bg-secondary rounded-lg border border-border dark:border-dark-border p-4">
-            <h2 className="text-sm font-medium text-text-primary dark:text-dark-text-primary mb-3">
-              {passwordConfigured ? 'Change Password' : 'Set Password'}
-            </h2>
-            <form onSubmit={handleSetPassword} className="space-y-3">
-              {passwordConfigured && (
-                <div>
-                  <label className="block text-xs text-text-muted dark:text-dark-text-muted mb-1">
-                    Current Password
-                  </label>
-                  <input
-                    type="password"
-                    value={currentPassword}
-                    onChange={(e) => setCurrentPassword(e.target.value)}
-                    autoComplete="current-password"
-                    className="w-full px-3 py-2 text-sm rounded-lg border border-border dark:border-dark-border bg-bg-primary dark:bg-dark-bg-primary text-text-primary dark:text-dark-text-primary focus:outline-none focus:ring-2 focus:ring-primary/50"
-                  />
-                </div>
-              )}
-              <div>
-                <label className="block text-xs text-text-muted dark:text-dark-text-muted mb-1">
-                  {passwordConfigured ? 'New Password' : 'Password'}
-                </label>
-                <input
-                  type="password"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  autoComplete="new-password"
-                  placeholder="Minimum 8 characters"
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-border dark:border-dark-border bg-bg-primary dark:bg-dark-bg-primary text-text-primary dark:text-dark-text-primary focus:outline-none focus:ring-2 focus:ring-primary/50"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-text-muted dark:text-dark-text-muted mb-1">
-                  Confirm Password
-                </label>
-                <input
-                  type="password"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  autoComplete="new-password"
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-border dark:border-dark-border bg-bg-primary dark:bg-dark-bg-primary text-text-primary dark:text-dark-text-primary focus:outline-none focus:ring-2 focus:ring-primary/50"
-                />
-              </div>
-
-              {formError && (
-                <div className="flex items-center gap-2 text-sm text-error">
-                  <AlertCircle className="w-4 h-4 shrink-0" />
-                  <span>{formError}</span>
-                </div>
-              )}
-
-              <button
-                type="submit"
-                disabled={!newPassword || !confirmPassword || isSubmitting}
-                className="px-4 py-2 text-sm rounded-lg bg-primary text-white font-medium hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-              >
-                {isSubmitting
-                  ? 'Saving...'
-                  : passwordConfigured
-                    ? 'Change Password'
-                    : 'Set Password'}
-              </button>
-            </form>
-          </div>
-
-          {/* Remove Password */}
-          {passwordConfigured && (
-            <div className="bg-bg-secondary dark:bg-dark-bg-secondary rounded-lg border border-error/30 p-4">
-              <h2 className="text-sm font-medium text-text-primary dark:text-dark-text-primary mb-2">
-                Remove Password
-              </h2>
-              <p className="text-xs text-text-muted dark:text-dark-text-muted mb-3">
-                Disabling password protection will allow anyone with network access to your server
-                to use the dashboard.
-              </p>
-              <button
-                onClick={handleRemovePassword}
-                className="px-4 py-2 text-sm rounded-lg border border-error text-error hover:bg-error/10 transition-colors"
-              >
-                Remove Password
-              </button>
-            </div>
-          )}
         </div>
-      )}
+
+        {/* Password Form */}
+        <div className="bg-bg-secondary dark:bg-dark-bg-secondary rounded-lg border border-border dark:border-dark-border p-4">
+          <h2 className="text-sm font-medium text-text-primary dark:text-dark-text-primary mb-3">
+            {passwordConfigured ? 'Change Password' : 'Set Password'}
+          </h2>
+          <form onSubmit={handleSetPassword} className="space-y-3">
+            {!passwordConfigured && (
+              <div>
+                <label
+                  htmlFor="security-bootstrap-token"
+                  className="block text-xs text-text-muted dark:text-dark-text-muted mb-1"
+                >
+                  Bootstrap Token
+                </label>
+                <input
+                  id="security-bootstrap-token"
+                  type="password"
+                  value={bootstrapToken}
+                  onChange={(e) => setBootstrapToken(e.target.value)}
+                  autoComplete="off"
+                  placeholder="BOOTSTRAP_TOKEN from the server environment"
+                  className="w-full px-3 py-2 text-sm rounded-lg border border-border dark:border-dark-border bg-bg-primary dark:bg-dark-bg-primary text-text-primary dark:text-dark-text-primary focus:outline-none focus:ring-2 focus:ring-primary/50"
+                />
+              </div>
+            )}
+            {passwordConfigured && (
+              <div>
+                <label className="block text-xs text-text-muted dark:text-dark-text-muted mb-1">
+                  Current Password
+                </label>
+                <input
+                  type="password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  autoComplete="current-password"
+                  className="w-full px-3 py-2 text-sm rounded-lg border border-border dark:border-dark-border bg-bg-primary dark:bg-dark-bg-primary text-text-primary dark:text-dark-text-primary focus:outline-none focus:ring-2 focus:ring-primary/50"
+                />
+              </div>
+            )}
+            <div>
+              <label className="block text-xs text-text-muted dark:text-dark-text-muted mb-1">
+                {passwordConfigured ? 'New Password' : 'Password'}
+              </label>
+              <input
+                type="password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                autoComplete="new-password"
+                placeholder="Minimum 8 characters"
+                className="w-full px-3 py-2 text-sm rounded-lg border border-border dark:border-dark-border bg-bg-primary dark:bg-dark-bg-primary text-text-primary dark:text-dark-text-primary focus:outline-none focus:ring-2 focus:ring-primary/50"
+              />
+            </div>
+            <div>
+              <label className="block text-xs text-text-muted dark:text-dark-text-muted mb-1">
+                Confirm Password
+              </label>
+              <input
+                type="password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                autoComplete="new-password"
+                className="w-full px-3 py-2 text-sm rounded-lg border border-border dark:border-dark-border bg-bg-primary dark:bg-dark-bg-primary text-text-primary dark:text-dark-text-primary focus:outline-none focus:ring-2 focus:ring-primary/50"
+              />
+            </div>
+
+            {formError && (
+              <div className="flex items-center gap-2 text-sm text-error">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{formError}</span>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={!newPassword || !confirmPassword || isSubmitting}
+              className="px-4 py-2 text-sm rounded-lg bg-primary text-white font-medium hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            >
+              {isSubmitting ? 'Saving...' : passwordConfigured ? 'Change Password' : 'Set Password'}
+            </button>
+          </form>
+        </div>
+
+        {/* Remove Password */}
+        {passwordConfigured && (
+          <div className="bg-bg-secondary dark:bg-dark-bg-secondary rounded-lg border border-error/30 p-4">
+            <h2 className="text-sm font-medium text-text-primary dark:text-dark-text-primary mb-2">
+              Remove Password
+            </h2>
+            <p className="text-xs text-text-muted dark:text-dark-text-muted mb-3">
+              Disabling password protection will allow anyone with network access to your server to
+              use the dashboard.
+            </p>
+            <button
+              onClick={handleRemovePassword}
+              className="px-4 py-2 text-sm rounded-lg border border-error text-error hover:bg-error/10 transition-colors"
+            >
+              Remove Password
+            </button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
