@@ -1,5 +1,5 @@
 import { useRef, useEffect } from 'react';
-import { ArrowRight, Github, Terminal, Shield, Cpu } from 'lucide-react';
+import { ArrowRight, Github, Terminal, Shield, Cpu } from '@/components/icons';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { CodeBlock } from '@/components/ui/CodeBlock';

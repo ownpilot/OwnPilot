@@ -30,13 +30,13 @@ When a user sends a message with a new `conversationId`, `chat.ts:313` calls `ag
 
 ## Symptom Observations
 
-Three screenshots captured during the session document the inconsistent behavior:
+Three screenshots captured during the session document the inconsistent behavior. The question and quoted responses below are English translations; the original screenshots are unchanged:
 
-| Screenshot | Provider                        | Model        | Response to "Sen hangi modelsin?"           | Path                                                              |
-| ---------- | ------------------------------- | ------------ | ------------------------------------------- | ----------------------------------------------------------------- |
-| **S1**     | `minimax` (built-in)            | MiniMax-M2.7 | **"Ben Claude AI asistanıyım..."**          | `docs/screenshots/inject-bug/s1-minimax-404-error.png`            |
-| **S2**     | `595f8801-...` (local provider) | MiniMax-M2.7 | **"Ben OwnPilot..."** (with tool awareness) | `docs/screenshots/inject-bug/s2-ownpilot-identity-with-tools.png` |
-| **S3**     | `minimax` (built-in)            | MiniMax-M2.7 | **"Ben OwnPilot..."** (with today's date)   | `docs/screenshots/inject-bug/s3-ownpilot-identity-text.png`       |
+| Screenshot | Provider                        | Model        | Response to "Which model are you?"           | Path                                                              |
+| ---------- | ------------------------------- | ------------ | -------------------------------------------- | ----------------------------------------------------------------- |
+| **S1**     | `minimax` (built-in)            | MiniMax-M2.7 | **"I am Claude, an AI assistant..."**        | `docs/screenshots/inject-bug/s1-minimax-404-error.png`            |
+| **S2**     | `595f8801-...` (local provider) | MiniMax-M2.7 | **"I am OwnPilot..."** (with tool awareness) | `docs/screenshots/inject-bug/s2-ownpilot-identity-with-tools.png` |
+| **S3**     | `minimax` (built-in)            | MiniMax-M2.7 | **"I am OwnPilot..."** (with today's date)   | `docs/screenshots/inject-bug/s3-ownpilot-identity-text.png`       |
 
 **Same model, same provider (S1 and S3) → different identity answers.** The only differing variable is which code path created the conversation in the agent's memory.
 

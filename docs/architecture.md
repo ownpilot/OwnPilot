@@ -1911,7 +1911,7 @@ config validation             — config/validation.ts fail-fast at boot. See 24
 
 ---
 
-### 24.1 Dayanıklılık — Persistent Task Queue Eksikliği (HIGH)
+### 24.1 Resilience — Missing Persistent Task Queue (HIGH)
 
 **Problem:** Triggers, Plans, Workflows, and Heartbeats — four separate systems — all implement cron-like or event-driven logic. None have a persistent queue. `EventSystem` is in-memory. `ClawManager` holds `Map<clawId, ClawSession>` in memory.
 
@@ -1932,7 +1932,7 @@ config validation             — config/validation.ts fail-fast at boot. See 24
 
 ---
 
-### 24.2 Sandbox Gerçekten İzolasyon Değil (CRITICAL)
+### 24.2 The Sandbox Does Not Provide True Isolation (CRITICAL)
 
 **Problem:** `SecurePluginRuntime` uses worker thread isolation; the `vm` module is used for extensions. Both run inside the JavaScript runtime — not real isolation.
 
@@ -1963,7 +1963,7 @@ config validation             — config/validation.ts fail-fast at boot. See 24
 
 ---
 
-### 24.3 Veri Katmanı — Migration ve Type Safety Boşluğu (MEDIUM)
+### 24.3 Data Layer — Migration and Type Safety Gaps (MEDIUM)
 
 **Problem 1 — No Rollback:** Migrations are idempotent in the forward direction (good) but have no `down.sql`. If a migration adds a column that causes a production bug, rolling back requires manual SQL.
 
@@ -2013,7 +2013,7 @@ Then `drizzle-kit generate` produces both `up.sql` and `down.sql`. `drizzle-kit 
 
 ---
 
-### 24.4 Provider Katmanı — Veri-Güdümlü Olmayan Routing (MEDIUM)
+### 24.4 Provider Layer — Routing Is Not Data-Driven (MEDIUM)
 
 **Problem 1 — Static Config:** Provider router strategies ("cheapest, fastest, smartest, balanced, fallback") use static JSON config. `"OpenAI fast=true, cost=0.005/1K"` — this never changes. Real-world latency and error rates change hourly. Static config cannot optimize in real time.
 
@@ -2027,7 +2027,7 @@ Then `drizzle-kit generate` produces both `up.sql` and `down.sql`. `drizzle-kit 
 
 ---
 
-### 24.5 Eşzamanlılık ve Yaşam Döngüsü — Bounded Queues, Cleanup (MEDIUM)
+### 24.5 Concurrency and Lifecycle — Bounded Queues, Cleanup (MEDIUM)
 
 **Problem 1 — Unbounded In-Memory Collections:** `ClawManager.tracks: Map<clawId, ClawSession>`, `MAX_CONCURRENT_CLAWS=50`. What happens when 50 are full and a new claw request arrives? Reject? Queue? Evict oldest? If queued, is the queue bounded? Unbounded queue = memory exhaustion.
 
@@ -2052,7 +2052,7 @@ Then `drizzle-kit generate` produces both `up.sql` and `down.sql`. `drizzle-kit 
 
 ---
 
-### 24.6 Gözlemlenebilirlik — Audit Var Ama Tracing Yok (MEDIUM)
+### 24.6 Observability — Auditing Without Tracing (MEDIUM)
 
 **Current State:** `AuditService`, hash-chain audit log, structured logging via `getLog`, `request_logs` table — good for "what happened." Not sufficient for "why was it slow."
 
@@ -2091,7 +2091,7 @@ ownpilot_provider_token_cost_usd_total
 
 ---
 
-### 24.7 API Tasarımı — Versioning ve Idempotency (MEDIUM)
+### 24.7 API Design — Versioning and Idempotency (MEDIUM)
 
 **Problem 1 — No v2 Strategy:** `/api/v1/` prefix exists but no v2 evolution plan. When a breaking change is needed: extensions and channel adapters calling v1 endpoints will break. Strategy needed:
 
@@ -2111,7 +2111,7 @@ Each channel needs validation middleware. Mis-signed requests must be rejected, 
 
 ---
 
-### 24.8 Konfigürasyon Doğrulama ve Boot-Time Fail-Fast (HIGH)
+### 24.8 Configuration Validation and Boot-Time Fail-Fast (HIGH)
 
 **Problem:** `.env.example` has `MEMORY_SALT=change-this-in-production`, `JWT_SECRET=` (blank). If production deploys with these defaults, the system boots but is insecure: memory encryption uses a known default key, JWT validation is skipped or broken.
 
@@ -2141,7 +2141,7 @@ if (invalid) {
 
 ---
 
-### 24.9 Test Disiplini — Pyramid ve Adversarial (MEDIUM)
+### 24.9 Testing Discipline — Pyramid and Adversarial Tests (MEDIUM)
 
 **Current State:**
 
@@ -2184,7 +2184,7 @@ import { fc } from 'fast-check';
 
 ---
 
-### 24.10 Provider Bağımlılığı ve Lock-In Riski (MEDIUM)
+### 24.10 Provider Dependency and Lock-In Risk (MEDIUM)
 
 **Problem 1 — OpenAI-Compatible Abstraction Leak:** If Anthropic is accessed via OpenAI-compatible adapter, there are meaningful differences: streaming delta format, tool calling format, Vision API. These differences are real and can cause subtle bugs.
 
