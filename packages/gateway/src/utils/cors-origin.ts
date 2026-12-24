@@ -16,22 +16,29 @@
  *   - unparseable junk (e.g. "https//bad.com" typo)
  *   - empty/whitespace-only entries
  *
+ * Surviving entries are normalised to `URL.origin` (path/trailing slash dropped, lower-cased)
+ * and de-duplicated.
+ *
  * Used by both DEFAULT_CONFIG and server.ts loadConfig() so a
  * CORS_ORIGINS containing '*' cannot survive into the running app.
  */
 export function sanitizeCorsOriginsFromEnv(raw: string | undefined): string[] {
   if (!raw) return [];
-  return raw
+  const origins = raw
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean)
-    .filter((origin) => {
-      if (origin === '*') return false;
+    .flatMap((origin) => {
+      if (origin === '*') return [];
       try {
         const url = new URL(origin);
-        return url.protocol === 'http:' || url.protocol === 'https:';
+        if (url.protocol !== 'http:' && url.protocol !== 'https:') return [];
+        // A browser's Origin header is scheme://host[:port] in lower case: normalise so an entry
+        // written as 'https://App.example.com/' (trailing slash, path, mixed case) can still match.
+        return [url.origin];
       } catch {
-        return false;
+        return [];
       }
     });
+  return [...new Set(origins)];
 }

@@ -40,22 +40,16 @@ export function initWebChatHandler(): void {
 
   // Wire the send function: sends a WS message to a specific session
   api.setSendFunction(async (sessionId: string, event: string, data: unknown) => {
-    const session = sessionManager.get(sessionId);
-    if (session) {
-      // Use sessionManager.send for typed events that exist in ServerEvents,
-      // otherwise fall back to raw JSON via broadcast with sessionId filtering
-      sessionManager.send(
-        sessionId,
-        event as keyof import('./types.js').ServerEvents,
-        data as never
-      );
-    } else {
-      // Fallback: broadcast to all (widget will filter by sessionId)
-      sessionManager.broadcast(
-        event as keyof import('./types.js').ServerEvents,
-        { ...(data as Record<string, unknown>), sessionId } as never
-      );
+    // Deliver ONLY to the owning WS session. When it is gone (tab closed or
+    // reconnected under a new id while the agent reply was still generating)
+    // the message is dropped: the former broadcast-to-all fallback leaked the
+    // reply text to every other connected client, relying on a client-side
+    // sessionId filter for confidentiality.
+    if (!sessionManager.get(sessionId)) {
+      log.debug('WebChat session not connected, dropping outbound event', { sessionId, event });
+      return;
     }
+    sessionManager.send(sessionId, event as keyof import('./types.js').ServerEvents, data as never);
   });
 
   log.info('WebChat handler initialized');
@@ -69,10 +63,17 @@ export async function handleWebChatMessage(
   payload: WebChatMessagePayload,
   wsSessionId: string
 ): Promise<void> {
-  const { text, sessionId, displayName = 'Web Visitor', replyToId } = payload;
+  const { text, displayName = 'Web Visitor', replyToId } = payload;
+  // The conversation is bound to the authenticated WS session that sent the
+  // message, never to the client-supplied payload.sessionId: replies are routed
+  // by this id, so honouring the payload value would let one client direct
+  // another session's replies (or impersonate its sender id). Until the WS
+  // transport stopped clobbering payload.sessionId this was already the
+  // effective behaviour.
+  const effectiveSessionId = wsSessionId;
 
   if (!text?.trim()) {
-    log.debug('Empty webchat message ignored', { sessionId });
+    log.debug('Empty webchat message ignored', { sessionId: effectiveSessionId });
     return;
   }
 
@@ -80,10 +81,9 @@ export async function handleWebChatMessage(
   const channelService = getChannelService();
   const api = channelService.getChannel('channel.webchat') as WebChatChannelAPI | undefined;
   if (api) {
-    api.registerSession(sessionId || wsSessionId, displayName);
+    api.registerSession(effectiveSessionId, displayName);
   }
 
-  const effectiveSessionId = sessionId || wsSessionId;
   const messageId = `channel.webchat:${randomUUID()}`;
 
   const incomingMessage: ChannelIncomingMessage = {

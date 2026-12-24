@@ -110,6 +110,37 @@ export async function gatherPulseContext(userId: string): Promise<PulseContext> 
 // Data Source Gatherers
 // ============================================================================
 
+/**
+ * The stored calendar day ('YYYY-MM-DD') of a TIMESTAMP day column. The pg
+ * adapter returns TIMESTAMP as a Date whose UTC fields are the stored wall
+ * clock (`new Date(str + 'Z')`), although repositories declare `string`.
+ */
+function storedDay(value: unknown): string | null {
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? null : value.toISOString().slice(0, 10);
+  }
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : null;
+}
+
+/** Whole calendar days from `fromDay` to `toDay` (both 'YYYY-MM-DD'; DST-free). */
+function calendarDaysBetween(fromDay: string, toDay: string): number {
+  const utc = (day: string) => Date.UTC(+day.slice(0, 4), +day.slice(5, 7) - 1, +day.slice(8, 10));
+  return Math.round((utc(toDay) - utc(fromDay)) / MS_PER_DAY);
+}
+
+/** 'YYYY-MM-DD HH:mm' of a stored calendar wall clock (ISO string or Date). */
+function storedWallClock(value: unknown): string {
+  const iso =
+    value instanceof Date
+      ? Number.isNaN(value.getTime())
+        ? ''
+        : value.toISOString()
+      : typeof value === 'string'
+        ? value
+        : '';
+  return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(iso) ? iso.slice(0, 16).replace('T', ' ') : iso;
+}
+
 async function gatherGoals(userId: string, now: Date, ctx: PulseContext): Promise<void> {
   try {
     const activeGoals = await getGoalService().listGoals(userId, { status: 'active', limit: 50 });
@@ -119,7 +150,7 @@ async function gatherGoals(userId: string, now: Date, ctx: PulseContext): Promis
       title: g.title,
       progress: g.progress,
       updatedAt: g.updatedAt,
-      dueDate: g.dueDate ?? null,
+      dueDate: storedDay(g.dueDate),
     }));
 
     // Stale goals (not updated in >3 days)
@@ -132,19 +163,19 @@ async function gatherGoals(userId: string, now: Date, ctx: PulseContext): Promis
         daysSinceUpdate: Math.floor((now.getTime() - g.updatedAt.getTime()) / MS_PER_DAY),
       }));
 
-    // Upcoming deadlines (within 7 days)
-    const sevenDaysMs = 7 * MS_PER_DAY;
-    ctx.goals.upcoming = activeGoals
-      .filter((g) => {
-        if (!g.dueDate) return false;
-        const dueMs = new Date(g.dueDate).getTime();
-        return dueMs - now.getTime() <= sevenDaysMs && dueMs > now.getTime();
-      })
-      .map((g) => ({
-        id: g.id,
-        title: g.title,
-        daysUntilDue: Math.ceil((new Date(g.dueDate!).getTime() - now.getTime()) / MS_PER_DAY),
-      }));
+    // Upcoming deadlines (due today .. 7 days out). due_date is a LOCAL day
+    // (TIMESTAMP at 00:00), so count calendar days from the local today —
+    // comparing it as an instant against `now` dropped tomorrow's goals in
+    // UTC− evenings and was a day short everywhere else.
+    const today = localDayString(now);
+    ctx.goals.upcoming = activeGoals.flatMap((g) => {
+      const dueDay = storedDay(g.dueDate);
+      if (!dueDay) return [];
+      const daysUntilDue = calendarDaysBetween(today, dueDay);
+      return daysUntilDue >= 0 && daysUntilDue <= 7
+        ? [{ id: g.id, title: g.title, daysUntilDue }]
+        : [];
+    });
   } catch (error) {
     log.debug('Failed to gather goals', { error: String(error) });
   }
@@ -244,7 +275,10 @@ async function gatherTasks(userId: string, now: Date, ctx: PulseContext): Promis
     const { TasksRepository } = await import('../db/repositories/index.js');
     const tasksRepo = new TasksRepository(userId);
     const today = localDayString(now);
-    const yesterday = localDayString(new Date(now.getTime() - MS_PER_DAY));
+    // Previous CALENDAR day — `now - 24h` is not that across a DST change.
+    const yesterday = localDayString(
+      new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)
+    );
 
     const [dueToday, overdue] = await Promise.all([
       tasksRepo.list({
@@ -278,26 +312,30 @@ async function gatherCalendar(userId: string, now: Date, ctx: PulseContext): Pro
     const { CalendarRepository } = await import('../db/repositories/index.js');
     const calendarRepo = new CalendarRepository(userId);
 
-    const [todayEvents, upcomingEvents] = await Promise.all([
+    // Whole LOCAL days on the stored wall-clock basis. "Tomorrow" used to be
+    // getUpcoming(1) = now..now+24h, which can never hold tomorrow's events
+    // later than the current time of day.
+    const tomorrowStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    const tomorrowEnd = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate() + 1,
+      23,
+      59,
+      59,
+      999
+    );
+    const [todayEvents, tomorrowEvents] = await Promise.all([
       calendarRepo.getToday(),
-      calendarRepo.getUpcoming(1), // Just tomorrow
+      calendarRepo.getByDateRange(tomorrowStart, tomorrowEnd),
     ]);
 
-    ctx.calendar.todayEvents = todayEvents.map((e) => ({
+    const toSummary = (e: { title: string; startTime: unknown }) => ({
       title: e.title,
-      startTime: e.startTime ?? '',
-    }));
-
-    // Filter upcoming to only tomorrow's events — LOCAL tomorrow, on the same
-    // day basis as the stored startTimes (Date arithmetic handles rollover).
-    const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-    const tomorrowStr = localDayString(tomorrow);
-    ctx.calendar.tomorrowEvents = upcomingEvents
-      .filter((e) => e.startTime && e.startTime.startsWith(tomorrowStr))
-      .map((e) => ({
-        title: e.title,
-        startTime: e.startTime ?? '',
-      }));
+      startTime: storedWallClock(e.startTime),
+    });
+    ctx.calendar.todayEvents = todayEvents.map(toSummary);
+    ctx.calendar.tomorrowEvents = tomorrowEvents.map(toSummary);
   } catch (error) {
     log.debug('Failed to gather calendar', { error: String(error) });
   }

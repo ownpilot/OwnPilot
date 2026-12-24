@@ -37,7 +37,8 @@ export const ESCAPE_HATCHES: readonly EscapeHatch[] = [
   {
     env: 'OWNPILOT_ALLOW_LOCAL_LLM_URL',
     activeValue: 'true',
-    disables: 'SSRF guard on LLM base URLs (private/loopback addresses allowed)',
+    disables:
+      'SSRF guard on LLM, image-generation and audio (TTS/STT) base URLs (private/loopback addresses allowed)',
   },
   {
     env: 'OWNPILOT_ALLOW_LOCAL_EMBEDDING_URL',

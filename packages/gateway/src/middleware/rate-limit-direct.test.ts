@@ -70,4 +70,32 @@ describe.each([
       expect(response.headers.get('X-RateLimit-Limit')).toBeNull();
     }
   });
+
+  // F141: the CLI binds 0.0.0.0 through config.host without setting HOST, so
+  // HOST alone cannot prove a loopback bind. When @hono/node-server exposes the
+  // socket peer, only genuine loopback peers are exempt.
+  const nodeBindings = (remoteAddress: string) => ({
+    incoming: { socket: { remoteAddress } },
+    outgoing: {},
+  });
+
+  it('limits a remote socket peer even when HOST is unset (CLI 0.0.0.0 bind)', async () => {
+    delete process.env.HOST;
+    const app = createApp(createLimiter({ windowMs: 60_000, maxRequests: 1, burstLimit: 1 }));
+    const fetchRemote = () => app.fetch(new Request('http://gw/test'), nodeBindings('203.0.113.5'));
+
+    expect((await fetchRemote()).status).toBe(200);
+    expect((await fetchRemote()).status).toBe(429);
+  });
+
+  it('keeps a loopback socket peer exempt when HOST is unset', async () => {
+    delete process.env.HOST;
+    const app = createApp(createLimiter({ windowMs: 60_000, maxRequests: 1, burstLimit: 1 }));
+
+    for (const peer of ['127.0.0.1', '::1', '::ffff:127.0.0.1', '127.0.0.1', '::1']) {
+      const response = await app.fetch(new Request('http://gw/test'), nodeBindings(peer));
+      expect(response.status).toBe(200);
+      expect(response.headers.get('X-RateLimit-Limit')).toBeNull();
+    }
+  });
 });

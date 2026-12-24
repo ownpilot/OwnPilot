@@ -11,14 +11,20 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { AgentSideConnection } from '@agentclientprotocol/sdk';
+import type { AgentContext } from '@agentclientprotocol/sdk';
 
 const mockChat = vi.fn();
+const mockCancel = vi.fn();
 const mockGetOrCreate = vi.fn();
 const mockResolveDefaults = vi.fn();
 
 vi.mock('../services/agent/service.js', () => ({
   getOrCreateChatAgent: (...args: unknown[]) => mockGetOrCreate(...args),
+}));
+
+const mockApproval = vi.fn();
+vi.mock('../assistant/index.js', () => ({
+  checkToolCallApproval: (...args: unknown[]) => mockApproval(...args),
 }));
 
 vi.mock('../services/app-settings.js', () => ({
@@ -36,24 +42,89 @@ vi.mock('../services/log.js', () => ({
 
 // Real SDK exports remain available; only the types we use at runtime
 // matter. PROTOCOL_VERSION is read by initialize().
-import { AcpServerAgent, flattenContentBlocks, parseToolArguments } from './acp-server.js';
-import { PROTOCOL_VERSION } from '@agentclientprotocol/sdk';
+import {
+  AcpServerAgent,
+  runAcpServer,
+  flattenContentBlocks,
+  parseToolArguments,
+} from './acp-server.js';
+import {
+  PROTOCOL_VERSION,
+  client as createClient,
+  type AnyMessage,
+} from '@agentclientprotocol/sdk';
 
-function makeConnection(): { conn: AgentSideConnection; updates: unknown[] } {
+function makeConnection(): { conn: Pick<AgentContext, 'notify'>; updates: unknown[] } {
   const updates: unknown[] = [];
   const conn = {
-    sessionUpdate: vi.fn(async (u: unknown) => {
+    notify: vi.fn(async (_method: string, u: unknown) => {
       updates.push(u);
     }),
-  } as unknown as AgentSideConnection;
+  } as Pick<AgentContext, 'notify'>;
   return { conn, updates };
 }
 
+it('exchanges initialize, session and streamed prompt messages through the real ACP SDK', async () => {
+  const toServer = new TransformStream<AnyMessage>();
+  const toClient = new TransformStream<AnyMessage>();
+  const server = runAcpServer({ readable: toServer.readable, writable: toClient.writable });
+  const updates: unknown[] = [];
+  const peer = createClient()
+    .onNotification('session/update', ({ params }) => {
+      updates.push(params);
+    })
+    .connect({ readable: toClient.readable, writable: toServer.writable });
+  mockResolveDefaults.mockResolvedValue({ provider: 'openai', model: 'test-model' });
+  mockChat.mockImplementation(
+    async (
+      _message: string,
+      options: { onChunk: (chunk: { content: string; done: boolean }) => void }
+    ) => {
+      options.onChunk({ content: 'Transport verified', done: false });
+      return { ok: true, value: { content: 'Transport verified' } };
+    }
+  );
+  try {
+    expect(
+      await peer.agent.request('initialize', {
+        protocolVersion: PROTOCOL_VERSION,
+        clientCapabilities: {},
+      })
+    ).toMatchObject({ protocolVersion: PROTOCOL_VERSION });
+    const session = await peer.agent.request('session/new', { cwd: '/review', mcpServers: [] });
+    expect(
+      await peer.agent.request('session/prompt', {
+        sessionId: session.sessionId,
+        prompt: [{ type: 'text', text: 'Verify the transport' }],
+      })
+    ).toEqual({ stopReason: 'end_turn' });
+    await expect
+      .poll(() => updates, { timeout: 1000 })
+      .toContainEqual({
+        sessionId: session.sessionId,
+        update: {
+          sessionUpdate: 'agent_message_chunk',
+          content: { type: 'text', text: 'Transport verified' },
+        },
+      });
+    expect(mockChat).toHaveBeenCalledWith(
+      'Verify the transport',
+      expect.objectContaining({ stream: true })
+    );
+  } finally {
+    await peer.close();
+    await server.close();
+  }
+});
+
 beforeEach(() => {
   mockChat.mockReset();
+  mockCancel.mockReset();
   mockGetOrCreate.mockReset();
   mockResolveDefaults.mockReset();
-  mockGetOrCreate.mockResolvedValue({ chat: mockChat });
+  mockApproval.mockReset();
+  mockApproval.mockResolvedValue({ approved: true, requiresApproval: false });
+  mockGetOrCreate.mockResolvedValue({ chat: mockChat, cancel: mockCancel });
 });
 
 describe('flattenContentBlocks', () => {
@@ -138,12 +209,24 @@ describe('AcpServerAgent.newSession', () => {
 
     expect(r1.sessionId).toMatch(/^[0-9a-f-]{36}$/);
     expect(r2.sessionId).not.toBe(r1.sessionId);
-    expect(mockGetOrCreate).toHaveBeenCalledWith(
+    // Each session gets its own chat agent: the session id is the cache key's
+    // conversation id, so two sessions on the same cwd never share one agent
+    // (shared history + shared isProcessing lock).
+    expect(mockGetOrCreate).toHaveBeenNthCalledWith(
+      1,
       'openai',
       'gpt-4o',
       undefined,
       { path: '/repo' },
-      undefined
+      r1.sessionId
+    );
+    expect(mockGetOrCreate).toHaveBeenNthCalledWith(
+      2,
+      'openai',
+      'gpt-4o',
+      undefined,
+      { path: '/repo' },
+      r2.sessionId
     );
   });
 });
@@ -283,6 +366,37 @@ describe('AcpServerAgent.prompt', () => {
     expect(textChunks).toHaveLength(1);
   });
 
+  it('gates every tool call through the local owner autonomy policy (fail closed)', async () => {
+    const { conn } = makeConnection();
+    const agent = new AcpServerAgent(conn);
+    mockResolveDefaults.mockResolvedValue({ provider: 'openai', model: 'gpt-4o' });
+    const { sessionId } = await agent.newSession({ cwd: '/r', mcpServers: [] });
+
+    mockApproval.mockResolvedValue({
+      approved: false,
+      requiresApproval: true,
+      reason: 'blocked by policy',
+    });
+    let decision: unknown;
+    mockChat.mockImplementation(async (_msg: string, opts: Record<string, unknown>) => {
+      const gate = opts.onBeforeToolCall as
+        ((tc: { id: string; name: string; arguments: string }) => Promise<unknown>) | undefined;
+      // Without a gate the core Agent executes every tool call unchecked.
+      expect(gate).toBeTypeOf('function');
+      decision = await gate!({ id: 't1', name: 'delete_file', arguments: '{"path":"/x"}' });
+      return { ok: true, value: {} };
+    });
+
+    await agent.prompt({ sessionId, prompt: [{ type: 'text', text: 'go' }] });
+
+    expect(decision).toMatchObject({ approved: false, reason: 'blocked by policy' });
+    expect(mockApproval).toHaveBeenCalledWith(
+      'default',
+      expect.objectContaining({ name: 'delete_file' }),
+      { conversationId: sessionId }
+    );
+  });
+
   it('propagates agent errors as thrown errors', async () => {
     const { conn } = makeConnection();
     const agent = new AcpServerAgent(conn);
@@ -310,6 +424,72 @@ describe('AcpServerAgent.cancel', () => {
     const { conn } = makeConnection();
     const agent = new AcpServerAgent(conn);
     await expect(agent.cancel({ sessionId: 'nope' })).resolves.toBeUndefined();
+  });
+
+  it('cancels the OwnPilot agent run (once) so the next prompt is not rejected as busy', async () => {
+    const { conn } = makeConnection();
+    const agent = new AcpServerAgent(conn);
+    mockResolveDefaults.mockResolvedValue({ provider: 'openai', model: 'gpt-4o' });
+    const { sessionId } = await agent.newSession({ cwd: '/r', mcpServers: [] });
+
+    // Mirror core Agent: busy until its run settles or cancel() releases it.
+    let busy = false;
+    let release: () => void = () => {};
+    mockCancel.mockImplementation(() => {
+      busy = false;
+      release();
+    });
+    mockChat.mockImplementation(async () => {
+      if (busy) return { ok: false, error: new Error('Agent is already processing a request') };
+      busy = true;
+      await new Promise<void>((r) => (release = r));
+      return { ok: false, error: new Error('Agent request cancelled') };
+    });
+
+    const first = agent.prompt({ sessionId, prompt: [{ type: 'text', text: 'long' }] });
+    await agent.cancel({ sessionId });
+    await agent.cancel({ sessionId });
+    expect(mockCancel).toHaveBeenCalledTimes(1);
+    expect((await first).stopReason).toBe('cancelled');
+
+    mockChat.mockResolvedValue({ ok: true, value: {} });
+    const second = await agent.prompt({ sessionId, prompt: [{ type: 'text', text: 'next' }] });
+    expect(second.stopReason).toBe('end_turn');
+  });
+
+  it('a prompt superseding an in-flight one cancels the agent run first', async () => {
+    const { conn } = makeConnection();
+    const agent = new AcpServerAgent(conn);
+    mockResolveDefaults.mockResolvedValue({ provider: 'openai', model: 'gpt-4o' });
+    const { sessionId } = await agent.newSession({ cwd: '/r', mcpServers: [] });
+
+    let release: () => void = () => {};
+    mockCancel.mockImplementation(() => release());
+    mockChat.mockImplementationOnce(async () => {
+      await new Promise<void>((r) => (release = r));
+      return { ok: false, error: new Error('Agent request cancelled') };
+    });
+    mockChat.mockImplementationOnce(async () => {
+      // The superseded run must have been cancelled before this turn starts.
+      expect(mockCancel).toHaveBeenCalledTimes(1);
+      return { ok: true, value: {} };
+    });
+
+    const first = agent.prompt({ sessionId, prompt: [{ type: 'text', text: 'long' }] });
+    const second = await agent.prompt({ sessionId, prompt: [{ type: 'text', text: 'next' }] });
+    expect(second.stopReason).toBe('end_turn');
+    expect((await first).stopReason).toBe('cancelled');
+  });
+
+  it('does not cancel the agent when nothing is in flight', async () => {
+    const { conn } = makeConnection();
+    const agent = new AcpServerAgent(conn);
+    mockResolveDefaults.mockResolvedValue({ provider: 'openai', model: 'gpt-4o' });
+    const { sessionId } = await agent.newSession({ cwd: '/r', mcpServers: [] });
+    mockChat.mockResolvedValue({ ok: true, value: {} });
+    await agent.prompt({ sessionId, prompt: [{ type: 'text', text: 'done' }] });
+    await agent.cancel({ sessionId });
+    expect(mockCancel).not.toHaveBeenCalled();
   });
 });
 

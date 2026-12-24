@@ -382,9 +382,6 @@ async function main() {
       log.info(`Extensions: ${totalExtensions} installed`);
     }
 
-    // Clean up orphan triggers from uninstalled extensions
-    await extService.cleanupOrphanTriggers('default');
-
     // 8. Extension Service — also installed on the core capability singleton
     installService(Services.Extension, extService, setExtensionService);
   } catch (error) {
@@ -509,6 +506,18 @@ async function main() {
   // 12. Trigger Service — also installed on the core capability singleton
   installService(Services.Trigger, getTriggerService(), setTriggerService);
 
+  // The extension scan above ran before the trigger service existed: clean up
+  // orphan triggers from uninstalled extensions and give extensions discovered
+  // by that scan the triggers their manifests declare.
+  try {
+    const { getExtensionService } = await import('./services/extension/service.js');
+    const extService = getExtensionService();
+    await extService.cleanupOrphanTriggers('default');
+    await extService.activateMissingTriggers('default');
+  } catch (error) {
+    log.warn('Extension trigger sync failed', { error: String(error) });
+  }
+
   // 13. Plan Service — also installed on the core capability singleton
   installService(Services.Plan, getPlanService(), setPlanService);
 
@@ -538,9 +547,11 @@ async function main() {
   try {
     const { registerWorkflowNodeWorker, resumeWorkflowFromRecovery } =
       await import('./services/workflow/workflow-node-job-handler.js');
-    stopWorkflowWorker = registerWorkflowNodeWorker();
 
-    // Recover orphaned workflows at boot (gap 24.1 Phase 2 crash recovery)
+    // Recover orphaned workflows at boot (gap 24.1 Phase 2 crash recovery).
+    // Runs BEFORE the worker starts: recovery cancels each run's node jobs that
+    // were queued before the crash and re-enqueues them; a worker already
+    // polling could claim such a job first and the node would run twice.
     try {
       const { createWorkflowsRepository } = await import('./db/repositories/workflows/index.js');
       const recoveryRepo = createWorkflowsRepository('default');
@@ -556,6 +567,7 @@ async function main() {
       log.warn('Workflow recovery error', { error: String(recoveryError) });
     }
 
+    stopWorkflowWorker = registerWorkflowNodeWorker();
     log.info('Workflow Node Job Worker started.');
   } catch (error) {
     log.warn('Workflow Node Job Worker failed to start', { error: String(error) });

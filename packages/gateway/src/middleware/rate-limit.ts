@@ -21,9 +21,25 @@ function isLoopbackBind(): boolean {
   );
 }
 
-function shouldBypassRateLimit(ip: string): boolean {
+/**
+ * Socket peer address from the @hono/node-server bindings, or undefined when
+ * the request did not arrive through a Node socket (tests, other runtimes).
+ */
+function socketPeer(c: Context): string | undefined {
+  const env = c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined;
+  const addr = env?.incoming?.socket?.remoteAddress;
+  return typeof addr === 'string' && addr ? addr : undefined;
+}
+
+function shouldBypassRateLimit(ip: string, c: Context): boolean {
   if (LOCAL_IPS.has(ip)) return true;
-  return ip === 'direct' && !isProxyAwareConfigured() && isLoopbackBind();
+  if (ip !== 'direct' || isProxyAwareConfigured() || !isLoopbackBind()) return false;
+  // process.env.HOST is not the bind address for every launcher: the CLI binds
+  // 0.0.0.0 via config.host without setting HOST. When the real socket peer is
+  // known, only exempt genuine loopback peers so remote clients still share the
+  // limited `direct` bucket.
+  const peer = socketPeer(c);
+  return peer === undefined || peer === '::1' || /^(?:::ffff:)?127\./.test(peer);
 }
 
 /**
@@ -117,7 +133,7 @@ export function createRateLimitMiddleware(config: RateLimitConfig) {
     // so all clients intentionally share the `direct` bucket and are limited
     // together rather than bypassing the limiter entirely.
     const ip = getClientIp(c);
-    if (shouldBypassRateLimit(ip)) {
+    if (shouldBypassRateLimit(ip, c)) {
       return next();
     }
 
@@ -243,7 +259,7 @@ export function createSlidingWindowRateLimiter(config: RateLimitConfig) {
     }
 
     const ip = getClientIp(c);
-    if (shouldBypassRateLimit(ip)) {
+    if (shouldBypassRateLimit(ip, c)) {
       return next();
     }
 

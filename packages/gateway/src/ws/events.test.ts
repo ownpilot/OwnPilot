@@ -510,6 +510,52 @@ describe('events.ts', () => {
         expect(dataArg).not.toHaveProperty('sessionId');
       });
 
+      // F150: the transport WS id used to overwrite a payload field named
+      // `sessionId` (coding-agent:* carry the coding-agent session id there), so
+      // coding-agent:subscribe/resize/input always targeted `undefined`.
+      it('process() → handler round-trip keeps a payload field named sessionId', async () => {
+        const handler = new ClientEventHandler();
+        const userHandler = vi.fn();
+        handler.handle('coding-agent:subscribe', userHandler);
+        await handler.process('coding-agent:subscribe', { sessionId: 'ca-1' }, 'ws-1');
+
+        const [, hookData] = mockHookBus.callAny.mock.calls[0]!;
+        // hook observers still see the transport id under `sessionId`
+        expect((hookData as Record<string, unknown>).sessionId).toBe('ws-1');
+
+        await captureTapAnyHandler()({ data: hookData as Record<string, unknown> });
+        expect(userHandler).toHaveBeenCalledWith({ sessionId: 'ca-1' }, 'ws-1');
+      });
+
+      it('process() → handler round-trip never lets the payload forge the transport id', async () => {
+        const handler = new ClientEventHandler();
+        const userHandler = vi.fn();
+        handler.handle('coding-agent:resize', userHandler);
+        await handler.process(
+          'coding-agent:resize',
+          { sessionId: 'victim-ws', cols: 80, rows: 24 },
+          'attacker-ws'
+        );
+
+        const [, hookData] = mockHookBus.callAny.mock.calls[0]!;
+        await captureTapAnyHandler()({ data: hookData as Record<string, unknown> });
+        expect(userHandler).toHaveBeenCalledWith(
+          { sessionId: 'victim-ws', cols: 80, rows: 24 },
+          'attacker-ws'
+        );
+      });
+
+      it('process() → handler round-trip passes {} for a non-object payload', async () => {
+        const handler = new ClientEventHandler();
+        const userHandler = vi.fn();
+        handler.handle('session:ping', userHandler);
+        await handler.process('session:ping', null as never, 'ws-1');
+
+        const [, hookData] = mockHookBus.callAny.mock.calls[0]!;
+        await captureTapAnyHandler()({ data: hookData as Record<string, unknown> });
+        expect(userHandler).toHaveBeenCalledWith({}, 'ws-1');
+      });
+
       it('handles multiple events registered independently', () => {
         const handler = new ClientEventHandler();
         handler.handle('chat:send', vi.fn());

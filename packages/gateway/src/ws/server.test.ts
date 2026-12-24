@@ -1634,6 +1634,59 @@ describe('WSGateway', () => {
       expect(mockSocket.write).toHaveBeenCalledWith('HTTP/1.1 401 Unauthorized\r\n\r\n');
       expect(mockSocket.destroy).toHaveBeenCalled();
     });
+
+    // F152: every pre-upgrade failure must answer + destroy the socket. A throw
+    // used to reject the async handler unhandled and leave the raw socket open.
+    it('answers 400 and destroys the socket for a malformed Host header', async () => {
+      const { upgradeHandler } = setupGatewayWithUpgrade();
+      const mockSocket = { write: vi.fn(), destroy: vi.fn() };
+      const request = {
+        url: '/ws',
+        headers: { host: 'a b' },
+        socket: { remoteAddress: '1.2.3.4' },
+      };
+
+      await expect(upgradeHandler(request, mockSocket, Buffer.from(''))).resolves.toBeUndefined();
+
+      expect(mockSocket.write).toHaveBeenCalledWith('HTTP/1.1 400 Bad Request\r\n\r\n');
+      expect(mockSocket.destroy).toHaveBeenCalled();
+      expect(mockWss.handleUpgrade).not.toHaveBeenCalled();
+    });
+
+    it('answers 503 and destroys the socket when the auth backend throws', async () => {
+      // mockReset: drop any leaked mockResolvedValueOnce queue from earlier tests
+      vi.mocked(validateSession).mockReset().mockRejectedValue(new Error('db down'));
+      const { upgradeHandler } = setupGatewayWithUpgrade();
+      const mockSocket = { write: vi.fn(), destroy: vi.fn() };
+      const request = {
+        url: '/ws',
+        headers: { host: 'localhost', cookie: 'ownpilot_ui_session=tok' },
+        socket: { remoteAddress: '127.0.0.1' },
+      };
+
+      await expect(upgradeHandler(request, mockSocket, Buffer.from(''))).resolves.toBeUndefined();
+
+      expect(mockSocket.write).toHaveBeenCalledWith('HTTP/1.1 503 Service Unavailable\r\n\r\n');
+      expect(mockSocket.destroy).toHaveBeenCalled();
+      expect(mockWss.handleUpgrade).not.toHaveBeenCalled();
+    });
+
+    it('treats a malformed %-escaped session cookie as absent (401, not a throw)', async () => {
+      process.env.API_KEYS = 'valid-key';
+      const { upgradeHandler } = setupGatewayWithUpgrade();
+      const mockSocket = { write: vi.fn(), destroy: vi.fn() };
+      const request = {
+        url: '/ws',
+        headers: { host: 'localhost', cookie: 'ownpilot_ui_session=%E0%A4%A' },
+        socket: { remoteAddress: '127.0.0.1' },
+      };
+
+      await expect(upgradeHandler(request, mockSocket, Buffer.from(''))).resolves.toBeUndefined();
+
+      expect(validateSession).not.toHaveBeenCalled();
+      expect(mockSocket.write).toHaveBeenCalledWith('HTTP/1.1 401 Unauthorized\r\n\r\n');
+      expect(mockSocket.destroy).toHaveBeenCalled();
+    });
   });
 
   // =========================================================================

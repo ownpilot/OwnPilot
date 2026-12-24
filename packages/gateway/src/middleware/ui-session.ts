@@ -9,7 +9,8 @@
  * 1. Auth-own paths (/auth/*) set sessionAuthenticated=true so API auth is skipped
  * 2. Valid cookie session sets sessionAuthenticated=true, proceed
  * 3. Cookie-authenticated unsafe methods require a trusted Origin/Referer
- * 4. UI password configured AND no session AND no Authorization/X-API-Key returns 401
+ * 4. UI password configured AND no session AND (no Authorization/X-API-Key, or no
+ *    API auth middleware to validate one) returns 401
  * 5. Otherwise pass through (let API auth handle it)
  */
 
@@ -70,10 +71,16 @@ export interface UiSessionMiddlewareOptions {
    * marking every request as authenticated.
    */
   allowImplicitOwnerWithoutPassword?: boolean;
+  /**
+   * Whether an API auth middleware (api-key/JWT) runs after this one. When it
+   * does not (auth type 'none'), an Authorization/X-API-Key header is never
+   * validated, so it must not be accepted in place of the UI password.
+   */
+  apiAuthEnabled?: boolean;
 }
 
 export function createUiSessionMiddleware(options: UiSessionMiddlewareOptions = {}) {
-  const { allowImplicitOwnerWithoutPassword = true } = options;
+  const { allowImplicitOwnerWithoutPassword = true, apiAuthEnabled = true } = options;
 
   return createMiddleware(async (c, next) => {
     const fullPath = c.req.path;
@@ -99,7 +106,10 @@ export function createUiSessionMiddleware(options: UiSessionMiddlewareOptions = 
     }
 
     const token = sessionAuth.token;
-    if (token && (await validateSession(token))) {
+    // The header carries the MCP token (allowed only on /mcp/serve); the
+    // cookie must be a real browser session — never an MCP token.
+    const kind = sessionAuth.source === 'header' ? 'mcp' : 'ui';
+    if (token && (await validateSession(token, kind))) {
       if (shouldEnforceCsrf(c.req.method, sessionAuth.source) && !isTrustedBrowserOrigin(c)) {
         return apiError(
           c,
@@ -116,7 +126,7 @@ export function createUiSessionMiddleware(options: UiSessionMiddlewareOptions = 
       const hasAuthHeader = c.req.header('Authorization');
       const hasApiKey = c.req.header('X-API-Key');
 
-      if (!hasAuthHeader && !hasApiKey) {
+      if (!apiAuthEnabled || (!hasAuthHeader && !hasApiKey)) {
         return apiError(
           c,
           { code: ERROR_CODES.UNAUTHORIZED, message: 'Authentication required' },

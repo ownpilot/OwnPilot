@@ -79,8 +79,41 @@ vi.mock('@ownpilot/core/services', async (importOriginal) => {
   return {
     ...actual,
     generateId: (_prefix?: string) => 'test-id',
+    getLLMRouter: () => ({ pick: async () => ({ provider: 'prov', model: 'mod' }) }),
   };
 });
+
+// Chat-agent cache stand-in for the pulse agent tests: mirrors the real cache
+// keying (provider|model|fallback|path|conversationId); agents come from the
+// per-test factory (a REAL core Agent with a scripted provider).
+const agentCache = vi.hoisted(() => ({
+  agents: new Map<string, unknown>(),
+  factory: null as null | ((key: string) => unknown),
+}));
+
+vi.mock('../services/agent/service.js', () => ({
+  getOrCreateChatAgent: async (
+    provider: string,
+    model: string,
+    fallback?: { provider: string; model: string },
+    pageContext?: { path?: string } | null,
+    conversationId?: string
+  ) => {
+    const key = [
+      provider,
+      model,
+      fallback?.provider,
+      fallback?.model,
+      pageContext?.path,
+      conversationId,
+    ].join('|');
+    if (!agentCache.agents.has(key)) {
+      if (!agentCache.factory) throw new Error('no agent factory installed');
+      agentCache.agents.set(key, agentCache.factory(key));
+    }
+    return agentCache.agents.get(key);
+  },
+}));
 
 // ============================================================================
 // Tests
@@ -229,6 +262,18 @@ describe('AutonomyEngine', () => {
       engine.updateSettings({ enabled: true });
       expect(engine.isRunning()).toBe(true);
       engine.stop();
+    });
+
+    it('a partial updateSettings without `enabled` keeps the run state', () => {
+      // The Autonomy page saves quiet hours / intervals one field at a time.
+      engine.start();
+      engine.updateSettings({ quietHoursStart: 22, minIntervalMs: 2000 });
+      expect(engine.isRunning()).toBe(true);
+      expect(engine.getStatus().config.minIntervalMs).toBe(2000);
+      engine.stop();
+
+      engine.updateSettings({ maxActions: 4 });
+      expect(engine.isRunning()).toBe(false);
     });
 
     it('emits pulse events via EventBus during runPulse', async () => {
@@ -511,5 +556,202 @@ describe('AutonomyEngine', () => {
       const result = await engine.runPulse('test-user', true);
       expect(result.llmCalled).toBe(true);
     });
+  });
+});
+
+// ============================================================================
+// Pulse agent: isolation, tool-call recording, directive enforcement
+// ============================================================================
+
+describe('AutonomyEngine pulse agent', () => {
+  type Msg = { role: string; content: unknown };
+  type ToolCallPlan = { name: string; arguments: string };
+
+  let executed: string[];
+  let plan: ToolCallPlan[];
+  let gate: Promise<void> | null;
+  let gateReached: (() => void) | null;
+  let settings: Map<string, unknown>;
+
+  const useTool = (tool: string): ToolCallPlan => ({
+    name: 'use_tool',
+    arguments: JSON.stringify({ tool_name: tool, arguments: {} }),
+  });
+
+  const fullContext = {
+    userId: 'default',
+    gatheredAt: new Date(),
+    timeContext: { hour: 10, dayOfWeek: 1, isWeekend: false },
+    goals: { active: [], stale: [], upcoming: [] },
+    memories: { total: 0, recentCount: 0, avgImportance: 0.5 },
+    activity: { daysSinceLastActivity: 0, hasRecentActivity: true },
+    systemHealth: { pendingApprovals: 0, triggerErrors: 0 },
+    habits: { todayHabits: [], todayProgress: 0 },
+    tasks: { overdue: [], dueToday: [] },
+    calendar: { todayEvents: [], tomorrowEvents: [] },
+    recentMemories: [],
+  };
+
+  async function installAgentFactory() {
+    const { Agent, ToolRegistry } = await import('@ownpilot/core/agent');
+    agentCache.factory = () => {
+      const tools = new ToolRegistry();
+      tools.register(
+        {
+          name: 'use_tool',
+          description: 'meta',
+          parameters: {
+            type: 'object',
+            properties: { tool_name: { type: 'string' }, arguments: { type: 'object' } },
+          },
+        },
+        async (args) => {
+          executed.push(String(args.tool_name));
+          return { content: 'ok' };
+        }
+      );
+      const provider = {
+        type: 'openai',
+        isReady: () => true,
+        cancel: () => {},
+        recordMetric: () => {},
+        complete: async (req: { messages: Msg[] }) => {
+          const base = {
+            id: 'r',
+            model: 'mod',
+            createdAt: new Date(),
+            usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 },
+          };
+          const users = req.messages.filter((m) => m.role === 'user');
+          const lastUser = String(users[users.length - 1]?.content ?? '');
+          if (lastUser === 'OTHER-SUBSYSTEM' && gate) {
+            gateReached?.();
+            await gate;
+            return { ok: true, value: { ...base, content: 'OTHER-REPLY', finishReason: 'stop' } };
+          }
+          if (!req.messages.some((m) => m.role === 'tool') && plan.length > 0) {
+            return {
+              ok: true,
+              value: {
+                ...base,
+                content: '',
+                finishReason: 'tool_calls',
+                toolCalls: plan.map((c, i) => ({ id: 'tc' + i, ...c })),
+              },
+            };
+          }
+          return { ok: true, value: { ...base, content: 'PULSE-DONE', finishReason: 'stop' } };
+        },
+      };
+      return new Agent(
+        { name: 'a', provider: { provider: 'openai' }, model: { model: 'mod' }, systemPrompt: 's' },
+        { provider: provider as never, tools }
+      );
+    };
+  }
+
+  beforeEach(async () => {
+    vi.useRealTimers();
+    executed = [];
+    plan = [];
+    gate = null;
+    gateReached = null;
+    settings = new Map();
+    agentCache.agents.clear();
+    await installAgentFactory();
+
+    const { gatherPulseContext } = await import('./context.js');
+    (gatherPulseContext as ReturnType<typeof vi.fn>).mockResolvedValue(fullContext);
+    const { evaluatePulseContext } = await import('./evaluator.js');
+    (evaluatePulseContext as ReturnType<typeof vi.fn>).mockReturnValue({
+      shouldCallLLM: true,
+      signals: [{ id: 's1', severity: 'warning', label: 'L', description: 'D' }],
+      urgencyScore: 50,
+    });
+    const { settingsRepo } = await import('../db/repositories/settings/index.js');
+    (settingsRepo.get as ReturnType<typeof vi.fn>).mockImplementation(
+      (k: string) => settings.get(k) ?? null
+    );
+    (settingsRepo.set as ReturnType<typeof vi.fn>).mockImplementation(
+      async (k: string, v: unknown) => void settings.set(k, v)
+    );
+  });
+
+  afterEach(async () => {
+    agentCache.factory = null;
+    agentCache.agents.clear();
+    const { gatherPulseContext } = await import('./context.js');
+    (gatherPulseContext as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ...fullContext,
+      userId: 'test-user',
+    });
+    const { evaluatePulseContext } = await import('./evaluator.js');
+    (evaluatePulseContext as ReturnType<typeof vi.fn>).mockReturnValue({
+      shouldCallLLM: false,
+      signals: [],
+      urgencyScore: 0,
+    });
+    const { settingsRepo } = await import('../db/repositories/settings/index.js');
+    (settingsRepo.get as ReturnType<typeof vi.fn>).mockReturnValue(null);
+    (settingsRepo.set as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
+  });
+
+  const runPulse = () => new AutonomyEngine({ userId: 'default' }).runPulse('default', true);
+  const summary = (r: Awaited<ReturnType<typeof runPulse>>) =>
+    r.actionsExecuted.map((a) => a.type + ':' + a.success + (a.skipped ? ':skipped' : ''));
+
+  it('does not swap the conversation of a chat in flight on the shared chat agent', async () => {
+    const { getOrCreateChatAgent } = await import('../services/agent/service.js');
+    const shared = await getOrCreateChatAgent('prov', 'mod');
+    const sharedConvId = shared.getConversation().id;
+    let release!: () => void;
+    gate = new Promise<void>((r) => (release = r));
+    const reached = new Promise<void>((r) => (gateReached = r));
+    const other = shared.chat('OTHER-SUBSYSTEM');
+    await reached;
+
+    const result = await runPulse();
+    expect(shared.getConversation().id).toBe(sharedConvId);
+    expect(result.reportMessage).toBe('PULSE-DONE');
+
+    release();
+    const otherResult = await other;
+    expect(otherResult.ok).toBe(true);
+    const conv = shared.getMemory().get(sharedConvId);
+    expect(conv?.messages.some((m) => m.role === 'assistant' && m.content === 'OTHER-REPLY')).toBe(
+      true
+    );
+  });
+
+  it('records the tool calls the agent executed and stamps their cooldowns', async () => {
+    plan = [useTool('core.create_memory'), useTool('core.send_user_notification')];
+    const result = await runPulse();
+
+    expect(executed).toEqual(['core.create_memory', 'core.send_user_notification']);
+    expect(summary(result)).toEqual(['create_memory:true', 'send_notification:true']);
+    const times = settings.get('pulse.lastActionTimes') as Record<string, string>;
+    expect(Object.keys(times).sort()).toEqual(['create_memory', 'send_notification']);
+  });
+
+  it('enforces blockedActions at tool-call time, not only in the prompt', async () => {
+    settings.set('pulse.directives', { blockedActions: ['create_memory'] });
+    plan = [useTool('core.create_memory'), useTool('core.send_user_notification')];
+    const result = await runPulse();
+
+    expect(executed).toEqual(['core.send_user_notification']);
+    expect(summary(result).sort()).toEqual(
+      ['create_memory:false:skipped', 'send_notification:true'].sort()
+    );
+  });
+
+  it('enforces action cooldowns at tool-call time', async () => {
+    settings.set('pulse.lastActionTimes', {
+      create_memory: new Date(Date.now() - 60_000).toISOString(),
+    });
+    plan = [useTool('core.create_memory')];
+    const result = await runPulse();
+
+    expect(executed).toEqual([]);
+    expect(summary(result)).toEqual(['create_memory:false:skipped']);
   });
 });

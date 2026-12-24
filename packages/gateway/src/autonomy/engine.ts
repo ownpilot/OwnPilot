@@ -11,6 +11,7 @@
 
 import { getEventSystem } from '@ownpilot/core/events';
 import { generateId, getErrorMessage, getLLMRouter } from '@ownpilot/core/services';
+import { getBaseName, desanitizeToolName } from '@ownpilot/core/tools';
 import type {
   IPulseService,
   PulseResult,
@@ -65,6 +66,71 @@ export const DEFAULT_PULSE_DIRECTIVES: PulseDirectives = {
   ruleThresholds: DEFAULT_RULE_THRESHOLDS,
   actionCooldowns: DEFAULT_ACTION_COOLDOWNS,
 };
+
+// ============================================================================
+// Pulse tool-call policy
+// ============================================================================
+
+/**
+ * Dedicated chat-agent cache key for the pulse. The bare (provider, model, fallback)
+ * key is shared with the soul heartbeat / scheduler / channel routing, and the pulse
+ * swaps (loadConversation) and deletes its own conversation on that agent.
+ */
+const PULSE_AGENT_CONVERSATION_KEY = 'autonomy-pulse';
+
+/** Pulse action type a tool counts as, for blockedActions / cooldowns / reporting. */
+const TOOL_PULSE_ACTION: Record<string, string> = {
+  create_memory: 'create_memory',
+  batch_create_memories: 'create_memory',
+  add_memory: 'create_memory',
+  store_memory: 'create_memory',
+  update_goal: 'update_goal_progress',
+  send_user_notification: 'send_notification',
+  delete_memory: 'run_memory_cleanup',
+  bulk_delete_memories: 'run_memory_cleanup',
+  clear_all_memories: 'run_memory_cleanup',
+  archive_memory: 'run_memory_cleanup',
+};
+
+/**
+ * Base names of the tools a call actually runs. The chat agent reaches tools through
+ * the `use_tool` / `batch_use_tool` meta-tools, so the outer name says nothing.
+ */
+export function resolvePulseToolNames(toolCall: { name?: string; arguments?: string }): string[] {
+  const outer = getBaseName(desanitizeToolName(toolCall.name ?? ''));
+  if (outer !== 'use_tool' && outer !== 'batch_use_tool') return [outer];
+  let args: Record<string, unknown>;
+  try {
+    args = JSON.parse(toolCall.arguments || '{}') as Record<string, unknown>;
+  } catch {
+    return [outer];
+  }
+  const inner =
+    outer === 'use_tool'
+      ? [args?.tool_name]
+      : Array.isArray(args?.calls)
+        ? args.calls.map((c) => (c as { tool_name?: unknown } | null)?.tool_name)
+        : [];
+  const names = inner
+    .filter((n): n is string => typeof n === 'string' && n.length > 0)
+    .map((n) => getBaseName(desanitizeToolName(n)));
+  return names.length > 0 ? names : [outer];
+}
+
+/** Map a tool base name to its pulse action type (unmapped tools keep their name). */
+export function toPulseActionType(toolBaseName: string): string {
+  return Object.hasOwn(TOOL_PULSE_ACTION, toolBaseName)
+    ? TOOL_PULSE_ACTION[toolBaseName]!
+    : toolBaseName;
+}
+
+interface PulseToolCallRecord {
+  name: string;
+  arguments?: string;
+  success: boolean;
+  skipped?: boolean;
+  error?: string;
+}
 
 // ============================================================================
 // Configuration
@@ -260,8 +326,10 @@ export class AutonomyEngine implements IPulseService {
 
       // 4. Map agent's tool calls to PulseActionResult[] for logging
       const actionResults: PulseActionResult[] = agentResult.toolCalls.map((tc) => ({
-        type: tc.name ?? 'agent_action',
-        success: true,
+        type: tc.name,
+        success: tc.success,
+        ...(tc.skipped ? { skipped: true } : {}),
+        ...(tc.error ? { error: tc.error } : {}),
         output: { arguments: tc.arguments },
       }));
 
@@ -275,10 +343,10 @@ export class AutonomyEngine implements IPulseService {
         });
       }
 
-      // Update last action times for tool calls
+      // Update last action times for executed tool calls (drives the cooldowns)
       const updatedActionTimes = { ...lastActionTimes };
       for (const tc of agentResult.toolCalls) {
-        if (tc.name) {
+        if (tc.success && !tc.skipped) {
           updatedActionTimes[tc.name] = new Date().toISOString();
         }
       }
@@ -437,9 +505,11 @@ export class AutonomyEngine implements IPulseService {
       this.config.quietHoursStart = settings.quietHoursStart;
     if (settings.quietHoursEnd !== undefined) this.config.quietHoursEnd = settings.quietHoursEnd;
 
-    if (!settings.enabled && this.running) {
+    // Only an explicit `enabled` changes the run state: a partial update
+    // (quiet hours, intervals) leaves `enabled` undefined and must not stop it.
+    if (settings.enabled === false && this.running) {
       this.stop();
-    } else if (settings.enabled && !this.running) {
+    } else if (settings.enabled === true && !this.running) {
       this.start();
     }
   }
@@ -476,7 +546,10 @@ export class AutonomyEngine implements IPulseService {
     signals: Signal[],
     directives: PulseDirectives,
     cooledDownActions: Array<{ type: string; remainingMinutes: number }>
-  ): Promise<{ responseContent: string; toolCalls: Array<{ name?: string; arguments?: string }> }> {
+  ): Promise<{ responseContent: string; toolCalls: PulseToolCallRecord[] }> {
+    // Collected from the agent callbacks: agent.chat() only returns the FINAL
+    // response, which by construction carries no tool calls.
+    const toolCalls: PulseToolCallRecord[] = [];
     try {
       const { getOrCreateChatAgent } = await import('../services/agent/service.js');
       const resolved = await getLLMRouter().pick({ process: 'pulse' });
@@ -492,8 +565,14 @@ export class AutonomyEngine implements IPulseService {
           ? { provider: resolved.fallbackProvider, model: resolved.fallbackModel }
           : undefined;
 
-      // Get or create a chat agent with full tool access
-      const agent = await getOrCreateChatAgent(provider, model, fallback);
+      // Get or create a dedicated chat agent with full tool access
+      const agent = await getOrCreateChatAgent(
+        provider,
+        model,
+        fallback,
+        null,
+        PULSE_AGENT_CONVERSATION_KEY
+      );
 
       // Create a fresh conversation for this pulse cycle
       const memory = agent.getMemory();
@@ -509,27 +588,60 @@ export class AutonomyEngine implements IPulseService {
         cooledDownActions
       );
 
-      // Run agent — it uses tools freely (send_user_notification, memory, weather, etc.)
-      const result = await agent.chat(userMessage);
+      // Run agent — it uses tools freely (send_user_notification, memory, weather, etc.),
+      // except actions the user's directives disable or that are cooling down: those
+      // are enforced here, not just described in the prompt.
+      const blocked = new Set(directives.blockedActions);
+      const result = await agent.chat(userMessage, {
+        onBeforeToolCall: async (tc) => {
+          for (const name of resolvePulseToolNames(tc)) {
+            const action = toPulseActionType(name);
+            let reason: string | undefined;
+            if (blocked.has(action) || blocked.has(name)) {
+              reason = `Pulse action "${action}" is disabled by the pulse directives`;
+            } else {
+              const cd = cooledDownActions.find((c) => c.type === action);
+              if (cd) {
+                reason = `Pulse action "${action}" is in cooldown (~${cd.remainingMinutes} min remaining)`;
+              }
+            }
+            if (reason) {
+              toolCalls.push({
+                name: action,
+                arguments: tc.arguments,
+                success: false,
+                skipped: true,
+                error: reason,
+              });
+              return { approved: false, reason };
+            }
+          }
+          return { approved: true };
+        },
+        onToolEnd: (tc, res) => {
+          for (const name of resolvePulseToolNames(tc)) {
+            toolCalls.push({
+              name: toPulseActionType(name),
+              arguments: tc.arguments,
+              success: !res.isError,
+              ...(res.isError ? { error: res.content.slice(0, 500) } : {}),
+            });
+          }
+        },
+      });
 
       // Clean up the pulse conversation to avoid accumulating context
       memory.delete(conversation.id);
 
       if (result.ok) {
-        return {
-          responseContent: result.value.content ?? '',
-          toolCalls: (result.value.toolCalls ?? []).map((tc) => ({
-            name: tc.name,
-            arguments: tc.arguments,
-          })),
-        };
+        return { responseContent: result.value.content ?? '', toolCalls };
       }
 
       log.warn('Agent pulse returned error result', { error: result.error.message });
-      return { responseContent: '', toolCalls: [] };
+      return { responseContent: '', toolCalls };
     } catch (error) {
       log.warn('Agent pulse failed', { error: String(error) });
-      return { responseContent: `Agent pulse failed: ${getErrorMessage(error)}`, toolCalls: [] };
+      return { responseContent: `Agent pulse failed: ${getErrorMessage(error)}`, toolCalls };
     }
   }
 

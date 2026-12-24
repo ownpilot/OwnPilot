@@ -17,6 +17,7 @@
 import type { MiddlewareHandler } from 'hono';
 import { hasAuditService, getAuditService } from '@ownpilot/core/services';
 import { recordHttpRequest } from '../services/metric/service.js';
+import { getClientIp } from '../utils/client-ip.js';
 
 /**
  * Hono middleware that logs each request via AuditService.logAudit().
@@ -52,7 +53,10 @@ export const auditMiddleware: MiddlewareHandler = async (c, next) => {
 
   // Skip logging health checks and the metrics scrape endpoint. Without the
   // latter, every Prometheus scrape writes an audit row and counts itself.
-  if (path === '/health' || path.startsWith('/api/v1/health')) return;
+  // Only read-only probes are skipped: the health router also hosts operator
+  // mutations (POST /sandbox/reset, /sandbox/pull-images) that must be audited.
+  const isReadOnly = method === 'GET' || method === 'HEAD' || method === 'OPTIONS';
+  if (isReadOnly && (path === '/health' || path.startsWith('/api/v1/health'))) return;
   if (path === '/api/v1/metrics') return;
 
   // Record metrics
@@ -63,12 +67,10 @@ export const auditMiddleware: MiddlewareHandler = async (c, next) => {
     action: `${method} ${path}`,
     resource: 'api',
     resourceId: path,
-    ip:
-      process.env.TRUSTED_PROXY === 'true'
-        ? (c.req.header('x-forwarded-for')?.split(',')[0]?.trim() ??
-          c.req.header('x-real-ip') ??
-          'unknown')
-        : 'direct',
+    // Same resolver as the rate limiter and login throttle: the proxy-appended
+    // (last) X-Forwarded-For entry, and only when TRUSTED_PROXY_IPS is set. The
+    // first entry is client-claimed and would let callers forge the audited IP.
+    ip: getClientIp(c.req),
     details: {
       method,
       path,

@@ -32,6 +32,13 @@ export function isBlockedUrl(url: string): boolean {
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return true;
     if (parsed.username || parsed.password) return true;
     const h = parsed.hostname.toLowerCase();
+    // IPv6 literals (WHATWG keeps brackets in .hostname and serializes
+    // IPv4-mapped hosts to the hex form: http://[::ffff:127.0.0.1]/ → hostname
+    // "[::ffff:7f00:1]"). Classify the embedded address; other IPv6 hosts fall
+    // through to the BLOCKED_HOSTS prefix checks below.
+    if (h.startsWith('[') && h.endsWith(']')) {
+      if (isPrivateAddress(h.slice(1, -1))) return true;
+    }
     // Block numeric-only hostnames (IP obfuscation: 0x7f000001, 0177.0.0.1, 2130706433)
     if (/^(0x[0-9a-f]+|0[0-7]+|\d+)$/i.test(h)) return true;
     // Block dot-separated decimal shorthand: 127.1 → 127.0.0.1, 127.2, 127.255, etc.
@@ -76,10 +83,27 @@ const PRIVATE_RANGES = [
   /^fe80:/i,
 ];
 
+/**
+ * Extract the embedded IPv4 (dotted quad) from an IPv4-mapped or
+ * IPv4-compatible IPv6 address: the dotted form (`::ffff:127.0.0.1`,
+ * `::10.0.0.1`) and the canonical hex form the WHATWG URL serializer emits
+ * (`::ffff:7f00:1`, `::7f00:1`). Returns null for other addresses.
+ */
+function mappedIpv4Of(address: string): string | null {
+  const tail = address.match(/^::(?:ffff:)?(.+)$/)?.[1];
+  if (!tail) return null;
+  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(tail)) return tail;
+  const hex = tail.match(/^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+  if (!hex) return null;
+  const hi = parseInt(hex[1]!, 16);
+  const lo = parseInt(hex[2]!, 16);
+  return `${hi >> 8}.${hi & 0xff}.${lo >> 8}.${lo & 0xff}`;
+}
+
 function isPrivateAddress(address: string): boolean {
   const normalized = address.toLowerCase().replace(/^\[/, '').replace(/\]$/, '');
   if (normalized === '::' || normalized.startsWith('ff')) return true;
-  const mappedIpv4 = normalized.match(/^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/)?.[1];
+  const mappedIpv4 = mappedIpv4Of(normalized);
   const candidate = mappedIpv4 ?? normalized;
   const octets = candidate.split('.').map(Number);
 

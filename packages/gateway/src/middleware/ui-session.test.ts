@@ -119,6 +119,10 @@ describe('UI Session Middleware', () => {
       expect(res.status).toBe(200);
       const json = await res.json();
       expect(json.session).toBe(true);
+      // Regression: the header (MCP transport) validates as an 'mcp' session;
+      // the cookie path requires a 'ui' session, so a leaked MCP token from
+      // .mcp.json cannot be replayed as a browser session.
+      expect(mockValidateSession).toHaveBeenCalledWith('valid-mcp-token', 'mcp');
     });
 
     it('passes through /mcp/serve with Authorization header', async () => {
@@ -158,7 +162,7 @@ describe('UI Session Middleware', () => {
       expect(res.status).toBe(200);
       const json = await res.json();
       expect(json.session).toBe(true);
-      expect(mockValidateSession).toHaveBeenCalledWith('valid-token');
+      expect(mockValidateSession).toHaveBeenCalledWith('valid-token', 'ui');
     });
 
     it('rejects unsafe cookie-authenticated requests without Origin or Referer', async () => {
@@ -320,6 +324,27 @@ describe('UI Session Middleware', () => {
         headers: { 'X-Session-Token': 'invalid-token' },
       });
       expect(res.status).toBe(401);
+    });
+
+    it('does not accept an auth header in place of the password when no API auth runs', async () => {
+      // Regression: with AUTH_TYPE=none no API auth middleware validates the
+      // header, so any `Authorization: Bearer x` skipped the UI password.
+      mockIsPasswordConfigured.mockReturnValue(true);
+      const app = new Hono();
+      app.use('/api/v1/*', createUiSessionMiddleware({ apiAuthEnabled: false }));
+      app.get('/api/v1/test', (c) => c.json({ ok: true }));
+      app.post('/api/v1/auth/login', (c) => c.json({ ok: true }));
+
+      for (const headers of [{ Authorization: 'Bearer x' }, { 'X-API-Key': 'x' }]) {
+        expect((await app.request('/api/v1/test', { headers })).status).toBe(401);
+      }
+      // Login stays reachable, and a valid UI session still works.
+      expect((await app.request('/api/v1/auth/login', { method: 'POST' })).status).toBe(200);
+      mockValidateSession.mockReturnValue(true);
+      const res = await app.request('/api/v1/test', {
+        headers: { Cookie: 'ownpilot_ui_session=valid-token' },
+      });
+      expect(res.status).toBe(200);
     });
   });
 });

@@ -13,6 +13,7 @@ import {
   type ActionContext,
   AutonomyLevel,
 } from './types.js';
+import { getBaseName, desanitizeToolName } from '@ownpilot/core/tools';
 import { CLI_TOOLS_BY_NAME } from '../services/cli/tools-catalog.js';
 import {
   RISK_THRESHOLD_CRITICAL,
@@ -151,6 +152,8 @@ const TOOL_RISK_FACTORS: Record<string, string[]> = {
 
   // Communication tools
   send_email: ['email_send', 'external_api', 'affects_others'],
+  reply_email: ['email_send', 'external_api', 'affects_others'],
+  delete_email: ['data_deletion', 'external_api'],
   send_notification: ['notification_send'],
   channel_telegram_send: ['notification_send', 'external_api'],
 
@@ -241,11 +244,16 @@ export function assessRisk(
   // Get base risk from category
   const baseRisk = CATEGORY_BASE_RISK[category] ?? 30;
 
+  // Registered tools are namespaced (`core.delete_file`, `plugin.x.send_email`) and the
+  // LLM-facing form is sanitized (`core__delete_file`). Classify by base name so a
+  // prefix cannot shed the tool's risk factors or its deny-list matches.
+  const baseName = getBaseName(desanitizeToolName(actionType));
+
   // Get tool-specific factors — with dynamic override for run_cli_tool
-  let toolFactors = TOOL_RISK_FACTORS[actionType] ?? [];
+  let toolFactors = lookupToolFactors(actionType) ?? lookupToolFactors(baseName) ?? [];
 
   // Dynamic risk for CLI tools: override static 'system_command' with catalog-aware factors
-  if (actionType === 'run_cli_tool' && typeof params?.name === 'string') {
+  if (baseName === 'run_cli_tool' && typeof params?.name === 'string') {
     const catalogEntry = CLI_TOOLS_BY_NAME.get(params.name);
     if (catalogEntry) {
       switch (catalogEntry.riskLevel) {
@@ -291,7 +299,7 @@ export function assessRisk(
   const level = scoreToLevel(score);
 
   // Determine if approval is required
-  const requiresApproval = checkApprovalRequired(category, actionType, level, config);
+  const requiresApproval = checkApprovalRequired(category, actionType, baseName, level, config);
 
   // Generate mitigations
   const mitigations = generateMitigations(factors.filter((f) => f.present));
@@ -303,6 +311,11 @@ export function assessRisk(
     requiresApproval,
     mitigations,
   };
+}
+
+/** Own-property lookup so names like `constructor` don't resolve to Object.prototype. */
+function lookupToolFactors(name: string): string[] | undefined {
+  return Object.hasOwn(TOOL_RISK_FACTORS, name) ? TOOL_RISK_FACTORS[name] : undefined;
 }
 
 /**
@@ -389,14 +402,35 @@ function scoreToLevel(score: number): RiskLevel {
 /**
  * Check if approval is required based on config
  */
+const CONFIRMED_AS: Record<string, string> = {
+  reply_email: 'send_email',
+  delete_email: 'delete_data',
+};
+
+/**
+ * Whether a `confirmationRequired` list covers a tool. Stored lists name the
+ * action (`send_email`), so tools with the same effect are covered by it too.
+ */
+export function needsConfirmation(
+  confirmationRequired: readonly string[],
+  toolName: string,
+  baseName: string
+): boolean {
+  return [toolName, baseName, CONFIRMED_AS[baseName]].some(
+    (name) => name !== undefined && confirmationRequired.includes(name)
+  );
+}
+
 function checkApprovalRequired(
   category: ActionCategory,
   actionType: string,
+  baseName: string,
   riskLevel: RiskLevel,
   config: AutonomyConfig
 ): boolean {
-  // Always require approval for blocked tools/categories
-  if (config.blockedTools.includes(actionType)) {
+  // Always require approval for blocked tools/categories (deny lists match the
+  // exact name OR the base name, so a namespace prefix cannot dodge them)
+  if (config.blockedTools.includes(actionType) || config.blockedTools.includes(baseName)) {
     return true;
   }
   if (config.blockedCategories.includes(category)) {
@@ -404,11 +438,11 @@ function checkApprovalRequired(
   }
 
   // Always require approval for confirmation-required actions
-  if (config.confirmationRequired.includes(actionType)) {
+  if (needsConfirmation(config.confirmationRequired, actionType, baseName)) {
     return true;
   }
 
-  // Check if allowed regardless of level
+  // Check if allowed regardless of level (allow list stays exact-match: fail closed)
   if (config.allowedTools.includes(actionType)) {
     return false;
   }

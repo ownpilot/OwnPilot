@@ -78,12 +78,19 @@ interface ExecutionResult {
 // Plan Executor
 // ============================================================================
 
+// Run ownership is process-wide, not per-instance: every caller (routes, plan
+// tools) obtains an executor via getPlanExecutor({ userId }), which builds a
+// fresh instance per call, so pause/abort/status must see plans that another
+// instance started, and the "already running" guard must span instances.
+const sharedRunningPlans = new Map<string, AbortController>();
+const sharedPausedPlans = new Set<string>();
+
 export class PlanExecutor extends EventEmitter {
   private config: Required<ExecutorConfig>;
   private planService: IPlanService;
   private stepHandlers: Map<string, StepHandler> = new Map();
-  private runningPlans: Map<string, AbortController> = new Map();
-  private pausedPlans: Set<string> = new Set();
+  private runningPlans: Map<string, AbortController> = sharedRunningPlans;
+  private pausedPlans: Set<string> = sharedPausedPlans;
 
   constructor(config: ExecutorConfig = {}) {
     super();
@@ -223,7 +230,10 @@ export class PlanExecutor extends EventEmitter {
    * Pause a running plan
    */
   async pause(planId: string): Promise<boolean> {
-    if (!this.runningPlans.has(planId)) {
+    const controller = this.runningPlans.get(planId);
+    // An aborted run has already persisted 'cancelled' (terminal); a pause
+    // (e.g. a user_input step finishing after the abort) must not reopen it.
+    if (!controller || controller.signal.aborted) {
       return false;
     }
 
@@ -252,6 +262,14 @@ export class PlanExecutor extends EventEmitter {
       throw new Error(`Plan is not paused: ${planId}`);
     }
 
+    // pause() persists 'paused' at once, but the run only exits after its
+    // in-flight step finishes. Refuse BEFORE touching state: clearing the flag
+    // and writing 'running' here would let the exiting run record 'running'
+    // as its final status, leaving no run behind a plan nothing can control.
+    if (this.runningPlans.has(planId)) {
+      throw new Error(`Plan is still pausing (a step is in flight): ${planId}`);
+    }
+
     this.pausedPlans.delete(planId);
     await this.planService.updatePlan(this.config.userId, planId, { status: 'running' });
     await this.planService.logEvent(this.config.userId, planId, 'resumed');
@@ -264,9 +282,19 @@ export class PlanExecutor extends EventEmitter {
    * Abort a running plan
    */
   async abort(planId: string): Promise<boolean> {
-    const controller = this.runningPlans.get(planId);
+    let controller = this.runningPlans.get(planId);
     if (!controller) {
-      return false;
+      // A paused plan has no live run but is still resumable: cancel it so
+      // Abort is not a silent no-op that a later resume() would undo.
+      const plan = await this.planService.getPlan(this.config.userId, planId);
+      controller = this.runningPlans.get(planId);
+      if (!controller) {
+        if (plan?.status !== 'paused') return false;
+        this.pausedPlans.delete(planId);
+        await this.planService.updatePlan(this.config.userId, planId, { status: 'cancelled' });
+        await this.planService.logEvent(this.config.userId, planId, 'cancelled');
+        return true;
+      }
     }
 
     controller.abort();
@@ -366,6 +394,7 @@ export class PlanExecutor extends EventEmitter {
     signal: AbortSignal
   ): Promise<void> {
     let waveNum = 0;
+    let stallCount = 0;
 
     while (true) {
       // Yield to event loop
@@ -402,37 +431,25 @@ export class PlanExecutor extends EventEmitter {
         );
 
         if (!hasPendingOrRunning) {
+          // abort() may have persisted 'cancelled' while we were polling;
+          // never overwrite that terminal status with 'completed'.
+          if (signal.aborted) throw new Error('Plan execution aborted');
           await this.planService.updatePlan(this.config.userId, planId, { status: 'completed' });
           await this.planService.recalculateProgress(this.config.userId, planId);
           return;
         }
 
-        // Some steps might be waiting for dependencies - check for deadlock
-        const hasRunnableSteps = allSteps.some(
-          (s) => s.status === 'pending' && s.dependencies.length === 0
-        );
-        if (!hasRunnableSteps) {
-          // Check if all remaining pending steps have unmet dependencies
-          const blockedSteps = allSteps.filter(
-            (s) => s.status === 'pending' && s.dependencies.length > 0
-          );
-          const allBlocked = blockedSteps.every(
-            (s) =>
-              !s.dependencies.some((depId) => {
-                const depStep = allSteps.find((step) => step.id === depId);
-                return depStep?.status === 'completed';
-              })
-          );
-          if (allBlocked && blockedSteps.length > 0) {
-            for (const s of blockedSteps) {
-              await this.planService.updateStep(this.config.userId, s.id, { status: 'blocked' });
-            }
-            await this.planService.updatePlan(this.config.userId, planId, {
-              status: 'failed',
-              error: 'Dependency deadlock: all pending steps have unmet dependencies',
-            });
-            throw new Error('Dependency deadlock: all pending steps have unmet dependencies');
-          }
+        // Only steps left in 'running' remain. Each wave is awaited before the
+        // next poll, so none of them are ours: they are stale and will never
+        // finish. Bound the wait instead of polling forever.
+        stallCount++;
+        if (stallCount >= PLAN_MAX_STALL) {
+          const stalledError = 'Plan stalled: steps left in running state never completed';
+          await this.planService.updatePlan(this.config.userId, planId, {
+            status: 'failed',
+            error: stalledError,
+          });
+          throw new Error(stalledError);
         }
 
         // Wait and retry
@@ -449,10 +466,25 @@ export class PlanExecutor extends EventEmitter {
       }
 
       if (readySteps.length === 0) {
-        // No ready steps yet, wait for running steps to complete
+        // Nothing is in flight between waves, so a pending step whose
+        // dependencies are unmet now (failed / skipped / missing dependency)
+        // can never become ready: bound the wait like the sequential path.
+        stallCount++;
+        this.log(`No runnable steps (stall ${stallCount}/${PLAN_MAX_STALL})`);
+        if (stallCount >= PLAN_MAX_STALL) {
+          for (const s of pendingSteps) {
+            await this.planService.updateStep(this.config.userId, s.id, { status: 'blocked' });
+          }
+          await this.planService.updatePlan(this.config.userId, planId, {
+            status: 'failed',
+            error: 'Dependency deadlock: all pending steps have unmet dependencies',
+          });
+          throw new Error('Dependency deadlock: all pending steps have unmet dependencies');
+        }
         await new Promise((r) => setTimeout(r, PLAN_STALL_RETRY_MS));
         continue;
       }
+      stallCount = 0;
 
       // Execute this wave
       waveNum++;
@@ -540,6 +572,9 @@ export class PlanExecutor extends EventEmitter {
       // Get next pending step
       const step = await this.planService.getNextStep(this.config.userId, planId);
       if (!step) {
+        // abort() may have persisted 'cancelled' while getNextStep was in
+        // flight; never overwrite that terminal status with 'completed'.
+        if (signal.aborted) throw new Error('Plan execution aborted');
         // All steps completed
         await this.planService.updatePlan(this.config.userId, planId, { status: 'completed' });
         await this.planService.recalculateProgress(this.config.userId, planId);
@@ -616,11 +651,16 @@ export class PlanExecutor extends EventEmitter {
     await this.planService.logEvent(this.config.userId, planId, 'step_started', step.id);
     this.emit('step:started', plan, step);
 
+    // Per-attempt signal, aborted when the plan is aborted OR this attempt
+    // times out. executeWithTimeout cannot cancel the handler, so without it a
+    // timed-out handler (e.g. loop) keeps calling tools after the step has
+    // already been failed, skipped or retried.
+    const stepAbort = new AbortController();
     const context: StepExecutionContext = {
       plan,
       step,
       previousResults: results,
-      abortSignal: signal,
+      abortSignal: stepAbort.signal,
     };
 
     try {
@@ -632,7 +672,19 @@ export class PlanExecutor extends EventEmitter {
 
       // Execute with timeout
       const timeout = step.timeoutMs ?? this.config.defaultTimeout;
-      const result = await this.executeWithTimeout(() => handler(step.config, context), timeout);
+      const onPlanAbort = () => stepAbort.abort();
+      if (signal.aborted) stepAbort.abort();
+      else signal.addEventListener('abort', onPlanAbort, { once: true });
+      let result: StepResult;
+      try {
+        result = await this.executeWithTimeout(
+          () => handler(step.config, context),
+          timeout,
+          () => stepAbort.abort()
+        );
+      } finally {
+        signal.removeEventListener('abort', onPlanAbort);
+      }
 
       // Handle result
       if (result.success) {
@@ -672,8 +724,8 @@ export class PlanExecutor extends EventEmitter {
           await this.pause(planId);
         }
 
-        // Handle approval required
-        if (result.requiresApproval) {
+        // Handle approval required (not for an aborted run: 'cancelled' is terminal)
+        if (result.requiresApproval && !signal.aborted) {
           await this.planService.updatePlan(this.config.userId, planId, { status: 'paused' });
           this.emit('approval:required', plan, step, result.data);
           this.pausedPlans.add(planId);
@@ -729,13 +781,18 @@ export class PlanExecutor extends EventEmitter {
     }
   }
 
-  private async executeWithTimeout<T>(fn: () => Promise<T>, timeout: number): Promise<T> {
+  private async executeWithTimeout<T>(
+    fn: () => Promise<T>,
+    timeout: number,
+    onTimeout?: () => void
+  ): Promise<T> {
     let settled = false;
 
     return new Promise<T>((resolve, reject) => {
       const timer = setTimeout(() => {
         if (!settled) {
           settled = true;
+          onTimeout?.();
           reject(new Error(`Step timed out after ${timeout}ms`));
         }
       }, timeout);
@@ -1024,14 +1081,27 @@ export class PlanExecutor extends EventEmitter {
     });
 
     // Sub-plan handler
-    this.registerHandler('sub_plan', async (config, _context) => {
+    this.registerHandler('sub_plan', async (config, context) => {
       if (!config.subPlanId) {
         return { success: false, error: 'No sub-plan ID specified' };
       }
+      const subPlanId = config.subPlanId;
+      if (context.abortSignal?.aborted) {
+        return { success: false, error: 'Sub-plan not started: parent step aborted' };
+      }
+
+      // The child run owns its own AbortController; cascade the parent step's
+      // abort (plan cancel or step timeout) so the child does not keep running.
+      const cascadeAbort = () => {
+        this.abort(subPlanId).catch((error) => {
+          log.warn(`Failed to abort sub-plan ${subPlanId}: ${getErrorMessage(error)}`);
+        });
+      };
+      context.abortSignal?.addEventListener('abort', cascadeAbort, { once: true });
 
       // Execute sub-plan
       try {
-        const result = await this.execute(config.subPlanId);
+        const result = await this.execute(subPlanId);
         return {
           success: result.status === 'completed',
           data: result,
@@ -1042,6 +1112,8 @@ export class PlanExecutor extends EventEmitter {
           success: false,
           error: getErrorMessage(error, 'Sub-plan execution failed'),
         };
+      } finally {
+        context.abortSignal?.removeEventListener('abort', cascadeAbort);
       }
     });
   }

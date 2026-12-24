@@ -54,13 +54,29 @@ const mockAgent = {
 
 const mockConnection = {
   closed: new Promise(() => {}), // Never resolves
+  close: vi.fn(async () => {}),
 };
 
 vi.mock('@agentclientprotocol/sdk', () => ({
-  ClientSideConnection: vi.fn().mockImplementation(function (factory: any, _stream: any) {
-    // Call factory to set up agent reference
-    factory(mockAgent);
-    return mockConnection;
+  client: vi.fn(() => {
+    const requestHandlers: Record<string, (params: unknown) => unknown> = {
+      initialize: mockAgent.initialize,
+      authenticate: mockAgent.authenticate,
+      'session/new': mockAgent.newSession,
+      'session/prompt': mockAgent.prompt,
+      'session/set_mode': mockAgent.setSessionMode,
+    };
+    return {
+      onRequest: vi.fn().mockReturnThis(),
+      onNotification: vi.fn().mockReturnThis(),
+      connect: vi.fn(() => ({
+        ...mockConnection,
+        agent: {
+          request: (method: string, params: unknown) => requestHandlers[method]!(params),
+          notify: (_method: string, params: unknown) => mockAgent.cancel(params),
+        },
+      })),
+    };
   }),
   ndJsonStream: vi.fn(() => ({})),
   PROTOCOL_VERSION: 1,

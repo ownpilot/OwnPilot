@@ -1040,12 +1040,15 @@ function renderMetricGrid(data: Record<string, unknown>): string {
 }
 
 function renderTable(data: Record<string, unknown>): string {
-  const headers = asArray(data.headers).map((h) => asString(h) ?? '');
+  // A pipe or a line break inside a cell would add a column / split the row in a markdown table.
+  const cell = (value: unknown): string =>
+    (asString(value) ?? '').replace(/[\r\n]+/g, ' ').replace(/\|/g, '\\|');
+  const headers = asArray(data.headers).map(cell);
   const rawRows = asArray(data.rows);
   const rows: string[][] = rawRows
     .map((row) => {
-      if (Array.isArray(row)) return row.map((cell) => asString(cell) ?? '');
-      if (isRecord(row)) return headers.map((h) => asString(row[h]) ?? '');
+      if (Array.isArray(row)) return row.map(cell);
+      if (isRecord(row)) return asArray(data.headers).map((h) => cell(row[asString(h) ?? '']));
       return [];
     })
     .filter((row) => row.length > 0);
@@ -1229,6 +1232,15 @@ function renderWidgetAsText(widget: ParsedWidget): string {
 }
 
 function flattenChatWidgetsInText(content: string): string {
+  return collapseBlankLines(flattenWidgetTags(content));
+}
+
+/** Removing a widget leaves its surrounding blank lines behind; squeeze runs of 3+ newlines. */
+function collapseBlankLines(text: string): string {
+  return text.replace(/\n{3,}/g, '\n\n');
+}
+
+function flattenWidgetTags(content: string): string {
   let index = 0;
   let result = '';
   let match: ReturnType<typeof findNextWidgetTag>;
@@ -1269,5 +1281,5 @@ export function flattenChatWidgetsToText(content: string): string {
   }
 
   result += flattenChatWidgetsInText(content.slice(lastIndex));
-  return result.replace(/\n{3,}/g, '\n\n');
+  return result;
 }

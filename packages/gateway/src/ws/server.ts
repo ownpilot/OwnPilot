@@ -137,7 +137,11 @@ function getCookieValue(cookieHeader: string | undefined, name: string): string 
   for (const part of cookieHeader.split(';')) {
     const [rawKey, ...rawValue] = part.trim().split('=');
     if (rawKey === name) {
-      return decodeURIComponent(rawValue.join('='));
+      try {
+        return decodeURIComponent(rawValue.join('='));
+      } catch {
+        return null; // malformed %-escape: treat as no cookie, not a thrown upgrade
+      }
     }
   }
   return null;
@@ -381,7 +385,18 @@ export class WSGateway {
       const request = args[0] as IncomingMessage;
       const socket = args[1] as import('stream').Duplex;
       const head = args[2] as Buffer;
-      const url = new URL(request.url ?? '/', `http://${request.headers.host}`);
+      // Every early exit below must answer AND destroy the socket: once Node
+      // emits 'upgrade' the socket is detached from the HTTP server's timeouts,
+      // so a throw that skips the reply (malformed Host → Invalid URL, auth
+      // backend rejecting) would leave it open until the client gives up.
+      let url: URL;
+      try {
+        url = new URL(request.url ?? '/', `http://${request.headers.host}`);
+      } catch {
+        socket.write('HTTP/1.1 400 Bad Request\r\n\r\n');
+        socket.destroy();
+        return;
+      }
 
       if (url.pathname === this.config.path) {
         // Rate limit auth attempts per IP
@@ -395,8 +410,16 @@ export class WSGateway {
 
         // Authenticate before upgrading: API key via Authorization header,
         // ownpilot.auth.* subprotocol, deprecated query param, or HttpOnly UI session cookie.
-        const auth = getWsAuth(request, url);
-        if (!(await validateWsAuth(auth))) {
+        let authorized: boolean;
+        try {
+          authorized = await validateWsAuth(getWsAuth(request, url));
+        } catch (err) {
+          log.error('WebSocket auth check failed', { error: getErrorMessage(err) });
+          socket.write('HTTP/1.1 503 Service Unavailable\r\n\r\n');
+          socket.destroy();
+          return;
+        }
+        if (!authorized) {
           log.warn('WebSocket connection rejected: invalid or missing token');
           socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
           socket.destroy();
