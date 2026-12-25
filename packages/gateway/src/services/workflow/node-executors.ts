@@ -10,7 +10,7 @@
  *   control-flow.ts   — executeConditionNode, executeSwitchNode, executeMergeNode
  *   io.ts             — executeHttpRequestNode, executeDelayNode,
  *                       executeNotificationNode, executeWebhookResponseNode
- *   data.ts           — executeDataStoreNode, clearDataStore,
+ *   data.ts           — executeDataStoreNode,
  *                       executeSchemaValidatorNode, executeFilterNode,
  *                       executeMapNode, executeAggregateNode
  *   claw.ts           — executeClawNode
@@ -38,7 +38,6 @@ export {
   executeWebhookResponseNode,
 } from './executors/io.js';
 export {
-  clearDataStore,
   executeDataStoreNode,
   executeSchemaValidatorNode,
   executeFilterNode,

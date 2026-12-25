@@ -29,6 +29,24 @@ const mockToolService = {
   getCount: vi.fn(),
 };
 
+const stored = vi.hoisted(() => new Map<string, Map<string, unknown>>());
+vi.mock('../../db/repositories/workflows/data-store.js', () => {
+  const of = (ns: string) => stored.get(ns) ?? stored.set(ns, new Map()).get(ns)!;
+  return {
+    workflowDataStoreRepo: {
+      get: async (ns: string, key: string) => of(ns).get(key) ?? null,
+      has: async (ns: string, key: string) => of(ns).has(key),
+      list: async (ns: string) => [...of(ns).keys()],
+      delete: async (ns: string, key: string) => of(ns).delete(key),
+      set: async (ns: string, key: string, value: unknown) => {
+        const previous = of(ns).get(key) ?? null;
+        of(ns).set(key, value);
+        return previous;
+      },
+    },
+  };
+});
+
 vi.mock('./template-resolver.js', () => ({
   resolveTemplates: vi.fn((args: Record<string, unknown>) => args),
   resolveCodeTemplates: vi.fn((code: string) => code),
@@ -156,7 +174,6 @@ import {
   executeNotificationNode,
   executeMergeNode,
   executeSwitchNode,
-  clearDataStore,
   executeDataStoreNode,
   executeAggregateNode,
 } from './node-executors.js';
@@ -1691,11 +1708,11 @@ describe('executeSwitchNode', () => {
 
 describe('executeDataStoreNode', () => {
   beforeEach(() => {
-    clearDataStore();
+    stored.clear();
     vi.mocked(resolveTemplates).mockImplementation((args: Record<string, unknown>) => args);
   });
 
-  it('allows list operation without a key', () => {
+  it('allows list operation without a key', async () => {
     const setNode = makeNode('store_set', 'dataStoreNode', {
       operation: 'set',
       key: 'answer',
@@ -1707,30 +1724,30 @@ describe('executeDataStoreNode', () => {
       namespace: 'test',
     });
 
-    expect(executeDataStoreNode(setNode, {}, {}).status).toBe('success');
-    const result = executeDataStoreNode(listNode, {}, {});
+    expect((await executeDataStoreNode(setNode, {}, {})).status).toBe('success');
+    const result = await executeDataStoreNode(listNode, {}, {});
 
     expect(result.status).toBe('success');
     expect(result.output).toEqual(['answer']);
     expect(result.resolvedArgs).toEqual({ operation: 'list', namespace: 'test' });
   });
 
-  it('returns error for keyless non-list operations', () => {
+  it('returns error for keyless non-list operations', async () => {
     const node = makeNode('store_get', 'dataStoreNode', { operation: 'get' });
 
-    const result = executeDataStoreNode(node, {}, {});
+    const result = await executeDataStoreNode(node, {}, {});
 
     expect(result.status).toBe('error');
     expect(result.error).toContain('key is required');
   });
 
-  it('returns error for unsupported operations', () => {
+  it('returns error for unsupported operations', async () => {
     const node = makeNode('store_bad', 'dataStoreNode', {
       operation: 'append',
       key: 'answer',
     });
 
-    const result = executeDataStoreNode(node, {}, {});
+    const result = await executeDataStoreNode(node, {}, {});
 
     expect(result.status).toBe('error');
     expect(result.error).toContain('Unsupported DataStore operation');
