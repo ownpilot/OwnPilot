@@ -45,12 +45,7 @@ import {
   STATIC_ASSET_MAX_AGE,
 } from './config/defaults.js';
 
-// Re-export so existing callers (server.ts) keep working; the
-// implementation lives in utils/cors-origin.ts to avoid the
-// app.ts ↔ ws/server.ts circular dependency that wsGateway already
-// creates from the other direction.
-export { sanitizeCorsOriginsFromEnv } from './utils/cors-origin.js';
-import { sanitizeCorsOriginsFromEnv as _sanitizeCorsOriginsFromEnv } from './utils/cors-origin.js';
+import { httpOriginsFromEnv } from './utils/cors-origin.js';
 import { isSecureRequest } from './utils/trusted-proxy.js';
 
 // Resolve UI dist path relative to this file (works in both dev and Docker)
@@ -66,19 +61,7 @@ const INDEX_HTML = UI_AVAILABLE ? readFileSync(resolve(UI_DIST_PATH, 'index.html
 const DEFAULT_CONFIG: GatewayConfig = {
   port: 8080,
   host: '127.0.0.1',
-  // Default to localhost only. In production, set the CORS_ORIGINS env var
-  // (comma-separated list of allowed origins, e.g. "https://my-domain.com,https://app.my-domain.com").
-  // The filter logic lives in sanitizeCorsOriginsFromEnv() below so it
-  // also applies to the loadConfig() path in server.ts, which previously
-  // bypassed the wildcard/scheme filter when CORS_ORIGINS was set.
-  corsOrigins: (() => {
-    const uiPort = process.env.UI_PORT || '8199';
-    return [
-      `http://localhost:${uiPort}`,
-      `http://127.0.0.1:${uiPort}`,
-      ..._sanitizeCorsOriginsFromEnv(process.env.CORS_ORIGINS),
-    ];
-  })(),
+  corsOrigins: httpOriginsFromEnv(),
   rateLimit: {
     windowMs: RATE_LIMIT_WINDOW_MS,
     maxRequests: RATE_LIMIT_MAX_REQUESTS,

@@ -29,7 +29,7 @@ import {
 } from '../config/defaults.js';
 import { createLoginThrottle } from '../utils/login-throttle.js';
 import { UI_SESSION_COOKIE } from '../utils/ui-session-cookie.js';
-import { sanitizeCorsOriginsFromEnv } from '../utils/cors-origin.js';
+import { wsOriginsFromEnv } from '../utils/cors-origin.js';
 // Lazy-imported to break circular dependency: routes/agents.ts ↔ ws/server.ts
 import { getErrorMessage } from '../utils/common.js';
 import { handleWebChatMessage } from './webchat-handler.js';
@@ -782,7 +782,7 @@ export function resetAuthRateLimit(): void {
 
 /**
  * Global WebSocket gateway instance.
- * Reads WS_ALLOWED_ORIGINS or falls back to CORS_ORIGINS env var.
+ * Its origins come from wsOriginsFromEnv().
  * Empty list = falls back to DEFAULT_LOCALHOST_WS_ORIGINS (CSWSH defense).
  *
  * Shares the same sanitizer as the HTTP CORS layer (CORS-001): strips
@@ -791,7 +791,7 @@ export function resetAuthRateLimit(): void {
  * "file:///etc/passwd" from silently joining the WS allow-list.
  */
 const _rawWsOrigins = process.env.WS_ALLOWED_ORIGINS ?? process.env.CORS_ORIGINS;
-const _wsAllowedOrigins = sanitizeCorsOriginsFromEnv(_rawWsOrigins);
+const _wsAllowedOrigins = wsOriginsFromEnv();
 if (_rawWsOrigins && _rawWsOrigins.includes('*')) {
   log.warn(
     '[WARN] WS: origins env contains "*" — stripped. WS connections will use the configured non-wildcard origins (or localhost defaults).'

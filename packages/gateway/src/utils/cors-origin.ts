@@ -42,3 +42,30 @@ export function sanitizeCorsOriginsFromEnv(raw: string | undefined): string[] {
     });
   return [...new Set(origins)];
 }
+
+/**
+ * The UI that a developer runs on this computer next to the gateway. In
+ * production the gateway serves the UI itself, so nothing is added there.
+ */
+function localUiOrigins(): string[] {
+  if (process.env.NODE_ENV === 'production') return [];
+  const port = process.env.UI_PORT || '8199';
+  return [`http://localhost:${port}`, `http://127.0.0.1:${port}`];
+}
+
+/** The origins that may call the HTTP API: CORS_ORIGINS and the local UI. */
+export function httpOriginsFromEnv(): string[] {
+  return [
+    ...new Set([...localUiOrigins(), ...sanitizeCorsOriginsFromEnv(process.env.CORS_ORIGINS)]),
+  ];
+}
+
+/**
+ * The origins that may open a WebSocket: exactly WS_ALLOWED_ORIGINS when it is
+ * set, else the same as for the HTTP API. Empty when neither variable names one.
+ */
+export function wsOriginsFromEnv(): string[] {
+  const { WS_ALLOWED_ORIGINS, CORS_ORIGINS } = process.env;
+  if (WS_ALLOWED_ORIGINS !== undefined) return sanitizeCorsOriginsFromEnv(WS_ALLOWED_ORIGINS);
+  return sanitizeCorsOriginsFromEnv(CORS_ORIGINS).length > 0 ? httpOriginsFromEnv() : [];
+}
