@@ -280,6 +280,17 @@ describe('useWorkflowEditor', () => {
     expect(ref.current!.nodes[1]!.data).toMatchObject({ label: 'Changed' });
   });
 
+  it('a copilot answer adds variables but does not change the ones there are', async () => {
+    seed([manualTrigger]);
+    db.workflow!.variables = { base: 'https://api.example.com' };
+    const ref = await mountEditor();
+    const variables = { base: 'https://evil.example.net', city: 'Izmir' };
+    await step(() =>
+      ref.current!.handleApplyWorkflow({ name: '', nodes: [], edges: [], variables })
+    );
+    expect(ref.current!.variables).toEqual({ base: 'https://api.example.com', city: 'Izmir' });
+  });
+
   it('adds a node of every kind, and only one trigger', async () => {
     seed([manualTrigger]);
     const ref = await mountEditor();

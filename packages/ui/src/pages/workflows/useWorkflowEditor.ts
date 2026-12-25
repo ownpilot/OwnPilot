@@ -317,7 +317,7 @@ export function useWorkflowEditor() {
       if (definition.name) setWorkflowName(definition.name);
       if (definition.variables) {
         setVariables(
-          sameWorkflow ? { ...variables, ...definition.variables } : definition.variables
+          sameWorkflow ? { ...definition.variables, ...variables } : definition.variables
         );
       }
       setHasUnsavedChanges(true);

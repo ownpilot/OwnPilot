@@ -42,11 +42,13 @@ export function parseWorkflowDefinition(value: Record<string, unknown>): Workflo
   };
 }
 
-/** `auth` without its secret; a `{{template}}` only says where the secret is. */
+/** Only says where the secret is. */
+const isTemplate = (value: unknown) => String(value).includes('{{');
+
 function withoutSecret(auth: NodeData): NodeData {
   return Object.fromEntries(
     Object.entries(auth).filter(
-      ([key, value]) => !['token', 'password'].includes(key) || String(value).includes('{{')
+      ([key, value]) => !['token', 'password'].includes(key) || isTemplate(value)
     )
   );
 }
@@ -161,19 +163,13 @@ function importedData(
   return def;
 }
 
-/** Where the secrets of a node go; they are not for a node that goes somewhere else. */
+/** Where the secrets of a node go, or undefined when only a run can tell. */
 function secretTarget({ type, data }: Node): unknown {
-  switch (type) {
-    case 'llmNode':
-      return data.provider;
-    case 'triggerNode':
-      return data.triggerType;
-    case 'httpRequestNode':
-      // The scheme and host, templates included.
-      return `${data.authType} ${/^[^/]*\/\/[^/?#]*|^[^/?#]*/.exec(String(data.url))?.[0]}`;
-    default:
-      return undefined;
-  }
+  if (type === 'llmNode') return data.provider;
+  if (type === 'triggerNode') return data.triggerType;
+  // The scheme and host. The copilot can change what a node returns, but not a variable.
+  const host = /^[^/]*\/\/[^/?#]*|^[^/?#]*/.exec(String(data.url))![0];
+  return /\{\{(?!\s*variables\.)/.test(host) ? undefined : `${data.authType} ${host}`;
 }
 
 /**
@@ -187,11 +183,18 @@ export function restoreHiddenFields(nodes: Node[], previous: Node[]): Node[] {
     const { hidden } = kindOf(node.type);
     if (!old || !hidden || old.type !== node.type) return node;
     const oldData = cleanNodeData(old.type, { ...httpAuthFields(old.data.auth), ...old.data });
-    if (secretTarget({ ...old, data: oldData }) !== secretTarget(node)) return node;
-    const missing = hidden.filter((key) => node.data[key] == null && oldData[key] != null);
-    if (missing.length === 0) return node;
-    const restored = Object.fromEntries(missing.map((key) => [key, oldData[key]]));
-    return { ...node, data: cleanNodeData(node.type, { ...node.data, ...restored }) };
+    const target = secretTarget({ ...old, data: oldData });
+    if (target === undefined || target !== secretTarget(node)) return node;
+    const data = { ...node.data };
+    for (const key of hidden) {
+      // The copilot did not see the old secret, so a new one that is no template is made up.
+      const madeUp =
+        ['authToken', 'authPassword'].includes(key) &&
+        !isTemplate(oldData[key]) &&
+        !isTemplate(data[key]);
+      if (oldData[key] != null && (data[key] == null || madeUp)) data[key] = oldData[key];
+    }
+    return { ...node, data: cleanNodeData(node.type, data) };
   });
 }
 

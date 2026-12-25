@@ -117,6 +117,33 @@ describe('secrets', () => {
     expect(JSON.stringify(node)).not.toContain('sk-secret');
   });
 
+  it('does not let a made-up token replace the real one, but a template may', () => {
+    const answer = (token: string) =>
+      restoreHiddenFields([http({ authToken: token })], [http()])[0]!.data;
+    expect(answer('YOUR_TOKEN')).toMatchObject({
+      authToken: 'sk-secret',
+      auth: { token: 'sk-secret' },
+    });
+    expect(answer('{{variables.key}}').authToken).toBe('{{variables.key}}');
+    // The copilot saw this one, so it may change it.
+    const [node] = restoreHiddenFields(
+      [http({ authToken: 'new' })],
+      [http({ authToken: '{{x}}' })]
+    );
+    expect(node!.data.authToken).toBe('new');
+  });
+
+  it('gives no token to a host that another node decides', () => {
+    const restored = (url: string) => {
+      const [after] = roundTrip([http({ url })]);
+      return JSON.stringify(restoreHiddenFields([after!], [http({ url })])).includes('sk-secret');
+    };
+    expect(restored('{{variables.base}}/a')).toBe(true);
+    expect(restored('{{node_2.output}}/a')).toBe(false);
+    expect(restored('https://{{node_2.output.host}}/a')).toBe(false);
+    expect(restored('https://api.example.com/{{node_2.output.id}}')).toBe(true);
+  });
+
   it('does not give the key of one provider to another', () => {
     const before = [make('llmNode', { provider: 'openai', apiKey: 'k' })];
     const [node] = restoreHiddenFields([make('llmNode', { provider: 'google' })], before);
