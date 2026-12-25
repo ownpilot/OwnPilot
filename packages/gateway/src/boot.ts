@@ -80,6 +80,7 @@ import { getGoalService } from './services/goal-service.js';
 import { getTriggerService } from './services/trigger-service.js';
 import { getPlanService } from './services/plan-service.js';
 import { createResourceServiceImpl } from './services/resource/service.js';
+import { isLoopbackHost, normalizeHost } from './utils/bind-host.js';
 import { stopAllRateLimiters } from './middleware/rate-limit.js';
 import { getApprovalManager } from './autonomy/approvals.js';
 
@@ -123,7 +124,7 @@ function loadConfig(): Partial<GatewayConfig> {
 
   return {
     port: parseInt(process.env.PORT ?? '8080', 10) || 8080,
-    host: process.env.HOST ?? '127.0.0.1',
+    host: normalizeHost(process.env.HOST) ?? '127.0.0.1',
     // CORS-001: filter wildcard and non-http(s) origins so loadConfig()
     // honors the same gate as DEFAULT_CONFIG. Returning `undefined` when
     // CORS_ORIGINS isn't set keeps DEFAULT_CONFIG's localhost fallback.
@@ -416,6 +417,9 @@ export async function startGateway(overrides: Partial<GatewayConfig> = {}): Prom
   }
 
   const config = { ...loadConfig(), ...overrides };
+  config.host = normalizeHost(config.host) ?? '127.0.0.1';
+  // Rate limiting looks here for the address the server listens on.
+  process.env.HOST = config.host;
   const app = createApp(config);
 
   // WS-AUTH-SOURCE: hand the WebSocket layer the SAME resolved auth (DB-or-env
@@ -425,10 +429,11 @@ export async function startGateway(overrides: Partial<GatewayConfig> = {}): Prom
     type: config.auth?.type ?? 'none',
     apiKeys: config.auth?.apiKeys,
     jwtSecret: config.auth?.jwtSecret,
+    localOnly: isLoopbackHost(config.host),
   });
 
   const port = config.port ?? 8080;
-  const host = config.host ?? '0.0.0.0';
+  const host = config.host;
 
   // Security: warn if binding to all interfaces without authentication
   if (host === '0.0.0.0' && config.auth?.type === 'none') {
@@ -712,7 +717,7 @@ export async function startGateway(overrides: Partial<GatewayConfig> = {}): Prom
 
   // Security warnings at startup
   if (config.auth?.type === 'none' || !config.auth?.type) {
-    const isExposed = host !== '127.0.0.1' && host !== 'localhost' && host !== '::1';
+    const isExposed = !isLoopbackHost(host);
     if (isExposed) {
       log.warn('==========================================================');
       log.warn('  SECURITY WARNING: Auth DISABLED on a network interface!');
@@ -732,7 +737,7 @@ export async function startGateway(overrides: Partial<GatewayConfig> = {}): Prom
     // login instead of a programmatic Authorization header.
     const { isPasswordConfigured } = await import('./services/ui-session.js');
     if (!isPasswordConfigured()) {
-      const isExposed = host !== '127.0.0.1' && host !== 'localhost' && host !== '::1';
+      const isExposed = !isLoopbackHost(host);
       if (isExposed) {
         log.warn(
           `No UI password set on exposed HOST=${host}. AUTH_TYPE=${config.auth.type} still protects HTTP and WebSocket APIs, but browser UI login requires a UI password.`

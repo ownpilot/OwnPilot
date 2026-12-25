@@ -20,9 +20,10 @@ export async function resolveGatewayAuth(): Promise<NonNullable<GatewayConfig['a
     dbApiKeys?.split(',').filter(Boolean) ?? process.env.API_KEYS?.split(',').filter(Boolean);
   const jwtSecret = dbJwtSecret ?? process.env.JWT_SECRET;
 
-  // A type chosen with `ownpilot config set gateway_auth_type` decides; one that
-  // lacks its key keeps the API closed instead of opening it.
-  const chosen = await settingsRepo.get<string>(GATEWAY_AUTH_TYPE_KEY);
+  // A chosen type decides; one that lacks its key keeps the API closed instead of
+  // opening it. AUTH_TYPE=none does not switch configured keys off.
+  const envType = process.env.AUTH_TYPE === 'none' ? undefined : process.env.AUTH_TYPE;
+  const chosen = (await settingsRepo.get<string>(GATEWAY_AUTH_TYPE_KEY)) ?? envType;
   if (chosen === 'none') return { type: 'none' };
   if (chosen === 'jwt') return { type: 'jwt', jwtSecret };
   if (chosen === 'api-key') return { type: 'api-key', apiKeys };

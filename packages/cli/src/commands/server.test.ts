@@ -14,7 +14,8 @@ describe('startServer', () => {
   beforeEach(() => {
     settings.clear();
     startGateway.mockClear();
-    for (const name of ['API_KEYS', 'JWT_SECRET', 'HOST']) vi.stubEnv(name, undefined);
+    for (const name of ['API_KEYS', 'JWT_SECRET', 'AUTH_TYPE', 'HOST', 'NODE_ENV'])
+      vi.stubEnv(name, undefined);
     vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.spyOn(console, 'error').mockImplementation(() => {});
   });
@@ -49,10 +50,13 @@ describe('startServer', () => {
     await startServer({ port: '3000', host: '0.0.0.0' });
     vi.stubEnv('HOST', '192.168.1.5');
     await startServer({ port: '3000' });
+    vi.stubEnv('HOST', ' ');
+    await startServer({ port: '3000', host: '' });
 
     expect(startGateway.mock.calls.map(([config]) => config.host)).toEqual([
       '0.0.0.0',
       '192.168.1.5',
+      '127.0.0.1', // an empty host would open every interface
     ]);
   });
 
@@ -82,6 +86,18 @@ describe('startServer', () => {
       {},
       { type: 'api-key', apiKeys: undefined },
     ],
+    [
+      'AUTH_TYPE, which stays closed without its key',
+      {},
+      { AUTH_TYPE: 'api-key' },
+      { type: 'api-key', apiKeys: undefined },
+    ],
+    [
+      'the keys although AUTH_TYPE says none',
+      { gateway_api_keys: 'a' },
+      { AUTH_TYPE: 'none' },
+      { type: 'api-key', apiKeys: ['a'] },
+    ],
   ])('takes authentication from %s', async (_name, stored, env, auth) => {
     for (const [key, value] of Object.entries(stored)) settings.set(key, value);
     for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value);
@@ -99,6 +115,17 @@ describe('startServer', () => {
       auth: { type: 'none' },
       rateLimit: undefined,
     });
+  });
+
+  it('refuses to open an unprotected production gateway to the network', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.spyOn(process, 'exit').mockImplementation(() => {
+      throw new Error('exit');
+    });
+    await expect(startServer({ port: '3000', host: '0.0.0.0', auth: false })).rejects.toThrow(
+      'exit'
+    );
+    expect(startGateway).not.toHaveBeenCalled();
   });
 
   it.each(['abc', '0', '70000', '80x'])('refuses the port %s', async (port) => {

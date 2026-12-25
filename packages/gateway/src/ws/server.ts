@@ -79,17 +79,21 @@ let resolvedWsAuth: {
   type: 'none' | 'api-key' | 'jwt';
   apiKeys: string[];
   jwtSecret?: string;
+  localOnly: boolean;
 } | null = null;
 
 export function setWsAuthConfig(cfg: {
   type: 'none' | 'api-key' | 'jwt';
   apiKeys?: string[];
   jwtSecret?: string;
+  /** The server listens on this computer only. */
+  localOnly?: boolean;
 }): void {
   resolvedWsAuth = {
     type: cfg.type,
     apiKeys: (cfg.apiKeys ?? []).filter(Boolean),
     jwtSecret: cfg.jwtSecret,
+    localOnly: cfg.localOnly ?? false,
   };
 }
 
@@ -121,7 +125,8 @@ async function validateWsAuth(auth: WsAuth): Promise<boolean> {
     // No API keys configured — but if UI password is set, require a valid session token
     // (the check above already failed, so reject)
     if (isPasswordConfigured()) return false;
-    return true;
+    // The passwordless owner is let in on this computer only, as on the HTTP side.
+    return resolvedWsAuth?.localOnly ?? true;
   }
 
   // Auth enabled but no token provided

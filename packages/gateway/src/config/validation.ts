@@ -9,6 +9,7 @@
  */
 
 import { getLog } from '../services/log.js';
+import { isLoopbackHost } from '../utils/bind-host.js';
 
 const log = getLog('ConfigValidation');
 
@@ -188,8 +189,8 @@ function validateBootConfig(): ValidationResult {
   }
 
   // 5. Production auth guard: non-loopback host + no auth = fatal
-  const host = process.env.HOST ?? '127.0.0.1';
-  const isExposed = host !== '127.0.0.1' && host !== 'localhost' && host !== '::1' && host !== '';
+  const host = process.env.HOST;
+  const isExposed = !isLoopbackHost(host);
   if (isExposed && isProduction) {
     // 5a. Explicit auth disabled on exposed host
     const authType = process.env.AUTH_TYPE ?? '';
@@ -228,7 +229,7 @@ function validateBootConfig(): ValidationResult {
 // ============================================================================
 
 /**
- * Call this at the very top of server.ts main(), before any heavy initialization.
+ * Call this first in startGateway(), before any heavy initialization.
  * In production: exits process with clear error messages on validation failure.
  * In development: logs warnings but allows boot to continue.
  */

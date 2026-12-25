@@ -373,6 +373,26 @@ describe('WSGateway', () => {
       expect(socket.close).not.toHaveBeenCalled();
     });
 
+    it.each([
+      ['this computer only', true],
+      ['the network', false],
+    ])('without any API key, a server for %s lets a client in: %s', async (_who, localOnly) => {
+      delete process.env.API_KEYS;
+      const mod = await import('./server.js');
+      mod.setWsAuthConfig({ type: 'api-key', apiKeys: [], localOnly });
+      const gw = new WSGateway();
+      gw.start();
+
+      const handler = getConnectionHandler();
+      const socket = createMockSocket();
+      const request = createMockRequest('/');
+
+      await handler(socket, request);
+
+      expect(mockSessionManager.create).toHaveBeenCalledTimes(localOnly ? 1 : 0);
+      expect(socket.close).toHaveBeenCalledTimes(localOnly ? 0 : 1);
+    });
+
     it('treats type "none" from setWsAuthConfig as auth-disabled (allows connection)', async () => {
       delete process.env.API_KEYS;
       const mod = await import('./server.js');
