@@ -5,6 +5,8 @@
  * shared by the page and its chart primitives.
  */
 
+import { isDayString, parseLocalDay } from '../../utils/formatters';
+
 export const CHART_COLORS = [
   '#6366f1',
   '#8b5cf6',
@@ -44,6 +46,8 @@ export function fmtTokens(val: number): string {
 }
 
 export function shortDate(iso: string): string {
-  const d = new Date(iso);
+  // Daily cost rows are keyed by a bare 'YYYY-MM-DD' calendar day; new Date()
+  // would read it as UTC midnight and label it the day before west of UTC.
+  const d = isDayString(iso) ? parseLocalDay(iso) : new Date(iso);
   return `${d.getMonth() + 1}/${d.getDate()}`;
 }

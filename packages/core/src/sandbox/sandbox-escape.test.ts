@@ -104,18 +104,25 @@ describe('Prototype pollution', () => {
     expect(result.value!.success).toBe(true);
   });
 
-  it('BLOCKED: Array.prototype mutation', async () => {
+  it('CONTAINED: Array.prototype mutation stays in the sandbox realm', async () => {
+    const hostPush = Array.prototype.push;
     const executor = createSandbox(SANDBOX_CONFIG);
     const result = await executor.execute(`
-      try {
-        Array.prototype.push = function() { return 999; };
-        return 'polluted';
-      } catch(e) {
-        return 'blocked:' + e.message;
-      }
+      Array.prototype.push = function() { return 999; };
+      return [].push(1);
     `);
-    // Blocked by Function pattern (function() { ... })
-    expect(result.ok).toBe(false);
+    // The anonymous `function()` expression is legitimate code (it used to be
+    // rejected only because the validator mistook the keyword for the Function
+    // constructor). The VM context has its OWN Array intrinsics, so the
+    // mutation is visible inside this execution only — never on the host, and
+    // never in the next sandbox.
+    expect(result.ok).toBe(true);
+    expect(result.value!.value).toBe(999);
+    expect(Array.prototype.push).toBe(hostPush);
+    const fresh = await createSandbox(SANDBOX_CONFIG).execute(
+      'const a = []; a.push(1); return a.length;'
+    );
+    expect(fresh.ok && fresh.value.value).toBe(1);
   });
 
   it('BLOCKED: __proto__ write access', async () => {

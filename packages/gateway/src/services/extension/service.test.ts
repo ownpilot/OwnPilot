@@ -43,6 +43,7 @@ const {
     getEnabled: vi.fn(() => [] as unknown[]),
     upsert: vi.fn(),
     updateStatus: vi.fn(),
+    updateSettings: vi.fn(async () => null),
     delete: vi.fn(),
     markRemoved: vi.fn(),
     clearRemoval: vi.fn(),
@@ -446,6 +447,33 @@ describe('ExtensionService', () => {
         manifest.id,
         expect.stringContaining('SKILL.md')
       );
+    });
+  });
+
+  // ==========================================================================
+  // recordNpmSource()
+  // ==========================================================================
+
+  describe('recordNpmSource()', () => {
+    it('merges npmPackage/npmVersion into the existing settings', async () => {
+      mockRepo.getById.mockReturnValue({
+        ...makeRecord(),
+        settings: { keep: 1, npmVersion: '0.9.0' },
+      });
+      await svc.recordNpmSource('test-ext', 'default', '@acme/demo', '1.2.3');
+      expect(mockRepo.updateSettings).toHaveBeenCalledWith('test-ext', {
+        keep: 1,
+        npmPackage: '@acme/demo',
+        npmVersion: '1.2.3',
+      });
+    });
+
+    it('does nothing for a missing or foreign extension', async () => {
+      mockRepo.getById.mockReturnValueOnce(null);
+      expect(await svc.recordNpmSource('nope', 'default', 'p', '1.0.0')).toBeNull();
+      mockRepo.getById.mockReturnValueOnce({ ...makeRecord({ userId: 'other' }), settings: {} });
+      expect(await svc.recordNpmSource('test-ext', 'default', 'p', '1.0.0')).toBeNull();
+      expect(mockRepo.updateSettings).not.toHaveBeenCalled();
     });
   });
 
@@ -1131,6 +1159,42 @@ describe('ExtensionService', () => {
 
       const result = await svc.reload('test-ext');
       expect(result).toEqual(updated);
+    });
+
+    it('restores the old triggers of an enabled extension when the on-disk manifest is broken', async () => {
+      const manifest = makeManifest({
+        triggers: [
+          { name: 'daily', type: 'schedule' as never, config: {} as never, action: {} as never },
+        ],
+      });
+      mockRepo.getById.mockReturnValue(
+        makeRecord({ status: 'enabled', sourcePath: '/path/ext.json', manifest })
+      );
+      mockTrigSvc.listTriggers.mockResolvedValue([{ id: 'old', name: '[Ext:test-ext] daily' }]);
+      mockReadFile.mockReturnValue('{ not json');
+
+      await expect(svc.reload('test-ext')).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+
+      expect(mockTrigSvc.deleteTrigger).toHaveBeenCalledWith('default', 'old');
+      expect(mockTrigSvc.createTrigger).toHaveBeenCalledWith(
+        'default',
+        expect.objectContaining({ name: '[Ext:test-ext] daily' })
+      );
+    });
+
+    it('does not create triggers for a disabled extension when the reload fails', async () => {
+      const manifest = makeManifest({
+        triggers: [
+          { name: 'daily', type: 'schedule' as never, config: {} as never, action: {} as never },
+        ],
+      });
+      mockRepo.getById.mockReturnValue(
+        makeRecord({ status: 'disabled', sourcePath: '/path/ext.json', manifest })
+      );
+      mockReadFile.mockReturnValue('{ not json');
+
+      await expect(svc.reload('test-ext')).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+      expect(mockTrigSvc.createTrigger).not.toHaveBeenCalled();
     });
   });
 

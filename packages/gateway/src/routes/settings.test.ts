@@ -698,8 +698,8 @@ describe('Settings Routes', () => {
       mockSettingsRepo.get.mockResolvedValueOnce('openai');
       mockLocalProvidersRepo.getProvider.mockResolvedValueOnce(null);
       mockSettingsRepo.has.mockResolvedValueOnce(true);
-      // getDefaultModel:
-      mockSettingsRepo.get.mockResolvedValueOnce('gpt-4o');
+      // getDefaultModel: saved model, then the provider it belongs to
+      mockSettingsRepo.get.mockResolvedValueOnce('gpt-4o').mockResolvedValueOnce('openai');
 
       const result = await resolveDefaultProviderAndModel('default', 'default');
 

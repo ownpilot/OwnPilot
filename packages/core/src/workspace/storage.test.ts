@@ -14,6 +14,9 @@ vi.mock('node:fs', () => ({
       mtime: new Date(),
       birthtime: new Date(),
     }),
+    // Used by the symlink walk on every operation path and for per-entry
+    // metadata while listing / sizing / cleaning (links are never followed).
+    lstat: vi.fn(),
     readdir: vi.fn().mockResolvedValue([]),
     unlink: vi.fn().mockResolvedValue(undefined),
     rm: vi.fn().mockResolvedValue(undefined),
@@ -31,6 +34,17 @@ vi.mock('node:crypto', () => ({
     }),
   }),
 }));
+
+/** A non-symlink lstat result (the walk calls isSymbolicLink on it). */
+const plainStat = (over: Record<string, unknown> = {}) =>
+  ({
+    size: 100,
+    isDirectory: () => false,
+    isSymbolicLink: () => false,
+    mtime: new Date(),
+    birthtime: new Date(),
+    ...over,
+  }) as never;
 
 // ---------------------------------------------------------------------------
 // StorageSecurityError
@@ -55,6 +69,7 @@ describe('IsolatedStorage', () => {
     vi.clearAllMocks();
     storage = new IsolatedStorage('/data/workspaces', 2);
     fsMock = await import('node:fs');
+    vi.mocked(fsMock.promises.lstat).mockResolvedValue(plainStat({ size: 0 }));
   });
 
   // -------------------------------------------------------------------------
@@ -63,6 +78,16 @@ describe('IsolatedStorage', () => {
   describe('path validation', () => {
     it('allows valid paths within workspace', async () => {
       await expect(storage.readFile('user1', 'docs/file.txt')).resolves.toBeDefined();
+    });
+
+    it('rejects a path whose component is a symlink (planted link is not followed)', async () => {
+      vi.mocked(fsMock.promises.lstat).mockImplementation(async (p) =>
+        plainStat({ isSymbolicLink: () => String(p).endsWith('escape') })
+      );
+      await expect(storage.readFile('user1', 'escape/secret.txt')).rejects.toThrow(
+        StorageSecurityError
+      );
+      expect(fsMock.promises.readFile).not.toHaveBeenCalled();
     });
 
     it('blocks path traversal attempts', async () => {
@@ -185,12 +210,9 @@ describe('IsolatedStorage', () => {
       vi.mocked(fsMock.promises.readdir).mockResolvedValue([
         { name: 'big.bin', isDirectory: () => false } as never,
       ]);
-      vi.mocked(fsMock.promises.stat).mockResolvedValue({
-        size: 3 * 1024 * 1024 * 1024, // 3 GB
-        isDirectory: () => false,
-        mtime: new Date(),
-        birthtime: new Date(),
-      } as never);
+      vi.mocked(fsMock.promises.lstat).mockResolvedValue(
+        plainStat({ size: 3 * 1024 * 1024 * 1024 }) // 3 GB
+      );
 
       await expect(storage.writeFile('user1', 'test.txt', 'hello')).rejects.toThrow(
         StorageSecurityError
@@ -210,12 +232,9 @@ describe('IsolatedStorage', () => {
       vi.mocked(fsMock.promises.readdir).mockResolvedValue([
         { name: 'largefile.bin', isDirectory: () => false } as never,
       ]);
-      vi.mocked(fsMock.promises.stat).mockResolvedValue({
-        size: 1024 * 1024 * 1024 * 2, // 2GB - at limit
-        isDirectory: () => false,
-        mtime: new Date(),
-        birthtime: new Date(),
-      } as never);
+      vi.mocked(fsMock.promises.lstat).mockResolvedValue(
+        plainStat({ size: 1024 * 1024 * 1024 * 2 }) // 2GB - at limit
+      );
 
       // Try to append content when already at quota
       await expect(storage.appendFile('user1', 'log.txt', 'more content')).rejects.toThrow(
@@ -266,19 +285,17 @@ describe('IsolatedStorage', () => {
       vi.mocked(fsMock.promises.readdir).mockResolvedValue([
         { name: 'existing.txt', isDirectory: () => false } as never,
       ]);
-      vi.mocked(fsMock.promises.stat)
-        .mockResolvedValueOnce({
-          size: 1024 * 1024 * 1024 * 2, // 2GB file
-          isDirectory: () => false,
-          mtime: new Date(),
-          birthtime: new Date(),
-        } as never)
-        .mockResolvedValueOnce({
-          size: 1024 * 1024 * 1024 * 2, // Another 2GB
-          isDirectory: () => false,
-          mtime: new Date(),
-          birthtime: new Date(),
-        } as never);
+      vi.mocked(fsMock.promises.stat).mockResolvedValueOnce({
+        size: 1024 * 1024 * 1024 * 2, // 2GB source file
+        isDirectory: () => false,
+        mtime: new Date(),
+        birthtime: new Date(),
+      } as never);
+      vi.mocked(fsMock.promises.lstat).mockImplementation(async (p) =>
+        String(p).endsWith('existing.txt')
+          ? plainStat({ size: 1024 * 1024 * 1024 * 2 }) // Another 2GB in usage
+          : plainStat({ size: 0 })
+      );
 
       await expect(storage.copyFile('user1', 'large.txt', 'copy.txt')).rejects.toThrow(
         'Storage quota exceeded'
@@ -344,14 +361,10 @@ describe('IsolatedStorage', () => {
         { name: 'readable.txt', isDirectory: () => false, isFile: () => true } as never,
         { name: 'unreadable.txt', isDirectory: () => false, isFile: () => true } as never,
       ]);
-      vi.mocked(fsMock.promises.stat)
-        .mockResolvedValueOnce({
-          size: 100,
-          isDirectory: () => false,
-          mtime: new Date('2024-01-01'),
-          birthtime: new Date('2024-01-01'),
-        } as never)
-        .mockRejectedValueOnce(new Error('Permission denied'));
+      vi.mocked(fsMock.promises.lstat).mockImplementation(async (p) => {
+        if (String(p).endsWith('unreadable.txt')) throw new Error('Permission denied');
+        return plainStat({ mtime: new Date('2024-01-01'), birthtime: new Date('2024-01-01') });
+      });
 
       const files = await storage.listFiles('user1', '.');
       expect(files).toHaveLength(1);
@@ -404,10 +417,7 @@ describe('IsolatedStorage', () => {
         { name: 'file1.txt', isDirectory: () => false } as never,
         { name: 'file2.txt', isDirectory: () => false } as never,
       ]);
-      vi.mocked(fsMock.promises.stat).mockResolvedValue({
-        size: 1000,
-        isDirectory: () => false,
-      } as never);
+      vi.mocked(fsMock.promises.lstat).mockResolvedValue(plainStat({ size: 1000 }));
 
       const usage = await storage.getStorageUsage('user1');
       expect(usage.usedBytes).toBe(2000);
@@ -423,10 +433,7 @@ describe('IsolatedStorage', () => {
         .mockResolvedValueOnce([dirEntry])
         .mockResolvedValueOnce([fileEntry]);
 
-      vi.mocked(fsMock.promises.stat).mockResolvedValue({
-        size: 500,
-        isDirectory: () => false,
-      } as never);
+      vi.mocked(fsMock.promises.lstat).mockResolvedValue(plainStat({ size: 500 }));
 
       const usage = await storage.getStorageUsage('user1');
       expect(usage.usedBytes).toBe(500);
@@ -438,9 +445,10 @@ describe('IsolatedStorage', () => {
         { name: 'readable.txt', isDirectory: () => false } as never,
         { name: 'unreadable.txt', isDirectory: () => false } as never,
       ]);
-      vi.mocked(fsMock.promises.stat)
-        .mockResolvedValueOnce({ size: 1000, isDirectory: () => false } as never)
-        .mockRejectedValueOnce(new Error('Permission denied'));
+      vi.mocked(fsMock.promises.lstat).mockImplementation(async (p) => {
+        if (String(p).endsWith('unreadable.txt')) throw new Error('Permission denied');
+        return plainStat({ size: 1000 });
+      });
 
       const usage = await storage.getStorageUsage('user1');
       expect(usage.usedBytes).toBe(1000);
@@ -465,12 +473,9 @@ describe('IsolatedStorage', () => {
       vi.mocked(fsMock.promises.readdir).mockResolvedValue([
         { name: 'old.tmp', isDirectory: () => false } as never,
       ]);
-      vi.mocked(fsMock.promises.stat).mockResolvedValue({
-        size: 10,
-        isDirectory: () => false,
-        mtime: oldDate,
-        birthtime: oldDate,
-      } as never);
+      vi.mocked(fsMock.promises.lstat).mockResolvedValue(
+        plainStat({ size: 10, mtime: oldDate, birthtime: oldDate })
+      );
 
       const cleaned = await storage.cleanupTempFiles('user1', 24 * 60 * 60 * 1000);
       expect(cleaned).toBe(1);
@@ -481,12 +486,9 @@ describe('IsolatedStorage', () => {
       vi.mocked(fsMock.promises.readdir).mockResolvedValue([
         { name: 'old_dir', isDirectory: () => true } as never,
       ]);
-      vi.mocked(fsMock.promises.stat).mockResolvedValue({
-        size: 100,
-        isDirectory: () => true,
-        mtime: oldDate,
-        birthtime: oldDate,
-      } as never);
+      vi.mocked(fsMock.promises.lstat).mockResolvedValue(
+        plainStat({ isDirectory: () => true, mtime: oldDate, birthtime: oldDate })
+      );
 
       const cleaned = await storage.cleanupTempFiles('user1', 24 * 60 * 60 * 1000);
       expect(cleaned).toBe(1);
@@ -503,7 +505,10 @@ describe('IsolatedStorage', () => {
       vi.mocked(fsMock.promises.readdir).mockResolvedValue([
         { name: 'problematic.tmp', isDirectory: () => false } as never,
       ]);
-      vi.mocked(fsMock.promises.stat).mockRejectedValue(new Error('Permission denied'));
+      vi.mocked(fsMock.promises.lstat).mockImplementation(async (p) => {
+        if (String(p).endsWith('problematic.tmp')) throw new Error('Permission denied');
+        return plainStat();
+      });
 
       const cleaned = await storage.cleanupTempFiles('user1', 24 * 60 * 60 * 1000);
       expect(cleaned).toBe(0);

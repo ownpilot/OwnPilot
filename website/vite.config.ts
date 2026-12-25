@@ -12,12 +12,14 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
-    rollupOptions: {
+    rolldownOptions: {
       output: {
-        manualChunks: {
-          vendor: ['react', 'react-dom'],
-          router: ['react-router'],
-          codeshine: ['@oxog/codeshine', '@oxog/codeshine/react'],
+        codeSplitting: {
+          groups: [
+            { name: 'vendor', test: /node_modules[\\/](?:react|react-dom|scheduler)[\\/]/ },
+            { name: 'router', test: /node_modules[\\/]react-router[\\/]/ },
+            { name: 'codeshine', test: /node_modules[\\/]@oxog[\\/]codeshine[\\/]/ },
+          ],
         },
       },
     },

@@ -26,6 +26,25 @@ import type { SessionInfo } from '../../types/index.js';
 
 const log = getLog('AgentContext');
 
+/**
+ * Find the chat agent serving a conversation. getOrCreateChatAgent() (service.ts)
+ * keys it as `chat|<provider>|<model>[|fb_…][|dir_…][|conv_<id>]`: the web chat
+ * always sends a conversationId and its routing fallback, so the agent lives
+ * under a `|conv_<id>` key that may carry fallback / page-path segments in
+ * between — match the provider/model prefix and the conversation suffix. The
+ * bare provider/model key only holds agents created without a conversationId.
+ */
+function findChatAgent(provider: string, model: string, conversationId?: string) {
+  const sanitize = (s: string) => s.replace(/\|/g, '_');
+  const base = `chat|${sanitize(provider)}|${sanitize(model)}`;
+  if (!conversationId) return chatAgentCache.get(base);
+  const convSuffix = `|conv_${sanitize(conversationId)}`;
+  for (const [key, agent] of chatAgentCache) {
+    if (key.startsWith(`${base}|`) && key.endsWith(convSuffix)) return agent;
+  }
+  return undefined;
+}
+
 // ============================================================================
 // Context breakdown
 // ============================================================================
@@ -46,10 +65,10 @@ export interface ContextBreakdown {
 export function getContextBreakdown(
   provider: string,
   model: string,
-  contextWindowOverride?: number
+  contextWindowOverride?: number,
+  conversationId?: string
 ): ContextBreakdown | null {
-  const cacheKey = `chat|${provider.replace(/\|/g, '_')}|${model.replace(/\|/g, '_')}`;
-  const agent = chatAgentCache.get(cacheKey);
+  const agent = findChatAgent(provider, model, conversationId);
   if (!agent) return null;
 
   const conversation = agent.getConversation();
@@ -196,7 +215,8 @@ export async function compactContext(
   model: string,
   keepRecentMessages: number = 6,
   contextWindowOverride?: number,
-  userId?: string
+  userId?: string,
+  conversationId?: string
 ): Promise<CompactionResult> {
   if (!isValidKeepRecentMessages(keepRecentMessages)) {
     return {
@@ -207,15 +227,16 @@ export async function compactContext(
     };
   }
 
-  const cacheKey = `chat|${provider.replace(/\|/g, '_')}|${model.replace(/\|/g, '_')}`;
-  const agent = chatAgentCache.get(cacheKey);
+  const agent = findChatAgent(provider, model, conversationId);
   if (!agent) {
     return { compacted: false, reason: 'no_agent', removedMessages: 0, newTokenEstimate: 0 };
   }
 
   const conversation = agent.getConversation();
   const memory = agent.getMemory();
-  const messages = memory.getContextMessages(conversation.id);
+  // Summarize stored history, not the provider's already-windowed/truncated
+  // view. Otherwise compaction permanently drops the turns outside that view.
+  const messages = [...(memory.get(conversation.id)?.messages ?? [])];
   const prevStats = memory.getStats(conversation.id);
 
   if (messages.length <= keepRecentMessages + 2) {
@@ -229,11 +250,42 @@ export async function compactContext(
     };
   }
 
-  const olderMessages = messages.slice(0, messages.length - keepRecentMessages);
-  const recentMessages = messages.slice(messages.length - keepRecentMessages);
+  let cut = messages.length - keepRecentMessages;
+  // Keep complete user turns: a tool result must retain its assistant call.
+  // Rewind rather than discarding part of the recent turn.
+  while (cut > 0 && cut < messages.length && messages[cut]?.role !== 'user') cut--;
+  if (cut === 0) {
+    return {
+      compacted: false,
+      reason: 'no_safe_boundary',
+      removedMessages: 0,
+      newTokenEstimate: prevStats?.estimatedTokens ?? 0,
+      previousTokenEstimate: prevStats?.estimatedTokens ?? 0,
+      session: getSessionInfo(agent, provider, model, contextWindowOverride),
+    };
+  }
+  const olderMessages = messages.slice(0, cut);
+  const recentMessages = messages.slice(cut);
 
   const conversationText = olderMessages
-    .map((m) => `${m.role}: ${typeof m.content === 'string' ? m.content : '[complex content]'}`)
+    .map((m) => {
+      const text =
+        typeof m.content === 'string'
+          ? m.content
+          : Array.isArray(m.content)
+            ? m.content
+                .map((part) => (part.type === 'text' ? part.text : `[${part.type}]`))
+                .join('\n')
+            : '[complex content]';
+      const calls = (m.toolCalls ?? []).map(
+        (call) => `Tool call ${call.id} (${call.name}): ${call.arguments}`
+      );
+      const results = (m.toolResults ?? []).map(
+        (result) =>
+          `Tool result ${result.toolCallId}${result.isError ? ' (error)' : ''}: ${result.content}`
+      );
+      return [`${m.role}: ${text}`, ...calls, ...results].join('\n');
+    })
     .join('\n');
 
   const apiKey = await getProviderApiKey(provider);
@@ -253,6 +305,7 @@ export async function compactContext(
 
   try {
     const summaryProvider = createProvider({
+      id: provider,
       provider: providerType as ProviderConfig['provider'],
       apiKey,
       baseUrl: providerConfig?.baseUrl,
@@ -292,10 +345,15 @@ export async function compactContext(
       };
     }
 
-    const currentMessages = memory.getContextMessages(conversation.id);
-    if (currentMessages.length !== messages.length) {
+    const currentMessages = memory.get(conversation.id)?.messages;
+    if (
+      findChatAgent(provider, model, conversationId) !== agent ||
+      !currentMessages ||
+      currentMessages.length !== messages.length ||
+      currentMessages.some((message, index) => message !== messages[index])
+    ) {
       log.warn(
-        `Compaction aborted: conversation changed mid-flight (${messages.length} -> ${currentMessages.length} messages)`
+        `Compaction aborted: conversation changed mid-flight (${messages.length} -> ${currentMessages?.length ?? 0} messages)`
       );
       const currentStats = memory.getStats(conversation.id);
       return {
@@ -330,7 +388,7 @@ export async function compactContext(
         await mirrorCompactionToDatabase({
           userId,
           conversationId: conversation.id,
-          keepRecent: keepRecentMessages,
+          keepRecent: recentMessages.length,
           summary,
           provider,
           model,

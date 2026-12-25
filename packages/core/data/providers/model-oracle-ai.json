@@ -18,6 +18,7 @@
       "maxOutput": 128000,
       "inputPrice": 0,
       "outputPrice": 0,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -61,7 +62,7 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-06-13"
+      "releaseDate": "2026-06-16"
     },
     {
       "id": "claude-fable-5",
@@ -70,6 +71,7 @@
       "maxOutput": 128000,
       "inputPrice": 0,
       "outputPrice": 0,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -87,6 +89,7 @@
       "maxOutput": 128000,
       "inputPrice": 0,
       "outputPrice": 0,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -210,6 +213,7 @@
       "maxOutput": 128000,
       "inputPrice": 0,
       "outputPrice": 0,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -220,24 +224,6 @@
       ],
       "default": false,
       "releaseDate": "2025-08-07"
-    },
-    {
-      "id": "o4-mini",
-      "name": "o4-mini",
-      "contextWindow": 200000,
-      "maxOutput": 100000,
-      "inputPrice": 0,
-      "outputPrice": 0,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-04-16"
     },
     {
       "id": "gpt-4.1",

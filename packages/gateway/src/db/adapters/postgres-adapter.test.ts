@@ -5,7 +5,7 @@
  * transaction management, SQL dialect helpers, and placeholder conversion.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const { mockPool, mockClient, errorHandlers, mockLog } = vi.hoisted(() => {
   const mockClient = { query: vi.fn().mockResolvedValue({ rows: [] }), release: vi.fn() };
@@ -487,6 +487,217 @@ describe('PostgresAdapter', () => {
     });
   });
 
+  // Round 67 (F670/F671): Postgres rejects U+0000 in any text value (22021)
+  // and the JSON escape \u0000 in JSONB (22P05), failing the whole statement.
+  describe('NUL characters in parameters', () => {
+    function pgErr(code: string) {
+      return Object.assign(new Error('unsupported Unicode escape sequence'), { code });
+    }
+
+    // clearAllMocks keeps unconsumed *Once values — drop them so a failing
+    // test here cannot leak a queued result into later tests.
+    afterEach(() => {
+      mockPool.query.mockReset();
+      mockClient.query.mockReset();
+    });
+
+    it('F670: replaces raw NUL in string and array params with U+FFFD, leaves the rest alone', async () => {
+      const adapter = await makeInitializedAdapter();
+      const buf = Buffer.from([0x61, 0x00]);
+      const date = new Date(0);
+      const params = ['a\u0000b', ['x\u0000', ['y\u0000']], buf, date, 1, null, 'clean'];
+      await adapter.execute('INSERT INTO t VALUES (?, ?, ?, ?, ?, ?, ?)', params);
+      const sent = mockPool.query.mock.calls[0][1] as unknown[];
+      expect(sent).toEqual(['a�b', ['x�', ['y�']], buf, date, 1, null, 'clean']);
+      expect(sent[2]).toBe(buf);
+      // the caller's params are not mutated
+      expect(params[0]).toBe('a\u0000b');
+      expect(params[1]).toEqual(['x\u0000', ['y\u0000']]);
+    });
+
+    it('F670: passes NUL-free params through unchanged (same array)', async () => {
+      const adapter = await makeInitializedAdapter();
+      const params = ['plain', 'literal \\u0000 text', ['a']];
+      await adapter.query('SELECT ?, ?, ?', params);
+      expect(mockPool.query.mock.calls[0][1]).toBe(params);
+    });
+
+    it('F670: sanitizes params inside a transaction too', async () => {
+      const adapter = await makeInitializedAdapter();
+      await adapter.transaction(async () => {
+        await adapter.execute('INSERT INTO t VALUES (?)', ['tx\u0000']);
+      });
+      expect(mockClient.query).toHaveBeenCalledWith('INSERT INTO t VALUES ($1)', ['tx�']);
+    });
+
+    it('F671: on 22P05 retries once with JSON NUL escapes replaced, plain text untouched', async () => {
+      const adapter = await makeInitializedAdapter();
+      mockPool.query
+        .mockRejectedValueOnce(pgErr('22P05'))
+        .mockResolvedValueOnce({ rows: [], rowCount: 1 });
+      const json = JSON.stringify({ result: 'PK\u0000\u0000', keep: 'x\\u0000' });
+      const result = await adapter.execute(
+        'INSERT INTO m (content, tool_calls, o) VALUES (?, ?, ?)',
+        ['use \\u0000 as terminator', json, { k: '\u0000' }]
+      );
+      expect(result.changes).toBe(1);
+      expect(mockPool.query).toHaveBeenCalledTimes(2);
+      const retried = mockPool.query.mock.calls[1][1] as unknown[];
+      expect(retried[0]).toBe('use \\u0000 as terminator');
+      expect(JSON.parse(retried[1] as string)).toEqual({ result: 'PK��', keep: 'x\\u0000' });
+      expect(JSON.parse(retried[2] as string)).toEqual({ k: '�' });
+    });
+
+    it('F671: rethrows a 22P05 when no parameter carries a JSON NUL escape', async () => {
+      const adapter = await makeInitializedAdapter();
+      mockPool.query.mockRejectedValueOnce(pgErr('22P05'));
+      await expect(adapter.query('SELECT ?', ['not json \\u0000'])).rejects.toMatchObject({
+        code: '22P05',
+      });
+      expect(mockPool.query).toHaveBeenCalledTimes(1);
+    });
+
+    it('F671: does not retry a 22P05 inside a transaction', async () => {
+      const adapter = await makeInitializedAdapter();
+      mockClient.query.mockImplementation((sql: string) =>
+        ['BEGIN', 'ROLLBACK', 'COMMIT'].includes(sql)
+          ? Promise.resolve({ rows: [] })
+          : Promise.reject(pgErr('22P05'))
+      );
+      mockPool.query.mockClear();
+      await expect(
+        adapter.transaction(async () => {
+          await adapter.execute('INSERT INTO t VALUES (?)', [JSON.stringify(['\u0000'])]);
+        })
+      ).rejects.toMatchObject({ code: '22P05' });
+      expect(mockPool.query).not.toHaveBeenCalled();
+    });
+  });
+
+  // Round 72 (F720/F721): a lone UTF-16 surrogate (e.g. an emoji cut by
+  // .slice()) JSON.stringify()s to `\ud83d`, which JSONB rejects (22P02); and
+  // inside a transaction no after-the-fact retry is possible.
+  describe('unstorable JSON escapes (lone surrogates, transactions)', () => {
+    const HIGH = '\u{1F600}'.slice(0, 1);
+    const jsonErr = () =>
+      Object.assign(new Error('invalid input syntax for type json'), { code: '22P02' });
+
+    afterEach(() => {
+      mockPool.query.mockReset();
+      mockClient.query.mockReset();
+    });
+
+    /** Client mock: answers the parameter-type probe with `types`, records everything. */
+    function probeClient(types: string[]) {
+      mockClient.query.mockImplementation((sql: string) =>
+        Promise.resolve(
+          sql.startsWith('SELECT parameter_types')
+            ? { rows: [{ types }] }
+            : { rows: [], rowCount: 1 }
+        )
+      );
+    }
+
+    it('F720: on 22P02 retries once with lone-surrogate escapes replaced, pairs and text kept', async () => {
+      const adapter = await makeInitializedAdapter();
+      mockPool.query
+        .mockRejectedValueOnce(jsonErr())
+        .mockResolvedValueOnce({ rows: [], rowCount: 1 });
+      const json = JSON.stringify({ cut: 'ab' + HIGH, emoji: '\u{1F600}', lit: '\\ud83d' });
+      await adapter.execute('INSERT INTO h (tool_calls, o, t) VALUES (?, ?, ?)', [
+        json,
+        { k: HIGH },
+        'text \\ud83d',
+      ]);
+      expect(mockPool.query).toHaveBeenCalledTimes(2);
+      const retried = mockPool.query.mock.calls[1][1] as unknown[];
+      expect(JSON.parse(retried[0] as string)).toEqual({
+        cut: 'ab�',
+        emoji: '\u{1F600}',
+        lit: '\\ud83d',
+      });
+      expect(JSON.parse(retried[1] as string)).toEqual({ k: '�' });
+      expect(retried[2]).toBe('text \\ud83d');
+    });
+
+    it('F720: rethrows a 22P02 when no parameter carries an unstorable JSON escape', async () => {
+      const adapter = await makeInitializedAdapter();
+      mockPool.query.mockRejectedValueOnce(jsonErr());
+      await expect(
+        adapter.query('SELECT ?, ?', ['not-an-int', JSON.stringify({ ok: '\u{1F600}' })])
+      ).rejects.toMatchObject({ code: '22P02' });
+      expect(mockPool.query).toHaveBeenCalledTimes(1);
+    });
+
+    it('F721: in a transaction repairs only the params Postgres types as json/jsonb', async () => {
+      const adapter = await makeInitializedAdapter();
+      mockClient.query.mockClear(); // drop initialize()'s SELECT 1
+      probeClient(['text', 'jsonb', 'text']);
+      const textJson = JSON.stringify({ s: '\u0000' }); // literal JSON text in a TEXT column
+      const jsonbJson = JSON.stringify({ s: HIGH, n: '\u0000' });
+      await adapter.transaction(async () => {
+        await adapter.execute('UPDATE a SET t = ?, j = ? WHERE id = ?', [textJson, jsonbJson, 'x']);
+      });
+      const sqls = mockClient.query.mock.calls.map((c) => c[0] as string);
+      expect(sqls[0]).toBe('BEGIN');
+      expect(sqls[1]).toMatch(
+        /^PREPARE ownpilot_param_probe_\d+ AS UPDATE a SET t = \$1, j = \$2 WHERE id = \$3$/
+      );
+      expect(sqls[2]).toMatch(/^SELECT parameter_types/);
+      expect(sqls[3]).toMatch(/^DEALLOCATE ownpilot_param_probe_\d+$/);
+      expect(sqls.slice(4)).toEqual(['UPDATE a SET t = $1, j = $2 WHERE id = $3', 'COMMIT']);
+      const sent = mockClient.query.mock.calls[4][1] as unknown[];
+      expect(sent[0]).toBe(textJson);
+      expect(JSON.parse(sent[1] as string)).toEqual({ s: '�', n: '�' });
+      expect(sent[2]).toBe('x');
+      expect(mockPool.query).not.toHaveBeenCalled();
+    });
+
+    it('F721: statements without an unstorable JSON escape skip the type probe', async () => {
+      const adapter = await makeInitializedAdapter();
+      mockClient.query.mockClear(); // drop initialize()'s SELECT 1
+      probeClient([]);
+      await adapter.transaction(async () => {
+        await adapter.execute('INSERT INTO t VALUES (?, ?)', [
+          JSON.stringify({ e: '\u{1F600}' }),
+          'p',
+        ]);
+      });
+      expect(mockClient.query.mock.calls.map((c) => c[0])).toEqual([
+        'BEGIN',
+        'INSERT INTO t VALUES ($1, $2)',
+        'COMMIT',
+      ]);
+    });
+
+    it('F721: a transaction that fails during the type probe never sends the statement (F420)', async () => {
+      const adapter = await makeInitializedAdapter();
+      let releasePrepare!: () => void;
+      const prepareGate = new Promise<void>((resolve) => (releasePrepare = resolve));
+      let statement: Promise<unknown> | undefined;
+      mockClient.query.mockImplementation((sql: string) =>
+        sql.startsWith('PREPARE')
+          ? prepareGate.then(() => ({ rows: [] }))
+          : Promise.resolve(
+              sql.startsWith('SELECT parameter_types')
+                ? { rows: [{ types: ['jsonb'] }] }
+                : { rows: [] }
+            )
+      );
+      const txDone = adapter.transaction(async () => {
+        statement = adapter.execute('INSERT INTO t VALUES (?)', [JSON.stringify([HIGH])]);
+        statement.catch(() => undefined);
+        throw new Error('caller aborts');
+      });
+      await expect(txDone).rejects.toThrow('caller aborts');
+      releasePrepare();
+      await expect(statement).rejects.toThrow('Transaction is no longer active');
+      const sqls = mockClient.query.mock.calls.map((c) => c[0] as string);
+      expect(sqls.some((s) => s.startsWith('INSERT'))).toBe(false);
+      expect(mockPool.query).not.toHaveBeenCalled();
+    });
+  });
+
   // transaction()
   describe('transaction()', () => {
     it('throws Database not initialized when pool is null', async () => {
@@ -638,6 +849,107 @@ describe('PostgresAdapter', () => {
       expect(clientQueries).toContain('UPDATE foo SET bar = 1');
       expect(poolQueries).not.toContain('SELECT 1');
       expect(poolQueries).not.toContain('UPDATE foo SET bar = 1');
+    });
+
+    // Round 42 (F420/F421): the AsyncLocalStorage context outlives the
+    // transaction, so statements issued from it after COMMIT / failure must
+    // never reach the released (possibly re-leased) transaction client.
+    describe('statements issued after the transaction finished', () => {
+      function deferred<T = void>() {
+        let resolve!: (v: T) => void;
+        const promise = new Promise<T>((res) => (resolve = res));
+        return { promise, resolve };
+      }
+
+      function trackTargets() {
+        const clientQueries: string[] = [];
+        const poolQueries: string[] = [];
+        const inFlight = deferred<{ rows: never[]; rowCount: number }>();
+        mockClient.query.mockImplementation((sql: string) => {
+          clientQueries.push(sql);
+          if (sql === 'SELECT pg_sleep_forever()') return inFlight.promise;
+          return Promise.resolve({ rows: [], rowCount: 1 });
+        });
+        mockPool.query.mockImplementation((sql: string) => {
+          poolQueries.push(sql);
+          return Promise.resolve({ rows: [], rowCount: 1 });
+        });
+        return { clientQueries, poolQueries, inFlight };
+      }
+
+      it('F421: work spawned inside a committed transaction runs on the pool, not the released client', async () => {
+        const adapter = await makeInitializedAdapter();
+        const { clientQueries, poolQueries } = trackTargets();
+        const go = deferred();
+        const spawnedDone = deferred<string>();
+
+        await adapter.transaction(async () => {
+          await adapter.execute('INSERT inside');
+          void (async () => {
+            await go.promise;
+            await adapter.execute('INSERT spawned');
+            spawnedDone.resolve('ok');
+          })();
+        });
+
+        go.resolve();
+        expect(await spawnedDone.promise).toBe('ok');
+        expect(clientQueries).toEqual(['BEGIN', 'INSERT inside', 'COMMIT']);
+        expect(poolQueries).toEqual(['INSERT spawned']);
+      });
+
+      it('F420: after a timeout, the statement fn issues once its in-flight query returns is refused', async () => {
+        const adapter = await makeInitializedAdapter();
+        const { clientQueries, poolQueries, inFlight } = trackTargets();
+        const next = deferred<string>();
+
+        const tx = adapter.transaction(async () => {
+          await adapter.execute('INSERT first');
+          await adapter.query('SELECT pg_sleep_forever()');
+          try {
+            await adapter.execute('INSERT stray');
+            next.resolve('ran');
+          } catch (e) {
+            next.resolve((e as Error).message);
+          }
+        }, 1);
+
+        await expect(tx).rejects.toThrow('Transaction timed out after 1ms');
+        inFlight.resolve({ rows: [], rowCount: 0 });
+
+        expect(await next.promise).toMatch(/no longer active/);
+        expect(clientQueries).not.toContain('INSERT stray');
+        expect(poolQueries).not.toContain('INSERT stray');
+        expect(clientQueries).toContain('ROLLBACK');
+        expect(mockClient.release).toHaveBeenCalledWith(expect.any(Error));
+      });
+
+      it('F420: work spawned inside a transaction that threw is refused, not autocommitted', async () => {
+        const adapter = await makeInitializedAdapter();
+        const { clientQueries, poolQueries } = trackTargets();
+        const go = deferred();
+        const spawned = deferred<string>();
+
+        await expect(
+          adapter.transaction(async () => {
+            void (async () => {
+              await go.promise;
+              try {
+                await adapter.execute('INSERT spawned');
+                spawned.resolve('ran');
+              } catch (e) {
+                spawned.resolve((e as Error).message);
+              }
+            })();
+            throw new Error('fn failed');
+          })
+        ).rejects.toThrow('fn failed');
+
+        go.resolve();
+        expect(await spawned.promise).toMatch(/no longer active/);
+        expect(clientQueries).toEqual(['BEGIN', 'ROLLBACK']);
+        expect(poolQueries).toEqual([]);
+      });
     });
   });
   // exec() - tests the raw SQL execution method

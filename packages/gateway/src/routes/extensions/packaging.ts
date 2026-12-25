@@ -173,22 +173,29 @@ packagingRoutes.get('/:id/package', async (c) => {
 // Helpers
 // ---------------------------------------------------------------------------
 
+/** Frontmatter values are single-line scalars: a line break would end the value and start a new key. */
+function oneLine(value: unknown): string {
+  return String(value)
+    .replace(/\s*[\r\n]+\s*/g, ' ')
+    .trim();
+}
+
 function buildSkillMd(manifest: Record<string, unknown>): string {
   // Build YAML frontmatter
   const fm: string[] = ['---'];
-  fm.push(`name: ${manifest.name ?? 'Skill'}`);
+  fm.push(`name: ${oneLine(manifest.name ?? 'Skill')}`);
   if (manifest.description) {
-    fm.push(`description: ${manifest.description}`);
+    fm.push(`description: ${oneLine(manifest.description)}`);
   }
-  fm.push(`version: ${manifest.version ?? '1.0.0'}`);
+  fm.push(`version: ${oneLine(manifest.version ?? '1.0.0')}`);
   if (manifest.category) {
-    fm.push(`category: ${manifest.category}`);
+    fm.push(`category: ${oneLine(manifest.category)}`);
   }
   if (Array.isArray(manifest.tags) && manifest.tags.length > 0) {
-    fm.push(`tags: [${manifest.tags.join(', ')}]`);
+    fm.push(`tags: [${manifest.tags.map(oneLine).join(', ')}]`);
   }
   if (manifest.license) {
-    fm.push(`license: ${manifest.license}`);
+    fm.push(`license: ${oneLine(manifest.license)}`);
   }
 
   // Nested metadata block
@@ -198,12 +205,12 @@ function buildSkillMd(manifest: Record<string, unknown>): string {
       : (manifest.author as { name?: string } | undefined)?.name;
   if (author) {
     fm.push('metadata:');
-    fm.push(`  author: ${author}`);
+    fm.push(`  author: ${oneLine(author)}`);
   }
 
   // Allowed tools
   if (Array.isArray(manifest.allowed_tools) && manifest.allowed_tools.length > 0) {
-    fm.push(`allowed-tools: [${manifest.allowed_tools.join(', ')}]`);
+    fm.push(`allowed-tools: [${manifest.allowed_tools.map(oneLine).join(', ')}]`);
   }
 
   fm.push('---');

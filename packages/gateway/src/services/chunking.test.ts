@@ -150,4 +150,49 @@ describe('chunkMarkdown', () => {
     // Hard split just flushes accumulated content — expect multiple chunks produced
     expect(chunks.length).toBeGreaterThan(1);
   });
+
+  // F741: chunks must stay within maxChunkChars (plus the tiny-tail merge
+  // allowance) even when the text has no paragraph/sentence/line boundaries.
+  describe('chunk size bound', () => {
+    const MERGE_ALLOWANCE = 102; // EMBEDDING_MIN_CHUNK_CHARS + '\n\n'
+    const longest = (chunks: { text: string }[]) => Math.max(...chunks.map((c) => c.text.length));
+
+    it('hard-splits a newline-free line instead of emitting it whole', () => {
+      const text = 'x'.repeat(5000);
+      const chunks = chunkMarkdown(text, 2000);
+      expect(chunks.length).toBe(3);
+      expect(longest(chunks)).toBeLessThanOrEqual(2000);
+      expect(chunks.map((c) => c.text).join('')).toBe(text);
+    });
+
+    it('keeps splitting a long single paragraph at sentence boundaries', () => {
+      const text = 'This is a sentence. '.repeat(200);
+      const chunks = chunkMarkdown(text, 300);
+      expect(chunks.length).toBeGreaterThan(10);
+      expect(longest(chunks)).toBeLessThanOrEqual(300 + MERGE_ALLOWANCE);
+    });
+
+    it('splits on line boundaries before resorting to a mid-line cut', () => {
+      const chunks = chunkMarkdown('abcdefghij\n'.repeat(100), 300);
+      for (const chunk of chunks) {
+        for (const line of chunk.text.split('\n')) expect(line).toBe('abcdefghij');
+      }
+    });
+
+    it('never splits a surrogate pair at a hard cut', () => {
+      const text = 'a' + '\u{1F600}'.repeat(2000);
+      const chunks = chunkMarkdown(text, 301);
+      expect(chunks.length).toBeGreaterThan(1);
+      for (const chunk of chunks) {
+        expect(chunk.text).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+        expect(chunk.text).not.toMatch(/(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
+      }
+      expect(chunks.map((c) => c.text).join('')).toBe(text);
+    });
+
+    it('terminates for degenerate limits', () => {
+      expect(chunkMarkdown('hello world this is text', 0).length).toBeGreaterThan(0);
+      expect(chunkMarkdown('z'.repeat(50), 1).length).toBeGreaterThan(0);
+    });
+  });
 });

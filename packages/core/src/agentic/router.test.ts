@@ -26,10 +26,32 @@ const EXPECTED: Record<ExecutorKind, { capabilityId: string; providerId: string 
 describe('AgenticRouter.plan step capability labeling', () => {
   const router = new AgenticRouter();
 
-  it('labels branch-B step 1 with the capability matching its executorKind', async () => {
-    // 'translate' -> direct_llm (0.9); 'post to' -> channel (0.9);
-    // no trigger keywords, no code-execution => multi-kind branch (branch B)
-    // with direct_llm as the primary kind.
+  it('keeps an explicit model provider on the tool-enabled runtime for coding work', async () => {
+    const { plan } = await router.route({
+      name: 'Refactor',
+      description: 'large refactor of the codebase',
+      providerPreference: { providerId: 'openai', modelId: 'selected-model' },
+    });
+    expect(plan.steps).toHaveLength(1);
+    expect(plan.steps[0]!.executorKind).toBe('claw');
+    expect(plan.steps[0]!.params).toMatchObject({ provider: 'openai', model: 'selected-model' });
+  });
+
+  it.each([
+    'run the crew workflow pipeline',
+    'send message to slack',
+    'run javascript in a sandbox',
+  ])('routes untargeted actions through a tool-enabled runtime: %s', async (description) => {
+    const { plan } = await router.route({
+      name: 'Untargeted action',
+      description,
+      trigger: { type: 'immediate' },
+    });
+    expect(plan.steps).toHaveLength(1);
+    expect(plan.steps[0]!.executorKind).toBe('claw');
+  });
+
+  it('keeps translation plus sending on the tool-enabled runtime', async () => {
     const { plan } = await router.route({
       name: 'Translate and post',
       description: 'translate this document and post to slack',
@@ -37,9 +59,9 @@ describe('AgenticRouter.plan step capability labeling', () => {
 
     expect(plan.steps.length).toBe(1);
     const step1 = plan.steps[0]!;
-    expect(step1.executorKind).toBe('direct_llm');
-    expect(step1.capabilityId).toBe(EXPECTED.direct_llm.capabilityId);
-    expect(step1.providerId).toBe(EXPECTED.direct_llm.providerId);
+    expect(step1.executorKind).toBe('claw');
+    expect(step1.capabilityId).toBe(EXPECTED.claw.capabilityId);
+    expect(step1.providerId).toBe(EXPECTED.claw.providerId);
   });
 
   it('labels single-step plans with the capability matching their executorKind', async () => {
@@ -77,11 +99,7 @@ describe('AgenticRouter.plan step capability labeling', () => {
   });
 
   it('labels scheduled-trigger execution steps with the capability matching their executorKind', async () => {
-    // 'every day' => scheduled trigger (branch A); it also hits the
-    // soul_heartbeat pattern (0.85) and the +0.3 hasTrigger boost => 1.15,
-    // beating direct_llm (0.9). Regression: the execution step used to be
-    // labeled 'direct-llm:chat'/'ownpilot:llm' via the claw-vs-everything
-    // ternary, contradicting its soul_heartbeat executorKind.
+    // Scheduling adds a trigger without requiring an existing soul profile.
     const { plan } = await router.route({
       name: 'Daily translation',
       description: 'translate this document every day',
@@ -91,8 +109,8 @@ describe('AgenticRouter.plan step capability labeling', () => {
     const [setup, execution] = plan.steps;
     expect(setup!.executorKind).toBe('trigger');
     expect(execution!.dependsOn).toContain(1);
-    expect(execution!.executorKind).toBe('soul_heartbeat');
-    expect(execution!.capabilityId).toBe(EXPECTED.soul_heartbeat.capabilityId);
-    expect(execution!.providerId).toBe(EXPECTED.soul_heartbeat.providerId);
+    expect(execution!.executorKind).toBe('direct_llm');
+    expect(execution!.capabilityId).toBe(EXPECTED.direct_llm.capabilityId);
+    expect(execution!.providerId).toBe(EXPECTED.direct_llm.providerId);
   });
 });

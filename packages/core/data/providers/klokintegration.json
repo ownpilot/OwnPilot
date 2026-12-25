@@ -1,0 +1,62 @@
+{
+  "id": "klokintegration",
+  "name": "klokintegration.se",
+  "type": "openai-compatible",
+  "apiKeyEnv": "KLOKINTEGRATION_API_KEY",
+  "features": {
+    "streaming": true,
+    "toolUse": true,
+    "vision": false,
+    "jsonMode": false,
+    "systemMessage": true
+  },
+  "models": [
+    {
+      "id": "Kloker",
+      "name": "Kloker",
+      "contextWindow": 200000,
+      "maxOutput": 50000,
+      "inputPrice": 0.23,
+      "outputPrice": 1.16,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-08-29"
+    },
+    {
+      "id": "Kloker-Integration-Developer",
+      "name": "Kloker Integration Developer",
+      "contextWindow": 200000,
+      "maxOutput": 50000,
+      "inputPrice": 0.23,
+      "outputPrice": 1.16,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-29"
+    },
+    {
+      "id": "Kloker-Integration-Architect",
+      "name": "Kloker Integration Architect",
+      "contextWindow": 200000,
+      "maxOutput": 50000,
+      "inputPrice": 0.23,
+      "outputPrice": 1.16,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-29"
+    }
+  ],
+  "baseUrl": "https://api-gw.klok.ipaas.se/proxy/kloker-key/v1",
+  "docsUrl": "https://klokintegration.se/docs/ai-api"
+}

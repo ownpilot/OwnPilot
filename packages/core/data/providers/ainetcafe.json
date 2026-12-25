@@ -1,0 +1,37 @@
+{
+  "id": "ainetcafe",
+  "name": "ainetcafe",
+  "type": "openai-compatible",
+  "apiKeyEnv": "AINETCAFE_API_KEY",
+  "features": {
+    "streaming": true,
+    "toolUse": true,
+    "vision": true,
+    "jsonMode": true,
+    "systemMessage": true
+  },
+  "models": [
+    {
+      "id": "Kimi-K3",
+      "name": "Kimi K3",
+      "contextWindow": 262144,
+      "maxOutput": 32768,
+      "inputPrice": 2.1,
+      "outputPrice": 10.5,
+      "cacheReadPrice": 0.3,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-07-16"
+    }
+  ],
+  "baseUrl": "https://microquickjs.com/v1",
+  "docsUrl": "https://ainetcafe.com/k3/guides/"
+}

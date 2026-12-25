@@ -1,0 +1,276 @@
+{
+  "id": "byteplus",
+  "name": "BytePlus ModelArk",
+  "type": "openai-compatible",
+  "apiKeyEnv": "BYTEPLUS_API_KEY",
+  "features": {
+    "streaming": true,
+    "toolUse": true,
+    "vision": true,
+    "jsonMode": true,
+    "systemMessage": true
+  },
+  "models": [
+    {
+      "id": "deepseek-v4-1-flash-261017",
+      "name": "DeepSeek V4.1 Flash 1017",
+      "contextWindow": 1000000,
+      "maxOutput": 384000,
+      "inputPrice": 0.15,
+      "outputPrice": 0.6,
+      "cacheReadPrice": 0.003,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-10-17"
+    },
+    {
+      "id": "deepseek-v4-1-flash-economy-261017",
+      "name": "DeepSeek V4.1 Flash 1017",
+      "contextWindow": 1000000,
+      "maxOutput": 384000,
+      "inputPrice": 0.12,
+      "outputPrice": 0.48,
+      "cacheReadPrice": 0.002,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-17"
+    },
+    {
+      "id": "deepseek-v4-1-flash-260910",
+      "name": "DeepSeek V4.1 Flash",
+      "contextWindow": 1000000,
+      "maxOutput": 384000,
+      "inputPrice": 0.15,
+      "outputPrice": 0.6,
+      "cacheReadPrice": 0.003,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-10"
+    },
+    {
+      "id": "glm-5-3-flash-260828",
+      "name": "GLM-5.3-Flash",
+      "contextWindow": 1000000,
+      "maxOutput": 131072,
+      "inputPrice": 0.15,
+      "outputPrice": 0.5,
+      "cacheReadPrice": 0.03,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-26"
+    },
+    {
+      "id": "deepseek-v4-pro-ga-260813",
+      "name": "DeepSeek V4 Pro 0813",
+      "contextWindow": 1000000,
+      "maxOutput": 384000,
+      "inputPrice": 1.32,
+      "outputPrice": 3.96,
+      "cacheReadPrice": 0.044,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-13"
+    },
+    {
+      "id": "deepseek-v4-flash-ga-260731",
+      "name": "DeepSeek V4 Flash 0731",
+      "contextWindow": 1000000,
+      "maxOutput": 384000,
+      "inputPrice": 0.44,
+      "outputPrice": 1.32,
+      "cacheReadPrice": 0.014,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07-31"
+    },
+    {
+      "id": "dola-seed-2-1-turbo-260628",
+      "name": "Seed 2.1 Turbo",
+      "contextWindow": 262144,
+      "maxOutput": 262144,
+      "inputPrice": 0.5,
+      "outputPrice": 2.5,
+      "cacheReadPrice": 0.1,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-06-23"
+    },
+    {
+      "id": "glm-5-2-260617",
+      "name": "GLM-5.2",
+      "contextWindow": 1000000,
+      "maxOutput": 131072,
+      "inputPrice": 1.4,
+      "outputPrice": 4.4,
+      "cacheReadPrice": 0.26,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-06-16"
+    },
+    {
+      "id": "deepseek-v4-flash-260425",
+      "name": "DeepSeek V4 Flash",
+      "contextWindow": 1000000,
+      "maxOutput": 384000,
+      "inputPrice": 0.44,
+      "outputPrice": 1.32,
+      "cacheReadPrice": 0.014,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-04-24"
+    },
+    {
+      "id": "deepseek-v4-pro-260425",
+      "name": "DeepSeek V4 Pro",
+      "contextWindow": 1000000,
+      "maxOutput": 384000,
+      "inputPrice": 1.32,
+      "outputPrice": 3.96,
+      "cacheReadPrice": 0.044,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-04-24"
+    },
+    {
+      "id": "seed-2-0-pro-260328",
+      "name": "Seed 2.0 Pro",
+      "contextWindow": 262144,
+      "maxOutput": 131072,
+      "inputPrice": 0.5,
+      "outputPrice": 3,
+      "cacheReadPrice": 0.1,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-02-14"
+    },
+    {
+      "id": "seed-2-0-mini-260428",
+      "name": "Seed 2.0 Mini",
+      "contextWindow": 262144,
+      "maxOutput": 131072,
+      "inputPrice": 0.1,
+      "outputPrice": 0.4,
+      "cacheReadPrice": 0.02,
+      "capabilities": [
+        "chat",
+        "vision",
+        "audio",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-02-14"
+    },
+    {
+      "id": "seed-2-0-lite-260428",
+      "name": "Seed 2.0 Lite",
+      "contextWindow": 262144,
+      "maxOutput": 131072,
+      "inputPrice": 0.25,
+      "outputPrice": 2,
+      "cacheReadPrice": 0.05,
+      "capabilities": [
+        "chat",
+        "vision",
+        "audio",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-02-14"
+    },
+    {
+      "id": "seed-2-0-code-preview-260328",
+      "name": "Seed 2.0 Code",
+      "contextWindow": 262144,
+      "maxOutput": 131072,
+      "inputPrice": 0.5,
+      "outputPrice": 3,
+      "cacheReadPrice": 0.1,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-02-14"
+    }
+  ],
+  "baseUrl": "https://ark.ap-southeast.bytepluses.com/api/v3",
+  "docsUrl": "https://docs.byteplus.com/en/docs/ModelArk/1529329"
+}

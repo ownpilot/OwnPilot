@@ -20,6 +20,19 @@ const DEFAULT_MAX_MEMORY = 128 * 1024 * 1024; // 128MB
 const DEFAULT_MAX_EXECUTION_TIME = 30_000; // 30s
 const DEFAULT_CPU_TIMEOUT = 10_000; // 10s per script.runInContext
 
+// Bounds for caller-supplied limits (an extension manifest's `runtime` block is
+// forwarded verbatim). A heap limit of ~2MB or less (including 0 / negative)
+// makes V8 abort the WHOLE process, a huge one removes the cap, and a timeout
+// above 2^31-1 ms is clamped by Node to 1ms.
+const MIN_MAX_MEMORY = 32 * 1024 * 1024; // 32MB
+const MAX_MAX_MEMORY = 512 * 1024 * 1024; // 512MB
+const MAX_MAX_EXECUTION_TIME = 5 * 60_000; // 5min
+
+function boundLimit(value: unknown, fallback: number, min: number, max: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return fallback;
+  return Math.min(Math.max(value, min), max);
+}
+
 // =============================================================================
 // Types
 // =============================================================================
@@ -335,9 +348,19 @@ export class ExtensionSandboxManager {
       args,
       grantedPermissions = [],
       ownerUserId = 'system',
-      maxMemory = DEFAULT_MAX_MEMORY,
-      maxExecutionTime = DEFAULT_MAX_EXECUTION_TIME,
     } = options;
+    const maxMemory = boundLimit(
+      options.maxMemory,
+      DEFAULT_MAX_MEMORY,
+      MIN_MAX_MEMORY,
+      MAX_MAX_MEMORY
+    );
+    const maxExecutionTime = boundLimit(
+      options.maxExecutionTime,
+      DEFAULT_MAX_EXECUTION_TIME,
+      1,
+      MAX_MAX_EXECUTION_TIME
+    );
 
     // F-002: Validate extension code before execution (same as custom/dynamic tools)
     const validation = validateToolCode(code);

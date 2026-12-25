@@ -141,8 +141,14 @@ function parseSimpleYaml(yaml: string): Record<string, unknown> {
     // Skip empty lines and comments
     if (!line.trim() || line.trim().startsWith('#')) continue;
 
+    // A block sequence may sit at the key's own indentation ("key:\n- item"),
+    // which is standard YAML and PyYAML's default dump style. Treat it as part
+    // of the open block unless that block already became a map.
+    const zeroIndentItem =
+      /^- /.test(line) && (currentList !== null || Object.keys(currentMap ?? {}).length === 0);
+
     // Check if this is an indented line (part of a nested block)
-    if (currentKey && /^\s{2,}/.test(line)) {
+    if (currentKey && (/^\s{2,}/.test(line) || zeroIndentItem)) {
       const trimmed = line.trim();
 
       // Block-style list item: "- value" or "- key: value"

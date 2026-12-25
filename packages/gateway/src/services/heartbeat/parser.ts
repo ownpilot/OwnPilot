@@ -224,9 +224,10 @@ export function parseSchedule(text: string): ScheduleParseResult {
     return validateAndReturn(cron, `Weekends at ${formatTime(hour, minute)}`);
   }
 
-  // "Every Month [Nth] [HH:MM]"
+  // "Every Month [Nth] [HH:MM]". The (?![\d:]) guard keeps the hour of a bare
+  // "Every Month 9:30" from being read as the day of month.
   const monthMatch = lower.match(
-    /^every\s+month(?:\s+(?:on\s+)?(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?)?/i
+    /^every\s+month(?:\s+(?:on\s+)?(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?(?![\d:]))?/i
   );
   if (monthMatch) {
     const dayOfMonth = monthMatch[1] ? parseInt(monthMatch[1], 10) : 1;

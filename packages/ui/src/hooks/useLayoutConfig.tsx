@@ -35,7 +35,7 @@ import {
 const VALID_DISPLAY_MODES = ['icon', 'icon-text', 'text'];
 const VALID_ZONE_IDS: HeaderZoneId[] = ['left', 'center', 'right'];
 const EMPTY_ZONE: HeaderZoneConfig = { entries: [], displayMode: 'icon' };
-type LayoutConfigDraft = Partial<LayoutConfig> & Record<string, unknown>;
+type LayoutConfigDraft = Partial<LayoutConfig>;
 
 function asLayoutConfigDraft(obj: Record<string, unknown>): LayoutConfigDraft {
   return obj as LayoutConfigDraft;
@@ -50,10 +50,34 @@ function completeLayoutConfig(config: LayoutConfigDraft): LayoutConfig {
     sidebar: {
       ...DEFAULT_LAYOUT_CONFIG.sidebar,
       ...config.sidebar,
-      sections: config.sidebar?.sections ?? DEFAULT_LAYOUT_CONFIG.sidebar.sections,
+      sections: consolidateAgentSections(
+        config.sidebar?.sections ?? DEFAULT_LAYOUT_CONFIG.sidebar.sections
+      ),
     },
     customGroups: config.customGroups ?? DEFAULT_LAYOUT_CONFIG.customGroups,
   };
+}
+
+/** Consolidate page links; optional data panels and header shortcuts keep their settings. */
+function consolidateAgentSections(sections: SidebarSectionConfig[]): SidebarSectionConfig[] {
+  const legacyRoutes = new Set([
+    '/agents',
+    '/claws',
+    '/agentic',
+    '/mission-control',
+    '/coding-agents',
+    '/autonomous',
+    '/agent-observability',
+  ]);
+  let hasAgents = false;
+  return sections
+    .flatMap((section) => {
+      if (!legacyRoutes.has(section.id)) return [section];
+      if (hasAgents) return [];
+      hasAgents = true;
+      return [{ ...section, id: '/agents' }];
+    })
+    .map((section, order) => ({ ...section, order }));
 }
 
 function isValidZoneEntry(v: unknown): v is HeaderZoneEntry {
@@ -279,156 +303,10 @@ function migrateConfig(raw: unknown): LayoutConfig {
     });
   }
 
-  // V7 → V8: promote /claws nav link + claws accordion to user configs that
-  // haven't seen them yet. The unified Claw runtime became the headline
-  // autonomous-agent surface (plan editing, queue-intent, reset-failures,
-  // live event watch) — previously it was reachable only via Customize,
-  // making the entire surface invisible to existing users. Migration is
-  // additive: existing pinned items are preserved, sections only inserted
-  // if missing.
-  if (typeof obj.version === 'number' && obj.version === 7) {
-    const config = asLayoutConfigDraft(obj);
-    const oldSections = config.sidebar?.sections ?? [];
-    const existingIds = new Set(oldSections.map((s) => s.id));
-    const additions: SidebarSectionConfig[] = [];
-    if (!existingIds.has('/claws')) additions.push({ id: '/claws', order: 0 });
-    if (!existingIds.has('claws')) additions.push({ id: 'claws', order: 0, style: 'accordion' });
-    if (additions.length === 0) {
-      // Chain to V8→V9 even when nothing to add
-      return migrateConfig({ ...config, version: 8 });
-    }
-    // Insert /claws nav link right after /dashboard (or at the front if no
-    // /dashboard exists), and the live claws accordion at the end.
-    const dashboardIdx = oldSections.findIndex((s) => s.id === '/dashboard');
-    const navAddition = additions.find((s) => s.id === '/claws');
-    const accordionAddition = additions.find((s) => s.id === 'claws');
-    const next: SidebarSectionConfig[] = [];
-    oldSections.forEach((s, i) => {
-      next.push(s);
-      if (navAddition && i === dashboardIdx) next.push(navAddition);
-    });
-    if (navAddition && dashboardIdx === -1) next.unshift(navAddition);
-    if (accordionAddition) next.push(accordionAddition);
-    return migrateConfig({
-      ...config,
-      version: 8, // chain to V8→V9 so mission-control is also promoted
-      sidebar: {
-        ...config.sidebar,
-        width: config.sidebar?.width ?? 'default',
-        sections: next.map((s, i) => ({ ...s, order: i })),
-      },
-    });
-  }
-
-  // V8 → V9: promote /mission-control nav link to user configs. Mission
-  // Control is the single-pane fleet operator view (claws + escalations +
-  // activity feed) — making it the headline operator surface, so it needs
-  // to be visible by default just like /claws was promoted in V7→V8.
-  if (typeof obj.version === 'number' && obj.version === 8) {
-    const config = asLayoutConfigDraft(obj);
-    const oldSections = config.sidebar?.sections ?? [];
-    const existingIds = new Set(oldSections.map((s) => s.id));
-    if (existingIds.has('/mission-control')) {
-      return migrateConfig({ ...config, version: 9 });
-    }
-    // Insert /mission-control right after /dashboard, or at the very top
-    // if no /dashboard exists in the user's config.
-    const dashboardIdx = oldSections.findIndex((s) => s.id === '/dashboard');
-    const newEntry: SidebarSectionConfig = { id: '/mission-control', order: 0 };
-    const next: SidebarSectionConfig[] = [];
-    if (dashboardIdx === -1) next.push(newEntry);
-    oldSections.forEach((s, i) => {
-      next.push(s);
-      if (i === dashboardIdx) next.push(newEntry);
-    });
-    // Chain to V9→V10 so all migrations run in a single load
-    return migrateConfig({
-      ...config,
-      version: 9,
-      sidebar: {
-        ...config.sidebar,
-        width: config.sidebar?.width ?? 'default',
-        sections: next.map((s, i) => ({ ...s, order: i })),
-      },
-    });
-  }
-
-  // V9 → V10: promote /agentic nav link + agentic-executions accordion.
-  // The unified Agentic Capability Layer (task execution across claws,
-  // coding agents, workflows, triggers, channels, etc.) is the headline
-  // autonomous-task surface — needs to be visible by default.
-  if (typeof obj.version === 'number' && obj.version === 9) {
-    const config = asLayoutConfigDraft(obj);
-    const oldSections = config.sidebar?.sections ?? [];
-    const existingIds = new Set(oldSections.map((s) => s.id));
-    const additions: SidebarSectionConfig[] = [];
-    if (!existingIds.has('/agentic')) additions.push({ id: '/agentic', order: 0 });
-    if (!existingIds.has('agentic-executions'))
-      additions.push({ id: 'agentic-executions', order: 0, style: 'accordion' });
-    if (additions.length === 0) {
-      // Chain to V10→V11 even when nothing to add
-      return migrateConfig({ ...config, version: 10 });
-    }
-    // Insert /agentic nav link right after /mission-control (or /dashboard
-    // if mission-control doesn't exist), and agentic-executions at the end.
-    const afterTarget = oldSections.findIndex(
-      (s) => s.id === '/mission-control' || s.id === '/dashboard'
-    );
-    const navAddition = additions.find((s) => s.id === '/agentic');
-    const accordionAddition = additions.find((s) => s.id === 'agentic-executions');
-    const next: SidebarSectionConfig[] = [];
-    oldSections.forEach((s, i) => {
-      next.push(s);
-      if (navAddition && i === afterTarget) next.push(navAddition);
-    });
-    if (navAddition && afterTarget === -1) next.unshift(navAddition);
-    if (accordionAddition) next.push(accordionAddition);
-    // Chain to V10→V11 so both migrations happen in a single load
-    return migrateConfig({
-      ...config,
-      version: 10,
-      sidebar: {
-        ...config.sidebar,
-        width: config.sidebar?.width ?? 'default',
-        sections: next.map((s, i) => ({ ...s, order: i })),
-      },
-    });
-  }
-
-  // V10 → V11: promote /agentic nav link + agentic-executions accordion.
-  // Catches users who got version 10 without the sections due to a missing
-  // migration step in the previous fix (version was bumped prematurely).
-  if (typeof obj.version === 'number' && obj.version === 10) {
-    const config = asLayoutConfigDraft(obj);
-    const oldSections = config.sidebar?.sections ?? [];
-    const existingIds = new Set(oldSections.map((s) => s.id));
-    const additions: SidebarSectionConfig[] = [];
-    if (!existingIds.has('/agentic')) additions.push({ id: '/agentic', order: 0 });
-    if (!existingIds.has('agentic-executions'))
-      additions.push({ id: 'agentic-executions', order: 0, style: 'accordion' });
-    if (additions.length === 0) {
-      return completeLayoutConfig(config);
-    }
-    const next: SidebarSectionConfig[] = [...oldSections];
-    // Insert /agentic nav link right after /mission-control or /dashboard
-    const afterTarget = oldSections.findIndex(
-      (s) => s.id === '/mission-control' || s.id === '/dashboard'
-    );
-    const navAddition = additions.find((s) => s.id === '/agentic');
-    const accordionAddition = additions.find((s) => s.id === 'agentic-executions');
-    if (navAddition) {
-      if (afterTarget >= 0) next.splice(afterTarget + 1, 0, navAddition);
-      else next.unshift(navAddition);
-    }
-    if (accordionAddition) next.push(accordionAddition);
-    return completeLayoutConfig({
-      ...config,
-      sidebar: {
-        ...config.sidebar,
-        width: config.sidebar?.width ?? 'default',
-        sections: next.map((s, i) => ({ ...s, order: i })),
-      },
-    });
+  // V7-V11 already use section arrays. Keep user choices while replacing
+  // separate runtime page links with the shared Agents workspace.
+  if (typeof obj.version === 'number' && obj.version >= 7 && obj.version < 12) {
+    return completeLayoutConfig(asLayoutConfigDraft(obj));
   }
 
   if (isValidConfig(obj)) {
@@ -454,7 +332,7 @@ function migrateConfig(raw: unknown): LayoutConfig {
         config.sidebar = { ...config.sidebar, sections };
       }
     }
-    return config;
+    return completeLayoutConfig(config);
   }
   return DEFAULT_LAYOUT_CONFIG;
 }
@@ -470,16 +348,6 @@ function readConfig(): LayoutConfig {
         const hasFooter = parsed.sidebar?.sections?.some((s: { id: string }) => s.id === 'footer');
         if (hasPinned || hasFooter) {
           const migrated = migrateConfig({ ...parsed, version: 6 }); // re-run V6→V7
-          persistConfig(migrated);
-          return migrated;
-        }
-        // Ensure /agentic and agentic-executions exist even at the same version,
-        // in case a previous run saved version 11 without these sections.
-        const sectionIds = new Set(
-          (parsed.sidebar?.sections ?? []).map((s: { id: string }) => s.id)
-        );
-        if (!sectionIds.has('/agentic') || !sectionIds.has('agentic-executions')) {
-          const migrated = migrateConfig({ ...parsed, version: 10 });
           persistConfig(migrated);
           return migrated;
         }

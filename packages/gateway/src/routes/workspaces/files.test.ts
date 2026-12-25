@@ -319,6 +319,48 @@ describe('Workspace File Routes', () => {
   });
 
   // =========================================================================
+  // Production mount prefix (F342): c.req.path is the FULL path, so the file
+  // path must not depend on where the router is mounted.
+  // =========================================================================
+  describe('file path under the production /api/v1 mount', () => {
+    let prodApp: Hono;
+    beforeEach(() => {
+      prodApp = new Hono();
+      prodApp.route('/api/v1/workspaces', workspaceFileRoutes);
+      mockRepo.get.mockResolvedValue(makeWorkspace());
+      mockStorage.readFile.mockResolvedValue('content');
+      mockStorage.getFileInfo.mockResolvedValue({ size: 7, modifiedAt: '2024-01-15T10:00:00Z' });
+      mockStorage.writeFile.mockResolvedValue(undefined);
+      mockStorage.deleteFile.mockResolvedValue(undefined);
+    });
+
+    it('reads, writes and deletes the requested relative path', async () => {
+      const url = '/api/v1/workspaces/ws-1/files/src/main.ts';
+      expect((await prodApp.request(url)).status).toBe(200);
+      expect(mockStorage.readFile).toHaveBeenCalledWith('default/ws-1', 'src/main.ts');
+
+      const put = await prodApp.request(url, {
+        method: 'PUT',
+        body: JSON.stringify({ content: 'x' }),
+        headers: { 'Content-Type': 'application/json' },
+      });
+      expect(put.status).toBe(200);
+      expect(mockStorage.writeFile).toHaveBeenCalledWith('default/ws-1', 'src/main.ts', 'x');
+
+      expect((await prodApp.request(url, { method: 'DELETE' })).status).toBe(200);
+      expect(mockStorage.deleteFile).toHaveBeenCalledWith('default/ws-1', 'src/main.ts');
+    });
+
+    it('still rejects backslash traversal', async () => {
+      const res = await prodApp.request(
+        '/api/v1/workspaces/ws-1/files/safe%5C..%5C..%5Cetc%5Cpasswd'
+      );
+      expect(res.status).toBe(400);
+      expect(mockStorage.readFile).not.toHaveBeenCalled();
+    });
+  });
+
+  // =========================================================================
   // GET /:id/download - Download workspace
   // =========================================================================
   describe('GET /:id/download', () => {

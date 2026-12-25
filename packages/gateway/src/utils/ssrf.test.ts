@@ -299,3 +299,62 @@ describe('resolvePublicAddressesFresh', () => {
     await expect(resolvePublicAddressesFresh('https://failed.example.com')).resolves.toBeNull();
   });
 });
+
+// ---------------------------------------------------------------------------
+// IPv4-mapped IPv6 (round 20260917-ssrf)
+//
+// WHATWG URL serialization writes IPv4-mapped hostnames in bracketed hex:
+// http://[::ffff:127.0.0.1]/ → hostname "[::ffff:7f00:1]". fetch() to such a
+// URL connects to the embedded IPv4 (dual-stack), so both the sync hostname
+// gate and the DNS-answer classifier must classify the embedded address
+// instead of string-matching prefixes.
+// ---------------------------------------------------------------------------
+
+describe('isBlockedUrl — IPv4-mapped IPv6 hostnames (round 20260917-ssrf)', () => {
+  it.each([
+    ['mapped loopback, dotted input', 'http://[::ffff:127.0.0.1]:9399/secret'],
+    ['mapped loopback, WHATWG-canonical hex', 'http://[::ffff:7f00:1]:9399/secret'],
+    ['mapped RFC1918 10.0.0.1, canonical hex', 'http://[::ffff:a00:1]/'],
+    ['mapped link-local metadata, canonical hex', 'http://[::ffff:a9fe:a9fe]/'],
+    ['IPv4-compatible loopback (::7f00:1)', 'http://[::7f00:1]/'],
+    ['IPv6 unspecified [::]', 'http://[::]/'],
+  ])('blocks %s', (_label, url) => {
+    expect(isBlockedUrl(url)).toBe(true);
+  });
+
+  it('CONTROL: allows a global-unicast IPv6 literal', () => {
+    expect(isBlockedUrl('http://[2606:4700:4700::1111]/')).toBe(false);
+  });
+
+  it('CONTROL: allows a mapped PUBLIC IPv4 (::ffff:8.8.8.8)', () => {
+    expect(isBlockedUrl('http://[::ffff:8.8.8.8]/')).toBe(false);
+  });
+});
+
+describe('hex-form IPv4-mapped IPv6 DNS answers (round 20260917-ssrf)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('isPrivateUrlAsync blocks ::ffff:7f00:1 (mapped loopback, hex)', async () => {
+    mockLookup.mockResolvedValue([{ address: '::ffff:7f00:1', family: 6 }]);
+    expect(await isPrivateUrlAsync('https://rebind-hex-loopback.example.com')).toBe(true);
+  });
+
+  it('isPrivateUrlAsync blocks ::ffff:a00:1 (mapped 10.0.0.1, hex)', async () => {
+    mockLookup.mockResolvedValue([{ address: '::ffff:a00:1', family: 6 }]);
+    expect(await isPrivateUrlAsync('https://rebind-hex-10.example.com')).toBe(true);
+  });
+
+  it('resolvePublicAddressesFresh fails closed on a hex-form mapped AAAA set', async () => {
+    mockLookup.mockResolvedValue([{ address: '::ffff:7f00:1', family: 6 }]);
+    await expect(resolvePublicAddressesFresh('https://pin-hex.example.com')).resolves.toBeNull();
+  });
+
+  it('CONTROL: public IPv6 DNS answers still resolve for pinning', async () => {
+    mockLookup.mockResolvedValue([{ address: '2606:4700:4700::1111', family: 6 }]);
+    await expect(resolvePublicAddressesFresh('https://pin-public-v6.example.com')).resolves.toEqual(
+      [{ address: '2606:4700:4700::1111', family: 6 }]
+    );
+  });
+});

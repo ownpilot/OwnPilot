@@ -14,6 +14,7 @@ import {
   describeNetworkError,
   parseRetryAfter,
   WEB_FETCH_TOOLS,
+  isBlockedUrl,
 } from './web-fetch.js';
 
 // Mock DNS lookups for SSRF protection
@@ -1629,5 +1630,202 @@ describe('fetchWebPageExecutor error self-correction', () => {
     expect(result.isError).toBe(true);
     const content = result.content as Record<string, unknown>;
     expect(String(content.hint)).toMatch(/refused/i);
+  });
+});
+
+// =============================================================================
+// isBlockedUrl — IPv4-mapped IPv6 hostnames (round 20260917-ssrf)
+//
+// WHATWG URL serialization writes IPv4-mapped hostnames in bracketed hex:
+// http://[::ffff:127.0.0.1]/ → hostname "[::ffff:7f00:1]". fetch() to such a
+// URL connects to the embedded IPv4 (proven loopback-reachable), so the sync
+// gate must classify the embedded address rather than string-match prefixes.
+// =============================================================================
+
+describe('isBlockedUrl — IPv4-mapped IPv6 hostnames (round 20260917-ssrf)', () => {
+  it.each([
+    ['mapped loopback, dotted input', 'http://[::ffff:127.0.0.1]:9399/secret'],
+    ['mapped loopback, WHATWG-canonical hex', 'http://[::ffff:7f00:1]:9399/secret'],
+    ['mapped RFC1918 10.0.0.1, canonical hex', 'http://[::ffff:a00:1]/'],
+    ['mapped link-local metadata, canonical hex', 'http://[::ffff:a9fe:a9fe]/'],
+    ['IPv4-compatible loopback (::7f00:1)', 'http://[::7f00:1]/'],
+    ['IPv6 unspecified [::]', 'http://[::]/'],
+    ['IPv6 loopback [::1]', 'http://[::1]/'],
+  ])('blocks %s', (_label, url) => {
+    expect(isBlockedUrl(url)).toBe(true);
+  });
+
+  it('CONTROL: allows a global-unicast IPv6 literal', () => {
+    expect(isBlockedUrl('http://[2606:4700:4700::1111]/')).toBe(false);
+  });
+
+  it('CONTROL: allows a mapped PUBLIC IPv4 (::ffff:8.8.8.8)', () => {
+    expect(isBlockedUrl('http://[::ffff:8.8.8.8]/')).toBe(false);
+  });
+});
+
+// =============================================================================
+// Round regression tests (F1218-F1224): real Response objects (streams, redirects)
+// =============================================================================
+
+describe('web-fetch regressions (F1218-F1224)', () => {
+  function res(
+    status: number,
+    url: string,
+    init: { headers?: Record<string, string>; body?: BodyInit | null } = {}
+  ): Response {
+    const r = new Response(status >= 300 && status < 400 ? null : (init.body ?? ''), {
+      status,
+      headers: init.headers ?? {},
+    });
+    Object.defineProperty(r, 'url', { value: url });
+    return r;
+  }
+  const headersOf = (init?: RequestInit): Record<string, string> => {
+    const out: Record<string, string> = {};
+    new Headers(init?.headers as HeadersInit).forEach((v, k) => (out[k.toLowerCase()] = v));
+    return out;
+  };
+
+  it('F1218: drops Authorization/Cookie on a cross-origin redirect hop, keeps them same-origin', async () => {
+    const seen: Array<Record<string, string>> = [];
+    const locations = ['https://api.example.com/next', 'https://attacker.example.net/collect'];
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      seen.push(headersOf(init));
+      const location = locations[seen.length - 1];
+      return location
+        ? res(302, String(url), { headers: { location } })
+        : res(200, String(url), { body: '{}' });
+    });
+    await jsonApiExecutor({ url: 'https://api.example.com/start', bearerToken: 'SECRET' }, ctx);
+    expect(seen).toHaveLength(3);
+    expect(seen[1]!.authorization).toBe('Bearer SECRET');
+    expect(seen[2]!.authorization).toBeUndefined();
+    expect(seen[2]!.accept).toBe('application/json');
+
+    seen.length = 0;
+    locations.splice(0, 2, 'https://api.example.com:8443/x');
+    await httpRequestExecutor(
+      { url: 'https://api.example.com/start', headers: { Cookie: 'sid=1', 'X-Trace': 't' } },
+      ctx
+    );
+    expect(seen[1]!.cookie).toBeUndefined();
+    expect(seen[1]!['x-trace']).toBe('t');
+  });
+
+  it('F1219: the timeout also covers a stalled response body', async () => {
+    vi.useFakeTimers();
+    try {
+      fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            init?.signal?.addEventListener('abort', () =>
+              controller.error(Object.assign(new Error('aborted'), { name: 'AbortError' }))
+            );
+          },
+        });
+        const r = new Response(body, { status: 200, headers: { 'content-type': 'text/html' } });
+        Object.defineProperty(r, 'url', { value: String(url) });
+        return r;
+      });
+      let result: any;
+      void httpRequestExecutor({ url: 'https://example.com/slow', timeout: 1000 }, ctx).then(
+        (v) => (result = v)
+      );
+      await vi.advanceTimersByTimeAsync(999);
+      expect(result).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(2);
+      expect(result.isError).toBe(true);
+      expect(result.content.error).toContain('timed out after 1000ms');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('F1220: stops reading a response body at MAX_RESPONSE_SIZE', async () => {
+    const MAX = 5 * 1024 * 1024;
+    const CHUNK = 64 * 1024;
+    let pulled = 0;
+    fetchMock.mockImplementation(async (url: string) => {
+      // 40 MB, finite: a regression must fail the assertion, not hang the run
+      const body = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          if (pulled >= 40 * 1024 * 1024) return controller.close();
+          pulled += CHUNK;
+          controller.enqueue(new Uint8Array(CHUNK).fill(97));
+        },
+      });
+      return res(200, String(url), { headers: { 'content-type': 'text/plain' }, body });
+    });
+    const result = await httpRequestExecutor({ url: 'https://example.com/endless' }, ctx);
+    expect(pulled).toBeLessThanOrEqual(MAX + 2 * CHUNK);
+    expect(String((result.content as any).body)).toContain('[Truncated]');
+  });
+
+  it('F1221: relative links resolve against the served URL after a redirect', async () => {
+    fetchMock.mockImplementation(async (url: string) =>
+      String(url) === 'http://old.example.com/a'
+        ? res(301, String(url), { headers: { location: 'https://new.example.com/x/y/' } })
+        : res(200, String(url), {
+            headers: { 'content-type': 'text/html' },
+            body: '<a href="z">z</a>',
+          })
+    );
+    const result = await fetchWebPageExecutor(
+      { url: 'http://old.example.com/a', extractLinks: true },
+      ctx
+    );
+    expect((result.content as any).links[0].href).toBe('https://new.example.com/x/y/z');
+  });
+
+  it('F1222: extracts anchors whose text or tag spans lines', async () => {
+    fetchMock.mockImplementation(async (url: string) =>
+      res(200, String(url), {
+        headers: { 'content-type': 'text/html' },
+        body: '<a href="/docs">\n  Docs\n</a><a\n class="x"\n href="/blog">Blog</a>',
+      })
+    );
+    const result = await fetchWebPageExecutor(
+      { url: 'https://example.com/', extractLinks: true },
+      ctx
+    );
+    expect((result.content as any).links).toEqual([
+      { text: 'Docs', href: 'https://example.com/docs' },
+      { text: 'Blog', href: 'https://example.com/blog' },
+    ]);
+  });
+
+  it('F1223: decodes &amp; last so escaped entities are not double-decoded', async () => {
+    fetchMock.mockImplementation(async (url: string) =>
+      res(200, String(url), {
+        headers: { 'content-type': 'text/html' },
+        body: '<p>write &amp;lt;div&amp;gt; and &lt;b&gt; &amp; &quot;x&quot;</p>',
+      })
+    );
+    const result = await fetchWebPageExecutor(
+      { url: 'https://example.com/', extractMetadata: false },
+      ctx
+    );
+    expect((result.content as any).text).toBe('write &lt;div&gt; and <b> & "x"');
+  });
+
+  it('F1224: encodes region and survives a malformed uddg escape', async () => {
+    const block = (href: string, title: string) =>
+      `<a class="result__a" href="${href}">${title}</a><a class="result__snippet" href="x">s</a>`;
+    fetchMock.mockImplementation(
+      async () =>
+        new Response(
+          block('//d.com/l/?uddg=%E0%A4%A', 'Bad') +
+            block('//d.com/l/?uddg=https%3A%2F%2Fok.example%2F&rut=2', 'Ok'),
+          { status: 200 }
+        )
+    );
+    const result = await searchWebExecutor({ query: 'cats', region: 'us-en&safe=-2' }, ctx);
+    const url = new URL(String(fetchMock.mock.calls[0]![0]));
+    expect(url.searchParams.get('kl')).toBe('us-en&safe=-2');
+    expect(url.searchParams.has('safe')).toBe(false);
+    const titles = (result.content as any).results.map((r: any) => r.title);
+    expect(titles).toEqual(['Bad', 'Ok']);
+    expect((result.content as any).results[1].url).toBe('https://ok.example/');
   });
 });

@@ -8,9 +8,17 @@
 
 import * as path from 'node:path';
 import * as fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 /** Cached root directory (null = not yet resolved, undefined = not found) */
 let cachedRoot: string | undefined | null = null;
+
+/** Windows paths are case-insensitive; compare them case-folded. */
+const CASE_INSENSITIVE_FS = process.platform === 'win32';
+
+function foldCase(p: string): string {
+  return CASE_INSENSITIVE_FS ? p.toLowerCase() : p;
+}
 
 /**
  * Walk up from a starting directory to find the monorepo root.
@@ -21,12 +29,10 @@ export function getOwnPilotRoot(): string | null {
     return cachedRoot ?? null;
   }
 
-  let dir = path.dirname(new URL(import.meta.url).pathname);
-
-  // On Windows, URL pathname starts with /C:/... — strip leading /
-  if (process.platform === 'win32' && dir.startsWith('/')) {
-    dir = dir.slice(1);
-  }
+  // fileURLToPath (not URL.pathname) — pathname stays percent-encoded, so an
+  // install path with a space or non-ASCII char never matched any package.json
+  // and self-protection silently turned off.
+  let dir = path.dirname(fileURLToPath(import.meta.url));
 
   const root = path.parse(dir).root;
 
@@ -36,7 +42,15 @@ export function getOwnPilotRoot(): string | null {
       const content = fs.readFileSync(pkgPath, 'utf-8');
       const pkg = JSON.parse(content) as { name?: string };
       if (pkg.name === 'ownpilot-monorepo') {
-        cachedRoot = path.resolve(dir);
+        // Canonicalize: import.meta.url keeps the launch path's letter case
+        // (`node d:\proj\...`), while callers compare realpath'd targets.
+        let resolved = path.resolve(dir);
+        try {
+          resolved = fs.realpathSync.native(resolved);
+        } catch {
+          // keep the resolved path
+        }
+        cachedRoot = resolved;
         return cachedRoot;
       }
     } catch {
@@ -58,8 +72,8 @@ export function isOwnPilotPath(targetPath: string): boolean {
   const ownRoot = getOwnPilotRoot();
   if (!ownRoot) return false;
 
-  const resolved = path.resolve(targetPath);
-  const normalizedRoot = path.resolve(ownRoot);
+  const resolved = foldCase(path.resolve(targetPath));
+  const normalizedRoot = foldCase(path.resolve(ownRoot));
 
   // Exact match or subdirectory
   return resolved === normalizedRoot || resolved.startsWith(normalizedRoot + path.sep);

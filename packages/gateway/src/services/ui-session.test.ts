@@ -179,6 +179,30 @@ describe('UI Session Service', () => {
       expect(mockUiSessionsRepo.getByTokenHash).toHaveBeenCalledTimes(1);
     });
 
+    it('never accepts an MCP token as a UI session (cache and DB paths)', async () => {
+      // Regression: validateSession ignored the session kind, so the 30-day
+      // MCP token (plaintext in the workspace .mcp.json) worked as the UI
+      // cookie — every route, including DELETE /auth/password.
+      mockUiSessionsRepo.createSession.mockResolvedValue(undefined);
+      const mcp = await createMcpSession();
+      expect(await validateSession(mcp.token)).toBe(false);
+      expect(await validateSession(mcp.token, 'mcp')).toBe(true);
+
+      mockUiSessionsRepo.getByTokenHash.mockResolvedValue({
+        tokenHash: 'any',
+        kind: 'mcp',
+        userId: 'default',
+        createdAt: new Date(),
+        expiresAt: new Date(Date.now() + 60_000),
+        metadata: {},
+      });
+      expect(await validateSession('uncached-mcp-token')).toBe(false);
+      expect(await validateSession('uncached-mcp-token', 'mcp')).toBe(true);
+
+      const ui = await createSession();
+      expect(await validateSession(ui.token, 'mcp')).toBe(false);
+    });
+
     it('returns false for unknown token', async () => {
       mockUiSessionsRepo.getByTokenHash.mockResolvedValue(null);
       expect(await validateSession('unknown-token')).toBe(false);

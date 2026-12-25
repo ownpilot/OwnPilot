@@ -19,6 +19,7 @@ import { getProviderApiKey, loadProviderConfig } from '../../services/agent/cach
 import { getLog } from '../../services/log.js';
 import { getErrorMessage } from '../../utils/common.js';
 import { isWithinDirectory } from '../../utils/file-safety.js';
+import { fetchProviderEndpoint } from './provider-fetch.js';
 
 const log = getLog('AudioOverrides');
 
@@ -356,10 +357,18 @@ const textToSpeechOverride: ToolExecutor = async (
           isError: true,
         };
       }
-      audioBuffer = await callLocalPiperTTS(config, text, voice, speed);
+      audioBuffer = await callLocalPiperTTS(config, text, voice, speed, context.signal);
     } else if (config.providerType === 'elevenlabs') {
-      audioBuffer = await callElevenLabsTTS(config.apiKey, config.baseUrl, text, voice);
+      audioBuffer = await callElevenLabsTTS(
+        config.apiKey,
+        config.baseUrl,
+        text,
+        voice,
+        context.signal
+      );
     } else {
+      // Forward the agent's cancellation signal so a cancelled run stops the
+      // (billed) provider request instead of letting it run to the timeout.
       audioBuffer = await callOpenAITTS(
         config.apiKey,
         config.baseUrl,
@@ -367,7 +376,8 @@ const textToSpeechOverride: ToolExecutor = async (
         voice,
         model,
         speed,
-        format
+        format,
+        context.signal
       );
     }
 
@@ -427,17 +437,23 @@ export async function callOpenAITTS(
   voice: string,
   model: string,
   speed: number,
-  format: string
+  format: string,
+  signal?: AbortSignal
 ): Promise<Buffer> {
   const url = `${baseUrl}/v1/audio/speech`;
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
-      'Content-Type': 'application/json',
+  const response = await fetchProviderEndpoint(
+    url,
+    {
+      method: 'POST',
+      headers: {
+        ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ model, input: text, voice, speed, response_format: format }),
+      signal,
     },
-    body: JSON.stringify({ model, input: text, voice, speed, response_format: format }),
-  });
+    { credentialed: Boolean(apiKey) }
+  );
   if (!response.ok) {
     const errText = await response.text();
     throw new Error(`OpenAI TTS API ${response.status}: ${errText.slice(0, 500)}`);
@@ -449,17 +465,23 @@ export async function callElevenLabsTTS(
   apiKey: string | undefined,
   baseUrl: string,
   text: string,
-  voiceId: string
+  voiceId: string,
+  signal?: AbortSignal
 ): Promise<Buffer> {
   if (!apiKey) throw new Error('ElevenLabs API key not configured');
   // ElevenLabs uses voice IDs, default to a well-known voice
   const id = voiceId === 'alloy' ? '21m00Tcm4TlvDq8ikWAM' : voiceId;
   const url = `${baseUrl}/v1/text-to-speech/${id}`;
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: { 'xi-api-key': apiKey, 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
-    body: JSON.stringify({ text, model_id: 'eleven_monolingual_v1' }),
-  });
+  const response = await fetchProviderEndpoint(
+    url,
+    {
+      method: 'POST',
+      headers: { 'xi-api-key': apiKey, 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
+      body: JSON.stringify({ text, model_id: 'eleven_monolingual_v1' }),
+      signal,
+    },
+    { credentialed: Boolean(apiKey) }
+  );
   if (!response.ok) {
     const errText = await response.text();
     throw new Error(`ElevenLabs TTS API ${response.status}: ${errText.slice(0, 500)}`);
@@ -467,15 +489,20 @@ export async function callElevenLabsTTS(
   return Buffer.from(await response.arrayBuffer());
 }
 
+/** Ceiling for one local Piper run (same as the remote TTS provider timeout). */
+const LOCAL_TTS_TIMEOUT_MS = 300_000;
+
 export async function callLocalPiperTTS(
   config: AudioApiConfig,
   text: string,
   _voice: string,
-  _speed: number
+  _speed: number,
+  signal?: AbortSignal
 ): Promise<Buffer> {
   if (!config.localTtsModel) {
     throw new Error('Local TTS model not configured. Set audio_service.local_tts_model.');
   }
+  signal?.throwIfAborted();
 
   const fs = await import('node:fs/promises');
   const os = await import('node:os');
@@ -492,23 +519,57 @@ export async function callLocalPiperTTS(
   const command = config.localTtsCommand || 'piper';
   const args = ['--model', config.localTtsModel, '--output_file', outputPath];
 
-  await new Promise<void>((resolve, reject) => {
-    const child = spawn(command, args, { stdio: ['pipe', 'ignore', 'pipe'] });
-    let stderr = '';
-
-    child.stderr?.on('data', (chunk) => {
-      stderr += String(chunk);
-    });
-    child.on('error', reject);
-    child.on('close', (code) => {
-      if (code === 0) resolve();
-      else reject(new Error(`Piper exited with code ${code}: ${stderr.slice(0, 500)}`));
-    });
-
-    child.stdin.end(text);
-  });
-
+  // The temp WAV is removed on every outcome — a failed or killed piper can
+  // leave a partial file behind.
   try {
+    await new Promise<void>((resolve, reject) => {
+      const child = spawn(command, args, { stdio: ['pipe', 'ignore', 'pipe'], windowsHide: true });
+      let stderr = '';
+      let stopReason: Error | undefined;
+
+      // A hung piper is killed on timeout or caller cancellation. SIGKILL: piper
+      // has nothing to clean up, and one that ignores SIGTERM would otherwise
+      // keep this call pending forever.
+      const stop = (reason: Error) => {
+        if (stopReason) return;
+        stopReason = reason;
+        child.kill('SIGKILL');
+      };
+      const timer = setTimeout(
+        () => stop(new Error(`Local Piper TTS timed out after ${LOCAL_TTS_TIMEOUT_MS / 1000}s`)),
+        LOCAL_TTS_TIMEOUT_MS
+      );
+      const onAbort = () =>
+        stop(
+          signal?.reason instanceof Error ? signal.reason : new Error('Local Piper TTS cancelled')
+        );
+      signal?.addEventListener('abort', onAbort, { once: true });
+      const cleanup = () => {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', onAbort);
+      };
+
+      child.stderr?.on('data', (chunk) => {
+        stderr += String(chunk);
+      });
+      // piper can exit (or be killed) before draining stdin. The EPIPE/EOF write
+      // error is reported through 'close' below; left unhandled it would be an
+      // uncaughtException, which shuts the gateway down.
+      child.stdin.on('error', () => undefined);
+      child.on('error', (err) => {
+        cleanup();
+        reject(err);
+      });
+      child.on('close', (code) => {
+        cleanup();
+        if (stopReason) reject(stopReason);
+        else if (code === 0) resolve();
+        else reject(new Error(`Piper exited with code ${code}: ${stderr.slice(0, 500)}`));
+      });
+
+      child.stdin.end(text);
+    });
+
     return await fs.readFile(outputPath);
   } finally {
     await fs.unlink(outputPath).catch(() => undefined);
@@ -658,11 +719,15 @@ export async function callWhisperTranscribe(
   const format = opts.responseFormat === 'text' ? 'text' : 'verbose_json';
   formData.append('response_format', format);
 
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
-    body: formData,
-  });
+  const response = await fetchProviderEndpoint(
+    url,
+    {
+      method: 'POST',
+      headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
+      body: formData,
+    },
+    { credentialed: Boolean(apiKey) }
+  );
 
   if (!response.ok) {
     const errText = await response.text();
@@ -743,11 +808,15 @@ const translateAudioOverride: ToolExecutor = async (
     const format = responseFormat === 'text' ? 'text' : 'verbose_json';
     formData.append('response_format', format);
 
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: config.apiKey ? { Authorization: `Bearer ${config.apiKey}` } : {},
-      body: formData,
-    });
+    const response = await fetchProviderEndpoint(
+      url,
+      {
+        method: 'POST',
+        headers: config.apiKey ? { Authorization: `Bearer ${config.apiKey}` } : {},
+        body: formData,
+      },
+      { credentialed: Boolean(config.apiKey) }
+    );
 
     if (!response.ok) {
       const errText = await response.text();
@@ -912,18 +981,22 @@ const splitAudioOverride: ToolExecutor = async (params, context): Promise<ToolEx
 
 function tryUpdateExecutor(registry: ToolRegistry, name: string, executor: ToolExecutor): void {
   if (registry.updateExecutor(name, executor)) {
-    log.info(`Overrode ${name}`);
+    log.debug(`Overrode ${name}`);
   } else if (registry.updateExecutor(`core.${name}`, executor)) {
-    log.info(`Overrode core.${name}`);
+    log.debug(`Overrode core.${name}`);
   }
 }
 
-export async function registerAudioOverrides(registry: ToolRegistry): Promise<void> {
+export async function registerAudioOverrides(
+  registry: ToolRegistry,
+  ensureServices = true
+): Promise<void> {
   tryUpdateExecutor(registry, 'text_to_speech', textToSpeechOverride);
   tryUpdateExecutor(registry, 'speech_to_text', speechToTextOverride);
   tryUpdateExecutor(registry, 'translate_audio', translateAudioOverride);
   tryUpdateExecutor(registry, 'split_audio', splitAudioOverride);
 
   // Register Config Center service (async, non-blocking)
+  if (!ensureServices) return;
   ensureAudioService().catch((err) => log.debug('ensureAudioService:', getErrorMessage(err)));
 }

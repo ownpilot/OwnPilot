@@ -12,27 +12,200 @@
   },
   "models": [
     {
-      "id": "motif-technologies/motif-3",
-      "name": "Motif 3",
-      "contextWindow": 262144,
-      "maxOutput": 262144,
-      "inputPrice": 0.5,
-      "outputPrice": 2,
+      "id": "deepseek-ai/deepseek-v4.1-flash-1214",
+      "name": "DeepSeek V4.1 Flash 1214",
+      "contextWindow": 1048576,
+      "maxOutput": 393216,
+      "inputPrice": 0.3,
+      "outputPrice": 0.6,
+      "cacheReadPrice": 0.02,
       "capabilities": [
         "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
         "reasoning",
         "streaming"
       ],
       "default": true,
-      "releaseDate": "2026-08-12"
+      "releaseDate": "2026-12-14"
+    },
+    {
+      "id": "amazon-fmr/ergo",
+      "name": "Ergo 1.0",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 1,
+      "outputPrice": 3,
+      "cacheReadPrice": 0.03,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-12-01"
+    },
+    {
+      "id": "zai-org/glm-5.4",
+      "name": "GLM-5.4",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 0.84,
+      "outputPrice": 2.8,
+      "cacheReadPrice": 0.154,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-11-23"
+    },
+    {
+      "id": "moonshotai/kimi-k3.1-pro",
+      "name": "Kimi K3.1 Pro",
+      "contextWindow": 1048576,
+      "maxOutput": 1048576,
+      "inputPrice": 2,
+      "outputPrice": 10,
+      "cacheReadPrice": 0.2,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-23"
+    },
+    {
+      "id": "deepseek-ai/deepseek-v4.1-flash-1017",
+      "name": "DeepSeek V4.1 Flash 1017",
+      "contextWindow": 1048576,
+      "maxOutput": 393216,
+      "inputPrice": 0.3,
+      "outputPrice": 0.6,
+      "cacheReadPrice": 0.02,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-17"
+    },
+    {
+      "id": "meta/muse-spark-open",
+      "name": "Muse Spark Open",
+      "contextWindow": 1048576,
+      "maxOutput": 943718,
+      "inputPrice": 1.25,
+      "outputPrice": 4.25,
+      "cacheReadPrice": 0.15,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-15"
+    },
+    {
+      "id": "zai-org/glm-5.3-flash",
+      "name": "GLM-5.3-Flash",
+      "contextWindow": 1048550,
+      "maxOutput": 131072,
+      "inputPrice": 0.15,
+      "outputPrice": 0.5,
+      "cacheReadPrice": 0.03,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-26"
+    },
+    {
+      "id": "zai-org/glm-5.3",
+      "name": "GLM-5.3",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 1,
+      "outputPrice": 4,
+      "cacheReadPrice": 0.3,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-14"
+    },
+    {
+      "id": "qwen/qwen3.8-27b",
+      "name": "Qwen3.8 27B",
+      "contextWindow": 262144,
+      "maxOutput": 131072,
+      "inputPrice": 0.4,
+      "outputPrice": 3,
+      "cacheReadPrice": 0.2,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-14"
+    },
+    {
+      "id": "deepseek-ai/deepseek-v4-pro-0813",
+      "name": "DeepSeek V4 Pro 0813",
+      "contextWindow": 1048576,
+      "maxOutput": 393216,
+      "inputPrice": 1,
+      "outputPrice": 2.5,
+      "cacheReadPrice": 0.25,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-13"
     },
     {
       "id": "moonshotai/kimi-k3",
       "name": "Kimi K3",
       "contextWindow": 1048576,
-      "maxOutput": 131072,
+      "maxOutput": 1048576,
       "inputPrice": 3,
       "outputPrice": 12.5,
+      "cacheReadPrice": 0.5,
       "capabilities": [
         "chat",
         "vision",
@@ -45,99 +218,13 @@
       "releaseDate": "2026-07-16"
     },
     {
-      "id": "zai-org/glm-5.2",
-      "name": "GLM-5.2",
-      "contextWindow": 1048576,
-      "maxOutput": 131072,
-      "inputPrice": 1,
-      "outputPrice": 4,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-06-13"
-    },
-    {
-      "id": "moonshotai/kimi-k2.7-code",
-      "name": "Kimi K2.7 Code",
-      "contextWindow": 262144,
-      "maxOutput": 262144,
-      "inputPrice": 0.75,
-      "outputPrice": 3.5,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-06-12"
-    },
-    {
-      "id": "deepseek-ai/deepseek-v4-flash",
-      "name": "DeepSeek V4 Flash",
-      "contextWindow": 1048576,
-      "maxOutput": 384000,
-      "inputPrice": 0.15,
-      "outputPrice": 0.25,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-04-24"
-    },
-    {
-      "id": "deepseek-ai/deepseek-v4-pro",
-      "name": "DeepSeek V4 Pro",
-      "contextWindow": 1048576,
-      "maxOutput": 384000,
-      "inputPrice": 1,
-      "outputPrice": 2.5,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-04-24"
-    },
-    {
-      "id": "qwen/qwen3.6-27b",
-      "name": "Qwen3.6 27B",
-      "contextWindow": 262144,
-      "maxOutput": 65536,
-      "inputPrice": 0.32,
-      "outputPrice": 3.2,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-04-22"
-    },
-    {
       "id": "google/gemma-4-31b-it",
       "name": "Gemma 4 31B IT",
       "contextWindow": 262144,
-      "maxOutput": 32768,
+      "maxOutput": 262144,
       "inputPrice": 0.2,
       "outputPrice": 0.5,
+      "cacheReadPrice": 0.05,
       "capabilities": [
         "chat",
         "vision",
@@ -153,9 +240,10 @@
       "id": "openai/gpt-oss-120b",
       "name": "GPT OSS 120B",
       "contextWindow": 131072,
-      "maxOutput": 32768,
+      "maxOutput": 131072,
       "inputPrice": 0.15,
       "outputPrice": 0.6,
+      "cacheReadPrice": 0.08,
       "capabilities": [
         "chat",
         "function_calling",

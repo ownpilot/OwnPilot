@@ -12,38 +12,173 @@
   },
   "models": [
     {
-      "id": "sarvam-105b",
-      "name": "Sarvam-105B",
-      "contextWindow": 131072,
+      "id": "deepseekv4.1-flash-1214",
+      "name": "DeepSeek V4.1 Flash 1214",
+      "contextWindow": 1048576,
+      "maxOutput": 384000,
+      "inputPrice": 0.14893617,
+      "outputPrice": 0.58510638,
+      "cacheReadPrice": 0.00265957,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-12-14"
+    },
+    {
+      "id": "deepseekv4.1-flash-1017-interactive",
+      "name": "DeepSeek V4.1 Flash 1017 Interactive",
+      "contextWindow": 1048576,
+      "maxOutput": 384000,
+      "inputPrice": 0.26595745,
+      "outputPrice": 1.11702128,
+      "cacheReadPrice": 0.00531915,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-17"
+    },
+    {
+      "id": "deepseekv4.1-flash-1017",
+      "name": "DeepSeek V4.1 Flash 1017",
+      "contextWindow": 1048576,
+      "maxOutput": 384000,
+      "inputPrice": 0.14893617,
+      "outputPrice": 0.58510638,
+      "cacheReadPrice": 0.00265957,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-17"
+    },
+    {
+      "id": "glm5.3-flash",
+      "name": "GLM-5.3-Flash",
+      "contextWindow": 1048576,
       "maxOutput": 131072,
-      "inputPrice": 0,
-      "outputPrice": 0,
+      "inputPrice": 0.14361702,
+      "outputPrice": 0.4787234,
+      "cacheReadPrice": 0.02659574,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-26"
+    },
+    {
+      "id": "qwen38-27b",
+      "name": "Qwen3.8 27B",
+      "contextWindow": 262144,
+      "maxOutput": 262144,
+      "inputPrice": 0.19148936,
+      "outputPrice": 2.44680851,
+      "cacheReadPrice": 0.05319149,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-14"
+    },
+    {
+      "id": "glm5.3",
+      "name": "GLM-5.3",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 1.34042553,
+      "outputPrice": 4.14893617,
+      "cacheReadPrice": 0.21276596,
       "capabilities": [
         "chat",
         "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-14"
+    },
+    {
+      "id": "gemma4",
+      "name": "Gemma 4 31B IT",
+      "contextWindow": 262144,
+      "maxOutput": 32768,
+      "inputPrice": 0.37234043,
+      "outputPrice": 0.95744681,
+      "cacheReadPrice": 0.10638298,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-04-02"
+    },
+    {
+      "id": "sarvam-105b-conversations",
+      "name": "Sarvam-105B Conversations",
+      "contextWindow": 32000,
+      "maxOutput": 32000,
+      "inputPrice": 0.10638298,
+      "outputPrice": 0.26595745,
+      "cacheReadPrice": 0.00265957,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-02-18"
+    },
+    {
+      "id": "sarvam-105b",
+      "name": "Sarvam-105B",
+      "contextWindow": 128000,
+      "maxOutput": 128000,
+      "inputPrice": 0.10638298,
+      "outputPrice": 0.26595745,
+      "cacheReadPrice": 0.00265957,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
         "reasoning",
         "streaming"
       ],
       "default": true,
       "releaseDate": "2026-02-18"
-    },
-    {
-      "id": "sarvam-30b",
-      "name": "Sarvam-30B",
-      "contextWindow": 65536,
-      "maxOutput": 65536,
-      "inputPrice": 0,
-      "outputPrice": 0,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-02-18"
     }
   ],
   "baseUrl": "https://api.sarvam.ai/v1",
-  "docsUrl": "https://docs.sarvam.ai/api-reference-docs/getting-started/models"
+  "docsUrl": "https://docs.sarvam.ai/api/token-factory/models"
 }

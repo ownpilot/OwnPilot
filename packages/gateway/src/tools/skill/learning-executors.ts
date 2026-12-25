@@ -13,6 +13,7 @@
 import { getErrorMessage } from '@ownpilot/core/services';
 import { getExtensionService } from '../../services/extension/service.js';
 import { getAdapter } from '../../db/adapters/index.js';
+import { clampLimit } from './helpers.js';
 
 type ExecResult = { success: boolean; result?: unknown; error?: string };
 
@@ -72,7 +73,7 @@ export async function executeGetLearningStats(
 ): Promise<ExecResult> {
   try {
     const skillId = args.skillId as string | undefined;
-    const limit = Math.min(parseInt(String(args.limit ?? '20'), 10), 100);
+    const limit = clampLimit(args.limit, 20, 100);
 
     const adapter = await getAdapter();
 
@@ -347,8 +348,18 @@ export async function executeAutoCreateSkill(
       .trim()
       .toLowerCase()
       .replace(/\s+/g, '-');
-    const category = String(args.category ?? 'other');
-    const difficulty = String(args.difficulty ?? 'intermediate');
+    // These values are interpolated into the SKILL.md YAML frontmatter, so they must stay single-line
+    // scalars from a closed charset - a newline would inject extra frontmatter keys (e.g. allowed-tools).
+    const rawCategory = String(args.category ?? 'other').trim();
+    const category = /^[A-Za-z0-9][A-Za-z0-9 _&/-]{0,39}$/.test(rawCategory)
+      ? rawCategory
+      : 'other';
+    const rawDifficulty = String(args.difficulty ?? 'intermediate')
+      .trim()
+      .toLowerCase();
+    const difficulty = ['beginner', 'intermediate', 'advanced'].includes(rawDifficulty)
+      ? rawDifficulty
+      : 'intermediate';
 
     if (!workflowDescription) {
       return { success: false, error: 'workflowDescription is required' };
@@ -378,9 +389,23 @@ export async function executeAutoCreateSkill(
       mkdirSync(skillDir, { recursive: true });
     }
 
+    const skillMdPath = join(skillDir, 'SKILL.md');
+    if (existsSync(skillMdPath)) {
+      return {
+        success: false,
+        error: `Skill "${skillName}" already exists; choose a different skillName`,
+      };
+    }
+
+    // Quoted so a leading "[...]" is not parsed as a flow array; the parser strips the outer quotes.
+    const description = workflowDescription
+      .split('\n')[0]!
+      .substring(0, 100)
+      .replace(/"/g, "'")
+      .trim();
     const skillMdContent = `---
 name: ${skillName}
-description: ${workflowDescription.split('\n')[0]!.substring(0, 100)}
+description: "${description}"
 version: 1.0.0
 category: ${category}
 tags: [auto-created, procedural-memory]
@@ -408,7 +433,6 @@ Follow the workflow described above. Adjust as needed based on context.
 - If workflow changes significantly, update this skill
 `;
 
-    const skillMdPath = join(skillDir, 'SKILL.md');
     writeFileSync(skillMdPath, skillMdContent, 'utf-8');
 
     // Install the skill via extension service

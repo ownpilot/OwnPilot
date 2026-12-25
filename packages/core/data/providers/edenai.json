@@ -12,28 +12,1715 @@
   },
   "models": [
     {
-      "id": "deepinfra/Qwen/Qwen3.8-27B",
-      "name": "Qwen3.8 27B",
-      "contextWindow": 262144,
-      "maxOutput": 32768,
-      "inputPrice": 0.4,
-      "outputPrice": 3,
+      "id": "claude-opus-5-6",
+      "name": "Claude Opus 5.6",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 4,
+      "outputPrice": 20,
+      "cacheReadPrice": 0.2,
+      "cacheWritePrice": 5,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
+        "function_calling",
+        "json_mode",
         "reasoning",
         "streaming"
       ],
       "default": true,
+      "releaseDate": "2026-12-21"
+    },
+    {
+      "id": "claude-sonnet-5-6",
+      "name": "Claude Sonnet 5.6",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 2,
+      "outputPrice": 10,
+      "cacheReadPrice": 0.1,
+      "cacheWritePrice": 2.5,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-12-21"
+    },
+    {
+      "id": "~claude-sonnet-latest",
+      "name": "Claude Sonnet Latest (Claude Sonnet 5.6)",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 2,
+      "outputPrice": 10,
+      "cacheReadPrice": 0.1,
+      "cacheWritePrice": 2.5,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-12-21"
+    },
+    {
+      "id": "~claude-opus-latest",
+      "name": "Claude Opus Latest (Claude Opus 5.6)",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 4,
+      "outputPrice": 20,
+      "cacheReadPrice": 0.2,
+      "cacheWritePrice": 5,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-12-21"
+    },
+    {
+      "id": "gemini-helium",
+      "name": "Gemini Helium",
+      "contextWindow": 1048576,
+      "maxOutput": 65536,
+      "inputPrice": 1.5,
+      "outputPrice": 7.5,
+      "cacheReadPrice": 0.075,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "audio",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-12-18"
+    },
+    {
+      "id": "mistral-5-flash",
+      "name": "Mistral 5 Flash",
+      "contextWindow": 1048576,
+      "maxOutput": 262144,
+      "inputPrice": 0.084,
+      "outputPrice": 0.24,
+      "cacheReadPrice": 0.01,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-12-17"
+    },
+    {
+      "id": "mistral-5-nano",
+      "name": "Mistral 5 Nano",
+      "contextWindow": 1048576,
+      "maxOutput": 262144,
+      "inputPrice": 0.042,
+      "outputPrice": 0.12,
+      "cacheReadPrice": 0.005,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-12-17"
+    },
+    {
+      "id": "~deepseek-flash-latest",
+      "name": "DeepSeek Flash Latest (DeepSeek V4.1 Flash 1214)",
+      "contextWindow": 1048576,
+      "maxOutput": 384000,
+      "inputPrice": 0.098,
+      "outputPrice": 0.294,
+      "cacheReadPrice": 0.00294,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-12-14"
+    },
+    {
+      "id": "minimax-m4-highspeed",
+      "name": "MiniMax-M4-Highspeed",
+      "contextWindow": 1000000,
+      "maxOutput": 262144,
+      "inputPrice": 1.6,
+      "outputPrice": 6.2,
+      "cacheReadPrice": 0.1,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-12-14"
+    },
+    {
+      "id": "gpt-6.3-astra-healthcare",
+      "name": "GPT-6.3 Astra Healthcare",
+      "contextWindow": 922000,
+      "maxOutput": 128000,
+      "inputPrice": 8,
+      "outputPrice": 40,
+      "cacheReadPrice": 0.4,
+      "cacheWritePrice": 10,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "audio",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-12-11"
+    },
+    {
+      "id": "gpt-6-luna-healthcare",
+      "name": "GPT-6 Luna Healthcare",
+      "contextWindow": 922000,
+      "maxOutput": 128000,
+      "inputPrice": 0.1,
+      "outputPrice": 0.5,
+      "cacheReadPrice": 0.01,
+      "cacheWritePrice": 0.125,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-12-11"
+    },
+    {
+      "id": "~gpt-astra-latest",
+      "name": "GPT Astra Latest (GPT-6.3 Astra)",
+      "contextWindow": 1050000,
+      "maxOutput": 128000,
+      "inputPrice": 8,
+      "outputPrice": 40,
+      "cacheReadPrice": 0.4,
+      "cacheWritePrice": 10,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "audio",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-12-11"
+    },
+    {
+      "id": "gpt-6.3-astra",
+      "name": "GPT-6.3 Astra",
+      "contextWindow": 1050000,
+      "maxOutput": 128000,
+      "inputPrice": 8,
+      "outputPrice": 40,
+      "cacheReadPrice": 0.4,
+      "cacheWritePrice": 10,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "audio",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-12-11"
+    },
+    {
+      "id": "gpt-6.1-terra-healthcare",
+      "name": "GPT-6.1 Terra Healthcare",
+      "contextWindow": 922000,
+      "maxOutput": 128000,
+      "inputPrice": 1,
+      "outputPrice": 5,
+      "cacheReadPrice": 0.05,
+      "cacheWritePrice": 1.25,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-12-11"
+    },
+    {
+      "id": "gemini-nano-banana-3",
+      "name": "Nano Banana 3",
+      "contextWindow": 131072,
+      "maxOutput": 65536,
+      "inputPrice": 1.5,
+      "outputPrice": 7.5,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-12-08"
+    },
+    {
+      "id": "qwen4-35b-a3b",
+      "name": "Qwen4 35B-A3B",
+      "contextWindow": 1048576,
+      "maxOutput": 262144,
+      "inputPrice": 0.04,
+      "outputPrice": 0.3,
+      "cacheReadPrice": 0.0037,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-12-04"
+    },
+    {
+      "id": "minimax-m4",
+      "name": "MiniMax-M4",
+      "contextWindow": 1048576,
+      "maxOutput": 262144,
+      "inputPrice": 0.8,
+      "outputPrice": 3.1,
+      "cacheReadPrice": 0.05,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-12-03"
+    },
+    {
+      "id": "step-5",
+      "name": "Step 5",
+      "contextWindow": 1048576,
+      "maxOutput": 65536,
+      "inputPrice": 1,
+      "outputPrice": 2.7,
+      "cacheReadPrice": 0.1,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-12-01"
+    },
+    {
+      "id": "gpt-6.1-sol-healthcare",
+      "name": "GPT-6.1 Sol Healthcare",
+      "contextWindow": 922000,
+      "maxOutput": 128000,
+      "inputPrice": 2,
+      "outputPrice": 10,
+      "cacheReadPrice": 0.1,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-11-24"
+    },
+    {
+      "id": "gpt-6.2-sol-healthcare",
+      "name": "GPT-6.2 Sol Healthcare",
+      "contextWindow": 922000,
+      "maxOutput": 128000,
+      "inputPrice": 2,
+      "outputPrice": 10,
+      "cacheReadPrice": 0.1,
+      "cacheWritePrice": 2.5,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-11-24"
+    },
+    {
+      "id": "gpt-6.2-astra-healthcare",
+      "name": "GPT-6.2 Astra Healthcare",
+      "contextWindow": 922000,
+      "maxOutput": 128000,
+      "inputPrice": 8,
+      "outputPrice": 40,
+      "cacheReadPrice": 0.4,
+      "cacheWritePrice": 10,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-11-24"
+    },
+    {
+      "id": "gpt-6-astra-healthcare",
+      "name": "GPT-6 Astra Healthcare",
+      "contextWindow": 922000,
+      "maxOutput": 128000,
+      "inputPrice": 10,
+      "outputPrice": 50,
+      "cacheReadPrice": 1,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-11-24"
+    },
+    {
+      "id": "~glm-latest",
+      "name": "GLM Latest (GLM-5.4)",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 1.19,
+      "outputPrice": 3.74,
+      "cacheReadPrice": 0.221,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-11-23"
+    },
+    {
+      "id": "glm-5.4",
+      "name": "GLM-5.4",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 1.19,
+      "outputPrice": 3.74,
+      "cacheReadPrice": 0.221,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-11-23"
+    },
+    {
+      "id": "inkling-2-mini",
+      "name": "Inkling 2 Mini",
+      "contextWindow": 1048576,
+      "maxOutput": 65536,
+      "inputPrice": 0.075,
+      "outputPrice": 0.3,
+      "cacheReadPrice": 0.015,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-11-20"
+    },
+    {
+      "id": "~gemini-neon-latest",
+      "name": "Gemini Neon Latest (Gemini 4 Neon)",
+      "contextWindow": 1048576,
+      "maxOutput": 65536,
+      "inputPrice": 3,
+      "outputPrice": 15,
+      "cacheReadPrice": 0.15,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "audio",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-11-18"
+    },
+    {
+      "id": "gemini-4-neon",
+      "name": "Gemini 4 Neon",
+      "contextWindow": 1048576,
+      "maxOutput": 65536,
+      "inputPrice": 3,
+      "outputPrice": 15,
+      "cacheReadPrice": 0.15,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "audio",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-11-18"
+    },
+    {
+      "id": "~gpt-sol-latest",
+      "name": "GPT Sol Latest (GPT-6.2 Sol)",
+      "contextWindow": 1050000,
+      "maxOutput": 128000,
+      "inputPrice": 2,
+      "outputPrice": 10,
+      "cacheReadPrice": 0.1,
+      "cacheWritePrice": 2.5,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-11-17"
+    },
+    {
+      "id": "gpt-6.2-sol",
+      "name": "GPT-6.2 Sol",
+      "contextWindow": 1050000,
+      "maxOutput": 128000,
+      "inputPrice": 2,
+      "outputPrice": 10,
+      "cacheReadPrice": 0.1,
+      "cacheWritePrice": 2.5,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-11-17"
+    },
+    {
+      "id": "gpt-6.2-astra",
+      "name": "GPT-6.2 Astra",
+      "contextWindow": 1050000,
+      "maxOutput": 128000,
+      "inputPrice": 8,
+      "outputPrice": 40,
+      "cacheReadPrice": 0.4,
+      "cacheWritePrice": 10,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-11-17"
+    },
+    {
+      "id": "qwen4-max",
+      "name": "Qwen4 Max",
+      "contextWindow": 1000000,
+      "maxOutput": 262144,
+      "inputPrice": 1.413,
+      "outputPrice": 4.24,
+      "cacheReadPrice": 0.071,
+      "cacheWritePrice": 1.767,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-11-16"
+    },
+    {
+      "id": "~gemini-flash-latest",
+      "name": "Gemini Flash Latest (Gemini 4 Hydrogen)",
+      "contextWindow": 1048576,
+      "maxOutput": 65536,
+      "inputPrice": 1.5,
+      "outputPrice": 7.5,
+      "cacheReadPrice": 0.075,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "audio",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-11-12"
+    },
+    {
+      "id": "gemini-4-hydrogen",
+      "name": "Gemini 4 Hydrogen",
+      "contextWindow": 1048576,
+      "maxOutput": 65536,
+      "inputPrice": 1.5,
+      "outputPrice": 7.5,
+      "cacheReadPrice": 0.075,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "audio",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-11-12"
+    },
+    {
+      "id": "~gemini-hydrogen-latest",
+      "name": "Gemini Hydrogen Latest (Gemini 4 Hydrogen)",
+      "contextWindow": 1048576,
+      "maxOutput": 65536,
+      "inputPrice": 1.5,
+      "outputPrice": 7.5,
+      "cacheReadPrice": 0.075,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "audio",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-11-12"
+    },
+    {
+      "id": "gemini-4-carbon",
+      "name": "Gemini 4 Carbon",
+      "contextWindow": 1048576,
+      "maxOutput": 65536,
+      "inputPrice": 4,
+      "outputPrice": 20,
+      "cacheReadPrice": 0.2,
+      "cacheWritePrice": 0.375,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "audio",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-11-10"
+    },
+    {
+      "id": "~gemini-pro-latest",
+      "name": "Gemini Pro Latest (Gemini 4 Carbon)",
+      "contextWindow": 1048576,
+      "maxOutput": 65536,
+      "inputPrice": 4,
+      "outputPrice": 20,
+      "cacheReadPrice": 0.2,
+      "cacheWritePrice": 0.375,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "audio",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-11-10"
+    },
+    {
+      "id": "~gemini-carbon-latest",
+      "name": "Gemini Carbon Latest (Gemini 4 Carbon)",
+      "contextWindow": 1048576,
+      "maxOutput": 65536,
+      "inputPrice": 4,
+      "outputPrice": 20,
+      "cacheReadPrice": 0.2,
+      "cacheWritePrice": 0.375,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "audio",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-11-10"
+    },
+    {
+      "id": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 8,
+      "outputPrice": 40,
+      "cacheReadPrice": 0.2,
+      "cacheWritePrice": 10,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-11-09"
+    },
+    {
+      "id": "~claude-fable-latest",
+      "name": "Claude Fable Latest (Claude Fable 5.2)",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 8,
+      "outputPrice": 40,
+      "cacheReadPrice": 0.2,
+      "cacheWritePrice": 10,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-11-09"
+    },
+    {
+      "id": "inkling-2-small",
+      "name": "Inkling 2 Small",
+      "contextWindow": 1048576,
+      "maxOutput": 262144,
+      "inputPrice": 0.3,
+      "outputPrice": 1,
+      "cacheReadPrice": 0.03,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-11-05"
+    },
+    {
+      "id": "hy4",
+      "name": "Hy4",
+      "contextWindow": 1048576,
+      "maxOutput": 65536,
+      "inputPrice": 0.834,
+      "outputPrice": 2.501,
+      "cacheReadPrice": 0.042,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-11-04"
+    },
+    {
+      "id": "glm-5.3-flashx-legal",
+      "name": "GLM-5.3-FlashX-Legal",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 0.37,
+      "outputPrice": 1.25,
+      "cacheReadPrice": 0.075,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-11-02"
+    },
+    {
+      "id": "gpt-6.1-terra",
+      "name": "GPT-6.1 Terra",
+      "contextWindow": 1050000,
+      "maxOutput": 128000,
+      "inputPrice": 1,
+      "outputPrice": 5,
+      "cacheReadPrice": 0.05,
+      "cacheWritePrice": 1.25,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-26"
+    },
+    {
+      "id": "~gpt-terra-latest",
+      "name": "GPT Terra Latest (GPT-6.1 Terra)",
+      "contextWindow": 1050000,
+      "maxOutput": 128000,
+      "inputPrice": 1,
+      "outputPrice": 5,
+      "cacheReadPrice": 0.05,
+      "cacheWritePrice": 1.25,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-26"
+    },
+    {
+      "id": "kimi-k3.1-pro",
+      "name": "Kimi K3.1 Pro",
+      "contextWindow": 1048576,
+      "maxOutput": 1048576,
+      "inputPrice": 1.837,
+      "outputPrice": 9.611,
+      "cacheReadPrice": 0.184,
+      "cacheWritePrice": 1.837,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-23"
+    },
+    {
+      "id": "~kimi-pro-latest",
+      "name": "Kimi Pro Latest (Kimi K3.1 Pro)",
+      "contextWindow": 1048576,
+      "maxOutput": 1048576,
+      "inputPrice": 1.837,
+      "outputPrice": 9.611,
+      "cacheReadPrice": 0.184,
+      "cacheWritePrice": 1.837,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-23"
+    },
+    {
+      "id": "kimi-k3.1-pro-highspeed",
+      "name": "Kimi K3.1 Pro Highspeed",
+      "contextWindow": 1048576,
+      "maxOutput": 1048576,
+      "inputPrice": 4,
+      "outputPrice": 20,
+      "cacheReadPrice": 0.2,
+      "cacheWritePrice": 4,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-23"
+    },
+    {
+      "id": "minimax-m3.1-flash",
+      "name": "MiniMax-M3.1-Flash",
+      "contextWindow": 1048576,
+      "maxOutput": 524288,
+      "inputPrice": 0.135,
+      "outputPrice": 0.54,
+      "cacheReadPrice": 0.015,
+      "capabilities": [
+        "chat",
+        "vision",
+        "audio",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-19"
+    },
+    {
+      "id": "deepseek-v4.1-flash-1017",
+      "name": "DeepSeek V4.1 Flash 1017",
+      "contextWindow": 1048576,
+      "maxOutput": 384000,
+      "inputPrice": 0.045,
+      "outputPrice": 0.27,
+      "cacheReadPrice": 0.003,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-17"
+    },
+    {
+      "id": "phonellm-mini-alpha-2",
+      "name": "PhoneLLM Mini Alpha 2",
+      "contextWindow": 262140,
+      "maxOutput": 262140,
+      "inputPrice": 0.0011,
+      "outputPrice": 0.0011,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-15"
+    },
+    {
+      "id": "muse-spark-open",
+      "name": "Muse Spark Open",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 1.25,
+      "outputPrice": 4.25,
+      "cacheReadPrice": 0.15,
+      "capabilities": [
+        "chat",
+        "vision",
+        "audio",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-15"
+    },
+    {
+      "id": "gemini-4-argon",
+      "name": "Gemini 4 Argon",
+      "contextWindow": 1048576,
+      "maxOutput": 65536,
+      "inputPrice": 4,
+      "outputPrice": 20,
+      "cacheReadPrice": 0.2,
+      "cacheWritePrice": 0.375,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "audio",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-13"
+    },
+    {
+      "id": "muse-wonder-1.0",
+      "name": "Muse Wonder",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 4,
+      "outputPrice": 20,
+      "cacheReadPrice": 0.2,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-12"
+    },
+    {
+      "id": "claude-haiku-5.5",
+      "name": "Claude Haiku 5.5",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 0.1,
+      "outputPrice": 0.5,
+      "cacheReadPrice": 0.01,
+      "cacheWritePrice": 0.125,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-07"
+    },
+    {
+      "id": "~claude-haiku-latest",
+      "name": "Claude Haiku Latest (Claude Haiku 5.5)",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 0.1,
+      "outputPrice": 0.5,
+      "cacheReadPrice": 0.01,
+      "cacheWritePrice": 0.125,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-07"
+    },
+    {
+      "id": "gemini-nano-banana-2.1",
+      "name": "Nano Banana 2.1",
+      "contextWindow": 65536,
+      "maxOutput": 32768,
+      "inputPrice": 1.5,
+      "outputPrice": 7.5,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-06"
+    },
+    {
+      "id": "beam",
+      "name": "Beam 1.0 501B A23B (beam)",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 0.25,
+      "outputPrice": 1,
+      "cacheReadPrice": 0.05,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-05"
+    },
+    {
+      "id": "mistral-large-latest",
+      "name": "Mistral Large (latest)",
+      "contextWindow": 1048576,
+      "maxOutput": 262144,
+      "inputPrice": 0.7,
+      "outputPrice": 2.1,
+      "cacheReadPrice": 0.07,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-05"
+    },
+    {
+      "id": "mistral-large-4",
+      "name": "Mistral Large 4",
+      "contextWindow": 1048576,
+      "maxOutput": 262144,
+      "inputPrice": 0.68,
+      "outputPrice": 2.09,
+      "cacheReadPrice": 0.07,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-05"
+    },
+    {
+      "id": "gpt-6.1-sol",
+      "name": "GPT-6.1 Sol",
+      "contextWindow": 1050000,
+      "maxOutput": 128000,
+      "inputPrice": 2,
+      "outputPrice": 10,
+      "cacheReadPrice": 0.1,
+      "cacheWritePrice": 2.5,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-29"
+    },
+    {
+      "id": "claude-sonnet-5.5",
+      "name": "Claude Sonnet 5.5",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 2,
+      "outputPrice": 10,
+      "cacheReadPrice": 0.1,
+      "cacheWritePrice": 2.5,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-28"
+    },
+    {
+      "id": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "contextWindow": 1050000,
+      "maxOutput": 128000,
+      "inputPrice": 2,
+      "outputPrice": 10,
+      "cacheReadPrice": 0.2,
+      "cacheWritePrice": 2.5,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-22"
+    },
+    {
+      "id": "claude-opus-5.5",
+      "name": "Claude Opus 5.5",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 4,
+      "outputPrice": 20,
+      "cacheReadPrice": 0.2,
+      "cacheWritePrice": 5,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-22"
+    },
+    {
+      "id": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "contextWindow": 1050000,
+      "maxOutput": 128000,
+      "inputPrice": 0.1,
+      "outputPrice": 0.5,
+      "cacheReadPrice": 0.01,
+      "cacheWritePrice": 0.125,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-22"
+    },
+    {
+      "id": "~gpt-luna-latest",
+      "name": "GPT Luna Latest (GPT-6 Luna)",
+      "contextWindow": 1050000,
+      "maxOutput": 128000,
+      "inputPrice": 0.1,
+      "outputPrice": 0.5,
+      "cacheReadPrice": 0.01,
+      "cacheWritePrice": 0.125,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-22"
+    },
+    {
+      "id": "ember-1",
+      "name": "Ember-1",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 3,
+      "outputPrice": 15,
+      "cacheReadPrice": 0.3,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-22"
+    },
+    {
+      "id": "~grok-latest",
+      "name": "Grok Latest (Grok 4.7)",
+      "contextWindow": 524288,
+      "maxOutput": 500000,
+      "inputPrice": 2,
+      "outputPrice": 6,
+      "cacheReadPrice": 0.2,
+      "cacheWritePrice": 1.99998,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-21"
+    },
+    {
+      "id": "grok-4.7",
+      "name": "Grok 4.7",
+      "contextWindow": 524288,
+      "maxOutput": 500000,
+      "inputPrice": 2,
+      "outputPrice": 6,
+      "cacheReadPrice": 0.2,
+      "cacheWritePrice": 1.99998,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-21"
+    },
+    {
+      "id": "glm-5.3-flashx",
+      "name": "GLM-5.3-FlashX",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 0.37,
+      "outputPrice": 1.25,
+      "cacheReadPrice": 0.075,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-18"
+    },
+    {
+      "id": "qwen3.8-omni-flash",
+      "name": "Qwen3.8 Omni Flash",
+      "contextWindow": 1000000,
+      "maxOutput": 131072,
+      "inputPrice": 0.15,
+      "outputPrice": 0.47,
+      "capabilities": [
+        "chat",
+        "vision",
+        "audio",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-17"
+    },
+    {
+      "id": "step-5-preview",
+      "name": "Step 5 Preview",
+      "contextWindow": 1048576,
+      "maxOutput": 65536,
+      "inputPrice": 1,
+      "outputPrice": 2.7,
+      "cacheReadPrice": 0.05,
+      "capabilities": [
+        "chat",
+        "vision",
+        "audio",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-16"
+    },
+    {
+      "id": "~deepseek-v4-flash-latest",
+      "name": "DeepSeek V4 Flash Latest (DeepSeek V4.1 Flash)",
+      "contextWindow": 1048576,
+      "maxOutput": 384000,
+      "inputPrice": 0.14,
+      "outputPrice": 0.42,
+      "cacheReadPrice": 0.0042,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-10"
+    },
+    {
+      "id": "deepseek-v4.1-flash",
+      "name": "DeepSeek V4.1 Flash",
+      "contextWindow": 1048576,
+      "maxOutput": 384000,
+      "inputPrice": 0.14,
+      "outputPrice": 0.42,
+      "cacheReadPrice": 0.0042,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-10"
+    },
+    {
+      "id": "gpt-6-astra",
+      "name": "GPT-6 Astra",
+      "contextWindow": 1050000,
+      "maxOutput": 128000,
+      "inputPrice": 10,
+      "outputPrice": 50,
+      "cacheReadPrice": 1,
+      "cacheWritePrice": 12.5,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-04"
+    },
+    {
+      "id": "gemini-3.8-flash",
+      "name": "Gemini 3.8 Flash",
+      "contextWindow": 1048576,
+      "maxOutput": 65536,
+      "inputPrice": 0.75,
+      "outputPrice": 3.75,
+      "cacheReadPrice": 0.075,
+      "cacheWritePrice": 0.041667,
+      "capabilities": [
+        "chat",
+        "vision",
+        "audio",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-02"
+    },
+    {
+      "id": "muse-spark-1.3",
+      "name": "Muse Spark 1.3",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 1.25,
+      "outputPrice": 4.25,
+      "cacheReadPrice": 0.15,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-02"
+    },
+    {
+      "id": "qwen3.8-max-0902",
+      "name": "Qwen3.8 Max 0902",
+      "contextWindow": 1000000,
+      "maxOutput": 131072,
+      "inputPrice": 2,
+      "outputPrice": 6,
+      "cacheReadPrice": 0.25,
+      "cacheWritePrice": 2.5,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-02"
+    },
+    {
+      "id": "claude-fable-5.1",
+      "name": "Claude Fable 5.1",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 10,
+      "outputPrice": 50,
+      "cacheReadPrice": 0.25,
+      "cacheWritePrice": 12.5,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-01"
+    },
+    {
+      "id": "hy4-preview",
+      "name": "Hy4 preview",
+      "contextWindow": 1048576,
+      "maxOutput": 65536,
+      "inputPrice": 0.834,
+      "outputPrice": 2.501,
+      "cacheReadPrice": 0.042,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-28"
+    },
+    {
+      "id": "~glm-flash-latest",
+      "name": "GLM Flash Latest (GLM-5.3-Flash)",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 0.025,
+      "outputPrice": 0.07,
+      "cacheReadPrice": 0.025,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-26"
+    },
+    {
+      "id": "glm-5.3-flash",
+      "name": "GLM-5.3-Flash",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 0.025,
+      "outputPrice": 0.07,
+      "cacheReadPrice": 0.025,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-26"
+    },
+    {
+      "id": "qwen3.8-flash",
+      "name": "Qwen3.8 Flash",
+      "contextWindow": 1000000,
+      "maxOutput": 131072,
+      "inputPrice": 0.113,
+      "outputPrice": 0.382,
+      "cacheReadPrice": 0.014,
+      "cacheWritePrice": 0.177,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-26"
+    },
+    {
+      "id": "granite-4.2-8b",
+      "name": "Granite 4.2 8B",
+      "contextWindow": 131072,
+      "maxOutput": 117964,
+      "inputPrice": 0.06,
+      "outputPrice": 0.25,
+      "cacheReadPrice": 0.015,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-25"
+    },
+    {
+      "id": "deepseek-v4-flash-vision-exp",
+      "name": "DeepSeek V4 Flash Vision Exp",
+      "contextWindow": 1048576,
+      "maxOutput": 384000,
+      "inputPrice": 0.15,
+      "outputPrice": 0.6,
+      "cacheReadPrice": 0.003,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-21"
+    },
+    {
+      "id": "qwen3.8-27b",
+      "name": "Qwen3.8 27B",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 0.09,
+      "outputPrice": 0.44,
+      "cacheReadPrice": 0.0171,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
       "releaseDate": "2026-08-14"
     },
     {
-      "id": "zai/glm-5.3",
+      "id": "glm-5.3",
       "name": "GLM-5.3",
       "contextWindow": 1048576,
       "maxOutput": 131072,
-      "inputPrice": 1.4,
-      "outputPrice": 4.4,
+      "inputPrice": 0.2,
+      "outputPrice": 0.64,
+      "cacheReadPrice": 0.018,
       "capabilities": [
         "chat",
         "function_calling",
@@ -45,46 +1732,32 @@
       "releaseDate": "2026-08-14"
     },
     {
-      "id": "cloudflare/@cf/qwen/qwen3.8-27b",
-      "name": "Qwen3.8 27B",
-      "contextWindow": 262144,
-      "maxOutput": 32768,
-      "inputPrice": 0.45,
-      "outputPrice": 3.2,
+      "id": "~deepseek-pro-latest",
+      "name": "DeepSeek Pro Latest (DeepSeek V4 Pro 0813)",
+      "contextWindow": 1048576,
+      "maxOutput": 384000,
+      "inputPrice": 0.636,
+      "outputPrice": 1.908,
+      "cacheReadPrice": 0.064,
       "capabilities": [
         "chat",
-        "vision",
         "function_calling",
+        "json_mode",
         "reasoning",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-08-14"
+      "releaseDate": "2026-08-13"
     },
     {
-      "id": "tensorx/qwen/qwen3.8-27b",
-      "name": "Qwen3.8 27B",
-      "contextWindow": 262144,
-      "maxOutput": 32768,
-      "inputPrice": 0.4,
-      "outputPrice": 2.4,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-08-14"
-    },
-    {
-      "id": "google/gemini-flash-latest",
+      "id": "gemini-3.7-flash",
       "name": "Gemini 3.7 Flash",
       "contextWindow": 1048576,
       "maxOutput": 65536,
-      "inputPrice": 1.5,
-      "outputPrice": 7.5,
+      "inputPrice": 0.75,
+      "outputPrice": 3.75,
+      "cacheReadPrice": 0.075,
+      "cacheWritePrice": 0.041667,
       "capabilities": [
         "chat",
         "vision",
@@ -98,122 +1771,13 @@
       "releaseDate": "2026-08-13"
     },
     {
-      "id": "google/gemini-3.7-flash",
-      "name": "Gemini 3.7 Flash",
-      "contextWindow": 1048576,
-      "maxOutput": 65536,
-      "inputPrice": 1.5,
-      "outputPrice": 7.5,
-      "capabilities": [
-        "chat",
-        "vision",
-        "audio",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-08-13"
-    },
-    {
-      "id": "vertex/gemini-3.7-flash@us",
-      "name": "Gemini 3.7 Flash (US)",
-      "contextWindow": 1048576,
-      "maxOutput": 65536,
-      "inputPrice": 1.5,
-      "outputPrice": 7.5,
-      "capabilities": [
-        "chat",
-        "vision",
-        "audio",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-08-13"
-    },
-    {
-      "id": "vertex/gemini-flash-latest",
-      "name": "Gemini 3.7 Flash",
-      "contextWindow": 1048576,
-      "maxOutput": 65536,
-      "inputPrice": 1.5,
-      "outputPrice": 7.5,
-      "capabilities": [
-        "chat",
-        "vision",
-        "audio",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-08-13"
-    },
-    {
-      "id": "vertex/gemini-3.7-flash@eu",
-      "name": "Gemini 3.7 Flash (EU)",
-      "contextWindow": 1048576,
-      "maxOutput": 65536,
-      "inputPrice": 1.5,
-      "outputPrice": 7.5,
-      "capabilities": [
-        "chat",
-        "vision",
-        "audio",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-08-13"
-    },
-    {
-      "id": "vertex/gemini-3.7-flash",
-      "name": "Gemini 3.7 Flash",
-      "contextWindow": 1048576,
-      "maxOutput": 65536,
-      "inputPrice": 1.5,
-      "outputPrice": 7.5,
-      "capabilities": [
-        "chat",
-        "vision",
-        "audio",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-08-13"
-    },
-    {
-      "id": "deepinfra/deepseek-ai/DeepSeek-V4-Pro-0813",
+      "id": "deepseek-v4-pro-0813",
       "name": "DeepSeek V4 Pro 0813",
       "contextWindow": 1048576,
       "maxOutput": 384000,
-      "inputPrice": 1.3,
-      "outputPrice": 2.6,
-      "capabilities": [
-        "chat",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-08-12"
-    },
-    {
-      "id": "together_ai/deepseek-ai/DeepSeek-V4-Pro-0813",
-      "name": "DeepSeek V4 Pro 0813",
-      "contextWindow": 1048576,
-      "maxOutput": 384000,
-      "inputPrice": 1.32,
-      "outputPrice": 3.96,
+      "inputPrice": 0.636,
+      "outputPrice": 1.908,
+      "cacheReadPrice": 0.064,
       "capabilities": [
         "chat",
         "function_calling",
@@ -222,68 +1786,16 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-08-12"
+      "releaseDate": "2026-08-13"
     },
     {
-      "id": "xai/grok-4.6",
-      "name": "Grok 4.6",
-      "contextWindow": 500000,
-      "maxOutput": 500000,
-      "inputPrice": 2,
-      "outputPrice": 6,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-08-12"
-    },
-    {
-      "id": "xai/grok-latest",
-      "name": "Grok 4.6",
-      "contextWindow": 500000,
-      "maxOutput": 500000,
-      "inputPrice": 2,
-      "outputPrice": 6,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-08-12"
-    },
-    {
-      "id": "qwen/deepseek-v4-pro-0813",
-      "name": "DeepSeek V4 Pro 0813",
-      "contextWindow": 1000000,
-      "maxOutput": 384000,
-      "inputPrice": 1.32,
-      "outputPrice": 3.96,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-08-12"
-    },
-    {
-      "id": "qwen/qwen3.8-2.4t-a95b",
+      "id": "qwen3.8-2.4t-a95b",
       "name": "Qwen3.8 2.4T A95B",
       "contextWindow": 1000000,
       "maxOutput": 131072,
       "inputPrice": 2,
       "outputPrice": 6,
+      "cacheReadPrice": 0.2,
       "capabilities": [
         "chat",
         "function_calling",
@@ -295,14 +1807,17 @@
       "releaseDate": "2026-08-12"
     },
     {
-      "id": "cloudflare/@cf/deepseek-ai/deepseek-v4-pro-0813",
-      "name": "DeepSeek V4 Pro 0813",
-      "contextWindow": 1048576,
-      "maxOutput": 384000,
-      "inputPrice": 1.32,
-      "outputPrice": 3.96,
+      "id": "grok-4.6",
+      "name": "Grok 4.6",
+      "contextWindow": 500000,
+      "maxOutput": 500000,
+      "inputPrice": 2,
+      "outputPrice": 6,
+      "cacheReadPrice": 0.2,
+      "cacheWritePrice": 1.99998,
       "capabilities": [
         "chat",
+        "vision",
         "function_calling",
         "json_mode",
         "reasoning",
@@ -312,29 +1827,13 @@
       "releaseDate": "2026-08-12"
     },
     {
-      "id": "fireworks_ai/accounts/fireworks/models/deepseek-v4-pro-0813",
-      "name": "DeepSeek V4 Pro 0813",
-      "contextWindow": 1048576,
-      "maxOutput": 384000,
-      "inputPrice": 1.32,
-      "outputPrice": 3.96,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-08-12"
-    },
-    {
-      "id": "deepinfra/meta-models/Muse-Glimmer-30B",
+      "id": "muse-glimmer-30b",
       "name": "Muse Glimmer 30B",
       "contextWindow": 131072,
       "maxOutput": 131072,
       "inputPrice": 0.3,
       "outputPrice": 1.2,
+      "cacheReadPrice": 0.04,
       "capabilities": [
         "chat",
         "vision",
@@ -347,12 +1846,13 @@
       "releaseDate": "2026-08-10"
     },
     {
-      "id": "together_ai/meta-models/Muse-Glimmer-30B",
-      "name": "Muse Glimmer 30B",
-      "contextWindow": 131072,
+      "id": "muse-spark-1.2",
+      "name": "Muse Spark 1.2",
+      "contextWindow": 1048576,
       "maxOutput": 131072,
-      "inputPrice": 0.35,
-      "outputPrice": 1.5,
+      "inputPrice": 1.25,
+      "outputPrice": 4.25,
+      "cacheReadPrice": 0.15,
       "capabilities": [
         "chat",
         "vision",
@@ -362,49 +1862,16 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-08-10"
+      "releaseDate": "2026-08-05"
     },
     {
-      "id": "fireworks_ai/accounts/fireworks/models/muse-glimmer-30b",
-      "name": "Muse Glimmer 30B",
-      "contextWindow": 131072,
-      "maxOutput": 131072,
-      "inputPrice": 0.35,
-      "outputPrice": 1.5,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-08-10"
-    },
-    {
-      "id": "flexai/Muse-Glimmer-30B",
-      "name": "Muse Glimmer 30B",
-      "contextWindow": 131072,
-      "maxOutput": 131072,
-      "inputPrice": 0.3,
-      "outputPrice": 1.2,
-      "capabilities": [
-        "chat",
-        "vision",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-08-10"
-    },
-    {
-      "id": "qwen/qwen3.8-max",
+      "id": "qwen3.8-max",
       "name": "Qwen3.8 Max",
       "contextWindow": 1000000,
       "maxOutput": 131072,
-      "inputPrice": 2,
-      "outputPrice": 6,
+      "inputPrice": 1.65,
+      "outputPrice": 4.951,
+      "cacheReadPrice": 0.206,
       "capabilities": [
         "chat",
         "vision",
@@ -417,12 +1884,13 @@
       "releaseDate": "2026-08-03"
     },
     {
-      "id": "deepinfra/deepseek-ai/DeepSeek-V4-Flash-0731",
+      "id": "deepseek-v4-flash-0731",
       "name": "DeepSeek V4 Flash 0731",
       "contextWindow": 1048576,
       "maxOutput": 384000,
-      "inputPrice": 0.08,
+      "inputPrice": 0.06,
       "outputPrice": 0.18,
+      "cacheReadPrice": 0.015,
       "capabilities": [
         "chat",
         "function_calling",
@@ -434,141 +1902,33 @@
       "releaseDate": "2026-07-31"
     },
     {
-      "id": "together_ai/deepseek-ai/DeepSeek-V4-Flash-0731",
-      "name": "DeepSeek V4 Flash 0731",
-      "contextWindow": 1048576,
-      "maxOutput": 384000,
-      "inputPrice": 0.14,
-      "outputPrice": 0.28,
+      "id": "gemini-robotics-er-2-preview",
+      "name": "Gemini Robotics-ER 2 Preview",
+      "contextWindow": 131072,
+      "maxOutput": 65536,
+      "inputPrice": 1,
+      "outputPrice": 5,
+      "cacheReadPrice": 0.1,
       "capabilities": [
         "chat",
+        "vision",
+        "audio",
         "function_calling",
         "json_mode",
         "reasoning",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-07-31"
+      "releaseDate": "2026-07-30"
     },
     {
-      "id": "qwen/deepseek-v4-flash-0731",
-      "name": "DeepSeek V4 Flash 0731",
-      "contextWindow": 1000000,
-      "maxOutput": 384000,
-      "inputPrice": 0.2,
-      "outputPrice": 0.4,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-07-31"
-    },
-    {
-      "id": "scaleway/deepseek-v4-flash-0731",
-      "name": "DeepSeek V4 Flash 0731",
-      "contextWindow": 256000,
-      "maxOutput": 384000,
-      "inputPrice": 0.46304,
-      "outputPrice": 0.92608,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-07-31"
-    },
-    {
-      "id": "cloudflare/@cf/deepseek-ai/deepseek-v4-flash-0731",
-      "name": "DeepSeek V4 Flash 0731",
-      "contextWindow": 1310720,
-      "maxOutput": 384000,
-      "inputPrice": 0.44,
-      "outputPrice": 1.32,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-07-31"
-    },
-    {
-      "id": "fireworks_ai/accounts/fireworks/models/deepseek-v4-flash-0731",
-      "name": "DeepSeek V4 Flash 0731",
-      "contextWindow": 1048576,
-      "maxOutput": 384000,
-      "inputPrice": 0.14,
-      "outputPrice": 0.28,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-07-31"
-    },
-    {
-      "id": "tensorx/deepseek/deepseek-v4-flash-0731",
-      "name": "DeepSeek V4 Flash 0731",
-      "contextWindow": 1048576,
-      "maxOutput": 384000,
-      "inputPrice": 0.25,
-      "outputPrice": 0.3,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-07-31"
-    },
-    {
-      "id": "flexai/DeepSeek-V4-Flash-0731",
-      "name": "DeepSeek V4 Flash 0731",
-      "contextWindow": 1000000,
-      "maxOutput": 384000,
-      "inputPrice": 0.08,
-      "outputPrice": 0.18,
-      "capabilities": [
-        "chat",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-07-31"
-    },
-    {
-      "id": "flexai/deepseek-v4-flash-0731",
-      "name": "DeepSeek V4 Flash 0731",
-      "contextWindow": 1000000,
-      "maxOutput": 384000,
-      "inputPrice": 0.08,
-      "outputPrice": 0.18,
-      "capabilities": [
-        "chat",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-07-31"
-    },
-    {
-      "id": "deepinfra/thinkingmachines/Inkling-Small",
+      "id": "inkling-small",
       "name": "Inkling Small",
       "contextWindow": 524288,
-      "maxOutput": 1048576,
+      "maxOutput": 524288,
       "inputPrice": 0.45,
       "outputPrice": 1.2,
+      "cacheReadPrice": 0.1,
       "capabilities": [
         "chat",
         "vision",
@@ -582,30 +1942,15 @@
       "releaseDate": "2026-07-30"
     },
     {
-      "id": "together_ai/thinkingmachines/Inkling-Small",
-      "name": "Inkling Small",
-      "contextWindow": 524288,
-      "maxOutput": 1048576,
-      "inputPrice": 0.5,
-      "outputPrice": 1.2,
-      "capabilities": [
-        "chat",
-        "vision",
-        "audio",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-07-30"
-    },
-    {
-      "id": "anthropic/claude-opus-latest",
+      "id": "claude-opus-5",
       "name": "Claude Opus 5",
       "contextWindow": 1000000,
       "maxOutput": 128000,
       "inputPrice": 5,
       "outputPrice": 25,
+      "cacheReadPrice": 0.5,
+      "cacheWritePrice": 6.25,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -618,49 +1963,14 @@
       "releaseDate": "2026-07-24"
     },
     {
-      "id": "anthropic/claude-opus-5",
-      "name": "Claude Opus 5",
-      "contextWindow": 1000000,
-      "maxOutput": 128000,
-      "inputPrice": 5,
-      "outputPrice": 25,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-07-24"
-    },
-    {
-      "id": "google/gemini-3.5-flash-lite",
-      "name": "Gemini 3.5 Flash Lite",
-      "contextWindow": 1048576,
-      "maxOutput": 65536,
-      "inputPrice": 0.3,
-      "outputPrice": 2.5,
-      "capabilities": [
-        "chat",
-        "vision",
-        "audio",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-07-21"
-    },
-    {
-      "id": "google/gemini-3.6-flash",
+      "id": "gemini-3.6-flash",
       "name": "Gemini 3.6 Flash",
       "contextWindow": 1048576,
       "maxOutput": 65536,
       "inputPrice": 0.75,
       "outputPrice": 3.75,
+      "cacheReadPrice": 0.075,
+      "cacheWritePrice": 0.041667,
       "capabilities": [
         "chat",
         "vision",
@@ -674,12 +1984,14 @@
       "releaseDate": "2026-07-21"
     },
     {
-      "id": "vertex/gemini-3.5-flash-lite",
+      "id": "gemini-3.5-flash-lite",
       "name": "Gemini 3.5 Flash Lite",
       "contextWindow": 1048576,
       "maxOutput": 65536,
       "inputPrice": 0.3,
       "outputPrice": 2.5,
+      "cacheReadPrice": 0.03,
+      "cacheWritePrice": 0.083333,
       "capabilities": [
         "chat",
         "vision",
@@ -693,107 +2005,15 @@
       "releaseDate": "2026-07-21"
     },
     {
-      "id": "vertex/gemini-3.6-flash@eu",
-      "name": "Gemini 3.6 Flash (EU)",
-      "contextWindow": 1048576,
-      "maxOutput": 65536,
-      "inputPrice": 0.75,
-      "outputPrice": 3.75,
-      "capabilities": [
-        "chat",
-        "vision",
-        "audio",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-07-21"
-    },
-    {
-      "id": "vertex/gemini-3.6-flash",
-      "name": "Gemini 3.6 Flash",
-      "contextWindow": 1048576,
-      "maxOutput": 65536,
-      "inputPrice": 0.75,
-      "outputPrice": 3.75,
-      "capabilities": [
-        "chat",
-        "vision",
-        "audio",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-07-21"
-    },
-    {
-      "id": "vertex/gemini-3.5-flash-lite@us",
-      "name": "Gemini 3.5 Flash Lite (US)",
-      "contextWindow": 1048576,
-      "maxOutput": 65536,
-      "inputPrice": 0.3,
-      "outputPrice": 2.5,
-      "capabilities": [
-        "chat",
-        "vision",
-        "audio",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-07-21"
-    },
-    {
-      "id": "vertex/gemini-3.6-flash@us",
-      "name": "Gemini 3.6 Flash (US)",
-      "contextWindow": 1048576,
-      "maxOutput": 65536,
-      "inputPrice": 0.75,
-      "outputPrice": 3.75,
-      "capabilities": [
-        "chat",
-        "vision",
-        "audio",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-07-21"
-    },
-    {
-      "id": "vertex/gemini-3.5-flash-lite@eu",
-      "name": "Gemini 3.5 Flash Lite (EU)",
-      "contextWindow": 1048576,
-      "maxOutput": 65536,
-      "inputPrice": 0.3,
-      "outputPrice": 2.5,
-      "capabilities": [
-        "chat",
-        "vision",
-        "audio",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-07-21"
-    },
-    {
-      "id": "moonshot/kimi-k3",
-      "name": "Kimi K3",
-      "contextWindow": 1048576,
-      "maxOutput": 131072,
-      "inputPrice": 3,
-      "outputPrice": 15,
+      "id": "~kimi-latest",
+      "name": "Kimi Latest (Kimi K3)",
+      "contextWindow": 868928,
+      "maxOutput": 868928,
+      "inputPrice": 4.4,
+      "outputPrice": 22,
+      "cacheReadPrice": 0.22,
+      "cacheWritePrice": 5.5,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -806,12 +2026,33 @@
       "releaseDate": "2026-07-16"
     },
     {
-      "id": "deepinfra/thinkingmachines/Inkling",
+      "id": "kimi-k3",
+      "name": "Kimi K3",
+      "contextWindow": 1048576,
+      "maxOutput": 1048576,
+      "inputPrice": 2.306448,
+      "outputPrice": 11.53224,
+      "cacheReadPrice": 0.256272,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07-16"
+    },
+    {
+      "id": "inkling",
       "name": "Inkling",
       "contextWindow": 524288,
-      "maxOutput": 1048576,
+      "maxOutput": 524288,
       "inputPrice": 0.95,
       "outputPrice": 4.05,
+      "cacheReadPrice": 0.16,
       "capabilities": [
         "chat",
         "vision",
@@ -825,84 +2066,14 @@
       "releaseDate": "2026-07-15"
     },
     {
-      "id": "together_ai/thinkingmachines/Inkling",
-      "name": "Inkling",
-      "contextWindow": 524288,
-      "maxOutput": 1048576,
-      "inputPrice": 1,
-      "outputPrice": 4.05,
-      "capabilities": [
-        "chat",
-        "vision",
-        "audio",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-07-15"
-    },
-    {
-      "id": "openai/gpt-5.6-sol",
-      "name": "GPT-5.6 Sol",
-      "contextWindow": 1050000,
-      "maxOutput": 128000,
-      "inputPrice": 5,
-      "outputPrice": 30,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-07-09"
-    },
-    {
-      "id": "openai/gpt-5.6-luna",
-      "name": "GPT-5.6 Luna",
-      "contextWindow": 1050000,
-      "maxOutput": 128000,
-      "inputPrice": 0.2,
-      "outputPrice": 1.2,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-07-09"
-    },
-    {
-      "id": "openai/gpt-latest",
-      "name": "GPT-5.6 Sol",
-      "contextWindow": 1050000,
-      "maxOutput": 128000,
-      "inputPrice": 5,
-      "outputPrice": 30,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-07-09"
-    },
-    {
-      "id": "openai/gpt-5.6-terra",
+      "id": "gpt-5.6-terra",
       "name": "GPT-5.6 Terra",
       "contextWindow": 1050000,
       "maxOutput": 128000,
       "inputPrice": 2,
       "outputPrice": 12,
+      "cacheReadPrice": 0.2,
+      "cacheWritePrice": 2.5,
       "capabilities": [
         "chat",
         "vision",
@@ -915,12 +2086,53 @@
       "releaseDate": "2026-07-09"
     },
     {
-      "id": "xai/grok-4.5",
+      "id": "gpt-5.6-luna",
+      "name": "GPT-5.6 Luna",
+      "contextWindow": 1050000,
+      "maxOutput": 128000,
+      "inputPrice": 0.2,
+      "outputPrice": 1.2,
+      "cacheReadPrice": 0.02,
+      "cacheWritePrice": 0.25,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07-09"
+    },
+    {
+      "id": "gpt-5.6-sol",
+      "name": "GPT-5.6 Sol",
+      "contextWindow": 1050000,
+      "maxOutput": 128000,
+      "inputPrice": 4,
+      "outputPrice": 20,
+      "cacheReadPrice": 0.4,
+      "cacheWritePrice": 5,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07-09"
+    },
+    {
+      "id": "grok-4.5",
       "name": "Grok 4.5",
       "contextWindow": 500000,
       "maxOutput": 500000,
       "inputPrice": 2,
       "outputPrice": 6,
+      "cacheReadPrice": 0.3,
       "capabilities": [
         "chat",
         "vision",
@@ -933,12 +2145,13 @@
       "releaseDate": "2026-07-08"
     },
     {
-      "id": "deepinfra/tencent/Hy3",
+      "id": "hy3",
       "name": "Hy3",
       "contextWindow": 262144,
-      "maxOutput": 64000,
-      "inputPrice": 0.14,
-      "outputPrice": 0.58,
+      "maxOutput": 128000,
+      "inputPrice": 0.13,
+      "outputPrice": 0.53,
+      "cacheReadPrice": 0.033,
       "capabilities": [
         "chat",
         "function_calling",
@@ -950,7 +2163,28 @@
       "releaseDate": "2026-07-06"
     },
     {
-      "id": "google/gemini-3.1-flash-lite-image",
+      "id": "claude-sonnet-5",
+      "name": "Claude Sonnet 5",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 2,
+      "outputPrice": 10,
+      "cacheReadPrice": 0.2,
+      "cacheWritePrice": 2.5,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-06-30"
+    },
+    {
+      "id": "gemini-3.1-flash-lite-image",
       "name": "Nano Banana 2 Lite",
       "contextWindow": 65536,
       "maxOutput": 4096,
@@ -967,65 +2201,13 @@
       "releaseDate": "2026-06-30"
     },
     {
-      "id": "anthropic/claude-sonnet-5",
-      "name": "Claude Sonnet 5",
-      "contextWindow": 1000000,
-      "maxOutput": 128000,
-      "inputPrice": 2,
-      "outputPrice": 10,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-06-30"
-    },
-    {
-      "id": "anthropic/claude-sonnet-latest",
-      "name": "Claude Sonnet 5",
-      "contextWindow": 1000000,
-      "maxOutput": 128000,
-      "inputPrice": 2,
-      "outputPrice": 10,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-06-30"
-    },
-    {
-      "id": "vertex/gemini-3.1-flash-lite-image",
-      "name": "Nano Banana 2 Lite",
-      "contextWindow": 65536,
-      "maxOutput": 4096,
-      "inputPrice": 0.25,
-      "outputPrice": 1.5,
-      "capabilities": [
-        "chat",
-        "vision",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-06-30"
-    },
-    {
-      "id": "zai/glm-5.2",
+      "id": "glm-5.2",
       "name": "GLM-5.2",
       "contextWindow": 1048576,
       "maxOutput": 131072,
-      "inputPrice": 1.4,
-      "outputPrice": 4.4,
+      "inputPrice": 0.5625,
+      "outputPrice": 1.8,
+      "cacheReadPrice": 0.105,
       "capabilities": [
         "chat",
         "function_calling",
@@ -1034,15 +2216,17 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-06-13"
+      "releaseDate": "2026-06-16"
     },
     {
-      "id": "moonshot/kimi-k2.7-code",
-      "name": "Kimi K2.7 Code",
+      "id": "kimi-k2.7-code-highspeed",
+      "name": "Kimi K2.7 Code Highspeed",
       "contextWindow": 262144,
       "maxOutput": 262144,
-      "inputPrice": 0.95,
-      "outputPrice": 4,
+      "inputPrice": 1.9,
+      "outputPrice": 8,
+      "cacheReadPrice": 0.38,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -1055,12 +2239,35 @@
       "releaseDate": "2026-06-12"
     },
     {
-      "id": "anthropic/claude-fable-latest",
+      "id": "kimi-k2.7-code",
+      "name": "Kimi K2.7 Code",
+      "contextWindow": 1000000,
+      "maxOutput": 262144,
+      "inputPrice": 0.68,
+      "outputPrice": 3.4,
+      "cacheReadPrice": 0.136,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-06-12"
+    },
+    {
+      "id": "claude-fable-5",
       "name": "Claude Fable 5",
       "contextWindow": 1000000,
       "maxOutput": 128000,
       "inputPrice": 10,
       "outputPrice": 50,
+      "cacheReadPrice": 1,
+      "cacheWritePrice": 12.5,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -1073,32 +2280,16 @@
       "releaseDate": "2026-06-09"
     },
     {
-      "id": "anthropic/claude-fable-5",
-      "name": "Claude Fable 5",
-      "contextWindow": 1000000,
-      "maxOutput": 128000,
-      "inputPrice": 10,
-      "outputPrice": 50,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-06-09"
-    },
-    {
-      "id": "deepinfra/nemotron-3-ultra-550b-a55b",
+      "id": "nemotron-3-ultra-550b-a55b",
       "name": "Nemotron 3 Ultra 550B A55B",
       "contextWindow": 262144,
       "maxOutput": 128000,
       "inputPrice": 0.5,
       "outputPrice": 2.2,
+      "cacheReadPrice": 0.1,
       "capabilities": [
         "chat",
+        "vision",
         "function_calling",
         "json_mode",
         "reasoning",
@@ -1108,46 +2299,13 @@
       "releaseDate": "2026-06-04"
     },
     {
-      "id": "together_ai/nvidia/nemotron-3-ultra-550b-a55b",
-      "name": "Nemotron 3 Ultra 550B A55B",
-      "contextWindow": 512288,
-      "maxOutput": 128000,
-      "inputPrice": 0.6,
-      "outputPrice": 3.6,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-06-04"
-    },
-    {
-      "id": "nebius/nvidia/Nemotron-3-Ultra-550b-a55b",
-      "name": "Nemotron 3 Ultra 550B A55B",
-      "contextWindow": 1048576,
-      "maxOutput": 128000,
-      "inputPrice": 1,
-      "outputPrice": 3,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-06-04"
-    },
-    {
-      "id": "minimax/MiniMax-M3",
+      "id": "minimax-m3",
       "name": "MiniMax-M3",
-      "contextWindow": 524288,
-      "maxOutput": 128000,
-      "inputPrice": 0.3,
-      "outputPrice": 1.2,
+      "contextWindow": 1048576,
+      "maxOutput": 524288,
+      "inputPrice": 0.28,
+      "outputPrice": 1.1,
+      "cacheReadPrice": 0.056,
       "capabilities": [
         "chat",
         "vision",
@@ -1160,16 +2318,18 @@
       "releaseDate": "2026-06-01"
     },
     {
-      "id": "deepinfra/stepfun-ai/Step-3.7-Flash",
+      "id": "step-3.7-flash",
       "name": "Step 3.7 Flash",
       "contextWindow": 262144,
       "maxOutput": 256000,
       "inputPrice": 0.2,
       "outputPrice": 1.15,
+      "cacheReadPrice": 0.04,
       "capabilities": [
         "chat",
         "vision",
         "function_calling",
+        "json_mode",
         "reasoning",
         "streaming"
       ],
@@ -1177,12 +2337,14 @@
       "releaseDate": "2026-05-29"
     },
     {
-      "id": "google/gemini-3-pro-image",
+      "id": "gemini-3-pro-image",
       "name": "Nano Banana Pro",
       "contextWindow": 65536,
       "maxOutput": 32768,
       "inputPrice": 2,
       "outputPrice": 12,
+      "cacheReadPrice": 0.2,
+      "cacheWritePrice": 0.375,
       "capabilities": [
         "chat",
         "vision",
@@ -1194,59 +2356,7 @@
       "releaseDate": "2026-05-28"
     },
     {
-      "id": "google/gemini-3.1-flash-image",
-      "name": "Nano Banana 2",
-      "contextWindow": 65536,
-      "maxOutput": 32768,
-      "inputPrice": 0.5,
-      "outputPrice": 3,
-      "capabilities": [
-        "chat",
-        "vision",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-05-28"
-    },
-    {
-      "id": "anthropic/claude-opus-4-8",
-      "name": "Claude Opus 4.8",
-      "contextWindow": 1000000,
-      "maxOutput": 128000,
-      "inputPrice": 5,
-      "outputPrice": 25,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-05-28"
-    },
-    {
-      "id": "vertex/gemini-3-pro-image",
-      "name": "Nano Banana Pro",
-      "contextWindow": 65536,
-      "maxOutput": 32768,
-      "inputPrice": 2,
-      "outputPrice": 12,
-      "capabilities": [
-        "chat",
-        "vision",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-05-28"
-    },
-    {
-      "id": "vertex/gemini-3.1-flash-image",
+      "id": "gemini-3.1-flash-image",
       "name": "Nano Banana 2",
       "contextWindow": 131072,
       "maxOutput": 32768,
@@ -1263,12 +2373,35 @@
       "releaseDate": "2026-05-28"
     },
     {
-      "id": "google/gemini-3.5-flash",
+      "id": "claude-opus-4.8",
+      "name": "Claude Opus 4.8",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 5,
+      "outputPrice": 25,
+      "cacheReadPrice": 0.5,
+      "cacheWritePrice": 6.25,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-05-28"
+    },
+    {
+      "id": "gemini-3.5-flash",
       "name": "Gemini 3.5 Flash",
       "contextWindow": 1048576,
       "maxOutput": 65536,
       "inputPrice": 1.5,
       "outputPrice": 9,
+      "cacheReadPrice": 0.15,
+      "cacheWritePrice": 0.083333,
       "capabilities": [
         "chat",
         "vision",
@@ -1282,69 +2415,14 @@
       "releaseDate": "2026-05-19"
     },
     {
-      "id": "vertex/gemini-3.5-flash@eu",
-      "name": "Gemini 3.5 Flash (EU)",
-      "contextWindow": 1048576,
-      "maxOutput": 65536,
-      "inputPrice": 1.5,
-      "outputPrice": 9,
-      "capabilities": [
-        "chat",
-        "vision",
-        "audio",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-05-19"
-    },
-    {
-      "id": "vertex/gemini-3.5-flash",
-      "name": "Gemini 3.5 Flash",
-      "contextWindow": 1048576,
-      "maxOutput": 65536,
-      "inputPrice": 1.5,
-      "outputPrice": 9,
-      "capabilities": [
-        "chat",
-        "vision",
-        "audio",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-05-19"
-    },
-    {
-      "id": "vertex/gemini-3.5-flash@us",
-      "name": "Gemini 3.5 Flash (US)",
-      "contextWindow": 1048576,
-      "maxOutput": 65536,
-      "inputPrice": 1.5,
-      "outputPrice": 9,
-      "capabilities": [
-        "chat",
-        "vision",
-        "audio",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-05-19"
-    },
-    {
-      "id": "google/gemini-3.1-flash-lite",
+      "id": "gemini-3.1-flash-lite",
       "name": "Gemini 3.1 Flash Lite",
       "contextWindow": 1048576,
       "maxOutput": 65536,
       "inputPrice": 0.25,
       "outputPrice": 1.5,
+      "cacheReadPrice": 0.025,
+      "cacheWritePrice": 0.083333,
       "capabilities": [
         "chat",
         "vision",
@@ -1358,12 +2436,13 @@
       "releaseDate": "2026-05-07"
     },
     {
-      "id": "mistral/mistral-medium-2604",
+      "id": "mistral-medium-2604",
       "name": "Mistral Medium 3.5",
       "contextWindow": 262144,
       "maxOutput": 262144,
       "inputPrice": 1.5,
       "outputPrice": 7.5,
+      "cacheReadPrice": 0.15,
       "capabilities": [
         "chat",
         "vision",
@@ -1373,15 +2452,54 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-04-29"
+      "releaseDate": "2026-04-28"
     },
     {
-      "id": "mistral/mistral-medium-latest",
+      "id": "mistral-medium-3.5",
+      "name": "Mistral Medium 3.5",
+      "contextWindow": 262144,
+      "maxOutput": 262144,
+      "inputPrice": 1.5,
+      "outputPrice": 7.5,
+      "cacheReadPrice": 0.15,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-04-28"
+    },
+    {
+      "id": "magistral-medium-latest",
+      "name": "Magistral Medium (latest)",
+      "contextWindow": 262144,
+      "maxOutput": 262144,
+      "inputPrice": 1.5,
+      "outputPrice": 7.5,
+      "cacheReadPrice": 0.15,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-04-28"
+    },
+    {
+      "id": "mistral-medium-latest",
       "name": "Mistral Medium (latest)",
       "contextWindow": 262144,
       "maxOutput": 262144,
       "inputPrice": 1.5,
       "outputPrice": 7.5,
+      "cacheReadPrice": 0.15,
       "capabilities": [
         "chat",
         "vision",
@@ -1391,15 +2509,16 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-04-29"
+      "releaseDate": "2026-04-28"
     },
     {
-      "id": "deepseek/deepseek-v4-flash",
+      "id": "deepseek-v4-flash",
       "name": "DeepSeek V4 Flash",
       "contextWindow": 1048576,
       "maxOutput": 384000,
-      "inputPrice": 0.44,
-      "outputPrice": 1.32,
+      "inputPrice": 0.09,
+      "outputPrice": 0.18,
+      "cacheReadPrice": 0.018,
       "capabilities": [
         "chat",
         "function_calling",
@@ -1411,12 +2530,13 @@
       "releaseDate": "2026-04-24"
     },
     {
-      "id": "deepseek/deepseek-v4-pro",
+      "id": "deepseek-v4-pro",
       "name": "DeepSeek V4 Pro",
       "contextWindow": 1048576,
       "maxOutput": 384000,
-      "inputPrice": 1.32,
-      "outputPrice": 3.96,
+      "inputPrice": 0.66,
+      "outputPrice": 1.98,
+      "cacheReadPrice": 0.022,
       "capabilities": [
         "chat",
         "function_calling",
@@ -1428,30 +2548,14 @@
       "releaseDate": "2026-04-24"
     },
     {
-      "id": "openai/gpt-5.5-pro",
-      "name": "GPT-5.5 Pro",
-      "contextWindow": 1050000,
-      "maxOutput": 128000,
-      "inputPrice": 30,
-      "outputPrice": 180,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-04-23"
-    },
-    {
-      "id": "openai/gpt-5.5",
+      "id": "gpt-5.5",
       "name": "GPT-5.5",
       "contextWindow": 1050000,
       "maxOutput": 128000,
       "inputPrice": 5,
       "outputPrice": 30,
+      "cacheReadPrice": 0.5,
+      "cacheWritePrice": 5,
       "capabilities": [
         "chat",
         "vision",
@@ -1464,12 +2568,15 @@
       "releaseDate": "2026-04-23"
     },
     {
-      "id": "openai/gpt-pro-latest",
+      "id": "gpt-5.5-pro",
       "name": "GPT-5.5 Pro",
       "contextWindow": 1050000,
       "maxOutput": 128000,
       "inputPrice": 30,
       "outputPrice": 180,
+      "cacheReadPrice": 3,
+      "cacheWritePrice": 30,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -1482,17 +2589,16 @@
       "releaseDate": "2026-04-23"
     },
     {
-      "id": "moonshot/kimi-k2.6",
-      "name": "Kimi K2.6",
-      "contextWindow": 262144,
-      "maxOutput": 262144,
-      "inputPrice": 0.95,
-      "outputPrice": 4,
+      "id": "deep-research-max-preview-04-2026",
+      "name": "Deep Research Max Preview",
+      "contextWindow": 1048576,
+      "maxOutput": 65536,
+      "inputPrice": 2,
+      "outputPrice": 12,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
-        "function_calling",
-        "json_mode",
         "reasoning",
         "streaming"
       ],
@@ -1500,12 +2606,48 @@
       "releaseDate": "2026-04-21"
     },
     {
-      "id": "xai/grok-4.3",
+      "id": "deep-research-preview-04-2026",
+      "name": "Gemini Deep Research Preview",
+      "contextWindow": 1048576,
+      "maxOutput": 65536,
+      "inputPrice": 2,
+      "outputPrice": 12,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-04-21"
+    },
+    {
+      "id": "kimi-k2.6",
+      "name": "Kimi K2.6",
+      "contextWindow": 1000000,
+      "maxOutput": 262144,
+      "inputPrice": 0.64068,
+      "outputPrice": 3.2034,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-04-20"
+    },
+    {
+      "id": "grok-4.3",
       "name": "Grok 4.3",
       "contextWindow": 1000000,
       "maxOutput": 30000,
       "inputPrice": 1.25,
       "outputPrice": 2.5,
+      "cacheReadPrice": 0.2,
       "capabilities": [
         "chat",
         "vision",
@@ -1518,12 +2660,15 @@
       "releaseDate": "2026-04-17"
     },
     {
-      "id": "anthropic/claude-opus-4-7",
+      "id": "claude-opus-4.7",
       "name": "Claude Opus 4.7",
       "contextWindow": 1000000,
       "maxOutput": 128000,
       "inputPrice": 5,
       "outputPrice": 25,
+      "cacheReadPrice": 0.5,
+      "cacheWritePrice": 6.25,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -1536,12 +2681,13 @@
       "releaseDate": "2026-04-16"
     },
     {
-      "id": "xai/grok-build-0.1",
-      "name": "Grok Build 0.1",
-      "contextWindow": 256000,
-      "maxOutput": 256000,
-      "inputPrice": 1,
-      "outputPrice": 2,
+      "id": "muse-spark-1.1",
+      "name": "Muse Spark 1.1",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 1.25,
+      "outputPrice": 4.25,
+      "cacheReadPrice": 0.15,
       "capabilities": [
         "chat",
         "vision",
@@ -1551,15 +2697,16 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-04-16"
+      "releaseDate": "2026-04-08"
     },
     {
-      "id": "zai/glm-5.1",
+      "id": "glm-5.1",
       "name": "GLM-5.1",
       "contextWindow": 202752,
       "maxOutput": 131072,
-      "inputPrice": 1.4,
-      "outputPrice": 4.4,
+      "inputPrice": 1.05,
+      "outputPrice": 3.5,
+      "cacheReadPrice": 0.205,
       "capabilities": [
         "chat",
         "function_calling",
@@ -1571,12 +2718,13 @@
       "releaseDate": "2026-04-07"
     },
     {
-      "id": "zai/glm-5v-turbo",
+      "id": "glm-5v-turbo",
       "name": "GLM-5V-Turbo",
       "contextWindow": 202752,
       "maxOutput": 131072,
       "inputPrice": 1.2,
       "outputPrice": 4,
+      "cacheReadPrice": 0.24,
       "capabilities": [
         "chat",
         "vision",
@@ -1586,31 +2734,31 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-04-01"
+      "releaseDate": "2026-04-02"
     },
     {
-      "id": "google/lyria-3-clip-preview",
-      "name": "Lyria 3 Clip Preview",
-      "contextWindow": 1048576,
-      "maxOutput": 65536,
-      "inputPrice": 0,
-      "outputPrice": 0,
+      "id": "palmyra-vision-7b",
+      "name": "Palmyra Vision 7B",
+      "contextWindow": 4096,
+      "maxOutput": 4096,
+      "inputPrice": 0.15,
+      "outputPrice": 0.6,
       "capabilities": [
         "chat",
         "vision",
-        "json_mode",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-03-25"
+      "releaseDate": "2026-03-26"
     },
     {
-      "id": "minimax/MiniMax-M2.7",
+      "id": "minimax-m2.7",
       "name": "MiniMax-M2.7",
       "contextWindow": 204800,
       "maxOutput": 131072,
       "inputPrice": 0.3,
       "outputPrice": 1.2,
+      "cacheReadPrice": 0.06,
       "capabilities": [
         "chat",
         "function_calling",
@@ -1622,12 +2770,14 @@
       "releaseDate": "2026-03-18"
     },
     {
-      "id": "openai/gpt-5.4-mini",
-      "name": "GPT-5.4 mini",
+      "id": "~gpt-mini-latest",
+      "name": "GPT mini Latest (GPT-5.4 mini)",
       "contextWindow": 400000,
       "maxOutput": 128000,
       "inputPrice": 0.75,
       "outputPrice": 4.5,
+      "cacheReadPrice": 0.075,
+      "cacheWritePrice": 0.75,
       "capabilities": [
         "chat",
         "vision",
@@ -1640,12 +2790,14 @@
       "releaseDate": "2026-03-17"
     },
     {
-      "id": "openai/gpt-mini-latest",
+      "id": "gpt-5.4-mini",
       "name": "GPT-5.4 mini",
       "contextWindow": 400000,
       "maxOutput": 128000,
       "inputPrice": 0.75,
       "outputPrice": 4.5,
+      "cacheReadPrice": 0.075,
+      "cacheWritePrice": 0.75,
       "capabilities": [
         "chat",
         "vision",
@@ -1658,12 +2810,14 @@
       "releaseDate": "2026-03-17"
     },
     {
-      "id": "openai/gpt-5.4-nano",
+      "id": "gpt-5.4-nano",
       "name": "GPT-5.4 nano",
       "contextWindow": 400000,
       "maxOutput": 128000,
       "inputPrice": 0.2,
       "outputPrice": 1.25,
+      "cacheReadPrice": 0.02,
+      "cacheWritePrice": 0.2,
       "capabilities": [
         "chat",
         "vision",
@@ -1676,47 +2830,13 @@
       "releaseDate": "2026-03-17"
     },
     {
-      "id": "zai/glm-5-turbo",
-      "name": "GLM-5-Turbo",
-      "contextWindow": 202752,
-      "maxOutput": 131072,
-      "inputPrice": 1.2,
-      "outputPrice": 4,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-03-16"
-    },
-    {
-      "id": "mistral/mistral-small-latest",
-      "name": "Mistral Small (latest)",
-      "contextWindow": 262144,
-      "maxOutput": 256000,
-      "inputPrice": 0.06,
-      "outputPrice": 0.18,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-03-16"
-    },
-    {
-      "id": "mistral/mistral-small-2603",
+      "id": "mistral-small-2603",
       "name": "Mistral Small 4",
       "contextWindow": 262144,
       "maxOutput": 256000,
       "inputPrice": 0.15,
       "outputPrice": 0.6,
+      "cacheReadPrice": 0.015,
       "capabilities": [
         "chat",
         "vision",
@@ -1729,61 +2849,67 @@
       "releaseDate": "2026-03-16"
     },
     {
-      "id": "nebius/nvidia/nemotron-3-super-120b-a12b",
-      "name": "Nemotron 3 Super 120B A12B",
-      "contextWindow": 8000,
-      "maxOutput": 262144,
-      "inputPrice": 0.3,
-      "outputPrice": 0.9,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-03-11"
-    },
-    {
-      "id": "flexai/Nemotron-3-Super-120B-A12B",
-      "name": "Nemotron 3 Super 120B A12B",
+      "id": "mistral-small-latest",
+      "name": "Mistral Small (latest)",
       "contextWindow": 262144,
-      "maxOutput": 262144,
-      "inputPrice": 0.085,
-      "outputPrice": 0.4,
-      "capabilities": [
-        "chat",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-03-11"
-    },
-    {
-      "id": "xai/grok-4.20-0309-non-reasoning",
-      "name": "Grok 4.20 (Non-Reasoning)",
-      "contextWindow": 1000000,
-      "maxOutput": 30000,
-      "inputPrice": 1.25,
-      "outputPrice": 2.5,
+      "maxOutput": 256000,
+      "inputPrice": 0.15,
+      "outputPrice": 0.6,
+      "cacheReadPrice": 0.015,
       "capabilities": [
         "chat",
         "vision",
         "function_calling",
         "json_mode",
+        "reasoning",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-03-09"
+      "releaseDate": "2026-03-16"
     },
     {
-      "id": "xai/grok-4.20-0309-reasoning",
+      "id": "glm-5-turbo",
+      "name": "GLM-5-Turbo",
+      "contextWindow": 202752,
+      "maxOutput": 131072,
+      "inputPrice": 1.2,
+      "outputPrice": 4,
+      "cacheReadPrice": 0.24,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-03-15"
+    },
+    {
+      "id": "nemotron-3-super-120b-a12b",
+      "name": "Nemotron 3 Super 120B A12B",
+      "contextWindow": 262144,
+      "maxOutput": 262144,
+      "inputPrice": 0.075,
+      "outputPrice": 0.4,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-03-11"
+    },
+    {
+      "id": "grok-4.20-0309-reasoning",
       "name": "Grok 4.20 (Reasoning)",
       "contextWindow": 1000000,
       "maxOutput": 30000,
       "inputPrice": 1.25,
       "outputPrice": 2.5,
+      "cacheReadPrice": 0.2,
       "capabilities": [
         "chat",
         "vision",
@@ -1796,12 +2922,51 @@
       "releaseDate": "2026-03-09"
     },
     {
-      "id": "openai/gpt-5.4-pro",
+      "id": "grok-4.20-multi-agent-0309",
+      "name": "Grok 4.20 Multi-Agent",
+      "contextWindow": 1000000,
+      "maxOutput": 30000,
+      "inputPrice": 1.25,
+      "outputPrice": 2.5,
+      "cacheReadPrice": 0.2,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-03-09"
+    },
+    {
+      "id": "grok-4.20-0309-non-reasoning",
+      "name": "Grok 4.20 (Non-Reasoning)",
+      "contextWindow": 1000000,
+      "maxOutput": 30000,
+      "inputPrice": 1.25,
+      "outputPrice": 2.5,
+      "cacheReadPrice": 0.2,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-03-09"
+    },
+    {
+      "id": "gpt-5.4-pro",
       "name": "GPT-5.4 Pro",
       "contextWindow": 1050000,
       "maxOutput": 128000,
       "inputPrice": 30,
       "outputPrice": 180,
+      "cacheReadPrice": 3,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -1814,12 +2979,14 @@
       "releaseDate": "2026-03-05"
     },
     {
-      "id": "openai/gpt-5.4",
+      "id": "gpt-5.4",
       "name": "GPT-5.4",
       "contextWindow": 1050000,
       "maxOutput": 128000,
       "inputPrice": 2.5,
       "outputPrice": 15,
+      "cacheReadPrice": 0.25,
+      "cacheWritePrice": 2.5,
       "capabilities": [
         "chat",
         "vision",
@@ -1832,12 +2999,14 @@
       "releaseDate": "2026-03-05"
     },
     {
-      "id": "google/gemini-3.1-flash-lite-preview",
+      "id": "gemini-3.1-flash-lite-preview",
       "name": "Gemini 3.1 Flash Lite Preview",
       "contextWindow": 1048576,
       "maxOutput": 65536,
       "inputPrice": 0.25,
       "outputPrice": 1.5,
+      "cacheReadPrice": 0.025,
+      "cacheWritePrice": 0.083333,
       "capabilities": [
         "chat",
         "vision",
@@ -1851,8 +3020,8 @@
       "releaseDate": "2026-03-03"
     },
     {
-      "id": "google/gemini-3.1-flash-image-preview",
-      "name": "Nano Banana 2",
+      "id": "gemini-3.1-flash-image-preview",
+      "name": "Nano Banana 2 Preview",
       "contextWindow": 65536,
       "maxOutput": 65536,
       "inputPrice": 0.5,
@@ -1868,12 +3037,14 @@
       "releaseDate": "2026-02-26"
     },
     {
-      "id": "google/gemini-3.1-pro-preview",
+      "id": "gemini-3.1-pro-preview",
       "name": "Gemini 3.1 Pro Preview",
       "contextWindow": 1048576,
       "maxOutput": 65536,
       "inputPrice": 2,
       "outputPrice": 12,
+      "cacheReadPrice": 0.2,
+      "cacheWritePrice": 0.375,
       "capabilities": [
         "chat",
         "vision",
@@ -1887,12 +3058,14 @@
       "releaseDate": "2026-02-19"
     },
     {
-      "id": "google/gemini-3.1-pro-preview-customtools",
+      "id": "gemini-3.1-pro-preview-customtools",
       "name": "Gemini 3.1 Pro Preview Custom Tools",
       "contextWindow": 1048576,
       "maxOutput": 65536,
       "inputPrice": 2,
       "outputPrice": 12,
+      "cacheReadPrice": 0.2,
+      "cacheWritePrice": 0.375,
       "capabilities": [
         "chat",
         "vision",
@@ -1906,69 +3079,14 @@
       "releaseDate": "2026-02-19"
     },
     {
-      "id": "google/gemini-pro-latest",
-      "name": "Gemini 3.1 Pro Preview",
-      "contextWindow": 1048576,
-      "maxOutput": 65536,
-      "inputPrice": 2,
-      "outputPrice": 12,
-      "capabilities": [
-        "chat",
-        "vision",
-        "audio",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-02-19"
-    },
-    {
-      "id": "vertex/gemini-3.1-pro-preview",
-      "name": "Gemini 3.1 Pro Preview",
-      "contextWindow": 1048576,
-      "maxOutput": 65536,
-      "inputPrice": 2,
-      "outputPrice": 12,
-      "capabilities": [
-        "chat",
-        "vision",
-        "audio",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-02-19"
-    },
-    {
-      "id": "vertex/gemini-pro-latest",
-      "name": "Gemini 3.1 Pro Preview",
-      "contextWindow": 1048576,
-      "maxOutput": 65536,
-      "inputPrice": 2,
-      "outputPrice": 12,
-      "capabilities": [
-        "chat",
-        "vision",
-        "audio",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-02-19"
-    },
-    {
-      "id": "anthropic/claude-sonnet-4-6",
+      "id": "claude-sonnet-4.6",
       "name": "Claude Sonnet 4.6",
       "contextWindow": 1000000,
-      "maxOutput": 64000,
+      "maxOutput": 128000,
       "inputPrice": 3,
       "outputPrice": 15,
+      "cacheReadPrice": 0.3,
+      "cacheWritePrice": 3.75,
       "capabilities": [
         "chat",
         "vision",
@@ -1981,15 +3099,17 @@
       "releaseDate": "2026-02-17"
     },
     {
-      "id": "deepinfra/ByteDance/Seed-2.0-code",
+      "id": "seed-2.0-code",
       "name": "Seed 2.0 Code",
       "contextWindow": 256000,
       "maxOutput": 131072,
       "inputPrice": 0.5,
       "outputPrice": 3,
+      "cacheReadPrice": 0.1,
       "capabilities": [
         "chat",
         "vision",
+        "function_calling",
         "reasoning",
         "streaming"
       ],
@@ -1997,44 +3117,32 @@
       "releaseDate": "2026-02-14"
     },
     {
-      "id": "deepinfra/ByteDance/Seed-2.0-mini",
-      "name": "Seed 2.0 Mini",
-      "contextWindow": 256000,
-      "maxOutput": 32000,
-      "inputPrice": 0.1,
-      "outputPrice": 0.4,
+      "id": "minimax-m2.5",
+      "name": "MiniMax-M2.5",
+      "contextWindow": 1000000,
+      "maxOutput": 131072,
+      "inputPrice": 0.15,
+      "outputPrice": 1.15,
+      "cacheReadPrice": 0.03,
       "capabilities": [
         "chat",
         "vision",
+        "function_calling",
+        "json_mode",
         "reasoning",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-02-14"
+      "releaseDate": "2026-02-12"
     },
     {
-      "id": "zai/glm-5",
+      "id": "glm-5",
       "name": "GLM-5",
       "contextWindow": 202752,
       "maxOutput": 131072,
-      "inputPrice": 1,
-      "outputPrice": 3.2,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-02-12"
-    },
-    {
-      "id": "minimax/MiniMax-M2.5",
-      "name": "MiniMax-M2.5",
-      "contextWindow": 204800,
-      "maxOutput": 131072,
-      "inputPrice": 0.3,
-      "outputPrice": 1.2,
+      "inputPrice": 0.6,
+      "outputPrice": 2.08,
+      "cacheReadPrice": 0.12,
       "capabilities": [
         "chat",
         "function_calling",
@@ -2046,30 +3154,13 @@
       "releaseDate": "2026-02-12"
     },
     {
-      "id": "anthropic/claude-opus-4-6",
-      "name": "Claude Opus 4.6",
-      "contextWindow": 1000000,
-      "maxOutput": 128000,
-      "inputPrice": 5,
-      "outputPrice": 25,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-02-05"
-    },
-    {
-      "id": "openai/gpt-5.3-codex",
+      "id": "gpt-5.3-codex",
       "name": "GPT-5.3 Codex",
       "contextWindow": 400000,
       "maxOutput": 128000,
       "inputPrice": 1.75,
       "outputPrice": 14,
+      "cacheReadPrice": 0.175,
       "capabilities": [
         "chat",
         "vision",
@@ -2082,12 +3173,32 @@
       "releaseDate": "2026-02-05"
     },
     {
-      "id": "qwen/qwen3-coder-next",
+      "id": "claude-opus-4.6",
+      "name": "Claude Opus 4.6",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 5,
+      "outputPrice": 25,
+      "cacheReadPrice": 0.5,
+      "cacheWritePrice": 6.25,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-02-05"
+    },
+    {
+      "id": "qwen3-coder-next",
       "name": "Qwen3 Coder Next",
       "contextWindow": 262144,
       "maxOutput": 65536,
-      "inputPrice": 0.3,
-      "outputPrice": 1.5,
+      "inputPrice": 0.16017,
+      "outputPrice": 0.85424,
       "capabilities": [
         "chat",
         "function_calling",
@@ -2098,12 +3209,13 @@
       "releaseDate": "2026-02-03"
     },
     {
-      "id": "deepinfra/stepfun-ai/Step-3.5-Flash",
+      "id": "step-3.5-flash",
       "name": "Step 3.5 Flash",
       "contextWindow": 262144,
       "maxOutput": 256000,
       "inputPrice": 0.09,
       "outputPrice": 0.3,
+      "cacheReadPrice": 0.02,
       "capabilities": [
         "chat",
         "function_calling",
@@ -2115,78 +3227,14 @@
       "releaseDate": "2026-01-29"
     },
     {
-      "id": "deepinfra/zai-org/GLM-4.7-Flash",
-      "name": "GLM-4.7-Flash",
-      "contextWindow": 202752,
-      "maxOutput": 131072,
-      "inputPrice": 0.06,
-      "outputPrice": 0.4,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-01-19"
-    },
-    {
-      "id": "amazon/zai.glm-4.7-flash@us",
-      "name": "GLM-4.7-Flash (US)",
-      "contextWindow": 200000,
-      "maxOutput": 131072,
-      "inputPrice": 0.07,
-      "outputPrice": 0.4,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-01-19"
-    },
-    {
-      "id": "amazon/zai.glm-4.7-flash",
-      "name": "GLM-4.7-Flash",
-      "contextWindow": 200000,
-      "maxOutput": 131072,
-      "inputPrice": 0.07,
-      "outputPrice": 0.4,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-01-19"
-    },
-    {
-      "id": "cloudflare/@cf/zai-org/glm-4.7-flash",
-      "name": "GLM-4.7-Flash",
-      "contextWindow": 131072,
-      "maxOutput": 131072,
-      "inputPrice": 0.0605,
-      "outputPrice": 0.4,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-01-19"
-    },
-    {
-      "id": "deepinfra/moonshotai/Kimi-K2.5",
+      "id": "kimi-k2.5",
       "name": "Kimi K2.5",
       "contextWindow": 262144,
       "maxOutput": 262144,
       "inputPrice": 0.45,
       "outputPrice": 2.25,
+      "cacheReadPrice": 0.07,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -2196,49 +3244,34 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-01"
+      "releaseDate": "2026-01-27"
     },
     {
-      "id": "amazon/moonshotai.kimi-k2.5",
-      "name": "Kimi K2.5",
-      "contextWindow": 262144,
-      "maxOutput": 262144,
-      "inputPrice": 0.6,
-      "outputPrice": 3,
+      "id": "glm-4.7-flash",
+      "name": "GLM-4.7-Flash",
+      "contextWindow": 203000,
+      "maxOutput": 131072,
+      "inputPrice": 0.06,
+      "outputPrice": 0.4,
+      "cacheReadPrice": 0.01,
       "capabilities": [
         "chat",
-        "vision",
         "function_calling",
+        "json_mode",
         "reasoning",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-01"
+      "releaseDate": "2026-01-19"
     },
     {
-      "id": "tensorx/moonshotai/kimi-k2.5",
-      "name": "Kimi K2.5",
-      "contextWindow": 262144,
-      "maxOutput": 262144,
-      "inputPrice": 0.5,
-      "outputPrice": 2.8,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-01"
-    },
-    {
-      "id": "minimax/MiniMax-M2.1",
+      "id": "minimax-m2.1",
       "name": "MiniMax-M2.1",
       "contextWindow": 204800,
       "maxOutput": 131072,
       "inputPrice": 0.3,
       "outputPrice": 1.2,
+      "cacheReadPrice": 0.03,
       "capabilities": [
         "chat",
         "function_calling",
@@ -2250,12 +3283,13 @@
       "releaseDate": "2025-12-23"
     },
     {
-      "id": "zai/glm-4.7",
+      "id": "glm-4.7",
       "name": "GLM-4.7",
-      "contextWindow": 202752,
+      "contextWindow": 203000,
       "maxOutput": 131072,
-      "inputPrice": 0.6,
-      "outputPrice": 2.2,
+      "inputPrice": 0.4,
+      "outputPrice": 1.75,
+      "cacheReadPrice": 0.08,
       "capabilities": [
         "chat",
         "function_calling",
@@ -2267,12 +3301,14 @@
       "releaseDate": "2025-12-22"
     },
     {
-      "id": "google/gemini-3-flash-preview",
+      "id": "gemini-3-flash-preview",
       "name": "Gemini 3 Flash Preview",
       "contextWindow": 1048576,
       "maxOutput": 65536,
       "inputPrice": 0.5,
       "outputPrice": 3,
+      "cacheReadPrice": 0.05,
+      "cacheWritePrice": 0.083333,
       "capabilities": [
         "chat",
         "vision",
@@ -2286,31 +3322,13 @@
       "releaseDate": "2025-12-17"
     },
     {
-      "id": "vertex/gemini-3-flash-preview",
-      "name": "Gemini 3 Flash Preview",
-      "contextWindow": 1048576,
-      "maxOutput": 65536,
-      "inputPrice": 0.5,
-      "outputPrice": 3,
-      "capabilities": [
-        "chat",
-        "vision",
-        "audio",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-12-17"
-    },
-    {
-      "id": "deepinfra/nvidia/Nemotron-3-Nano-30B-A3B",
+      "id": "nemotron-3-nano-30b-a3b",
       "name": "Nemotron 3 Nano 30B A3B",
       "contextWindow": 262144,
       "maxOutput": 262144,
       "inputPrice": 0.05,
       "outputPrice": 0.2,
+      "cacheReadPrice": 0.025,
       "capabilities": [
         "chat",
         "function_calling",
@@ -2322,12 +3340,14 @@
       "releaseDate": "2025-12-15"
     },
     {
-      "id": "openai/gpt-5.2",
+      "id": "gpt-5.2",
       "name": "GPT-5.2",
       "contextWindow": 400000,
       "maxOutput": 128000,
       "inputPrice": 1.75,
       "outputPrice": 14,
+      "cacheReadPrice": 0.175,
+      "cacheWritePrice": 1.75,
       "capabilities": [
         "chat",
         "vision",
@@ -2340,30 +3360,14 @@
       "releaseDate": "2025-12-11"
     },
     {
-      "id": "openai/gpt-5.2-pro",
-      "name": "GPT-5.2 Pro",
-      "contextWindow": 400000,
-      "maxOutput": 128000,
-      "inputPrice": 21,
-      "outputPrice": 168,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-12-11"
-    },
-    {
-      "id": "azure/gpt-5.2-codex",
+      "id": "gpt-5.2-codex",
       "name": "GPT-5.2 Codex",
       "contextWindow": 272000,
       "maxOutput": 128000,
       "inputPrice": 1.75,
       "outputPrice": 14,
+      "cacheReadPrice": 0.175,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -2376,28 +3380,32 @@
       "releaseDate": "2025-12-11"
     },
     {
-      "id": "mistral/devstral-2512",
-      "name": "Devstral 2",
-      "contextWindow": 262144,
-      "maxOutput": 262144,
-      "inputPrice": 0.4,
-      "outputPrice": 2,
+      "id": "gpt-5.2-pro",
+      "name": "GPT-5.2 Pro",
+      "contextWindow": 400000,
+      "maxOutput": 128000,
+      "inputPrice": 21,
+      "outputPrice": 168,
+      "temperature": false,
       "capabilities": [
         "chat",
+        "vision",
         "function_calling",
         "json_mode",
+        "reasoning",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2025-12-09"
+      "releaseDate": "2025-12-11"
     },
     {
-      "id": "zai/glm-4.6v",
+      "id": "glm-4.6v",
       "name": "GLM-4.6V",
       "contextWindow": 131072,
       "maxOutput": 32768,
       "inputPrice": 0.3,
       "outputPrice": 0.9,
+      "cacheReadPrice": 0.05,
       "capabilities": [
         "chat",
         "vision",
@@ -2409,7 +3417,7 @@
       "releaseDate": "2025-12-08"
     },
     {
-      "id": "mistral/devstral-medium-latest",
+      "id": "devstral-medium-latest",
       "name": "Devstral 2 (latest)",
       "contextWindow": 262144,
       "maxOutput": 262144,
@@ -2425,44 +3433,119 @@
       "releaseDate": "2025-12-02"
     },
     {
-      "id": "deepseek/deepseek-chat",
-      "name": "DeepSeek Chat",
-      "contextWindow": 131072,
-      "maxOutput": 384000,
-      "inputPrice": 0.28,
-      "outputPrice": 0.42,
+      "id": "mistral-large-2512",
+      "name": "Mistral Large 3",
+      "contextWindow": 262144,
+      "maxOutput": 262144,
+      "inputPrice": 0.5,
+      "outputPrice": 1.5,
+      "cacheReadPrice": 0.05,
       "capabilities": [
         "chat",
+        "vision",
         "function_calling",
         "json_mode",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2025-12-01"
+      "releaseDate": "2025-12-02"
     },
     {
-      "id": "deepseek/deepseek-reasoner",
-      "name": "DeepSeek Reasoner",
-      "contextWindow": 131072,
-      "maxOutput": 384000,
-      "inputPrice": 0.28,
-      "outputPrice": 0.42,
+      "id": "ministral-8b-2512",
+      "name": "Ministral 3 8B 2512",
+      "contextWindow": 262144,
+      "maxOutput": 209715,
+      "inputPrice": 0.15,
+      "outputPrice": 0.15,
+      "cacheReadPrice": 0.015,
       "capabilities": [
         "chat",
+        "vision",
+        "function_calling",
         "json_mode",
-        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-12-02"
+    },
+    {
+      "id": "ministral-3b-2512",
+      "name": "Ministral 3 3B 2512",
+      "contextWindow": 131072,
+      "maxOutput": 104857,
+      "inputPrice": 0.1,
+      "outputPrice": 0.1,
+      "cacheReadPrice": 0.01,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-12-02"
+    },
+    {
+      "id": "ministral-14b-2512",
+      "name": "Ministral 3 14B 2512",
+      "contextWindow": 262144,
+      "maxOutput": 209715,
+      "inputPrice": 0.2,
+      "outputPrice": 0.2,
+      "cacheReadPrice": 0.02,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-12-02"
+    },
+    {
+      "id": "ministral-14b",
+      "name": "Ministral 14B",
+      "contextWindow": 32768,
+      "maxOutput": 32768,
+      "inputPrice": 0.15,
+      "outputPrice": 0.15,
+      "cacheReadPrice": 0.15,
+      "capabilities": [
+        "chat",
+        "vision",
+        "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-12-02"
+    },
+    {
+      "id": "deepseek-chat",
+      "name": "DeepSeek Chat",
+      "contextWindow": 131072,
+      "maxOutput": 131072,
+      "inputPrice": 0.15,
+      "outputPrice": 0.6,
+      "cacheReadPrice": 0.003,
+      "capabilities": [
+        "chat",
+        "function_calling",
         "streaming"
       ],
       "default": false,
       "releaseDate": "2025-12-01"
     },
     {
-      "id": "anthropic/claude-opus-4-5",
+      "id": "claude-opus-4.5",
       "name": "Claude Opus 4.5 (latest)",
       "contextWindow": 200000,
       "maxOutput": 64000,
       "inputPrice": 5,
       "outputPrice": 25,
+      "cacheReadPrice": 0.5,
+      "cacheWritePrice": 6.25,
       "capabilities": [
         "chat",
         "vision",
@@ -2475,12 +3558,14 @@
       "releaseDate": "2025-11-24"
     },
     {
-      "id": "google/gemini-3-pro-image-preview",
-      "name": "Nano Banana Pro",
+      "id": "gemini-3-pro-image-preview",
+      "name": "Nano Banana Pro Preview",
       "contextWindow": 65536,
       "maxOutput": 32768,
       "inputPrice": 2,
       "outputPrice": 12,
+      "cacheReadPrice": 0.2,
+      "cacheWritePrice": 0.375,
       "capabilities": [
         "chat",
         "vision",
@@ -2492,66 +3577,14 @@
       "releaseDate": "2025-11-20"
     },
     {
-      "id": "openai/gpt-5.1",
-      "name": "GPT-5.1",
-      "contextWindow": 400000,
-      "maxOutput": 128000,
-      "inputPrice": 1.25,
-      "outputPrice": 10,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-11-13"
-    },
-    {
-      "id": "azure/gpt-5.1-codex-mini",
-      "name": "GPT-5.1 Codex mini",
-      "contextWindow": 272000,
-      "maxOutput": 128000,
-      "inputPrice": 0.25,
-      "outputPrice": 2,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-11-13"
-    },
-    {
-      "id": "azure/gpt-5.1-codex-max",
-      "name": "GPT-5.1 Codex Max",
-      "contextWindow": 272000,
-      "maxOutput": 128000,
-      "inputPrice": 1.25,
-      "outputPrice": 10,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-11-13"
-    },
-    {
-      "id": "azure/gpt-5.1-codex",
+      "id": "gpt-5.1-codex",
       "name": "GPT-5.1 Codex",
       "contextWindow": 272000,
       "maxOutput": 128000,
       "inputPrice": 1.25,
       "outputPrice": 10,
+      "cacheReadPrice": 0.125,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -2564,14 +3597,76 @@
       "releaseDate": "2025-11-13"
     },
     {
-      "id": "amazon/moonshot.kimi-k2-thinking",
+      "id": "gpt-5.1-codex-max",
+      "name": "GPT-5.1 Codex Max",
+      "contextWindow": 272000,
+      "maxOutput": 128000,
+      "inputPrice": 1.25,
+      "outputPrice": 10,
+      "cacheReadPrice": 0.125,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-11-13"
+    },
+    {
+      "id": "gpt-5.1-codex-mini",
+      "name": "GPT-5.1 Codex mini",
+      "contextWindow": 272000,
+      "maxOutput": 128000,
+      "inputPrice": 0.25,
+      "outputPrice": 2,
+      "cacheReadPrice": 0.025,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-11-13"
+    },
+    {
+      "id": "gpt-5.1",
+      "name": "GPT-5.1",
+      "contextWindow": 400000,
+      "maxOutput": 128000,
+      "inputPrice": 1.25,
+      "outputPrice": 10,
+      "cacheReadPrice": 0.125,
+      "cacheWritePrice": 1.25,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-11-13"
+    },
+    {
+      "id": "kimi-k2-thinking",
       "name": "Kimi K2 Thinking",
-      "contextWindow": 128000,
-      "maxOutput": 262144,
+      "contextWindow": 256000,
+      "maxOutput": 256000,
       "inputPrice": 0.6,
       "outputPrice": 2.5,
       "capabilities": [
         "chat",
+        "function_calling",
+        "json_mode",
         "reasoning",
         "streaming"
       ],
@@ -2579,33 +3674,33 @@
       "releaseDate": "2025-11-06"
     },
     {
-      "id": "anthropic/claude-opus-4-5-20251101",
-      "name": "Claude Opus 4.5",
-      "contextWindow": 200000,
-      "maxOutput": 64000,
-      "inputPrice": 5,
-      "outputPrice": 25,
+      "id": "gpt-oss-safeguard-20b",
+      "name": "GPT OSS Safeguard 20B",
+      "contextWindow": 131072,
+      "maxOutput": 128000,
+      "inputPrice": 0.08,
+      "outputPrice": 0.23,
       "capabilities": [
         "chat",
-        "vision",
         "function_calling",
         "json_mode",
         "reasoning",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2025-11-01"
+      "releaseDate": "2025-10-29"
     },
     {
-      "id": "minimax/MiniMax-M2",
+      "id": "minimax-m2",
       "name": "MiniMax-M2",
-      "contextWindow": 204800,
-      "maxOutput": 128000,
+      "contextWindow": 1000000,
+      "maxOutput": 131072,
       "inputPrice": 0.3,
       "outputPrice": 1.2,
       "capabilities": [
         "chat",
         "function_calling",
+        "json_mode",
         "reasoning",
         "streaming"
       ],
@@ -2613,12 +3708,31 @@
       "releaseDate": "2025-10-27"
     },
     {
-      "id": "openai/gpt-5-pro",
+      "id": "gpt-5-search-api",
+      "name": "GPT-5 Search API",
+      "contextWindow": 272000,
+      "maxOutput": 100000,
+      "inputPrice": 1.25,
+      "outputPrice": 10,
+      "cacheReadPrice": 0.125,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-10-14"
+    },
+    {
+      "id": "gpt-5-pro",
       "name": "GPT-5 Pro",
-      "contextWindow": 400000,
+      "contextWindow": 272000,
       "maxOutput": 272000,
       "inputPrice": 15,
       "outputPrice": 120,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -2631,15 +3745,53 @@
       "releaseDate": "2025-10-06"
     },
     {
-      "id": "zai/glm-4.6",
+      "id": "qwen3-vl-30b-a3b-instruct",
+      "name": "Qwen3 VL 30B A3B Instruct",
+      "contextWindow": 262144,
+      "maxOutput": 32768,
+      "inputPrice": 0.15,
+      "outputPrice": 0.58,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-10-04"
+    },
+    {
+      "id": "gemini-2.5-flash-image",
+      "name": "Nano Banana",
+      "contextWindow": 32768,
+      "maxOutput": 32768,
+      "inputPrice": 0.3,
+      "outputPrice": 2.5,
+      "cacheReadPrice": 0.03,
+      "cacheWritePrice": 0.083333,
+      "capabilities": [
+        "chat",
+        "vision",
+        "audio",
+        "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-10-02"
+    },
+    {
+      "id": "glm-4.6",
       "name": "GLM-4.6",
       "contextWindow": 202752,
       "maxOutput": 131072,
-      "inputPrice": 0.6,
-      "outputPrice": 2.2,
+      "inputPrice": 0.5,
+      "outputPrice": 2,
+      "cacheReadPrice": 0.1,
       "capabilities": [
         "chat",
         "function_calling",
+        "json_mode",
         "reasoning",
         "streaming"
       ],
@@ -2647,58 +3799,7 @@
       "releaseDate": "2025-09-30"
     },
     {
-      "id": "qwen/qwen3-vl-235b-a22b-thinking",
-      "name": "Qwen3 VL 235B A22B Thinking",
-      "contextWindow": 131072,
-      "maxOutput": 32768,
-      "inputPrice": 0.4,
-      "outputPrice": 4,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-09-23"
-    },
-    {
-      "id": "qwen/qwen3-max",
-      "name": "Qwen3 Max",
-      "contextWindow": 262144,
-      "maxOutput": 65536,
-      "inputPrice": 1.2,
-      "outputPrice": 6,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-09-23"
-    },
-    {
-      "id": "qwen/qwen3-vl-235b-a22b-instruct",
-      "name": "Qwen3 VL 235B A22B Instruct",
-      "contextWindow": 131072,
-      "maxOutput": 32768,
-      "inputPrice": 0.4,
-      "outputPrice": 1.6,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-09-23"
-    },
-    {
-      "id": "cloudflare/@cf/aisingapore/gemma-sea-lion-v4-27b-it",
+      "id": "gemma-sea-lion-v4-27b-it",
       "name": "Gemma-SEA-LION-v4-27B-IT",
       "contextWindow": 128000,
       "maxOutput": 128000,
@@ -2712,29 +3813,64 @@
       "releaseDate": "2025-09-23"
     },
     {
-      "id": "qwen/qwen3-next-80b-a3b-thinking",
-      "name": "Qwen3-Next 80B-A3B (Thinking)",
-      "contextWindow": 131072,
-      "maxOutput": 32768,
-      "inputPrice": 0.15,
-      "outputPrice": 1.2,
+      "id": "qwen3-max",
+      "name": "Qwen3 Max",
+      "contextWindow": 256000,
+      "maxOutput": 65536,
+      "inputPrice": 1.2,
+      "outputPrice": 6,
+      "cacheReadPrice": 0.24,
       "capabilities": [
         "chat",
         "function_calling",
         "json_mode",
-        "reasoning",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2025-09"
+      "releaseDate": "2025-09-23"
     },
     {
-      "id": "qwen/qwen3-next-80b-a3b-instruct",
+      "id": "qwen3-vl-235b-a22b-instruct",
+      "name": "Qwen3 VL 235B A22B Instruct",
+      "contextWindow": 262144,
+      "maxOutput": 32768,
+      "inputPrice": 0.2,
+      "outputPrice": 0.88,
+      "cacheReadPrice": 0.11,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-09-23"
+    },
+    {
+      "id": "grok-4-fast-non-reasoning",
+      "name": "Grok 4 Fast (Non-Reasoning)",
+      "contextWindow": 2000000,
+      "maxOutput": 30000,
+      "inputPrice": 0.2,
+      "outputPrice": 0.5,
+      "cacheReadPrice": 0.05,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-09-19"
+    },
+    {
+      "id": "qwen3-next-80b-a3b-instruct",
       "name": "Qwen3-Next 80B-A3B Instruct",
-      "contextWindow": 131072,
+      "contextWindow": 262144,
       "maxOutput": 32768,
-      "inputPrice": 0.15,
-      "outputPrice": 1.2,
+      "inputPrice": 0.09,
+      "outputPrice": 1.1,
       "capabilities": [
         "chat",
         "function_calling",
@@ -2745,95 +3881,30 @@
       "releaseDate": "2025-09"
     },
     {
-      "id": "google/gemini-2.5-flash-image",
-      "name": "Nano Banana",
-      "contextWindow": 32768,
-      "maxOutput": 32768,
-      "inputPrice": 0.3,
-      "outputPrice": 2.5,
+      "id": "command-a-translate-08-2025",
+      "name": "Command A Translate",
+      "contextWindow": 8992,
+      "maxOutput": 8000,
+      "inputPrice": 0,
+      "outputPrice": 0,
       "capabilities": [
         "chat",
-        "vision",
-        "audio",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-08-26"
-    },
-    {
-      "id": "vertex/gemini-2.5-flash-image",
-      "name": "Nano Banana",
-      "contextWindow": 32768,
-      "maxOutput": 32768,
-      "inputPrice": 0.3,
-      "outputPrice": 2.5,
-      "capabilities": [
-        "chat",
-        "vision",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-08-26"
-    },
-    {
-      "id": "amazon/nvidia.nemotron-nano-9b-v2",
-      "name": "Nemotron Nano 9B v2",
-      "contextWindow": 128000,
-      "maxOutput": 131072,
-      "inputPrice": 0.06,
-      "outputPrice": 0.23,
-      "capabilities": [
-        "chat",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-08-18"
-    },
-    {
-      "id": "amazon/nvidia.nemotron-nano-9b-v2@us",
-      "name": "Nemotron Nano 9B v2 (US)",
-      "contextWindow": 128000,
-      "maxOutput": 131072,
-      "inputPrice": 0.06,
-      "outputPrice": 0.23,
-      "capabilities": [
-        "chat",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-08-18"
-    },
-    {
-      "id": "openai/gpt-5-nano",
-      "name": "GPT-5 Nano",
-      "contextWindow": 400000,
-      "maxOutput": 128000,
-      "inputPrice": 0.05,
-      "outputPrice": 0.4,
-      "capabilities": [
-        "chat",
-        "vision",
         "function_calling",
         "json_mode",
-        "reasoning",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2025-08-07"
+      "releaseDate": "2025-08-28"
     },
     {
-      "id": "openai/gpt-5",
+      "id": "gpt-5",
       "name": "GPT-5",
-      "contextWindow": 400000,
+      "contextWindow": 272000,
       "maxOutput": 128000,
       "inputPrice": 1.25,
       "outputPrice": 10,
+      "cacheReadPrice": 0.125,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -2846,12 +3917,14 @@
       "releaseDate": "2025-08-07"
     },
     {
-      "id": "openai/gpt-5-mini",
+      "id": "gpt-5-mini",
       "name": "GPT-5 Mini",
-      "contextWindow": 400000,
+      "contextWindow": 272000,
       "maxOutput": 128000,
       "inputPrice": 0.25,
       "outputPrice": 2,
+      "cacheReadPrice": 0.025,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -2864,12 +3937,51 @@
       "releaseDate": "2025-08-07"
     },
     {
-      "id": "deepinfra/openai/gpt-oss-120b",
+      "id": "gpt-5-nano",
+      "name": "GPT-5 Nano",
+      "contextWindow": 272000,
+      "maxOutput": 128000,
+      "inputPrice": 0.05,
+      "outputPrice": 0.4,
+      "cacheReadPrice": 0.005,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-08-07"
+    },
+    {
+      "id": "gpt-oss-20b",
+      "name": "GPT OSS 20B",
+      "contextWindow": 131072,
+      "maxOutput": 131072,
+      "inputPrice": 0.009,
+      "outputPrice": 0.045,
+      "cacheReadPrice": 0.0045,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-08-05"
+    },
+    {
+      "id": "gpt-oss-120b",
       "name": "GPT OSS 120B",
       "contextWindow": 131072,
-      "maxOutput": 32768,
-      "inputPrice": 0.037,
+      "maxOutput": 131072,
+      "inputPrice": 0.03,
       "outputPrice": 0.17,
+      "cacheReadPrice": 0.0045,
       "capabilities": [
         "chat",
         "function_calling",
@@ -2881,355 +3993,80 @@
       "releaseDate": "2025-08-05"
     },
     {
-      "id": "deepinfra/openai/gpt-oss-20b",
-      "name": "GPT OSS 20B",
-      "contextWindow": 131072,
-      "maxOutput": 32768,
-      "inputPrice": 0.03,
-      "outputPrice": 0.14,
+      "id": "qwen3-coder-30b-a3b-instruct",
+      "name": "Qwen3-Coder 30B-A3B Instruct",
+      "contextWindow": 262144,
+      "maxOutput": 65536,
+      "inputPrice": 0.18,
+      "outputPrice": 0.7,
       "capabilities": [
         "chat",
         "function_calling",
         "json_mode",
-        "reasoning",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2025-08-05"
+      "releaseDate": "2025-07-31"
     },
     {
-      "id": "databricks/databricks-gpt-oss-20b",
-      "name": "GPT OSS 20B",
-      "contextWindow": 131072,
-      "maxOutput": 32768,
-      "inputPrice": 0.07,
-      "outputPrice": 0.30002,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-08-05"
-    },
-    {
-      "id": "databricks/databricks-gpt-oss-120b",
-      "name": "GPT OSS 120B",
-      "contextWindow": 131072,
-      "maxOutput": 32768,
-      "inputPrice": 0.15001,
-      "outputPrice": 0.59997,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-08-05"
-    },
-    {
-      "id": "together_ai/openai/gpt-oss-120b",
-      "name": "GPT OSS 120B",
-      "contextWindow": 131072,
-      "maxOutput": 32768,
-      "inputPrice": 0.15,
-      "outputPrice": 0.6,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-08-05"
-    },
-    {
-      "id": "together_ai/openai/gpt-oss-20b",
-      "name": "GPT OSS 20B",
-      "contextWindow": 131072,
-      "maxOutput": 32768,
-      "inputPrice": 0.05,
-      "outputPrice": 0.2,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-08-05"
-    },
-    {
-      "id": "nebius/openai/gpt-oss-120b",
-      "name": "GPT OSS 120B",
-      "contextWindow": 131072,
-      "maxOutput": 32768,
-      "inputPrice": 0.15,
-      "outputPrice": 0.6,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-08-05"
-    },
-    {
-      "id": "ovhcloud/gpt-oss-120b",
-      "name": "GPT OSS 120B",
-      "contextWindow": 131072,
-      "maxOutput": 32768,
-      "inputPrice": 0.09,
-      "outputPrice": 0.47,
-      "capabilities": [
-        "chat",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-08-05"
-    },
-    {
-      "id": "ovhcloud/gpt-oss-20b",
-      "name": "GPT OSS 20B",
-      "contextWindow": 131072,
-      "maxOutput": 32768,
-      "inputPrice": 0.05,
-      "outputPrice": 0.18,
-      "capabilities": [
-        "chat",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-08-05"
-    },
-    {
-      "id": "ionos/openai/gpt-oss-120b",
-      "name": "GPT OSS 120B",
-      "contextWindow": 131072,
-      "maxOutput": 32768,
-      "inputPrice": 0.17364,
-      "outputPrice": 0.75244,
-      "capabilities": [
-        "chat",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-08-05"
-    },
-    {
-      "id": "scaleway/gpt-oss-120b",
-      "name": "GPT OSS 120B",
+      "id": "command-a-vision-07-2025",
+      "name": "Command A Vision",
       "contextWindow": 128000,
-      "maxOutput": 32768,
-      "inputPrice": 0.17364,
-      "outputPrice": 0.69456,
+      "maxOutput": 8000,
+      "inputPrice": 0,
+      "outputPrice": 0,
       "capabilities": [
         "chat",
+        "vision",
         "function_calling",
-        "reasoning",
+        "json_mode",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2025-08-05"
+      "releaseDate": "2025-07-31"
     },
     {
-      "id": "cerebras/gpt-oss-120b",
-      "name": "GPT OSS 120B",
-      "contextWindow": 131072,
-      "maxOutput": 32768,
-      "inputPrice": 0.35,
-      "outputPrice": 0.75,
+      "id": "codestral-2508",
+      "name": "Codestral 25.08",
+      "contextWindow": 256000,
+      "maxOutput": 8192,
+      "inputPrice": 0.3,
+      "outputPrice": 0.9,
+      "cacheReadPrice": 0.03,
       "capabilities": [
         "chat",
         "function_calling",
         "json_mode",
-        "reasoning",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2025-08-05"
+      "releaseDate": "2025-07-30"
     },
     {
-      "id": "cloudflare/@cf/openai/gpt-oss-120b",
-      "name": "GPT OSS 120B",
-      "contextWindow": 128000,
-      "maxOutput": 32768,
-      "inputPrice": 0.35,
-      "outputPrice": 0.75,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-08-05"
-    },
-    {
-      "id": "cloudflare/@cf/openai/gpt-oss-20b",
-      "name": "GPT OSS 20B",
-      "contextWindow": 128000,
-      "maxOutput": 32768,
-      "inputPrice": 0.2,
-      "outputPrice": 0.3,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-08-05"
-    },
-    {
-      "id": "fireworks_ai/gpt-oss-120b",
-      "name": "GPT OSS 120B",
-      "contextWindow": 131072,
-      "maxOutput": 32768,
-      "inputPrice": 0.15,
-      "outputPrice": 0.6,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-08-05"
-    },
-    {
-      "id": "fireworks_ai/gpt-oss-20b",
-      "name": "GPT OSS 20B",
-      "contextWindow": 131072,
-      "maxOutput": 32768,
-      "inputPrice": 0.07,
-      "outputPrice": 0.3,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-08-05"
-    },
-    {
-      "id": "fireworks_ai/accounts/fireworks/models/gpt-oss-120b",
-      "name": "GPT OSS 120B",
-      "contextWindow": 131072,
-      "maxOutput": 32768,
-      "inputPrice": 0.15,
-      "outputPrice": 0.6,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-08-05"
-    },
-    {
-      "id": "fireworks_ai/accounts/fireworks/models/gpt-oss-20b",
-      "name": "GPT OSS 20B",
-      "contextWindow": 131072,
-      "maxOutput": 32768,
-      "inputPrice": 0.07,
-      "outputPrice": 0.3,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-08-05"
-    },
-    {
-      "id": "groq/openai/gpt-oss-120b",
-      "name": "GPT OSS 120B",
-      "contextWindow": 131072,
-      "maxOutput": 32768,
-      "inputPrice": 0.15,
-      "outputPrice": 0.6,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-08-05"
-    },
-    {
-      "id": "groq/openai/gpt-oss-20b",
-      "name": "GPT OSS 20B",
-      "contextWindow": 131072,
-      "maxOutput": 32768,
-      "inputPrice": 0.075,
-      "outputPrice": 0.3,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-08-05"
-    },
-    {
-      "id": "flexai/gpt-oss-120b",
-      "name": "GPT OSS 120B",
-      "contextWindow": 131072,
-      "maxOutput": 32768,
-      "inputPrice": 0.039,
-      "outputPrice": 0.1,
-      "capabilities": [
-        "chat",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-08-05"
-    },
-    {
-      "id": "flexai/gpt-oss-20b",
-      "name": "GPT OSS 20B",
-      "contextWindow": 131072,
-      "maxOutput": 32768,
-      "inputPrice": 0.03,
-      "outputPrice": 0.13,
-      "capabilities": [
-        "chat",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-08-05"
-    },
-    {
-      "id": "qwen/qwen3-coder-flash",
+      "id": "qwen3-coder-flash",
       "name": "Qwen3 Coder Flash",
       "contextWindow": 1000000,
       "maxOutput": 65536,
       "inputPrice": 0.3,
       "outputPrice": 1.5,
+      "cacheReadPrice": 0.06,
+      "cacheWritePrice": 0.375,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-07-28"
+    },
+    {
+      "id": "qwen3-30b-a3b-instruct-2507",
+      "name": "Qwen3 30B-A3B Instruct 2507",
+      "contextWindow": 262144,
+      "maxOutput": 16384,
+      "inputPrice": 0.1,
+      "outputPrice": 0.3,
+      "cacheReadPrice": 0.1,
       "capabilities": [
         "chat",
         "function_calling",
@@ -3240,12 +4077,44 @@
       "releaseDate": "2025-07-28"
     },
     {
-      "id": "qwen/qwen3-coder-plus",
-      "name": "Qwen3 Coder Plus",
-      "contextWindow": 1000000,
+      "id": "qwen3-235b-a22b-thinking-2507",
+      "name": "Qwen3 235B-A22B Thinking 2507",
+      "contextWindow": 262144,
+      "maxOutput": 81920,
+      "inputPrice": 0.23,
+      "outputPrice": 2.3,
+      "cacheReadPrice": 0.2,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-07-25"
+    },
+    {
+      "id": "qwen-mt-plus",
+      "name": "Qwen MT Plus",
+      "contextWindow": 4096,
+      "maxOutput": 4096,
+      "inputPrice": 2.46,
+      "outputPrice": 7.37,
+      "capabilities": [
+        "chat",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-07-24"
+    },
+    {
+      "id": "qwen3-coder-480b-a35b-instruct",
+      "name": "Qwen3-Coder 480B-A35B Instruct",
+      "contextWindow": 262144,
       "maxOutput": 65536,
-      "inputPrice": 1,
-      "outputPrice": 5,
+      "inputPrice": 0.4,
+      "outputPrice": 1.6,
       "capabilities": [
         "chat",
         "function_calling",
@@ -3253,17 +4122,19 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2025-07-23"
+      "releaseDate": "2025-07-22"
     },
     {
-      "id": "qwen/qwen3-235b-a22b-instruct-2507",
+      "id": "qwen3-235b-a22b-instruct-2507",
       "name": "Qwen3 235B-A22B Instruct 2507",
-      "contextWindow": 131072,
+      "contextWindow": 262144,
       "maxOutput": 16384,
-      "inputPrice": 0.23,
-      "outputPrice": 0.92,
+      "inputPrice": 0.072,
+      "outputPrice": 0.464,
+      "cacheReadPrice": 0.018,
       "capabilities": [
         "chat",
+        "function_calling",
         "json_mode",
         "streaming"
       ],
@@ -3271,30 +4142,99 @@
       "releaseDate": "2025-07-21"
     },
     {
-      "id": "openai/o3-pro",
-      "name": "o3-pro",
-      "contextWindow": 200000,
-      "maxOutput": 100000,
-      "inputPrice": 20,
-      "outputPrice": 80,
+      "id": "voxtral-small-24b-2507",
+      "name": "Voxtral Small 24B 2507",
+      "contextWindow": 32768,
+      "maxOutput": 32768,
+      "inputPrice": 0.12,
+      "outputPrice": 0.35,
       "capabilities": [
         "chat",
-        "vision",
+        "audio",
+        "function_calling",
+        "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-07-15"
+    },
+    {
+      "id": "voxtral-mini-3b-2507",
+      "name": "Voxtral Mini 3B 2507",
+      "contextWindow": 32768,
+      "maxOutput": 32768,
+      "inputPrice": 0.05,
+      "outputPrice": 0.05,
+      "capabilities": [
+        "chat",
+        "audio",
+        "function_calling",
+        "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-07-15"
+    },
+    {
+      "id": "voxtral-small-latest",
+      "name": "Voxtral Small (latest)",
+      "contextWindow": 32768,
+      "maxOutput": 32000,
+      "inputPrice": 0.1,
+      "outputPrice": 0.3,
+      "cacheReadPrice": 0.01,
+      "capabilities": [
+        "chat",
+        "audio",
+        "function_calling",
+        "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-07-15"
+    },
+    {
+      "id": "kimi-k2-instruct",
+      "name": "Kimi K2 Instruct",
+      "contextWindow": 131072,
+      "maxOutput": 32768,
+      "inputPrice": 0.5,
+      "outputPrice": 2,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-07-11"
+    },
+    {
+      "id": "deepseek-r1-0528",
+      "name": "DeepSeek R1 0528",
+      "contextWindow": 164000,
+      "maxOutput": 32768,
+      "inputPrice": 0.5,
+      "outputPrice": 2.15,
+      "cacheReadPrice": 0.35,
+      "capabilities": [
+        "chat",
         "function_calling",
         "json_mode",
         "reasoning",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2025-06-10"
+      "releaseDate": "2025-05-28"
     },
     {
-      "id": "mistral/mistral-medium-2505",
+      "id": "mistral-medium-3",
       "name": "Mistral Medium 3",
-      "contextWindow": 131072,
-      "maxOutput": 131072,
-      "inputPrice": 0.4,
-      "outputPrice": 2,
+      "contextWindow": 262144,
+      "maxOutput": 104857,
+      "inputPrice": 1.5,
+      "outputPrice": 7.5,
+      "cacheReadPrice": 0.15,
       "capabilities": [
         "chat",
         "vision",
@@ -3306,43 +4246,54 @@
       "releaseDate": "2025-05-07"
     },
     {
-      "id": "openai/o3",
-      "name": "o3",
-      "contextWindow": 200000,
-      "maxOutput": 100000,
-      "inputPrice": 2,
-      "outputPrice": 8,
+      "id": "llama-prompt-guard-2-86m",
+      "name": "Llama Prompt Guard 2 86M",
+      "contextWindow": 512,
+      "maxOutput": 512,
+      "inputPrice": 0.04,
+      "outputPrice": 0.04,
+      "cacheReadPrice": 0.02,
+      "temperature": false,
       "capabilities": [
         "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2025-04-16"
+      "releaseDate": "2025-04-29"
     },
     {
-      "id": "openai/o4-mini",
-      "name": "o4-mini",
-      "contextWindow": 200000,
-      "maxOutput": 100000,
-      "inputPrice": 1.1,
-      "outputPrice": 4.4,
+      "id": "llama-guard-4-12b",
+      "name": "Llama Guard 4 12B",
+      "contextWindow": 163840,
+      "maxOutput": 163840,
+      "inputPrice": 0.18,
+      "outputPrice": 0.18,
       "capabilities": [
         "chat",
         "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2025-04-16"
+      "releaseDate": "2025-04-29"
     },
     {
-      "id": "deepinfra/nvidia/Llama-3.1-Nemotron-70B-Instruct",
+      "id": "llama-prompt-guard-2-22m",
+      "name": "Llama Prompt Guard 2 22M",
+      "contextWindow": 512,
+      "maxOutput": 512,
+      "inputPrice": 0.03,
+      "outputPrice": 0.03,
+      "cacheReadPrice": 0.015,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-04-29"
+    },
+    {
+      "id": "llama-3.1-nemotron-70b-instruct",
       "name": "Llama 3.1 Nemotron 70B Instruct",
       "contextWindow": 131072,
       "maxOutput": 8192,
@@ -3351,35 +4302,20 @@
       "capabilities": [
         "chat",
         "function_calling",
+        "json_mode",
         "streaming"
       ],
       "default": false,
       "releaseDate": "2025-04-15"
     },
     {
-      "id": "openai/gpt-4.1-nano",
-      "name": "GPT-4.1 nano",
-      "contextWindow": 1047576,
-      "maxOutput": 32768,
-      "inputPrice": 0.1,
-      "outputPrice": 0.4,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-04-14"
-    },
-    {
-      "id": "openai/gpt-4.1",
+      "id": "gpt-4.1",
       "name": "GPT-4.1",
       "contextWindow": 1047576,
       "maxOutput": 32768,
       "inputPrice": 2,
       "outputPrice": 8,
+      "cacheReadPrice": 0.5,
       "capabilities": [
         "chat",
         "vision",
@@ -3391,12 +4327,13 @@
       "releaseDate": "2025-04-14"
     },
     {
-      "id": "openai/gpt-4.1-mini",
+      "id": "gpt-4.1-mini",
       "name": "GPT-4.1 mini",
       "contextWindow": 1047576,
       "maxOutput": 32768,
       "inputPrice": 0.4,
       "outputPrice": 1.6,
+      "cacheReadPrice": 0.1,
       "capabilities": [
         "chat",
         "vision",
@@ -3408,88 +4345,75 @@
       "releaseDate": "2025-04-14"
     },
     {
-      "id": "qwen/qwen3-coder-30b-a3b-instruct",
-      "name": "Qwen3-Coder 30B-A3B Instruct",
-      "contextWindow": 262144,
-      "maxOutput": 65536,
-      "inputPrice": 0.45,
-      "outputPrice": 2.25,
+      "id": "gpt-4.1-nano",
+      "name": "GPT-4.1 nano",
+      "contextWindow": 1047576,
+      "maxOutput": 32768,
+      "inputPrice": 0.1,
+      "outputPrice": 0.4,
+      "cacheReadPrice": 0.025,
       "capabilities": [
         "chat",
+        "vision",
         "function_calling",
         "json_mode",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2025-04"
+      "releaseDate": "2025-04-14"
     },
     {
-      "id": "qwen/qwen3-coder-480b-a35b-instruct",
-      "name": "Qwen3-Coder 480B-A35B Instruct",
-      "contextWindow": 262144,
-      "maxOutput": 65536,
-      "inputPrice": 1.5,
-      "outputPrice": 7.5,
+      "id": "pixtral-large-2502",
+      "name": "Pixtral Large (25.02)",
+      "contextWindow": 128000,
+      "maxOutput": 8192,
+      "inputPrice": 2,
+      "outputPrice": 6,
       "capabilities": [
         "chat",
+        "vision",
+        "function_calling",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2025-04"
+      "releaseDate": "2025-04-08"
     },
     {
-      "id": "deepinfra/deepseek-ai/DeepSeek-V3-0324",
+      "id": "deepseek-v3-0324",
       "name": "DeepSeek V3 0324",
       "contextWindow": 163840,
       "maxOutput": 163840,
       "inputPrice": 0.24,
       "outputPrice": 0.9,
+      "cacheReadPrice": 0.135,
       "capabilities": [
         "chat",
         "function_calling",
+        "json_mode",
         "streaming"
       ],
       "default": false,
       "releaseDate": "2025-03-24"
     },
     {
-      "id": "openai/o1-pro",
-      "name": "o1-pro",
-      "contextWindow": 200000,
-      "maxOutput": 100000,
-      "inputPrice": 150,
-      "outputPrice": 600,
+      "id": "mistral-small-3.1-24b-instruct",
+      "name": "Mistral Small 3.1 24B",
+      "contextWindow": 128000,
+      "maxOutput": 102400,
+      "inputPrice": 0.351,
+      "outputPrice": 0.555,
       "capabilities": [
         "chat",
         "vision",
         "function_calling",
         "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-03-19"
-    },
-    {
-      "id": "mistral/magistral-medium-latest",
-      "name": "Magistral Medium (latest)",
-      "contextWindow": 131072,
-      "maxOutput": 16384,
-      "inputPrice": 2,
-      "outputPrice": 5,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
         "streaming"
       ],
       "default": false,
       "releaseDate": "2025-03-17"
     },
     {
-      "id": "cohere/command-a-03-2025",
+      "id": "command-a-03-2025",
       "name": "Command A",
       "contextWindow": 288000,
       "maxOutput": 8000,
@@ -3498,36 +4422,74 @@
       "capabilities": [
         "chat",
         "function_calling",
-        "json_mode",
         "streaming"
       ],
       "default": false,
       "releaseDate": "2025-03-13"
     },
     {
-      "id": "qwen/qwq-plus",
-      "name": "QwQ Plus",
+      "id": "gemma-3-27b-it",
+      "name": "Gemma 3 27B IT",
       "contextWindow": 131072,
-      "maxOutput": 8192,
-      "inputPrice": 0.8,
-      "outputPrice": 2.4,
+      "maxOutput": 128000,
+      "inputPrice": 0.08,
+      "outputPrice": 0.16,
       "capabilities": [
         "chat",
-        "reasoning",
+        "vision",
+        "function_calling",
+        "json_mode",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2025-03-05"
+      "releaseDate": "2025-03-12"
     },
     {
-      "id": "perplexityai/sonar-deep-research",
+      "id": "gemma-3-4b-it",
+      "name": "Gemma 3 4B IT",
+      "contextWindow": 131072,
+      "maxOutput": 128000,
+      "inputPrice": 0.05,
+      "outputPrice": 0.09,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-03-12"
+    },
+    {
+      "id": "gemma-3-12b-it",
+      "name": "Gemma 3 12B IT",
+      "contextWindow": 131072,
+      "maxOutput": 128000,
+      "inputPrice": 0.05,
+      "outputPrice": 0.15,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-03-12"
+    },
+    {
+      "id": "sonar-deep-research",
       "name": "Sonar Deep Research",
       "contextWindow": 128000,
       "maxOutput": 32768,
-      "inputPrice": 2,
-      "outputPrice": 8,
+      "inputPrice": 0.25,
+      "outputPrice": 2.5,
+      "cacheReadPrice": 0.0625,
+      "temperature": false,
       "capabilities": [
         "chat",
+        "json_mode",
         "reasoning",
         "streaming"
       ],
@@ -3535,7 +4497,58 @@
       "releaseDate": "2025-02-01"
     },
     {
-      "id": "deepinfra/deepseek-ai/DeepSeek-R1",
+      "id": "mistral-small-24b-instruct-2501",
+      "name": "Mistral Small 3",
+      "contextWindow": 128000,
+      "maxOutput": 16384,
+      "inputPrice": 0.05,
+      "outputPrice": 0.08,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-01-30"
+    },
+    {
+      "id": "sonar-pro",
+      "name": "Sonar Pro",
+      "contextWindow": 200000,
+      "maxOutput": 8192,
+      "inputPrice": 0.25,
+      "outputPrice": 2.5,
+      "cacheReadPrice": 0.0625,
+      "capabilities": [
+        "chat",
+        "vision",
+        "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-01-21"
+    },
+    {
+      "id": "sonar",
+      "name": "Sonar",
+      "contextWindow": 127072,
+      "maxOutput": 4096,
+      "inputPrice": 0.25,
+      "outputPrice": 2.5,
+      "cacheReadPrice": 0.0625,
+      "capabilities": [
+        "chat",
+        "vision",
+        "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-01-21"
+    },
+    {
+      "id": "deepseek-r1",
       "name": "DeepSeek-R1",
       "contextWindow": 163840,
       "maxOutput": 32768,
@@ -3544,6 +4557,7 @@
       "capabilities": [
         "chat",
         "function_calling",
+        "json_mode",
         "reasoning",
         "streaming"
       ],
@@ -3551,7 +4565,7 @@
       "releaseDate": "2025-01-20"
     },
     {
-      "id": "deepinfra/deepseek-ai/DeepSeek-V3",
+      "id": "deepseek-v3",
       "name": "DeepSeek-V3",
       "contextWindow": 163840,
       "maxOutput": 8192,
@@ -3560,33 +4574,47 @@
       "capabilities": [
         "chat",
         "function_calling",
+        "json_mode",
         "streaming"
       ],
       "default": false,
       "releaseDate": "2024-12-26"
     },
     {
-      "id": "openai/o3-mini",
-      "name": "o3-mini",
-      "contextWindow": 200000,
-      "maxOutput": 100000,
-      "inputPrice": 1.1,
-      "outputPrice": 4.4,
+      "id": "command-r7b-12-2024",
+      "name": "Command R7B",
+      "contextWindow": 132000,
+      "maxOutput": 4000,
+      "inputPrice": 0.0375,
+      "outputPrice": 0.15,
       "capabilities": [
         "chat",
         "function_calling",
-        "json_mode",
-        "reasoning",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2024-12-20"
+      "releaseDate": "2024-12-13"
     },
     {
-      "id": "deepinfra/meta-llama/Llama-3.3-70B-Instruct",
+      "id": "phi-4",
+      "name": "Phi-4",
+      "contextWindow": 16384,
+      "maxOutput": 16384,
+      "inputPrice": 0.07,
+      "outputPrice": 0.14,
+      "capabilities": [
+        "chat",
+        "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2024-12-12"
+    },
+    {
+      "id": "llama-3.3-70b-instruct",
       "name": "Llama-3.3-70B-Instruct",
       "contextWindow": 131072,
-      "maxOutput": 4096,
+      "maxOutput": 128000,
       "inputPrice": 0.1,
       "outputPrice": 0.32,
       "capabilities": [
@@ -3599,12 +4627,13 @@
       "releaseDate": "2024-12-06"
     },
     {
-      "id": "nebius/meta-llama/Llama-3.3-70B-Instruct",
-      "name": "Llama-3.3-70B-Instruct",
-      "contextWindow": 131072,
-      "maxOutput": 4096,
-      "inputPrice": 0.13,
-      "outputPrice": 0.4,
+      "id": "nova-micro",
+      "name": "Nova Micro",
+      "contextWindow": 128000,
+      "maxOutput": 10000,
+      "inputPrice": 0.04,
+      "outputPrice": 0.16,
+      "cacheReadPrice": 0.01,
       "capabilities": [
         "chat",
         "function_calling",
@@ -3612,78 +4641,52 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2024-12-06"
+      "releaseDate": "2024-12-03"
     },
     {
-      "id": "ionos/meta-llama/Llama-3.3-70B-Instruct",
-      "name": "Llama-3.3-70B-Instruct",
-      "contextWindow": 128000,
-      "maxOutput": 4096,
-      "inputPrice": 0.75244,
-      "outputPrice": 0.75244,
-      "capabilities": [
-        "chat",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2024-12-06"
-    },
-    {
-      "id": "scaleway/llama-3.3-70b-instruct",
-      "name": "Llama-3.3-70B-Instruct",
-      "contextWindow": 128000,
-      "maxOutput": 4096,
-      "inputPrice": 1.04184,
-      "outputPrice": 1.04184,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2024-12-06"
-    },
-    {
-      "id": "openai/o1",
-      "name": "o1",
-      "contextWindow": 200000,
-      "maxOutput": 100000,
-      "inputPrice": 15,
-      "outputPrice": 60,
+      "id": "nova-lite",
+      "name": "Nova Lite",
+      "contextWindow": 300000,
+      "maxOutput": 10000,
+      "inputPrice": 0.069,
+      "outputPrice": 0.276,
+      "cacheReadPrice": 0.01725,
       "capabilities": [
         "chat",
         "vision",
         "function_calling",
         "json_mode",
-        "reasoning",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2024-12-05"
+      "releaseDate": "2024-12-03"
     },
     {
-      "id": "cohere/command-r7b-12-2024",
-      "name": "Command R7B",
-      "contextWindow": 132000,
-      "maxOutput": 4000,
-      "inputPrice": 0.0375,
-      "outputPrice": 0.15,
+      "id": "nova-pro",
+      "name": "Nova Pro",
+      "contextWindow": 300000,
+      "maxOutput": 10000,
+      "inputPrice": 0.92,
+      "outputPrice": 3.68,
+      "cacheReadPrice": 0.23,
       "capabilities": [
         "chat",
+        "vision",
         "function_calling",
         "json_mode",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2024-12-02"
+      "releaseDate": "2024-12-03"
     },
     {
-      "id": "openai/gpt-4o-2024-11-20",
+      "id": "gpt-4o-2024-11-20",
       "name": "GPT-4o (2024-11-20)",
       "contextWindow": 128000,
       "maxOutput": 16384,
       "inputPrice": 2.5,
       "outputPrice": 10,
+      "cacheReadPrice": 1.25,
       "capabilities": [
         "chat",
         "vision",
@@ -3695,7 +4698,7 @@
       "releaseDate": "2024-11-20"
     },
     {
-      "id": "cloudflare/@cf/qwen/qwen2.5-coder-32b-instruct",
+      "id": "qwen2.5-coder-32b-instruct",
       "name": "Qwen2.5-Coder-32B-Instruct",
       "contextWindow": 32768,
       "maxOutput": 8192,
@@ -3703,47 +4706,44 @@
       "outputPrice": 1,
       "capabilities": [
         "chat",
+        "json_mode",
         "streaming"
       ],
       "default": false,
       "releaseDate": "2024-11-12"
     },
     {
-      "id": "mistral/mistral-large-latest",
-      "name": "Mistral Large (latest)",
-      "contextWindow": 262144,
-      "maxOutput": 262144,
-      "inputPrice": 2,
-      "outputPrice": 6,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2024-11-01"
-    },
-    {
-      "id": "mistral/mistral-large-2512",
-      "name": "Mistral Large 3",
-      "contextWindow": 262144,
-      "maxOutput": 262144,
+      "id": "c4ai-aya-expanse-32b",
+      "name": "Aya Expanse 32B",
+      "contextWindow": 128000,
+      "maxOutput": 4000,
       "inputPrice": 0.5,
       "outputPrice": 1.5,
       "capabilities": [
         "chat",
-        "vision",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2024-10-24"
+    },
+    {
+      "id": "llama-3.2-3b-instruct",
+      "name": "Llama 3.2 3B Instruct",
+      "contextWindow": 131072,
+      "maxOutput": 131072,
+      "inputPrice": 0.02,
+      "outputPrice": 0.02,
+      "capabilities": [
+        "chat",
         "function_calling",
         "json_mode",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2024-11-01"
+      "releaseDate": "2024-09-25"
     },
     {
-      "id": "deepinfra/meta-llama/Llama-3.2-11B-Vision-Instruct",
+      "id": "llama-3.2-11b-vision-instruct",
       "name": "Llama-3.2-11B-Vision-Instruct",
       "contextWindow": 131072,
       "maxOutput": 4096,
@@ -3752,6 +4752,7 @@
       "capabilities": [
         "chat",
         "vision",
+        "function_calling",
         "json_mode",
         "streaming"
       ],
@@ -3759,12 +4760,12 @@
       "releaseDate": "2024-09-25"
     },
     {
-      "id": "cohere/command-r-plus-08-2024",
-      "name": "Command R+",
-      "contextWindow": 128000,
-      "maxOutput": 4000,
-      "inputPrice": 2.5,
-      "outputPrice": 10,
+      "id": "qwen2.5-7b-instruct",
+      "name": "Qwen2.5 7B Instruct",
+      "contextWindow": 32768,
+      "maxOutput": 8192,
+      "inputPrice": 0.04,
+      "outputPrice": 0.1,
       "capabilities": [
         "chat",
         "function_calling",
@@ -3772,10 +4773,26 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2024-08-30"
+      "releaseDate": "2024-09-19"
     },
     {
-      "id": "cohere/command-r-08-2024",
+      "id": "qwen2.5-72b-instruct",
+      "name": "Qwen2.5 72B Instruct",
+      "contextWindow": 32768,
+      "maxOutput": 8192,
+      "inputPrice": 0.36,
+      "outputPrice": 0.4,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2024-09-19"
+    },
+    {
+      "id": "command-r-08-2024",
       "name": "Command R",
       "contextWindow": 128000,
       "maxOutput": 4000,
@@ -3784,19 +4801,66 @@
       "capabilities": [
         "chat",
         "function_calling",
-        "json_mode",
         "streaming"
       ],
       "default": false,
       "releaseDate": "2024-08-30"
     },
     {
-      "id": "openai/gpt-4o-2024-08-06",
+      "id": "command-r-plus-08-2024",
+      "name": "Command R+",
+      "contextWindow": 128000,
+      "maxOutput": 4000,
+      "inputPrice": 2.5,
+      "outputPrice": 10,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2024-08-30"
+    },
+    {
+      "id": "hermes-3-llama-3.1-70b",
+      "name": "Hermes 3 70B Instruct",
+      "contextWindow": 131072,
+      "maxOutput": 16384,
+      "inputPrice": 0.7,
+      "outputPrice": 0.7,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2024-08-18"
+    },
+    {
+      "id": "hermes-3-llama-3.1-405b",
+      "name": "Hermes 3 405B Instruct",
+      "contextWindow": 131072,
+      "maxOutput": 16384,
+      "inputPrice": 1,
+      "outputPrice": 1,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2024-08-16"
+    },
+    {
+      "id": "gpt-4o-2024-08-06",
       "name": "GPT-4o (2024-08-06)",
       "contextWindow": 128000,
       "maxOutput": 16384,
       "inputPrice": 2.5,
       "outputPrice": 10,
+      "cacheReadPrice": 1.25,
       "capabilities": [
         "chat",
         "vision",
@@ -3808,7 +4872,40 @@
       "releaseDate": "2024-08-06"
     },
     {
-      "id": "deepinfra/meta-llama/Llama-Guard-3-8B",
+      "id": "mistral-large-2407",
+      "name": "Mistral Large 2407",
+      "contextWindow": 131072,
+      "maxOutput": 104857,
+      "inputPrice": 2,
+      "outputPrice": 6,
+      "cacheReadPrice": 0.2,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2024-07-24"
+    },
+    {
+      "id": "llama-3.1-8b-instruct",
+      "name": "Llama-3.1-8B-Instruct",
+      "contextWindow": 131072,
+      "maxOutput": 4096,
+      "inputPrice": 0.02,
+      "outputPrice": 0.05,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2024-07-23"
+    },
+    {
+      "id": "llama-guard-3-8b",
       "name": "Llama-Guard-3-8B",
       "contextWindow": 131072,
       "maxOutput": 4096,
@@ -3822,26 +4919,29 @@
       "releaseDate": "2024-07-23"
     },
     {
-      "id": "cloudflare/@cf/meta/llama-guard-3-8b",
-      "name": "Llama-Guard-3-8B",
+      "id": "llama-3.1-70b-instruct",
+      "name": "Llama-3.1-70B-Instruct",
       "contextWindow": 131072,
       "maxOutput": 4096,
-      "inputPrice": 0.484,
-      "outputPrice": 0.03,
+      "inputPrice": 0.4,
+      "outputPrice": 0.4,
       "capabilities": [
         "chat",
+        "function_calling",
+        "json_mode",
         "streaming"
       ],
       "default": false,
       "releaseDate": "2024-07-23"
     },
     {
-      "id": "openai/gpt-4o-mini",
+      "id": "gpt-4o-mini",
       "name": "GPT-4o mini",
       "contextWindow": 128000,
       "maxOutput": 16384,
       "inputPrice": 0.15,
       "outputPrice": 0.6,
+      "cacheReadPrice": 0.075,
       "capabilities": [
         "chat",
         "vision",
@@ -3853,12 +4953,29 @@
       "releaseDate": "2024-07-18"
     },
     {
-      "id": "mistral/codestral-latest",
+      "id": "mistral-nemo",
+      "name": "Mistral Nemo",
+      "contextWindow": 131072,
+      "maxOutput": 128000,
+      "inputPrice": 0.3,
+      "outputPrice": 0.3,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2024-07-18"
+    },
+    {
+      "id": "codestral-latest",
       "name": "Codestral (latest)",
       "contextWindow": 256000,
       "maxOutput": 4096,
-      "inputPrice": 1,
-      "outputPrice": 3,
+      "inputPrice": 0.3,
+      "outputPrice": 0.9,
+      "cacheReadPrice": 0.03,
       "capabilities": [
         "chat",
         "function_calling",
@@ -3869,12 +4986,13 @@
       "releaseDate": "2024-05-29"
     },
     {
-      "id": "openai/gpt-4o",
+      "id": "gpt-4o",
       "name": "GPT-4o",
       "contextWindow": 128000,
       "maxOutput": 16384,
       "inputPrice": 2.5,
       "outputPrice": 10,
+      "cacheReadPrice": 1.25,
       "capabilities": [
         "chat",
         "vision",
@@ -3886,76 +5004,49 @@
       "releaseDate": "2024-05-13"
     },
     {
-      "id": "qwen/qwen-vl-max",
-      "name": "Qwen-VL Max",
-      "contextWindow": 131072,
-      "maxOutput": 8192,
-      "inputPrice": 0.8,
-      "outputPrice": 3.2,
+      "id": "wizardlm-2-8x22b",
+      "name": "WizardLM 2 8x22B",
+      "contextWindow": 65536,
+      "maxOutput": 8000,
+      "inputPrice": 0.48,
+      "outputPrice": 0.48,
       "capabilities": [
         "chat",
-        "vision",
+        "function_calling",
         "json_mode",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2024-04-08"
+      "releaseDate": "2024-04-15"
     },
     {
-      "id": "qwen/qwen-max",
+      "id": "qwen-max",
       "name": "Qwen Max",
       "contextWindow": 32768,
       "maxOutput": 8192,
       "inputPrice": 1.6,
       "outputPrice": 6.4,
+      "cacheReadPrice": 0.32,
       "capabilities": [
         "chat",
-        "json_mode",
+        "function_calling",
         "streaming"
       ],
       "default": false,
       "releaseDate": "2024-04-03"
     },
     {
-      "id": "qwen/qwen-vl-plus",
-      "name": "Qwen-VL Plus",
-      "contextWindow": 131072,
-      "maxOutput": 8192,
-      "inputPrice": 0.21,
-      "outputPrice": 0.63,
-      "capabilities": [
-        "chat",
-        "vision",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2024-01-25"
-    },
-    {
-      "id": "perplexityai/sonar",
-      "name": "Sonar",
-      "contextWindow": 127072,
-      "maxOutput": 4096,
-      "inputPrice": 1,
-      "outputPrice": 1,
-      "capabilities": [
-        "chat",
-        "vision",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2024-01-01"
-    },
-    {
-      "id": "perplexityai/sonar-reasoning-pro",
+      "id": "sonar-reasoning-pro",
       "name": "Sonar Reasoning Pro",
       "contextWindow": 128000,
       "maxOutput": 4096,
-      "inputPrice": 2,
-      "outputPrice": 8,
+      "inputPrice": 0.25,
+      "outputPrice": 2.5,
+      "cacheReadPrice": 0.0625,
       "capabilities": [
         "chat",
         "vision",
+        "json_mode",
         "reasoning",
         "streaming"
       ],
@@ -3963,42 +5054,25 @@
       "releaseDate": "2024-01-01"
     },
     {
-      "id": "perplexityai/sonar-pro",
-      "name": "Sonar Pro",
-      "contextWindow": 200000,
-      "maxOutput": 8192,
-      "inputPrice": 3,
-      "outputPrice": 15,
+      "id": "mixtral-8x7b-instruct-v0.1",
+      "name": "Mixtral 8x7B Instruct v0.1",
+      "contextWindow": 32768,
+      "maxOutput": 32768,
+      "inputPrice": 0.4,
+      "outputPrice": 0.4,
       "capabilities": [
         "chat",
-        "vision",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2024-01-01"
-    },
-    {
-      "id": "openai/gpt-4-turbo",
-      "name": "GPT-4 Turbo",
-      "contextWindow": 128000,
-      "maxOutput": 4096,
-      "inputPrice": 10,
-      "outputPrice": 30,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
         "json_mode",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2023-11-06"
+      "releaseDate": "2023-12-11"
     },
     {
-      "id": "openai/gpt-4",
+      "id": "gpt-4",
       "name": "GPT-4",
       "contextWindow": 8191,
-      "maxOutput": 8192,
+      "maxOutput": 8191,
       "inputPrice": 30,
       "outputPrice": 60,
       "capabilities": [
@@ -4011,9 +5085,24 @@
       "releaseDate": "2023-11-06"
     },
     {
-      "id": "openai/gpt-3.5-turbo",
+      "id": "mythomax-l2-13b",
+      "name": "MythoMax L2 13B",
+      "contextWindow": 4096,
+      "maxOutput": 3200,
+      "inputPrice": 0.4,
+      "outputPrice": 0.4,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2023-08-10"
+    },
+    {
+      "id": "gpt-3.5-turbo",
       "name": "GPT-3.5-turbo",
-      "contextWindow": 16385,
+      "contextWindow": 4097,
       "maxOutput": 4096,
       "inputPrice": 0.5,
       "outputPrice": 1.5,

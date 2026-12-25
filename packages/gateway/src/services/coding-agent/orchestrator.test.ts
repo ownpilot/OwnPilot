@@ -6,7 +6,7 @@
  *         getOrchestration, listOrchestrations, and the internal loop logic.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -34,6 +34,7 @@ const mockService = {
   createSession: vi.fn(async () => mockSession),
   waitForCompletion: vi.fn(async () => ({ exitCode: 0 })),
   getOutputBuffer: vi.fn(() => 'Build succeeded. All tests pass.'),
+  getSession: vi.fn((): { id: string; state: string } | undefined => undefined),
   terminateSession: vi.fn(),
 };
 
@@ -497,6 +498,108 @@ describe('Coding Agent Orchestrator', () => {
 
       // Restore mock for other tests
       mockService.createSession.mockResolvedValue(mockSession);
+    });
+  });
+
+  // =========================================================================
+  // In-flight CLI session cleanup
+  // =========================================================================
+
+  describe('in-flight session cleanup', () => {
+    function deferred<T = void>() {
+      let resolve!: (v: T) => void;
+      const promise = new Promise<T>((r) => {
+        resolve = r;
+      });
+      return { promise, resolve };
+    }
+
+    afterEach(() => {
+      mockService.createSession.mockReset();
+      mockService.createSession.mockResolvedValue(mockSession);
+      mockService.waitForCompletion.mockReset();
+      mockService.waitForCompletion.mockResolvedValue({ exitCode: 0 });
+      mockService.getSession.mockReset();
+      mockService.getSession.mockReturnValue(undefined);
+      mockService.terminateSession.mockReset();
+      mockRunsRepo.updateStatus.mockReset();
+    });
+
+    it('terminates a session whose creation was still in flight when the run was cancelled', async () => {
+      const record = makeRunRecord({ enableAnalysis: false });
+      mockRunsRepo.create.mockImplementation(async (input: { id: string }) => ({
+        ...record,
+        id: input.id,
+      }));
+      const createEntered = deferred();
+      const createRelease = deferred<typeof mockSession>();
+      const terminated = deferred();
+      mockService.createSession.mockImplementation(() => {
+        createEntered.resolve();
+        return createRelease.promise;
+      });
+      // A running CLI: waitForCompletion only settles if the session is terminated.
+      const waitEntered = deferred();
+      mockService.waitForCompletion.mockImplementation(() => {
+        waitEntered.resolve();
+        return new Promise(() => {});
+      });
+      mockService.terminateSession.mockImplementation(() => {
+        terminated.resolve();
+        return true;
+      });
+
+      const run = await startOrchestration(
+        { goal: 'Build a REST API', provider: 'claude-code', cwd: '/project', autoMode: true },
+        USER_ID
+      );
+      mockRunsRepo.getById.mockResolvedValue({ ...record, id: run.id });
+      await createEntered.promise;
+      await cancelOrchestration(run.id, USER_ID); // no currentSessionId yet
+      createRelease.resolve(mockSession);
+      // Fails fast (instead of timing out) if the loop goes on to wait.
+      await Promise.race([terminated.promise, waitEntered.promise]);
+
+      expect(mockService.terminateSession).toHaveBeenCalledWith('sess-1', USER_ID);
+      expect(mockService.waitForCompletion).not.toHaveBeenCalled();
+      const statuses = mockRunsRepo.updateStatus.mock.calls.map((c) => c[2]);
+      expect(statuses).not.toContain('completed');
+    });
+
+    it('terminates the still-running session when the step times out', async () => {
+      mockRunsRepo.create.mockImplementation(async (input: { id: string }) =>
+        makeRunRecord({ id: input.id })
+      );
+      const waitingUser = deferred();
+      mockService.waitForCompletion.mockRejectedValue(
+        new Error('Session sess-1 timed out after 600000ms')
+      );
+      mockService.getSession.mockReturnValue({ id: 'sess-1', state: 'running' });
+      mockRunsRepo.updateStatus.mockImplementation(async (_id, _u, status) => {
+        if (status === 'waiting_user') waitingUser.resolve();
+      });
+
+      await startOrchestration({ goal: 'Task', provider: 'claude-code', cwd: '/' }, USER_ID);
+      await waitingUser.promise;
+
+      expect(mockService.terminateSession).toHaveBeenCalledWith('sess-1', USER_ID);
+    });
+
+    it('does not terminate (or relabel) a session that already finished before a step error', async () => {
+      mockRunsRepo.create.mockImplementation(async (input: { id: string }) =>
+        makeRunRecord({ id: input.id, enableAnalysis: false })
+      );
+      const waitingUser = deferred();
+      mockService.getSession.mockReturnValue({ id: 'sess-1', state: 'completed' });
+      mockResultsRepo.getBySessionId.mockRejectedValueOnce(new Error('db down'));
+      mockRunsRepo.updateStatus.mockImplementation(async (_id, _u, status) => {
+        if (status === 'waiting_user') waitingUser.resolve();
+      });
+
+      await startOrchestration({ goal: 'Task', provider: 'claude-code', cwd: '/' }, USER_ID);
+      await waitingUser.promise;
+
+      expect(mockService.terminateSession).not.toHaveBeenCalled();
     });
   });
 });

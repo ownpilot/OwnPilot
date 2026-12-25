@@ -117,6 +117,7 @@ vi.mock('../db/repositories/execution-permissions.js', () => ({
 // Must import after mocks are declared
 import { TriggerEngine } from './engine.js';
 import { getNextRunTime } from '@ownpilot/core/scheduler';
+import { waitForToolSync } from '../services/tool/executor.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -327,6 +328,23 @@ describe('TriggerEngine', () => {
       engine.stop();
       engine.stop();
       expect(engine.isRunning()).toBe(false);
+    });
+
+    it('stop() before tool sync resolves cancels the deferred initial poll', async () => {
+      let releaseSync!: () => void;
+      vi.mocked(waitForToolSync).mockReturnValueOnce(new Promise<void>((r) => (releaseSync = r)));
+      const e = new TriggerEngine({
+        enabled: true,
+        pollIntervalMs: 999999,
+        conditionCheckIntervalMs: 999999,
+      });
+      e.start();
+      e.stop();
+      releaseSync();
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(mockTriggerService.getDueTriggers).not.toHaveBeenCalled();
+      expect(mockTriggerService.getConditionTriggers).not.toHaveBeenCalled();
     });
   });
 
@@ -922,6 +940,117 @@ describe('TriggerEngine', () => {
       );
 
       e.stop();
+    });
+  });
+
+  // ========================================================================
+  // Poll locks vs. slow actions (F110-F119 audit round 11)
+  // ========================================================================
+
+  describe('poll lock does not span action execution', () => {
+    function gatedEngine() {
+      const e = new TriggerEngine({ enabled: false });
+      let releaseSlow: () => void = () => {};
+      let slowEntered!: () => void;
+      const entered = new Promise<void>((r) => (slowEntered = r));
+      const calls = { slow: 0, fast: 0 };
+      e.registerActionHandler('slow', async () => {
+        calls.slow++;
+        slowEntered();
+        await new Promise<void>((r) => (releaseSlow = r));
+        return { success: true };
+      });
+      e.registerActionHandler('fast', async () => {
+        calls.fast++;
+        return { success: true };
+      });
+      const p = e as unknown as {
+        processScheduleTriggers(): Promise<void>;
+        processConditionTriggers(): Promise<void>;
+      };
+      return { p, calls, entered, release: () => releaseSlow() };
+    }
+
+    it('a slow schedule action does not freeze other schedule triggers', async () => {
+      vi.mocked(getNextRunTime).mockReturnValue(new Date('2099-01-01T00:00:00Z'));
+      const slow = makeTrigger({ id: 'slow', action: { type: 'slow' as never, payload: {} } });
+      const fast = makeTrigger({ id: 'fast', action: { type: 'fast' as never, payload: {} } });
+      mockTriggerService.getDueTriggers
+        .mockResolvedValueOnce([slow, fast])
+        .mockResolvedValueOnce([slow, fast]);
+      const { p, calls, entered, release } = gatedEngine();
+
+      const poll1 = p.processScheduleTriggers();
+      try {
+        await entered;
+        await vi.advanceTimersByTimeAsync(0); // let FAST's first run settle
+        await p.processScheduleTriggers(); // next minute: FAST due again, SLOW still in flight
+
+        expect(calls.fast).toBe(2);
+        expect(calls.slow).toBe(1); // in-flight trigger is not double-fired
+      } finally {
+        release();
+        await poll1;
+      }
+    });
+
+    it('does not re-fire a trigger whose run settled while the poll fetch was in flight', async () => {
+      vi.mocked(getNextRunTime).mockReturnValue(new Date('2099-01-01T00:00:00Z'));
+      const slow = makeTrigger({ id: 'slow', action: { type: 'slow' as never, payload: {} } });
+      const { p, calls, entered, release } = gatedEngine();
+      mockTriggerService.getDueTriggers.mockResolvedValueOnce([slow]);
+      const poll1 = p.processScheduleTriggers();
+      await entered;
+
+      let resolveFetch!: (v: Trigger[]) => void;
+      mockTriggerService.getDueTriggers.mockReturnValueOnce(
+        new Promise<Trigger[]>((r) => (resolveFetch = r))
+      );
+      const poll2 = p.processScheduleTriggers();
+      release(); // SLOW finishes + markFired while poll2's query is outstanding
+      await poll1;
+      resolveFetch([slow]); // stale row: query snapshot predates the markFired
+      await poll2;
+
+      expect(calls.slow).toBe(1);
+    });
+
+    it('a slow condition action does not stall evaluation of other condition triggers', async () => {
+      mockMemoryService.getStats.mockResolvedValueOnce({
+        total: 500,
+        recentCount: 0,
+        byType: {},
+        avgImportance: 0,
+      });
+      mockMemoryService.getStats.mockResolvedValueOnce({
+        total: 500,
+        recentCount: 0,
+        byType: {},
+        avgImportance: 0,
+      });
+      const cond = (id: string, type: string) =>
+        makeTrigger({
+          id,
+          type: 'condition',
+          config: { condition: 'memory_threshold', threshold: 1 },
+          action: { type: type as never, payload: {} },
+        });
+      mockTriggerService.getConditionTriggers.mockResolvedValueOnce([
+        cond('cslow', 'slow'),
+        cond('cfast', 'fast'),
+      ]);
+      const { p, calls, entered, release } = gatedEngine();
+
+      const poll = p.processConditionTriggers();
+      try {
+        await entered;
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(calls.fast).toBe(1); // was 0: cfast queued behind the in-flight cslow
+      } finally {
+        release();
+        await poll;
+      }
     });
   });
 

@@ -343,6 +343,15 @@ interface AgentStatsResponse {
   };
 }
 
+type SoulUpdateInput = Omit<Partial<AgentSoul>, 'provider'> & {
+  provider?:
+    | (Omit<NonNullable<AgentSoul['provider']>, 'fallbackProviderId' | 'fallbackModelId'> & {
+        fallbackProviderId?: string | null;
+        fallbackModelId?: string | null;
+      })
+    | null;
+};
+
 export const soulsApi = {
   list: async () => {
     const data = await apiClient.get<{ items: AgentSoul[]; total: number }>('/souls');
@@ -353,7 +362,7 @@ export const soulsApi = {
     apiClient.post<AgentSoul>('/souls', soul as Record<string, unknown>),
   /** Deploy a complete soul agent (creates agent + soul + trigger in one call) */
   deploy: (input: DeploySoulInput) => apiClient.post<DeploySoulResponse>('/souls/deploy', input),
-  update: (agentId: string, data: Partial<AgentSoul> | Record<string, unknown>) =>
+  update: (agentId: string, data: SoulUpdateInput | Record<string, unknown>) =>
     apiClient.put<AgentSoul>(`/souls/${agentId}`, data as Record<string, unknown>),
   delete: (agentId: string) => apiClient.delete<void>(`/souls/${agentId}`),
   getVersions: (agentId: string) => apiClient.get<SoulVersion[]>(`/souls/${agentId}/versions`),

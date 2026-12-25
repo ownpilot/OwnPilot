@@ -64,6 +64,16 @@ vi.mock('../../db/repositories/index.js', () => ({
   localProvidersRepo: mockLocalProvidersRepo,
 }));
 
+// Stored AI Models "Edit Model" overrides (sync snapshot) — none by default.
+const mockGetRuntimeOverrideSync = vi.fn().mockReturnValue(undefined);
+const mockLoadRuntimeOverrides = vi.fn().mockResolvedValue(undefined);
+vi.mock('../../db/repositories/model-configs.js', () => ({
+  modelConfigsRepo: {
+    getRuntimeOverrideSync: (...args: unknown[]) => mockGetRuntimeOverrideSync(...args),
+    loadRuntimeOverrides: () => mockLoadRuntimeOverrides(),
+  },
+}));
+
 vi.mock('../app-settings.js', () => ({
   getApiKey: (...args: unknown[]) => mockGetApiKey(...args),
 }));
@@ -543,6 +553,67 @@ describe('resolveContextWindow', () => {
     mockGetModelPricing.mockReturnValueOnce({ contextWindow: 64_000 });
 
     expect(mod.resolveContextWindow('openai', 'gpt-4-turbo')).toBe(64_000);
+  });
+
+  it('uses the stored AI Models override when no explicit override is passed', () => {
+    mockGetRuntimeOverrideSync.mockReturnValueOnce({ contextWindow: 32_000 });
+
+    expect(mod.resolveContextWindow('openai', 'gpt-4o')).toBe(32_000);
+    expect(mockGetRuntimeOverrideSync).toHaveBeenCalledWith('openai', 'gpt-4o');
+    expect(mockGetProviderConfig).not.toHaveBeenCalled();
+  });
+
+  it('an explicit override still wins over the stored one', () => {
+    mockGetRuntimeOverrideSync.mockReturnValue({ contextWindow: 32_000 });
+    try {
+      expect(mod.resolveContextWindow('openai', 'gpt-4o', 50_000)).toBe(50_000);
+    } finally {
+      mockGetRuntimeOverrideSync.mockReturnValue(undefined);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// resolveMaxOutput / resolvePriceOverride (stored AI Models overrides)
+// ---------------------------------------------------------------------------
+describe('resolveMaxOutput', () => {
+  it('returns the catalog value when no override is stored', () => {
+    mockGetProviderConfig.mockReturnValueOnce({ models: [{ id: 'gpt-4o', maxOutput: 16_384 }] });
+    expect(mod.resolveMaxOutput('openai', 'gpt-4o')).toBe(16_384);
+  });
+
+  it('returns the stored Max Output override before the catalog', () => {
+    mockGetRuntimeOverrideSync.mockReturnValueOnce({ maxOutput: 1024 });
+    expect(mod.resolveMaxOutput('openai', 'gpt-4o')).toBe(1024);
+    expect(mockGetProviderConfig).not.toHaveBeenCalled();
+  });
+
+  it('a stored override without maxOutput (e.g. pricing only) keeps the catalog value', () => {
+    mockGetRuntimeOverrideSync.mockReturnValueOnce({ pricingInput: 1 });
+    mockGetProviderConfig.mockReturnValueOnce(null);
+    mockGetModelPricing.mockReturnValueOnce({ maxOutput: 8_000 });
+    expect(mod.resolveMaxOutput('openai', 'gpt-4o')).toBe(8_000);
+  });
+});
+
+describe('resolvePriceOverride', () => {
+  it('returns undefined when no price is stored', () => {
+    expect(mod.resolvePriceOverride('openai', 'gpt-4o')).toBeUndefined();
+    mockGetRuntimeOverrideSync.mockReturnValueOnce({ maxOutput: 1024 });
+    expect(mod.resolvePriceOverride('openai', 'gpt-4o')).toBeUndefined();
+  });
+
+  it('maps stored per-1M prices, keeping an unset side undefined', () => {
+    mockGetRuntimeOverrideSync.mockReturnValueOnce({ pricingInput: 100, pricingOutput: 200 });
+    expect(mod.resolvePriceOverride('openai', 'gpt-4o')).toEqual({
+      inputPricePerMillion: 100,
+      outputPricePerMillion: 200,
+    });
+    mockGetRuntimeOverrideSync.mockReturnValueOnce({ pricingOutput: 0 });
+    expect(mod.resolvePriceOverride('openai', 'gpt-4o')).toEqual({
+      inputPricePerMillion: undefined,
+      outputPricePerMillion: 0,
+    });
   });
 });
 

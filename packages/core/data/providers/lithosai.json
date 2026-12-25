@@ -1,0 +1,130 @@
+{
+  "id": "lithosai",
+  "name": "LithosAI",
+  "type": "openai-compatible",
+  "apiKeyEnv": "LITHOSAI_API_KEY",
+  "features": {
+    "streaming": true,
+    "toolUse": true,
+    "vision": true,
+    "jsonMode": true,
+    "systemMessage": true
+  },
+  "models": [
+    {
+      "id": "deepseek-ai/DeepSeek-V4.1-Flash-fast",
+      "name": "DeepSeek V4.1 Flash 1017 Fast",
+      "contextWindow": 1048576,
+      "maxOutput": 393216,
+      "inputPrice": 0.25,
+      "outputPrice": 2,
+      "cacheReadPrice": 0.005,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-17"
+    },
+    {
+      "id": "deepseek-ai/DeepSeek-V4.1-Flash-ultra",
+      "name": "DeepSeek V4.1 Flash 1017 Ultra",
+      "contextWindow": 1048576,
+      "maxOutput": 393216,
+      "inputPrice": 0.35,
+      "outputPrice": 2.8,
+      "cacheReadPrice": 0.007,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-17"
+    },
+    {
+      "id": "deepseek-ai/DeepSeek-V4.1-Flash",
+      "name": "DeepSeek V4.1 Flash 1017",
+      "contextWindow": 1048576,
+      "maxOutput": 393216,
+      "inputPrice": 0.15,
+      "outputPrice": 1.2,
+      "cacheReadPrice": 0.003,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-10-17"
+    },
+    {
+      "id": "zai-org/GLM-5.3-Flash-ultra",
+      "name": "GLM-5.3-Flash Ultra",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 0.3,
+      "outputPrice": 1,
+      "cacheReadPrice": 0.06,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-26"
+    },
+    {
+      "id": "zai-org/GLM-5.3-Flash",
+      "name": "GLM-5.3-Flash",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 0.15,
+      "outputPrice": 0.5,
+      "cacheReadPrice": 0.03,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-26"
+    },
+    {
+      "id": "zai-org/GLM-5.3",
+      "name": "GLM-5.3",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 1.05,
+      "outputPrice": 4.4,
+      "cacheReadPrice": 0.195,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-14"
+    }
+  ],
+  "baseUrl": "https://api.lithosai.cloud/v1",
+  "docsUrl": "https://docs.lithosai.com"
+}

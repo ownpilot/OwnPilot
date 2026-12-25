@@ -118,5 +118,6 @@ export const profileQuickSetupSchema = z.object({
   occupation: z.string().max(500).optional(),
   language: z.string().max(100).optional(),
   communicationStyle: z.string().max(200).optional(),
+  verbosity: z.enum(['concise', 'detailed', 'mixed']).optional(),
   autonomyLevel: z.string().max(100).optional(),
 });

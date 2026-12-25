@@ -174,3 +174,50 @@ describe('seedExamplePlans', () => {
     expect(result.skipped).toBe(1);
   });
 });
+
+describe('seedExamplePlans regressions', () => {
+  const EXAMPLE_NAMES = ['Weekly Goal Review', 'Daily Memory Digest', 'Task Cleanup'];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('F1272: recognises example plans that sit beyond the first page of plans', async () => {
+    const all = [
+      ...Array.from({ length: 120 }, (_, i) => ({ id: `p${i}`, name: `User plan ${i}` })),
+      ...EXAMPLE_NAMES.map((name) => ({ id: name, name })),
+    ];
+    const create = vi.fn();
+    MockPlansRepository.mockImplementation(function () {
+      return {
+        list: vi.fn(async (opts: { limit?: number; offset?: number } = {}) =>
+          all.slice(opts.offset ?? 0, (opts.offset ?? 0) + (opts.limit ?? 20))
+        ),
+        create,
+        addStep: vi.fn(),
+      };
+    });
+
+    const result = await seedExamplePlans('u');
+    expect(create).not.toHaveBeenCalled();
+    expect(result).toEqual({ created: 0, skipped: 3 });
+  });
+
+  it('F1273: rolls back a plan whose steps could not be added', async () => {
+    const del = vi.fn().mockResolvedValue(true);
+    const addStep = vi.fn().mockRejectedValueOnce(new Error('db hiccup')).mockResolvedValue({});
+    MockPlansRepository.mockImplementation(function () {
+      return {
+        list: vi.fn().mockResolvedValue([]),
+        create: vi.fn(async (p: { name: string }) => ({ id: `id-${p.name}`, name: p.name })),
+        addStep,
+        delete: del,
+      };
+    });
+
+    const result = await seedExamplePlans('u');
+    expect(del).toHaveBeenCalledTimes(1);
+    expect(del).toHaveBeenCalledWith('id-Weekly Goal Review');
+    expect(result).toEqual({ created: 2, skipped: 1 });
+  });
+});

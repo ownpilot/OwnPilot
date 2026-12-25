@@ -882,6 +882,8 @@ chatHistoryRoutes.get('/logs/:id', async (c) => {
   }
 });
 
+const MAX_LOG_RETENTION_DAYS = 36_500;
+
 /**
  * Clear logs
  * Query params:
@@ -891,7 +893,10 @@ chatHistoryRoutes.get('/logs/:id', async (c) => {
 chatHistoryRoutes.delete('/logs', async (c) => {
   const userId = LOCAL_OWNER_ID;
   const clearAll = c.req.query('all') === 'true';
-  const days = getIntParam(c, 'olderThanDays', 30, 1);
+  // Bounded: a cutoff ~1e8 days back leaves the JS Date range and
+  // deleteOldLogs' toISOString() throws (500). 100 years already predates
+  // every log, so clamping does not change what gets deleted.
+  const days = getIntParam(c, 'olderThanDays', 30, 1, MAX_LOG_RETENTION_DAYS);
 
   const logsRepo = new LogsRepository(userId);
   const deleted = clearAll ? await logsRepo.clearAll() : await logsRepo.deleteOldLogs(days);
@@ -963,6 +968,9 @@ chatHistoryRoutes.post('/reset-context', async (c) => {
 chatHistoryRoutes.get('/context-detail', async (c) => {
   const provider = c.req.query('provider') ?? (await getDefaultProvider()) ?? 'openai';
   const model = c.req.query('model') ?? (await getDefaultModel(provider)) ?? 'gpt-4o';
+  // The web chat's agent is cached per conversation — without the id the
+  // lookup can only reach an agent created without one.
+  const conversationId = c.req.query('conversationId') || undefined;
 
   // Use user-configured context window from AI Models settings if available
   let userContextWindow: number | undefined;
@@ -973,7 +981,7 @@ chatHistoryRoutes.get('/context-detail', async (c) => {
     // Fall back to pricing defaults
   }
 
-  const breakdown = getContextBreakdown(provider, model, userContextWindow);
+  const breakdown = getContextBreakdown(provider, model, userContextWindow, conversationId);
   return apiResponse(c, { breakdown });
 });
 
@@ -986,10 +994,16 @@ chatHistoryRoutes.post('/compact', async (c) => {
     provider?: string;
     model?: string;
     keepRecentMessages?: number;
+    conversationId?: string;
   }>(c);
 
   const provider = body?.provider ?? (await getDefaultProvider()) ?? 'openai';
   const model = body?.model ?? (await getDefaultModel(provider)) ?? 'gpt-4o';
+  // The web chat's agent is cached per conversation (see getContextBreakdown).
+  const conversationId =
+    typeof body?.conversationId === 'string' && body.conversationId
+      ? body.conversationId
+      : undefined;
   const requestedKeepRecent = body?.keepRecentMessages;
   if (requestedKeepRecent !== undefined && !isValidKeepRecentMessages(requestedKeepRecent)) {
     return apiError(
@@ -1019,7 +1033,8 @@ chatHistoryRoutes.post('/compact', async (c) => {
       model,
       keepRecent,
       userContextWindow,
-      LOCAL_OWNER_ID
+      LOCAL_OWNER_ID,
+      conversationId
     );
     return apiResponse(c, result);
   } catch (err) {

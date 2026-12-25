@@ -5,6 +5,7 @@
  */
 
 import type { MessageMiddleware } from '@ownpilot/core/services';
+import type { TokenUsage } from '@ownpilot/core/agent';
 import type { AIProvider } from '@ownpilot/core/costs';
 import { usageTracker } from '../usage-tracking.js';
 import { LogsRepository } from '../../db/repositories/index.js';
@@ -33,9 +34,7 @@ export function createAuditMiddleware(): MessageMiddleware {
     const conversationId = ctx.get<string>('conversationId');
     const agentId = ctx.get<string>('agentId') ?? 'chat';
     const requestId = ctx.get<string>('requestId');
-    const usage = ctx.get<{ promptTokens: number; completionTokens: number; totalTokens: number }>(
-      'usage'
-    );
+    const usage = ctx.get<TokenUsage>('usage');
     const agentResult = ctx.get<{ ok: boolean; error?: { message: string } }>('agentResult');
 
     // Usage tracking
@@ -49,17 +48,23 @@ export function createAuditMiddleware(): MessageMiddleware {
           inputTokens: usage.promptTokens,
           outputTokens: usage.completionTokens,
           totalTokens: usage.totalTokens,
+          cachedTokens: usage.cachedTokens,
+          cacheWriteTokens: usage.cacheWriteTokens,
           latencyMs: Math.round(durationMs),
           requestType: 'chat',
         });
       } else if (!agentResult?.ok) {
+        // A run that fails part-way still paid for the calls it made.
+        const failedUsage = agentResult && usage;
         await usageTracker.record({
           userId,
           provider: provider as AIProvider,
           model,
-          inputTokens: 0,
-          outputTokens: 0,
-          totalTokens: 0,
+          inputTokens: failedUsage?.promptTokens ?? 0,
+          outputTokens: failedUsage?.completionTokens ?? 0,
+          totalTokens: failedUsage?.totalTokens ?? 0,
+          cachedTokens: failedUsage?.cachedTokens,
+          cacheWriteTokens: failedUsage?.cacheWriteTokens,
           latencyMs: Math.round(durationMs),
           requestType: 'chat',
           error: agentResult?.error?.message,

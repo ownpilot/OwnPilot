@@ -1,12 +1,27 @@
 {
   "$schema": "https://turbo.build/schema.json",
-  "globalDependencies": ["tsconfig.base.json"],
+  "globalDependencies": [
+    "tsconfig.base.json",
+    "eslint.config.js",
+    "packages/core/package.json",
+    ".env",
+    ".env.*"
+  ],
   "globalEnv": ["NODE_ENV"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
       "outputs": ["dist/**"],
-      "inputs": ["src/**", "data/**", "tsconfig.json", "package.json"]
+      "inputs": [
+        "src/**",
+        "data/**",
+        "tsconfig*.json",
+        "package.json",
+        "vite.config.*",
+        "index.html",
+        "public/**"
+      ],
+      "env": ["VITE_*", "ANALYZE"]
     },
     "dev": {
       "cache": false,
@@ -35,11 +50,11 @@
     },
     "typecheck": {
       "dependsOn": ["^build"],
-      "inputs": ["src/**", "tsconfig.json"]
+      "inputs": ["src/**", "tsconfig*.json"]
     },
     "typecheck:ci": {
       "dependsOn": ["^build"],
-      "inputs": ["src/**", "tsconfig.json"]
+      "inputs": ["src/**", "tsconfig*.json"]
     },
     "clean": {
       "cache": false

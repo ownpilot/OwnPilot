@@ -6,7 +6,7 @@
  */
 
 import { promises as fs } from 'node:fs';
-import { join, resolve, relative, basename, dirname, isAbsolute } from 'node:path';
+import { join, resolve, relative, basename, dirname, isAbsolute, sep } from 'node:path';
 import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
 import type { FileInfo, StorageUsage } from './types.js';
@@ -63,6 +63,41 @@ export class IsolatedStorage {
       throw new StorageSecurityError(`Access denied: Path traversal detected for user ${userId}`);
     }
 
+    return resolvedPath;
+  }
+
+  /**
+   * The checks above are lexical only, but the workspace is mounted read-write
+   * into the user's container, so code running there can plant a symlink or
+   * junction that the host fs would follow OUT of the workspace. Refuse to
+   * operate through a link at ANY path component below the storage base.
+   */
+  private async rejectSymlinkInPath(resolvedPath: string): Promise<void> {
+    let current = this.basePath;
+    for (const part of relative(this.basePath, resolvedPath).split(sep)) {
+      if (!part) continue;
+      current = join(current, part);
+      let isLink: boolean;
+      try {
+        isLink = (await fs.lstat(current)).isSymbolicLink();
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException).code;
+        // The remaining components do not exist yet (e.g. a write creating them).
+        if (code === 'ENOENT' || code === 'ENOTDIR') return;
+        throw err;
+      }
+      if (isLink) {
+        throw new StorageSecurityError(
+          'Access denied: Symlinks are not permitted in workspace paths'
+        );
+      }
+    }
+  }
+
+  /** validatePath + symlink rejection; use for every fs operation on a user path. */
+  private async resolveSafePath(userId: string, requestedPath: string): Promise<string> {
+    const resolvedPath = this.validatePath(userId, requestedPath);
+    await this.rejectSymlinkInPath(resolvedPath);
     return resolvedPath;
   }
 
@@ -145,7 +180,7 @@ export class IsolatedStorage {
    * Read a file from user's workspace
    */
   async readFile(userId: string, filePath: string): Promise<string> {
-    const resolvedPath = this.validatePath(userId, filePath);
+    const resolvedPath = await this.resolveSafePath(userId, filePath);
     return fs.readFile(resolvedPath, 'utf-8');
   }
 
@@ -153,7 +188,7 @@ export class IsolatedStorage {
    * Read a binary file from user's workspace
    */
   async readBinaryFile(userId: string, filePath: string): Promise<Buffer> {
-    const resolvedPath = this.validatePath(userId, filePath);
+    const resolvedPath = await this.resolveSafePath(userId, filePath);
     return fs.readFile(resolvedPath);
   }
 
@@ -171,7 +206,7 @@ export class IsolatedStorage {
    * Write a file to user's workspace
    */
   async writeFile(userId: string, filePath: string, content: string | Buffer): Promise<void> {
-    const resolvedPath = this.validatePath(userId, filePath);
+    const resolvedPath = await this.resolveSafePath(userId, filePath);
 
     // Check storage quota before writing. The quota bounds NET usage, so the
     // bytes of the file being REPLACED are credited back — without this, an
@@ -195,7 +230,7 @@ export class IsolatedStorage {
    * Append to a file
    */
   async appendFile(userId: string, filePath: string, content: string): Promise<void> {
-    const resolvedPath = this.validatePath(userId, filePath);
+    const resolvedPath = await this.resolveSafePath(userId, filePath);
 
     // Check storage quota
     const usage = await this.getStorageUsage(userId);
@@ -212,7 +247,7 @@ export class IsolatedStorage {
    * Delete a file or directory
    */
   async deleteFile(userId: string, filePath: string): Promise<void> {
-    const resolvedPath = this.validatePath(userId, filePath);
+    const resolvedPath = await this.resolveSafePath(userId, filePath);
 
     const stat = await fs.stat(resolvedPath);
     if (stat.isDirectory()) {
@@ -226,8 +261,8 @@ export class IsolatedStorage {
    * Copy a file
    */
   async copyFile(userId: string, sourcePath: string, destPath: string): Promise<void> {
-    const resolvedSource = this.validatePath(userId, sourcePath);
-    const resolvedDest = this.validatePath(userId, destPath);
+    const resolvedSource = await this.resolveSafePath(userId, sourcePath);
+    const resolvedDest = await this.resolveSafePath(userId, destPath);
 
     // Check storage quota — credit back the bytes of an existing destination,
     // since replacing it does not add to net usage.
@@ -249,8 +284,8 @@ export class IsolatedStorage {
    * Move a file
    */
   async moveFile(userId: string, sourcePath: string, destPath: string): Promise<void> {
-    const resolvedSource = this.validatePath(userId, sourcePath);
-    const resolvedDest = this.validatePath(userId, destPath);
+    const resolvedSource = await this.resolveSafePath(userId, sourcePath);
+    const resolvedDest = await this.resolveSafePath(userId, destPath);
 
     // Ensure parent directory exists
     await fs.mkdir(dirname(resolvedDest), { recursive: true });
@@ -262,7 +297,7 @@ export class IsolatedStorage {
    * Create a directory
    */
   async createDirectory(userId: string, dirPath: string): Promise<void> {
-    const resolvedPath = this.validatePath(userId, dirPath);
+    const resolvedPath = await this.resolveSafePath(userId, dirPath);
     await fs.mkdir(resolvedPath, { recursive: true });
   }
 
@@ -274,7 +309,7 @@ export class IsolatedStorage {
     dirPath: string = '.',
     recursive: boolean = false
   ): Promise<FileInfo[]> {
-    const resolvedPath = this.validatePath(userId, dirPath);
+    const resolvedPath = await this.resolveSafePath(userId, dirPath);
     const userBase = this.getUserWorkspacePath(userId);
 
     const files: FileInfo[] = [];
@@ -287,7 +322,8 @@ export class IsolatedStorage {
         const relativePath = relative(userBase, entryPath);
 
         try {
-          const stat = await fs.stat(entryPath);
+          // lstat: a planted link is listed as itself, never followed.
+          const stat = await fs.lstat(entryPath);
 
           files.push({
             name: entry.name,
@@ -316,7 +352,7 @@ export class IsolatedStorage {
    */
   async fileExists(userId: string, filePath: string): Promise<boolean> {
     try {
-      const resolvedPath = this.validatePath(userId, filePath);
+      const resolvedPath = await this.resolveSafePath(userId, filePath);
       await fs.access(resolvedPath);
       return true;
     } catch {
@@ -328,7 +364,7 @@ export class IsolatedStorage {
    * Get file info
    */
   async getFileInfo(userId: string, filePath: string): Promise<FileInfo> {
-    const resolvedPath = this.validatePath(userId, filePath);
+    const resolvedPath = await this.resolveSafePath(userId, filePath);
     const userBase = this.getUserWorkspacePath(userId);
     const stat = await fs.stat(resolvedPath);
 
@@ -362,7 +398,7 @@ export class IsolatedStorage {
             await calculateSize(entryPath);
           } else {
             try {
-              const stat = await fs.stat(entryPath);
+              const stat = await fs.lstat(entryPath);
               totalSize += stat.size;
               fileCount++;
             } catch {
@@ -388,7 +424,7 @@ export class IsolatedStorage {
    * Clean up temporary files older than specified age
    */
   async cleanupTempFiles(userId: string, maxAgeMs: number = 24 * 60 * 60 * 1000): Promise<number> {
-    const tempPath = this.validatePath(userId, 'temp');
+    const tempPath = await this.resolveSafePath(userId, 'temp');
     const now = Date.now();
     let cleaned = 0;
 
@@ -399,7 +435,7 @@ export class IsolatedStorage {
         const entryPath = join(tempPath, entry.name);
 
         try {
-          const stat = await fs.stat(entryPath);
+          const stat = await fs.lstat(entryPath);
           const age = now - stat.mtime.getTime();
 
           if (age > maxAgeMs) {

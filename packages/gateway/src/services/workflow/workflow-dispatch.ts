@@ -523,6 +523,14 @@ export async function dispatchNode(
     nodeOutputs[nodeId] = approvalResult;
 
     await repo.updateLog(logId, { status: 'awaiting_approval', nodeResults: nodeOutputs });
+    // Live-refresh open Approvals pages. Best-effort: the gate is already
+    // persisted and listed by GET /approvals/pending.
+    try {
+      const { wsGateway } = await import('../../ws/server.js');
+      wsGateway.broadcast('approval:required', { approvalId: approval.id, workflowId, nodeId });
+    } catch {
+      // WS unavailable — the pause itself must not fail
+    }
     onProgress?.({
       type: 'node_complete',
       nodeId,

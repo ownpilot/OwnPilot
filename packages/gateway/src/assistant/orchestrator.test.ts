@@ -88,11 +88,19 @@ vi.mock('../autonomy/index.js', () => ({
 }));
 
 const mockFireTrigger = vi.fn(() => ({ success: true }));
+// Not running by default: evaluateTriggers then fires chat_completed triggers itself.
+const mockEngineIsRunning = vi.fn(() => false);
 
 vi.mock('../triggers/engine.js', () => ({
   getTriggerEngine: vi.fn(() => ({
     fireTrigger: mockFireTrigger,
+    isRunning: mockEngineIsRunning,
   })),
+}));
+
+const mockGetToolPolicy = vi.fn(async (_name: string, _userId: string) => 'allowed');
+vi.mock('../services/cli/tool-service.js', () => ({
+  getCliToolService: vi.fn(() => ({ getToolPolicy: mockGetToolPolicy })),
 }));
 
 const mockExtractMemoriesFromResponse = vi.fn(() => ({ memories: [] as unknown[] }));
@@ -1562,5 +1570,180 @@ describe('updateGoalProgress', () => {
       'Chapter 3 looks challenging. By the way, dinner is done.'
     );
     expect(mockGoalService.completeStep).not.toHaveBeenCalled();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// checkToolCallApproval — meta-dispatch + deny lists (round 32 regressions)
+// ---------------------------------------------------------------------------
+
+describe('checkToolCallApproval enforces the dispatched tool and deny lists', () => {
+  type Risk = ReturnType<typeof assessRisk>;
+  const baseOf = (n: string) => n.replaceAll('__', '.').split('.').pop() ?? n;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    // Score by base name: delete_file critical, send_email medium (flagged), rest low.
+    vi.mocked(assessRisk).mockImplementation((_cat, name) => {
+      const base = baseOf(name);
+      if (base === 'delete_file') {
+        return { level: 'critical', score: 75, requiresApproval: true } as Risk;
+      }
+      if (base === 'send_email' || base === 'run_cli_tool') {
+        return { level: 'medium', score: 30, requiresApproval: true } as Risk;
+      }
+      return { level: 'low', score: 10, requiresApproval: false } as Risk;
+    });
+    mockGetToolPolicy.mockResolvedValue('allowed');
+    mockGetUserConfig.mockReturnValue({
+      level: 2,
+      dailyBudget: 10,
+      dailySpend: 0,
+      allowedTools: [],
+      blockedTools: [],
+      blockedCategories: [],
+      confirmationRequired: [],
+    } as never);
+  });
+
+  const useTool = (toolName: string, args: Record<string, unknown> = {}) =>
+    makeToolCall('use_tool', JSON.stringify({ tool_name: toolName, arguments: args }));
+
+  it('judges use_tool by the tool it dispatches, not the meta wrapper', async () => {
+    const result = await checkToolCallApproval(
+      USER_ID,
+      useTool('core.delete_file', { path: '/x' })
+    );
+    expect(result.approved).toBe(false);
+    expect(result.reason).toContain('core.delete_file');
+    expect(vi.mocked(assessRisk).mock.calls.map((c) => c[1])).toEqual(['core.delete_file']);
+    expect(vi.mocked(assessRisk).mock.calls[0]![2]).toEqual({ path: '/x' });
+  });
+
+  it('rejects a batch_use_tool call when any dispatched tool is rejected', async () => {
+    const batch = (names: string[]) =>
+      makeToolCall(
+        'batch_use_tool',
+        JSON.stringify({ calls: names.map((tool_name) => ({ tool_name, arguments: {} })) })
+      );
+    expect(
+      (await checkToolCallApproval(USER_ID, batch(['list_notes', 'delete_file']))).approved
+    ).toBe(false);
+    expect((await checkToolCallApproval(USER_ID, batch(['list_notes', 'add_note']))).approved).toBe(
+      true
+    );
+  });
+
+  it('checks the alias a dispatched name resolves to (send_mail -> send_email)', async () => {
+    mockGetUserConfig.mockReturnValue({
+      level: 4,
+      dailyBudget: 10,
+      dailySpend: 0,
+      allowedTools: [],
+      blockedTools: [],
+      blockedCategories: [],
+      confirmationRequired: ['send_email'],
+    } as never);
+    const result = await checkToolCallApproval(USER_ID, useTool('send_mail'));
+    expect(result.approved).toBe(false);
+  });
+
+  it('applies the CLI policy to a wrapped or namespaced run_cli_tool', async () => {
+    mockGetToolPolicy.mockResolvedValue('prompt');
+    const wrapped = await checkToolCallApproval(
+      USER_ID,
+      useTool('run_cli_tool', { name: 'docker' })
+    );
+    const namespaced = await checkToolCallApproval(
+      USER_ID,
+      makeToolCall('core.run_cli_tool', JSON.stringify({ name: 'docker' }))
+    );
+    expect(wrapped.approved).toBe(false);
+    expect(namespaced.approved).toBe(false);
+    expect(mockGetToolPolicy).toHaveBeenCalledWith('docker', USER_ID);
+  });
+
+  it('matches blockedTools by base name for namespaced and sanitized calls', async () => {
+    mockGetUserConfig.mockReturnValue({
+      level: 3,
+      dailyBudget: 10,
+      dailySpend: 0,
+      allowedTools: [],
+      blockedTools: ['send_email'],
+    } as never);
+    for (const name of ['core.send_email', 'core__send_email']) {
+      const result = await checkToolCallApproval(USER_ID, makeToolCall(name));
+      expect(result.approved).toBe(false);
+      expect(result.reason).toContain('blocked');
+    }
+  });
+
+  it('enforces confirmationRequired and blockedCategories regardless of autonomy level', async () => {
+    mockGetUserConfig.mockReturnValue({
+      level: 4,
+      dailyBudget: 10,
+      dailySpend: 0,
+      allowedTools: [],
+      blockedTools: [],
+      blockedCategories: ['system_command'],
+      confirmationRequired: ['send_email'],
+    } as never);
+    const email = await checkToolCallApproval(USER_ID, makeToolCall('core.send_email'));
+    expect(email.approved).toBe(false);
+    expect(email.reason).toContain('confirmation');
+
+    vi.mocked(assessRisk).mockReturnValue({ level: 'medium', requiresApproval: true } as Risk);
+    const exec = await checkToolCallApproval(USER_ID, makeToolCall('execute_code'));
+    expect(exec.approved).toBe(false);
+    expect(exec.reason).toContain('system_command');
+  });
+
+  it('still lets an exact allowedTools entry override the deny lists', async () => {
+    mockGetUserConfig.mockReturnValue({
+      level: 2,
+      dailyBudget: 10,
+      dailySpend: 0,
+      allowedTools: ['core.send_email'],
+      blockedTools: [],
+      blockedCategories: [],
+      confirmationRequired: ['send_email'],
+    } as never);
+    expect((await checkToolCallApproval(USER_ID, useTool('core.send_email'))).approved).toBe(true);
+  });
+
+  it('judges a malformed use_tool call (no tool_name) as the wrapper itself', async () => {
+    const result = await checkToolCallApproval(
+      USER_ID,
+      makeToolCall('use_tool', '{"arguments":{}}')
+    );
+    expect(result.approved).toBe(true);
+    expect(vi.mocked(assessRisk).mock.calls.map((c) => c[1])).toEqual(['use_tool']);
+  });
+});
+
+describe('evaluateTriggers with a running trigger engine', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockFireTrigger.mockResolvedValue({ success: true });
+  });
+
+  it('leaves chat_completed event triggers to the engine (no double fire)', async () => {
+    mockEngineIsRunning.mockReturnValue(true);
+    try {
+      const ev = makeTrigger('event', { eventType: 'chat_completed' }, 't-ev');
+      const cond = makeTrigger('condition', { condition: 'message_contains: deploy' }, 't-cond');
+      mockTriggerService.listTriggers.mockResolvedValue([ev, cond]);
+      const result = await evaluateTriggers(USER_ID, 'deploy now', 'ok');
+      expect(mockFireTrigger).toHaveBeenCalledTimes(1);
+      expect(mockFireTrigger).toHaveBeenCalledWith('t-cond');
+      expect(result.triggered).toEqual(['t-cond']);
+      expect(mockEventSystemEmit).toHaveBeenCalledWith(
+        'chat.completed',
+        'orchestrator',
+        expect.objectContaining({ userId: USER_ID })
+      );
+    } finally {
+      mockEngineIsRunning.mockReturnValue(false);
+    }
   });
 });

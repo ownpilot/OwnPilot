@@ -5,7 +5,7 @@
  */
 
 import { Hono } from 'hono';
-import { createProvider, getProviderConfig as coreGetProviderConfig } from '@ownpilot/core/agent';
+import { createProvider } from '@ownpilot/core/agent';
 import type { AIProvider } from '@ownpilot/core/costs';
 import { validateManifest, type ExtensionManifest } from '../../services/extension/types.js';
 import { serializeExtensionMarkdown } from '../../services/extension/markdown.js';
@@ -13,6 +13,8 @@ import { parseAgentSkillsMd } from '../../services/skill/agentskills-parser.js';
 import { apiResponse, apiError, ERROR_CODES, getErrorMessage, parseJsonBody } from '../helpers.js';
 import { resolveDefaultProviderAndModel, getApiKey } from '../settings.js';
 import { localProvidersRepo } from '../../db/repositories/index.js';
+// Resolves gateway local providers (LM Studio, Ollama, bridge-*) as well as the core catalogue.
+import { loadProviderConfig } from '../../services/agent/cache.js';
 
 export const generationRoutes = new Hono();
 
@@ -454,7 +456,7 @@ generationRoutes.post('/generate', async (c) => {
   }
 
   // 3. Create provider
-  const providerConfig = coreGetProviderConfig(provider);
+  const providerConfig = loadProviderConfig(provider);
   const providerType = NATIVE_PROVIDERS.has(provider) ? provider : 'openai';
 
   const providerInstance = createProvider({
@@ -585,7 +587,7 @@ generationRoutes.post('/generate-skill', async (c) => {
   }
 
   // 3. Create provider
-  const providerConfig = coreGetProviderConfig(provider);
+  const providerConfig = loadProviderConfig(provider);
   const providerType = NATIVE_PROVIDERS.has(provider) ? provider : 'openai';
 
   const providerInstance = createProvider({

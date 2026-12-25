@@ -363,7 +363,9 @@ export async function executeCreateTool(args: Record<string, unknown>): Promise<
 
     const vmCtx = vm.createContext(
       { __host: hostBridge, __argsJson: JSON.stringify(invokeArgs ?? {}) },
-      { codeGeneration: { strings: false, wasm: false } }
+      // afterEvaluate: promise reactions run at the end of each runInContext,
+      // INSIDE its timeout — never later on the host microtask queue.
+      { codeGeneration: { strings: false, wasm: false }, microtaskMode: 'afterEvaluate' }
     );
 
     const BOOTSTRAP = `(() => {
@@ -393,15 +395,23 @@ __result = typeof __fn === 'function' ? __fn(args) : { error: "No function named
 
     vm.runInContext(wrappedCode, vmCtx, { timeout: 10_000 });
 
-    // Resolve promises (sync vm can't await, but we can resolve simple thenables)
-    let output = vmCtx.__result;
-    if (
-      output &&
-      typeof output === 'object' &&
-      typeof (output as Promise<unknown>).then === 'function'
-    ) {
-      output = await (output as Promise<unknown>);
-    }
+    // Settle a returned promise INSIDE the context so its reactions drain under
+    // the same timeout. Awaiting it from the host ran them on the host queue
+    // with no timeout — `.then(() => { while (true) {} })` froze the gateway.
+    // The context has no timers or I/O, so a promise still pending after the
+    // drain can never settle.
+    vm.runInContext(
+      `Promise.resolve(__result).then(
+        (v) => { __settled = { ok: true, v }; },
+        (e) => { __settled = { ok: false, e: String((e && e.message) || e) }; }
+      );`,
+      vmCtx,
+      { timeout: 10_000 }
+    );
+    const settled = vmCtx.__settled as { ok: boolean; v?: unknown; e?: string } | undefined;
+    if (!settled) throw new Error('Tool returned a promise that never settles');
+    if (!settled.ok) throw new Error(settled.e);
+    const output = settled.v;
 
     return {
       success: true,

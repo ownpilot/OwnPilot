@@ -794,6 +794,23 @@ describe('convertMarkdownToText (via createPdfExecutor)', () => {
     expect(result).toContain('This is italic text');
   });
 
+  it('keeps snake_case identifiers intact (F1230)', async () => {
+    expect(await convertMd('call file_name_here and my_var_2')).toBe(
+      'call file_name_here and my_var_2'
+    );
+    expect(await convertMd('MAX_RETRY_COUNT=3')).toBe('MAX_RETRY_COUNT=3');
+  });
+
+  it('keeps spaced asterisks used as multiplication (F1230)', async () => {
+    expect(await convertMd('compute 2 * 3 * 4 = 24')).toBe('compute 2 * 3 * 4 = 24');
+  });
+
+  it('still strips emphasis next to punctuation (F1230)', async () => {
+    expect(await convertMd('(_wrapped_) and "_quoted_" and __strong__')).toBe(
+      '(wrapped) and "quoted" and strong'
+    );
+  });
+
   // --- Links ---
 
   it('converts [text](url) to text (url)', async () => {

@@ -168,15 +168,13 @@ describe('AnthropicProvider', () => {
   // ==================== getModels ====================
 
   describe('getModels', () => {
-    it('returns known Claude model list', async () => {
+    it('lists the Claude models of the synced catalog', async () => {
       const result = await provider.getModels();
 
       expect(result.ok).toBe(true);
       if (result.ok) {
-        expect(result.value).toContain('claude-3-5-sonnet-20241022');
-        expect(result.value).toContain('claude-3-5-haiku-20241022');
-        expect(result.value).toContain('claude-3-opus-20240229');
-        expect(result.value.length).toBeGreaterThanOrEqual(5);
+        expect(result.value).toContain('claude-opus-5');
+        expect(result.value.every((id) => id.startsWith('claude-'))).toBe(true);
       }
     });
   });
@@ -857,6 +855,50 @@ describe('AnthropicProvider', () => {
       if (lastChunk.ok) {
         expect(lastChunk.value.done).toBe(true);
       }
+    });
+
+    it('surfaces a mid-stream error event instead of ending silently', async () => {
+      const sseChunks = [
+        'event: message_start\ndata: {"type":"message_start","message":{"id":"msg_1","usage":{"input_tokens":15}}}\n\n',
+        'event: content_block_delta\ndata: {"type":"content_block_delta","delta":{"type":"text_delta","text":"Hel"}}\n\n',
+        'event: error\ndata: {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}\n\n',
+      ];
+      mockFetch.mockImplementation(mockFetchStream(sseChunks));
+
+      const chunks: Result<StreamChunk, InternalError>[] = [];
+      for await (const chunk of provider.stream(makeRequest())) {
+        chunks.push(chunk);
+      }
+
+      const last = chunks[chunks.length - 1]!;
+      expect(last.ok).toBe(false);
+      if (!last.ok) {
+        expect(last.error.message).toBe('Anthropic stream error: overloaded_error - Overloaded');
+      }
+      expect(chunks.some((c) => c.ok && c.value.done)).toBe(false);
+    });
+
+    it('merges multiple system messages in the streamed request (same as complete)', async () => {
+      mockFetch.mockImplementation(mockFetchStream(['data: {"type":"message_stop"}\n\n']));
+
+      const chunks: Result<StreamChunk, InternalError>[] = [];
+      for await (const chunk of provider.stream(
+        makeRequest({
+          messages: [
+            { role: 'system', content: 'First system block' },
+            { role: 'system', content: 'Second system block' },
+            { role: 'user', content: 'Hi' },
+          ],
+        })
+      )) {
+        chunks.push(chunk);
+      }
+
+      const body = JSON.parse(mockFetch.mock.calls[0]![1].body as string);
+      const systemText = (body.system as Array<{ text: string }>).map((b) => b.text).join('\n');
+      expect(systemText).toContain('First system block');
+      expect(systemText).toContain('Second system block');
+      expect(body.messages.every((m: { role: string }) => m.role !== 'system')).toBe(true);
     });
 
     it('streams tool call arguments via input_json_delta', async () => {

@@ -10,7 +10,6 @@
  * - dashboard.ts:          DashboardService class (this file)
  */
 
-import { MS_PER_DAY } from '../../config/defaults.js';
 import {
   TasksRepository,
   CalendarRepository,
@@ -122,11 +121,13 @@ export class DashboardService {
     let overdueTasks: Task[] = [];
     let taskTotal = 0;
     try {
-      const yesterdayDate = new Date(now.getTime() - MS_PER_DAY);
+      // Previous LOCAL calendar day — `now - 24h` is not that across a DST
+      // change (25h day: yesterday = today; after a 23h day: two days ago).
+      const yesterdayDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
       const yesterday = `${yesterdayDate.getFullYear()}-${String(
         yesterdayDate.getMonth() + 1
       ).padStart(2, '0')}-${String(yesterdayDate.getDate()).padStart(2, '0')}`;
-      [pendingTasks, dueTodayTasks, overdueTasks] = await Promise.all([
+      [pendingTasks, dueTodayTasks, overdueTasks, taskTotal] = await Promise.all([
         tasksRepo.list({ status: ['pending', 'in_progress'], limit: 50 }),
         tasksRepo.list({
           status: ['pending', 'in_progress'],
@@ -135,8 +136,9 @@ export class DashboardService {
           limit: 50,
         }),
         tasksRepo.list({ status: ['pending', 'in_progress'], dueBefore: yesterday, limit: 50 }),
+        // The list above is capped at 50 rows; the count must not be.
+        tasksRepo.count({ status: ['pending', 'in_progress'] }),
       ]);
-      taskTotal = pendingTasks.length;
     } catch (err) {
       log.error('[DashboardService] Failed to load tasks:', err);
     }
@@ -156,15 +158,26 @@ export class DashboardService {
     // Goals
     let activeGoals: Goal[] = [];
     let nextActions: Array<GoalStep & { goalTitle: string }> = [];
+    let goalStats = { activeCount: 0, averageProgress: 0, overdueCount: 0 };
     try {
-      [activeGoals, nextActions] = await Promise.all([
+      let repoStats: Awaited<ReturnType<typeof goalService.getStats>>;
+      [activeGoals, nextActions, repoStats] = await Promise.all([
         goalService.getActive(this.userId, 10),
         goalService.getNextActions(this.userId, 5),
+        goalService.getStats(this.userId),
       ]);
+      // Stats come from the repository over ALL active goals (overdue = due
+      // strictly before the local today). Recomputing them from the top-10
+      // list undercounted, and `g.dueDate < today` was always false at
+      // runtime — the TIMESTAMP column arrives as a Date, not a string.
+      goalStats = {
+        activeCount: repoStats.byStatus.active,
+        averageProgress: repoStats.averageProgress,
+        overdueCount: repoStats.overdueCount,
+      };
     } catch (err) {
       log.error('[DashboardService] Failed to load goals:', err);
     }
-    const goalStats = this.calculateGoalStats(activeGoals);
 
     // Triggers
     let allTriggers: Trigger[] = [];
@@ -185,7 +198,8 @@ export class DashboardService {
     // `today` (a leftover from before `today` was localized in round 18)
     // misclassified every trigger in the first |offset| hours of the local day.
     const triggerDayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const triggerDayEnd = new Date(triggerDayStart.getTime() + MS_PER_DAY);
+    // Next local midnight (not start + 24h, which is off by an hour on DST days).
+    const triggerDayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
     const scheduledToday = enabledTriggers.filter((t) => {
       if (!t.nextFire) return false;
       const fireTime = new Date(t.nextFire).getTime();
@@ -313,7 +327,7 @@ export class DashboardService {
         dueToday: dueTodayTasks,
         overdue: overdueTasks,
         counts: {
-          pending: pendingTasks.length,
+          pending: taskTotal,
           dueToday: dueTodayTasks.length,
           overdue: overdueTasks.length,
           total: taskTotal,
@@ -364,19 +378,6 @@ export class DashboardService {
     onChunk: (chunk: string) => Promise<void>
   ): Promise<AIBriefing> {
     return generateAIBriefingStreaming(this.userId, data, options, onChunk);
-  }
-
-  private calculateGoalStats(goals: Goal[]) {
-    // "Today" on the LOCAL day basis — goal dueDate strings are user-local
-    // 'YYYY-MM-DD' values and goals become overdue at local midnight. A
-    // UTC-derived date misses boundary-day goals for the first |UTC offset|
-    // hours of the local day in UTC+ timezones (and over-counts in UTC−).
-    const now = new Date();
-    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-    const overdueCount = goals.filter((g) => g.dueDate && g.dueDate < today).length;
-    const totalProgress = goals.reduce((sum, g) => sum + (g.progress ?? 0), 0);
-    const averageProgress = goals.length > 0 ? totalProgress / goals.length : 0;
-    return { activeCount: goals.length, averageProgress, overdueCount };
   }
 
   private async getHabitProgress(repo: HabitsRepository): Promise<HabitProgress> {

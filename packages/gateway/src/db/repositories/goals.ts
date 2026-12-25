@@ -98,7 +98,8 @@ interface GoalRow {
   status: GoalStatus;
   priority: number;
   parent_id: string | null;
-  due_date: string | null;
+  // TIMESTAMP: the pg adapter parses it as `new Date(str + 'Z')`.
+  due_date: string | Date | null;
   progress: number;
   created_at: string;
   updated_at: string;
@@ -117,6 +118,41 @@ interface StepRow {
   result: string | null;
   created_at: string;
   completed_at: string | null;
+}
+
+/** Priority as the 1..10 INTEGER column accepts it; undefined/non-finite -> undefined. */
+function clampPriority(priority: number | undefined): number | undefined {
+  if (priority === undefined || !Number.isFinite(priority)) return undefined;
+  return Math.max(1, Math.min(10, Math.round(priority)));
+}
+
+/**
+ * completed_at for a status write: stamped only on the transition INTO
+ * 'completed' (re-sending 'completed' must not move an old completion into
+ * "this week"), cleared when the row leaves 'completed', untouched otherwise.
+ */
+function completedAtFor(
+  next: string | undefined,
+  current: string,
+  now: string
+): string | null | undefined {
+  if (next === undefined) return undefined;
+  if (next === 'completed') return current === 'completed' ? undefined : now;
+  return null;
+}
+
+/** due_date is a zone-less TIMESTAMP that the pg adapter returns as a Date whose
+ * UTC fields are the stored local day. Return it in the input format —
+ * 'YYYY-MM-DD', or 'YYYY-MM-DDTHH:mm:ss' when a time was stored (same as
+ * tasks) — never the Date itself: interpolated (chat prompt) it renders the
+ * previous day in UTC− zones, and the JSON form is a 'Z' instant. */
+function toDueDateString(value: Date | string | null): string | null {
+  if (value === null || value === undefined) return null;
+  if (!(value instanceof Date)) return value;
+  if (Number.isNaN(value.getTime())) return null; // e.g. 'infinity'
+  const iso = value.toISOString();
+  const time = iso.slice(11, 19);
+  return time === '00:00:00' ? iso.slice(0, 10) : `${iso.slice(0, 10)}T${time}`;
 }
 
 // ============================================================================
@@ -158,7 +194,7 @@ export class GoalsRepository extends BaseRepository {
         input.title,
         input.description ?? null,
         input.status ?? 'active',
-        input.priority ?? 5,
+        clampPriority(input.priority) ?? 5,
         input.parentId ?? null,
         input.dueDate ?? null,
         0,
@@ -208,13 +244,9 @@ export class GoalsRepository extends BaseRepository {
         { column: 'status', value: input.status },
         {
           column: 'completed_at',
-          value: input.status === 'completed' ? now : undefined,
+          value: completedAtFor(input.status, existing.status, now),
         },
-        {
-          column: 'priority',
-          value:
-            input.priority !== undefined ? Math.max(1, Math.min(10, input.priority)) : undefined,
-        },
+        { column: 'priority', value: clampPriority(input.priority) },
         { column: 'due_date', value: input.dueDate },
         {
           column: 'progress',
@@ -382,7 +414,12 @@ export class GoalsRepository extends BaseRepository {
    */
   async recalculateProgress(goalId: string): Promise<number> {
     const steps = await this.getSteps(goalId);
-    if (steps.length === 0) return 0;
+    if (steps.length === 0) {
+      // Write it: after the last step is deleted the stored progress is the
+      // stale step-derived value (e.g. 100 from 1/1 completed).
+      await this.update(goalId, { progress: 0 });
+      return 0;
+    }
 
     const completedSteps = steps.filter((s) => s.status === 'completed').length;
     const progress = Math.round((completedSteps / steps.length) * 100);
@@ -459,7 +496,7 @@ export class GoalsRepository extends BaseRepository {
       { column: 'status', value: input.status },
       {
         column: 'completed_at',
-        value: input.status === 'completed' ? new Date().toISOString() : undefined,
+        value: completedAtFor(input.status, existing.status, new Date().toISOString()),
       },
       { column: 'order_num', value: input.orderNum },
       {
@@ -592,11 +629,12 @@ export class GoalsRepository extends BaseRepository {
       [this.userId]
     );
 
-    const now = new Date().toISOString();
+    // Overdue = due strictly before the LOCAL today (same day basis as
+    // getUpcoming): the UTC instant bound counted today's dues as overdue.
     const overdue = await this.queryOne<{ count: string }>(
       `SELECT COUNT(*) as count FROM goals
        WHERE user_id = $1 AND status = 'active' AND due_date IS NOT NULL AND due_date < $2`,
-      [this.userId, now]
+      [this.userId, this.localDayString(new Date())]
     );
 
     const statusMap: Record<GoalStatus, number> = {
@@ -638,7 +676,7 @@ export class GoalsRepository extends BaseRepository {
       status: row.status,
       priority: row.priority,
       parentId: row.parent_id,
-      dueDate: row.due_date,
+      dueDate: toDueDateString(row.due_date),
       progress: row.progress,
       createdAt: new Date(row.created_at),
       updatedAt: new Date(row.updated_at),

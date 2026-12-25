@@ -9,7 +9,7 @@
  */
 
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { resolve, isAbsolute } from 'node:path';
 import { isBuiltinProvider } from '@ownpilot/core/services/coding-agent';
 
@@ -98,7 +98,10 @@ export function validateCwd(cwd: string, allowedDirs?: string[]): string {
   if (!isAbsolute(resolved)) {
     throw new Error(`Working directory must be an absolute path: ${cwd}`);
   }
-  if (resolved.includes('..')) {
+  // Segment check, not substring: resolve() already normalized real ".."
+  // segments away, so a substring match only ever rejected legitimate names
+  // such as "a..b" (real escapes are caught by the allowed-dirs check below).
+  if (resolved.split(/[\\/]+/).includes('..')) {
     throw new Error(`Working directory must not contain path traversal: ${cwd}`);
   }
   if (!existsSync(resolved)) {
@@ -107,9 +110,17 @@ export function validateCwd(cwd: string, allowedDirs?: string[]): string {
 
   // Enforce allowed directories restriction
   if (allowedDirs && allowedDirs.length > 0) {
-    const normalizedCwd = resolved.toLowerCase().replace(/\\/g, '/');
+    // Compare REAL paths: a symlink/junction inside an allowed directory that
+    // points outside it must not pass, and the caller gets the checked real
+    // path back so the CLI runs where the check was made. Case is folded only
+    // where the default filesystem is case-insensitive (Windows, macOS); on
+    // Linux `/x/Work` and `/x/work` are different directories.
+    const real = realpathSync.native(resolved);
+    const normalizedCwd = normalizeForContainment(real);
     const isAllowed = allowedDirs.some((dir) => {
-      const normalizedDir = resolve(dir).toLowerCase().replace(/\\/g, '/');
+      const resolvedDir = resolve(dir);
+      const realDir = existsSync(resolvedDir) ? realpathSync.native(resolvedDir) : resolvedDir;
+      const normalizedDir = normalizeForContainment(realDir);
       return normalizedCwd === normalizedDir || normalizedCwd.startsWith(normalizedDir + '/');
     });
     if (!isAllowed) {
@@ -118,9 +129,17 @@ export function validateCwd(cwd: string, allowedDirs?: string[]): string {
           `Allowed: ${allowedDirs.join(', ')}. Configure in Settings → Coding Agents.`
       );
     }
+    return real;
   }
 
   return resolved;
+}
+
+function normalizeForContainment(p: string): string {
+  const slashed = p.replace(/\\/g, '/');
+  return process.platform === 'win32' || process.platform === 'darwin'
+    ? slashed.toLowerCase()
+    : slashed;
 }
 
 // =============================================================================
@@ -224,6 +243,7 @@ export function spawnCliProcess(
     let stdout = '';
     let stderr = '';
     let killed = false;
+    let exited = false;
 
     const proc: ChildProcess = spawn(command, args, {
       cwd: options.cwd,
@@ -232,12 +252,18 @@ export function spawnCliProcess(
       windowsHide: true,
     });
 
+    proc.on('exit', () => {
+      exited = true;
+    });
+
     const timer = setTimeout(() => {
       killed = true;
       proc.kill('SIGTERM');
-      // Force kill after 5s grace period
+      // Force kill after 5s grace period. `proc.killed` only says the signal was
+      // delivered, not that the process exited — a CLI that traps SIGTERM would
+      // otherwise run forever and this promise would never settle.
       setTimeout(() => {
-        if (!proc.killed) proc.kill('SIGKILL');
+        if (!exited) proc.kill('SIGKILL');
       }, 5000);
     }, options.timeout);
 
@@ -259,6 +285,7 @@ export function spawnCliProcess(
     });
 
     proc.on('close', (code) => {
+      exited = true;
       clearTimeout(timer);
       if (killed) {
         reject(new Error(`Process timed out after ${options.timeout}ms`));

@@ -1379,3 +1379,66 @@ describe('assessRisk', () => {
     });
   });
 });
+
+// ============================================================================
+// Namespaced tool names (core./plugin.x./sanitized __ forms)
+// ============================================================================
+
+describe('assessRisk with namespaced tool names', () => {
+  const pick = (r: ReturnType<typeof assessRisk>) => ({
+    level: r.level,
+    score: r.score,
+    requiresApproval: r.requiresApproval,
+  });
+
+  it('classifies core.X and core__X exactly like the bare tool name', () => {
+    const bare = pick(assessRisk('tool_execution', 'delete_file', {}, {}, makeConfig()));
+    expect(bare.level).toBe('critical');
+    expect(pick(assessRisk('tool_execution', 'core.delete_file', {}, {}, makeConfig()))).toEqual(
+      bare
+    );
+    expect(pick(assessRisk('tool_execution', 'core__delete_file', {}, {}, makeConfig()))).toEqual(
+      bare
+    );
+  });
+
+  it('matches blockedTools and confirmationRequired by base name', () => {
+    const full = { level: AutonomyLevel.FULL };
+    expect(
+      assessRisk(
+        'tool_execution',
+        'plugin.x.list_notes',
+        {},
+        {},
+        makeConfig({ ...full, blockedTools: ['list_notes'] })
+      ).requiresApproval
+    ).toBe(true);
+    expect(
+      assessRisk(
+        'external_communication',
+        'core.send_email',
+        {},
+        {},
+        makeConfig({ ...full, confirmationRequired: ['send_email'] })
+      ).requiresApproval
+    ).toBe(true);
+  });
+
+  it('keeps the allow list exact-match so a prefix cannot inherit an allow entry', () => {
+    const config = makeConfig({ level: AutonomyLevel.MANUAL, allowedTools: ['write_file'] });
+    expect(assessRisk('file_operation', 'write_file', {}, {}, config).requiresApproval).toBe(false);
+    expect(assessRisk('file_operation', 'core.write_file', {}, {}, config).requiresApproval).toBe(
+      true
+    );
+  });
+
+  it('does not resolve Object.prototype members as tool risk factors', () => {
+    const unknown = pick(assessRisk('tool_execution', 'unknown_tool', {}, {}, makeConfig()));
+    expect(pick(assessRisk('tool_execution', 'constructor', {}, {}, makeConfig()))).toEqual(
+      unknown
+    );
+    expect(pick(assessRisk('tool_execution', 'core.toString', {}, {}, makeConfig()))).toEqual(
+      unknown
+    );
+  });
+});

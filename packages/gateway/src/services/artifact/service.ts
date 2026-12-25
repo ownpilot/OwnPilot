@@ -85,7 +85,9 @@ class ArtifactServiceImpl implements IArtifactService {
     if (artifact.dataBindings.length === 0) return artifact;
 
     const updatedBindings = await resolveAllBindings(userId, artifact.dataBindings);
-    await repo.updateBindings(id, updatedBindings);
+    // Compare-and-set against the list we resolved: an edit that committed
+    // while bindings were resolving wins instead of being overwritten.
+    await repo.updateBindings(id, updatedBindings, artifact.dataBindings);
 
     return repo.getById(id);
   }

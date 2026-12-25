@@ -199,6 +199,20 @@ describe('Debug Routes', () => {
       const json = await res.json();
       expect(json.data.message).toContain('disabled');
     });
+
+    it.each(['{"enabled":"false"}', '{"enabled":1}', 'null', '[]'])(
+      'rejects a non-boolean enabled / non-object body (%s) without toggling',
+      async (raw) => {
+        const res = await req('/debug/toggle', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: raw,
+        });
+
+        expect(res.status).toBe(400);
+        expect(mockDebugLog.setEnabled).not.toHaveBeenCalled();
+      }
+    );
   });
 
   // ========================================================================

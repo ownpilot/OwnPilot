@@ -598,14 +598,18 @@ export class ConversationMemoryStore {
       }
     }
 
-    // Enforce max memories limit
+    // Enforce max memories limit. The cap is auto-cleanup too, so it must
+    // honor exemptCategories: prune only non-exempt entries, lowest
+    // relevance first. When nothing but exempt memories remains, the cap
+    // is best-effort (protected data is never auto-deleted).
     if (this.memories.size > this.retentionPolicy.maxMemories) {
-      const sortedMemories = Array.from(this.memories.entries()).sort(
-        (a, b) => this.calculateRelevanceScore(b[1]) - this.calculateRelevanceScore(a[1])
-      );
+      const exempt = new Set(this.retentionPolicy.exemptCategories);
+      const prunable = Array.from(this.memories.entries())
+        .filter(([, memory]) => !exempt.has(memory.category))
+        .sort((a, b) => this.calculateRelevanceScore(b[1]) - this.calculateRelevanceScore(a[1]));
 
-      while (sortedMemories.length > this.retentionPolicy.maxMemories) {
-        const entry = sortedMemories.pop();
+      while (prunable.length > 0 && this.memories.size > this.retentionPolicy.maxMemories) {
+        const entry = prunable.pop();
         if (!entry) break;
         this.memories.delete(entry[0]);
         deleted++;

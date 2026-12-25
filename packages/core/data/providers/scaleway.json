@@ -12,12 +12,100 @@
   },
   "models": [
     {
+      "id": "deepseek-v4.1-flash-1017",
+      "name": "DeepSeek V4.1 Flash 1017",
+      "contextWindow": 256000,
+      "maxOutput": 32768,
+      "inputPrice": 0.672,
+      "outputPrice": 2.016,
+      "cacheReadPrice": 0.134,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-17"
+    },
+    {
+      "id": "lightonocr-3-0.8b",
+      "name": "LightOnOCR-3 0.8B",
+      "contextWindow": 262144,
+      "maxOutput": 16384,
+      "inputPrice": 2.464,
+      "outputPrice": 0,
+      "capabilities": [
+        "chat",
+        "vision",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-08"
+    },
+    {
+      "id": "qwen3.8-27b",
+      "name": "Qwen3.8 27B",
+      "contextWindow": 262144,
+      "maxOutput": 32768,
+      "inputPrice": 0.684,
+      "outputPrice": 3.762,
+      "cacheReadPrice": 0.137,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-14"
+    },
+    {
+      "id": "glm-5.3",
+      "name": "GLM-5.3",
+      "contextWindow": 256000,
+      "maxOutput": 16384,
+      "inputPrice": 2.01,
+      "outputPrice": 6.15,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-14"
+    },
+    {
+      "id": "deepseek-v4-flash-0731",
+      "name": "DeepSeek V4 Flash 0731",
+      "contextWindow": 256000,
+      "maxOutput": 32768,
+      "inputPrice": 0.468,
+      "outputPrice": 0.936,
+      "cacheReadPrice": 0.0936,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07-31"
+    },
+    {
       "id": "glm-5.2",
       "name": "GLM-5.2",
       "contextWindow": 256000,
       "maxOutput": 16384,
-      "inputPrice": 1.8,
-      "outputPrice": 5.5,
+      "inputPrice": 2.0187,
+      "outputPrice": 6.16825,
       "capabilities": [
         "chat",
         "function_calling",
@@ -26,33 +114,15 @@
         "streaming"
       ],
       "default": true,
-      "releaseDate": "2026-06-13"
-    },
-    {
-      "id": "qwen3.6-35b-a3b",
-      "name": "Qwen3.6 35B A3B",
-      "contextWindow": 128000,
-      "maxOutput": 16384,
-      "inputPrice": 0.25,
-      "outputPrice": 1.5,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-05-01"
+      "releaseDate": "2026-06-16"
     },
     {
       "id": "mistral-medium-3.5-128b",
       "name": "Mistral Medium 3.5 128B",
       "contextWindow": 256000,
       "maxOutput": 16384,
-      "inputPrice": 1.5,
-      "outputPrice": 7.5,
+      "inputPrice": 1.68225,
+      "outputPrice": 8.41125,
       "capabilities": [
         "chat",
         "vision",
@@ -62,15 +132,33 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-04-29"
+      "releaseDate": "2026-04-28"
+    },
+    {
+      "id": "qwen3.6-35b-a3b",
+      "name": "Qwen3.6 35B A3B",
+      "contextWindow": 128000,
+      "maxOutput": 16384,
+      "inputPrice": 0.280375,
+      "outputPrice": 1.68225,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-04-17"
     },
     {
       "id": "gemma-4-26b-a4b-it",
       "name": "Gemma 4 26B A4B IT",
       "contextWindow": 256000,
       "maxOutput": 16384,
-      "inputPrice": 0.25,
-      "outputPrice": 0.5,
+      "inputPrice": 0.280375,
+      "outputPrice": 0.56075,
       "capabilities": [
         "chat",
         "vision",
@@ -80,15 +168,15 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-04-01"
+      "releaseDate": "2026-04-02"
     },
     {
       "id": "qwen3.5-397b-a17b",
       "name": "Qwen3.5 397B A17B",
       "contextWindow": 256000,
       "maxOutput": 16384,
-      "inputPrice": 0.6,
-      "outputPrice": 3.6,
+      "inputPrice": 0.6729,
+      "outputPrice": 4.0374,
       "capabilities": [
         "chat",
         "vision",
@@ -98,15 +186,15 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-03-17"
+      "releaseDate": "2026-02-15"
     },
     {
-      "id": "qwen3-235b-a22b-instruct-2507",
-      "name": "Qwen3 235B A22B Instruct 2507",
-      "contextWindow": 260000,
-      "maxOutput": 16384,
-      "inputPrice": 0.75,
-      "outputPrice": 2.25,
+      "id": "gpt-oss-120b",
+      "name": "GPT-OSS 120B",
+      "contextWindow": 128000,
+      "maxOutput": 128000,
+      "inputPrice": 0.168225,
+      "outputPrice": 0.6729,
       "capabilities": [
         "chat",
         "function_calling",
@@ -114,15 +202,30 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2025-07-01"
+      "releaseDate": "2025-08-05"
+    },
+    {
+      "id": "qwen3-235b-a22b-instruct-2507",
+      "name": "Qwen3 235B A22B Instruct 2507",
+      "contextWindow": 260000,
+      "maxOutput": 16384,
+      "inputPrice": 0.841125,
+      "outputPrice": 2.523375,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-07-21"
     },
     {
       "id": "mistral-small-3.2-24b-instruct-2506",
       "name": "Mistral Small 3.2 24B Instruct (2506)",
       "contextWindow": 128000,
       "maxOutput": 32768,
-      "inputPrice": 0.15,
-      "outputPrice": 0.35,
+      "inputPrice": 0.168225,
+      "outputPrice": 0.392525,
       "capabilities": [
         "chat",
         "vision",
@@ -136,9 +239,10 @@
       "id": "qwen3-embedding-8b",
       "name": "Qwen3 Embedding 8B",
       "contextWindow": 32768,
-      "maxOutput": 4096,
-      "inputPrice": 0.1,
+      "maxOutput": 0,
+      "inputPrice": 0.11215,
       "outputPrice": 0,
+      "temperature": false,
       "capabilities": [
         "chat",
         "streaming"
@@ -147,27 +251,12 @@
       "releaseDate": "2025-06-05"
     },
     {
-      "id": "qwen3-coder-30b-a3b-instruct",
-      "name": "Qwen3-Coder 30B-A3B Instruct",
-      "contextWindow": 128000,
-      "maxOutput": 32768,
-      "inputPrice": 0.2,
-      "outputPrice": 0.8,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-04"
-    },
-    {
       "id": "llama-3.3-70b-instruct",
       "name": "Llama-3.3-70B-Instruct",
       "contextWindow": 100000,
       "maxOutput": 16384,
-      "inputPrice": 0.9,
-      "outputPrice": 0.9,
+      "inputPrice": 1.00935,
+      "outputPrice": 1.00935,
       "capabilities": [
         "chat",
         "function_calling",
@@ -177,58 +266,28 @@
       "releaseDate": "2024-12-06"
     },
     {
-      "id": "pixtral-12b-2409",
-      "name": "Pixtral 12B 2409",
-      "contextWindow": 128000,
-      "maxOutput": 4096,
-      "inputPrice": 0.2,
-      "outputPrice": 0.2,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2024-09-25"
-    },
-    {
       "id": "bge-multilingual-gemma2",
       "name": "BGE Multilingual Gemma2",
       "contextWindow": 8191,
-      "maxOutput": 3072,
-      "inputPrice": 0.1,
+      "maxOutput": 0,
+      "inputPrice": 0.11215,
       "outputPrice": 0,
+      "temperature": false,
       "capabilities": [
         "chat",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2024-07-26"
-    },
-    {
-      "id": "gpt-oss-120b",
-      "name": "GPT-OSS 120B",
-      "contextWindow": 128000,
-      "maxOutput": 32768,
-      "inputPrice": 0.15,
-      "outputPrice": 0.6,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2024-01-01"
+      "releaseDate": "2024-07-25"
     },
     {
       "id": "whisper-large-v3",
       "name": "Whisper Large v3",
       "contextWindow": 0,
       "maxOutput": 8192,
-      "inputPrice": 0.003,
+      "inputPrice": 0,
       "outputPrice": 0,
+      "temperature": false,
       "capabilities": [
         "chat",
         "audio",

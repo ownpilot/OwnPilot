@@ -195,6 +195,39 @@ describe('markdownToTelegramHtml', () => {
       const result = markdownToTelegramHtml('[Click & go](https://example.com)');
       expect(result).toContain('<a href="https://example.com">');
     });
+
+    // F190: emphasis rules used to run before link extraction, injecting
+    // <b>/<i> into the href (Telegram rejects the whole message as HTML).
+    it('should never apply emphasis inside a link URL', () => {
+      expect(
+        markdownToTelegramHtml(
+          '[docs](https://docs.python.org/3/reference/datamodel.html#object.__init__)'
+        )
+      ).toBe(
+        '<a href="https://docs.python.org/3/reference/datamodel.html#object.__init__">docs</a>'
+      );
+      expect(markdownToTelegramHtml('[x](https://example.com/_draft_/page)')).toBe(
+        '<a href="https://example.com/_draft_/page">x</a>'
+      );
+    });
+
+    it('should escape double quotes in the href attribute', () => {
+      expect(markdownToTelegramHtml('[q](https://a.com/?q="x")')).toBe(
+        '<a href="https://a.com/?q=&quot;x&quot;">q</a>'
+      );
+    });
+
+    it('should convert a link wrapped in emphasis', () => {
+      expect(markdownToTelegramHtml('**[link](https://a.com)**')).toBe(
+        '<b><a href="https://a.com">link</a></b>'
+      );
+    });
+
+    it('should still format the link label', () => {
+      expect(markdownToTelegramHtml('[**bold** _it_](https://a.com/__x__)')).toBe(
+        '<a href="https://a.com/__x__"><b>bold</b> <i>it</i></a>'
+      );
+    });
   });
 
   // ---------- headings ---------------------------------------------------

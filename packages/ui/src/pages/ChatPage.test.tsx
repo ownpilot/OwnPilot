@@ -10,6 +10,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act } from 'react';
 import { cleanup, flushAsyncUpdates, render } from '../test-harness';
 import { ChatPage } from './ChatPage';
 
@@ -161,6 +162,27 @@ describe('ChatPage', () => {
     await flushAsyncUpdates();
 
     expect(container.textContent).toBeTruthy();
+  });
+
+  it('explains a missing provider selection without displaying an empty model path', async () => {
+    storeOverrides.provider = '';
+    storeOverrides.model = '';
+    mockModelsList.mockResolvedValue({ models: [], configuredProviders: ['openai'] });
+    const container = render(<ChatPage />);
+    await flushAsyncUpdates();
+    expect(container.textContent).toContain('Choose a provider');
+    expect(container.textContent).not.toContain('Currently using:  /');
+  });
+
+  it('exposes timeline toggle state to keyboard and assistive technology users', async () => {
+    const container = render(<ChatPage />);
+    await flushAsyncUpdates();
+    const button = container.querySelector<HTMLButtonElement>(
+      'button[title="Toggle timeline view"]'
+    )!;
+    expect(button.getAttribute('aria-pressed')).toBe('false');
+    act(() => button.click());
+    expect(button.getAttribute('aria-pressed')).toBe('true');
   });
 
   it('renders messages from the store', async () => {

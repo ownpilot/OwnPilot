@@ -10,6 +10,11 @@ import { useState, useEffect } from 'react';
 import { agentsApi } from '../api';
 import type { Agent, ModelInfo } from '../types';
 import { MultiStepModal } from './MultiStepModal';
+import {
+  AgentConfigFields,
+  DEFAULT_AGENT_PARAMETERS,
+  areAgentParametersValid,
+} from './AgentConfigFields';
 import { useAgentFormData, AgentInfoStep, AgentModelStep, AgentToolsStep } from './AgentFormSteps';
 
 interface CreateAgentModalProps {
@@ -28,31 +33,32 @@ export function CreateAgentModal({ onClose, onCreated }: CreateAgentModalProps) 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [step, setStep] = useState<Step>('info');
+  const [parameters, setParameters] = useState(DEFAULT_AGENT_PARAMETERS);
+  const valid = areAgentParametersValid(parameters);
 
   const { models, configuredProviders, modelsByProvider, tools, isLoading } = useAgentFormData();
 
-  // Default to the recommended model once the catalog loads.
   useEffect(() => {
-    if (!selectedModel) {
-      const recommended = models.find((m) => m.recommended);
-      if (recommended) setSelectedModel(recommended);
-    }
-    // Only reacts to catalog load; selectedModel is read but intentionally not a dep.
-  }, [models]);
+    const recommended = models.find(
+      (model) => model.recommended && configuredProviders.includes(model.provider)
+    );
+    if (recommended) setSelectedModel((current) => current ?? recommended);
+  }, [models, configuredProviders]);
 
   const handleSubmit = async () => {
-    if (!name.trim() || !selectedModel) return;
+    if (!name.trim() || !systemPrompt.trim() || !selectedModel || !valid) return;
 
     setError(null);
     setIsSubmitting(true);
 
     try {
       const created = await agentsApi.create({
-        name,
-        systemPrompt,
+        name: name.trim(),
+        systemPrompt: systemPrompt.trim(),
         provider: selectedModel.provider,
         model: selectedModel.id,
         tools: selectedTools,
+        ...parameters,
       });
 
       onCreated(created);
@@ -71,27 +77,37 @@ export function CreateAgentModal({ onClose, onCreated }: CreateAgentModalProps) 
 
   return (
     <MultiStepModal
-      title="Create New Agent"
+      title="Create Chat Profile"
       steps={STEPS}
       step={step}
       onStepChange={setStep}
       onClose={onClose}
       isLoading={isLoading}
       error={error}
-      submitLabel="Create Agent"
+      submitLabel="Create Profile"
       submittingLabel="Creating..."
       isSubmitting={isSubmitting}
-      canSubmit={Boolean(name.trim() && selectedModel)}
-      canAdvance={!(step === 'info' && !name.trim())}
+      canSubmit={Boolean(name.trim() && systemPrompt.trim() && selectedModel && valid)}
+      canAdvance={step !== 'info' || Boolean(name.trim() && systemPrompt.trim() && valid)}
       onSubmit={handleSubmit}
     >
       {step === 'info' ? (
-        <AgentInfoStep
-          name={name}
-          onNameChange={setName}
-          systemPrompt={systemPrompt}
-          onSystemPromptChange={setSystemPrompt}
-        />
+        <>
+          <AgentInfoStep
+            name={name}
+            onNameChange={setName}
+            systemPrompt={systemPrompt}
+            onSystemPromptChange={setSystemPrompt}
+          />
+          <details className="mt-4 rounded-lg border border-border p-3 dark:border-dark-border">
+            <summary className="cursor-pointer text-sm text-text-secondary dark:text-dark-text-secondary">
+              Advanced response settings
+            </summary>
+            <div className="mt-3">
+              <AgentConfigFields value={parameters} onChange={setParameters} />
+            </div>
+          </details>
+        </>
       ) : step === 'model' ? (
         <AgentModelStep
           modelsByProvider={modelsByProvider}

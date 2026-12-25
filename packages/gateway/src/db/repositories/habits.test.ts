@@ -5,7 +5,7 @@
  * today habits, categories, JSON serialization, and filtering.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createMockAdapter } from '../../test-helpers.js';
 
 // ---------------------------------------------------------------------------
@@ -715,9 +715,7 @@ describe('HabitsRepository', () => {
     it('should insert new log when no existing log for date', async () => {
       // get habit
       mockAdapter.queryOne.mockResolvedValueOnce(makeHabitRow());
-      // getLog (no existing)
-      mockAdapter.queryOne.mockResolvedValueOnce(null);
-      // insert new log
+      // upsert log
       mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
       // updateHabitStats -> get habit
       mockAdapter.queryOne.mockResolvedValueOnce(makeHabitRow());
@@ -737,12 +735,10 @@ describe('HabitsRepository', () => {
       expect(result!.count).toBe(1);
     });
 
-    it('should update existing log count when log exists for date', async () => {
+    it('should add to an existing log count via the upsert', async () => {
       // get habit
       mockAdapter.queryOne.mockResolvedValueOnce(makeHabitRow());
-      // getLog (existing)
-      mockAdapter.queryOne.mockResolvedValueOnce(makeHabitLogRow({ count: 2 }));
-      // update existing log
+      // upsert (the database adds to the existing row's count)
       mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
       // updateHabitStats -> get habit
       mockAdapter.queryOne.mockResolvedValueOnce(makeHabitRow());
@@ -759,14 +755,16 @@ describe('HabitsRepository', () => {
 
       expect(result).not.toBeNull();
       expect(result!.count).toBe(3);
+      const [sql, params] = mockAdapter.execute.mock.calls[0]!;
+      expect(sql).toContain('ON CONFLICT (habit_id, date) DO UPDATE');
+      expect(sql).toContain('count = habit_logs.count + EXCLUDED.count');
+      expect((params as unknown[])[4]).toBe(1);
     });
 
     it('should accept custom date and notes', async () => {
       // get habit
       mockAdapter.queryOne.mockResolvedValueOnce(makeHabitRow());
-      // getLog (no existing)
-      mockAdapter.queryOne.mockResolvedValueOnce(null);
-      // insert
+      // upsert
       mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
       // updateHabitStats -> get habit
       mockAdapter.queryOne.mockResolvedValueOnce(makeHabitRow());
@@ -1091,7 +1089,6 @@ describe('HabitsRepository', () => {
   describe('streak calculation via logHabit', () => {
     it('should calculate streak from consecutive daily logs', async () => {
       mockAdapter.queryOne.mockResolvedValueOnce(makeHabitRow());
-      mockAdapter.queryOne.mockResolvedValueOnce(null);
       mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
       mockAdapter.queryOne.mockResolvedValueOnce(makeHabitRow());
       mockAdapter.queryOne.mockResolvedValueOnce({ total: 3 });
@@ -1115,7 +1112,6 @@ describe('HabitsRepository', () => {
 
     it('should handle weekdays frequency', async () => {
       mockAdapter.queryOne.mockResolvedValueOnce(makeHabitRow({ frequency: 'weekdays' }));
-      mockAdapter.queryOne.mockResolvedValueOnce(null);
       mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
       mockAdapter.queryOne.mockResolvedValueOnce(makeHabitRow({ frequency: 'weekdays' }));
       mockAdapter.queryOne.mockResolvedValueOnce({ total: 1 });
@@ -1129,7 +1125,6 @@ describe('HabitsRepository', () => {
       mockAdapter.queryOne.mockResolvedValueOnce(
         makeHabitRow({ frequency: 'custom', target_days: '[1,3,5]' })
       );
-      mockAdapter.queryOne.mockResolvedValueOnce(null);
       mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
       mockAdapter.queryOne.mockResolvedValueOnce(
         makeHabitRow({ frequency: 'custom', target_days: '[1,3,5]' })
@@ -1146,7 +1141,6 @@ describe('HabitsRepository', () => {
 
     it('should handle count below targetCount', async () => {
       mockAdapter.queryOne.mockResolvedValueOnce(makeHabitRow({ target_count: 3 }));
-      mockAdapter.queryOne.mockResolvedValueOnce(null);
       mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
       mockAdapter.queryOne.mockResolvedValueOnce(makeHabitRow({ target_count: 3 }));
       mockAdapter.queryOne.mockResolvedValueOnce({ total: 1 });
@@ -1158,7 +1152,6 @@ describe('HabitsRepository', () => {
 
     it('should reset streak when target days missed', async () => {
       mockAdapter.queryOne.mockResolvedValueOnce(makeHabitRow());
-      mockAdapter.queryOne.mockResolvedValueOnce(null);
       mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
       mockAdapter.queryOne.mockResolvedValueOnce(makeHabitRow());
       mockAdapter.queryOne.mockResolvedValueOnce({ total: 2 });
@@ -1281,7 +1274,6 @@ describe('HabitsRepository', () => {
   describe('updateHabitStats null total', () => {
     it('handles null SUM result', async () => {
       mockAdapter.queryOne.mockResolvedValueOnce(makeHabitRow());
-      mockAdapter.queryOne.mockResolvedValueOnce(null);
       mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
       mockAdapter.queryOne.mockResolvedValueOnce(makeHabitRow());
       mockAdapter.queryOne.mockResolvedValueOnce(null);
@@ -1306,7 +1298,6 @@ describe('HabitsRepository', () => {
   describe('logHabit explicit count', () => {
     it('accepts explicit count', async () => {
       mockAdapter.queryOne.mockResolvedValueOnce(makeHabitRow());
-      mockAdapter.queryOne.mockResolvedValueOnce(null);
       mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
       mockAdapter.queryOne.mockResolvedValueOnce(makeHabitRow());
       mockAdapter.queryOne.mockResolvedValueOnce({ total: 5 });
@@ -1322,5 +1313,148 @@ describe('HabitsRepository', () => {
       const { habitsRepo } = await import('./habits.js');
       expect(habitsRepo).toBeInstanceOf(HabitsRepository);
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Round 56 regressions (F560 ids/atomic log, F561 local-day streaks,
+// F562 streak-alive check)
+// ---------------------------------------------------------------------------
+
+describe('HabitsRepository round-56 regressions', () => {
+  /** Route the mock adapter by SQL so logHabit -> updateHabitStats runs end to end. */
+  function routeAdapter(habitRow: Record<string, unknown>, logRows: Record<string, unknown>[]) {
+    mockAdapter.queryOne.mockImplementation(async (sql: string) => {
+      if (/FROM habits WHERE/.test(sql)) return habitRow;
+      if (/SUM\(count\)/.test(sql)) return { total: logRows.length };
+      if (/FROM habit_logs WHERE habit_id = \$1 AND date/.test(sql)) return logRows[0] ?? null;
+      return null;
+    });
+    mockAdapter.query.mockImplementation(async (sql: string) =>
+      /FROM habit_logs WHERE habit_id/.test(sql) ? logRows : []
+    );
+    mockAdapter.execute.mockResolvedValue({ changes: 1 });
+  }
+
+  /** [streak_current, streak_longest] written by the stats UPDATE. */
+  function writtenStreak(): [number, number] {
+    const call = mockAdapter.execute.mock.calls.find((c) =>
+      /UPDATE habits SET\s+total_completions/.test(c[0] as string)
+    );
+    const params = call![1] as unknown[];
+    return [params[1] as number, params[2] as number];
+  }
+
+  const logs = (...days: string[]) => days.map((date) => makeHabitLogRow({ date, count: 1 }));
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers({ toFake: ['Date'] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    // Restore the createMockAdapter defaults for any later block.
+    mockAdapter.queryOne.mockImplementation(async () => null);
+    mockAdapter.query.mockImplementation(async () => []);
+    mockAdapter.execute.mockImplementation(async () => ({ changes: 1 }));
+  });
+
+  it('logHabit is one atomic upsert with a random id (F560)', async () => {
+    routeAdapter(makeHabitRow(), logs('2026-10-02'));
+    vi.setSystemTime(new Date(2026, 9, 2, 12, 0, 0));
+    await new HabitsRepository('user-1').logHabit('hab_1', { date: '2026-10-02' });
+    await new HabitsRepository('user-1').logHabit('hab_2', { date: '2026-10-02' });
+
+    const writes = mockAdapter.execute.mock.calls.filter((c) =>
+      /INSERT INTO habit_logs/.test(c[0] as string)
+    );
+    expect(writes).toHaveLength(2);
+    expect(writes[0]![0]).toContain('ON CONFLICT (habit_id, date) DO UPDATE');
+    // No read-then-write: nothing updates habit_logs outside the upsert.
+    expect(
+      mockAdapter.execute.mock.calls.some((c) => /UPDATE habit_logs/.test(c[0] as string))
+    ).toBe(false);
+    // Same frozen millisecond, still distinct ids (was hlog_${Date.now()}).
+    const ids = writes.map((c) => (c[1] as unknown[])[0]);
+    expect(ids[0]).not.toBe(ids[1]);
+    expect(ids[0]).toMatch(/^hlog_/);
+  });
+
+  it('create ids do not collide within one millisecond (F560)', async () => {
+    mockAdapter.queryOne.mockImplementation(async () => makeHabitRow());
+    vi.setSystemTime(new Date(2026, 9, 2, 12, 0, 0));
+    const repo = new HabitsRepository('user-1');
+    await repo.create({ name: 'a' });
+    await repo.create({ name: 'b' });
+    const ids = mockAdapter.execute.mock.calls.map((c) => (c[1] as unknown[])[0]);
+    expect(ids[0]).not.toBe(ids[1]);
+    expect(ids[0]).toMatch(/^hab_/);
+  });
+
+  describe('west of UTC (F561)', () => {
+    const originalTz = process.env.TZ;
+    beforeEach(() => {
+      process.env.TZ = 'America/New_York';
+    });
+    afterEach(() => {
+      if (originalTz === undefined) delete process.env.TZ;
+      else process.env.TZ = originalTz;
+    });
+
+    it('a weekdays streak survives the weekend', async () => {
+      vi.setSystemTime(new Date(2026, 9, 5, 10, 0, 0)); // Mon Oct 5, 10:00 New York
+      expect(new Date().getTimezoneOffset()).toBe(240);
+      routeAdapter(makeHabitRow({ frequency: 'weekdays' }), logs('2026-10-02', '2026-10-05'));
+      await new HabitsRepository('user-1').logHabit('hab_1', { date: '2026-10-05' });
+      expect(writtenStreak()).toEqual([2, 2]);
+    });
+
+    it('a daily streak logged through yesterday is still current', async () => {
+      vi.setSystemTime(new Date(2026, 9, 5, 10, 0, 0));
+      routeAdapter(makeHabitRow(), logs('2026-10-03', '2026-10-04'));
+      await new HabitsRepository('user-1').logHabit('hab_1', { date: '2026-10-04' });
+      expect(writtenStreak()).toEqual([2, 2]);
+    });
+  });
+
+  it('spring-forward DST day is still one calendar day (F561)', async () => {
+    const originalTz = process.env.TZ;
+    process.env.TZ = 'Europe/Berlin';
+    try {
+      // Mon Mar 30 2026; Sun Mar 29 (23h DST day) was missed.
+      vi.setSystemTime(new Date(2026, 2, 30, 10, 0, 0));
+      routeAdapter(makeHabitRow(), logs('2026-03-27', '2026-03-28'));
+      await new HabitsRepository('user-1').logHabit('hab_1', { date: '2026-03-28' });
+      expect(writtenStreak()).toEqual([0, 2]);
+    } finally {
+      if (originalTz === undefined) delete process.env.TZ;
+      else process.env.TZ = originalTz;
+    }
+  });
+
+  it('missed target days before yesterday end the current streak (F562)', async () => {
+    // weekdays: Mon-Wed done, Thu/Fri missed, recomputed on Sun Oct 11.
+    vi.setSystemTime(new Date(2026, 9, 11, 12, 0, 0));
+    routeAdapter(
+      makeHabitRow({ frequency: 'weekdays' }),
+      logs('2026-10-05', '2026-10-06', '2026-10-07')
+    );
+    await new HabitsRepository('user-1').logHabit('hab_1', { date: '2026-10-06' });
+    expect(writtenStreak()).toEqual([0, 3]);
+
+    // weekly (Mondays): Sep 28 done, Oct 5 missed, recomputed on Wed Oct 7.
+    vi.clearAllMocks();
+    vi.setSystemTime(new Date(2026, 9, 7, 12, 0, 0));
+    routeAdapter(makeHabitRow({ frequency: 'weekly', target_days: '[1]' }), logs('2026-09-28'));
+    await new HabitsRepository('user-1').logHabit('hab_1', { date: '2026-09-28' });
+    expect(writtenStreak()).toEqual([0, 1]);
+  });
+
+  it('anchor: a weekend gap does not end a weekdays streak (F562)', async () => {
+    vi.setSystemTime(new Date(2026, 9, 11, 12, 0, 0)); // Sun Oct 11
+    routeAdapter(makeHabitRow({ frequency: 'weekdays' }), logs('2026-10-08', '2026-10-09'));
+    await new HabitsRepository('user-1').logHabit('hab_1', { date: '2026-10-09' });
+    expect(writtenStreak()).toEqual([2, 2]);
   });
 });

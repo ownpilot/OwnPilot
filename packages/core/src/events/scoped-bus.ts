@@ -112,7 +112,11 @@ export class ScopedEventBus implements IScopedBus {
 
   once(type: string, handler: EventHandler): Unsubscribe {
     const fullType = `${this.prefix}.${type}`;
+    let fired = false;
     const wrappedHandler: EventHandler = (event) => {
+      // Guard re-entrant same-type emits (outer dispatch snapshot) — once only.
+      if (fired) return;
+      fired = true;
       unsub();
       return handler(event);
     };

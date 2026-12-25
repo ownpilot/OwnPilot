@@ -1,0 +1,31 @@
+{
+  "id": "autarcho",
+  "name": "Autarcho",
+  "type": "openai-compatible",
+  "apiKeyEnv": "AUTARCHO_API_KEY",
+  "features": {
+    "streaming": true,
+    "toolUse": false,
+    "vision": false,
+    "jsonMode": false,
+    "systemMessage": true
+  },
+  "models": [
+    {
+      "id": "llama-32-3b-uncensored",
+      "name": "Llama 3.2 3B Uncensored",
+      "contextWindow": 131072,
+      "maxOutput": 131072,
+      "inputPrice": 0,
+      "outputPrice": 3,
+      "capabilities": [
+        "chat",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2024-09-25"
+    }
+  ],
+  "baseUrl": "https://api.autarcho.com/v1",
+  "docsUrl": "https://autarcho.com/use/"
+}

@@ -12,18 +12,54 @@
   },
   "models": [
     {
-      "id": "mercury-edit-2",
-      "name": "Mercury Edit 2",
-      "contextWindow": 128000,
-      "maxOutput": 8192,
-      "inputPrice": 0.25,
-      "outputPrice": 0.75,
+      "id": "mercury-3",
+      "name": "Mercury 3",
+      "contextWindow": 1000000,
+      "maxOutput": 131072,
+      "inputPrice": 0.1,
+      "outputPrice": 0.35,
+      "cacheReadPrice": 0.01,
       "capabilities": [
         "chat",
+        "function_calling",
+        "json_mode",
         "reasoning",
         "streaming"
       ],
       "default": true,
+      "releaseDate": "2026-10-16"
+    },
+    {
+      "id": "mercury-2.5",
+      "name": "Mercury 2.5",
+      "contextWindow": 260000,
+      "maxOutput": 65536,
+      "inputPrice": 0.2,
+      "outputPrice": 0.75,
+      "cacheReadPrice": 0.02,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-08"
+    },
+    {
+      "id": "mercury-edit-2",
+      "name": "Mercury Edit 2",
+      "contextWindow": 32000,
+      "maxOutput": 8192,
+      "inputPrice": 0.25,
+      "outputPrice": 0.75,
+      "cacheReadPrice": 0.025,
+      "capabilities": [
+        "chat",
+        "streaming"
+      ],
+      "default": false,
       "releaseDate": "2026-03-30"
     },
     {
@@ -33,6 +69,7 @@
       "maxOutput": 50000,
       "inputPrice": 0.25,
       "outputPrice": 0.75,
+      "cacheReadPrice": 0.025,
       "capabilities": [
         "chat",
         "function_calling",
@@ -45,5 +82,5 @@
     }
   ],
   "baseUrl": "https://api.inceptionlabs.ai/v1/",
-  "docsUrl": "https://platform.inceptionlabs.ai/docs"
+  "docsUrl": "https://docs.inceptionlabs.ai/get-started/models"
 }

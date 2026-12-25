@@ -12,10 +12,13 @@
 
 import { getEventSystem } from '@ownpilot/core/events';
 import { getMemoryService, getGoalService, getTriggerService } from '@ownpilot/core/services';
-import { getBaseName, type ToolCall } from '@ownpilot/core/tools';
+import { getBaseName, desanitizeToolName, type ToolCall } from '@ownpilot/core/tools';
 import type { CliToolPolicy } from '@ownpilot/core/services';
 import { getResourceRegistry } from '../services/resource/registry.js';
 import { getApprovalManager, assessRisk, type ActionCategory } from '../autonomy/index.js';
+import { needsConfirmation } from '../autonomy/risk.js';
+import type { AutonomyConfig } from '../autonomy/types.js';
+import { resolveToolAlias } from '../tools/registry/aliases.js';
 import { getTriggerEngine } from '../triggers/engine.js';
 import { getLog } from '../services/log.js';
 import { getCliToolService } from '../services/cli/tool-service.js';
@@ -196,6 +199,64 @@ export async function buildEnhancedSystemPrompt(
   };
 }
 
+type ToolApprovalResult = {
+  approved: boolean;
+  requiresApproval: boolean;
+  reason?: string;
+  risk?: ReturnType<typeof assessRisk>;
+};
+
+/** Meta-tools that dispatch another tool by name (see tools/registry/meta-executors.ts). */
+const META_DISPATCH_TOOLS = new Set(['use_tool', 'batch_use_tool']);
+
+/** Base name of a registered (`core.x`), sanitized (`core__x`) or bare tool name. */
+function toolBaseName(name: string): string {
+  return getBaseName(desanitizeToolName(name));
+}
+
+/** Tool arguments as a plain object (JSON strings parsed; null/array/scalar -> {}). */
+function toArgsObject(raw: unknown): Record<string, unknown> {
+  const value: unknown = typeof raw === 'string' ? safeJsonParse(raw, {}) : raw;
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+/**
+ * The calls a tool call will actually execute. Chat exposes only the meta-tools,
+ * so a `use_tool` / `batch_use_tool` call must be judged by the tool(s) it
+ * dispatches — scoring the wrapper itself (always low risk) approved everything.
+ * Alias names are checked too: the dispatcher resolves an unregistered name
+ * through resolveToolAlias, so both forms must pass.
+ */
+function resolveDispatchedCalls(
+  toolName: string,
+  parsedArgs: Record<string, unknown>
+): Array<{ name: string; args: Record<string, unknown> }> {
+  const base = toolBaseName(toolName);
+  if (!META_DISPATCH_TOOLS.has(base)) return [{ name: toolName, args: parsedArgs }];
+
+  const entries: unknown[] =
+    base === 'use_tool'
+      ? [parsedArgs]
+      : Array.isArray(parsedArgs.calls)
+        ? (parsedArgs.calls as unknown[])
+        : [];
+
+  const calls: Array<{ name: string; args: Record<string, unknown> }> = [];
+  for (const entry of entries) {
+    if (!entry || typeof entry !== 'object') continue;
+    const { tool_name: inner, arguments: innerArgs } = entry as Record<string, unknown>;
+    if (typeof inner !== 'string' || !inner) continue; // dispatcher rejects these
+    const args = toArgsObject(innerArgs);
+    calls.push({ name: inner, args });
+    const alias = resolveToolAlias(inner);
+    if (alias && alias !== inner) calls.push({ name: alias, args });
+  }
+  // Malformed meta call (nothing to dispatch): judge the wrapper itself.
+  return calls.length > 0 ? calls : [{ name: toolName, args: parsedArgs }];
+}
+
 /**
  * Check if a tool call should be allowed based on autonomy settings
  */
@@ -203,30 +264,46 @@ export async function checkToolCallApproval(
   userId: string,
   toolCall: ToolCall,
   context: Record<string, unknown> = {}
-): Promise<{
-  approved: boolean;
-  requiresApproval: boolean;
-  reason?: string;
-  risk?: ReturnType<typeof assessRisk>;
-}> {
+): Promise<ToolApprovalResult> {
   const approvalManager = getApprovalManager();
   const config = approvalManager.getUserConfig(userId);
 
-  // Map tool name to action category
-  const category = mapToolToCategory(toolCall.name);
-
   // Parse arguments once (used by risk assessment and CLI policy check)
-  const parsedArgs = safeJsonParse(toolCall.arguments || '{}', {});
+  const parsedArgs = toArgsObject(toolCall.arguments || '{}');
+
+  // Every dispatched call must pass; the first rejection rejects the whole call.
+  let approvedResult: ToolApprovalResult | undefined;
+  for (const call of resolveDispatchedCalls(toolCall.name, parsedArgs)) {
+    const result = await checkSingleToolCall(userId, config, call.name, call.args, context);
+    if (!result.approved) return result;
+    if (!approvedResult || (result.risk?.score ?? 0) > (approvedResult.risk?.score ?? 0)) {
+      approvedResult = result;
+    }
+  }
+  return approvedResult ?? { approved: true, requiresApproval: false };
+}
+
+async function checkSingleToolCall(
+  userId: string,
+  config: AutonomyConfig,
+  toolName: string,
+  parsedArgs: Record<string, unknown>,
+  context: Record<string, unknown>
+): Promise<ToolApprovalResult> {
+  const baseName = toolBaseName(toolName);
+
+  // Map tool name to action category
+  const category = mapToolToCategory(toolName);
 
   // Assess risk
-  const risk = assessRisk(category, toolCall.name, parsedArgs, context, config);
+  const risk = assessRisk(category, toolName, parsedArgs, context, config);
 
   // =========================================================================
   // CLI Tool policy override — per-tool granularity for run_cli_tool / install_cli_tool
   // The per-tool policy (allowed/prompt/blocked) takes precedence over the
   // generic risk score so that users can fine-tune which CLI tools auto-execute.
   // =========================================================================
-  if (toolCall.name === 'run_cli_tool' || toolCall.name === 'install_cli_tool') {
+  if (baseName === 'run_cli_tool' || baseName === 'install_cli_tool') {
     const cliToolName = parsedArgs.name as string | undefined;
     if (cliToolName) {
       const cliPolicy = await getCliToolPolicyForApproval(cliToolName, userId);
@@ -238,7 +315,7 @@ export async function checkToolCallApproval(
           risk,
         };
       }
-      if (cliPolicy === 'allowed' && toolCall.name !== 'install_cli_tool') {
+      if (cliPolicy === 'allowed' && baseName !== 'install_cli_tool') {
         // allowed = auto-approve for run, but install always requires approval
         return { approved: true, requiresApproval: false, risk };
       }
@@ -259,17 +336,35 @@ export async function checkToolCallApproval(
     return { approved: true, requiresApproval: false, risk };
   }
 
-  // Check if tool is explicitly allowed
-  if (config.allowedTools.includes(toolCall.name)) {
+  // Check if tool is explicitly allowed (exact match: an allow list fails closed)
+  if (config.allowedTools.includes(toolName)) {
     return { approved: true, requiresApproval: false, risk };
   }
 
-  // Check if tool is explicitly blocked
-  if (config.blockedTools.includes(toolCall.name)) {
+  // Deny lists apply regardless of autonomy level and match the exact OR base
+  // name, so a namespace prefix (`core.x`, `core__x`) cannot dodge them.
+  if (config.blockedTools.includes(toolName) || config.blockedTools.includes(baseName)) {
     return {
       approved: false,
       requiresApproval: true,
-      reason: `Tool "${toolCall.name}" is blocked by your autonomy settings.`,
+      reason: `Tool "${toolName}" is blocked by your autonomy settings.`,
+      risk,
+    };
+  }
+  if ((config.blockedCategories ?? []).includes(category)) {
+    return {
+      approved: false,
+      requiresApproval: true,
+      reason: `Tool "${toolName}" is in the blocked category "${category}" of your autonomy settings.`,
+      risk,
+    };
+  }
+  const confirmationRequired = config.confirmationRequired ?? [];
+  if (needsConfirmation(confirmationRequired, toolName, baseName)) {
+    return {
+      approved: false,
+      requiresApproval: true,
+      reason: `Tool "${toolName}" requires explicit confirmation by your autonomy settings.`,
       risk,
     };
   }
@@ -293,7 +388,7 @@ export async function checkToolCallApproval(
   return {
     approved: false,
     requiresApproval: true,
-    reason: `Tool "${toolCall.name}" requires approval (risk: ${risk.level})`,
+    reason: `Tool "${toolName}" requires approval (risk: ${risk.level})`,
     risk,
   };
 }
@@ -315,6 +410,8 @@ function mapToolToCategory(toolName: string): ActionCategory {
 
     // Communication tools
     send_email: 'external_communication',
+    reply_email: 'external_communication',
+    delete_email: 'external_communication',
     send_notification: 'external_communication',
     send_message: 'external_communication',
 
@@ -340,7 +437,7 @@ function mapToolToCategory(toolName: string): ActionCategory {
     create_subscription: 'financial',
   };
 
-  return categoryMap[toolName] ?? categoryMap[getBaseName(toolName)] ?? 'tool_execution';
+  return categoryMap[toolName] ?? categoryMap[toolBaseName(toolName)] ?? 'tool_execution';
 }
 
 /**
@@ -381,8 +478,10 @@ export async function evaluateTriggers(
       }
     }
 
-    // Event-based triggers for chat_completed
-    if (trigger.type === 'event') {
+    // Event-based triggers for chat_completed. A running engine already fires
+    // them from the 'chat.completed' emit below (it matches the dot AND the
+    // legacy underscore form), so firing here too ran each one twice.
+    if (trigger.type === 'event' && !triggerEngine.isRunning()) {
       const event = trigger.config as { eventType?: string };
       if (event.eventType === 'chat_completed') {
         shouldFire = true;

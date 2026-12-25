@@ -13,54 +13,54 @@
 
 ---
 
-## 📍 Q1: Her sayfaya chat → her sayfa için agent mi?
+## 📍 Q1: Does chat on every page require an agent for every page?
 
-**KESİN CEVAP: HAYIR. Tek Agent + Dinamik Page Context.**
+**Definitive answer: NO. One Agent + Dynamic Page Context.**
 
-Her sayfa için ayrı agent yaratmak = 64 agent x 137 tool registration x her açılışta prompt compose = token ve memory katliamı. Bunu kimse yapmıyor.
+Creating an agent for each page means 64 agents x 137 tool registrations x prompt composition on every opening: excessive token and memory use. This is not a practical approach.
 
 Production pattern (Cursor, Windsurf, Linear AI, Notion AI):
 
 ```
-1 Agent (sabit identity + meta-tools)
+1 Agent (fixed identity + meta-tools)
     +
 Dynamic Context Layer (page-scoped)
     +
 Hook Pipeline (lazy context resolution)
 ```
 
-OwnPilot'ta bu kısmen zaten var — `.claude/rules/page-contexts.md` dosyası bunu adresliyor. Ama eksik tarafı: context page'den otomatik pull edilmiyor, rule olarak duruyor. İlerisi: her sayfa chat'i açılırken bir `pageContextResolver(route, entityId)` çağrısı → sadece o sayfanın ilgili fragment'ını prompt'a kat.
+OwnPilot already has part of this in `.claude/rules/page-contexts.md`. The missing piece is automatic page-context retrieval; it currently exists as a rule. Next, call `pageContextResolver(route, entityId)` when page chat opens and add only the relevant page fragment to the prompt.
 
 ---
 
-## 📍 Q2: Hook-based lazy loading production grade mi?
+## 📍 Q2: Is hook-based lazy loading production-grade?
 
-**EVET — en production-grade yaklaşım bu. Hatta tek gerçekçi yol.**
+**YES — this is the most production-ready approach proposed here, and the only practical option at this scale.**
 
-| Yaklaşım                           | Token            | Flexibility | Prod Grade        | Örnek                                         |
-| ---------------------------------- | ---------------- | ----------- | ----------------- | --------------------------------------------- |
-| Static prompt (hardcode all)       | 50K+             | ❌          | ❌ Boğulur        | Amatör                                        |
-| Per-page agent                     | 10K/agent × N    | ❌          | ❌ Memory bombası | Yok                                           |
-| Per-page prompt injection (static) | 8-12K            | ⚠️          | ⚠️                | Basic RAG                                     |
-| **Hook + RAG + Graph**             | **3-6K dinamik** | ✅          | ✅                | Cursor, Windsurf, Claude Projects, Raycast AI |
+| Approach                           | Token            | Flexibility | Prod Grade          | Example                                       |
+| ---------------------------------- | ---------------- | ----------- | ------------------- | --------------------------------------------- |
+| Static prompt (hardcode all)       | 50K+             | ❌          | ❌ Overloaded       | Basic implementation                          |
+| Per-page agent                     | 10K/agent × N    | ❌          | ❌ Excessive memory | None                                          |
+| Per-page prompt injection (static) | 8-12K            | ⚠️          | ⚠️                  | Basic RAG                                     |
+| **Hook + RAG + Graph**             | **3-6K dynamic** | ✅          | ✅                  | Cursor, Windsurf, Claude Projects, Raycast AI |
 
-Cursor nasıl yapıyor: `@codebase` query gelince → embedding search → top-K file retrieve → relevant symbols extract → prompt'a kat. Semantic + syntactic hybrid.
+Cursor pattern: an `@codebase` query leads to embedding search, top-K file retrieval, relevant-symbol extraction and prompt injection: a semantic/syntactic hybrid.
 
-Windsurf Cascade: AST-aware context graph — edit yaptığın function'un caller/callee'larını otomatik prompt'a kat.
+Windsurf Cascade: an AST-aware context graph adds callers/callees of the edited function to the prompt automatically.
 
-Claude Projects: Project files'i chunked RAG + otomatik relevant retrieval.
+Claude Projects: chunked RAG over project files with automatic relevant retrieval.
 
-**Üçü de aynı felsefe:** "Sabit context minimal, dinamik context query-driven."
+**All three share the same principle:** "Keep fixed context minimal and retrieve dynamic context from the query."
 
 ---
 
-## 📍 Q3: Graph yapısı nasıl kurulur?
+## 📍 Q3: How should the graph be structured?
 
-Bu sorunun cevabı = **Context Graph + Retrieval Chain**
+The proposed answer is **Context Graph + Retrieval Chain**.
 
-Mantık: OwnPilot'taki her "şey" bir node, aralarındaki ilişkiler edge. Query geldiğinde graph'ta relevant subgraph'ı retrieve edip prompt'a inject.
+Each OwnPilot entity is a node and relationships are edges. For a query, retrieve the relevant subgraph and inject it into the prompt.
 
-### Önerilen Context Graph Modeli
+### Proposed Context Graph Model
 
 **Entity Types (nodes):**
 
@@ -135,11 +135,11 @@ User message arrives
 Agent Execution (normal flow)
 ```
 
-### Somut Örnek: Workflow Sayfasında "bu workflow'u optimize et"
+### Concrete Example: "Optimize this workflow" on a Workflow Page
 
 ```
 Page: /workflows/wf_abc123
-Message: "bu workflow'u optimize et"
+Message: "Optimize this workflow"
 
 Stage 1 (Entity Resolver):
   Page context → workflow: wf_abc123
@@ -164,51 +164,51 @@ Stage 5 (Budget):
 Result: Agent ONLY sees the 6 node types it needs.
 ```
 
-Bu exact pattern **LangChain RAG, LlamaIndex Graph RAG, Claude Projects, Cursor @codebase** hepsinin özü.
+This pattern underlies **LangChain RAG, LlamaIndex Graph RAG, Claude Projects and Cursor @codebase**.
 
 ---
 
-## 🏗️ OwnPilot'a Önerilen Implementation Yol Haritası
+## 🏗️ Proposed OwnPilot Implementation Roadmap
 
-### Faz 0: Altyapı (prerequisite, 1 session)
+### Phase 0: Infrastructure (prerequisite, 1 session)
 
-- `context-graph-schema.sql` migration — 2 tablo: `graph_nodes`, `graph_edges` (polymorphic)
+- `context-graph-schema.sql` migration — 2 tables: `graph_nodes`, `graph_edges` (polymorphic)
 - `ContextGraphRepository` — insert/query/traverse
-- Indeksler: `(node_type, ref_id)`, `(from_node, edge_type)`, pgvector on `node_embeddings`
+- Indexes: `(node_type, ref_id)`, `(from_node, edge_type)`, pgvector on `node_embeddings`
 
-### Faz 1: Hook Middleware (en yüksek ROI, 1 session)
+### Phase 1: Hook Middleware (highest ROI, 1 session)
 
-- `context-injection.ts` refactor: mevcut middleware'i Hook Pipeline'a evir
-- `HookRegistry`: `pre-prompt-compose` event tanımı
-- 3 built-in hook: `pageContext`, `entityResolver`, `budgetEnforcer`
+- Refactor `context-injection.ts`: turn the existing middleware into a Hook Pipeline
+- `HookRegistry`: define the `pre-prompt-compose` event
+- 3 built-in hooks: `pageContext`, `entityResolver`, `budgetEnforcer`
 
-### Faz 2: Graph Populator (background, 1 session)
+### Phase 2: Graph Populator (background, 1 session)
 
-- Event-driven indexer: workflow/agent/claw/memory CRUD → graph'a mirror
+- Event-driven indexer: mirror workflow/agent/claw/memory CRUD into the graph
 - Embedding worker: node content → pgvector
-- İlk seed: mevcut 6 workflow, 3 agent, 6 trigger, 3 plan graph'a at
+- Initial seed: add the existing 6 workflows, 3 agents, 6 triggers and 3 plans to the graph
 
-### Faz 3: Retrieval Chain (her hook için 1 session)
+### Phase 3: Retrieval Chain (1 session per hook)
 
 - `semanticRetriever` (pgvector top-K)
 - `graphTraversal` (BFS with budget)
 - `pageContextResolver` (route → entity lookup)
 
-### Faz 4: Super Assistant Tools (2-3 session)
+### Phase 4: Super Assistant Tools (2-3 sessions)
 
 - `soul-management-tools` (5 tool) — handoff Phase 2
 - `workflow-management-tools` (6 tool)
 - `fleet-management-tools` (4 tool)
 - `mcp-management-tools` (4 tool)
 
-### Faz 5: Context Graph UI (opsiyonel, 1 session)
+### Phase 5: Context Graph UI (optional, 1 session)
 
-- Debug panel: "bu mesaj için hangi context yüklendi?" → graph visualization
+- Debug panel: "Which context was loaded for this message?" → graph visualization
 - Context preview before send
 
 ---
 
-## 💎 Production-Grade Token Budget Önerisi
+## 💎 Proposed Production-Grade Token Budget
 
 ```
 ┌──────────────────────────────────────────┐
@@ -228,38 +228,38 @@ Bu exact pattern **LangChain RAG, LlamaIndex Graph RAG, Claude Projects, Cursor 
 │ HISTORY (sliding window) — ~1500 tokens  │
 │ └── Last N messages (summarized if >N)   │
 └──────────────────────────────────────────┘
-Total input: ~6000 tokens (MiniMax 204K limit = %3)
+Total input: ~6000 tokens (MiniMax 204K limit = 3%)
 ```
 
-Bu sınır **MiniMax M2.7'nin 204K window'unun sadece %3'ü** — geri kalan %97 response + tool_call için elimizde. Şu anki 10K statik prompt bile %5. **Hedef: static'i 1.5K'ya indir, dynamic'i ihtiyaca göre 3-6K seviyesinde tut.**
+This uses **only 3% of MiniMax M2.7's 204K window**, leaving 97% for responses and tool calls. The current 10K static prompt alone uses 5%. **Target: reduce static context to 1.5K and keep dynamic context at 3-6K as needed.**
 
 ---
 
-## 🎯 En Yüksek ROI İlk Hamle
+## 🎯 Highest-ROI First Step
 
-Senin sorunun özüne cevaben **ilk yapılacak iş:**
+The **first implementation step** addressing this need is:
 
-**Hook middleware'i refactor et + 3 hook implement et** (Faz 1).
+**Refactor hook middleware and implement 3 hooks** (Phase 1).
 
-Çünkü:
+Reasons:
 
-1. Mevcut `context-injection.ts` zaten var — extensible hale getirmek 1 gün iş
-2. `page-contexts.md` ve `sidebar-chat.md` rule'ları zaten **spec**'i yazmış durumda
-3. İlk hook: `pageContextResolver` — her sayfaya chat eklemek ZATEN bunu gerektiriyor
-4. Sonraki hook'lar (memory retriever, entity resolver) aynı pipeline'a plug-in
+1. Existing `context-injection.ts` is the starting point; making it extensible is estimated at 1 day
+2. The `page-contexts.md` and `sidebar-chat.md` rules already define the **specification**
+3. First hook: `pageContextResolver`; adding chat to every page already requires it
+4. Later hooks (memory retriever, entity resolver) plug into the same pipeline
 
-Bu yapıldıktan sonra **her sayfaya chat** + **graph-based context** otomatik gelir. Agent hâlâ tek, ama her sayfada "doğru kılığa bürünmüş" gibi davranır.
+This enables **chat on every page** and **graph-based context** through the same pipeline. A single agent adapts its context to the current page.
 
 ---
 
-## Pratik Başlangıç Önerisi
+## Suggested Starting Point
 
-İstersen şu adımı atabilirim:
+Suggested next steps:
 
-1. `context-injection.ts` mevcut halini oku → ne yapıyor tam göster
-2. Hook pipeline prototype yaz → küçük bir PoC (page resolver hook)
-3. Tek bir sayfada test et (örn. `/workflows/:id` → o workflow'u context'e kat)
-4. Sonuçları ölç (token'ı ne kadar düşürdük, cevap kalitesi nasıl)
+1. Read the current `context-injection.ts` and document its behavior
+2. Build a small hook-pipeline proof of concept using a page-resolver hook
+3. Test one page (e.g. `/workflows/:id`) by including its workflow in context
+4. Measure token reduction and response quality
 
 ---
 
@@ -268,9 +268,9 @@ Bu yapıldıktan sonra **her sayfaya chat** + **graph-based context** otomatik g
 - **P0 Fix (v8.12-systemprompt-fix, 2026-04-14):** The `agentInitialPrompt` propagation fix in `chat.ts` is the prerequisite for this architecture. Without that fix, the rich prompt never reaches the conversation, and hook injection would be meaningless.
 - **`.claude/rules/page-contexts.md`:** This file already specifies per-route capabilities (Workflow / Agent / MCP / Extension / Custom Tools / Tools / File Workspace). It IS the spec for `pageContextResolver`. Implementation just needs to wire DB/API lookups into the hook pipeline.
 - **`.claude/rules/sidebar-chat.md`:** Defines sidebar chat behavior and DB/API access patterns. Hook pipeline inherits these guarantees.
-- **PromptComposer (`packages/core/src/agent/prompt-composer.ts`):** Currently composes base_prompt + tool_docs + time_context statically. Faz 1 refactor turns this into a hook-dispatcher.
-- **ContextInjection middleware (`packages/gateway/src/services/middleware/context-injection.ts`):** Currently appends orchestrator section statically. Faz 1 refactor makes this the entry point for the hook pipeline.
+- **PromptComposer (`packages/core/src/agent/prompt-composer.ts`):** Currently composes base_prompt + tool_docs + time_context statically. Phase 1 refactor turns this into a hook-dispatcher.
+- **ContextInjection middleware (`packages/gateway/src/services/middleware/context-injection.ts`):** Currently appends orchestrator section statically. Phase 1 refactor makes this the entry point for the hook pipeline.
 
 ---
 
-_End of architecture proposal. Next session should start with Faz 1 (hook middleware refactor) for highest ROI._
+_End of architecture proposal. Next session should start with Phase 1 (hook middleware refactor) for highest ROI._

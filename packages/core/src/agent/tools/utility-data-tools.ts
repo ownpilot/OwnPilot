@@ -9,6 +9,7 @@
  */
 
 import { randomInt } from 'node:crypto';
+import { isIP } from 'node:net';
 import type { ToolDefinition, ToolExecutor, ToolExecutionResult } from '../types.js';
 import { getErrorMessage } from '../../services/error-utils.js';
 
@@ -49,8 +50,10 @@ export const validateDataTool: ToolDefinition = {
 };
 
 function validateEmail(email: string): { valid: boolean; reason?: string } {
-  const regex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
-  if (!regex.test(email)) {
+  // No leading/trailing/consecutive dots in the local part, well-formed domain labels (RFC 5321 length caps).
+  const regex =
+    /^[a-zA-Z0-9_%+-]+(?:\.[a-zA-Z0-9_%+-]+)*@(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}$/;
+  if (email.length > 254 || !regex.test(email)) {
     return { valid: false, reason: 'Invalid email format' };
   }
   return { valid: true };
@@ -76,6 +79,11 @@ function validateJson(json: string): { valid: boolean; reason?: string; parsed?:
 
 function validateCreditCard(number: string): { valid: boolean; reason?: string; type?: string } {
   const cleaned = number.replace(/\D/g, '');
+
+  // A Luhn sum of "" or "0" is 0; real card numbers (PANs) are 12-19 digits.
+  if (cleaned.length < 12 || cleaned.length > 19) {
+    return { valid: false, reason: 'Card number must be 12-19 digits' };
+  }
 
   // Luhn algorithm
   let sum = 0;
@@ -109,6 +117,13 @@ function validateIban(iban: string): { valid: boolean; reason?: string; country?
 
   if (cleaned.length < 15 || cleaned.length > 34) {
     return { valid: false, reason: 'IBAN length is invalid' };
+  }
+
+  if (!/^[A-Z]{2}\d{2}[A-Z0-9]+$/.test(cleaned)) {
+    return {
+      valid: false,
+      reason: 'IBAN must start with a 2-letter country code and 2 check digits',
+    };
   }
 
   // Move first 4 chars to end and replace letters with numbers
@@ -192,19 +207,19 @@ export const validateDataExecutor: ToolExecutor = async (args): Promise<ToolExec
             : { valid: false, reason: 'Phone number should be 10-15 digits' };
         break;
       case 'uuid':
+        // Versions 1-8 (RFC 9562 added v6 v7 v8)
         const uuidRegex =
-          /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+          /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
         result = uuidRegex.test(value)
           ? { valid: true }
           : { valid: false, reason: 'Invalid UUID format' };
         break;
       case 'ip':
-        const ipv4Regex =
-          /^(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$/;
-        const ipv6Regex = /^(?:[A-Fa-f0-9]{1,4}:){7}[A-Fa-f0-9]{1,4}$/;
-        if (ipv4Regex.test(value)) {
+        // node:net understands compressed (::1, 2001:db8::1) and IPv4-mapped IPv6 forms.
+        const ipVersion = isIP(value);
+        if (ipVersion === 4) {
           result = { valid: true, version: 'IPv4' };
-        } else if (ipv6Regex.test(value)) {
+        } else if (ipVersion === 6) {
           result = { valid: true, version: 'IPv6' };
         } else {
           result = { valid: false, reason: 'Invalid IP address format' };
@@ -423,37 +438,47 @@ export const parseCsvExecutor: ToolExecutor = async (args): Promise<ToolExecutio
     const hasHeader = args.hasHeader !== false;
     const trimValues = args.trimValues !== false;
 
-    const lines = csv.split('\n').filter((line) => line.trim());
-    if (lines.length === 0) {
+    // Records are split quote-aware: a quoted field may contain line breaks (RFC 4180), so the
+    // text cannot be cut on "\n" first.
+    const rows: string[][] = [];
+    let record: string[] = [];
+    let current = '';
+    let inQuotes = false;
+    const endField = (): void => {
+      record.push(trimValues ? current.trim() : current);
+      current = '';
+    };
+    const endRecord = (): void => {
+      endField();
+      if (record.length > 1 || record[0]!.trim() !== '') rows.push(record);
+      record = [];
+    };
+    for (let i = 0; i < csv.length; i++) {
+      const char = csv[i];
+      if (char === '"') {
+        if (inQuotes && csv[i + 1] === '"') {
+          current += '"';
+          i++;
+        } else {
+          inQuotes = !inQuotes;
+        }
+      } else if (inQuotes) {
+        current += char;
+      } else if (char === delimiter) {
+        endField();
+      } else if (char === '\r' && csv[i + 1] === '\n') {
+        // CRLF: the "\n" ends the record
+      } else if (char === '\n') {
+        endRecord();
+      } else {
+        current += char;
+      }
+    }
+    if (current !== '' || record.length > 0) endRecord();
+
+    if (rows.length === 0) {
       return { content: JSON.stringify({ error: 'Empty CSV' }), isError: true };
     }
-
-    const parseRow = (row: string): string[] => {
-      const values: string[] = [];
-      let current = '';
-      let inQuotes = false;
-
-      for (let i = 0; i < row.length; i++) {
-        const char = row[i];
-        if (char === '"') {
-          if (inQuotes && row[i + 1] === '"') {
-            current += '"';
-            i++;
-          } else {
-            inQuotes = !inQuotes;
-          }
-        } else if (char === delimiter && !inQuotes) {
-          values.push(trimValues ? current.trim() : current);
-          current = '';
-        } else {
-          current += char;
-        }
-      }
-      values.push(trimValues ? current.trim() : current);
-      return values;
-    };
-
-    const rows = lines.map(parseRow);
 
     if (hasHeader && rows.length > 0) {
       const headers = rows[0]!;
@@ -540,8 +565,14 @@ export const generateCsvExecutor: ToolExecutor = async (args): Promise<ToolExecu
     }
 
     const escapeValue = (val: unknown): string => {
-      const str = String(val ?? '');
-      if (str.includes(delimiter) || str.includes('"') || str.includes('\n')) {
+      // Nested objects/arrays would print as "[object Object]" / "a,b" through String().
+      const str = typeof val === 'object' && val !== null ? JSON.stringify(val) : String(val ?? '');
+      if (
+        str.includes(delimiter) ||
+        str.includes('"') ||
+        str.includes('\n') ||
+        str.includes('\r')
+      ) {
         return `"${str.replace(/"/g, '""')}"`;
       }
       return str;
@@ -551,7 +582,19 @@ export const generateCsvExecutor: ToolExecutor = async (args): Promise<ToolExecu
 
     // Check if array of objects
     if (typeof data[0] === 'object' && data[0] !== null && !Array.isArray(data[0])) {
-      const headers = Object.keys(data[0] as Record<string, unknown>);
+      // Union of the keys of every object row (first-appearance order): optional fields that are
+      // absent from the first row must not vanish from the output.
+      const headers: string[] = [];
+      const seen = new Set<string>();
+      for (const row of data) {
+        if (typeof row !== 'object' || row === null || Array.isArray(row)) continue;
+        for (const key of Object.keys(row)) {
+          if (!seen.has(key)) {
+            seen.add(key);
+            headers.push(key);
+          }
+        }
+      }
       if (includeHeader) {
         lines.push(headers.map(escapeValue).join(delimiter));
       }
@@ -638,6 +681,12 @@ export const arrayOperationsTool: ToolDefinition = {
   },
 };
 
+/** A usable count/size: a finite number >= 1, floored; anything else (0, negative, NaN, Infinity, text) -> fallback. */
+function positiveInt(value: unknown, fallback: number): number {
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 1 ? Math.floor(n) : fallback;
+}
+
 export const arrayOperationsExecutor: ToolExecutor = async (args): Promise<ToolExecutionResult> => {
   try {
     const arrayStr = args.array as string;
@@ -683,7 +732,8 @@ export const arrayOperationsExecutor: ToolExecutor = async (args): Promise<ToolE
         result = shuffleArray(array);
         break;
       case 'chunk': {
-        const size = (options.chunkSize as number) || 2;
+        // A negative size is truthy: `i += size` then never reaches array.length (endless loop).
+        const size = positiveInt(options.chunkSize, 2);
         const chunks: unknown[][] = [];
         for (let i = 0; i < array.length; i += size) {
           chunks.push(array.slice(i, i + size));
@@ -696,19 +746,19 @@ export const arrayOperationsExecutor: ToolExecutor = async (args): Promise<ToolE
         result = array.flat(100);
         break;
       case 'sample': {
-        const sampleSize = Math.min((options.sampleSize as number) || 1, array.length);
+        const sampleSize = Math.min(positiveInt(options.sampleSize, 1), array.length);
         // Fisher-Yates: unbiased shuffle (the previous sort with random
         // comparator is mathematically biased under V8's TimSort).
         result = shuffleArray(array).slice(0, sampleSize);
         break;
       }
       case 'first': {
-        const firstCount = (options.count as number) || 1;
+        const firstCount = positiveInt(options.count, 1);
         result = array.slice(0, firstCount);
         break;
       }
       case 'last': {
-        const lastCount = (options.count as number) || 1;
+        const lastCount = positiveInt(options.count, 1);
         result = array.slice(-lastCount);
         break;
       }

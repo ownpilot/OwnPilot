@@ -18,7 +18,6 @@ import {
   createProvider,
   createFallbackProvider,
   type ProviderConfig,
-  type Message,
 } from '@ownpilot/core/agent';
 import {
   ToolRegistry,
@@ -27,12 +26,12 @@ import {
   type ToolCall,
 } from '@ownpilot/core/tools';
 import { calculateCost } from '@ownpilot/core/costs';
-import type { AIProvider } from '@ownpilot/core/costs';
+import type { AIProvider, CacheTokenCounts } from '@ownpilot/core/costs';
 import type { ToolId } from '@ownpilot/core/types';
 import { getErrorMessage } from '@ownpilot/core/services';
 import { silentCatch } from '@ownpilot/core/utils';
 import { getLog } from '../log.js';
-import { resolveForProcess } from '../llm/model-routing.js';
+import { resolveForProcess, getDefaultModelForRoutedProvider } from '../llm/model-routing.js';
 import { getProviderApiKey, loadProviderConfig, NATIVE_PROVIDERS } from './cache.js';
 import { resolveAuthForRequest } from '../auth/oauth-flow.js';
 import { getLLMRouter, getConfigCenter } from '@ownpilot/core/services';
@@ -46,6 +45,8 @@ import {
   registerMcpTools,
 } from '../../tools/agent-tool-registry.js';
 import { AGENT_DEFAULT_MAX_TOKENS, AGENT_DEFAULT_TEMPERATURE } from '../../config/defaults.js';
+import { installCompactor } from './compactor.js';
+import { registerToolOverrides } from '../../tools/overrides/index.js';
 import { getLlmSemaphore } from '../llm/semaphore.js';
 import { getGatewayExtensionService } from '../extension/accessor.js';
 import { getProviderMetricsRepository } from '../../db/repositories/costs/provider-metrics.js';
@@ -70,6 +71,7 @@ export async function registerAllToolSources(
 ): Promise<void> {
   // 1. Core tools (built-in utilities, file, code, web, etc.)
   registerAllTools(tools);
+  registerToolOverrides(tools, userId);
   tools.setConfigCenter(getConfigCenter());
 
   // 2. Gateway domain tools (memory, goals, custom data, triggers, plans, etc.)
@@ -129,13 +131,23 @@ export async function resolveProviderAndModel(
   fallbackProvider?: string;
   fallbackModel?: string;
 }> {
+  // Stored profiles use 'default' to request configured process routing.
+  explicitProvider = explicitProvider === 'default' ? undefined : explicitProvider;
+  explicitModel = explicitModel === 'default' ? undefined : explicitModel;
+
   if (explicitProvider && explicitModel) {
     return { provider: explicitProvider, model: explicitModel };
   }
 
   const resolved = await resolveForProcess(process);
   const provider = explicitProvider ?? resolved.provider;
-  const model = explicitModel ?? resolved.model;
+  // resolved.model belongs to resolved.provider: an explicit provider that
+  // differs needs its own default model, never another provider's.
+  const model =
+    explicitModel ??
+    (explicitProvider && explicitProvider !== resolved.provider
+      ? await getDefaultModelForRoutedProvider(explicitProvider)
+      : resolved.model);
 
   if (!provider || !model) {
     const ctx = errorContext ? ` for ${errorContext}` : '';
@@ -225,6 +237,7 @@ export async function createConfiguredAgent(opts: CreateAgentOptions): Promise<A
 
   // Build provider config for Agent (config.provider) and create real IProvider for options.provider
   const agentProviderConfig: ProviderConfig = {
+    id: opts.provider,
     provider: providerType as AIProvider,
     apiKey,
     resolvedAuth,
@@ -251,6 +264,7 @@ export async function createConfiguredAgent(opts: CreateAgentOptions): Promise<A
           primary: agentProviderConfig,
           fallbacks: [
             {
+              id: opts.fallbackProvider,
               provider: fbType as AIProvider,
               apiKey: fbApiKey,
               resolvedAuth: fbResolvedAuth,
@@ -311,81 +325,13 @@ export async function createConfiguredAgent(opts: CreateAgentOptions): Promise<A
   // Enable direct tool mode for autonomous agents (no meta-tool indirection)
   agent.setDirectToolMode(true);
 
-  // Headless preflight compaction: autonomous runners (claws, heartbeats,
-  // channel chats) have no UI to prompt for compaction, so without this their
-  // memory window would silently front-truncate (drop) old turns once over
-  // budget. Install an LLM summarizer so older context is condensed into a
-  // summary instead. Gated inside the Agent: only fires when the conversation
-  // exceeds the threshold, and fails open if summarization errors.
-  agent.setPreflightCompactor(
-    async (older: readonly Message[]): Promise<string | null> => {
-      const transcript = renderTranscriptForSummary(older);
-      if (!transcript.trim()) return null;
-      // This is an autonomous, otherwise-invisible behavior that spends tokens,
-      // so log when it fires / succeeds / fails for operator visibility.
-      log.info(
-        `[${opts.name}] Headless compaction: summarizing ${older.length} older messages (${opts.provider}/${opts.model})`
-      );
-      const result = await providerInstance.complete({
-        messages: [
-          { role: 'system', content: HEADLESS_COMPACTION_INSTRUCTIONS },
-          { role: 'user', content: transcript },
-        ],
-        model: { model: opts.model, maxTokens: 700, temperature: 0.2 },
-      });
-      if (!result.ok) {
-        log.warn(
-          `[${opts.name}] Headless compaction failed (${getErrorMessage(result.error)}) — falling back to window truncation`
-        );
-        return null;
-      }
-      const summary = result.value.content.trim();
-      if (summary.length === 0) {
-        log.warn(`[${opts.name}] Headless compaction produced an empty summary — skipping`);
-        return null;
-      }
-      log.info(
-        `[${opts.name}] Headless compaction done: ${older.length} messages -> ${summary.length}-char summary`
-      );
-      return summary;
-    },
-    { threshold: 0.75, keepRecent: 6 }
-  );
+  installCompactor(agent, {
+    name: opts.name,
+    model: opts.model,
+    provider: providerInstance,
+  });
 
   return agent;
-}
-
-const HEADLESS_COMPACTION_INSTRUCTIONS = `You are compacting the earlier part of an autonomous agent's working transcript so it fits in context. Produce a dense, factual summary under these headers:
-GOAL — what the agent is trying to accomplish.
-DECISIONS — choices made and why.
-ARTIFACTS — concrete results, file paths, IDs, values produced.
-OPEN QUESTIONS — unresolved items / next steps.
-Keep it compact. Do not invent information. Output only the summary.`;
-
-/**
- * Render a list of messages into a compact text transcript for summarization.
- * Tool calls and results are flattened to short markers so the summary model
- * sees what happened without the full payloads.
- *
- * Trust boundary: Shared agent-runner helpers cast between typed tool-call envelopes and the executor's expected input shape. The executor contract is the trust boundary; the cast documents the call-site type agreement.
- */
-function renderTranscriptForSummary(messages: readonly Message[]): string {
-  const lines: string[] = [];
-  for (const m of messages) {
-    let text =
-      typeof m.content === 'string'
-        ? m.content
-        : m.content.map((p) => (p.type === 'text' ? p.text : `[${p.type}]`)).join(' ');
-    if (m.toolCalls?.length) {
-      text += ' ' + m.toolCalls.map((tc) => `[tool:${tc.name}]`).join(' ');
-    }
-    if (m.toolResults?.length) {
-      text += ' ' + m.toolResults.map((tr) => `[result:${tr.content.slice(0, 200)}]`).join(' ');
-    }
-    const trimmed = text.trim();
-    if (trimmed) lines.push(`${m.role.toUpperCase()}: ${trimmed}`);
-  }
-  return lines.join('\n');
 }
 
 // ============================================================================
@@ -784,7 +730,7 @@ async function recordTelemetry(
   workflowId?: string,
   agentId?: string,
   userId?: string,
-  usage?: { promptTokens?: number; completionTokens?: number }
+  usage?: { promptTokens?: number; completionTokens?: number } & CacheTokenCounts
 ): Promise<void> {
   try {
     const costUsd = calculateExecutionCost(provider, model, usage ?? null);
@@ -846,13 +792,15 @@ async function recordTelemetry(
 export function calculateExecutionCost(
   provider: string,
   model: string,
-  usage?: { promptTokens?: number; completionTokens?: number } | null
+  usage?: ({ promptTokens?: number; completionTokens?: number } & CacheTokenCounts) | null
 ): number {
   if (!usage) return 0;
   return calculateCost(
     provider as AIProvider,
     model,
     usage.promptTokens ?? 0,
-    usage.completionTokens ?? 0
+    usage.completionTokens ?? 0,
+    undefined,
+    usage
   );
 }

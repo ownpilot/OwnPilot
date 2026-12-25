@@ -225,8 +225,24 @@ describe('CrewManager.deployCrew()', () => {
     const manager = makeManager({ triggerRepo });
     await manager.deployCrew('test-crew');
     expect(triggerRepo.create).toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'cron', enabled: true })
+      expect.objectContaining({ type: 'schedule', enabled: true })
     );
+  });
+
+  // F494: `type: 'cron'` + `config.expression` + no `action.payload` matched no
+  // trigger store / engine contract ('cron' fails the triggers.type CHECK, the
+  // repo keys schedules on `cron`, run_heartbeat reads payload.agentId).
+  it('shapes the heartbeat trigger as a cron-keyed schedule carrying the agentId', async () => {
+    const triggerRepo = makeTriggerRepo();
+    const manager = makeManager({ triggerRepo });
+    await manager.deployCrew('test-crew');
+    expect(triggerRepo.create).toHaveBeenCalledWith({
+      name: 'BotA Heartbeat',
+      type: 'schedule',
+      config: { cron: '*/30 * * * *' },
+      action: { type: 'run_heartbeat', agentId: 'agent-1', payload: { agentId: 'agent-1' } },
+      enabled: true,
+    });
   });
 
   it('skips trigger creation when heartbeat.enabled=false', async () => {

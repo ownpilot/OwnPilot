@@ -20,11 +20,25 @@ const log = getLog('Memory');
  * Default memory configuration
  */
 const DEFAULT_MEMORY_CONFIG: Required<MemoryConfig> = {
-  maxMessages: 100,
+  maxMessages: 0, // unlimited: history shrinks by compaction, never by silent dropping
   maxTokens: 100000,
   summarize: false,
   persistence: 'session',
 };
+
+const TRUNCATION_NOTE = '\n[...truncated]';
+
+/** Cut tool results longer than `limit`; returns `msg` itself when none is. */
+function shortenToolResults(msg: Message, limit: number): Message {
+  const isLong = (content: string) => content.length > limit + TRUNCATION_NOTE.length;
+  if (!msg.toolResults?.some((r) => isLong(r.content))) return msg;
+  return {
+    ...msg,
+    toolResults: msg.toolResults.map((r) =>
+      isLong(r.content) ? { ...r, content: r.content.slice(0, limit) + TRUNCATION_NOTE } : r
+    ),
+  };
+}
 
 /**
  * Conversation memory manager
@@ -102,7 +116,7 @@ export class ConversationMemory {
     let newMessages = [...conversation.messages, message];
 
     // Apply message limit
-    if (newMessages.length > this.config.maxMessages) {
+    if (this.config.maxMessages > 0 && newMessages.length > this.config.maxMessages) {
       const excess = newMessages.length - this.config.maxMessages;
       newMessages = newMessages.slice(excess);
     }
@@ -162,7 +176,11 @@ export class ConversationMemory {
 
   /**
    * Get messages for context (applies token limit).
-   * Older tool results are truncated to save tokens — recent ones kept intact.
+   *
+   * Providers cache a request by its prefix, so as long as history fits the
+   * budget each result must extend the previous one byte for byte. Anything that
+   * rewrites older messages belongs in `pruneOldToolResults` or compaction,
+   * which change the stored history once instead of on every call.
    */
   getContextMessages(conversationId: string): readonly Message[] {
     const conversation = this.conversations.get(conversationId);
@@ -235,10 +253,10 @@ export class ConversationMemory {
         }
       }
 
-      return this.truncateOldToolResults(kept);
+      return this.truncateTextToBudget(this.capToolResults(kept));
     }
 
-    return this.truncateOldToolResults(messages);
+    return this.capToolResults(messages);
   }
 
   /**
@@ -263,42 +281,51 @@ export class ConversationMemory {
   }
 
   /**
-   * Estimate total tokens of ALL stored messages for a conversation
-   * (before any context windowing). Used to detect context pressure for
-   * preflight compaction.
+   * Estimate total tokens of the stored messages for a conversation, from
+   * `fromIndex` on (before any context windowing). Used to detect context
+   * pressure.
    */
-  estimateContextTokens(conversationId: string): number {
+  estimateContextTokens(conversationId: string, fromIndex = 0): number {
     const conversation = this.conversations.get(conversationId);
     if (!conversation) return 0;
     let total = 0;
-    for (const msg of conversation.messages) total += this.estimateTokens(msg);
+    for (const msg of conversation.messages.slice(fromIndex)) total += this.estimateTokens(msg);
     return total;
   }
 
   /**
-   * Replace older messages with a single summary message, keeping the most
-   * recent `keepRecent` messages intact.
+   * Index of the first message compaction keeps, or 0 when there is nothing
+   * safe to compact. Always a `user` message, so a tool-call roundtrip is never
+   * split. Prefers keeping more than `keepRecent` messages; only when that
+   * would leave nothing to compact does it move forward to a later turn.
+   */
+  getCompactionCut(conversationId: string, keepRecent: number): number {
+    const messages = this.conversations.get(conversationId)?.messages ?? [];
+    if (messages.length <= keepRecent) return 0;
+
+    const target = messages.length - keepRecent;
+    for (let i = Math.min(target, messages.length - 1); i > 0; i--) {
+      if (messages[i]?.role === 'user') return i;
+    }
+    const next = messages.findIndex((m, i) => i > target && m.role === 'user');
+    return Math.max(0, next);
+  }
+
+  /**
+   * Replace the messages before `getCompactionCut()` with a single summary.
+   * Callers must summarize exactly those messages: whatever precedes the cut is
+   * gone afterwards.
    *
-   * The cut point is advanced forward to the next `user` message so a
-   * tool-call roundtrip (assistant.toolCalls -> tool result) is never split
-   * across the boundary. The summary is inserted as a `user` message — never
-   * `system`, because some providers (Anthropic) strip all system-role
-   * messages out of the messages array.
+   * The summary is inserted as a `user` message — never `system`, because some
+   * providers (Anthropic) strip system-role messages out of the messages array.
    *
-   * Returns false when there is nothing safe to compact (too few messages, or
-   * no clean `user` boundary after the cut), so callers can fail open.
+   * Returns false when there is nothing safe to compact, so callers can fail
+   * open.
    */
   compactOlderIntoSummary(conversationId: string, keepRecent: number, summary: string): boolean {
     const conversation = this.conversations.get(conversationId);
-    if (!conversation) return false;
-    const messages = conversation.messages;
-    if (messages.length <= keepRecent) return false;
-
-    let cut = Math.max(0, messages.length - keepRecent);
-    while (cut < messages.length && messages[cut]?.role !== 'user') cut++;
-    // cut === 0 means nothing older to compact; cut >= length means no clean
-    // user boundary was found — skip rather than risk orphaning tool pairs.
-    if (cut === 0 || cut >= messages.length) return false;
+    const cut = this.getCompactionCut(conversationId, keepRecent);
+    if (!conversation || cut === 0) return false;
 
     const summaryMessage: Message = {
       role: 'user',
@@ -308,53 +335,126 @@ export class ConversationMemory {
 
     this.conversations.set(conversationId, {
       ...conversation,
-      messages: [summaryMessage, ...messages.slice(cut)],
+      messages: [summaryMessage, ...conversation.messages.slice(cut)],
       updatedAt: new Date(),
     });
     return true;
   }
 
   /**
-   * Truncate large tool results in older messages to save context tokens.
-   * Keeps the last 4 messages fully intact (the current turn + previous turn).
-   * Older tool results > 2000 chars are truncated with a "[truncated]" note.
+   * Shorten large tool results in the stored history, except in the last
+   * `keepRecent` messages. Changes history, so call it under context pressure
+   * only: every call that shortens something invalidates the prompt cache.
    */
-  private truncateOldToolResults(messages: Message[]): Message[] {
-    const TOOL_RESULT_LIMIT = 2000;
+  pruneOldToolResults(conversationId: string, keepRecent = 4): boolean {
+    const LIMIT = 2000;
+    const conversation = this.conversations.get(conversationId);
+    if (!conversation) return false;
 
-    // No single tool result may dominate the context window. Older results are
-    // capped hard (2000 chars). Recent results in the "safe zone" stay intact
-    // UNLESS one is larger than half the memory budget: a single multi-MB tool
-    // output (giant file read, command dump, page scrape) otherwise overflows
-    // the model's real context window and the request fails outright with
-    // "Prompt exceeds max length" (ZAI/GLM code 1261) — proven against a live
-    // Claw cycle that kept a 2.1 MB (~533K-token) tool result. The recent cap
-    // is budget-relative so ordinary recent results are untouched; maxTokens
-    // === 0 (unlimited) disables it.
-    const recentLimit =
-      this.config.maxTokens > 0
-        ? Math.max(TOOL_RESULT_LIMIT, Math.floor(this.config.maxTokens / 2) * 4)
-        : Number.POSITIVE_INFINITY;
+    const cutoff = conversation.messages.length - keepRecent;
+    let changed = false;
+    const messages = conversation.messages.map((msg, i) => {
+      if (i >= cutoff) return msg;
+      const pruned = shortenToolResults(msg, LIMIT);
+      if (pruned !== msg) changed = true;
+      return pruned;
+    });
+    if (changed) this.conversations.set(conversationId, { ...conversation, messages });
+    return changed;
+  }
 
-    const safeCount = 4; // keep the last N messages otherwise intact
-    const cutoff = messages.length - safeCount;
+  /**
+   * No single tool result may dominate the context window: a multi-MB output
+   * (giant file read, page scrape) otherwise overflows the model's real window
+   * and the request fails outright ("Prompt exceeds max length"). The cap
+   * depends only on the budget, so the same result is always cut the same way.
+   */
+  private capToolResults(messages: Message[]): Message[] {
+    if (this.config.maxTokens <= 0) return messages;
+    const limit = Math.max(2000, Math.floor(this.config.maxTokens / 2) * 4);
+    return messages.map((msg) => shortenToolResults(msg, limit));
+  }
 
-    return messages.map((msg, i) => {
-      if (!msg.toolResults || msg.toolResults.length === 0) return msg;
+  /**
+   * Share the remaining budget across text payloads in the entire kept turn.
+   * Per-result caps alone cannot bound a batch of tool results or a large user
+   * prompt followed by tool calls. Preserve call IDs/arguments and stored history.
+   */
+  private truncateTextToBudget(messages: Message[]): Message[] {
+    const totalTokens = messages.reduce((sum, message) => sum + this.estimateTokens(message), 0);
+    if (totalTokens <= this.config.maxTokens) return messages;
 
-      const limit = i >= cutoff ? recentLimit : TOOL_RESULT_LIMIT;
-      if (!Number.isFinite(limit)) return msg; // unlimited recent budget
+    const textLengths = messages.map((message) => {
+      const content =
+        typeof message.content === 'string'
+          ? message.content.length
+          : message.content.reduce(
+              (sum, part) => sum + (part.type === 'text' ? part.text.length : 0),
+              0
+            );
+      return (
+        content +
+        (message.toolResults ?? []).reduce((sum, result) => sum + result.content.length, 0)
+      );
+    });
+    const fixedTokens = messages.reduce(
+      (sum, message) =>
+        sum +
+        this.estimateTokens({
+          ...message,
+          content:
+            typeof message.content === 'string'
+              ? ''
+              : message.content.map((part) =>
+                  part.type === 'text' ? { ...part, text: '' } : part
+                ),
+          toolResults: message.toolResults?.map((result) => ({ ...result, content: '' })),
+        }),
+      0
+    );
+    const availableTokens = this.config.maxTokens - fixedTokens;
+    const totalTextLength = textLengths.reduce((sum, length) => sum + length, 0);
+    if (availableTokens <= 0 || totalTextLength === 0) {
+      // Tool arguments and images are indivisible: never corrupt JSON or remove
+      // a call/result pair just to satisfy a text budget.
+      log.warn('Context metadata exceeds the text budget; compaction is required');
+      return messages;
+    }
 
-      let changed = false;
-      const truncatedResults = msg.toolResults.map((tr) => {
-        if (tr.content.length <= limit) return tr;
-        changed = true;
-        return {
-          ...tr,
-          content: tr.content.slice(0, limit) + '\n[...truncated]',
-        };
-      });
-      return changed ? { ...msg, toolResults: truncatedResults } : msg;
+    // Keep short user instructions readable even when tool outputs dominate.
+    const requestedReserves = messages.map((message, index) =>
+      message.role === 'user' ? Math.min(64, Math.ceil(textLengths[index]! / 4)) : 0
+    );
+    const requestedTotal = requestedReserves.reduce((sum, value) => sum + value, 0);
+    const scale = requestedTotal > 0 ? Math.min(1, availableTokens / requestedTotal) : 0;
+    const reserves = requestedReserves.map((value) => Math.floor(value * scale));
+    const remainingTokens = availableTokens - reserves.reduce((sum, value) => sum + value, 0);
+    const note = '\n[...truncated to fit context budget]';
+
+    return messages.map((message, index) => {
+      const textLength = textLengths[index]!;
+      if (textLength === 0) return message;
+      const allowedChars =
+        (reserves[index]! + Math.floor((remainingTokens * textLength) / totalTextLength)) * 4;
+      if (textLength <= allowedChars) return message;
+      const shrink = (text: string): string => {
+        const limit = Math.floor((allowedChars * text.length) / textLength);
+        if (text.length <= limit) return text;
+        return text.slice(0, Math.max(0, limit - note.length)) + note.slice(0, limit);
+      };
+      return {
+        ...message,
+        content:
+          typeof message.content === 'string'
+            ? shrink(message.content)
+            : message.content.map((part) =>
+                part.type === 'text' ? { ...part, text: shrink(part.text) } : part
+              ),
+        toolResults: message.toolResults?.map((result) => ({
+          ...result,
+          content: shrink(result.content),
+        })),
+      };
     });
   }
 

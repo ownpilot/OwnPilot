@@ -463,10 +463,10 @@ export class PomodoroRepository extends BaseRepository {
     bestStreak: number;
   }> {
     const row = await this.queryOne<{
-      total_sessions: number;
-      total_work: number;
-      total_break: number;
-      total_interruptions: number;
+      total_sessions: string | number;
+      total_work: string | number;
+      total_break: string | number;
+      total_interruptions: string | number;
     }>(
       `SELECT
         COALESCE(SUM(completed_sessions), 0) as total_sessions,
@@ -515,11 +515,12 @@ export class PomodoroRepository extends BaseRepository {
       lastDate = statDate;
     }
 
+    // SUM(integer) is bigint in Postgres, which node-pg returns as a string.
     return {
-      totalSessions: row?.total_sessions ?? 0,
-      totalWorkMinutes: row?.total_work ?? 0,
-      totalBreakMinutes: row?.total_break ?? 0,
-      totalInterruptions: row?.total_interruptions ?? 0,
+      totalSessions: Number(row?.total_sessions ?? 0),
+      totalWorkMinutes: Number(row?.total_work ?? 0),
+      totalBreakMinutes: Number(row?.total_break ?? 0),
+      totalInterruptions: Number(row?.total_interruptions ?? 0),
       currentStreak,
       bestStreak,
     };

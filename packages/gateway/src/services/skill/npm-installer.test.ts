@@ -21,6 +21,8 @@ const {
   mockReadlinkSync,
   mockCreateWriteStream,
   mockExecAsync,
+  mockCpSync,
+  mockMkdirSync,
 } = vi.hoisted(() => ({
   mockHttpsGet: vi.fn(),
   mockMkdtempSync: vi.fn(() => '/tmp/ownpilot-skill-test'),
@@ -30,6 +32,8 @@ const {
   mockReadlinkSync: vi.fn(),
   mockCreateWriteStream: vi.fn(),
   mockExecAsync: vi.fn(),
+  mockCpSync: vi.fn(),
+  mockMkdirSync: vi.fn(),
 }));
 
 // =============================================================================
@@ -54,8 +58,15 @@ vi.mock('node:fs', async (importOriginal) => {
     readdirSync: (...args: unknown[]) => mockReaddirSync(...args),
     readlinkSync: (...args: unknown[]) => mockReadlinkSync(...args),
     createWriteStream: (...args: unknown[]) => mockCreateWriteStream(...args),
+    cpSync: (...args: unknown[]) => mockCpSync(...args),
+    mkdirSync: (...args: unknown[]) => mockMkdirSync(...args),
   };
 });
+
+vi.mock('../extension/scanner.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../extension/scanner.js')>()),
+  getDefaultExtensionsDirectory: () => '/data/extensions',
+}));
 
 vi.mock('node:child_process', async (importOriginal) => {
   const actual = (await importOriginal()) as Record<string, unknown>;
@@ -91,7 +102,8 @@ vi.mock('@ownpilot/core/services', async (importOriginal) => {
 // Import under test (AFTER all mocks are registered)
 // =============================================================================
 
-import { NpmSkillInstaller, getNpmInstaller } from './npm-installer.js';
+import { join } from 'node:path';
+import { NpmSkillInstaller, getNpmInstaller, npmSkillDirName } from './npm-installer.js';
 
 // =============================================================================
 // Response factory helpers
@@ -921,10 +933,11 @@ describe('NpmSkillInstaller', () => {
         .mockReturnValueOnce(true); // SKILL.md found inside subdir entry
 
       // readdirSync call #1 is the post-extraction escape walk (empty dir),
-      // call #2 is findManifest's subdirectory scan
+      // call #2 is findManifest's subdirectory scan, call #3 (default []) the
+      // escape walk of the skill directory that gets copied to the managed root
       mockReaddirSync
         .mockReturnValueOnce([])
-        .mockReturnValue([{ name: 'subpkg', isDirectory: () => true }]);
+        .mockReturnValueOnce([{ name: 'subpkg', isDirectory: () => true }]);
 
       const extSvc = makeExtensionService();
       const result = await installer.install('subdir-pkg', 'user-1', extSvc);
@@ -939,12 +952,11 @@ describe('NpmSkillInstaller', () => {
 
       await installer.install('my-skill', 'user-1', extSvc);
 
-      expect(mockExecAsync).toHaveBeenCalledWith('tar', [
-        'xzf',
-        expect.stringContaining('package.tgz'),
-        '-C',
-        expect.stringContaining('ownpilot-skill-test'),
-      ]);
+      // F354: relative archive name + cwd, never an absolute "C:\..." path that
+      // GNU tar would parse as a remote "host:path".
+      expect(mockExecAsync).toHaveBeenCalledWith('tar', ['xzf', 'package.tgz', '-C', '.'], {
+        cwd: expect.stringContaining('ownpilot-skill-test'),
+      });
     });
 
     it('rejects package whose extracted symlink escapes the temp dir', async () => {
@@ -1018,6 +1030,154 @@ describe('NpmSkillInstaller', () => {
       const result = await installer.install('redirect-pkg', 'user-1', extSvc);
 
       expect(result.success).toBe(true);
+    });
+
+    // F353: npm skills are persisted into the managed extensions root (the
+    // temp dir is deleted afterwards) and their npm origin is recorded.
+    it('copies the skill into the managed root and installs from that copy', async () => {
+      setupHappyPath();
+      const extSvc = makeExtensionService();
+
+      const result = await installer.install('my-skill', 'user-1', extSvc);
+
+      expect(result.success).toBe(true);
+      const target = join('/data/extensions', 'npm-my-skill');
+      expect(mockCpSync).toHaveBeenCalledWith(
+        join('/tmp/ownpilot-skill-test', 'package'),
+        target,
+        expect.objectContaining({ recursive: true, verbatimSymlinks: true })
+      );
+      expect(extSvc.install).toHaveBeenCalledWith(join(target, 'SKILL.md'), 'user-1');
+      // the temp dir is still cleaned up, the managed copy is not
+      expect(mockRmSync).not.toHaveBeenCalledWith(target, expect.anything());
+    });
+
+    it('maps a scoped package to a collision-free managed directory', () => {
+      expect(npmSkillDirName('@acme/demo-skill')).toBe('npm-@acme+demo-skill');
+      expect(npmSkillDirName('demo-skill')).toBe('npm-demo-skill');
+    });
+
+    it('records the npm package and version on the installed extension', async () => {
+      setupHappyPath();
+      const recordNpmSource = vi.fn(async () => undefined);
+      const extSvc = { ...makeExtensionService(), recordNpmSource };
+
+      await installer.install('my-skill', 'user-1', extSvc);
+
+      expect(recordNpmSource).toHaveBeenCalledWith('ext-abc123', 'user-1', 'my-skill', '1.0.0');
+    });
+
+    it('still succeeds when recording the npm source fails', async () => {
+      setupHappyPath();
+      const extSvc = {
+        ...makeExtensionService(),
+        recordNpmSource: vi.fn(async () => {
+          throw new Error('db down');
+        }),
+      };
+
+      const result = await installer.install('my-skill', 'user-1', extSvc);
+
+      expect(result.success).toBe(true);
+    });
+
+    it.each(['../evil', '..', '@acme/../evil', '@acme/x/y', 'a/b', 'Foo', 'foo.', '', 'x\\y'])(
+      'rejects invalid package name %j before any network or filesystem work',
+      async (name) => {
+        const extSvc = makeExtensionService();
+
+        const result = await installer.install(name, 'user-1', extSvc);
+
+        expect(result.success).toBe(false);
+        expect(result.error).toContain('Invalid npm package name');
+        expect(mockHttpsGet).not.toHaveBeenCalled();
+        expect(mockMkdtempSync).not.toHaveBeenCalled();
+        expect(mockCpSync).not.toHaveBeenCalled();
+      }
+    );
+
+    it('restores the previous copy when installing the new version fails', async () => {
+      setupHappyPath();
+      mockExistsSync.mockReturnValueOnce(true); // managed target already exists (upgrade)
+      const extSvc = makeExtensionService({
+        install: vi.fn(async () => {
+          throw new Error('Extension blocked by security audit');
+        }),
+      });
+
+      const result = await installer.install('my-skill', 'user-1', extSvc);
+
+      const target = join('/data/extensions', 'npm-my-skill');
+      const backup = join('/tmp/ownpilot-skill-test', 'previous');
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('blocked by security audit');
+      expect(mockCpSync).toHaveBeenNthCalledWith(1, target, backup, expect.anything());
+      expect(mockCpSync).toHaveBeenLastCalledWith(backup, target, expect.anything());
+      expect(mockRmSync).toHaveBeenCalledWith(target, { recursive: true, force: true });
+    });
+
+    it('removes a fresh managed copy when the install fails (no previous version)', async () => {
+      setupHappyPath();
+      const extSvc = makeExtensionService({
+        install: vi.fn(async () => {
+          throw new Error('Invalid skill');
+        }),
+      });
+
+      const result = await installer.install('my-skill', 'user-1', extSvc);
+
+      const target = join('/data/extensions', 'npm-my-skill');
+      expect(result.success).toBe(false);
+      expect(mockRmSync).toHaveBeenCalledWith(target, { recursive: true, force: true });
+      expect(mockCpSync).toHaveBeenCalledTimes(1); // only the new copy, nothing restored
+    });
+
+    it('refuses a concurrent install of the same package', async () => {
+      const pending = createMockRequest();
+      mockHttpsGet.mockReturnValueOnce(pending); // first install stalls on package info
+      const extSvc = makeExtensionService();
+
+      const first = installer.install('my-skill', 'user-1', extSvc);
+      const second = await installer.install('my-skill', 'user-1', extSvc);
+      pending.emit('error', new Error('connection reset'));
+
+      expect(second.success).toBe(false);
+      expect(second.error).toContain('already being installed');
+      expect((await first).success).toBe(false);
+      expect(mockMkdtempSync).toHaveBeenCalledTimes(1);
+    });
+
+    // F390: pipe() does not forward response failures to the promise.
+    it.each([
+      ['error', (res: EventEmitter) => res.emit('error', new Error('aborted'))],
+      ['close before end', (res: EventEmitter) => res.emit('close')],
+    ])('fails instead of hanging when the tarball response emits %s', async (_label, fire) => {
+      setupFetchJsonResponse(200, makeTarballRegistryResponse());
+      const ws = createMockWriteStream() as ReturnType<typeof createMockWriteStream> & {
+        destroy: ReturnType<typeof vi.fn>;
+      };
+      ws.destroy = vi.fn();
+      mockCreateWriteStream.mockReturnValue(ws);
+      mockHttpsGet.mockImplementationOnce(
+        (_url: string, optsOrCallback: unknown, maybeCallback?: unknown) => {
+          const callback = (
+            typeof optsOrCallback === 'function' ? optsOrCallback : maybeCallback
+          ) as (res: unknown) => void;
+          const res = createBinaryResponse(200);
+          res.pipe = vi.fn((w: EventEmitter) => w); // never finishes on its own
+          callback(res);
+          queueMicrotask(() => fire(res));
+          return createMockRequest();
+        }
+      );
+      const extSvc = makeExtensionService();
+
+      const result = await installer.install('my-skill', 'user-1', extSvc);
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('npm install failed');
+      expect(ws.destroy).toHaveBeenCalled();
+      expect(extSvc.install).not.toHaveBeenCalled();
     });
   });
 

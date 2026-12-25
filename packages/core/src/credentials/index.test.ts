@@ -11,6 +11,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { createCipheriv, createHash, randomBytes } from 'node:crypto';
 
 vi.mock('../services/get-log.js', () => ({
   getLog: () => ({
@@ -1455,5 +1456,62 @@ describe('UserCredentialStore — read-path write-back does not resurrect creden
     await backend.setIfPresent({ ...entry, encryptedValue: 'zombie' });
     expect(await backend.get('cred_sp1')).toBeNull();
     expect(await backend.list()).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// UserCredentialStore — legacy (no-salt) migration persists (round 16 / F160)
+// ---------------------------------------------------------------------------
+
+describe('UserCredentialStore — legacy entry migration is not undone by the usage write-back', () => {
+  /** Build a pre-PBKDF2 entry: single-SHA-256 key, no salt. */
+  function legacyEntry(id: string, provider: CredentialProvider, value: string): CredentialEntry {
+    const key = createHash('sha256').update(FIXED_KEY).digest();
+    const iv = randomBytes(16);
+    const cipher = createCipheriv('aes-256-gcm', key, iv);
+    const ct = Buffer.concat([cipher.update(value, 'utf8'), cipher.final(), cipher.getAuthTag()]);
+    return {
+      id,
+      userId: USER_A,
+      provider,
+      type: 'api_key',
+      encryptedValue: ct.toString('base64'),
+      iv: iv.toString('base64'),
+      metadata: { createdAt: new Date(), usageCount: 0 },
+    };
+  }
+
+  it('get() leaves the entry salted (PBKDF2) after the first read', async () => {
+    const backend = new InMemoryCredentialBackend();
+    const store = makeStore(FIXED_KEY, backend);
+    await backend.set(legacyEntry('cred_legacy_get', 'openai', 'sk-legacy'));
+
+    const cred = await store.get(USER_A, 'openai');
+    const after = await backend.get('cred_legacy_get');
+
+    expect(cred?.value).toBe('sk-legacy');
+    expect(after?.salt).toBeTruthy();
+    expect(after?.metadata.usageCount).toBe(1);
+
+    // migrated ciphertext still decrypts and is kept by the next read
+    const again = await store.get(USER_A, 'openai');
+    const afterAgain = await backend.get('cred_legacy_get');
+    expect(again?.value).toBe('sk-legacy');
+    expect(afterAgain?.salt).toBe(after?.salt);
+    expect(afterAgain?.encryptedValue).toBe(after?.encryptedValue);
+    expect(afterAgain?.metadata.usageCount).toBe(2);
+  });
+
+  it('getById() leaves the entry salted (PBKDF2) after the first read', async () => {
+    const backend = new InMemoryCredentialBackend();
+    const store = makeStore(FIXED_KEY, backend);
+    await backend.set(legacyEntry('cred_legacy_id', 'anthropic', 'sk-legacy-id'));
+
+    const cred = await store.getById('cred_legacy_id', USER_A);
+    const after = await backend.get('cred_legacy_id');
+
+    expect(cred?.value).toBe('sk-legacy-id');
+    expect(after?.salt).toBeTruthy();
+    expect(after?.metadata.usageCount).toBe(1);
   });
 });

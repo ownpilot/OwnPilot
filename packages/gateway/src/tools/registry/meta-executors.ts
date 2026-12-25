@@ -41,6 +41,18 @@ import { findSimilarTools } from './utils.js';
 const log = getLog('AgentTools');
 
 /**
+ * use_tool / batch_use_tool must not dispatch themselves. Their registry
+ * wrappers run with the default 'chat' source, so nesting relaxed a
+ * non-interactive caller's (MCP) permission checks, and nested batches
+ * multiplied past MAX_BATCH_TOOL_CALLS (20 batches of 20 = 400 calls).
+ */
+const META_DISPATCH_TOOLS = new Set(['use_tool', 'batch_use_tool']);
+
+function isMetaDispatchTool(toolName: string): boolean {
+  return META_DISPATCH_TOOLS.has(getBaseName(toolName));
+}
+
+/**
  * Shared use_tool executor — validates, caps, executes a single tool by name.
  * Used by both agent and chat tool registration paths.
  */
@@ -79,6 +91,13 @@ export async function executeUseTool(
         ? `\n\nDid you mean one of these?\n${similar.map((s) => `  • ${s}`).join('\n')}\n\nCall get_tool_help("tool_name") to see parameters, then retry with the correct name.`
         : '\n\nUse search_tools("keyword") to find the correct tool name.';
     return { content: `Tool '${tool_name}' not found.${hint}`, isError: true };
+  }
+
+  if (isMetaDispatchTool(tool_name)) {
+    return {
+      content: `'${tool_name}' cannot be called through use_tool — call the target tool directly.`,
+      isError: true,
+    };
   }
 
   // Centralized permission check — enforces tool groups, exec perms, CLI policies, skill restrictions
@@ -164,6 +183,15 @@ export async function executeBatchUseTool(
         const similar = findSimilarTools(tools, tool_name);
         const hint = similar.length > 0 ? ` Did you mean: ${similar.join(', ')}?` : '';
         return { idx, tool_name, ok: false, content: `Tool '${tool_name}' not found.${hint}` };
+      }
+
+      if (isMetaDispatchTool(tool_name)) {
+        return {
+          idx,
+          tool_name,
+          ok: false,
+          content: `'${tool_name}' cannot be called through batch_use_tool — list the target tools as separate calls.`,
+        };
       }
 
       // Validate required params

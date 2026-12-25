@@ -1,34 +1,36 @@
 /**
  * Context Injection Middleware
  *
- * Injects memories, goals, and relevant extension/skill sections into
- * the agent's system prompt before the agent execution stage.
+ * Gives the agent its context before the agent execution stage, split by how
+ * long it stays valid:
  *
- * When the request-preprocessor middleware has set routing decisions in
- * PipelineContext, only relevant extension sections are injected.
- * Otherwise, falls back to injecting all enabled extension sections.
- *
- * Caches the orchestrator injection (memories/goals) per userId+agentId
- * to avoid redundant DB queries on every message. Extension injection
- * is always per-request (routing differs per message).
+ * - System prompt: memories, goals, resources and the soul's skills. Frozen for
+ *   the conversation, because providers cache a request by its prefix and any
+ *   change here makes them re-read the whole history at full price.
+ * - Turn context (`turnContext`, sent with the user message): time, memories
+ *   relevant to this message, page context, and the extension sections and tool
+ *   suggestions the request-preprocessor picked. What an earlier message of the
+ *   conversation already carries is not repeated.
  */
 
+import type { MiddlewareHandler } from 'hono';
 import type { MessageMiddleware } from '@ownpilot/core/services';
 import { debugLog } from '@ownpilot/core/agent';
 import type { IExtensionService } from '@ownpilot/core/services';
 import { getMemoryService, hasMemoryService } from '@ownpilot/core/services';
-import { getTimeContext } from '@ownpilot/core/agent';
+import { getTimeContext, type ContentPart, type Message } from '@ownpilot/core/agent';
 import { getExtensionService } from '@ownpilot/core/services';
 import { buildEnhancedSystemPrompt } from '../../assistant/index.js';
 import { getErrorMessage } from '../../utils/common.js';
 import type { RequestRouting } from './request-preprocessor.js';
 import { buildPageContextSection, type PageContext } from './page-context-section.js';
+import { truncate } from '../../utils/common.js';
 import { getLog } from '../log.js';
 import { SoulsRepository } from '../../db/repositories/souls.js';
 
 const log = getLog('Middleware:ContextInjection');
 
-/** Cached context injection result per user+agent */
+/** Cached context injection result per user+agent+conversation */
 interface CachedInjection {
   /** The injected sections (everything after the base prompt) */
   injectedSuffix: string;
@@ -36,10 +38,20 @@ interface CachedInjection {
   cachedAt: number;
 }
 
-/** Cache TTL: 2 minutes — memories/goals rarely change within a conversation */
-const INJECTION_CACHE_TTL_MS = 2 * 60 * 1000;
+/**
+ * How long a conversation keeps its snapshot of memories and goals. New ones are
+ * already in the conversation or come in through relevance recall.
+ */
+const INJECTION_CACHE_TTL_MS = 60 * 60 * 1000;
+const MAX_CACHED_INJECTIONS = 200;
+const MAX_CATALOG_SKILLS = 50;
 
 const injectionCache = new Map<string, CachedInjection>();
+
+/** Time block the prompt composer writes at agent creation; replaced by the turn context. */
+const TIME_BLOCK_MARKER = '\n\n---\n\n## Current Context';
+/** Sections the chat route maintains at the end of the prompt; injections go before them. */
+const ROUTE_SECTION_MARKERS = ['\n\n## Code Execution', '\n\n## File Operations'];
 
 /** Clear injection cache (call on new session, memory updates, etc.) */
 export function clearInjectionCache(userId?: string): void {
@@ -51,6 +63,12 @@ export function clearInjectionCache(userId?: string): void {
     injectionCache.clear();
   }
 }
+
+/** Route middleware: a user's edit takes effect on the next message. */
+export const refreshContextOnWrite: MiddlewareHandler = async (c, next) => {
+  await next();
+  if (c.req.method !== 'GET') clearInjectionCache();
+};
 
 /** Min user-message length before we bother with relevance recall. */
 const RELEVANT_RECALL_MIN_CHARS = 8;
@@ -106,7 +124,7 @@ async function buildRelevantMemorySection(
 export function createContextInjectionMiddleware(): MessageMiddleware {
   return async (message, ctx, next) => {
     const agent = ctx.get<{
-      getConversation(): { systemPrompt?: string };
+      getConversation(): { id?: string; systemPrompt?: string; messages?: readonly Message[] };
       updateSystemPrompt(p: string): void;
     }>('agent');
     if (!agent) {
@@ -116,22 +134,23 @@ export function createContextInjectionMiddleware(): MessageMiddleware {
 
     const userId = ctx.get<string>('userId') ?? 'default';
     const agentId = ctx.get<string>('agentId') ?? 'chat';
-    const cacheKey = `${userId}|${agentId}`;
 
     try {
-      const currentSystemPrompt =
-        agent.getConversation().systemPrompt || 'You are a helpful AI assistant.';
+      const conversation = agent.getConversation();
+      const currentSystemPrompt = conversation.systemPrompt || 'You are a helpful AI assistant.';
+      const cacheKey = `${userId}|${agentId}|${conversation.id ?? ''}`;
+      const history = (conversation.messages ?? [])
+        .map((m) => (typeof m.content === 'string' ? m.content : textOf(m.content)))
+        .join('\n');
 
-      // 1. Strip all previously injected sections to get the base prompt
-      const basePrompt = stripInjectedSections(currentSystemPrompt);
+      // 1. Take out what earlier turns injected, and the stale time block
+      const { head, tail } = splitBasePrompt(currentSystemPrompt);
+      const basePrompt = head + tail;
 
-      // 2. Build extension sections based on routing (per-request)
-      const extensionSuffix = buildExtensionSections(ctx);
-
-      // 2b. Build soul skills section (per-request, based on agent's soul skillAccess)
+      // 2. Soul skills section (based on the agent's soul skillAccess)
       const skillsSuffix = await buildSoulSkillsSection(agentId);
 
-      // 3. Build orchestrator sections (memories, goals, resources, autonomy) — cached
+      // 3. Orchestrator sections (memories, goals, resources, autonomy) — frozen per conversation
       let orchestratorSuffix: string;
       let stats: { memoriesUsed: number; goalsUsed: number };
 
@@ -154,11 +173,11 @@ export function createContextInjectionMiddleware(): MessageMiddleware {
         );
 
         // Extract the suffix that buildEnhancedSystemPrompt added
-        orchestratorSuffix = enhancedPrompt.slice(basePrompt.length);
+        orchestratorSuffix = enhancedPrompt.slice(basePrompt.length) + buildSkillCatalog();
         stats = freshStats;
 
         // Cache it (evict oldest before insert to enforce cap)
-        if (injectionCache.size >= 50) {
+        if (injectionCache.size >= MAX_CACHED_INJECTIONS) {
           const oldest = injectionCache.keys().next().value;
           if (oldest) injectionCache.delete(oldest);
         }
@@ -173,123 +192,44 @@ export function createContextInjectionMiddleware(): MessageMiddleware {
         }
       }
 
-      // 3b. Build query-relevant memory section (per-request, DYNAMIC/uncached).
-      // Complements the static importance-ranked memories with memories relevant
-      // to *this* message via hybrid search.
-      const relevantMemorySuffix = await buildRelevantMemorySection(
-        userId,
-        message.content ?? '',
-        orchestratorSuffix
-      );
-
-      // 4. Build tool suggestion and data hint sections (per-request)
-      const routing = ctx.get<RequestRouting>('routing');
-      const toolSuggestionSuffix = buildToolSuggestionSection(routing);
-      const dataHintSuffix = buildDataHintSection(routing);
-
-      // 4b. Build page context section (per-request)
-      const pageContext = ctx.get<PageContext>('pageContext');
-      const pageContextSuffix = buildPageContextSection(pageContext);
-
-      // 5. Build request focus hint
-      const focusSuffix = routing?.intentHint
-        ? `\n---\n## Request Focus\n${routing.intentHint}`
-        : '';
-
-      // 6. Combine sections with Anthropic prompt-cache awareness.
-      //
-      // Layout goal:
-      //   [STATIC / cached block]  extensions + skills + orchestrator (memories/goals)
-      //   [DYNAMIC / uncached]     ## Current Context (time, hourly), tool suggestions,
-      //                            data hints, request focus
-      //
-      // Anthropic splits at the first occurrence of "## Current Context",
-      // "## Code Execution", or "## File Operations". Everything before that
-      // split gets cache_control:ephemeral — so we place stable content there.
-      //
-      // Orchestrator (memories/goals) is now placed in the STATIC block so
-      // Anthropic caches it when memories/goals haven't changed.
-      //
-      // When the base prompt contains ## Current Context (set at agent-creation
-      // time by PromptComposer), we regenerate it with the current hour so the
-      // AI always sees the correct date/time.
-
-      const CACHE_SPLIT_MARKER = '\n\n---\n\n## Current Context';
-      const splitIdx = basePrompt.indexOf(CACHE_SPLIT_MARKER);
-
-      const finalPrompt =
-        splitIdx > 0
-          ? (() => {
-              // Build a fresh ## Current Context block (rounded to hour)
-              const tc = getTimeContext();
-              const rounded = new Date(tc.currentTime);
-              rounded.setMinutes(0, 0, 0);
-              const timeStr = rounded.toLocaleString(undefined, {
-                year: 'numeric',
-                month: 'short',
-                day: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit',
-                hour12: false,
-              });
-              const freshTimeContext =
-                `\n\n---\n\n## Current Context` +
-                `\n- Current time: ${timeStr}` +
-                `\n- Day: ${tc.dayOfWeek}` +
-                `\n- User's timezone: ${tc.timezone ?? 'Unknown'}`;
-
-              // Preserve sections after ## Current Context in base prompt
-              // (## Code Execution, ## File Operations added by the chat route)
-              const oldTimeEnd = basePrompt.indexOf(
-                '\n\n---\n\n',
-                splitIdx + CACHE_SPLIT_MARKER.length
-              );
-              const afterTimeContext = oldTimeEnd >= 0 ? basePrompt.slice(oldTimeEnd) : '';
-
-              return (
-                // Static (cached) block: base content + extensions + skills + orchestrator
-                basePrompt.slice(0, splitIdx) +
-                extensionSuffix +
-                skillsSuffix +
-                orchestratorSuffix +
-                // Dynamic (uncached) block: fresh time + code/file sections + routing
-                freshTimeContext +
-                afterTimeContext +
-                relevantMemorySuffix +
-                pageContextSuffix +
-                toolSuggestionSuffix +
-                dataHintSuffix +
-                focusSuffix
-              );
-            })()
-          : // Fallback: no ## Current Context in base prompt — append everything
-            // (orchestrator still moves to "before any dynamic content" position)
-            basePrompt +
-            extensionSuffix +
-            skillsSuffix +
-            orchestratorSuffix +
-            relevantMemorySuffix +
-            pageContextSuffix +
-            toolSuggestionSuffix +
-            dataHintSuffix +
-            focusSuffix;
-
+      const finalPrompt = head + skillsSuffix + orchestratorSuffix + tail;
       if (finalPrompt !== currentSystemPrompt) {
         agent.updateSystemPrompt(finalPrompt);
       }
 
+      // 4. Turn context
+      const routing = ctx.get<RequestRouting>('routing');
+      const extensionSuffix = buildExtensionSections(ctx, history);
+      const relevantMemorySuffix = await buildRelevantMemorySection(
+        userId,
+        message.content ?? '',
+        orchestratorSuffix + history
+      );
+      const toolSuggestionSuffix = buildToolSuggestionSection(routing);
+      const dataHintSuffix = buildDataHintSection(routing);
+      const pageContextSuffix = buildPageContextSection(ctx.get<PageContext>('pageContext'));
+      const focusSuffix = routing?.intentHint ? `\n\n## Request Focus\n${routing.intentHint}` : '';
+      const turnContext =
+        buildTimeLine() +
+        extensionSuffix +
+        relevantMemorySuffix +
+        pageContextSuffix +
+        toolSuggestionSuffix +
+        dataHintSuffix +
+        focusSuffix;
+      ctx.set('turnContext', turnContext);
+
       // Debug: record injection breakdown in debugLog so /api/v1/debug shows it
-      // Order reflects final prompt layout: static block first, then dynamic
       const allSuffixes = [
         { name: 'base_prompt', content: basePrompt },
-        { name: 'extensions', content: extensionSuffix },
         { name: 'soul_skills', content: skillsSuffix },
-        { name: 'orchestrator [static]', content: orchestratorSuffix },
-        { name: 'relevant_memory [dynamic]', content: relevantMemorySuffix },
-        { name: 'page_context', content: pageContextSuffix },
-        { name: 'tool_suggestions', content: toolSuggestionSuffix },
-        { name: 'data_hints', content: dataHintSuffix },
-        { name: 'request_focus', content: focusSuffix },
+        { name: 'orchestrator', content: orchestratorSuffix },
+        { name: 'extensions [turn]', content: extensionSuffix },
+        { name: 'relevant_memory [turn]', content: relevantMemorySuffix },
+        { name: 'page_context [turn]', content: pageContextSuffix },
+        { name: 'tool_suggestions [turn]', content: toolSuggestionSuffix },
+        { name: 'data_hints [turn]', content: dataHintSuffix },
+        { name: 'request_focus [turn]', content: focusSuffix },
       ];
       const activeSuffixes = allSuffixes
         .filter((s) => s.content.length > 0)
@@ -298,12 +238,12 @@ export function createContextInjectionMiddleware(): MessageMiddleware {
         type: 'system_prompt',
         data: {
           stage: 'context_injection',
-          totalChars: finalPrompt.length,
+          totalChars: finalPrompt.length + turnContext.length,
           sections: activeSuffixes,
         },
       });
       log.debug(
-        `System prompt final: ${finalPrompt.length} chars — ` +
+        `System prompt ${finalPrompt.length} chars, turn context ${turnContext.length} chars — ` +
           activeSuffixes.map((s) => `${s.name}:${s.chars}`).join(', ')
       );
 
@@ -322,8 +262,12 @@ export function createContextInjectionMiddleware(): MessageMiddleware {
  * Build extension sections based on routing decisions.
  * If routing is present, only inject selected extensions.
  * Otherwise, inject all enabled extensions (backward compat).
+ * Sections the conversation already contains are skipped.
  */
-function buildExtensionSections(ctx: { get<T>(key: string): T | undefined }): string {
+function buildExtensionSections(
+  ctx: { get<T>(key: string): T | undefined },
+  history: string
+): string {
   try {
     const extService = getExtensionService() as IExtensionService & {
       getSystemPromptSectionsForIds?(ids: string[]): string[];
@@ -340,8 +284,32 @@ function buildExtensionSections(ctx: { get<T>(key: string): T | undefined }): st
       sections = extService.getSystemPromptSections();
     }
 
+    sections = sections.filter((section) => !history.includes(section.trim()));
     if (sections.length === 0) return '';
     return '\n\n' + sections.join('\n\n');
+  } catch {
+    // Extension service not available
+    return '';
+  }
+}
+
+/**
+ * One line per installed skill. Full instructions go only with messages that
+ * match a skill; this lets the model find the others, whatever the language.
+ */
+function buildSkillCatalog(): string {
+  try {
+    const skills = getExtensionService().getEnabledMetadata();
+    if (skills.length === 0) return '';
+    const lines = skills
+      .slice(0, MAX_CATALOG_SKILLS)
+      .map((s) => `- ${s.name}: ${truncate(s.description.replace(/\s+/g, ' '), 120)}`);
+    return (
+      '\n\n## Installed Skills\n' +
+      'Before using a skill whose instructions you have not seen, read them with ' +
+      '`use_tool("core.skill_get_info", { skillId: "<name>" })`.\n' +
+      lines.join('\n')
+    );
   } catch {
     // Extension service not available
     return '';
@@ -456,18 +424,55 @@ function buildDataHintSection(routing: RequestRouting | undefined): string {
   return '\n\n## Available Data\n' + parts.join('\n\n');
 }
 
+/** Current time for the turn context. */
+function buildTimeLine(): string {
+  const { currentTime, dayOfWeek, timezone } = getTimeContext();
+  const time = currentTime.toLocaleString(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+  return `Current time: ${time}, ${dayOfWeek} (${timezone ?? 'unknown timezone'})`;
+}
+
+function textOf(parts: readonly ContentPart[]): string {
+  return parts.map((p) => (p.type === 'text' ? p.text : '')).join('\n');
+}
+
 /**
- * Strip previously injected sections from a system prompt.
- * Strips: extension sections, tool suggestions, data hints, request focus,
- * orchestrator sections (memories, goals, resources, autonomy).
+ * Split a system prompt around the place injected sections go, without the
+ * sections of earlier turns and without the time block.
  */
-function stripInjectedSections(prompt: string): string {
+function splitBasePrompt(prompt: string): { head: string; tail: string } {
+  const starts = [TIME_BLOCK_MARKER, ...ROUTE_SECTION_MARKERS]
+    .map((marker) => prompt.indexOf(marker))
+    .filter((idx) => idx > 0);
+  if (starts.length === 0) return { head: truncateAtInjectedMarker(prompt), tail: '' };
+
+  const splitIdx = Math.min(...starts);
+  let tail = prompt.slice(splitIdx);
+  if (tail.startsWith(TIME_BLOCK_MARKER)) {
+    // The block is single-newline lines, so it ends at the first blank line.
+    const end = tail.indexOf('\n\n', TIME_BLOCK_MARKER.length);
+    tail = end < 0 ? '' : tail.slice(end);
+  }
+  return {
+    head: truncateAtInjectedMarker(prompt.slice(0, splitIdx)),
+    tail: truncateAtInjectedMarker(tail),
+  };
+}
+
+function truncateAtInjectedMarker(prompt: string): string {
   const markers = [
     // Extension sections (injected by context-injection or agent-service at creation)
     '\n\n## Extension:',
     '\n\n## Skill:',
     // Soul skills section (injected by context-injection)
     '\n\n## Your Available Skills',
+    '\n\n## Installed Skills',
     // Tool suggestions and data hints (from preprocessor routing)
     '\n\n## Suggested Tools',
     '\n\n## Available Data',
@@ -475,6 +480,8 @@ function stripInjectedSections(prompt: string): string {
     '\n---\n## Request Focus',
     // Query-relevant memory section (dynamic, per-message)
     '\n\n---\n\n## Relevant to this message (from memory)',
+    // Page context (dynamic, per-request)
+    '\n\n## Page Context',
     // Orchestrator sections (from buildEnhancedSystemPrompt)
     '\n---\n## User Context (from memory)',
     '\n---\n## Active Goals',
@@ -486,5 +493,8 @@ function stripInjectedSections(prompt: string): string {
     const idx = prompt.indexOf(marker);
     if (idx >= 0 && idx < earliest) earliest = idx;
   }
-  return earliest < prompt.length ? prompt.slice(0, earliest) : prompt;
+  // trimEnd: buildEnhancedSystemPrompt joins its sections with '\n' before the
+  // "\n---\n## ..." markers; keeping that separator grew the prompt by one
+  // newline per turn and changed the prompt-cached block on every request.
+  return earliest < prompt.length ? prompt.slice(0, earliest).trimEnd() : prompt;
 }

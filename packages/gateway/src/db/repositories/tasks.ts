@@ -6,7 +6,6 @@
 
 import { BaseRepository, parseJsonField } from './base.js';
 import { buildUpdateStatement, type RawSetClause } from './query-helpers.js';
-import { MS_PER_DAY } from '../../config/defaults.js';
 import type { StandardQuery } from './interfaces.js';
 import { getEventSystem } from '@ownpilot/core/events';
 
@@ -65,6 +64,7 @@ export interface TaskQuery extends StandardQuery {
   category?: string;
   projectId?: string;
   parentId?: string | null;
+  /** Inclusive 'YYYY-MM-DD' day bounds — a due date anywhere on that day matches. */
   dueBefore?: string;
   dueAfter?: string;
 }
@@ -76,7 +76,7 @@ interface TaskRow {
   description: string | null;
   status: string;
   priority: string;
-  due_date: string | null;
+  due_date: Date | string | null;
   due_time: string | null;
   reminder_at: string | null;
   category: string | null;
@@ -89,6 +89,20 @@ interface TaskRow {
   updated_at: string;
 }
 
+/** due_date is a TIMESTAMP column, which the pg adapter parses as a Date whose
+ * UTC fields are the stored wall-clock values (`new Date(str + 'Z')`). Return
+ * it in the documented input format — 'YYYY-MM-DD', or 'YYYY-MM-DDTHH:mm:ss'
+ * when a time was stored — never the Date itself: interpolated it renders the
+ * previous day in UTC− zones, and the UI date input cannot show the ISO form. */
+function toDueDateString(value: Date | string | null): string | undefined {
+  if (value === null || value === undefined) return undefined;
+  if (!(value instanceof Date)) return value;
+  if (Number.isNaN(value.getTime())) return undefined; // e.g. 'infinity'
+  const iso = value.toISOString();
+  const time = iso.slice(11, 19);
+  return time === '00:00:00' ? iso.slice(0, 10) : `${iso.slice(0, 10)}T${time}`;
+}
+
 function rowToTask(row: TaskRow): Task {
   return {
     id: row.id,
@@ -97,7 +111,7 @@ function rowToTask(row: TaskRow): Task {
     description: row.description ?? undefined,
     status: row.status as Task['status'],
     priority: row.priority as Task['priority'],
-    dueDate: row.due_date ?? undefined,
+    dueDate: toDueDateString(row.due_date),
     dueTime: row.due_time ?? undefined,
     reminderAt: row.reminder_at ?? undefined,
     category: row.category ?? undefined,
@@ -290,7 +304,9 @@ export class TasksRepository extends BaseRepository {
     }
 
     if (query.dueBefore) {
-      sql += ` AND due_date <= $${paramIndex++}`;
+      // Whole-day inclusive: `due_date <= 'YYYY-MM-DD'` stops at midnight and
+      // dropped dues that carry a time (the AI tools accept YYYY-MM-DDTHH:mm:ss).
+      sql += ` AND due_date < ($${paramIndex++}::date + 1)`;
       params.push(query.dueBefore);
     }
 
@@ -356,14 +372,18 @@ export class TasksRepository extends BaseRepository {
   async getOverdue(): Promise<Task[]> {
     // Overdue = due strictly BEFORE the local today — the day is not over yet,
     // so today's dues are "due today", never "overdue" (the inclusive `<=`
-    // bound must therefore be yesterday, not today).
-    const yesterday = this.localDayString(new Date(Date.now() - MS_PER_DAY));
+    // bound must therefore be yesterday, not today). Calendar arithmetic, not
+    // `now - 24h`: across a DST change that is today or two days ago.
+    const now = new Date();
+    const yesterday = this.localDayString(
+      new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)
+    );
     return this.list({ dueBefore: yesterday, status: ['pending', 'in_progress'] });
   }
 
   async getUpcoming(days = 7): Promise<Task[]> {
     const today = new Date();
-    const futureDate = new Date(today.getTime() + days * MS_PER_DAY);
+    const futureDate = new Date(today.getFullYear(), today.getMonth(), today.getDate() + days);
     return this.list({
       dueAfter: this.localDayString(today),
       dueBefore: this.localDayString(futureDate),

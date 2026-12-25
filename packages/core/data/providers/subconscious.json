@@ -12,29 +12,32 @@
   },
   "models": [
     {
-      "id": "subconscious/glm-5.2",
-      "name": "GLM-5.2",
-      "contextWindow": 1000000,
-      "maxOutput": 131072,
-      "inputPrice": 1.4,
-      "outputPrice": 4.4,
+      "id": "subconscious/deepseek-v4.1-flash-marathon",
+      "name": "DeepSeek V4.1 Flash Marathon",
+      "contextWindow": 5000000,
+      "maxOutput": 384000,
+      "inputPrice": 0.14,
+      "outputPrice": 0.28,
+      "cacheReadPrice": 0.0028,
       "capabilities": [
         "chat",
+        "vision",
         "function_calling",
         "json_mode",
         "reasoning",
         "streaming"
       ],
       "default": true,
-      "releaseDate": "2026-06-13"
+      "releaseDate": "2026-09-10"
     },
     {
-      "id": "subconscious/tim-qwen3.6-27b",
-      "name": "TIM-Qwen3.6 27B",
-      "contextWindow": 8192,
-      "maxOutput": 5000,
-      "inputPrice": 0.3,
-      "outputPrice": 3,
+      "id": "subconscious/glm-5.3-marathon",
+      "name": "GLM-5.3 Marathon",
+      "contextWindow": 5000000,
+      "maxOutput": 131072,
+      "inputPrice": 1.4,
+      "outputPrice": 4.4,
+      "cacheReadPrice": 0.26,
       "capabilities": [
         "chat",
         "function_calling",
@@ -43,7 +46,7 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-05-11"
+      "releaseDate": "2026-08-14"
     }
   ],
   "baseUrl": "https://api.subconscious.dev/v1",

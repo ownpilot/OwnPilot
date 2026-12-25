@@ -14,10 +14,12 @@
     {
       "id": "GLM-4.7",
       "name": "GLM-4.7",
-      "contextWindow": 204800,
+      "contextWindow": 202752,
       "maxOutput": 131072,
       "inputPrice": 0,
       "outputPrice": 0,
+      "cacheReadPrice": 0,
+      "cacheWritePrice": 0,
       "capabilities": [
         "chat",
         "function_calling",

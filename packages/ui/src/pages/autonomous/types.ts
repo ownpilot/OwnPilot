@@ -6,10 +6,23 @@
 
 import type { AgentSoul, AgentCrew } from '../../api/endpoints/souls';
 
-export type AgentKind = 'soul';
+export type AgentKind = 'chat' | 'soul';
 
 export type AgentStatus =
-  'running' | 'paused' | 'idle' | 'error' | 'stopped' | 'starting' | 'waiting';
+  | 'needs_setup'
+  | 'scheduled'
+  | 'running'
+  | 'paused'
+  | 'idle'
+  | 'error'
+  | 'stopped'
+  | 'starting'
+  | 'waiting';
+
+export function getProfileStatus(soul?: AgentSoul | null): AgentStatus {
+  if (!soul?.heartbeat.enabled) return 'idle';
+  return soul.heartbeat.checklist?.length ? 'scheduled' : 'needs_setup';
+}
 
 export interface UnifiedAgent {
   id: string;
@@ -18,19 +31,20 @@ export interface UnifiedAgent {
   emoji: string;
   role: string;
   mission: string;
+  provider?: string;
+  model?: string;
   status: AgentStatus;
   crewId?: string;
   crewName?: string;
   lastActiveAt?: string;
-  todayCost: number;
-  unreadMessages: number;
+  todayCost?: number;
+  unreadMessages?: number;
   heartbeatEnabled?: boolean;
 
   // Source data for detail views
   soul?: AgentSoul;
 }
 
-export type HubTab = 'home' | 'agents' | 'crews' | 'messages' | 'activity' | 'plans';
 export type ProfileTab = 'overview' | 'soul' | 'tools' | 'messages' | 'activity' | 'budget';
 
 /** Build a UnifiedAgent from a soul */
@@ -45,12 +59,9 @@ export function fromSoul(soul: AgentSoul, crews: AgentCrew[]): UnifiedAgent {
     emoji: soul.identity.emoji,
     role: soul.identity.role,
     mission: soul.purpose.mission,
-    status: soul.heartbeat.enabled ? 'running' : 'idle',
+    status: getProfileStatus(soul),
     crewId: soul.relationships?.crewId,
     crewName: crew?.name,
-    lastActiveAt: soul.updatedAt,
-    todayCost: 0,
-    unreadMessages: 0,
     heartbeatEnabled: soul.heartbeat.enabled,
     soul,
   };

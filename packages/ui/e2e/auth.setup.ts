@@ -4,9 +4,18 @@ import { fileURLToPath } from 'url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const authFile = path.join(__dirname, '../playwright/.auth/user.json');
-const TEST_PASSWORD = 'OwnPilot2026!';
+const TEST_PASSWORD = process.env.OWNPILOT_E2E_PASSWORD || 'OwnPilot2026!';
 
 setup('authenticate', async ({ page }) => {
+  const statusResponse = await page.request.get('/api/v1/auth/status');
+  if (!statusResponse.ok()) throw new Error(`Auth status failed: HTTP ${statusResponse.status()}`);
+  const status = await statusResponse.json();
+  if (!status.data.passwordConfigured) {
+    await page.goto('/');
+    await page.locator('main textarea').waitFor();
+    await page.context().storageState({ path: authFile });
+    return;
+  }
   // Navigate to login page
   await page.goto('/login');
 
@@ -31,7 +40,7 @@ setup('authenticate', async ({ page }) => {
   await page.waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 10000 });
 
   // Wait for sidebar to render (confirms app is loaded)
-  await page.waitForTimeout(2000);
+  await page.locator('main').waitFor();
 
   // Save authenticated state (cookies + localStorage)
   await page.context().storageState({ path: authFile });

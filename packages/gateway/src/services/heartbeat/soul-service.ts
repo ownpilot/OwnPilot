@@ -37,13 +37,14 @@ import type {
 } from '@ownpilot/core/agent';
 import type { AIProvider } from '@ownpilot/core/costs';
 import type { RuntimeContext } from '@ownpilot/core/services';
-import { buildCrewContextSection } from '@ownpilot/core/agent';
+import { buildCrewContextSection, getDefaultModelForProvider } from '@ownpilot/core/agent';
 import type { CrewContextInfo } from '@ownpilot/core/agent';
 import { getAdapterSync } from '../../db/adapters/index.js';
 import { getSoulsRepository } from '../../db/repositories/souls.js';
 import { getHeartbeatLogRepository } from '../../db/repositories/heartbeats/log.js';
 import { getAgentMessagesRepository } from '../../db/repositories/agents/messages.js';
 import { getCrewsRepository } from '../../db/repositories/crew/index.js';
+import { syncHeartbeatTriggers } from '../../routes/souls/heartbeat-triggers.js';
 import { runInHeartbeatContext } from './context.js';
 import { getSessionWorkspacePath } from '../../workspace/file-workspace.js';
 import { getLog } from '@ownpilot/core/services';
@@ -51,6 +52,8 @@ import { HeartbeatCircuitBreaker, HeartbeatMetricsCollector } from '@ownpilot/co
 import type { BudgetForecaster } from '@ownpilot/core/agent';
 import { HEARTBEAT_CREW_CONTEXT_CACHE_TTL_MS, AI_META_TOOL_NAMES } from '../../config/defaults.js';
 import { TTLCache } from '../../utils/ttl-cache.js';
+import { resolveToolAlias } from '../../tools/registry/aliases.js';
+import { spellingsToAllow } from '../permission/gate.js';
 
 const log = getLog('SoulHeartbeatService');
 
@@ -89,9 +92,12 @@ const SOUL_ACTION_CATEGORY_MATCHERS: Record<string, (toolBase: string) => boolea
       'copy_file',
       'create_directory',
     ].includes(b),
-  send_email: (b) => b === 'send_email',
+  send_email: (b) => b === 'send_email' || b === 'reply_email',
   send_message: (b) => b.startsWith('send_') || b.startsWith('broadcast_'),
 };
+
+/** Tools that send or destroy mail. */
+const MAIL_ACTION_TOOLS = new Set(['send_email', 'reply_email', 'delete_email']);
 
 function soulActionBaseName(name: string): string {
   return name.includes('.') ? name.slice(name.lastIndexOf('.') + 1) : name;
@@ -106,6 +112,45 @@ function toolMatchesSoulActions(toolName: string, actions: string[]): boolean {
     if (matcher && matcher(toolBase)) return true;
   }
   return false;
+}
+
+/** Meta-tools that run another tool named in their arguments. */
+const META_DISPATCH_TOOL_NAMES = new Set<string>(['use_tool', 'batch_use_tool']);
+
+/**
+ * The tools a call will actually run, i.e. what the soul action lists must judge:
+ * one entry per tool run, listing its possible spellings. Heartbeat agents expose
+ * only the meta-tools, so real work arrives as use_tool / batch_use_tool: judge
+ * the dispatched tool_name(s), plus their alias spelling (the dispatcher rewrites
+ * an unknown name through resolveToolAlias). Other meta-tools (search_tools /
+ * get_tool_help) govern nothing. Returns null for a dispatch with no verifiable
+ * target or a nested dispatch (refused).
+ */
+function soulGovernedTools(
+  toolName: string,
+  args: Record<string, unknown> | undefined
+): string[][] | null {
+  const base = soulActionBaseName(toolName);
+  if (!META_DISPATCH_TOOL_NAMES.has(base)) {
+    return META_TOOL_BASE_NAMES.has(base) ? [] : [[toolName]];
+  }
+  const calls: unknown[] | null =
+    base === 'use_tool' ? [args] : Array.isArray(args?.calls) ? (args.calls as unknown[]) : null;
+  if (!calls || calls.length === 0) return null;
+
+  const governed: string[][] = [];
+  for (const call of calls) {
+    const inner =
+      call && typeof call === 'object' ? (call as { tool_name?: unknown }).tool_name : undefined;
+    if (typeof inner !== 'string' || !inner) return null;
+    const alias = resolveToolAlias(inner);
+    const spellings = alias ? [inner, alias] : [inner];
+    if (spellings.some((n) => META_DISPATCH_TOOL_NAMES.has(soulActionBaseName(n)))) return null;
+    if (!spellings.some((n) => META_TOOL_BASE_NAMES.has(soulActionBaseName(n)))) {
+      governed.push(spellings);
+    }
+  }
+  return governed;
 }
 
 function truncate(value: string, max: number): string {
@@ -180,6 +225,19 @@ function buildToolCallRecord(
 // Gateway repository adapters
 // ============================================================================
 
+/**
+ * Bring the soul's run_heartbeat schedule trigger in line with the soul's stored
+ * heartbeat settings. Best effort: logged, never thrown into a heartbeat cycle.
+ */
+async function syncSoulHeartbeatTrigger(agentId: string): Promise<void> {
+  try {
+    const soul = await getSoulsRepository().getByAgentId(agentId);
+    await syncHeartbeatTriggers(agentId, soul ? soul.heartbeat : { enabled: false });
+  } catch (err) {
+    log.warn(`Failed to sync heartbeat trigger for agent ${agentId}`, { error: String(err) });
+  }
+}
+
 function createSoulRepoAdapter(): ISoulRepository {
   const repo = getSoulsRepository();
   return {
@@ -187,7 +245,12 @@ function createSoulRepoAdapter(): ISoulRepository {
     update: (soul) => repo.update(soul),
     createVersion: (soul, changeReason, changedBy) =>
       repo.createVersion(soul, changeReason, changedBy),
-    setHeartbeatEnabled: (agentId, enabled) => repo.setHeartbeatEnabled(agentId, enabled),
+    // The runner auto-pauses here (consecutive errors, budget exceeded). Without
+    // the sync the soul's trigger stays enabled and fails every interval.
+    setHeartbeatEnabled: async (agentId, enabled) => {
+      await repo.setHeartbeatEnabled(agentId, enabled);
+      await syncSoulHeartbeatTrigger(agentId);
+    },
     updateTaskStatus: (agentId, taskId, status) => repo.updateTaskStatus(agentId, taskId, status),
     updateHeartbeatChecklist: (agentId, checklist) =>
       repo.updateHeartbeatChecklist(agentId, checklist),
@@ -209,6 +272,18 @@ function createHeartbeatLogRepoAdapter(): IHeartbeatLogRepository {
 
 class SoulHeartbeatService {
   private runner: HeartbeatRunner | null = null;
+  /**
+   * One runner per soul: HeartbeatRunner keeps its circuit breaker, metrics
+   * window and budget forecaster per instance, so a single shared runner let
+   * one failing soul open the breaker (skip cycles) for every other soul.
+   */
+  private readonly agentRunners = new Map<string, HeartbeatRunner>();
+  private runnerDeps: {
+    agentEngine: IHeartbeatAgentEngine;
+    soulRepo: ISoulRepository;
+    hbLogRepo: IHeartbeatLogRepository;
+    budgetTracker: BudgetTracker;
+  } | null = null;
   private communicationBus: AgentCommunicationBus | null = null;
   private circuitBreaker: HeartbeatCircuitBreaker | null = null;
   private metricsCollector: HeartbeatMetricsCollector | null = null;
@@ -241,6 +316,8 @@ class SoulHeartbeatService {
     this.communicationBus?.dispose();
     this.communicationBus = null;
     this.runner = null;
+    this.agentRunners.clear();
+    this.runnerDeps = null;
     this.circuitBreaker = null;
     this.metricsCollector = null;
     this.budgetForecasters.clear();
@@ -249,15 +326,6 @@ class SoulHeartbeatService {
   /** Lazily build (and cache) the HeartbeatRunner. */
   getRunner(): HeartbeatRunner {
     if (!this.runner) {
-      const soulRepo = createSoulRepoAdapter();
-      const hbLogRepo = createHeartbeatLogRepoAdapter();
-      const msgRepo = getAgentMessagesRepository();
-      const db = getAdapterSync();
-
-      this.communicationBus = new AgentCommunicationBus(msgRepo, this.createEventBusAdapter());
-      const budgetTracker = new BudgetTracker(db);
-      const agentEngine = this.createAgentEngine();
-
       this.circuitBreaker = new HeartbeatCircuitBreaker({
         failureThreshold: 3,
         cooldownMs: 60_000,
@@ -265,19 +333,50 @@ class SoulHeartbeatService {
       this.metricsCollector = new HeartbeatMetricsCollector({
         rollingWindowSize: 10,
       });
-
-      this.runner = new HeartbeatRunner(
-        agentEngine,
-        soulRepo,
-        this.communicationBus,
-        hbLogRepo,
-        budgetTracker,
-        this.createEventBusAdapter(),
-        this.circuitBreaker,
-        this.metricsCollector
-      );
+      this.runner = this.createRunner(this.circuitBreaker, this.metricsCollector);
     }
     return this.runner;
+  }
+
+  /** The runner owning `agentId`'s circuit breaker / metrics / forecaster. */
+  getRunnerFor(agentId: string): HeartbeatRunner {
+    let runner = this.agentRunners.get(agentId);
+    if (!runner) {
+      runner = this.createRunner(
+        new HeartbeatCircuitBreaker({ failureThreshold: 3, cooldownMs: 60_000 }),
+        new HeartbeatMetricsCollector({ rollingWindowSize: 10 })
+      );
+      this.agentRunners.set(agentId, runner);
+    }
+    return runner;
+  }
+
+  /** Build a runner over the shared engine / repos / communication bus. */
+  private createRunner(
+    circuitBreaker: HeartbeatCircuitBreaker,
+    metricsCollector: HeartbeatMetricsCollector
+  ): HeartbeatRunner {
+    if (!this.runnerDeps || !this.communicationBus) {
+      const msgRepo = getAgentMessagesRepository();
+      this.communicationBus = new AgentCommunicationBus(msgRepo, this.createEventBusAdapter());
+      this.runnerDeps = {
+        soulRepo: createSoulRepoAdapter(),
+        hbLogRepo: createHeartbeatLogRepoAdapter(),
+        budgetTracker: new BudgetTracker(getAdapterSync()),
+        agentEngine: this.createAgentEngine(),
+      };
+    }
+    const deps = this.runnerDeps;
+    return new HeartbeatRunner(
+      deps.agentEngine,
+      deps.soulRepo,
+      this.communicationBus,
+      deps.hbLogRepo,
+      deps.budgetTracker,
+      this.createEventBusAdapter(),
+      circuitBreaker,
+      metricsCollector
+    );
   }
 
   /**
@@ -296,13 +395,26 @@ class SoulHeartbeatService {
    * Run a heartbeat cycle for a specific agent. Called by the trigger
    * engine's 'run_heartbeat' action handler.
    */
+  runHeartbeatDetailed(
+    agentId: string,
+    force = false
+  ): ReturnType<HeartbeatRunner['runHeartbeat']> {
+    return this.getRunnerFor(agentId).runHeartbeat(agentId, force);
+  }
+
   async runHeartbeat(
     agentId: string,
     force = false
   ): Promise<{ success: boolean; error?: string }> {
     try {
-      const result = await this.getRunner().runHeartbeat(agentId, force);
+      const result = await this.runHeartbeatDetailed(agentId, force);
       if (result.ok) {
+        const failures = result.value.tasks.filter((task) => task.status === 'failure');
+        if (failures.length)
+          return {
+            success: false,
+            error: failures.map((task) => task.error || task.taskId).join('; '),
+          };
         log.info(`Heartbeat completed for agent ${agentId}`, {
           tasksRun: result.value.tasks.length,
           cost: result.value.totalCost,
@@ -311,6 +423,11 @@ class SoulHeartbeatService {
         return { success: true };
       } else {
         log.warn(`Heartbeat failed for agent ${agentId}: ${result.error.message}`);
+        // A soul paused before its trigger was synced (e.g. auto-paused by an
+        // older build) would otherwise fail like this every interval.
+        if (result.error.message === 'Soul not found or heartbeat disabled') {
+          await syncSoulHeartbeatTrigger(agentId);
+        }
         return { success: false, error: result.error.message };
       }
     } catch (err) {
@@ -409,7 +526,7 @@ class SoulHeartbeatService {
         });
 
         const provider = picked.provider || 'anthropic';
-        const model = picked.model || 'claude-sonnet-4-5-20250514';
+        const model = picked.model || getDefaultModelForProvider(provider)?.id || 'default';
 
         const fallbackProvider = ctxFallbackProvider ?? picked.fallbackProvider;
         const fallbackModel = ctxFallbackModel ?? picked.fallbackModel;
@@ -418,7 +535,17 @@ class SoulHeartbeatService {
             ? { provider: fallbackProvider, model: fallbackModel }
             : undefined;
 
-        const agent = await getOrCreateChatAgent(provider, model, fallback);
+        // Dedicated per-soul agent. The bare (provider, model, fallback) key is
+        // shared with the scheduler / channel routing / other souls: a second
+        // soul firing mid-task failed with "already processing", and every
+        // soul's prompts + replies were replayed into the next soul's task.
+        const agent = await getOrCreateChatAgent(
+          provider,
+          model,
+          fallback,
+          null,
+          `soul-heartbeat-${request.agentId}`
+        );
 
         // Inject crew context at the top of the task prompt when in a crew.
         const crewId = request.context?.crewId as string | undefined;
@@ -505,39 +632,6 @@ class SoulHeartbeatService {
             agent.chat(taskMessage, {
               onBeforeToolCall: gate
                 ? async (toolCall) => {
-                    // Soul autonomy enforcement (deny lists first). Meta-tools
-                    // (search_tools/use_tool/…) are always allowed — they are how
-                    // the agent reaches any tool and blocking them breaks the run.
-                    const isMetaTool = META_TOOL_BASE_NAMES.has(soulActionBaseName(toolCall.name));
-                    if (!isMetaTool) {
-                      if (toolMatchesSoulActions(toolCall.name, soulBlockedActions)) {
-                        return {
-                          approved: false,
-                          reason: `Tool '${toolCall.name}' is blocked by this soul's autonomy policy (blockedActions)`,
-                        };
-                      }
-                      // requiresApproval in an UNATTENDED heartbeat = no UI to
-                      // approve → fail closed (block), matching the non-interactive
-                      // downgrade the trigger 'tool' action applies.
-                      if (toolMatchesSoulActions(toolCall.name, soulRequiresApproval)) {
-                        return {
-                          approved: false,
-                          reason: `Tool '${toolCall.name}' requires approval and cannot be auto-approved in an unattended heartbeat`,
-                        };
-                      }
-                      // allowedActions, when set, is an allowlist: anything not on
-                      // it (and not a meta-tool) is denied.
-                      if (
-                        soulAllowedActions.length > 0 &&
-                        !toolMatchesSoulActions(toolCall.name, soulAllowedActions)
-                      ) {
-                        return {
-                          approved: false,
-                          reason: `Tool '${toolCall.name}' is not in this soul's allowedActions`,
-                        };
-                      }
-                    }
-
                     let parsedArgs: Record<string, unknown> | undefined;
                     if (toolCall.arguments) {
                       try {
@@ -546,6 +640,70 @@ class SoulHeartbeatService {
                         parsedArgs = undefined;
                       }
                     }
+
+                    // Soul autonomy enforcement (deny lists first), applied to the
+                    // tool(s) that will actually run: the meta-tools themselves are
+                    // never blocked (they are how the agent reaches any tool), but
+                    // a use_tool / batch_use_tool call is judged by what it dispatches.
+                    const governed = soulGovernedTools(toolCall.name, parsedArgs);
+                    if (governed === null) {
+                      return {
+                        approved: false,
+                        reason: `Tool '${toolCall.name}' call has no verifiable target tool`,
+                      };
+                    }
+                    // Deny lists match ANY spelling.
+                    const spellings = governed.flat();
+                    const blocked = spellings.find((n) =>
+                      toolMatchesSoulActions(n, soulBlockedActions)
+                    );
+                    if (blocked) {
+                      return {
+                        approved: false,
+                        reason: `Tool '${blocked}' is blocked by this soul's autonomy policy (blockedActions)`,
+                      };
+                    }
+                    // requiresApproval in an UNATTENDED heartbeat = no UI to
+                    // approve → fail closed (block), matching the non-interactive
+                    // downgrade the trigger 'tool' action applies.
+                    const needsApproval = spellings.find((n) =>
+                      toolMatchesSoulActions(n, soulRequiresApproval)
+                    );
+                    if (needsApproval) {
+                      return {
+                        approved: false,
+                        reason: `Tool '${needsApproval}' requires approval and cannot be auto-approved in an unattended heartbeat`,
+                      };
+                    }
+                    // Mail is irreversible and leaves the machine: unattended
+                    // runs may touch it only when the soul allows it by name.
+                    const unlistedMail = spellings.find(
+                      (n) =>
+                        MAIL_ACTION_TOOLS.has(soulActionBaseName(n)) &&
+                        !toolMatchesSoulActions(n, soulAllowedActions)
+                    );
+                    if (unlistedMail) {
+                      return {
+                        approved: false,
+                        reason: `Tool '${unlistedMail}' must be listed in this soul's allowedActions to run in an unattended heartbeat`,
+                      };
+                    }
+                    // allowedActions, when set, is an allowlist: anything not on
+                    // it (and not a meta-tool) is denied. It must admit the
+                    // spelling the dispatcher will actually run.
+                    const notAllowed =
+                      soulAllowedActions.length > 0
+                        ? governed
+                            .flatMap(([name, alias]) => spellingsToAllow(name!, alias ?? null))
+                            .find((n) => !toolMatchesSoulActions(n, soulAllowedActions))
+                        : undefined;
+                    if (notAllowed) {
+                      return {
+                        approved: false,
+                        reason: `Tool '${notAllowed}' is not in this soul's allowedActions`,
+                      };
+                    }
+
                     const decision = await gate.check({
                       actorId: request.agentId,
                       tool: toolCall.name,
@@ -583,7 +741,9 @@ class SoulHeartbeatService {
               provider as AIProvider,
               model,
               usage.promptTokens ?? 0,
-              usage.completionTokens ?? 0
+              usage.completionTokens ?? 0,
+              undefined,
+              usage
             )
           : undefined;
 
@@ -710,4 +870,12 @@ export async function runAgentHeartbeat(
   force = false
 ): Promise<{ success: boolean; error?: string }> {
   return getDefaultInstance().runHeartbeat(agentId, force);
+}
+
+/** Detailed task outcomes, using the same per-agent runner and circuit breaker as scheduled cycles. */
+export function runAgentHeartbeatDetailed(
+  agentId: string,
+  force = false
+): ReturnType<HeartbeatRunner['runHeartbeat']> {
+  return getDefaultInstance().runHeartbeatDetailed(agentId, force);
 }

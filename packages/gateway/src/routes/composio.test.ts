@@ -20,6 +20,7 @@ const mockComposioService = {
   getConnections: vi.fn(),
   initiateConnection: vi.fn(),
   waitForConnection: vi.fn(),
+  getConnection: vi.fn(),
   disconnect: vi.fn(),
   refreshConnection: vi.fn(),
   searchActions: vi.fn(),
@@ -280,15 +281,27 @@ describe('Composio Routes', () => {
 
   describe('GET /composio/connections/:id', () => {
     it('returns connection status', async () => {
-      mockComposioService.waitForConnection.mockResolvedValueOnce({ id: 'c1', status: 'ACTIVE' });
+      mockComposioService.getConnection.mockResolvedValueOnce({ id: 'c1', status: 'ACTIVE' });
       const res = await app.request('/composio/connections/c1');
       expect(res.status).toBe(200);
       const body = (await res.json()) as { data: { id: string } };
       expect(body.data.id).toBe('c1');
     });
 
-    it('returns 500 when waitForConnection throws', async () => {
-      mockComposioService.waitForConnection.mockRejectedValueOnce(new Error('Timeout'));
+    // F753: a plain read, not waitForConnection (which throws for every
+    // non-ACTIVE state), so a pending connection reports its status.
+    it('reports a pending connection status without waiting for it', async () => {
+      mockComposioService.getConnection.mockResolvedValueOnce({ id: 'c1', status: 'INITIATED' });
+      const res = await app.request('/composio/connections/c1');
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as { data: { status: string } };
+      expect(body.data.status).toBe('INITIATED');
+      expect(mockComposioService.getConnection).toHaveBeenCalledWith('c1');
+      expect(mockComposioService.waitForConnection).not.toHaveBeenCalled();
+    });
+
+    it('returns 500 when getConnection throws', async () => {
+      mockComposioService.getConnection.mockRejectedValueOnce(new Error('Not found'));
       const res = await app.request('/composio/connections/c1');
       expect(res.status).toBe(500);
     });

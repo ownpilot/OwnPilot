@@ -7,7 +7,6 @@
 
 import { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { useGateway } from '../hooks/useWebSocket';
-import { useSkipHome } from '../hooks/useSkipHome';
 import { useToast } from '../components/ToastProvider';
 import {
   MonitorCheck,
@@ -23,13 +22,7 @@ import {
   Zap,
   ChevronDown,
   ChevronRight,
-  Home,
-  Bell,
-  Eye,
-  Wrench,
-  AlertTriangle,
 } from '../components/icons';
-import { PageHomeTab } from '../components/PageHomeTab';
 
 // ============================================================================
 // Types
@@ -72,26 +65,12 @@ const CATEGORY_COLORS: Record<string, string> = {
 // Tabs
 // ============================================================================
 
-type TabId = 'home' | 'monitor';
-
-const TAB_LABELS: Record<TabId, string> = {
-  home: 'Home',
-  monitor: 'Monitor',
-};
-
 // ============================================================================
 // Component
 // ============================================================================
 
 export function EventMonitorPage() {
-  const [activeTab, setActiveTab] = useState<TabId>('home');
-
   // Skip home screen preference
-  const { skipHome, onSkipHomeChange } = useSkipHome({
-    pageName: 'eventmonitor',
-    defaultTab: 'monitor',
-    onNavigate: (tab) => setActiveTab(tab as TabId),
-  });
 
   const { send, subscribe, status } = useGateway();
   const toast = useToast();
@@ -112,6 +91,12 @@ export function EventMonitorPage() {
   pausedRef.current = paused;
   const eventsEndRef = useRef<HTMLDivElement>(null);
   const eventIdCounter = useRef(0);
+  // Patterns this page wants forwarded to its WS session. Server-side
+  // subscriptions live as long as the (shared, app-wide) socket session, so the
+  // set is replayed on every (re)connect and unsubscribed on unmount.
+  const wantedPatternsRef = useRef<Set<string>>(new Set(DEFAULT_PATTERNS));
+  const statusRef = useRef(status);
+  statusRef.current = status;
 
   // Subscribe to event:message, event:subscribed, event:publish:ack, event:publish:error
   // Also subscribe to raw legacy WS events (claw:*, orchestration:*, etc.)
@@ -144,11 +129,13 @@ export function EventMonitorPage() {
               return [...prev, { pattern: payload.pattern, active: true }];
             });
           } else {
+            wantedPatternsRef.current.delete(payload.pattern);
             toast.error(`Subscribe failed: ${payload.error}`);
           }
         }
       ),
       subscribe<{ pattern: string }>('event:unsubscribed', (payload) => {
+        wantedPatternsRef.current.delete(payload.pattern);
         setSubscriptions((prev) => prev.filter((s) => s.pattern !== payload.pattern));
       }),
       subscribe<{ type: string }>('event:publish:ack', (payload) => {
@@ -202,17 +189,38 @@ export function EventMonitorPage() {
     return () => unsubs.forEach((u) => u());
   }, [subscribe, toast]);
 
-  // Auto-subscribe to default patterns on connect
+  // (Re)subscribe on connect: a reconnect is a new server session with no
+  // subscriptions, so replay every wanted pattern, not just the defaults.
   useEffect(() => {
     if (status !== 'connected') return;
     // Small delay to let bridge initialize
     const timer = setTimeout(() => {
-      for (const pattern of DEFAULT_PATTERNS) {
+      for (const pattern of wantedPatternsRef.current) {
         send('event:subscribe', { pattern });
       }
     }, 500);
     return () => clearTimeout(timer);
   }, [status, send]);
+
+  // Release the server-side subscriptions on unmount; otherwise the gateway
+  // keeps pushing every matching event ('**' = all) to this browser.
+  useEffect(() => {
+    const wanted = wantedPatternsRef.current;
+    return () => {
+      if (statusRef.current !== 'connected') return;
+      for (const pattern of wanted) {
+        send('event:unsubscribe', { pattern });
+      }
+    };
+  }, [send]);
+
+  const requestSubscribe = useCallback(
+    (pattern: string) => {
+      wantedPatternsRef.current.add(pattern);
+      send('event:subscribe', { pattern });
+    },
+    [send]
+  );
 
   // Auto-scroll
   useEffect(() => {
@@ -229,12 +237,13 @@ export function EventMonitorPage() {
       toast.warning('Already subscribed to this pattern');
       return;
     }
-    send('event:subscribe', { pattern });
+    requestSubscribe(pattern);
     setNewPattern('');
-  }, [newPattern, subscriptions, send, toast]);
+  }, [newPattern, subscriptions, requestSubscribe, toast]);
 
   const handleRemovePattern = useCallback(
     (pattern: string) => {
+      wantedPatternsRef.current.delete(pattern);
       send('event:unsubscribe', { pattern });
     },
     [send]
@@ -263,10 +272,11 @@ export function EventMonitorPage() {
       )
     : events;
 
-  // Stats — memoize to avoid O(n) filter on every render
+  // Stats — memoize to avoid O(n) filter on every render. Keyed on the array,
+  // not its length: once the buffer is full (MAX_EVENTS) the length never changes.
   const eventsPerSec = useMemo(
     () => events.filter((e) => e.receivedAt > Date.now() - 10000).length / 10,
-    [events.length]
+    [events]
   );
 
   return (
@@ -312,315 +322,233 @@ export function EventMonitorPage() {
       </header>
 
       {/* Tabs */}
-      <div className="flex border-b border-border dark:border-dark-border px-6">
-        {(['home', 'monitor'] as TabId[]).map((tab) => (
-          <button
-            key={tab}
-            onClick={() => setActiveTab(tab)}
-            className={`flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px ${
-              activeTab === tab
-                ? 'border-primary text-primary'
-                : 'border-transparent text-text-muted dark:text-dark-text-muted hover:text-text-secondary dark:hover:text-dark-text-secondary hover:border-border dark:hover:border-dark-border'
-            }`}
-          >
-            {tab === 'home' && <Home className="w-3.5 h-3.5" />}
-            {tab === 'monitor' && <Activity className="w-3.5 h-3.5" />}
-            {TAB_LABELS[tab]}
-          </button>
-        ))}
-      </div>
-
-      {/* Home Tab */}
-      {activeTab === 'home' && (
-        <div className="flex-1 overflow-y-auto p-6">
-          <PageHomeTab
-            heroIcons={[
-              { icon: Activity, color: 'text-primary bg-primary/10' },
-              { icon: Bell, color: 'text-orange-500 bg-orange-500/10' },
-              { icon: Eye, color: 'text-violet-500 bg-violet-500/10' },
-            ]}
-            title="Real-Time Event Monitor"
-            subtitle="Watch system events as they happen — tool calls, agent actions, trigger executions, and errors in real time."
-            cta={{
-              label: 'Open Monitor',
-              icon: Activity,
-              onClick: () => setActiveTab('monitor'),
-            }}
-            skipHomeChecked={skipHome}
-            onSkipHomeChange={onSkipHomeChange}
-            skipHomeLabel="Skip this screen and go directly to Monitor"
-            features={[
-              {
-                icon: Activity,
-                color: 'text-primary bg-primary/10',
-                title: 'Live Stream',
-                description: 'Watch events flow through the system in real time.',
-              },
-              {
-                icon: Filter,
-                color: 'text-orange-500 bg-orange-500/10',
-                title: 'Event Filtering',
-                description: 'Filter events by type, source, or pattern.',
-              },
-              {
-                icon: Wrench,
-                color: 'text-emerald-500 bg-emerald-500/10',
-                title: 'Tool Tracking',
-                description: 'Monitor tool calls and their results.',
-              },
-              {
-                icon: AlertTriangle,
-                color: 'text-violet-500 bg-violet-500/10',
-                title: 'Error Detection',
-                description: 'Spot errors and issues as they occur.',
-              },
-            ]}
-            steps={[
-              { title: 'Open the monitor', detail: 'Start watching live events.' },
-              { title: 'Filter by event type', detail: 'Focus on specific event categories.' },
-              { title: 'Watch events flow in', detail: 'See real-time system activity.' },
-              { title: 'Inspect event details', detail: 'Click any event for full details.' },
-            ]}
-            quickActions={[
-              {
-                icon: Activity,
-                label: 'View Monitor',
-                description: 'Open the live event stream.',
-                onClick: () => setActiveTab('monitor'),
-              },
-            ]}
-          />
-        </div>
-      )}
 
       {/* Monitor Tab */}
-      {activeTab === 'monitor' && (
-        <>
-          {/* Stats Bar */}
-          <div className="flex items-center gap-4 px-6 py-2 border-b border-border dark:border-dark-border bg-bg-secondary dark:bg-dark-bg-secondary text-xs shrink-0">
-            <span className="flex items-center gap-1.5 text-text-muted dark:text-dark-text-muted">
-              <Activity className="w-3 h-3" />
-              {eventsPerSec.toFixed(1)} evt/s
-            </span>
-            <span className="flex items-center gap-1.5 text-text-muted dark:text-dark-text-muted">
-              <Zap className="w-3 h-3" />
-              {events.length} total
-            </span>
-            <span className="flex items-center gap-1.5 text-text-muted dark:text-dark-text-muted">
-              <Clock className="w-3 h-3" />
-              {status === 'connected' ? (
-                <span className="text-success">Connected</span>
-              ) : (
-                <span className="text-error">{status}</span>
-              )}
-            </span>
-            <label className="flex items-center gap-1.5 ml-auto cursor-pointer text-text-muted dark:text-dark-text-muted">
-              <input
-                type="checkbox"
-                checked={autoScroll}
-                onChange={(e) => setAutoScroll(e.target.checked)}
-                className="rounded border-border"
-              />
-              Auto-scroll
-            </label>
-          </div>
+      <>
+        {/* Stats Bar */}
+        <div className="flex items-center gap-4 px-6 py-2 border-b border-border dark:border-dark-border bg-bg-secondary dark:bg-dark-bg-secondary text-xs shrink-0">
+          <span className="flex items-center gap-1.5 text-text-muted dark:text-dark-text-muted">
+            <Activity className="w-3 h-3" />
+            {eventsPerSec.toFixed(1)} evt/s
+          </span>
+          <span className="flex items-center gap-1.5 text-text-muted dark:text-dark-text-muted">
+            <Zap className="w-3 h-3" />
+            {events.length} total
+          </span>
+          <span className="flex items-center gap-1.5 text-text-muted dark:text-dark-text-muted">
+            <Clock className="w-3 h-3" />
+            {status === 'connected' ? (
+              <span className="text-success">Connected</span>
+            ) : (
+              <span className="text-error">{status}</span>
+            )}
+          </span>
+          <label className="flex items-center gap-1.5 ml-auto cursor-pointer text-text-muted dark:text-dark-text-muted">
+            <input
+              type="checkbox"
+              checked={autoScroll}
+              onChange={(e) => setAutoScroll(e.target.checked)}
+              className="rounded border-border"
+            />
+            Auto-scroll
+          </label>
+        </div>
 
-          {/* Publish Panel (collapsible) */}
-          {showPublish && (
-            <div className="px-6 py-3 border-b border-border dark:border-dark-border bg-bg-tertiary dark:bg-dark-bg-tertiary shrink-0 animate-fade-in-up">
-              <div className="flex items-center gap-2 mb-2">
-                <Send className="w-4 h-4 text-primary" />
-                <span className="text-sm font-medium text-text-primary dark:text-dark-text-primary">
-                  Publish Event
-                </span>
-                <span className="text-xs text-text-muted dark:text-dark-text-muted">
-                  (external.* or client.* only)
-                </span>
-              </div>
-              <div className="flex gap-2">
+        {/* Publish Panel (collapsible) */}
+        {showPublish && (
+          <div className="px-6 py-3 border-b border-border dark:border-dark-border bg-bg-tertiary dark:bg-dark-bg-tertiary shrink-0 animate-fade-in-up">
+            <div className="flex items-center gap-2 mb-2">
+              <Send className="w-4 h-4 text-primary" />
+              <span className="text-sm font-medium text-text-primary dark:text-dark-text-primary">
+                Publish Event
+              </span>
+              <span className="text-xs text-text-muted dark:text-dark-text-muted">
+                (external.* or client.* only)
+              </span>
+            </div>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={publishType}
+                onChange={(e) => setPublishType(e.target.value)}
+                placeholder="external.my-event"
+                className="flex-1 px-3 py-1.5 text-sm bg-bg-primary dark:bg-dark-bg-primary border border-border dark:border-dark-border rounded-lg text-text-primary dark:text-dark-text-primary placeholder:text-text-muted"
+              />
+              <input
+                type="text"
+                value={publishData}
+                onChange={(e) => setPublishData(e.target.value)}
+                placeholder='{"key": "value"}'
+                className="flex-[2] px-3 py-1.5 text-sm bg-bg-primary dark:bg-dark-bg-primary border border-border dark:border-dark-border rounded-lg font-mono text-text-primary dark:text-dark-text-primary placeholder:text-text-muted"
+              />
+              <button
+                onClick={handlePublish}
+                className="px-4 py-1.5 text-sm bg-primary hover:bg-primary-dark text-white rounded-lg transition-colors"
+              >
+                Send
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Main Content */}
+        <div className="flex flex-1 min-h-0">
+          {/* Sidebar: Subscriptions */}
+          <div className="w-64 border-r border-border dark:border-dark-border flex flex-col shrink-0">
+            <div className="px-4 py-3 border-b border-border dark:border-dark-border">
+              <span className="text-xs font-semibold uppercase text-text-muted dark:text-dark-text-muted tracking-wider">
+                Subscriptions
+              </span>
+            </div>
+
+            {/* Add pattern */}
+            <div className="px-3 py-2 border-b border-border dark:border-dark-border">
+              <div className="flex gap-1">
                 <input
                   type="text"
-                  value={publishType}
-                  onChange={(e) => setPublishType(e.target.value)}
-                  placeholder="external.my-event"
-                  className="flex-1 px-3 py-1.5 text-sm bg-bg-primary dark:bg-dark-bg-primary border border-border dark:border-dark-border rounded-lg text-text-primary dark:text-dark-text-primary placeholder:text-text-muted"
-                />
-                <input
-                  type="text"
-                  value={publishData}
-                  onChange={(e) => setPublishData(e.target.value)}
-                  placeholder='{"key": "value"}'
-                  className="flex-[2] px-3 py-1.5 text-sm bg-bg-primary dark:bg-dark-bg-primary border border-border dark:border-dark-border rounded-lg font-mono text-text-primary dark:text-dark-text-primary placeholder:text-text-muted"
+                  value={newPattern}
+                  onChange={(e) => setNewPattern(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && handleAddPattern()}
+                  placeholder="agent.*"
+                  className="flex-1 px-2 py-1 text-xs bg-bg-primary dark:bg-dark-bg-primary border border-border dark:border-dark-border rounded text-text-primary dark:text-dark-text-primary placeholder:text-text-muted"
                 />
                 <button
-                  onClick={handlePublish}
-                  className="px-4 py-1.5 text-sm bg-primary hover:bg-primary-dark text-white rounded-lg transition-colors"
+                  onClick={handleAddPattern}
+                  className="px-2 py-1 bg-primary hover:bg-primary-dark text-white rounded transition-colors"
                 >
-                  Send
+                  <Plus className="w-3 h-3" />
                 </button>
               </div>
             </div>
-          )}
 
-          {/* Main Content */}
-          <div className="flex flex-1 min-h-0">
-            {/* Sidebar: Subscriptions */}
-            <div className="w-64 border-r border-border dark:border-dark-border flex flex-col shrink-0">
-              <div className="px-4 py-3 border-b border-border dark:border-dark-border">
-                <span className="text-xs font-semibold uppercase text-text-muted dark:text-dark-text-muted tracking-wider">
-                  Subscriptions
-                </span>
-              </div>
-
-              {/* Add pattern */}
-              <div className="px-3 py-2 border-b border-border dark:border-dark-border">
-                <div className="flex gap-1">
-                  <input
-                    type="text"
-                    value={newPattern}
-                    onChange={(e) => setNewPattern(e.target.value)}
-                    onKeyDown={(e) => e.key === 'Enter' && handleAddPattern()}
-                    placeholder="agent.*"
-                    className="flex-1 px-2 py-1 text-xs bg-bg-primary dark:bg-dark-bg-primary border border-border dark:border-dark-border rounded text-text-primary dark:text-dark-text-primary placeholder:text-text-muted"
-                  />
-                  <button
-                    onClick={handleAddPattern}
-                    className="px-2 py-1 bg-primary hover:bg-primary-dark text-white rounded transition-colors"
-                  >
-                    <Plus className="w-3 h-3" />
-                  </button>
+            {/* Subscription list */}
+            <div className="flex-1 overflow-y-auto">
+              {subscriptions.length === 0 ? (
+                <div className="px-4 py-6 text-center text-xs text-text-muted dark:text-dark-text-muted">
+                  No subscriptions yet
                 </div>
-              </div>
-
-              {/* Subscription list */}
-              <div className="flex-1 overflow-y-auto">
-                {subscriptions.length === 0 ? (
-                  <div className="px-4 py-6 text-center text-xs text-text-muted dark:text-dark-text-muted">
-                    No subscriptions yet
-                  </div>
-                ) : (
-                  subscriptions.map((sub) => (
-                    <div
-                      key={sub.pattern}
-                      className="flex items-center justify-between px-3 py-2 hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary group"
-                    >
-                      <span className="text-xs font-mono text-text-primary dark:text-dark-text-primary truncate">
-                        {sub.pattern}
-                      </span>
-                      <button
-                        onClick={() => handleRemovePattern(sub.pattern)}
-                        className="opacity-0 group-hover:opacity-100 p-0.5 hover:bg-error/10 rounded transition-all"
-                      >
-                        <X className="w-3 h-3 text-error" />
-                      </button>
-                    </div>
-                  ))
-                )}
-              </div>
-
-              {/* Quick patterns */}
-              <div className="px-3 py-2 border-t border-border dark:border-dark-border">
-                <span className="text-[10px] font-semibold uppercase text-text-muted dark:text-dark-text-muted tracking-wider mb-1 block">
-                  Quick Add
-                </span>
-                <div className="flex flex-wrap gap-1">
-                  {['agent.*', 'trigger.*', 'channel.**', 'gateway.**', 'external.**'].map((p) => (
+              ) : (
+                subscriptions.map((sub) => (
+                  <div
+                    key={sub.pattern}
+                    className="flex items-center justify-between px-3 py-2 hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary group"
+                  >
+                    <span className="text-xs font-mono text-text-primary dark:text-dark-text-primary truncate">
+                      {sub.pattern}
+                    </span>
                     <button
-                      key={p}
-                      onClick={() => {
-                        if (!subscriptions.some((s) => s.pattern === p)) {
-                          send('event:subscribe', { pattern: p });
-                        }
-                      }}
-                      disabled={subscriptions.some((s) => s.pattern === p)}
-                      className="px-1.5 py-0.5 text-[10px] font-mono bg-bg-tertiary dark:bg-dark-bg-tertiary rounded hover:bg-primary/10 disabled:opacity-40 text-text-secondary dark:text-dark-text-secondary transition-colors"
+                      onClick={() => handleRemovePattern(sub.pattern)}
+                      className="opacity-0 group-hover:opacity-100 p-0.5 hover:bg-error/10 rounded transition-all"
                     >
-                      {p}
+                      <X className="w-3 h-3 text-error" />
                     </button>
-                  ))}
-                </div>
-              </div>
+                  </div>
+                ))
+              )}
             </div>
 
-            {/* Event Stream */}
-            <div className="flex-1 flex flex-col min-w-0">
-              {/* Filter */}
-              <div className="px-4 py-2 border-b border-border dark:border-dark-border shrink-0">
-                <div className="relative">
-                  <Filter className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-text-muted" />
-                  <input
-                    type="text"
-                    value={filterText}
-                    onChange={(e) => setFilterText(e.target.value)}
-                    placeholder="Filter by type or source..."
-                    className="w-full pl-8 pr-3 py-1.5 text-xs bg-bg-primary dark:bg-dark-bg-primary border border-border dark:border-dark-border rounded-lg text-text-primary dark:text-dark-text-primary placeholder:text-text-muted"
-                  />
-                </div>
-              </div>
-
-              {/* Event List */}
-              <div className="flex-1 overflow-y-auto font-mono text-xs">
-                {filteredEvents.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center h-full text-text-muted dark:text-dark-text-muted">
-                    <MonitorCheck className="w-8 h-8 mb-2 opacity-30" />
-                    <span className="text-sm">
-                      {events.length === 0 ? 'Waiting for events...' : 'No events match the filter'}
-                    </span>
-                    {paused && <span className="text-xs text-warning mt-1">Stream paused</span>}
-                  </div>
-                ) : (
-                  <div className="divide-y divide-border/50 dark:divide-dark-border/50">
-                    {filteredEvents.map((event) => (
-                      <EventRow
-                        key={event.id}
-                        event={event}
-                        isSelected={selectedEvent?.id === event.id}
-                        onClick={() =>
-                          setSelectedEvent(selectedEvent?.id === event.id ? null : event)
-                        }
-                      />
-                    ))}
-                    <div ref={eventsEndRef} />
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Detail Panel */}
-            {selectedEvent && (
-              <div className="w-80 border-l border-border dark:border-dark-border flex flex-col shrink-0">
-                <div className="flex items-center justify-between px-4 py-3 border-b border-border dark:border-dark-border">
-                  <span className="text-xs font-semibold uppercase text-text-muted dark:text-dark-text-muted tracking-wider">
-                    Event Detail
-                  </span>
+            {/* Quick patterns */}
+            <div className="px-3 py-2 border-t border-border dark:border-dark-border">
+              <span className="text-[10px] font-semibold uppercase text-text-muted dark:text-dark-text-muted tracking-wider mb-1 block">
+                Quick Add
+              </span>
+              <div className="flex flex-wrap gap-1">
+                {['agent.*', 'trigger.*', 'channel.**', 'gateway.**', 'external.**'].map((p) => (
                   <button
-                    onClick={() => setSelectedEvent(null)}
-                    className="p-0.5 hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary rounded"
+                    key={p}
+                    onClick={() => {
+                      if (!subscriptions.some((s) => s.pattern === p)) {
+                        requestSubscribe(p);
+                      }
+                    }}
+                    disabled={subscriptions.some((s) => s.pattern === p)}
+                    className="px-1.5 py-0.5 text-[10px] font-mono bg-bg-tertiary dark:bg-dark-bg-tertiary rounded hover:bg-primary/10 disabled:opacity-40 text-text-secondary dark:text-dark-text-secondary transition-colors"
                   >
-                    <X className="w-3.5 h-3.5 text-text-muted" />
+                    {p}
                   </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Event Stream */}
+          <div className="flex-1 flex flex-col min-w-0">
+            {/* Filter */}
+            <div className="px-4 py-2 border-b border-border dark:border-dark-border shrink-0">
+              <div className="relative">
+                <Filter className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-text-muted" />
+                <input
+                  type="text"
+                  value={filterText}
+                  onChange={(e) => setFilterText(e.target.value)}
+                  placeholder="Filter by type or source..."
+                  className="w-full pl-8 pr-3 py-1.5 text-xs bg-bg-primary dark:bg-dark-bg-primary border border-border dark:border-dark-border rounded-lg text-text-primary dark:text-dark-text-primary placeholder:text-text-muted"
+                />
+              </div>
+            </div>
+
+            {/* Event List */}
+            <div className="flex-1 overflow-y-auto font-mono text-xs">
+              {filteredEvents.length === 0 ? (
+                <div className="flex flex-col items-center justify-center h-full text-text-muted dark:text-dark-text-muted">
+                  <MonitorCheck className="w-8 h-8 mb-2 opacity-30" />
+                  <span className="text-sm">
+                    {events.length === 0 ? 'Waiting for events...' : 'No events match the filter'}
+                  </span>
+                  {paused && <span className="text-xs text-warning mt-1">Stream paused</span>}
                 </div>
-                <div className="flex-1 overflow-y-auto p-4 space-y-3">
-                  <DetailField label="Type" value={selectedEvent.type} mono />
-                  <DetailField label="Source" value={selectedEvent.source} />
-                  <DetailField
-                    label="Timestamp"
-                    value={new Date(selectedEvent.timestamp).toLocaleString()}
-                  />
-                  <div>
-                    <span className="text-[10px] font-semibold uppercase text-text-muted dark:text-dark-text-muted tracking-wider block mb-1">
-                      Data
-                    </span>
-                    <pre className="p-2 bg-bg-primary dark:bg-dark-bg-primary rounded text-[11px] text-text-primary dark:text-dark-text-primary overflow-x-auto whitespace-pre-wrap break-words max-h-96">
-                      {JSON.stringify(selectedEvent.data, null, 2)}
-                    </pre>
-                  </div>
+              ) : (
+                <div className="divide-y divide-border/50 dark:divide-dark-border/50">
+                  {filteredEvents.map((event) => (
+                    <EventRow
+                      key={event.id}
+                      event={event}
+                      isSelected={selectedEvent?.id === event.id}
+                      onClick={() =>
+                        setSelectedEvent(selectedEvent?.id === event.id ? null : event)
+                      }
+                    />
+                  ))}
+                  <div ref={eventsEndRef} />
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Detail Panel */}
+          {selectedEvent && (
+            <div className="w-80 border-l border-border dark:border-dark-border flex flex-col shrink-0">
+              <div className="flex items-center justify-between px-4 py-3 border-b border-border dark:border-dark-border">
+                <span className="text-xs font-semibold uppercase text-text-muted dark:text-dark-text-muted tracking-wider">
+                  Event Detail
+                </span>
+                <button
+                  onClick={() => setSelectedEvent(null)}
+                  className="p-0.5 hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary rounded"
+                >
+                  <X className="w-3.5 h-3.5 text-text-muted" />
+                </button>
+              </div>
+              <div className="flex-1 overflow-y-auto p-4 space-y-3">
+                <DetailField label="Type" value={selectedEvent.type} mono />
+                <DetailField label="Source" value={selectedEvent.source} />
+                <DetailField
+                  label="Timestamp"
+                  value={new Date(selectedEvent.timestamp).toLocaleString()}
+                />
+                <div>
+                  <span className="text-[10px] font-semibold uppercase text-text-muted dark:text-dark-text-muted tracking-wider block mb-1">
+                    Data
+                  </span>
+                  <pre className="p-2 bg-bg-primary dark:bg-dark-bg-primary rounded text-[11px] text-text-primary dark:text-dark-text-primary overflow-x-auto whitespace-pre-wrap break-words max-h-96">
+                    {JSON.stringify(selectedEvent.data, null, 2)}
+                  </pre>
                 </div>
               </div>
-            )}
-          </div>
-        </>
-      )}
+            </div>
+          )}
+        </div>
+      </>
     </div>
   );
 }

@@ -12,51 +12,104 @@
   },
   "models": [
     {
-      "id": "kimi-k2.7-code-1100b",
-      "name": "Kimi K2.7 Code",
-      "contextWindow": 262144,
+      "id": "deepseek-v4.1-flash-1017-tl5",
+      "name": "DeepSeek V4.1 Flash 1017",
+      "contextWindow": 1048576,
       "maxOutput": 81920,
-      "inputPrice": 0.86,
-      "outputPrice": 3,
+      "inputPrice": 0.279125,
+      "outputPrice": 1.1165,
+      "cacheReadPrice": 0.11165,
       "capabilities": [
         "chat",
-        "vision",
         "function_calling",
         "json_mode",
         "reasoning",
         "streaming"
       ],
       "default": true,
-      "releaseDate": "2026-06-12"
+      "releaseDate": "2026-10-17"
     },
     {
-      "id": "qwen3.6-35b",
-      "name": "Qwen3.6 35B-A3B",
-      "contextWindow": 256000,
-      "maxOutput": 32768,
-      "inputPrice": 0.15,
-      "outputPrice": 0.5,
+      "id": "kolibri-1-tl5",
+      "name": "Kolibri 1",
+      "contextWindow": 262144,
+      "maxOutput": 81920,
+      "inputPrice": 0.167475,
+      "outputPrice": 0.614075,
+      "cacheReadPrice": 0.0837375,
       "capabilities": [
         "chat",
-        "vision",
         "function_calling",
         "json_mode",
         "reasoning",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-04-17"
+      "releaseDate": "2026-10-03"
+    },
+    {
+      "id": "deepseek-v4.1-flash-552b",
+      "name": "DeepSeek V4.1 Flash",
+      "contextWindow": 1048576,
+      "maxOutput": 81920,
+      "inputPrice": 0.280375,
+      "outputPrice": 1.1215,
+      "cacheReadPrice": 0.11215,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-10"
+    },
+    {
+      "id": "qwen3.8-27b",
+      "name": "Qwen3.8 27B",
+      "contextWindow": 262144,
+      "maxOutput": 131072,
+      "inputPrice": 0.167475,
+      "outputPrice": 0.725725,
+      "cacheReadPrice": 0.0837375,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-14"
+    },
+    {
+      "id": "glm5.3-754b",
+      "name": "GLM-5.3",
+      "contextWindow": 524288,
+      "maxOutput": 81920,
+      "inputPrice": 1.1215,
+      "outputPrice": 3.92525,
+      "cacheReadPrice": 0.280375,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-14"
     },
     {
       "id": "gemma4-26b",
       "name": "Gemma 4 26B A4B IT",
       "contextWindow": 256000,
       "maxOutput": 32768,
-      "inputPrice": 0.1,
-      "outputPrice": 0.5,
+      "inputPrice": 0.11215,
+      "outputPrice": 0.56075,
       "capabilities": [
         "chat",
-        "vision",
         "function_calling",
         "json_mode",
         "reasoning",
@@ -70,11 +123,10 @@
       "name": "Mistral Small 4",
       "contextWindow": 262144,
       "maxOutput": 81920,
-      "inputPrice": 0.2,
-      "outputPrice": 0.6,
+      "inputPrice": 0.2243,
+      "outputPrice": 0.6729,
       "capabilities": [
         "chat",
-        "vision",
         "function_calling",
         "reasoning",
         "streaming"
@@ -83,28 +135,12 @@
       "releaseDate": "2026-03-16"
     },
     {
-      "id": "minimax-m2.5-230b",
-      "name": "MiniMax-M2.5",
-      "contextWindow": 196608,
-      "maxOutput": 65536,
-      "inputPrice": 0.25,
-      "outputPrice": 1.2,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-02-12"
-    },
-    {
       "id": "gpt-oss-120b",
       "name": "GPT OSS 120B",
       "contextWindow": 128000,
-      "maxOutput": 32768,
-      "inputPrice": 0.15,
-      "outputPrice": 0.55,
+      "maxOutput": 128000,
+      "inputPrice": 0.168225,
+      "outputPrice": 0.616825,
       "capabilities": [
         "chat",
         "function_calling",

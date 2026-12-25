@@ -76,56 +76,49 @@ export const autonomyApi = {
 
 // ---- Agent Command Center ----
 
-interface SoulStats {
-  totalCycles: number;
-  totalCost: number;
-  avgDurationMs: number;
-  failureRate: number;
-}
-interface SoulHealth {
-  status: string;
-  score: number;
+interface RuntimeHealth {
+  status: 'healthy' | 'watch' | 'failed' | 'idle' | 'unknown' | 'not_applicable';
+  score: number | null;
   signals: string[];
   recommendations: string[];
-  totalCycles: number;
-  totalCost: number;
-  failureRate: number;
 }
-interface CrewStats {
-  totalCrews: number;
-  totalCycles: number;
-  totalCost: number;
-  failureRate: number;
-  byStatus: Record<string, number>;
+interface RuntimeSection<T> {
+  stats: T | null;
+  health: RuntimeHealth;
 }
-interface CrewHealth {
-  status: string;
-  score: number;
-  signals: string[];
-  recommendations: string[];
-  totalCrews: number;
-  pausedCrews: number;
-}
-interface ClawStats {
-  total: number;
-  running: number;
-  totalCost: number;
-  totalCycles: number;
-  byMode: Record<string, number>;
-  byState: Record<string, number>;
-}
-interface ClawHealth {
-  status: string;
-  score: number;
-  signals: string[];
-  recommendations: string[];
-  needsAttention: number;
-}
-
 export interface AgentOverview {
-  soul: { stats: SoulStats; health: SoulHealth };
-  crew: { stats: CrewStats; health: CrewHealth };
-  claw: { stats: ClawStats; health: ClawHealth };
+  observedAt: string;
+  errors: string[];
+  soul: RuntimeSection<{
+    totalCycles: number;
+    totalCost: number;
+    avgDurationMs: number;
+    failureRate: number;
+  }>;
+  crew: RuntimeSection<{ totalCrews: number; byStatus: Record<string, number> }>;
+  claw: RuntimeSection<{
+    total: number;
+    running: number;
+    totalCost: number;
+    totalCycles: number;
+    byMode: Record<string, number>;
+    byState: Record<string, number>;
+  }>;
+  coding: RuntimeSection<{
+    total: number;
+    running: number;
+    failed: number;
+    byState: Record<string, number>;
+    byProvider: Record<string, number>;
+  }>;
+  summary: {
+    totalSouls: number | null;
+    totalCrews: number | null;
+    activeSouls: number | null;
+    runningRuntimes: number | null;
+  };
+  totalCost: number | null;
+  costScope: string;
 }
 
 export const agentsOverviewApi = {
@@ -240,6 +233,8 @@ export const systemApi = {
   exportCsvTable: (table: string, adminKey?: string) =>
     apiClient.get<string>(`/db/export/csv/${table}`, {
       headers: adminKey ? { 'X-Admin-Key': adminKey } : undefined,
+      // The gateway answers with a raw text/csv body, not the JSON envelope.
+      responseType: 'text',
     }),
   importCsv: (table: string, csvContent: string, adminKey?: string) =>
     apiClient.post<{ imported: number; errors: number; message: string }>(
@@ -317,8 +312,12 @@ export const dashboardApi = {
   briefing: (options?: RequestOptions) =>
     apiClient.get<{ aiBriefing?: AIBriefing; error?: string }>('/dashboard/briefing', options),
   /** Returns raw Response for SSE stream parsing */
-  briefingStream: (options?: StreamOptions) =>
-    apiClient.stream('/dashboard/briefing/stream', {}, options),
+  briefingStream: (options?: StreamOptions) => {
+    const { provider, model } = options?.params ?? {};
+    // The stream route reads selection from POST JSON, unlike the cached GET.
+    const selection = provider === undefined && model === undefined ? {} : { provider, model };
+    return apiClient.stream('/dashboard/briefing/stream', selection, options);
+  },
 };
 
 // ---- Model Configs ----
@@ -471,12 +470,12 @@ export const channelsApi = {
       `/channels/${channelId}/revoke-owner`
     ),
   approvePairing: (platform: string, code: string) =>
-    apiClient.post<{ success: boolean; message?: string }>(`/dm-pairing/approve`, {
+    apiClient.post<{ success: boolean; message?: string }>(`/channels/dm-pairing/approve`, {
       platform,
       code,
     }),
   denyPairing: (platform: string, platformUserId: string) =>
-    apiClient.post<{ success: boolean; message?: string }>(`/dm-pairing/deny`, {
+    apiClient.post<{ success: boolean; message?: string }>(`/channels/dm-pairing/deny`, {
       platform,
       platformUserId,
     }),
@@ -489,7 +488,7 @@ export const channelsApi = {
         expiresAt: string;
       }>;
       count: number;
-    }>(`/dm-pairing/pending/${platform}`),
+    }>(`/channels/dm-pairing/pending/${platform}`),
 };
 
 // ---- Expenses ----

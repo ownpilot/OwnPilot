@@ -126,8 +126,7 @@ describe('POST /auth/oauth/device/start', () => {
     expect(json.error.code).toBe('VALIDATION_ERROR');
   });
 
-  it('returns 400 for provider that fails sanitizeProviderName', async () => {
-    // Invalid chars that sanitizeProviderName strips to ''
+  it('returns 400 for an invalid provider ID', async () => {
     const res = await post({ provider: '!!!' });
     expect(res.status).toBe(400);
   });
@@ -193,8 +192,7 @@ describe('POST /auth/signout', () => {
 
     const json = await res.json();
     expect(json.data.signedOut).toBe(true);
-    // sanitizeProviderName uppercases the provider id before passing to the service
-    expect(mockSignOut).toHaveBeenCalledWith('OPENAI');
+    expect(mockSignOut).toHaveBeenCalledWith('openai');
   });
 
   it('returns 400 VALIDATION_ERROR for missing provider', async () => {
@@ -224,7 +222,7 @@ describe('PUT /auth/config/:provider', () => {
 
     const json = await res.json();
     expect(json.data.override).toEqual({ clientId: 'my-client-id' });
-    expect(mockSetOverride).toHaveBeenCalledWith('OPENAI', { clientId: 'my-client-id' });
+    expect(mockSetOverride).toHaveBeenCalledWith('openai', { clientId: 'my-client-id' });
   });
 
   it('rejects empty body — use DELETE instead', async () => {

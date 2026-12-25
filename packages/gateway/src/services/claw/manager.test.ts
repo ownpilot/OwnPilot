@@ -1888,4 +1888,172 @@ describe('ClawManager', () => {
       expect(mockRunCycle).toHaveBeenCalledTimes(1);
     });
   });
+
+  describe('lifecycle ownership', () => {
+    function deferred<T = void>() {
+      let resolve!: (v: T) => void;
+      const promise = new Promise<T>((r) => (resolve = r));
+      return { promise, resolve };
+    }
+    const flush = async () => {
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+    };
+    // ClawRunner resolves (never rejects) a cancelled pipeline with a failed
+    // result — mirror that contract here.
+    const cancellableCycle = () =>
+      mockRunCycle.mockImplementation(
+        (_s: ClawSession, signal: AbortSignal) =>
+          new Promise<ClawCycleResult>((resolve) => {
+            signal.addEventListener('abort', () =>
+              resolve(makeCycleResult({ success: false, error: 'Cancelled', outputMessage: '' }))
+            );
+          })
+      );
+    function captureStopEvents(): string[] {
+      const reasons: string[] = [];
+      mockGetEventSystem.mockReturnValue({
+        emit: vi.fn((type: string, _src: string, data: { reason?: string }) => {
+          if (type === 'claw.stopped') reasons.push(String(data.reason));
+        }),
+        on: vi.fn(() => vi.fn()),
+        off: vi.fn(),
+      } as never);
+      return reasons;
+    }
+    afterEach(() => {
+      mockGetEventSystem.mockImplementation(() => ({ emit: vi.fn(), on: vi.fn(() => vi.fn()) }));
+    });
+
+    it('a steer that cancels a resolving cycle restarts on the next tick without counting an error', async () => {
+      const repo = setupRepo(makeConfig());
+      cancellableCycle();
+      await manager.startClaw('claw-1', 'user-1');
+      await vi.advanceTimersByTimeAsync(500);
+
+      await manager.steerClaw('claw-1', 'user-1', 'go left');
+      await flush();
+      await vi.advanceTimersByTimeAsync(1);
+
+      expect(mockRunCycle).toHaveBeenCalledTimes(2);
+      expect((mockRunCycle.mock.calls[1]![0] as ClawSession).inbox).toContain('[STEER] go left');
+      const session = manager.getSession('claw-1')!;
+      expect(session.consecutiveErrors).toBe(0);
+      expect(session.recentFailures).toHaveLength(0);
+      expect(repo.saveHistory).not.toHaveBeenCalled();
+    });
+
+    it('a stop that cancels a resolving cycle keeps the terminal state "stopped"', async () => {
+      const reasons = captureStopEvents();
+      const repo = setupRepo(makeConfig({ stopCondition: 'on_error' }));
+      const gate = deferred();
+      let gateStop = false;
+      repo.saveSession.mockImplementation(async (_id: string, data: { state: string }) => {
+        if (gateStop && data.state === 'stopped') {
+          gateStop = false;
+          await gate.promise; // stop's DB write still in flight
+        }
+      });
+      cancellableCycle();
+      await manager.startClaw('claw-1', 'user-1');
+      await vi.advanceTimersByTimeAsync(500);
+
+      gateStop = true;
+      const stopping = manager.stopClaw('claw-1', 'user-1');
+      await flush(); // cancelled cycle's continuation runs before the persist settles
+      gate.resolve();
+      await stopping;
+
+      expect(repo.saveSession.mock.calls.at(-1)?.[1]?.state).toBe('stopped');
+      expect(reasons).toEqual(['user']);
+      expect(repo.saveHistory).not.toHaveBeenCalled();
+    });
+
+    it('single-shot over budget stays failed (not overwritten to completed)', async () => {
+      const reasons = captureStopEvents();
+      const repo = setupRepo(
+        makeConfig({
+          mode: 'single-shot',
+          limits: { ...makeConfig().limits, totalBudgetUsd: 1 },
+        })
+      );
+      repo.loadSession.mockResolvedValue({
+        cyclesCompleted: 1,
+        totalToolCalls: 0,
+        totalCostUsd: 2,
+        lastCycleAt: null,
+        lastCycleDurationMs: null,
+        lastCycleError: null,
+        startedAt: new Date(),
+        persistentContext: {},
+        inbox: [],
+        artifacts: [],
+        pendingEscalation: null,
+      });
+
+      await manager.startClaw('claw-1', 'user-1');
+
+      expect(repo.saveSession.mock.calls.at(-1)?.[1]?.state).toBe('failed');
+      expect(reasons).toEqual(['budget_exceeded']);
+    });
+
+    it('overlapping stops of one claw run the teardown once', async () => {
+      const reasons = captureStopEvents();
+      const repo = setupRepo(makeConfig({ mode: 'interval', intervalMs: 60_000 }));
+      const gate = deferred();
+      let first = true;
+      repo.saveSession.mockImplementation(async (_id: string, data: { state: string }) => {
+        if (first && data.state === 'stopped') {
+          first = false;
+          await gate.promise;
+        }
+      });
+      await manager.startClaw('claw-1', 'user-1');
+
+      const a = manager.stopClaw('claw-1', 'user-1');
+      const b = manager.stopClaw('claw-1', 'user-1');
+      await flush();
+      gate.resolve();
+      await Promise.all([a, b]);
+
+      expect(reasons).toEqual(['user']);
+      const terminalSaves = repo.saveSession.mock.calls.filter(
+        (c: unknown[]) => (c[1] as { stoppedAt: unknown }).stoppedAt
+      );
+      expect(terminalSaves).toHaveLength(1);
+    });
+
+    it('counts an in-flight single-shot start once against the concurrency cap', async () => {
+      const repo = setupRepo(makeConfig());
+      repo.getById.mockImplementation(async (id: string) =>
+        makeConfig({
+          id,
+          mode: id.startsWith('ss') ? 'single-shot' : 'interval',
+          intervalMs: 3_600_000,
+        })
+      );
+      for (let i = 0; i < 48; i++) await manager.startClaw(`c${i}`, 'user-1');
+      const gate = deferred<ClawCycleResult>();
+      mockRunCycle.mockImplementationOnce(() => gate.promise);
+      const singleShot = manager.startClaw('ss-1', 'user-1');
+      await flush();
+
+      await expect(manager.startClaw('c48', 'user-1')).resolves.toBeDefined(); // 50 live
+      await expect(manager.startClaw('c49', 'user-1')).rejects.toThrow(/Maximum concurrent/);
+
+      gate.resolve(makeCycleResult());
+      await singleShot;
+    });
+
+    it('a start whose initial persist fails leaves no zombie entry', async () => {
+      const repo = setupRepo(makeConfig());
+      repo.saveSession.mockRejectedValueOnce(new Error('db down'));
+
+      await expect(manager.startClaw('claw-1', 'user-1')).rejects.toThrow('db down');
+      expect(manager.getSession('claw-1')).toBeNull();
+
+      await manager.startClaw('claw-1', 'user-1');
+      await vi.advanceTimersByTimeAsync(600);
+      expect(mockRunCycle).toHaveBeenCalledTimes(1);
+    });
+  });
 });

@@ -6,9 +6,16 @@ vi.mock('node:fs/promises', () => ({
   writeFile: vi.fn(),
   mkdir: vi.fn(),
 }));
-vi.mock('node:fs', () => ({
-  existsSync: vi.fn(() => true),
-}));
+// realpathSync is identity unless a test maps a path (simulated symlink/junction).
+const realpathMap = vi.hoisted(() => new Map<string, string>());
+vi.mock('node:fs', () => {
+  const realpath = (p: string) => realpathMap.get(p) ?? p;
+  return {
+    existsSync: vi.fn(() => true),
+    lstatSync: vi.fn(() => ({})),
+    realpathSync: Object.assign(vi.fn(realpath), { native: vi.fn(realpath) }),
+  };
+});
 
 // Mock child_process
 const mockChild = {
@@ -39,7 +46,7 @@ vi.mock('../services/log.js', () => ({
 }));
 
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { existsSync, lstatSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { createAcpClientHandler } from './acp-handlers.js';
 import type { MappedAcpEvent } from './acp-event-mapper.js';
@@ -56,6 +63,9 @@ describe('acp-handlers', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    realpathMap.clear();
+    vi.mocked(existsSync).mockImplementation(() => true);
+    vi.mocked(lstatSync).mockImplementation((() => ({})) as never);
     events = [];
     textOutputs = [];
     handler = createAcpClientHandler({
@@ -238,7 +248,13 @@ describe('acp-handlers', () => {
     });
 
     it('creates parent directory if it does not exist', async () => {
-      vi.mocked(existsSync).mockReturnValueOnce(false);
+      // new-dir does not exist yet (neither for the path check nor for mkdir).
+      const newDir = resolve(CWD, 'new-dir');
+      vi.mocked(existsSync).mockImplementation((p) => !String(p).startsWith(newDir));
+      vi.mocked(lstatSync).mockImplementation(((p: string) => {
+        if (String(p).startsWith(newDir)) throw new Error('ENOENT');
+        return {};
+      }) as never);
       vi.mocked(mkdir).mockResolvedValueOnce(undefined);
       vi.mocked(writeFile).mockResolvedValueOnce(undefined);
 
@@ -248,7 +264,7 @@ describe('acp-handlers', () => {
         content: 'data',
       } as any);
 
-      expect(mkdir).toHaveBeenCalledWith(expect.any(String), { recursive: true });
+      expect(mkdir).toHaveBeenCalledWith(newDir, { recursive: true });
     });
 
     it('throws for paths outside cwd', async () => {
@@ -256,6 +272,31 @@ describe('acp-handlers', () => {
       await expect(
         handler.writeTextFile({ path: outsidePath, content: 'x' } as any)
       ).rejects.toThrow(/outside allowed directories/);
+    });
+
+    it('rejects read/write through a link inside cwd that resolves outside it', async () => {
+      // CWD/escape is a symlink/junction to a directory outside the cwd: the
+      // lexical check passes, the real-path check must not.
+      const outsideDir = resolve('/', 'srv', 'secrets');
+      realpathMap.set(resolve(CWD, 'escape'), outsideDir);
+      realpathMap.set(resolve(CWD, 'escape', 'key.pem'), resolve(outsideDir, 'key.pem'));
+
+      await expect(
+        handler.readTextFile({ path: resolve(CWD, 'escape', 'key.pem') } as any)
+      ).rejects.toThrow(/outside allowed directories/);
+      await expect(
+        handler.writeTextFile({ path: resolve(CWD, 'escape', 'key.pem'), content: 'x' } as any)
+      ).rejects.toThrow(/outside allowed directories/);
+      expect(readFile).not.toHaveBeenCalled();
+      expect(writeFile).not.toHaveBeenCalled();
+    });
+
+    it('allows a link inside cwd that resolves inside it, using the real path', async () => {
+      realpathMap.set(resolve(CWD, 'alias'), resolve(CWD, 'src'));
+      realpathMap.set(resolve(CWD, 'alias', 'a.ts'), resolve(CWD, 'src', 'a.ts'));
+      vi.mocked(writeFile).mockResolvedValueOnce(undefined);
+      await handler.writeTextFile({ path: resolve(CWD, 'alias', 'a.ts'), content: 'ok' } as any);
+      expect(writeFile).toHaveBeenCalledWith(resolve(CWD, 'src', 'a.ts'), 'ok', 'utf8');
     });
 
     it('does not allow sibling directories that share the cwd prefix', async () => {

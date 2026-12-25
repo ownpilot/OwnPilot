@@ -1,4 +1,6 @@
 import { defineConfig } from 'vitest/config';
+import { availableParallelism } from 'node:os';
+import { resolve } from 'node:path';
 
 export default defineConfig({
   // Note: Previously, an alias collapsed @ownpilot/core/* sub-path imports
@@ -8,6 +10,8 @@ export default defineConfig({
   // Keeping the alias would cause multiple sub-path mocks to collide on the
   // same resolved module. See docs/ADR/vi-mock-sub-path-alignment.md.
   test: {
+    fsModuleCachePath: resolve(import.meta.dirname, 'node_modules/.vitest-cache'),
+    maxWorkers: Math.min(4, availableParallelism()),
     globals: true,
     environment: 'node',
     include: ['src/**/*.test.ts'],

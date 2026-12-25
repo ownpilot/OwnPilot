@@ -12,12 +12,15 @@
   },
   "models": [
     {
-      "id": "kimi-k3",
-      "name": "Kimi K3",
+      "id": "kimi-k3.1-pro",
+      "name": "Kimi K3.1 Pro",
       "contextWindow": 1048576,
-      "maxOutput": 131072,
-      "inputPrice": 3,
-      "outputPrice": 15,
+      "maxOutput": 1048576,
+      "inputPrice": 1.9437,
+      "outputPrice": 10.1671,
+      "cacheReadPrice": 0.1944,
+      "cacheWritePrice": 1.9437,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -27,6 +30,48 @@
         "streaming"
       ],
       "default": true,
+      "releaseDate": "2026-10-23"
+    },
+    {
+      "id": "kimi-k3.1-pro-highspeed",
+      "name": "Kimi K3.1 Pro Highspeed",
+      "contextWindow": 1048576,
+      "maxOutput": 1048576,
+      "inputPrice": 3.8874,
+      "outputPrice": 20.3342,
+      "cacheReadPrice": 0.1944,
+      "cacheWritePrice": 3.8874,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-23"
+    },
+    {
+      "id": "kimi-k3",
+      "name": "Kimi K3",
+      "contextWindow": 1048576,
+      "maxOutput": 1048576,
+      "inputPrice": 2.9879,
+      "outputPrice": 14.9395,
+      "cacheReadPrice": 0.2988,
+      "cacheWritePrice": 2.9879,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
       "releaseDate": "2026-07-16"
     },
     {
@@ -34,8 +79,10 @@
       "name": "Kimi K2.7 Code HighSpeed",
       "contextWindow": 262144,
       "maxOutput": 262144,
-      "inputPrice": 1.9,
-      "outputPrice": 8,
+      "inputPrice": 1.9421,
+      "outputPrice": 8.0673,
+      "cacheReadPrice": 0.3884,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -52,8 +99,10 @@
       "name": "Kimi K2.7 Code",
       "contextWindow": 262144,
       "maxOutput": 262144,
-      "inputPrice": 0.95,
-      "outputPrice": 4,
+      "inputPrice": 0.9711,
+      "outputPrice": 4.0337,
+      "cacheReadPrice": 0.1942,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -70,8 +119,10 @@
       "name": "Kimi K2.6",
       "contextWindow": 262144,
       "maxOutput": 262144,
-      "inputPrice": 0.95,
-      "outputPrice": 4,
+      "inputPrice": 0.9711,
+      "outputPrice": 4.0337,
+      "cacheReadPrice": 0.1643,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -81,104 +132,9 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-04-21"
-    },
-    {
-      "id": "kimi-k2.5",
-      "name": "Kimi K2.5",
-      "contextWindow": 262144,
-      "maxOutput": 262144,
-      "inputPrice": 0.6,
-      "outputPrice": 3,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-01"
-    },
-    {
-      "id": "kimi-k2-thinking",
-      "name": "Kimi K2 Thinking",
-      "contextWindow": 262144,
-      "maxOutput": 262144,
-      "inputPrice": 0.6,
-      "outputPrice": 2.5,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-11-06"
-    },
-    {
-      "id": "kimi-k2-thinking-turbo",
-      "name": "Kimi K2 Thinking Turbo",
-      "contextWindow": 262144,
-      "maxOutput": 262144,
-      "inputPrice": 1.15,
-      "outputPrice": 8,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-11-06"
-    },
-    {
-      "id": "kimi-k2-turbo-preview",
-      "name": "Kimi K2 Turbo",
-      "contextWindow": 262144,
-      "maxOutput": 262144,
-      "inputPrice": 2.4,
-      "outputPrice": 10,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-09-05"
-    },
-    {
-      "id": "kimi-k2-0905-preview",
-      "name": "Kimi K2 0905",
-      "contextWindow": 262144,
-      "maxOutput": 262144,
-      "inputPrice": 0.6,
-      "outputPrice": 2.5,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-09-05"
-    },
-    {
-      "id": "kimi-k2-0711-preview",
-      "name": "Kimi K2 0711",
-      "contextWindow": 131072,
-      "maxOutput": 16384,
-      "inputPrice": 0.6,
-      "outputPrice": 2.5,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-07-14"
+      "releaseDate": "2026-04-20"
     }
   ],
   "baseUrl": "https://api.moonshot.cn/v1",
-  "docsUrl": "https://platform.moonshot.cn/docs/api/chat"
+  "docsUrl": "https://platform.kimi.com/docs/api/chat"
 }

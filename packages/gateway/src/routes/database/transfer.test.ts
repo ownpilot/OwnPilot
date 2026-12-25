@@ -523,4 +523,105 @@ describe('Transfer Routes', () => {
       expect(json.data.totalRows).toBe(5);
     });
   });
+
+  // =========================================================================
+  // Round 78 — import binding/upsert target (F780, F781), export owner (F783)
+  // =========================================================================
+  describe('round 78 import/export regressions', () => {
+    function mockColumnInfo(columns: Record<string, string>, primaryKey: string[]) {
+      mockAdapter.query.mockImplementation(async (sql: string) => {
+        if (sql.includes('information_schema.columns')) {
+          return Object.entries(columns).map(([column_name, data_type]) => ({
+            column_name,
+            data_type,
+          }));
+        }
+        if (sql.includes('pg_index')) return primaryKey.map((column_name) => ({ column_name }));
+        return [];
+      });
+    }
+
+    async function importAndWait(body: unknown) {
+      const res = await jsonPost(app, '/db/import', body);
+      expect(res.status).toBe(202);
+      // Gated wait on the detached import job's own completion flag.
+      for (let i = 0; mockOperationStatus.isRunning; i++) {
+        if (i > 100_000) throw new Error('import never finished');
+        await new Promise((r) => setImmediate(r));
+      }
+    }
+
+    const executed = () =>
+      mockAdapter.execute.mock.calls.map((call) => ({
+        sql: call[0] as unknown as string,
+        params: call[1] as unknown as unknown[],
+      }));
+
+    it('upserts on the table primary key, not a hardcoded "id" (F780: settings is keyed by key)', async () => {
+      mockColumnInfo({ key: 'text', value: 'text', updated_at: 'timestamp' }, ['key']);
+      await importAndWait({ data: { tables: { settings: [{ key: 'theme', value: 'dark' }] } } });
+      const [stmt] = executed();
+      expect(stmt!.sql).toContain('ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value"');
+      expect(stmt!.sql).not.toContain('("id")');
+    });
+
+    it('composite primary key lists every key column; a row missing a key column does nothing on conflict (F780)', async () => {
+      mockColumnInfo({ crew_id: 'uuid', agent_id: 'text', role: 'character varying' }, [
+        'crew_id',
+        'agent_id',
+      ]);
+      await importAndWait({
+        data: {
+          tables: {
+            agent_crew_members: [
+              { crew_id: 'c1', agent_id: 'a1', role: 'lead' },
+              { agent_id: 'a2', role: 'member' },
+            ],
+          },
+        },
+      });
+      const [full, partial] = executed();
+      expect(full!.sql).toContain(
+        'ON CONFLICT ("crew_id", "agent_id") DO UPDATE SET "role" = EXCLUDED."role"'
+      );
+      expect(partial!.sql).toMatch(/ON CONFLICT DO NOTHING$/);
+    });
+
+    it('binds json/jsonb columns as JSON text, not as JS arrays (F781)', async () => {
+      mockColumnInfo({ id: 'text', title: 'text', tags: 'jsonb', meta: 'json' }, ['id']);
+      await importAndWait({
+        data: {
+          tables: {
+            notes: [
+              { id: 'n1', title: 'a', tags: ['x', 'y'], meta: { k: [1] } },
+              { id: 'n2', title: 'b', tags: [], meta: null },
+            ],
+          },
+        },
+      });
+      const [first, second] = executed();
+      expect(first!.params).toEqual(['n1', 'a', '["x","y"]', '{"k":[1]}']);
+      // [] must stay an array (pg would bind it as the ARRAY literal '{}' → JSON object)
+      expect(second!.params).toEqual(['n2', 'b', '[]', null]);
+    });
+
+    it('scopes per-user export tables to LOCAL_OWNER_ID, not the api-key principal (F783)', async () => {
+      const scoped = new Hono();
+      scoped.use('*', async (c, next) => {
+        c.set('userId', 'apikey:abcd1234...');
+        await next();
+      });
+      scoped.route('/db', transferRoutes);
+      mockAdapter.queryOne.mockImplementation(async (sql: string) =>
+        sql.includes('version()') ? { version: 'PostgreSQL 16' } : { exists: true }
+      );
+      const res = await scoped.request('/db/export?tables=conversations');
+      expect(res.status).toBe(200);
+      const call = mockAdapter.query.mock.calls.find((c) =>
+        String(c[0]).includes('FROM "conversations"')
+      );
+      expect(call![0]).toContain('WHERE user_id = $1');
+      expect(call![1]).toEqual(['default']);
+    });
+  });
 });

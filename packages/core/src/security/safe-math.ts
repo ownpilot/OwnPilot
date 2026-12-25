@@ -78,8 +78,13 @@ function tokenize(expr: string): Token[] {
           i++;
         }
       }
-      const parsed = parseFloat(num);
-      if (isNaN(parsed)) return []; // invalid token stream signals error
+      // Validate the FULL token: parseFloat silently accepts the longest
+      // valid prefix and drops the over-consumed tail ("1.2.3" → 1.2,
+      // "1.2e3.4" → 1200, "1e+" → 1). Number() rejects anything the scanner
+      // over-consumed, so malformed number tokens surface as errors instead
+      // of wrong answers.
+      const parsed = Number(num);
+      if (Number.isNaN(parsed)) return []; // invalid token stream signals error
       tokens.push({ type: 'number', value: parsed });
       continue;
     }
@@ -95,17 +100,20 @@ function tokenize(expr: string): Token[] {
       continue;
     }
 
+    // Double-star (**) — power operator. Must be checked BEFORE the
+    // single-char operator scan below, which would otherwise consume each
+    // '*' individually and make the '**' token of the documented grammar
+    // (power = primary ('**' power)?) unreachable.
+    if (ch === '*' && i + 1 < expr.length && expr[i + 1] === '*') {
+      tokens.push({ type: 'op', value: '**' });
+      i += 2;
+      continue;
+    }
+
     // Operators
     if ('+-*/%^'.includes(ch)) {
       tokens.push({ type: 'op', value: ch === '^' ? '**' : ch });
       i++;
-      continue;
-    }
-
-    // Double-star (**)
-    if (ch === '*' && i + 1 < expr.length && expr[i + 1] === '*') {
-      tokens.push({ type: 'op', value: '**' });
-      i += 2;
       continue;
     }
 

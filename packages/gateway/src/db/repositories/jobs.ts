@@ -202,6 +202,33 @@ class JobsRepository extends BaseRepository {
   }
 
   /**
+   * Insert a job unless a job with the same id already exists (any status).
+   * Returns true when inserted. Lets callers that use a deterministic id (for
+   * example one id per scheduled slot) enqueue idempotently across restarts
+   * and gateway instances.
+   */
+  async createIfAbsent(input: CreateJobInput): Promise<boolean> {
+    const now = new Date().toISOString();
+    const result = await this.execute(
+      `INSERT INTO ${JOBS_TABLE} (id, name, queue, priority, payload, max_attempts, run_after, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       ON CONFLICT (id) DO NOTHING`,
+      [
+        input.id,
+        input.name,
+        input.queue ?? 'default',
+        input.priority ?? 0,
+        JSON.stringify(input.payload ?? {}),
+        input.maxAttempts ?? 3,
+        (input.runAfter ?? new Date()).toISOString(),
+        now,
+        now,
+      ]
+    );
+    return result.changes > 0;
+  }
+
+  /**
    * Mark a job as completed.
    */
   async complete(jobId: string, result: Record<string, unknown>): Promise<void> {
@@ -359,8 +386,8 @@ class JobsRepository extends BaseRepository {
       where.push(`queue = $2`);
       params.push(queue);
     }
-    where.push(`LIMIT $${params.length + 1}`);
     params.push(limit);
+    const limitParam = `$${params.length}`;
 
     const rows = await this.query<{
       id: string;
@@ -379,7 +406,7 @@ class JobsRepository extends BaseRepository {
       updated_at: Date;
     }>(
       `SELECT id, name, queue, priority, payload, result, status, run_after, started_at, completed_at, attempts, max_attempts, created_at, updated_at
-       FROM ${JOBS_TABLE} WHERE ${where.join(' AND ')} ORDER BY created_at DESC`,
+       FROM ${JOBS_TABLE} WHERE ${where.join(' AND ')} ORDER BY created_at DESC LIMIT ${limitParam}`,
       params
     );
     return rows.map((r) => ({
@@ -401,12 +428,21 @@ class JobsRepository extends BaseRepository {
   }
 
   /**
-   * Purge completed/failed jobs older than maxAgeDays.
+   * Purge finished jobs older than maxAgeDays.
    * Call periodically to keep the jobs table bounded.
+   *
+   * 'active' rows untouched for maxAgeDays are included: they were abandoned
+   * by a worker that died mid-job (crash, SIGKILL) and are never claimed again
+   * (claimJob only takes 'available'). They are purged rather than reclaimed
+   * because workflow crash recovery already re-enqueues the interrupted node;
+   * re-running the abandoned job too would execute that node twice. The
+   * one-day floor keeps a small maxAgeDays from deleting in-flight jobs.
    */
   async cleanupOld(maxAgeDays = 30): Promise<number> {
     const result = await this.execute(
-      `DELETE FROM ${JOBS_TABLE} WHERE status IN ('completed', 'failed') AND updated_at < NOW() - INTERVAL '1 day' * $1`,
+      `DELETE FROM ${JOBS_TABLE}
+        WHERE (status IN ('completed', 'failed', 'cancelled') AND updated_at < NOW() - INTERVAL '1 day' * $1)
+           OR (status = 'active' AND updated_at < NOW() - INTERVAL '1 day' * GREATEST($1, 1))`,
       [maxAgeDays]
     );
     return result.changes;

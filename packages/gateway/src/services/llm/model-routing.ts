@@ -11,6 +11,7 @@
  */
 
 import { pricingByExactKey } from '@ownpilot/core/costs';
+import { getDefaultModelForProvider } from '@ownpilot/core/agent';
 import { settingsRepo } from '../../db/repositories/index.js';
 import { getDefaultProvider, getDefaultModel } from '../app-settings.js';
 import { getLog } from '../log.js';
@@ -144,6 +145,21 @@ export function getChannelRouting(): ProcessRouting {
   };
 }
 
+/**
+ * Default model for a specific provider. The saved global default model
+ * (`default_ai_model`) belongs to the global default provider, so it only
+ * applies when `provider` IS that provider — any other provider gets its own
+ * catalog default. Falls back to the global lookup when the provider has no
+ * catalog entry (e.g. local providers).
+ */
+export async function getDefaultModelForRoutedProvider(provider: string): Promise<string | null> {
+  if (provider !== (await getDefaultProvider())) {
+    const own = getDefaultModelForProvider(provider);
+    if (own) return own.id;
+  }
+  return getDefaultModel(provider);
+}
+
 async function finalizeResolved(
   routing: ProcessRouting,
   source: ResolvedRouting['source']
@@ -153,7 +169,7 @@ async function finalizeResolved(
   let resolvedSource = source;
 
   if (provider) {
-    model = model ?? (await getDefaultModel(provider));
+    model = model ?? (await getDefaultModelForRoutedProvider(provider));
   } else {
     provider = await getDefaultProvider();
     model = routing.model ?? (await getDefaultModel(provider ?? undefined));

@@ -1,0 +1,51 @@
+{
+  "id": "humain",
+  "name": "HUMAIN",
+  "type": "openai-compatible",
+  "apiKeyEnv": "HUMAIN_API_KEY",
+  "features": {
+    "streaming": true,
+    "toolUse": true,
+    "vision": false,
+    "jsonMode": true,
+    "systemMessage": true
+  },
+  "models": [
+    {
+      "id": "humain-m3-research-preview",
+      "name": "HUMAIN M3 Research Preview",
+      "contextWindow": 1048576,
+      "maxOutput": 16384,
+      "inputPrice": 0.3,
+      "outputPrice": 1.2,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-06-01"
+    },
+    {
+      "id": "humain-m3-preview",
+      "name": "HUMAIN M3 Preview",
+      "contextWindow": 204800,
+      "maxOutput": 16384,
+      "inputPrice": 0.3,
+      "outputPrice": 1.2,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-06-01"
+    }
+  ],
+  "baseUrl": "https://api.node.humainaic.com/v1",
+  "docsUrl": "https://platform.node.humain.com"
+}

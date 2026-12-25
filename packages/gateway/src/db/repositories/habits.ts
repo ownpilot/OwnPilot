@@ -4,6 +4,7 @@
  * CRUD operations for habit tracking with streaks and statistics
  */
 
+import { generateId } from '@ownpilot/core/services';
 import { BaseRepository } from './base.js';
 import { MS_PER_DAY, MAX_DAYS_LOOKBACK } from '../../config/defaults.js';
 
@@ -188,7 +189,7 @@ export class HabitsRepository extends BaseRepository {
   // ---------------------------------------------------------------------------
 
   async create(input: CreateHabitInput): Promise<Habit> {
-    const id = `hab_${Date.now()}`;
+    const id = generateId('hab');
 
     // Default target days based on frequency
     let targetDays = input.targetDays ?? [];
@@ -335,26 +336,19 @@ export class HabitsRepository extends BaseRepository {
     const date: string = options.date ?? this.localDayString(new Date());
     const count = options.count ?? 1;
 
-    // Check if log exists for this date
-    const existing = await this.getLog(habitId, date);
-
-    if (existing) {
-      // Update existing log
-      const newCount = existing.count + count;
-      await this.execute(
-        `UPDATE habit_logs SET count = $1, notes = COALESCE($2, notes), logged_at = NOW()
-        WHERE habit_id = $3 AND date = $4`,
-        [newCount, options.notes ?? null, habitId, date]
-      );
-    } else {
-      // Insert new log
-      const id = `hlog_${Date.now()}`;
-      await this.execute(
-        `INSERT INTO habit_logs (id, habit_id, user_id, date, count, notes, logged_at)
-        VALUES ($1, $2, $3, $4, $5, $6, NOW())`,
-        [id, habitId, this.userId, date, count, options.notes ?? null]
-      );
-    }
+    // One atomic upsert on UNIQUE(habit_id, date). The former read-then-insert
+    // let two concurrent first logs of a day both INSERT (the second failed and
+    // its completion was lost), and its `hlog_${Date.now()}` id collided for
+    // two habits logged in the same millisecond.
+    await this.execute(
+      `INSERT INTO habit_logs (id, habit_id, user_id, date, count, notes, logged_at)
+      VALUES ($1, $2, $3, $4, $5, $6, NOW())
+      ON CONFLICT (habit_id, date) DO UPDATE SET
+        count = habit_logs.count + EXCLUDED.count,
+        notes = COALESCE(EXCLUDED.notes, habit_logs.notes),
+        logged_at = NOW()`,
+      [generateId('hlog'), habitId, this.userId, date, count, options.notes ?? null]
+    );
 
     // Update habit stats
     await this.updateHabitStats(habitId);
@@ -478,27 +472,36 @@ export class HabitsRepository extends BaseRepository {
       return habit.targetDays.includes(date.getDay());
     };
 
+    // Log days are LOCAL calendar days (localDayString). `new Date('YYYY-MM-DD')`
+    // is UTC midnight — the previous local day west of UTC — so parse the parts
+    // into local midnight, and count whole days with Math.round (DST days are
+    // 23h/25h long).
+    const parseLocalDay = (day: string): Date => {
+      const [y, m, d] = day.split('-').map(Number) as [number, number, number];
+      return new Date(y, m - 1, d);
+    };
+    // True when a target day lies strictly between the two local days.
+    const missedTargetDayBetween = (from: Date, to: Date): boolean => {
+      const daysDiff = Math.round((to.getTime() - from.getTime()) / MS_PER_DAY);
+      for (let i = 1; i < daysDiff; i++) {
+        const checkDate = new Date(from);
+        checkDate.setDate(from.getDate() + i);
+        if (isTargetDay(checkDate)) return true;
+      }
+      return false;
+    };
+
     // Process logs
     for (const log of logs) {
-      const logDate = new Date(log.date);
+      const logDate = parseLocalDay(log.date);
+      if (Number.isNaN(logDate.getTime())) continue; // malformed legacy row
 
       if (log.count >= habit.targetCount) {
         if (lastDate === null) {
           tempStreak = 1;
         } else {
           // Check if consecutive (accounting for non-target days)
-          const daysDiff = Math.floor((logDate.getTime() - lastDate.getTime()) / MS_PER_DAY);
-
-          let missedTargetDays = 0;
-          for (let i = 1; i < daysDiff; i++) {
-            const checkDate = new Date(lastDate);
-            checkDate.setDate(lastDate.getDate() + i);
-            if (isTargetDay(checkDate)) {
-              missedTargetDays++;
-            }
-          }
-
-          if (missedTargetDays === 0) {
+          if (!missedTargetDayBetween(lastDate, logDate)) {
             tempStreak++;
           } else {
             tempStreak = 1;
@@ -513,21 +516,14 @@ export class HabitsRepository extends BaseRepository {
       }
     }
 
-    // Check if streak is still active (today or yesterday completed, or today is not a target day)
+    // The streak is still active when no target day was missed between the
+    // last completion and today (today itself may still be pending). Checking
+    // only yesterday forgave every missed target day before it.
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    const yesterday = new Date(today);
-    yesterday.setDate(today.getDate() - 1);
 
-    if (lastDate) {
-      const lastLogDate = new Date(lastDate);
-      lastLogDate.setHours(0, 0, 0, 0);
-
-      const daysSince = Math.floor((today.getTime() - lastLogDate.getTime()) / MS_PER_DAY);
-
-      if (daysSince <= 1 || (daysSince > 1 && !isTargetDay(yesterday))) {
-        currentStreak = tempStreak;
-      }
+    if (lastDate && !missedTargetDayBetween(lastDate, today)) {
+      currentStreak = tempStreak;
     }
 
     return { currentStreak, longestStreak };

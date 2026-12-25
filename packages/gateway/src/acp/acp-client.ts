@@ -15,10 +15,11 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { Readable, Writable } from 'node:stream';
 import {
-  ClientSideConnection,
+  client as createClient,
   ndJsonStream,
   PROTOCOL_VERSION,
-  type Agent,
+  type ClientConnection,
+  type ClientContext,
   type StopReason,
   type McpServer,
 } from '@agentclientprotocol/sdk';
@@ -55,8 +56,8 @@ function isAcpPlan(v: unknown): v is AcpPlan {
 
 export class AcpClient {
   private process: ChildProcess | null = null;
-  private connection: ClientSideConnection | null = null;
-  private agent: Agent | null = null;
+  private connection: ClientConnection | null = null;
+  private agent: ClientContext | null = null;
   private clientHandler: ReturnType<typeof createAcpClientHandler> | null = null;
   private state: AcpConnectionState = 'connecting';
   private session: AcpSession | null = null;
@@ -165,11 +166,20 @@ export class AcpClient {
       },
     });
 
-    // Create ClientSideConnection — connects our Client handler to the agent
-    this.connection = new ClientSideConnection((agent: Agent) => {
-      this.agent = agent;
-      return this.clientHandler!;
-    }, stream);
+    // ACP SDK 2 uses typed app handlers and an explicit connection context.
+    const handler = this.clientHandler;
+    this.connection = createClient()
+      .onNotification('session/update', ({ params }) => handler.sessionUpdate(params))
+      .onRequest('session/request_permission', ({ params }) => handler.requestPermission(params))
+      .onRequest('fs/read_text_file', ({ params }) => handler.readTextFile(params))
+      .onRequest('fs/write_text_file', ({ params }) => handler.writeTextFile(params))
+      .onRequest('terminal/create', ({ params }) => handler.createTerminal(params))
+      .onRequest('terminal/output', ({ params }) => handler.terminalOutput(params))
+      .onRequest('terminal/wait_for_exit', ({ params }) => handler.waitForTerminalExit(params))
+      .onRequest('terminal/kill', ({ params }) => handler.killTerminal(params))
+      .onRequest('terminal/release', ({ params }) => handler.releaseTerminal(params))
+      .connect(stream);
+    this.agent = this.connection.agent;
 
     // Listen for connection close
     this.connection.closed
@@ -201,7 +211,7 @@ export class AcpClient {
       (s) => this.toAcpMcpServer(s)
     );
 
-    const response = await this.agent.newSession({
+    const response = await this.agent.request('session/new', {
       cwd: options?.cwd ?? this.options.cwd,
       // ACP 1.x: mcpServers is a required (possibly empty) array.
       mcpServers,
@@ -271,7 +281,7 @@ export class AcpClient {
       }
     }
 
-    const response = await this.agent.prompt({
+    const response = await this.agent.request('session/prompt', {
       sessionId: this.session.acpSessionId,
       prompt: promptBlocks,
     });
@@ -310,7 +320,7 @@ export class AcpClient {
   async cancel(): Promise<void> {
     if (!this.agent || !this.session) return;
 
-    await this.agent.cancel({
+    await this.agent.notify('session/cancel', {
       sessionId: this.session.acpSessionId,
     });
   }
@@ -319,9 +329,9 @@ export class AcpClient {
    * Set the agent's operating mode (e.g., 'ask', 'code', 'architect').
    */
   async setMode(modeId: string): Promise<void> {
-    if (!this.agent?.setSessionMode || !this.session) return;
+    if (!this.agent || !this.session) return;
 
-    await this.agent.setSessionMode({
+    await this.agent.request('session/set_mode', {
       sessionId: this.session.acpSessionId,
       modeId,
     });
@@ -363,6 +373,7 @@ export class AcpClient {
       this.process = null;
     }
 
+    await this.connection?.close();
     this.connection = null;
     this.agent = null;
     this.session = null;
@@ -377,7 +388,7 @@ export class AcpClient {
 
     this.setState('initializing');
 
-    const response = await this.agent.initialize({
+    const response = await this.agent.request('initialize', {
       protocolVersion: PROTOCOL_VERSION,
       // ACP 1.x: `capabilities` renamed to `clientCapabilities` on InitializeRequest.
       clientCapabilities: {
@@ -422,7 +433,7 @@ export class AcpClient {
     const authMethod = response.authMethods?.[0];
     if (authMethod) {
       log.info(`Agent requires auth, using method: ${authMethod.id}`);
-      await this.agent.authenticate({ methodId: authMethod.id });
+      await this.agent.request('authenticate', { methodId: authMethod.id });
     }
 
     this.setState('ready');

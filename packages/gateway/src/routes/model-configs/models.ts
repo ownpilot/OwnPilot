@@ -9,6 +9,7 @@ import { LOCAL_OWNER_ID } from '../../config/defaults.js';
 import { Hono } from 'hono';
 import {
   modelConfigsRepo,
+  localProvidersRepo,
   type CreateModelConfigInput,
   type UpdateModelConfigInput,
 } from '../../db/repositories/index.js';
@@ -27,6 +28,23 @@ import { getMergedModels } from './shared.js';
 const log = getLog('ModelConfigs');
 
 export const modelRoutes = new Hono();
+
+/**
+ * The chat model picker (GET /models) lists local models by the
+ * local_models.is_enabled flag, not by user_model_configs — keep that flag in
+ * step when a local model is enabled/disabled from AI Models.
+ */
+async function syncLocalModelEnabled(
+  userId: string,
+  providerId: string,
+  modelId: string,
+  enabled: boolean
+): Promise<void> {
+  const localModel = (await localProvidersRepo.listModels(userId, providerId)).find(
+    (m) => m.modelId === modelId
+  );
+  if (localModel) await localProvidersRepo.toggleModel(localModel.id, enabled);
+}
 
 // =============================================================================
 // Model Routes
@@ -200,6 +218,9 @@ modelRoutes.put('/:provider/:model', async (c) => {
       ...body,
       isCustom: existingModel.isCustom,
     });
+    if (existingModel.source === 'local' && typeof body.isEnabled === 'boolean') {
+      await syncLocalModelEnabled(userId, providerId, modelId, body.isEnabled);
+    }
 
     wsGateway.broadcast('data:changed', { entity: 'model_config', action: 'updated' });
     return apiResponse(c, { message: 'Model updated', data: config });
@@ -284,6 +305,9 @@ modelRoutes.patch('/:provider/:model/toggle', async (c) => {
       isEnabled: body.enabled,
       isCustom: existingModel.isCustom,
     });
+    if (existingModel.source === 'local') {
+      await syncLocalModelEnabled(userId, providerId, modelId, body.enabled);
+    }
 
     wsGateway.broadcast('data:changed', { entity: 'model_config', action: 'updated' });
     return apiResponse(c, {

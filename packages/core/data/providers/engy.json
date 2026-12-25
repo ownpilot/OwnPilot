@@ -1,0 +1,260 @@
+{
+  "id": "engy",
+  "name": "engy",
+  "type": "openai-compatible",
+  "apiKeyEnv": "ENGY_API_KEY",
+  "features": {
+    "streaming": true,
+    "toolUse": true,
+    "vision": true,
+    "jsonMode": true,
+    "systemMessage": true
+  },
+  "models": [
+    {
+      "id": "deepseek-v4.1-flash-1214",
+      "name": "DeepSeek V4.1 Flash 1214",
+      "contextWindow": 1048576,
+      "maxOutput": 65536,
+      "inputPrice": 0.06,
+      "outputPrice": 0.24,
+      "cacheReadPrice": 0.003,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-12-14"
+    },
+    {
+      "id": "qwen4-35b-a3b",
+      "name": "Qwen4 35B-A3B",
+      "contextWindow": 1048576,
+      "maxOutput": 65536,
+      "inputPrice": 0.042,
+      "outputPrice": 0.252,
+      "cacheReadPrice": 0.002,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-12-04"
+    },
+    {
+      "id": "ergo-1.0",
+      "name": "Ergo 1.0",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 0.65,
+      "outputPrice": 1.95,
+      "cacheReadPrice": 0.02,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-12-01"
+    },
+    {
+      "id": "kimi-k3.1-pro",
+      "name": "Kimi K3.1 Pro",
+      "contextWindow": 1048576,
+      "maxOutput": 65536,
+      "inputPrice": 0.24,
+      "outputPrice": 6,
+      "cacheReadPrice": 0.12,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-23"
+    },
+    {
+      "id": "deepseek-v4.1-flash-1017",
+      "name": "DeepSeek V4.1 Flash 1017",
+      "contextWindow": 1048576,
+      "maxOutput": 65536,
+      "inputPrice": 0.06,
+      "outputPrice": 0.24,
+      "cacheReadPrice": 0.006,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-17"
+    },
+    {
+      "id": "deepseek-v4.1-flash",
+      "name": "DeepSeek V4.1 Flash",
+      "contextWindow": 1048576,
+      "maxOutput": 65536,
+      "inputPrice": 0.06,
+      "outputPrice": 0.24,
+      "cacheReadPrice": 0.006,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-10"
+    },
+    {
+      "id": "glm-5.3-flash",
+      "name": "GLM-5.3-Flash",
+      "contextWindow": 327680,
+      "maxOutput": 32768,
+      "inputPrice": 0.135,
+      "outputPrice": 0.45,
+      "cacheReadPrice": 0.027,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-26"
+    },
+    {
+      "id": "qwen3.8-27b",
+      "name": "Qwen3.8 27B",
+      "contextWindow": 1001536,
+      "maxOutput": 65536,
+      "inputPrice": 0.045,
+      "outputPrice": 0.32,
+      "cacheReadPrice": 0.015,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-14"
+    },
+    {
+      "id": "glm-5.3",
+      "name": "GLM-5.3",
+      "contextWindow": 327680,
+      "maxOutput": 32768,
+      "inputPrice": 0.98,
+      "outputPrice": 3.08,
+      "cacheReadPrice": 0.18,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-14"
+    },
+    {
+      "id": "deepseek-v4-flash-0731",
+      "name": "DeepSeek V4 Flash 0731",
+      "contextWindow": 1048576,
+      "maxOutput": 128000,
+      "inputPrice": 0.045,
+      "outputPrice": 0.09,
+      "cacheReadPrice": 0.009,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07-31"
+    },
+    {
+      "id": "kimi-k3",
+      "name": "Kimi K3",
+      "contextWindow": 1048576,
+      "maxOutput": 65536,
+      "inputPrice": 0.4,
+      "outputPrice": 8.25,
+      "cacheReadPrice": 0.165,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07-16"
+    },
+    {
+      "id": "glm-5.2",
+      "name": "GLM-5.2",
+      "contextWindow": 262144,
+      "maxOutput": 32768,
+      "inputPrice": 0.68,
+      "outputPrice": 1.5,
+      "cacheReadPrice": 0.18,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-06-16"
+    },
+    {
+      "id": "qwen3.6-35b-a3b",
+      "name": "Qwen3.6 35B-A3B",
+      "contextWindow": 208192,
+      "maxOutput": 8192,
+      "inputPrice": 0.045,
+      "outputPrice": 0.3,
+      "cacheReadPrice": 0.015,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-04-17"
+    }
+  ],
+  "baseUrl": "https://api.engy.ai/v1",
+  "docsUrl": "https://engy.ai/pricing"
+}

@@ -12,8 +12,8 @@
   },
   "models": [
     {
-      "id": "gemma-4-E4B-it-IQ4_XS",
-      "name": "Gemma 4 E4B Instruct (IQ4_XS)",
+      "id": "gemma-4-E4B-it-MLX-4bit",
+      "name": "Gemma 4 E4B Instruct (MLX 4-bit)",
       "contextWindow": 32768,
       "maxOutput": 8192,
       "inputPrice": 0,
@@ -22,12 +22,12 @@
         "chat",
         "streaming"
       ],
-      "default": true,
+      "default": false,
       "releaseDate": "2026-04-02"
     },
     {
-      "id": "gemma-4-E4B-it-MLX-4bit",
-      "name": "Gemma 4 E4B Instruct (MLX 4-bit)",
+      "id": "gemma-4-E4B-it-IQ4_XS",
+      "name": "Gemma 4 E4B Instruct (IQ4_XS)",
       "contextWindow": 32768,
       "maxOutput": 8192,
       "inputPrice": 0,
@@ -52,8 +52,8 @@
         "function_calling",
         "streaming"
       ],
-      "default": false,
-      "releaseDate": "2026-03-05"
+      "default": true,
+      "releaseDate": "2026-02-23"
     },
     {
       "id": "Qwen3_5-9B-MLX-4bit",
@@ -69,7 +69,7 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-03-05"
+      "releaseDate": "2026-02-23"
     },
     {
       "id": "Meta-Llama-3_1-8B-Instruct-GGUF",

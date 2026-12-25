@@ -29,6 +29,34 @@ export const heartbeatsRoutes = new Hono();
 /** Get HeartbeatService from registry. */
 const getService = getHeartbeatService;
 
+/**
+ * Type-check the optional fields of a create/update body. The service trims and
+ * parses them and re-syncs the backing trigger BEFORE writing the heartbeat
+ * row, so a wrong type surfaced as a 500 — or, e.g. `name: null` next to a new
+ * schedule, left the trigger rescheduled while the heartbeat write failed.
+ */
+function heartbeatBodyError(body: unknown): string | null {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+    return 'Invalid JSON body';
+  }
+  const fields = body as Record<string, unknown>;
+  for (const key of ['scheduleText', 'taskDescription', 'name']) {
+    if (fields[key] !== undefined && typeof fields[key] !== 'string') {
+      return `${key} must be a string`;
+    }
+  }
+  if (fields.enabled !== undefined && typeof fields.enabled !== 'boolean') {
+    return 'enabled must be a boolean';
+  }
+  if (
+    fields.tags !== undefined &&
+    !(Array.isArray(fields.tags) && fields.tags.every((t) => typeof t === 'string'))
+  ) {
+    return 'tags must be an array of strings';
+  }
+  return null;
+}
+
 // ============================================================================
 // Custom Routes (must be registered BEFORE parametric /:id routes)
 // ============================================================================
@@ -59,8 +87,9 @@ heartbeatsRoutes.post('/', async (c) => {
   const userId = LOCAL_OWNER_ID;
   const body = await parseJsonBody(c);
 
-  if (!body) {
-    return apiError(c, { code: ERROR_CODES.VALIDATION_ERROR, message: 'Invalid JSON body' }, 400);
+  const bodyError = heartbeatBodyError(body);
+  if (bodyError) {
+    return apiError(c, { code: ERROR_CODES.VALIDATION_ERROR, message: bodyError }, 400);
   }
 
   const { scheduleText, taskDescription, name, enabled, tags } = body as {
@@ -180,13 +209,14 @@ heartbeatsRoutes.patch('/:id', async (c) => {
   const id = c.req.param('id');
   const body = await parseJsonBody(c);
 
-  if (!body) {
-    return apiError(c, { code: ERROR_CODES.VALIDATION_ERROR, message: 'Invalid JSON body' }, 400);
+  const bodyError = heartbeatBodyError(body);
+  if (bodyError) {
+    return apiError(c, { code: ERROR_CODES.VALIDATION_ERROR, message: bodyError }, 400);
   }
 
   try {
     const service = getService();
-    const heartbeat = await service.updateHeartbeat(userId, id, body);
+    const heartbeat = await service.updateHeartbeat(userId, id, body as object);
 
     if (!heartbeat) {
       return notFoundError(c, 'Heartbeat', id);

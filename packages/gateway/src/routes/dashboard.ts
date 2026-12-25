@@ -149,7 +149,11 @@ dashboardRoutes.get('/timeline', async (c) => {
 
   try {
     const data = await service.aggregateDailyData();
-    const today = new Date().toISOString().split('T')[0] ?? '';
+    // LOCAL day — the same basis every list in `data` was filtered on.
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+      now.getDate()
+    ).padStart(2, '0')}`;
 
     // Build timeline from events, tasks, and triggers
     interface TimelineItem {
@@ -178,9 +182,17 @@ dashboardRoutes.get('/timeline', async (c) => {
 
     // Add tasks due today
     data.tasks.dueToday.forEach((task) => {
+      // due_date is a TIMESTAMP column: at runtime it arrives as a Date (the
+      // stored wall-clock day at UTC midnight), not the declared string, so
+      // interpolating it directly produced "Thu Oct 08 2026 ...T23:59:59".
+      const dueDate: unknown = task.dueDate;
+      const day =
+        dueDate instanceof Date
+          ? dueDate.toISOString().slice(0, 10)
+          : String(dueDate ?? today).slice(0, 10);
       timeline.push({
         id: task.id,
-        time: task.dueTime ? `${task.dueDate}T${task.dueTime}` : `${task.dueDate}T23:59:59`,
+        time: task.dueTime ? `${day}T${task.dueTime}` : `${day}T23:59:59`,
         type: 'task',
         title: task.title,
         status: task.status,

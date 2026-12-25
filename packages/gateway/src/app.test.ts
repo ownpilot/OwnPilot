@@ -345,11 +345,21 @@ describe('createApp', () => {
       expect(mockCreateAuthMiddleware).not.toHaveBeenCalled();
     });
 
+    it('tells the UI-session middleware no API auth will validate headers when auth is none', () => {
+      // Regression: otherwise a bogus Authorization header skipped the UI password.
+      vi.clearAllMocks();
+      createApp({ auth: { type: 'none' } });
+      expect(mockCreateUiSessionMiddleware).toHaveBeenCalledWith(
+        expect.objectContaining({ apiAuthEnabled: false })
+      );
+    });
+
     it('defers passwordless exposed requests to configured API auth', () => {
       vi.clearAllMocks();
       createApp({ host: '0.0.0.0', auth: { type: 'api-key', apiKeys: ['secret'] } });
       expect(mockCreateUiSessionMiddleware).toHaveBeenCalledWith({
         allowImplicitOwnerWithoutPassword: false,
+        apiAuthEnabled: true,
       });
     });
 
@@ -358,6 +368,7 @@ describe('createApp', () => {
       createApp({ host: '127.0.0.1', auth: { type: 'api-key', apiKeys: ['secret'] } });
       expect(mockCreateUiSessionMiddleware).toHaveBeenCalledWith({
         allowImplicitOwnerWithoutPassword: true,
+        apiAuthEnabled: true,
       });
     });
   });

@@ -28,6 +28,7 @@ import {
   activateExtensionTriggers,
   deactivateExtensionTriggers,
   cleanupOrphanTriggers as cleanupOrphanTriggersImpl,
+  activateMissingTriggers as activateMissingTriggersImpl,
 } from './trigger-manager.js';
 import {
   getAllScanDirectories,
@@ -309,6 +310,22 @@ export class ExtensionService implements IExtensionService {
     return record;
   }
 
+  /**
+   * Remember the npm package/version an extension was installed from. Kept in
+   * `settings` (not the manifest) so it survives boot re-scans and reloads,
+   * which rebuild the manifest from disk; update checks read it from there.
+   */
+  async recordNpmSource(
+    id: string,
+    userId: string,
+    npmPackage: string,
+    npmVersion: string
+  ): Promise<ExtensionRecord | null> {
+    const record = extensionsRepo.getById(id);
+    if (!record || record.userId !== userId) return null;
+    return extensionsRepo.updateSettings(id, { ...record.settings, npmPackage, npmVersion });
+  }
+
   // --------------------------------------------------------------------------
   // Uninstall
   // --------------------------------------------------------------------------
@@ -470,6 +487,11 @@ export class ExtensionService implements IExtensionService {
 
   async cleanupOrphanTriggers(userId = 'default'): Promise<number> {
     return cleanupOrphanTriggersImpl(userId);
+  }
+
+  /** Give enabled extensions with no triggers yet their manifest triggers (call once the trigger service is up). */
+  async activateMissingTriggers(userId = 'default'): Promise<number> {
+    return activateMissingTriggersImpl(userId);
   }
 
   // --------------------------------------------------------------------------
@@ -678,9 +700,17 @@ export class ExtensionService implements IExtensionService {
     // Deactivate old triggers
     await this.deactivateExtTriggers(id, userId);
 
-    // Re-install from source
-    const updated = await this.install(record.sourcePath, userId);
-    return updated;
+    // Re-install from source. If the on-disk manifest is now broken, the row keeps
+    // its old manifest and status — restore that version's triggers instead of
+    // leaving an enabled extension with none.
+    try {
+      return await this.install(record.sourcePath, userId);
+    } catch (e) {
+      if (record.status === 'enabled') {
+        await this.activateExtTriggers(record.manifest, userId);
+      }
+      throw e;
+    }
   }
 
   // --------------------------------------------------------------------------

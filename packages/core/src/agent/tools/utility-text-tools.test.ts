@@ -500,3 +500,61 @@ describe('runRegexExecutor', () => {
     expect(data.error).toContain('too long');
   });
 });
+
+// ---------------------------------------------------------------------------
+// Round regression tests (F1235-F1239)
+// ---------------------------------------------------------------------------
+describe('text tools regressions', () => {
+  const ctxStub = {} as never;
+  const tx = async (text: string, operation: string, options?: Record<string, unknown>) =>
+    parse(await transformTextExecutor({ text, operation, options }, ctxStub)).output as string;
+
+  it('F1235: title_case capitalises words that start with a non-ASCII letter', async () => {
+    expect(await tx('élan vital çalışma günü über', 'title_case')).toBe(
+      'Élan Vital Çalışma Günü Über'
+    );
+    expect(await tx("hello wORLD o'neil 3rd", 'title_case')).toBe("Hello World O'neil 3rd");
+  });
+
+  it('F1236: camel/pascal/snake/kebab split on separators, case boundaries and acronyms', async () => {
+    expect(await tx('HelloWorld', 'camel_case')).toBe('helloWorld');
+    expect(await tx('  foo bar', 'camel_case')).toBe('fooBar');
+    expect(await tx('helloWorld', 'pascal_case')).toBe('HelloWorld');
+    expect(await tx('XMLHttpRequest', 'snake_case')).toBe('xml_http_request');
+    expect(await tx('parseHTMLString', 'kebab_case')).toBe('parse-html-string');
+    expect(await tx('çalışma günü', 'camel_case')).toBe('çalışmaGünü');
+    expect(await tx('hello world', 'camel_case')).toBe('helloWorld');
+  });
+
+  it('F1237: truncate never exceeds maxLength, even when the suffix does not fit', async () => {
+    expect(await tx('Hello World', 'truncate', { maxLength: 2 })).toBe('..');
+    expect(await tx('Hello World', 'truncate', { maxLength: 4, suffix: '[more]' })).toBe('[mor');
+    expect(await tx('Hello World, this is long', 'truncate', { maxLength: 10 })).toBe('Hello W...');
+    expect(await tx('short', 'truncate', { maxLength: 10 })).toBe('short');
+  });
+
+  it('F1238: run_regex rejects catastrophic alternation patterns like search_files does', async () => {
+    for (const pattern of ['(a|aa)+$', '(\\w|aa)+', '(a|a)*b']) {
+      const result = await runRegexExecutor({ text: 'aaa', pattern, operation: 'test' }, ctxStub);
+      expect(result.isError, pattern).toBe(true);
+    }
+    const ok = await runRegexExecutor(
+      { text: 'foobaz', pattern: '(foo|bar)baz', operation: 'test' },
+      ctxStub
+    );
+    expect(ok.isError).toBeFalsy();
+    const syntax = await runRegexExecutor(
+      { text: 'x', pattern: '[invalid', operation: 'test' },
+      ctxStub
+    );
+    expect(parse(syntax).error).toContain('Invalid regex');
+  });
+
+  it('F1239: run_regex match returns the first match with groups and index even with the g flag', async () => {
+    const result = await runRegexExecutor(
+      { text: 'order 12 and 34', pattern: '(\\d)(\\d)', operation: 'match', flags: 'g' },
+      ctxStub
+    );
+    expect(parse(result).result).toEqual({ match: '12', groups: ['1', '2'], index: 6 });
+  });
+});

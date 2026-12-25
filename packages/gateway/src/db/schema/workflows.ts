@@ -101,6 +101,22 @@ CREATE TABLE IF NOT EXISTS mcp_servers (
   updated_at TIMESTAMP NOT NULL DEFAULT NOW(),
   UNIQUE(user_id, name)
 );
+
+-- Browser workflows (browser-workflows repository). Previously only in
+-- archive/008_browser.sql, so fresh installs never had it.
+CREATE TABLE IF NOT EXISTS browser_workflows (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL DEFAULT 'default',
+  name TEXT NOT NULL,
+  description TEXT DEFAULT '',
+  steps JSONB NOT NULL DEFAULT '[]',
+  parameters JSONB NOT NULL DEFAULT '[]',
+  trigger_id TEXT,
+  last_executed_at TIMESTAMPTZ,
+  execution_count INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 `;
 
 export const WORKFLOWS_MIGRATIONS_SQL = `
@@ -136,4 +152,5 @@ CREATE INDEX IF NOT EXISTS idx_mcp_servers_enabled ON mcp_servers(enabled);
 -- Autonomy log indexes
 CREATE INDEX IF NOT EXISTS idx_autonomy_log_user ON autonomy_log(user_id);
 CREATE INDEX IF NOT EXISTS idx_autonomy_log_time ON autonomy_log(pulsed_at DESC);
+CREATE INDEX IF NOT EXISTS idx_browser_workflows_user ON browser_workflows(user_id, created_at DESC);
 `;

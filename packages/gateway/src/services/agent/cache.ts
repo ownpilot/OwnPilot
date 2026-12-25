@@ -16,6 +16,8 @@ import { getModelPricing } from '@ownpilot/core/costs';
 import type { AIProvider } from '@ownpilot/core/costs';
 import { generateId as _genId } from '@ownpilot/core/services';
 import { localProvidersRepo } from '../../db/repositories/index.js';
+import { modelConfigsRepo } from '../../db/repositories/model-configs.js';
+import type { ModelPriceOverride } from '@ownpilot/core/costs';
 import { getApiKey } from '../app-settings.js';
 import { toHostPath } from '../../utils/host-path.js';
 import { getApprovalManager, checkAutonomy, AutonomyLevel } from '../../autonomy/index.js';
@@ -307,7 +309,7 @@ export function loadProviderConfig(
 
 /**
  * Resolve context window size using the fallback chain:
- * 1. User model config override (from AI Models settings)
+ * 1. User model config override (explicit argument, else the stored AI Models override)
  * 2. Provider JSON config (accurate per-model data from models.dev)
  * 3. Static pricing database (may not have all models)
  * 4. Hardcoded fallback: 128K
@@ -318,6 +320,8 @@ export function resolveContextWindow(
   userOverride?: number
 ): number {
   if (userOverride !== undefined) return userOverride;
+  const stored = modelConfigsRepo.getRuntimeOverrideSync(provider, model)?.contextWindow;
+  if (stored !== undefined) return stored;
 
   // Provider config has accurate context windows for all models (loaded from JSON)
   const providerConfig = coreGetProviderConfig(provider);
@@ -332,13 +336,17 @@ export function resolveContextWindow(
 /**
  * Resolve the model's max output token cap using the same fallback chain
  * as `resolveContextWindow`. Returned value is the absolute output ceiling
- * for the model, sourced from models.dev when synced, falling back to the
- * pricing database, then a conservative 4K default.
+ * for the model: the user's AI Models override when set, else models.dev
+ * when synced, falling back to the pricing database, then a conservative 4K
+ * default.
  *
  * Used to size the output buffer reserved inside the in-memory cap so we
  * never request more output tokens than the model can actually produce.
  */
 export function resolveMaxOutput(provider: string, model: string): number {
+  const stored = modelConfigsRepo.getRuntimeOverrideSync(provider, model)?.maxOutput;
+  if (stored !== undefined) return stored;
+
   const providerConfig = coreGetProviderConfig(provider);
   const modelConfig = providerConfig?.models?.find((m) => m.id === model);
   if (modelConfig?.maxOutput) return modelConfig.maxOutput;
@@ -346,6 +354,35 @@ export function resolveMaxOutput(provider: string, model: string): number {
   const pricing = getModelPricing(provider as AIProvider, model);
   return pricing?.maxOutput ?? 4096;
 }
+
+/**
+ * The user's AI Models price override for a model (USD per 1M tokens), for
+ * core `calculateCost` via `setModelPriceOverrideResolver`. Undefined when
+ * no price is overridden, so the catalog price applies.
+ */
+export function resolvePriceOverride(
+  provider: string,
+  model: string
+): ModelPriceOverride | undefined {
+  const stored = modelConfigsRepo.getRuntimeOverrideSync(provider, model);
+  if (!stored || (stored.pricingInput === undefined && stored.pricingOutput === undefined)) {
+    return undefined;
+  }
+  return { inputPricePerMillion: stored.pricingInput, outputPricePerMillion: stored.pricingOutput };
+}
+
+/** Load the stored model overrides so the first request after boot honours them. */
+export function loadModelRuntimeOverrides(): Promise<void> {
+  return modelConfigsRepo.loadRuntimeOverrides();
+}
+
+/**
+ * Upper bound on conversation history, whatever the model could hold. Every
+ * request re-sends the history: at the size of a 1M window a long chat costs
+ * many times more per message, and after a pause the provider's cache is gone
+ * and all of it is billed in full. Older messages are summarized instead.
+ */
+const MAX_HISTORY_TOKENS = 60_000;
 
 /**
  * Compute a safe in-memory message-history cap that leaves room for the
@@ -366,7 +403,7 @@ export function resolveMaxOutput(provider: string, model: string): number {
  *   request time. Pass 0 for runners that don't use injection middleware.
  *
  * The cap is bounded below by 1024 (so tiny windows still have a usable
- * message budget) and above by 75% of the window (legacy baseline so we're
+ * message budget) and above by MAX_HISTORY_TOKENS and 75% of the window (legacy baseline so we're
  * never more permissive than the original heuristic).
  */
 export function computeMemoryMaxTokens(opts: {
@@ -380,6 +417,7 @@ export function computeMemoryMaxTokens(opts: {
   return Math.max(
     1024,
     Math.min(
+      MAX_HISTORY_TOKENS,
       Math.floor(opts.ctxWindow * 0.75),
       opts.ctxWindow - opts.systemPromptTokens - reserve - opts.outputBuffer - SAFETY_MARGIN_TOKENS
     )

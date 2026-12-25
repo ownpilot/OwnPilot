@@ -44,7 +44,7 @@ export function MemoryTab({ claw }: { claw: ClawConfig }) {
         'Cross-cycle learnings. Findings, dead-ends, decisions worth remembering past this cycle.',
       writtenBy: 'The claw appends. The operator prunes when it grows.',
       example:
-        '## 2026-05-29\n- DFMT exec fails on Windows paths with /d/ prefix → use D:\\ instead',
+        '## 2026-05-29\n- Build script fails on paths with spaces → quote the workspace path',
     },
     'LOG.md': {
       purpose: 'Append-only journal of each cycle. Read-only — the runner manages it.',

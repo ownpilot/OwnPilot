@@ -1,0 +1,35 @@
+{
+  "id": "reflection",
+  "name": "Reflection",
+  "type": "openai-compatible",
+  "apiKeyEnv": "REFLECTION_API_KEY",
+  "features": {
+    "streaming": true,
+    "toolUse": true,
+    "vision": false,
+    "jsonMode": true,
+    "systemMessage": true
+  },
+  "models": [
+    {
+      "id": "Beam-1.0-501B-A23B",
+      "name": "Beam 1.0 501B A23B",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "cacheReadPrice": 0,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-10-05"
+    }
+  ],
+  "baseUrl": "https://api.reflection.ai/openai/v1",
+  "docsUrl": "https://developers.reflection.ai/models"
+}

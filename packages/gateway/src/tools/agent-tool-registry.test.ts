@@ -952,6 +952,25 @@ describe('agent-tools helpers', () => {
   // executeUseTool
   // =========================================================================
   describe('executeUseTool', () => {
+    it('refuses to dispatch use_tool through use_tool (no source downgrade)', async () => {
+      // Regression: MCP use_tool -> registered use_tool re-checked the inner
+      // tool as interactive 'chat', running approval-required tools.
+      const registry = createMockRegistry({
+        use_tool: { name: 'use_tool', description: 'meta' },
+      });
+
+      const result = await executeUseTool(
+        registry as any,
+        { tool_name: 'use_tool', arguments: { tool_name: 'danger', arguments: {} } },
+        {},
+        'mcp'
+      );
+
+      expect(result.isError).toBe(true);
+      expect(result.content).toContain('cannot be called through use_tool');
+      expect(registry.execute).not.toHaveBeenCalled();
+    });
+
     it('returns error when tool not found with similar suggestions', async () => {
       const registry = createMockRegistry();
       mockFindSimilarToolNames.mockReturnValue(['similar_tool']);
@@ -1080,6 +1099,33 @@ describe('agent-tools helpers', () => {
   // executeBatchUseTool
   // =========================================================================
   describe('executeBatchUseTool', () => {
+    it('refuses to dispatch use_tool / batch_use_tool from inside a batch', async () => {
+      // Regression: the registry wrappers run with the default 'chat' source,
+      // so nesting relaxed an MCP caller's non-interactive permission checks,
+      // and nested batches multiplied past MAX_BATCH_TOOL_CALLS.
+      const registry = createMockRegistry({
+        use_tool: { name: 'use_tool', description: 'meta' },
+        batch_use_tool: { name: 'batch_use_tool', description: 'meta' },
+      });
+      mockValidateRequiredParams.mockReturnValue(null);
+
+      const result = await executeBatchUseTool(
+        registry as any,
+        {
+          calls: [
+            { tool_name: 'use_tool', arguments: { tool_name: 'x', arguments: {} } },
+            { tool_name: 'batch_use_tool', arguments: { calls: [] } },
+          ],
+        },
+        {},
+        'mcp'
+      );
+
+      expect(result.isError).toBe(true);
+      expect(result.content).toContain('cannot be called through batch_use_tool');
+      expect(registry.execute).not.toHaveBeenCalled();
+    });
+
     it('returns error when calls array is empty', async () => {
       const registry = createMockRegistry();
 

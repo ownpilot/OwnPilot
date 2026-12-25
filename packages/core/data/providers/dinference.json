@@ -12,40 +12,6 @@
   },
   "models": [
     {
-      "id": "glm-5.2",
-      "name": "GLM-5.2",
-      "contextWindow": 1000000,
-      "maxOutput": 128000,
-      "inputPrice": 1.25,
-      "outputPrice": 3.89,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": true,
-      "releaseDate": "2026-06-13"
-    },
-    {
-      "id": "glm-5.1",
-      "name": "GLM-5.1",
-      "contextWindow": 200000,
-      "maxOutput": 128000,
-      "inputPrice": 1.25,
-      "outputPrice": 3.89,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-04-07"
-    },
-    {
       "id": "glm-5",
       "name": "GLM-5",
       "contextWindow": 200000,
@@ -58,23 +24,7 @@
         "reasoning",
         "streaming"
       ],
-      "default": false,
-      "releaseDate": "2026-02-12"
-    },
-    {
-      "id": "minimax-m2.5",
-      "name": "MiniMax-M2.5",
-      "contextWindow": 200000,
-      "maxOutput": 32000,
-      "inputPrice": 0.22,
-      "outputPrice": 0.88,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
+      "default": true,
       "releaseDate": "2026-02-12"
     },
     {
@@ -97,7 +47,7 @@
       "id": "gpt-oss-120b",
       "name": "GPT OSS 120B",
       "contextWindow": 131072,
-      "maxOutput": 32768,
+      "maxOutput": 131072,
       "inputPrice": 0.0675,
       "outputPrice": 0.27,
       "capabilities": [
@@ -106,7 +56,7 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2025-08"
+      "releaseDate": "2025-08-05"
     }
   ],
   "baseUrl": "https://api.dinference.com/v1",

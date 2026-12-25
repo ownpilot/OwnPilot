@@ -22,8 +22,19 @@ export interface FloodGuardOptions {
   maxTracked?: number;
 }
 
-const DEFAULT_MAX = parseInt(process.env.CHANNEL_INBOUND_RATE_LIMIT_MAX ?? '20', 10);
-const DEFAULT_WINDOW_MS = parseInt(process.env.CHANNEL_INBOUND_RATE_LIMIT_WINDOW_MS ?? '60000', 10);
+/**
+ * Parse a positive-integer env override. A blank, non-numeric or non-positive
+ * value falls back to the default: NaN would make every window comparison
+ * false and silently disable the guard (fail open), and a negative limit
+ * would drop every message.
+ */
+function positiveIntEnv(name: string, fallback: number): number {
+  const parsed = parseInt(process.env[name] ?? '', 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+const DEFAULT_MAX = positiveIntEnv('CHANNEL_INBOUND_RATE_LIMIT_MAX', 20);
+const DEFAULT_WINDOW_MS = positiveIntEnv('CHANNEL_INBOUND_RATE_LIMIT_WINDOW_MS', 60_000);
 const DEFAULT_MAX_TRACKED = 10_000;
 
 export class InboundFloodGuard {

@@ -10,12 +10,47 @@
  * just like services and middleware do.
  */
 
-import { UsageTracker, BudgetManager } from '@ownpilot/core/costs';
+import {
+  UsageTracker,
+  BudgetManager,
+  setProviderBillingTypeResolver,
+  type BillingType,
+} from '@ownpilot/core/costs';
+import { modelConfigsRepo } from '../db/repositories/model-configs.js';
 import { getLog } from './log.js';
 
 const log = getLog('UsageTracking');
 
-export const usageTracker = new UsageTracker();
+/**
+ * The provider's stored billing type (Settings → Providers / custom provider),
+ * for core `calculateCost`: a provider marked subscription or free must not
+ * accrue per-token cost in usage records, budget estimates or runner costs.
+ */
+export function resolveProviderBillingType(provider: string): BillingType | undefined {
+  try {
+    return modelConfigsRepo.getProviderBillingTypeSync(provider);
+  } catch {
+    return undefined; // billing lookup must never break cost tracking
+  }
+}
+
+setProviderBillingTypeResolver(resolveProviderBillingType);
+
+/** Usage records price through the resolver above — wait for its snapshot on the first record after boot. */
+class BillingAwareUsageTracker extends UsageTracker {
+  override async record(
+    usage: Parameters<UsageTracker['record']>[0]
+  ): ReturnType<UsageTracker['record']> {
+    try {
+      await modelConfigsRepo.ensureProviderBillingTypesLoaded();
+    } catch {
+      // fall through: the record is still kept, priced without billing info
+    }
+    return super.record(usage);
+  }
+}
+
+export const usageTracker: UsageTracker = new BillingAwareUsageTracker();
 export const budgetManager = new BudgetManager(usageTracker);
 
 // BUDGET-002: surface budget alerts beyond a log line. Without this hook the

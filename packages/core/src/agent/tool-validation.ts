@@ -2,7 +2,7 @@
  * Tool Call Validation
  *
  * Validates tool calls before execution:
- * - Tool existence check with fuzzy name matching (auto-correction)
+ * - Tool existence check with fuzzy name suggestions (never auto-corrected)
  * - JSON Schema parameter validation
  * - Help text generation for LLM error recovery
  *
@@ -20,7 +20,10 @@ import { TOOL_MAX_LIMITS } from './tools/tool-limits.js';
 export interface ToolCallValidation {
   /** Whether the tool call is valid */
   valid: boolean;
-  /** Auto-corrected tool name if original was not found (fuzzy match) */
+  /**
+   * @deprecated Never set: unknown names are no longer auto-corrected (a
+   * corrected name would bypass approval gates keyed on the emitted name).
+   */
   correctedName?: string;
   /** Validation errors */
   errors: ToolValidationError[];
@@ -169,7 +172,7 @@ function isTypeMatch(actual: string, expected: string): boolean {
 
 /**
  * Full tool call validation:
- * 1. Tool existence check + fuzzy name auto-correction
+ * 1. Tool existence check + fuzzy name suggestions
  * 2. JSON Schema parameter validation
  * 3. Help text generation for recovery
  */
@@ -179,35 +182,15 @@ export function validateToolCall(
   args: Record<string, unknown>
 ): ToolCallValidation {
   // Stage 1: Tool existence check
-  let def = registry.getDefinition(toolName);
+  const def = registry.getDefinition(toolName);
 
   if (!def) {
-    // Try fuzzy matching
+    // Never auto-correct to a different tool: approval hooks and permission
+    // gates authorize the exact name the model emitted, so running a fuzzy
+    // match would execute a tool nobody approved (e.g. `core.Delete_File`
+    // passing a gate that blocks `core.delete_file`). Suggest instead; the
+    // model retries with the exact name, which is then gated normally.
     const similar = findSimilarToolNames(registry, toolName, 5);
-
-    if (similar.length > 0 && similar[0]) {
-      // If top match is very close, auto-correct
-      const topMatch = similar[0];
-      const distance = levenshtein(toolName.toLowerCase(), topMatch.toLowerCase());
-      const threshold = Math.max(2, Math.floor(toolName.length * 0.3));
-
-      if (distance <= threshold) {
-        // Auto-correct to closest match
-        def = registry.getDefinition(topMatch);
-        if (def) {
-          // Validate params against the corrected tool
-          const paramErrors = validateParams(def, args);
-          return {
-            valid: paramErrors.length === 0,
-            correctedName: topMatch,
-            errors: paramErrors,
-            helpText: paramErrors.length > 0 ? buildToolHelpText(registry, topMatch) : undefined,
-          };
-        }
-      }
-    }
-
-    // Tool not found, no auto-correction
     const suggestionsText = similar.length > 0 ? `\nDid you mean: ${similar.join(', ')}?` : '';
     return {
       valid: false,
@@ -330,29 +313,6 @@ export function findSimilarToolNames(
     .slice(0, limit);
 
   return scored.map((s) => s.name);
-}
-
-/**
- * Simple Levenshtein distance for auto-correction threshold.
- */
-function levenshtein(a: string, b: string): number {
-  const m = a.length;
-  const n = b.length;
-  const dp: number[][] = Array.from({ length: m + 1 }, () => Array(n + 1).fill(0) as number[]);
-
-  for (let i = 0; i <= m; i++) dp[i]![0] = i;
-  for (let j = 0; j <= n; j++) dp[0]![j] = j;
-
-  for (let i = 1; i <= m; i++) {
-    for (let j = 1; j <= n; j++) {
-      dp[i]![j] =
-        a[i - 1] === b[j - 1]
-          ? dp[i - 1]![j - 1]!
-          : 1 + Math.min(dp[i - 1]![j]!, dp[i]![j - 1]!, dp[i - 1]![j - 1]!);
-    }
-  }
-
-  return dp[m]![n]!;
 }
 
 // =============================================================================

@@ -32,6 +32,19 @@ import { pagination } from '../middleware/pagination.js';
 import { createCrudRoutes } from './crud-factory.js';
 
 const log = getLog('Plans');
+
+// A run that stops because a step asked for input (user_input) or the user
+// paused / aborted it ended as requested; only failures are errors (5xx).
+function isSuccessfulRunEnd(status: string): boolean {
+  return status === 'completed' || status === 'paused' || status === 'cancelled';
+}
+
+function runEndMessage(status: string, completedMessage: string): string {
+  if (status === 'paused') return 'Plan paused.';
+  if (status === 'cancelled') return 'Plan execution cancelled.';
+  return completedMessage;
+}
+
 export const plansRoutes = new Hono();
 
 interface ValidatedCreatePlanStepBody {
@@ -268,7 +281,7 @@ plansRoutes.post('/:id/execute', async (c) => {
       completedSteps: result.completedSteps,
     });
 
-    if (result.status !== 'completed') {
+    if (!isSuccessfulRunEnd(result.status)) {
       wsGateway.broadcast('data:changed', { entity: 'plan', action: 'updated', id });
       return apiError(
         c,
@@ -284,7 +297,7 @@ plansRoutes.post('/:id/execute', async (c) => {
 
     return apiResponse(c, {
       result,
-      message: 'Plan executed successfully.',
+      message: runEndMessage(result.status, 'Plan executed successfully.'),
     });
   } catch (error) {
     const errorMessage = getErrorMessage(error);
@@ -350,7 +363,7 @@ plansRoutes.post('/:id/resume', async (c) => {
 
     wsGateway.broadcast('data:changed', { entity: 'plan', action: 'updated', id });
 
-    if (result.status !== 'completed') {
+    if (!isSuccessfulRunEnd(result.status)) {
       return apiError(
         c,
         {
@@ -363,7 +376,7 @@ plansRoutes.post('/:id/resume', async (c) => {
 
     return apiResponse(c, {
       result,
-      message: 'Plan resumed.',
+      message: runEndMessage(result.status, 'Plan resumed.'),
     });
   } catch (error) {
     const errorMessage = getErrorMessage(error);
@@ -485,7 +498,7 @@ plansRoutes.post('/:id/start', async (c) => {
 
     wsGateway.broadcast('data:changed', { entity: 'plan', action: 'updated', id });
 
-    if (result.status !== 'completed') {
+    if (!isSuccessfulRunEnd(result.status)) {
       return apiError(
         c,
         {
@@ -498,7 +511,7 @@ plansRoutes.post('/:id/start', async (c) => {
 
     return apiResponse(c, {
       result,
-      message: 'Plan executed successfully.',
+      message: runEndMessage(result.status, 'Plan executed successfully.'),
     });
   } catch (error) {
     const errorMessage = getErrorMessage(error);

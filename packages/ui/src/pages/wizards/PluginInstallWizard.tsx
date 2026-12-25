@@ -266,7 +266,9 @@ export function PluginInstallWizard({ onComplete, onCancel }: Props) {
             </div>
             <div className="p-3 rounded-lg border border-border dark:border-dark-border">
               <p className="text-[10px] uppercase text-text-muted font-semibold">Handlers</p>
-              <p className="text-lg font-semibold text-text-primary">{selected.handlers.length}</p>
+              <p className="text-lg font-semibold text-text-primary">
+                {selected.handlerCount ?? 0}
+              </p>
             </div>
           </div>
 
@@ -409,7 +411,7 @@ export function PluginInstallWizard({ onComplete, onCancel }: Props) {
           }
           facts={[
             { label: 'Tools', value: String(selected.toolCount ?? 0) },
-            { label: 'Handlers', value: String(selected.handlers.length) },
+            { label: 'Handlers', value: String(selected.handlerCount ?? 0) },
             { label: 'Category', value: selected.category || 'general' },
             { label: 'Version', value: selected.version },
           ]}

@@ -1,422 +1,392 @@
-/**
- * Agents Page
- *
- * Create and manage AI agents with provider/model selection
- */
-
-import { useState, useEffect, useCallback } from 'react';
-import { useSearchParams, useNavigate } from 'react-router';
-import { useSkipHome } from '../hooks/useSkipHome';
-import {
-  Plus,
-  Trash,
-  Bot,
-  Settings,
-  MessageSquare,
-  Brain,
-  Layers,
-  Gauge,
-  Home,
-  RefreshCw,
-  AlertTriangle,
-} from '../components/icons';
+/** Unified profile directory; scheduling belongs to the same identity. */
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router';
+import { agentsApi } from '../api/endpoints/agents';
+import type { ProfileDirectoryItem, ProfileDirectoryPage } from '../api/endpoints/agents';
+import { soulsApi } from '../api/endpoints/souls';
 import { useDialog } from '../components/ConfirmDialog';
 import { useToast } from '../components/ToastProvider';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { EmptyState } from '../components/EmptyState';
+import { Modal } from '../components/Modal';
 import { CreateAgentModal } from '../components/CreateAgentModal';
 import { EditAgentModal } from '../components/EditAgentModal';
 import { AgentDetailPanel } from '../components/AgentDetailPanel';
-import { agentsApi } from '../api';
-import type { Agent } from '../types';
-import { PageHomeTab } from '../components/PageHomeTab';
+import { AgentCard } from './autonomous/components/AgentCard';
+import { fromSoul, type UnifiedAgent } from './autonomous/types';
+import { Bot, AlertTriangle, RefreshCw } from '../components/icons';
+
+const ScheduledCreator = lazy(() =>
+  import('./autonomous/components/CreateAgentWizard').then((module) => ({
+    default: module.CreateAgentWizard,
+  }))
+);
+const AIDesigner = lazy(() =>
+  import('./autonomous/components/AIChatCreator').then((module) => ({
+    default: module.AIChatCreator,
+  }))
+);
 
 export function AgentsPage() {
-  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { confirm } = useDialog();
   const toast = useToast();
-
-  type TabId = 'home' | 'agents';
-  const TAB_LABELS: Record<TabId, string> = { home: 'Home', agents: 'Agents' };
-
-  // Skip home preference (via useSkipHome hook)
-  const { skipHome, onSkipHomeChange } = useSkipHome({
-    pageName: 'agents',
-    defaultTab: 'agents',
-  });
-
-  const tabParam = searchParams.get('tab') as TabId | null;
-  const activeTab: TabId =
-    tabParam && (['home', 'agents'] as string[]).includes(tabParam) ? tabParam : 'home';
-
-  const setTab = (tab: TabId) => {
-    const params = new URLSearchParams(searchParams);
-    params.set('tab', tab);
-    navigate({ search: params.toString() }, { replace: true });
-  };
-  const [agents, setAgents] = useState<Agent[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [showCreateModal, setShowCreateModal] = useState(false);
-  const [showEditModal, setShowEditModal] = useState(false);
-  const [editingAgentId, setEditingAgentId] = useState<string | null>(null);
-  const [selectedAgent, setSelectedAgent] = useState<Agent | null>(null);
-
-  useEffect(() => {
-    fetchAgents();
-  }, []);
-
-  const handleChatWithAgent = useCallback(
-    (agent: Agent) => {
-      // Navigate to chat with the agent's provider and model
-      navigate(`/?agent=${agent.id}&provider=${agent.provider}&model=${agent.model}`);
-    },
-    [navigate]
+  const { confirm } = useDialog();
+  const [params, setParams] = useSearchParams();
+  const kind =
+    params.get('filter') === 'scheduled'
+      ? 'scheduled'
+      : params.get('filter') === 'chat'
+        ? 'chat'
+        : 'all';
+  const search = params.get('search') ?? '';
+  const offset = Math.min(
+    10000,
+    Math.max(0, Number.parseInt(params.get('offset') ?? '0', 10) || 0)
   );
+  const createMode = params.get('create');
+  const [query, setQuery] = useState(search);
+  const [directory, setDirectory] = useState<ProfileDirectoryPage | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [selected, setSelected] = useState<ProfileDirectoryItem | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const requestId = useRef(0);
 
-  const fetchAgents = async () => {
-    setIsLoading(true);
+  const updateParams = (values: Record<string, string | null>) =>
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        for (const [key, value] of Object.entries(values)) {
+          if (value) next.set(key, value);
+          else next.delete(key);
+        }
+        return next;
+      },
+      { replace: true }
+    );
+  const closeCreator = () => updateParams({ create: null });
+  const refresh = useCallback(async () => {
+    const request = ++requestId.current;
+    setLoading(true);
     setError(null);
     try {
-      const data = await agentsApi.list();
-      setAgents(data);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load agents');
+      const result = await agentsApi.listProfiles({ kind, search, offset });
+      if (request === requestId.current) setDirectory(result);
+    } catch (failure) {
+      if (request === requestId.current)
+        setError(failure instanceof Error ? failure.message : 'Failed to load profiles');
     } finally {
-      setIsLoading(false);
+      if (request === requestId.current) setLoading(false);
+    }
+  }, [kind, search, offset]);
+  useEffect(() => {
+    void refresh();
+    return () => {
+      requestId.current++;
+    };
+  }, [refresh]);
+  useEffect(() => {
+    setQuery(search);
+  }, [search]);
+
+  useEffect(() => {
+    setSelected(null);
+  }, [kind, search, offset]);
+
+  const chat = (item: ProfileDirectoryItem) =>
+    navigate(
+      '/?' +
+        new URLSearchParams({
+          agent: item.id,
+          provider: item.provider,
+          model: item.model,
+        }).toString()
+    );
+  const runAction = async (id: string, action: () => Promise<unknown>, message: string) => {
+    if (busy) return;
+    setBusy(id);
+    try {
+      await action();
+      toast.success(message);
+      await refresh();
+    } catch (failure) {
+      toast.error(failure instanceof Error ? failure.message : 'Profile action failed');
+    } finally {
+      setBusy(null);
     }
   };
-
-  const deleteAgent = useCallback(
-    async (id: string) => {
-      if (
-        !(await confirm({
-          message: 'Are you sure you want to delete this agent?',
-          variant: 'danger',
-        }))
-      )
-        return;
-
-      try {
-        await agentsApi.delete(id);
-        toast.success('Agent deleted');
-        setAgents((prev) => prev.filter((a) => a.id !== id));
-        setSelectedAgent((prev) => (prev?.id === id ? null : prev));
-      } catch {
-        // API client handles error reporting
-      }
-    },
-    [confirm, toast]
-  );
-
-  const openEditModal = useCallback((agentId: string) => {
-    setEditingAgentId(agentId);
-    setShowEditModal(true);
-  }, []);
-
-  const handleAgentUpdated = useCallback(
-    (updatedAgent: Agent) => {
-      toast.success('Agent updated');
-      setAgents((prev) => prev.map((a) => (a.id === updatedAgent.id ? updatedAgent : a)));
-      setSelectedAgent((prev) => (prev?.id === updatedAgent.id ? updatedAgent : prev));
-      setShowEditModal(false);
-      setEditingAgentId(null);
-    },
-    [toast]
-  );
+  const setSchedule = (item: ProfileDirectoryItem, enabled: boolean) => {
+    const profile = item.scheduledProfile;
+    if (!profile) return;
+    if (enabled && !profile.heartbeat.checklist.length) {
+      navigate(`/agents/profiles/${encodeURIComponent(item.id)}`);
+      return;
+    }
+    void runAction(
+      item.id,
+      () => soulsApi.update(item.id, { heartbeat: { ...profile.heartbeat, enabled } }),
+      enabled ? 'Schedule enabled' : 'Schedule paused'
+    );
+  };
+  const removeChatProfile = async (item: ProfileDirectoryItem) => {
+    if (!(await confirm({ message: `Delete chat profile "${item.name}"?`, variant: 'danger' })))
+      return;
+    await runAction(
+      item.id,
+      async () => {
+        await agentsApi.delete(item.id);
+        setSelected((current) => (current?.id === item.id ? null : current));
+      },
+      'Chat profile deleted'
+    );
+  };
+  const created = () => {
+    closeCreator();
+    void refresh();
+  };
 
   return (
-    <div className="flex flex-col h-full">
-      {/* Header */}
-      <header className="flex items-center justify-between px-6 py-4 border-b border-border dark:border-dark-border">
+    <div className="flex h-full min-h-0 flex-col">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-4 dark:border-dark-border sm:px-6">
         <div>
           <h2 className="text-lg font-semibold text-text-primary dark:text-dark-text-primary">
-            AI Agents
+            Profiles
           </h2>
           <p className="text-sm text-text-muted dark:text-dark-text-muted">
-            {agents.length} agent{agents.length !== 1 ? 's' : ''} configured
+            Reusable identity, chat settings, and scheduled tasks.
           </p>
         </div>
         <button
-          onClick={() => setShowCreateModal(true)}
-          className="flex items-center gap-2 px-4 py-2 bg-primary hover:bg-primary-dark text-white rounded-lg transition-colors"
+          onClick={() => updateParams({ create: 'choose' })}
+          className="rounded-lg bg-primary px-4 py-2 text-sm text-white"
         >
-          <Plus className="w-4 h-4" />
-          New Agent
+          New Profile
         </button>
       </header>
-
-      {/* Tab Bar */}
-      <div className="flex border-b border-border dark:border-dark-border px-6">
-        {(['home', 'agents'] as TabId[]).map((tab) => (
-          <button
-            key={tab}
-            onClick={() => setTab(tab)}
-            className={`flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px ${
-              activeTab === tab
-                ? 'border-primary text-primary'
-                : 'border-transparent text-text-muted dark:text-dark-text-muted hover:text-text-secondary dark:hover:text-dark-text-secondary hover:border-border dark:hover:border-dark-border'
-            }`}
+      <div className="min-h-0 flex-1 overflow-auto p-4 sm:p-6">
+        <div className="mb-4 flex flex-wrap items-center gap-3">
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              updateParams({ search: query.trim() || null, offset: null });
+            }}
+            className="flex min-w-0 gap-2"
           >
-            {tab === 'home' && <Home className="w-3.5 h-3.5" />}
-            {TAB_LABELS[tab]}
+            <input
+              aria-label="Search profiles"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              maxLength={200}
+              placeholder="Search profiles..."
+              className="min-w-0 rounded-lg border border-border bg-bg-primary px-3 py-2 text-sm dark:border-dark-border dark:bg-dark-bg-primary"
+            />
+            <button className="text-sm text-primary" type="submit">
+              Search
+            </button>
+          </form>
+          <select
+            aria-label="Profile filter"
+            value={kind}
+            onChange={(event) =>
+              updateParams({
+                filter: event.target.value === 'all' ? null : event.target.value,
+                offset: null,
+              })
+            }
+            className="rounded-lg border border-border bg-bg-primary px-3 py-2 text-sm dark:border-dark-border dark:bg-dark-bg-primary"
+          >
+            <option value="all">All profiles</option>
+            <option value="chat">Chat only</option>
+            <option value="scheduled">With scheduled tasks</option>
+          </select>
+          <button
+            onClick={() => void refresh()}
+            aria-label="Refresh profiles"
+            className="text-sm text-primary"
+          >
+            Refresh
           </button>
-        ))}
-      </div>
-
-      {activeTab === 'home' && (
-        <PageHomeTab
-          heroIcons={[
-            { icon: Bot, color: 'text-primary bg-primary/10' },
-            { icon: Brain, color: 'text-violet-500 bg-violet-500/10' },
-            { icon: Settings, color: 'text-emerald-500 bg-emerald-500/10' },
-          ]}
-          title="Configure AI Agents"
-          subtitle="Set up and manage your AI agents — choose providers, models, and customize behavior for different tasks."
-          cta={{
-            label: 'New Agent',
-            icon: Plus,
-            onClick: () => {
-              setTab('agents');
-              setShowCreateModal(true);
-            },
-          }}
-          skipHomeChecked={skipHome}
-          onSkipHomeChange={onSkipHomeChange}
-          skipHomeLabel="Skip this screen and go directly to Agents"
-          features={[
-            {
-              icon: Layers,
-              color: 'text-primary bg-primary/10',
-              title: 'Multi-Provider',
-              description:
-                'Connect to OpenAI, Anthropic, Google, and more providers simultaneously.',
-            },
-            {
-              icon: Brain,
-              color: 'text-violet-500 bg-violet-500/10',
-              title: 'Model Selection',
-              description: 'Pick the right model for each agent based on capability and cost.',
-            },
-            {
-              icon: MessageSquare,
-              color: 'text-emerald-500 bg-emerald-500/10',
-              title: 'Custom Prompts',
-              description: 'Define system prompts that shape each agent personality and behavior.',
-            },
-            {
-              icon: Gauge,
-              color: 'text-amber-500 bg-amber-500/10',
-              title: 'Temperature Control',
-              description:
-                'Fine-tune creativity vs. precision with temperature and other parameters.',
-            },
-          ]}
-          steps={[
-            { title: 'Create an agent', detail: 'Click "New Agent" and give it a name.' },
-            {
-              title: 'Choose provider & model',
-              detail: 'Select from your configured AI providers.',
-            },
-            {
-              title: 'Customize system prompt',
-              detail: 'Define the agent personality and instructions.',
-            },
-            {
-              title: 'Start using the agent',
-              detail: 'Chat with your agent or assign it to automations.',
-            },
-          ]}
-        />
-      )}
-
-      {activeTab === 'agents' && (
-        <>
-          {/* Content */}
-          <div className="flex-1 overflow-y-auto p-6 animate-fade-in-up">
-            {isLoading ? (
-              <LoadingSpinner message="Loading agents..." />
-            ) : error ? (
-              <EmptyState
-                icon={AlertTriangle}
-                title="Failed to load agents"
-                description={error}
-                variant="card"
-                action={{
-                  label: 'Try Again',
-                  onClick: fetchAgents,
-                  icon: RefreshCw,
-                }}
-              />
-            ) : agents.length === 0 ? (
-              <EmptyState
-                icon={Bot}
-                title="No agents yet"
-                description="Create your first AI agent to get started. Agents can use different models and tools to help with various tasks."
-                variant="card"
-                iconBgColor="bg-violet-500/10 dark:bg-violet-500/20"
-                iconColor="text-violet-500"
-                action={{
-                  label: 'Create Agent',
-                  onClick: () => setShowCreateModal(true),
-                  icon: Plus,
-                }}
-              />
-            ) : (
-              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                {agents.map((agent) => (
-                  <AgentCard
-                    key={agent.id}
-                    agent={agent}
-                    onDelete={() => deleteAgent(agent.id)}
-                    onSelect={() => setSelectedAgent(agent)}
-                    onChat={() => handleChatWithAgent(agent)}
-                    onConfigure={() => openEditModal(agent.id)}
-                    isSelected={selectedAgent?.id === agent.id}
-                  />
-                ))}
-              </div>
-            )}
-          </div>
-        </>
-      )}
-
-      {/* Create Modal */}
-      {showCreateModal && (
-        <CreateAgentModal
-          onClose={() => setShowCreateModal(false)}
-          onCreated={(agent) => {
-            toast.success('Agent created');
-            setAgents((prev) => [...prev, agent]);
-            setShowCreateModal(false);
-          }}
-        />
-      )}
-
-      {/* Edit Modal */}
-      {showEditModal && editingAgentId && (
-        <EditAgentModal
-          agentId={editingAgentId}
-          onClose={() => {
-            setShowEditModal(false);
-            setEditingAgentId(null);
-          }}
-          onUpdated={handleAgentUpdated}
-        />
-      )}
-
-      {/* Agent Detail Panel */}
-      {selectedAgent && (
-        <AgentDetailPanel
-          agent={selectedAgent}
-          onClose={() => setSelectedAgent(null)}
-          onChat={() => handleChatWithAgent(selectedAgent)}
-        />
-      )}
-    </div>
-  );
-}
-
-interface AgentCardProps {
-  agent: Agent;
-  onDelete: () => void;
-  onSelect: () => void;
-  onChat: () => void;
-  onConfigure: () => void;
-  isSelected: boolean;
-}
-
-function AgentCard({ agent, onDelete, onSelect, onChat, onConfigure, isSelected }: AgentCardProps) {
-  // Extract emoji from name if present
-  const nameMatch = agent.name.match(/^(\p{Emoji})\s*(.+)$/u);
-  const emoji = nameMatch ? nameMatch[1] : null;
-  const displayName = nameMatch ? nameMatch[2] : agent.name;
-
-  return (
-    <div
-      role="button"
-      tabIndex={0}
-      onClick={onSelect}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          onSelect();
-        }
-      }}
-      className={`card-elevated p-4 bg-bg-secondary dark:bg-dark-bg-secondary border rounded-xl cursor-pointer transition-all ${
-        isSelected
-          ? 'border-primary ring-2 ring-primary/20'
-          : 'border-border dark:border-dark-border card-hover'
-      }`}
-    >
-      <div className="flex items-start justify-between mb-3">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-xl">
-            {emoji || <Bot className="w-5 h-5 text-primary" />}
-          </div>
-          <div>
-            <h3 className="font-medium text-text-primary dark:text-dark-text-primary">
-              {displayName}
-            </h3>
-            <p className="text-xs text-text-muted dark:text-dark-text-muted font-mono">
-              {agent.provider}/{agent.model}
+        </div>
+        {loading ? (
+          <LoadingSpinner message="Loading profiles..." />
+        ) : error ? (
+          <EmptyState
+            icon={AlertTriangle}
+            title="Failed to load profiles"
+            description={error}
+            action={{ label: 'Try Again', onClick: () => void refresh(), icon: RefreshCw }}
+          />
+        ) : !directory?.items.length ? (
+          <EmptyState
+            icon={Bot}
+            title={
+              offset > 0
+                ? 'No profiles on this page'
+                : search || kind !== 'all'
+                  ? 'No profiles match your filters'
+                  : 'No profiles yet'
+            }
+            description="Create a reusable profile and configure the capabilities you need."
+            action={
+              offset > 0
+                ? { label: 'First page', onClick: () => updateParams({ offset: null }) }
+                : { label: 'Create Profile', onClick: () => updateParams({ create: 'choose' }) }
+            }
+          />
+        ) : (
+          <>
+            <p className="mb-3 text-xs text-text-muted dark:text-dark-text-muted">
+              {offset + 1}–{offset + directory.items.length} of {directory.total} profiles
             </p>
-          </div>
-        </div>
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            onDelete();
-          }}
-          className="p-2 text-text-muted dark:text-dark-text-muted hover:text-error transition-colors"
-          title="Delete agent"
-          aria-label="Delete agent"
-        >
-          <Trash className="w-4 h-4" />
-        </button>
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {directory.items.map((item) => {
+                const model: UnifiedAgent = item.scheduledProfile
+                  ? {
+                      ...fromSoul(item.scheduledProfile, []),
+                      name: item.name,
+                      provider: item.provider,
+                      model: item.model,
+                    }
+                  : {
+                      id: item.id,
+                      kind: 'chat',
+                      name: item.name,
+                      emoji: '👤',
+                      role: 'Chat profile',
+                      mission: '',
+                      status: 'idle',
+                      provider: item.provider,
+                      model: item.model,
+                    };
+                return (
+                  <div
+                    key={item.id}
+                    aria-busy={busy === item.id}
+                    className={busy === item.id ? 'pointer-events-none opacity-60' : ''}
+                  >
+                    <AgentCard
+                      agent={model}
+                      onView={item.scheduledProfile ? undefined : () => setSelected(item)}
+                      onChat={item.hasChatProfile ? () => chat(item) : undefined}
+                      onConfigure={item.hasChatProfile ? () => setEditing(item.id) : undefined}
+                      onDelete={
+                        !item.scheduledProfile && item.hasChatProfile
+                          ? () => void removeChatProfile(item)
+                          : undefined
+                      }
+                      onPause={item.scheduledProfile ? () => setSchedule(item, false) : undefined}
+                      onResume={item.scheduledProfile ? () => setSchedule(item, true) : undefined}
+                      onTestRun={
+                        item.scheduledProfile
+                          ? () =>
+                              void runAction(
+                                item.id,
+                                () => soulsApi.runTest(item.id),
+                                'Profile test completed'
+                              )
+                          : undefined
+                      }
+                    />
+                    {!item.hasChatProfile && (
+                      <p className="mt-1 text-xs text-warning">
+                        Chat configuration missing. Scheduled profile settings remain available.
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            <div className="mt-4 flex justify-between text-sm text-primary">
+              <button
+                disabled={offset === 0}
+                onClick={() =>
+                  updateParams({ offset: String(Math.max(0, offset - directory.limit)) })
+                }
+                className="disabled:opacity-40"
+              >
+                Previous
+              </button>
+              <button
+                disabled={!directory.hasMore}
+                onClick={() => updateParams({ offset: String(offset + directory.limit) })}
+                className="disabled:opacity-40"
+              >
+                Next
+              </button>
+            </div>
+          </>
+        )}
       </div>
-
-      {/* Tools */}
-      {agent.tools.length > 0 && (
-        <div className="flex flex-wrap gap-1 mb-2">
-          {agent.tools.slice(0, 3).map((tool) => (
-            <span
-              key={tool}
-              className="px-2 py-0.5 text-xs bg-bg-tertiary dark:bg-dark-bg-tertiary text-text-secondary dark:text-dark-text-secondary rounded"
+      {createMode === 'choose' && (
+        <Modal title="Create Profile" onClose={closeCreator}>
+          <div className="space-y-3">
+            <button
+              onClick={() => updateParams({ create: '1' })}
+              className="block w-full rounded-lg border border-border p-4 text-left dark:border-dark-border"
             >
-              {tool}
-            </span>
-          ))}
-          {agent.tools.length > 3 && (
-            <span className="px-2 py-0.5 text-xs text-text-muted dark:text-dark-text-muted">
-              +{agent.tools.length - 3}
-            </span>
-          )}
-        </div>
+              <strong>Chat profile</strong>
+              <p className="text-sm text-text-muted">
+                Save a model, instructions, and tool preferences.
+              </p>
+            </button>
+            <button
+              onClick={() => updateParams({ create: 'scheduled' })}
+              className="block w-full rounded-lg border border-border p-4 text-left dark:border-dark-border"
+            >
+              <strong>Scheduled tasks</strong>
+              <p className="text-sm text-text-muted">
+                Create a profile with a mission, checklist, schedule, and budget.
+              </p>
+            </button>
+            <button
+              onClick={() => updateParams({ create: 'ai' })}
+              className="block w-full rounded-lg border border-border p-4 text-left dark:border-dark-border"
+            >
+              <strong>Design with AI</strong>
+              <p className="text-sm text-text-muted">
+                Review an AI proposal for scheduled profile tasks.
+              </p>
+            </button>
+          </div>
+        </Modal>
       )}
-
-      {/* Actions */}
-      <div className="flex items-center gap-2 mt-3 pt-3 border-t border-border dark:border-dark-border">
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            onChat();
+      {createMode === '1' && (
+        <CreateAgentModal
+          onClose={closeCreator}
+          onCreated={() => {
+            toast.success('Chat profile created');
+            localStorage.setItem('ownpilot-wizard-agent', 'true');
+            created();
           }}
-          className="flex items-center gap-1 px-3 py-1.5 text-xs text-white bg-primary hover:bg-primary-dark rounded-md transition-colors"
-        >
-          <MessageSquare className="w-3 h-3" /> Chat
-        </button>
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            onConfigure();
+        />
+      )}
+      <Suspense fallback={<LoadingSpinner message="Loading profile form..." />}>
+        {createMode === 'scheduled' && (
+          <ScheduledCreator onClose={closeCreator} onCreated={created} />
+        )}
+        {createMode === 'ai' && <AIDesigner onClose={closeCreator} onCreated={created} />}
+      </Suspense>
+      {editing && (
+        <EditAgentModal
+          agentId={editing}
+          onClose={() => setEditing(null)}
+          onUpdated={(updated) => {
+            setSelected((current) =>
+              current?.id === updated.id ? { ...current, ...updated } : current
+            );
+            setEditing(null);
+            void refresh();
           }}
-          className="flex items-center gap-1 text-xs text-text-muted dark:text-dark-text-muted hover:text-primary"
-        >
-          <Settings className="w-3 h-3" /> Configure
-        </button>
-      </div>
+        />
+      )}
+      {selected && (
+        <AgentDetailPanel
+          agent={selected}
+          onClose={() => setSelected(null)}
+          onChat={() => chat(selected)}
+        />
+      )}
     </div>
   );
 }

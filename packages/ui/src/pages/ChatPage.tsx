@@ -524,9 +524,9 @@ export function ChatPage() {
       {/* Main chat area — ConversationSidebar moved to left Sidebar */}
       <div className="flex flex-col flex-1 min-w-0">
         {/* Header */}
-        <header className="flex items-center justify-between px-6 py-4 border-b border-border dark:border-dark-border">
-          <div className="flex items-center gap-4">
-            <div>
+        <header className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-border dark:border-dark-border">
+          <div className="flex min-w-0 flex-wrap items-center gap-3">
+            <div className="min-w-0">
               <h2 className="text-lg font-semibold text-text-primary dark:text-dark-text-primary flex items-center gap-2">
                 {isChannelMode ? (
                   <>
@@ -575,7 +575,9 @@ export function ChatPage() {
               <button
                 onClick={() => setShowProviderMenu(!showProviderMenu)}
                 disabled={isLoadingModels}
-                className="flex items-center gap-2 px-3 py-1.5 text-sm bg-bg-tertiary dark:bg-dark-bg-tertiary border border-border dark:border-dark-border rounded-lg hover:bg-bg-secondary dark:hover:bg-dark-bg-secondary transition-colors disabled:opacity-50"
+                aria-label="Choose provider and model"
+                aria-expanded={showProviderMenu}
+                className="flex max-w-full items-center gap-2 px-3 py-1.5 text-sm bg-bg-tertiary dark:bg-dark-bg-tertiary border border-border dark:border-dark-border rounded-lg hover:bg-bg-secondary dark:hover:bg-dark-bg-secondary transition-colors disabled:opacity-50"
               >
                 {isLoadingModels ? (
                   <span className="text-text-muted dark:text-dark-text-muted animate-pulse">
@@ -584,12 +586,16 @@ export function ChatPage() {
                 ) : (
                   <>
                     <span className="font-medium text-text-primary dark:text-dark-text-primary">
-                      {currentProviderName}
+                      {currentProviderName || 'Choose a provider'}
                     </span>
                     {/* CLI and bridge providers don't have model selection */}
-                    {!provider.startsWith('cli-') && !provider.startsWith('bridge-') && (
-                      <span className="text-text-muted dark:text-dark-text-muted">/ {model}</span>
-                    )}
+                    {provider &&
+                      !provider.startsWith('cli-') &&
+                      !provider.startsWith('bridge-') && (
+                        <span className="max-w-48 truncate text-text-muted dark:text-dark-text-muted">
+                          / {model || 'Choose a model'}
+                        </span>
+                      )}
                     {provider.startsWith('bridge-') && (
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-full bg-accent/10 text-accent">
                         <Bot className="w-3 h-3" />
@@ -766,16 +772,17 @@ export function ChatPage() {
           </div>
 
           {/* Right-side actions */}
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {/* Timeline toggle */}
             <button
               onClick={() => setTimelineMode(!timelineMode)}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded-lg border transition-colors ${
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded-lg border transition-colors ${
                 timelineMode
                   ? 'bg-primary/10 border-primary/30 text-primary'
                   : 'border-border dark:border-dark-border text-text-muted dark:text-dark-text-muted hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary'
-              }"
+              }`}
               title="Toggle timeline view"
+              aria-pressed={timelineMode}
             >
               <span
                 className={`w-8 h-4 rounded-full relative transition-colors ${

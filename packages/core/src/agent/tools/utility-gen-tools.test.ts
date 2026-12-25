@@ -370,3 +370,73 @@ describe('encodeDecodeExecutor', () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// Round regression tests (F1240-F1243)
+// ---------------------------------------------------------------------------
+import * as genTools from './utility-gen-tools.js';
+
+describe('generator / encoder regressions', () => {
+  const ctxStub = {} as never;
+  const json = (r: { content: unknown }) => JSON.parse(r.content as string) as any;
+
+  it('F1240: generate_password draws characters uniformly (no modulo bias)', async () => {
+    const alphabet =
+      'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*()_+-=[]{}|;:,.<>?';
+    const counts = new Map<string, number>();
+    for (let i = 0; i < 200; i++) {
+      const { passwords } = json(
+        await genTools.generatePasswordExecutor({ length: 128, count: 5 }, ctxStub)
+      );
+      for (const p of passwords as string[])
+        for (const c of p) counts.set(c, (counts.get(c) ?? 0) + 1);
+    }
+    const head = alphabet.slice(0, 256 % alphabet.length);
+    const tail = alphabet.slice(256 % alphabet.length);
+    const rate = (s: string) => [...s].reduce((a, c) => a + (counts.get(c) ?? 0), 0) / s.length;
+    // 128k samples: unbiased ~1.00, the old byte-modulo generator ~1.50
+    expect(rate(head) / rate(tail)).toBeLessThan(1.2);
+  });
+
+  it('F1241: random_number can return the maximum (a die rolled with 1..6 shows all faces)', async () => {
+    const faces = new Set<number>();
+    for (let i = 0; i < 12; i++) {
+      const { numbers } = json(
+        await genTools.generateRandomNumberExecutor({ min: 1, max: 6, count: 100 }, ctxStub)
+      );
+      for (const n of numbers as number[]) faces.add(n);
+    }
+    expect([...faces].sort()).toEqual([1, 2, 3, 4, 5, 6]);
+    const none = await genTools.generateRandomNumberExecutor({ min: 0.2, max: 0.8 }, ctxStub);
+    expect(none.isError).toBe(true);
+  });
+
+  it('F1242: html decode is single-pass and understands numeric references', async () => {
+    const dec = async (text: string) =>
+      json(
+        await genTools.encodeDecodeExecutor({ text, method: 'html', operation: 'decode' }, ctxStub)
+      ).output;
+    expect(await dec('&amp;lt;b&amp;gt;')).toBe('&lt;b&gt;');
+    expect(await dec('it&#39;s &#x27;x&#x27; &apos;y&apos; caf&#233; &#039;')).toBe(
+      "it's 'x' 'y' café '"
+    );
+    expect(await dec('&#xD800; &bogus;')).toBe('&#xD800; &bogus;');
+  });
+
+  it('F1243: hex / base64 decode reject invalid input instead of returning garbage', async () => {
+    const run = (text: string, method: string) =>
+      genTools.encodeDecodeExecutor({ text, method, operation: 'decode' }, ctxStub);
+    for (const [text, method] of [
+      ['zz', 'hex'],
+      ['abc', 'hex'],
+      ['4a4z', 'hex'],
+      ['!!not base64!!', 'base64'],
+      ['SGVs bG8=!', 'base64'],
+    ]) {
+      expect((await run(text!, method!)).isError, `${method} ${text}`).toBe(true);
+    }
+    expect(json(await run('48656c6c6f', 'hex')).output).toBe('Hello');
+    expect(json(await run('SGVsbG8', 'base64')).output).toBe('Hello');
+    expect(json(await run('PDw_Pz4-', 'base64')).output).toBe('<<??>>');
+  });
+});

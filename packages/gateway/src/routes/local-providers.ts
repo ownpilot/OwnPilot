@@ -37,10 +37,26 @@ function isValidBaseUrl(raw: unknown): raw is string {
   }
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
   // Block cloud metadata endpoints (AWS, GCP, Azure link-local)
-  const host = parsed.hostname;
+  // URL.hostname keeps IPv6 brackets ("[fd00:ec2::254]") — strip them so the
+  // IPv6 metadata check below can match.
+  const host = parsed.hostname.replace(/^\[|\]$/g, '');
   if (host === '169.254.169.254' || host === 'metadata.google.internal') return false;
   if (host.startsWith('fd00:')) return false;
   return true;
+}
+
+/**
+ * discoveryEndpoint is resolved against baseUrl at discovery time, so an
+ * absolute or protocol-relative value replaces the vetted baseUrl origin.
+ * Resolve it the same way and apply the baseUrl checks to the result.
+ */
+function isValidDiscoveryEndpoint(raw: string | undefined): boolean {
+  if (raw === undefined || raw === '') return true;
+  try {
+    return isValidBaseUrl(new URL(raw, 'http://localhost').href);
+  } catch {
+    return false;
+  }
 }
 
 export const localProvidersRoutes = new Hono();
@@ -160,6 +176,13 @@ localProvidersRoutes.post('/', async (c) => {
         400
       );
     }
+    if (!isValidDiscoveryEndpoint(discoveryEndpoint)) {
+      return apiError(
+        c,
+        { code: ERROR_CODES.INVALID_INPUT, message: 'discoveryEndpoint is not an allowed URL' },
+        400
+      );
+    }
 
     const provider = await localProvidersRepo.createProvider({
       userId,
@@ -253,6 +276,13 @@ localProvidersRoutes.put('/:id', async (c) => {
       return apiError(
         c,
         { code: ERROR_CODES.INVALID_INPUT, message: 'baseUrl must be a valid http/https URL' },
+        400
+      );
+    }
+    if (!isValidDiscoveryEndpoint(discoveryEndpoint)) {
+      return apiError(
+        c,
+        { code: ERROR_CODES.INVALID_INPUT, message: 'discoveryEndpoint is not an allowed URL' },
         400
       );
     }

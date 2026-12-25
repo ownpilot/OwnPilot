@@ -330,11 +330,12 @@ export function getNextRunTime(cron: string, from: Date = new Date()): Date | nu
   const monthSet = compileFieldSet(parts.month, 1, 12);
   const dowSet = compileFieldSet(parts.dayOfWeek, 0, 6);
 
-  // Start from next minute
-  const next = new Date(from);
-  next.setSeconds(0);
-  next.setMilliseconds(0);
-  next.setMinutes(next.getMinutes() + 1);
+  // Start from the next minute and step through REAL instants (epoch minutes),
+  // not local wall-clock fields: setSeconds/setMinutes re-resolve an ambiguous
+  // DST fall-back wall time to its FIRST occurrence, so a `from` inside the
+  // repeated hour jumped back an hour and the result landed in the past (every
+  // poll then re-fired the schedule).
+  const next = new Date(Math.floor(from.getTime() / 60_000) * 60_000 + 60_000);
 
   // Search for next matching time. The horizon must exceed the maximum gap
   // between fires of any fire-able 5-field expression: Feb-29-only schedules
@@ -350,14 +351,34 @@ export function getNextRunTime(cron: string, from: Date = new Date()): Date | nu
         ? next.getDate() === new Date(next.getFullYear(), next.getMonth() + 1, 0).getDate()
         : domSet!.has(next.getDate())) &&
       monthSet.has(next.getMonth() + 1) &&
-      dowSet.has(next.getDay())
+      dowSet.has(next.getDay()) &&
+      // A repeated (fall-back) wall time fires once — on its first occurrence,
+      // as the previous local-field stepping did (01:59 DST -> 02:00 standard).
+      !isRepeatedWallTime(next)
     ) {
       return next;
     }
-    next.setMinutes(next.getMinutes() + 1);
+    next.setTime(next.getTime() + 60_000);
   }
 
   return null;
+}
+
+/**
+ * True when `date` is the SECOND occurrence of its local wall-clock minute
+ * (inside a DST fall-back's repeated hour). Date's local-field constructor
+ * resolves an ambiguous wall time to its earlier instant.
+ */
+function isRepeatedWallTime(date: Date): boolean {
+  return (
+    new Date(
+      date.getFullYear(),
+      date.getMonth(),
+      date.getDate(),
+      date.getHours(),
+      date.getMinutes()
+    ).getTime() < date.getTime()
+  );
 }
 
 /**
@@ -924,7 +945,11 @@ export class Scheduler {
   private updateNextRunTimes(): void {
     const now = new Date();
     for (const task of this.tasks.values()) {
-      if (task.enabled) {
+      // One-time tasks are scheduled by runAt (see addTask), not by cron:
+      // recomputing them from cron on restart fired them at the cron's next
+      // match, or lost them entirely when the cron was empty. Keep the
+      // persisted nextRun (a runAt missed during downtime then runs once).
+      if (task.enabled && !(task.oneTime && task.runAt)) {
         task.nextRun = getNextRunTime(task.cron, now)?.toISOString();
       }
     }

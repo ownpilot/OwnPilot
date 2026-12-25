@@ -1,8 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useSearchParams, useNavigate } from 'react-router';
+import { useSearchParams } from 'react-router';
 import { useDialog } from '../components/ConfirmDialog';
 import { useToast } from '../components/ToastProvider';
-import { PageHomeTab } from '../components/PageHomeTab';
 import {
   Search,
   RefreshCw,
@@ -11,14 +10,9 @@ import {
   AlertCircle,
   Check,
   Link,
-  Home,
-  Globe,
-  Shield,
-  Lock,
 } from '../components/icons';
 import { composioApi } from '../api';
 import type { ComposioApp, ComposioConnection } from '../api/endpoints/composio';
-import { useSkipHome } from '../hooks/useSkipHome';
 import { safeExternalHref } from '../utils/safe-url';
 
 // =============================================================================
@@ -312,13 +306,6 @@ function AvailableAppCard({
 // Tab system
 // =============================================================================
 
-type TabId = 'home' | 'apps';
-
-const TAB_LABELS: Record<TabId, string> = {
-  home: 'Home',
-  apps: 'Apps',
-};
-
 // =============================================================================
 // Main Page
 // =============================================================================
@@ -327,20 +314,6 @@ export function ConnectedAppsPage() {
   const { confirm } = useDialog();
   const toast = useToast();
   const [searchParams] = useSearchParams();
-  const navigate = useNavigate();
-
-  const { skipHome, onSkipHomeChange } = useSkipHome({
-    pageName: 'connectedapps',
-    defaultTab: 'apps',
-  });
-
-  const activeTab = (searchParams.get('tab') as TabId) || 'home';
-
-  const setTab = (tab: TabId) => {
-    const params = new URLSearchParams(searchParams);
-    params.set('tab', tab);
-    navigate({ search: params.toString() }, { replace: true });
-  };
 
   const [composioConfigured, setComposioConfigured] = useState<boolean | null>(null);
   const [connections, setConnections] = useState<ComposioConnection[]>([]);
@@ -362,12 +335,20 @@ export function ConnectedAppsPage() {
   // Data loading — connections and apps load independently
   // =========================================================================
 
+  // Bumped by every load and by a local mutation (disconnect). A load that resolves
+  // after a newer one started — or after a disconnect — would overwrite fresher
+  // state with a snapshot that may still list the disconnected app, so it is dropped.
+  const loadGenRef = useRef(0);
+
   const loadData = useCallback(async () => {
+    const gen = ++loadGenRef.current;
     try {
       const status = await composioApi.status();
+      if (gen !== loadGenRef.current) return;
       setComposioConfigured(status.configured);
       if (status.configured) {
         const results = await Promise.allSettled([composioApi.connections(), composioApi.apps()]);
+        if (gen !== loadGenRef.current) return;
         if (results[0].status === 'fulfilled') {
           setConnections(results[0].value.connections);
         }
@@ -439,6 +420,7 @@ export function ConnectedAppsPage() {
     }
     try {
       await composioApi.disconnect(connectionId);
+      loadGenRef.current++; // invalidate reloads that started before the disconnect
       setConnections((prev) => prev.filter((c) => c.id !== connectionId));
       toast.success(`${appName} disconnected`);
     } catch (err) {
@@ -514,208 +496,105 @@ export function ConnectedAppsPage() {
         </button>
       </header>
 
-      {/* Tab Bar */}
-      <div className="flex border-b border-border dark:border-dark-border px-6">
-        {(['home', 'apps'] as TabId[]).map((tab) => (
-          <button
-            key={tab}
-            onClick={() => setTab(tab)}
-            className={`flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px ${
-              activeTab === tab
-                ? 'border-primary text-primary'
-                : 'border-transparent text-text-muted dark:text-dark-text-muted hover:text-text-secondary dark:hover:text-dark-text-secondary hover:border-border dark:hover:border-dark-border'
-            }`}
-          >
-            {tab === 'home' && <Home className="w-3.5 h-3.5" />}
-            {TAB_LABELS[tab]}
-          </button>
-        ))}
-      </div>
-
-      {/* Home Tab */}
-      {activeTab === 'home' && (
-        <div className="flex-1 overflow-y-auto">
-          <PageHomeTab
-            heroIcons={[
-              { icon: Link, color: 'text-primary bg-primary/10' },
-              { icon: Globe, color: 'text-emerald-500 bg-emerald-500/10' },
-              { icon: Shield, color: 'text-violet-500 bg-violet-500/10' },
-            ]}
-            title="Connect Your Favorite Apps"
-            subtitle="Integrate third-party services with your AI — Google, GitHub, Slack, and more. OAuth-based secure connections."
-            cta={{
-              label: 'View Connected Apps',
-              icon: Link,
-              onClick: () => setTab('apps'),
-            }}
-            skipHomeChecked={skipHome}
-            onSkipHomeChange={onSkipHomeChange}
-            skipHomeLabel="Skip this screen and go directly to Apps"
-            features={[
-              {
-                icon: Lock,
-                color: 'text-blue-500 bg-blue-500/10',
-                title: 'OAuth Integration',
-                description:
-                  'Securely connect apps using industry-standard OAuth flows. No passwords stored — just tokens.',
-              },
-              {
-                icon: Search,
-                color: 'text-emerald-500 bg-emerald-500/10',
-                title: 'Service Discovery',
-                description:
-                  'Browse 500+ available apps and services. Search by name or category to find what you need.',
-              },
-              {
-                icon: Shield,
-                color: 'text-violet-500 bg-violet-500/10',
-                title: 'Secure Tokens',
-                description:
-                  'Access tokens are encrypted and managed automatically. Revoke access at any time.',
-              },
-              {
-                icon: RefreshCw,
-                color: 'text-amber-500 bg-amber-500/10',
-                title: 'Auto-Refresh',
-                description:
-                  'Expired tokens are automatically refreshed. Your integrations stay connected without manual intervention.',
-              },
-            ]}
-            steps={[
-              {
-                title: 'Choose a service',
-                detail:
-                  'Browse the catalog of 500+ available apps and pick the one you want to integrate.',
-              },
-              {
-                title: 'Authorize via OAuth',
-                detail:
-                  'A secure authorization window opens. Grant access with your existing account.',
-              },
-              {
-                title: 'AI gets access to the app',
-                detail:
-                  'Once authorized, your AI can read and write data through the connected service.',
-              },
-              {
-                title: 'Manage connections',
-                detail:
-                  'View active connections, refresh expired tokens, or disconnect apps at any time.',
-              },
-            ]}
-            quickActions={[
-              {
-                icon: Link,
-                label: 'Manage Apps',
-                description: 'View connected apps and browse available integrations',
-                onClick: () => setTab('apps'),
-              },
-            ]}
-          />
-        </div>
-      )}
-
       {/* Apps Tab */}
-      {activeTab === 'apps' && (
-        <div className="flex-1 overflow-y-auto p-6 space-y-8">
-          {/* Loading state */}
-          {isLoading && (
-            <div className="flex items-center justify-center py-12">
-              <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-            </div>
-          )}
+      <div className="flex-1 overflow-y-auto p-6 space-y-8">
+        {/* Loading state */}
+        {isLoading && (
+          <div className="flex items-center justify-center py-12">
+            <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+          </div>
+        )}
 
-          {!isLoading && (
-            <section>
-              {/* Not configured warning */}
-              {composioConfigured === false && (
-                <div className="flex items-start gap-3 p-4 bg-warning/10 border border-warning/20 rounded-xl mb-4">
-                  <AlertCircle className="w-5 h-5 text-warning flex-shrink-0 mt-0.5" />
-                  <div>
-                    <div className="font-medium text-text-primary dark:text-dark-text-primary text-sm">
-                      Composio API key not configured
-                    </div>
-                    <p className="text-xs text-text-muted dark:text-dark-text-muted mt-1">
-                      Set your Composio API key in{' '}
-                      <a href="/settings/config-center" className="text-primary hover:underline">
-                        Config Center
-                      </a>{' '}
-                      to connect these apps. Get a free key at{' '}
-                      <a
-                        href="https://composio.dev"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-primary hover:underline inline-flex items-center gap-0.5"
-                      >
-                        composio.dev <ExternalLink className="w-3 h-3" />
-                      </a>
-                    </p>
+        {!isLoading && (
+          <section>
+            {/* Not configured warning */}
+            {composioConfigured === false && (
+              <div className="flex items-start gap-3 p-4 bg-warning/10 border border-warning/20 rounded-xl mb-4">
+                <AlertCircle className="w-5 h-5 text-warning flex-shrink-0 mt-0.5" />
+                <div>
+                  <div className="font-medium text-text-primary dark:text-dark-text-primary text-sm">
+                    Composio API key not configured
                   </div>
-                </div>
-              )}
-
-              {/* Connected Apps */}
-              {connections.length > 0 && (
-                <div className="mb-4">
-                  <div className="text-xs font-medium text-text-muted dark:text-dark-text-muted mb-2">
-                    Connected ({connections.length})
-                  </div>
-                  <div className="space-y-2">
-                    {connections.map((conn) => (
-                      <ConnectedAppCard
-                        key={conn.id}
-                        connection={conn}
-                        onDisconnect={() => handleDisconnect(conn.id, conn.appName)}
-                        onRefresh={() => handleRefresh(conn.id)}
-                        isRefreshing={refreshingId === conn.id}
-                      />
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Available Apps — always shown */}
-              <div className="flex items-center justify-between mb-3">
-                <div className="text-xs font-medium text-text-muted dark:text-dark-text-muted">
-                  Available Apps {apps.length > 0 && `(${filteredApps.length})`}
-                </div>
-                <div className="relative">
-                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-text-muted dark:text-dark-text-muted" />
-                  <input
-                    type="text"
-                    placeholder="Search apps..."
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    className="w-48 pl-8 pr-3 py-1.5 text-xs bg-bg-tertiary dark:bg-dark-bg-tertiary border border-border dark:border-dark-border rounded-lg text-text-primary dark:text-dark-text-primary focus:outline-none focus:ring-2 focus:ring-primary/50"
-                  />
+                  <p className="text-xs text-text-muted dark:text-dark-text-muted mt-1">
+                    Set your Composio API key in{' '}
+                    <a href="/settings/config-center" className="text-primary hover:underline">
+                      Config Center
+                    </a>{' '}
+                    to connect these apps. Get a free key at{' '}
+                    <a
+                      href="https://composio.dev"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-primary hover:underline inline-flex items-center gap-0.5"
+                    >
+                      composio.dev <ExternalLink className="w-3 h-3" />
+                    </a>
+                  </p>
                 </div>
               </div>
-              {filteredApps.length === 0 ? (
-                <p className="text-sm text-text-muted dark:text-dark-text-muted text-center py-8">
-                  {search ? `No apps matching "${search}"` : 'No apps available'}
-                </p>
-              ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
-                  {filteredApps.slice(0, 50).map((app) => (
-                    <AvailableAppCard
-                      key={app.slug}
-                      app={app}
-                      isConnecting={connectingApp === app.slug}
-                      disabled={!composioConfigured}
-                      onConnect={() => handleConnect(app.slug)}
+            )}
+
+            {/* Connected Apps */}
+            {connections.length > 0 && (
+              <div className="mb-4">
+                <div className="text-xs font-medium text-text-muted dark:text-dark-text-muted mb-2">
+                  Connected ({connections.length})
+                </div>
+                <div className="space-y-2">
+                  {connections.map((conn) => (
+                    <ConnectedAppCard
+                      key={conn.id}
+                      connection={conn}
+                      onDisconnect={() => handleDisconnect(conn.id, conn.appName)}
+                      onRefresh={() => handleRefresh(conn.id)}
+                      isRefreshing={refreshingId === conn.id}
                     />
                   ))}
                 </div>
-              )}
-              {filteredApps.length > 50 && (
-                <p className="text-xs text-text-muted dark:text-dark-text-muted text-center mt-3">
-                  Showing 50 of {filteredApps.length} apps. Use search to find specific apps.
-                </p>
-              )}
-            </section>
-          )}
-        </div>
-      )}
+              </div>
+            )}
+
+            {/* Available Apps — always shown */}
+            <div className="flex items-center justify-between mb-3">
+              <div className="text-xs font-medium text-text-muted dark:text-dark-text-muted">
+                Available Apps {apps.length > 0 && `(${filteredApps.length})`}
+              </div>
+              <div className="relative">
+                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-text-muted dark:text-dark-text-muted" />
+                <input
+                  type="text"
+                  placeholder="Search apps..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="w-48 pl-8 pr-3 py-1.5 text-xs bg-bg-tertiary dark:bg-dark-bg-tertiary border border-border dark:border-dark-border rounded-lg text-text-primary dark:text-dark-text-primary focus:outline-none focus:ring-2 focus:ring-primary/50"
+                />
+              </div>
+            </div>
+            {filteredApps.length === 0 ? (
+              <p className="text-sm text-text-muted dark:text-dark-text-muted text-center py-8">
+                {search ? `No apps matching "${search}"` : 'No apps available'}
+              </p>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+                {filteredApps.slice(0, 50).map((app) => (
+                  <AvailableAppCard
+                    key={app.slug}
+                    app={app}
+                    isConnecting={connectingApp === app.slug}
+                    disabled={!composioConfigured}
+                    onConnect={() => handleConnect(app.slug)}
+                  />
+                ))}
+              </div>
+            )}
+            {filteredApps.length > 50 && (
+              <p className="text-xs text-text-muted dark:text-dark-text-muted text-center mt-3">
+                Showing 50 of {filteredApps.length} apps. Use search to find specific apps.
+              </p>
+            )}
+          </section>
+        )}
+      </div>
     </div>
   );
 }

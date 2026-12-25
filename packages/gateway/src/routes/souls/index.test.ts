@@ -12,10 +12,11 @@ import { Hono } from 'hono';
 // =============================================================================
 
 // Hoisted mutable references so individual tests can override transaction behaviour
-const { mockTransaction, mockTriggerCreate } = vi.hoisted(() => {
+const { mockTransaction, mockTriggerCreate, mockHbGetStats } = vi.hoisted(() => {
   const mockTransaction = vi.fn();
   const mockTriggerCreate = vi.fn();
-  return { mockTransaction, mockTriggerCreate };
+  const mockHbGetStats = vi.fn();
+  return { mockTransaction, mockTriggerCreate, mockHbGetStats };
 });
 
 vi.mock('../../db/adapters/index.js', () => ({
@@ -29,6 +30,7 @@ vi.mock('../../db/adapters/index.js', () => ({
 }));
 
 const mockSoulsRepo = vi.hoisted(() => ({
+  lockForUpdate: vi.fn(),
   list: vi.fn(),
   count: vi.fn(),
   create: vi.fn(),
@@ -50,6 +52,10 @@ vi.mock('../../db/repositories/souls.js', () => ({
 
 vi.mock('../../db/repositories/agents/index.js', () => ({
   agentsRepo: {
+    lockForUpdate: vi.fn(),
+    transaction: vi.fn(async (fn: () => Promise<unknown>) => fn()),
+    getById: async () => null,
+    update: vi.fn(),
     create: vi.fn(),
     delete: vi.fn(),
   },
@@ -64,7 +70,7 @@ vi.mock('../../db/repositories/triggers.js', () => ({
 vi.mock('../../db/repositories/heartbeats/log.js', () => ({
   getHeartbeatLogRepository: () => ({
     listByAgent: vi.fn(),
-    getStats: vi.fn(),
+    getStats: mockHbGetStats,
   }),
 }));
 
@@ -601,10 +607,10 @@ describe('Soul Routes', () => {
       expect(mockTriggerCreate).not.toHaveBeenCalled();
     });
 
-    // ── Lines 291-303 + 315-316: valid cron + enabled heartbeat → trigger created → 201 ──
-
-    it('creates trigger and returns triggerCreated: true on success (lines 291-316)', async () => {
-      mockTransaction.mockImplementation(async (_fn: () => Promise<unknown>) => mockSoul);
+    it('creates the schedule trigger inside the deployment transaction', async () => {
+      mockTransaction.mockImplementation(async (fn: () => Promise<unknown>) => fn());
+      agentsRepo.create.mockResolvedValue(undefined);
+      soulsRepo.create.mockResolvedValue(mockSoul);
       mockTriggerCreate.mockResolvedValue(undefined);
 
       const res = await app.request('/souls/deploy', {
@@ -612,6 +618,7 @@ describe('Soul Routes', () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           identity: { name: 'Test Soul' },
+          purpose: { mission: 'Summarize saved tasks.' },
           heartbeat: { enabled: true, interval: '0 */6 * * *' },
         }),
       });
@@ -621,17 +628,15 @@ describe('Soul Routes', () => {
       expect(data.success).toBe(true);
       expect(data.data.triggerCreated).toBe(true);
       expect(mockTriggerCreate).toHaveBeenCalledWith(
-        expect.objectContaining({
-          type: 'schedule',
-          enabled: true,
-        })
+        expect.objectContaining({ type: 'schedule', enabled: true })
       );
+      expect(mockTransaction).toHaveBeenCalledTimes(1);
     });
 
-    // ── Lines 295-297: trigger creation failure is non-fatal → still returns 201 ──
-
-    it('returns 201 even when trigger creation throws (non-fatal — lines 295-297)', async () => {
-      mockTransaction.mockImplementation(async (_fn: () => Promise<unknown>) => mockSoul);
+    it('fails the deployment when schedule trigger creation fails', async () => {
+      mockTransaction.mockImplementation(async (fn: () => Promise<unknown>) => fn());
+      agentsRepo.create.mockResolvedValue(undefined);
+      soulsRepo.create.mockResolvedValue(mockSoul);
       mockTriggerCreate.mockRejectedValue(new Error('trigger DB error'));
 
       const res = await app.request('/souls/deploy', {
@@ -639,16 +644,17 @@ describe('Soul Routes', () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           identity: { name: 'Test Soul' },
+          purpose: { mission: 'Summarize saved tasks.' },
           heartbeat: { enabled: true, interval: '*/15 * * * *' },
         }),
       });
 
-      expect(res.status).toBe(201);
+      expect(res.status).toBe(500);
       const data = await res.json();
-      expect(data.success).toBe(true);
-      // triggerCreated stays false because trigger threw before setting it to true
-      expect(data.data.triggerCreated).toBe(false);
-      expect(data.data.soul).toBeDefined();
+      expect(data.success).toBe(false);
+      expect(data.error.message).toContain('trigger DB error');
+      expect(mockTriggerCreate).toHaveBeenCalledTimes(1);
+      expect(mockTransaction).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -923,6 +929,63 @@ describe('Soul Routes', () => {
       validIds.forEach((id) => {
         expect(reservedKeywords.includes(id)).toBe(false);
       });
+    });
+  });
+
+  // ==========================================================================
+  // GET /stats + /health — aggregate soul heartbeat stats (HTTP)
+  // ==========================================================================
+
+  describe('GET /stats + /health (HTTP)', () => {
+    // heartbeat_log rows carry the soul's agent id and have no owner column;
+    // the old per-user helper joined the NL-cron `heartbeats` table and always
+    // reported 0 cycles / healthy. Any authenticated principal (UI session or
+    // API key) sees the aggregate.
+    function appAs(userId: string, session: boolean) {
+      const app = new Hono();
+      app.use('*', async (c, next) => {
+        c.set('userId' as never, userId as never);
+        c.set('sessionAuthenticated' as never, session as never);
+        await next();
+      });
+      app.route('/souls', soulRoutes);
+      return app;
+    }
+
+    beforeEach(() => {
+      mockHbGetStats.mockResolvedValue({
+        totalCycles: 5,
+        totalCost: 1.5,
+        avgDurationMs: 200,
+        failureRate: 0.4,
+      });
+    });
+
+    it('returns the aggregate stats from the heartbeat log', async () => {
+      const res = await appAs('apikey:abcd1234...', false).request('/souls/stats');
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(mockHbGetStats).toHaveBeenCalledWith();
+      expect(json.data).toEqual({
+        totalCycles: 5,
+        totalCost: 1.5,
+        avgDurationMs: 200,
+        failureRate: 0.4,
+      });
+    });
+
+    it('derives health from the aggregate failure rate', async () => {
+      const res = await appAs('default', true).request('/souls/health');
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.data).toMatchObject({ status: 'watch', score: 55 });
+      expect(json.data.signals[0]).toContain('40.0%');
+    });
+
+    it('still rejects an unauthenticated default principal', async () => {
+      const res = await appAs('default', false).request('/souls/stats');
+      expect(res.status).toBe(401);
+      expect(mockHbGetStats).not.toHaveBeenCalled();
     });
   });
 

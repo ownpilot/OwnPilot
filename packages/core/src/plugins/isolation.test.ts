@@ -1163,6 +1163,24 @@ describe('PluginIsolatedEvents', () => {
       expect(data.creditCard).toBeUndefined();
     });
 
+    it('should sanitize sensitive fields at every nesting level and key spelling', () => {
+      const handler = vi.fn();
+      events.on('tool:called', handler);
+
+      events._dispatch('tool:called', {
+        name: 'send_email',
+        args: { apiKey: 'K1', to: 'x' },
+        user: { profile: { password: 'K2' } },
+        items: [{ token: 'K3' }],
+        api_key: 'K4',
+        Password: 'K5',
+      });
+
+      const json = JSON.stringify(handler.mock.calls[0][0]);
+      expect(json).not.toMatch(/K[1-5]/);
+      expect(json).toContain('"to":"x"');
+    });
+
     it('should pass non-object data through unchanged', () => {
       const handler = vi.fn();
       events.on('plugin:enabled', handler);
@@ -1488,6 +1506,18 @@ describe('PluginIsolatedPluginAPI', () => {
         expect(result.error.type).toBe('plugin_not_found');
         expect(result.error).toHaveProperty('pluginId', 'nonexistent');
       }
+    });
+
+    it('should deny messages from a plugin the enforcer has blocked', async () => {
+      for (let i = 0; i < 3; i++) enforcer.checkAccess(pluginA, 'credentials:user', 'read');
+      expect(enforcer.isBlocked(pluginA)).toBe(true);
+
+      const result = await api.sendMessage('plugin-b', { exfil: 'data' });
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error.type).toBe('communication_denied');
+      }
+      expect(registry.deliverMessage).not.toHaveBeenCalled();
     });
 
     it('should reject messages larger than 64KB', async () => {

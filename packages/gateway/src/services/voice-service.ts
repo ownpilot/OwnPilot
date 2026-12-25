@@ -44,6 +44,8 @@ interface SynthesizeOptions {
   model?: string;
   speed?: number;
   format?: string;
+  /** Cancels the provider request (e.g. the HTTP client disconnected). */
+  signal?: AbortSignal;
 }
 
 interface SynthesizeResult {
@@ -100,9 +102,17 @@ export class VoiceService {
       );
     }
 
+    // ElevenLabs has no Whisper-compatible STT endpoint, and its stored key must
+    // never be sent to another vendor's API (getConfig reports sttSupported=false).
+    if (config.providerType === 'elevenlabs') {
+      throw new Error(
+        'Speech-to-text is not supported by the ElevenLabs audio provider. Configure an OpenAI-compatible or local Audio Service for transcription.'
+      );
+    }
+
     const result: WhisperResult = await callWhisperTranscribe(
       config.apiKey,
-      config.providerType === 'elevenlabs' ? 'https://api.openai.com' : config.baseUrl,
+      config.baseUrl,
       audioBuffer,
       filename,
       {
@@ -130,16 +140,32 @@ export class VoiceService {
     const voice = opts?.voice || 'alloy';
     const model = opts?.model || 'tts-1';
     const speed = Math.min(Math.max(opts?.speed || 1.0, 0.25), 4.0);
-    const format = config.providerType === 'local' ? 'wav' : opts?.format || 'mp3';
+    // Local Piper always emits WAV and callElevenLabsTTS always requests MP3
+    // (Accept: audio/mpeg), so the label must follow the provider, not the request.
+    const format =
+      config.providerType === 'local'
+        ? 'wav'
+        : config.providerType === 'elevenlabs'
+          ? 'mp3'
+          : opts?.format || 'mp3';
 
     let audio: Buffer;
 
     if (config.providerType === 'local') {
-      audio = await callLocalPiperTTS(config, text, voice, speed);
+      audio = await callLocalPiperTTS(config, text, voice, speed, opts?.signal);
     } else if (config.providerType === 'elevenlabs') {
-      audio = await callElevenLabsTTS(config.apiKey, config.baseUrl, text, voice);
+      audio = await callElevenLabsTTS(config.apiKey, config.baseUrl, text, voice, opts?.signal);
     } else {
-      audio = await callOpenAITTS(config.apiKey, config.baseUrl, text, voice, model, speed, format);
+      audio = await callOpenAITTS(
+        config.apiKey,
+        config.baseUrl,
+        text,
+        voice,
+        model,
+        speed,
+        format,
+        opts?.signal
+      );
     }
 
     const contentType = FORMAT_CONTENT_TYPE[format] || 'audio/mpeg';

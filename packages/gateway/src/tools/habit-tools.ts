@@ -8,9 +8,11 @@
  *        log_habit, get_today_habits, get_habit_stats, archive_habit
  */
 
+import { z } from 'zod';
 import type { ToolDefinition } from '@ownpilot/core/tools';
 import { getErrorMessage } from '@ownpilot/core/services';
 import { HabitsRepository } from '../db/repositories/habits.js';
+import { createHabitSchema } from '../middleware/schemas/productivity.js';
 import type { ToolExecutionResult } from '../services/tool/executor.js';
 import { wsGateway } from '../ws/server.js';
 
@@ -179,6 +181,47 @@ If no date is provided, logs for today. If count > 1, records multiple completio
 export const HABIT_TOOL_NAMES = HABIT_TOOLS.map((t) => t.name);
 
 // ============================================================================
+// Argument validation
+// ============================================================================
+
+// The tool registry only type-checks args (number/string/array), so these
+// tools must apply the same value rules as the REST routes (POST /habits uses
+// createHabitSchema, POST /habits/:id/log the log schema below). Unchecked, an
+// agent stored negative counts, dates like "yesterday", targetDays [7] or a
+// targetCount of 0 — values the routes reject.
+const habitLogArgsSchema = z.object({
+  date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'expected YYYY-MM-DD')
+    .refine((value) => {
+      const [y, m, d] = value.split('-').map(Number) as [number, number, number];
+      const date = new Date(Date.UTC(y, m - 1, d));
+      return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
+    }, 'not a calendar day')
+    .optional(),
+  count: z.number().int().min(1).max(1000).optional(),
+  notes: z.string().max(2000).optional(),
+});
+
+const updateHabitArgsSchema = createHabitSchema
+  .partial()
+  .extend({ isArchived: z.boolean().optional() });
+
+/** LLMs often send `null` for omitted optional args; treat it as absent. */
+function withoutNulls(args: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(args).filter(([, v]) => v !== null && v !== undefined));
+}
+
+function invalidArgs(error: z.ZodError): ToolExecutionResult {
+  return {
+    success: false,
+    error: `Invalid arguments: ${error.issues
+      .map((i) => `${i.path.join('.') || 'args'}: ${i.message}`)
+      .join('; ')}`,
+  };
+}
+
+// ============================================================================
 // Executor
 // ============================================================================
 
@@ -192,15 +235,18 @@ export async function executeHabitTool(
 
     switch (toolName) {
       case 'create_habit': {
+        const parsed = createHabitSchema.safeParse(withoutNulls(args));
+        if (!parsed.success) return invalidArgs(parsed.error);
+        const input = parsed.data;
         const habit = await repo.create({
-          name: args.name as string,
-          description: args.description as string | undefined,
-          frequency: (args.frequency as 'daily' | 'weekly' | 'weekdays' | 'custom') ?? 'daily',
-          targetDays: args.targetDays as number[] | undefined,
-          targetCount: (args.targetCount as number) ?? 1,
-          unit: args.unit as string | undefined,
-          category: args.category as string | undefined,
-          reminderTime: args.reminderTime as string | undefined,
+          name: input.name,
+          description: input.description,
+          frequency: input.frequency ?? 'daily',
+          targetDays: input.targetDays,
+          targetCount: input.targetCount ?? 1,
+          unit: input.unit,
+          category: input.category,
+          reminderTime: input.reminderTime,
         });
         wsGateway.broadcast('data:changed', { entity: 'habit', action: 'created', id: habit.id });
         return { success: true, result: habit };
@@ -226,8 +272,10 @@ export async function executeHabitTool(
       }
 
       case 'update_habit': {
-        const { habitId, ...updates } = args as { habitId: string; [key: string]: unknown };
-        const updated = await repo.update(habitId, updates);
+        const { habitId, ...rest } = args as { habitId: string; [key: string]: unknown };
+        const parsed = updateHabitArgsSchema.safeParse(withoutNulls(rest));
+        if (!parsed.success) return invalidArgs(parsed.error);
+        const updated = await repo.update(habitId, parsed.data);
         if (!updated) return { success: false, error: `Habit not found: ${habitId}` };
         wsGateway.broadcast('data:changed', { entity: 'habit', action: 'updated', id: habitId });
         return { success: true, result: updated };
@@ -245,11 +293,9 @@ export async function executeHabitTool(
       }
 
       case 'log_habit': {
-        const logEntry = await repo.logHabit(args.habitId as string, {
-          date: args.date as string | undefined,
-          count: args.count as number | undefined,
-          notes: args.notes as string | undefined,
-        });
+        const parsed = habitLogArgsSchema.safeParse(withoutNulls(args));
+        if (!parsed.success) return invalidArgs(parsed.error);
+        const logEntry = await repo.logHabit(args.habitId as string, parsed.data);
         if (!logEntry) return { success: false, error: `Habit not found: ${args.habitId}` };
         wsGateway.broadcast('data:changed', {
           entity: 'habit',

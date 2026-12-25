@@ -60,12 +60,12 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-04-21"
+      "releaseDate": "2026-04-20"
     },
     {
       "id": "GLM-5.1",
       "name": "GLM-5.1",
-      "contextWindow": 200000,
+      "contextWindow": 202752,
       "maxOutput": 131072,
       "inputPrice": 0.8571,
       "outputPrice": 3.4286,

@@ -1,9 +1,12 @@
 import { defineConfig } from 'vitest/config';
+import { availableParallelism } from 'node:os';
 import react from '@vitejs/plugin-react';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 
-const corePkg = JSON.parse(readFileSync(resolve(__dirname, '../core/package.json'), 'utf-8'));
+const corePkg = JSON.parse(
+  readFileSync(resolve(import.meta.dirname, '../core/package.json'), 'utf-8')
+);
 
 export default defineConfig({
   plugins: [react()],
@@ -11,6 +14,8 @@ export default defineConfig({
     __APP_VERSION__: JSON.stringify(corePkg.version),
   },
   test: {
+    fsModuleCachePath: resolve(import.meta.dirname, 'node_modules/.vitest-cache'),
+    maxWorkers: Math.min(4, availableParallelism()),
     globals: true,
     environment: 'node',
     include: ['src/**/*.{test,spec}.{ts,tsx}'],
@@ -30,7 +35,7 @@ export default defineConfig({
   },
   resolve: {
     alias: {
-      '@': resolve(__dirname, './src'),
+      '@': resolve(import.meta.dirname, './src'),
     },
   },
 });

@@ -317,3 +317,67 @@ describe('stripHtml', () => {
     expect(stripHtml('')).toBe('');
   });
 });
+
+describe('content degradation regressions', () => {
+  const caps = (features: string[], maxTextLength?: number): UCPChannelCapabilities => ({
+    channel: 'sms',
+    features: new Set(features as never[]),
+    limits: { maxTextLength },
+  });
+
+  it('F1279: stripMarkdown only strips headings at line start and keeps code verbatim', () => {
+    expect(stripMarkdown('I like C# and F# a lot')).toBe('I like C# and F# a lot');
+    expect(stripMarkdown('## Title\nbody')).toBe('Title\nbody');
+    expect(stripMarkdown('run `cat src/**/*.ts` now')).toBe('run cat src/**/*.ts now');
+    expect(stripMarkdown('```\nfind . -name "*.js" -o -name "*.ts"\n```')).toBe(
+      'find . -name "*.js" -o -name "*.ts"'
+    );
+    expect(stripMarkdown('**bold** and *it* with `code`')).toBe('bold and it with code');
+  });
+
+  it('F1280: stripHtml decodes &amp; last so escaped entities are not decoded twice', () => {
+    expect(stripHtml('&amp;lt;b&amp;gt; and &quot;q&quot;')).toBe('&lt;b&gt; and "q"');
+    expect(stripHtml('<p>a &amp; b</p>')).toBe('a & b');
+  });
+
+  it('F1281: url buttons keep their link when degraded to a text menu', () => {
+    const adapted = adaptContent(
+      makeMessage({
+        content: [
+          {
+            type: 'button_group',
+            text: 'Pick one',
+            buttons: [
+              { id: '1', label: 'Open docs', action: 'url', value: 'https://docs.example.com' },
+              { id: '2', label: 'Yes', action: 'callback', value: 'yes' },
+            ],
+          },
+        ],
+      }),
+      caps([])
+    );
+    expect(adapted.content[0]!.text).toBe(
+      'Pick one\n\n1. Open docs: https://docs.example.com\n2. Yes'
+    );
+  });
+
+  it('F1282: truncation never leaves a lone surrogate and respects the limit', () => {
+    const text = '😀'.repeat(40);
+    const adapted = adaptContent(
+      makeMessage({ content: [{ type: 'text', text, format: 'plain' }] }),
+      caps(['markdown'], 31)
+    );
+    const out = adapted.content[0]!.text!;
+    expect(out.length).toBeLessThanOrEqual(31);
+    expect(out.endsWith('\n[truncated]')).toBe(true);
+    expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(out)).toBe(
+      false
+    );
+
+    const tiny = adaptContent(
+      makeMessage({ content: [{ type: 'text', text, format: 'plain' }] }),
+      caps(['markdown'], 9)
+    );
+    expect(tiny.content[0]!.text!.length).toBeLessThanOrEqual(9);
+  });
+});

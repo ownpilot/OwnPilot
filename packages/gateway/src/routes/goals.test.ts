@@ -249,6 +249,37 @@ describe('Goals Routes', () => {
 
       expect(res.status).toBe(404);
     });
+
+    // F810: an unstorable dueDate surfaced as a database error (500).
+    it('returns 400 for a GoalServiceError VALIDATION_ERROR (F810)', async () => {
+      const { GoalServiceError } = await import('../services/goal-service.js');
+      mockGoalService.updateGoal.mockRejectedValueOnce(
+        new GoalServiceError('Invalid due date: soon', 'VALIDATION_ERROR')
+      );
+
+      const res = await app.request('/goals/g1', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dueDate: 'soon' }),
+      });
+
+      expect(res.status).toBe(400);
+      const json = await res.json();
+      expect(json.success).toBe(false);
+      expect(json.error.message).toContain('Invalid due date');
+    });
+
+    it('re-throws non-validation errors (F810)', async () => {
+      mockGoalService.updateGoal.mockRejectedValueOnce(new Error('db down'));
+
+      const res = await app.request('/goals/g1', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: 'x' }),
+      });
+
+      expect(res.status).toBe(500);
+    });
   });
 
   // ========================================================================
@@ -768,6 +799,28 @@ describe('executeGoalTool', () => {
       expect(mockGoalService.listGoals).toHaveBeenCalledWith('default', {
         status: 'active',
         limit: 10,
+        orderBy: 'priority',
+      });
+    });
+
+    // F681: 0 made GoalsRepository.list drop LIMIT (whole table); negative /
+    // fractional made Postgres reject the query. Cap is TOOL_MAX_LIMITS (30).
+    it.each([
+      [0, 1],
+      [-1, 1],
+      [2.5, 2],
+      [30, 30],
+      [1e9, 30],
+      ['12', 12],
+      [null, 10],
+    ])('normalizes limit %j to %d (F681)', async (limit, expected) => {
+      mockGoalService.listGoals.mockResolvedValue([]);
+
+      await executeGoalTool('list_goals', { limit }, 'default');
+
+      expect(mockGoalService.listGoals).toHaveBeenCalledWith('default', {
+        status: 'active',
+        limit: expected,
         orderBy: 'priority',
       });
     });

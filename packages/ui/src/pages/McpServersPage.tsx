@@ -1,8 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useSearchParams } from 'react-router';
 import { useDialog } from '../components/ConfirmDialog';
 import { useToast } from '../components/ToastProvider';
-import { PageHomeTab } from '../components/PageHomeTab';
 import {
   Server,
   Terminal,
@@ -19,18 +17,12 @@ import {
   ChevronRight,
   Folder,
   Code,
-  Search,
   Database,
   FileText,
   Download,
   Link,
-  Home,
-  Puzzle,
-  Activity,
-  Layers,
 } from '../components/icons';
 import { mcpApi } from '../api';
-import { useSkipHome } from '../hooks/useSkipHome';
 import type {
   McpServer,
   McpServerTool,
@@ -138,11 +130,14 @@ function ServerFormDialog({
   title,
   onSubmit,
   onCancel,
+  lockIdentity = false,
 }: {
   initial: ServerFormData;
   title: string;
   onSubmit: (data: ServerFormData) => void;
   onCancel: () => void;
+  /** Edit mode: PUT /mcp/:id ignores name/displayName (routing key), so don't offer them. */
+  lockIdentity?: boolean;
 }) {
   const [form, setForm] = useState(initial);
   const set = (k: keyof ServerFormData, v: unknown) => setForm((prev) => ({ ...prev, [k]: v }));
@@ -163,6 +158,7 @@ function ServerFormDialog({
               value={form.name}
               onChange={(e) => set('name', e.target.value.replace(/[^a-z0-9_-]/g, ''))}
               placeholder="filesystem"
+              disabled={lockIdentity}
               className="w-full px-3 py-2 text-sm rounded-lg border border-border dark:border-dark-border bg-bg-secondary dark:bg-dark-bg-secondary text-text-primary dark:text-dark-text-primary"
             />
           </div>
@@ -174,6 +170,7 @@ function ServerFormDialog({
               value={form.displayName}
               onChange={(e) => set('displayName', e.target.value)}
               placeholder="Filesystem Server"
+              disabled={lockIdentity}
               className="w-full px-3 py-2 text-sm rounded-lg border border-border dark:border-dark-border bg-bg-secondary dark:bg-dark-bg-secondary text-text-primary dark:text-dark-text-primary"
             />
           </div>
@@ -676,37 +673,7 @@ function ServerCard({
 // Main Page
 // =============================================================================
 
-type TabId = 'home' | 'servers';
-
-const TAB_LABELS: Record<TabId, string> = {
-  home: 'Home',
-  servers: 'Servers',
-};
-
 export function McpServersPage() {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const tabParam = searchParams.get('tab') as TabId | null;
-  const [activeTab, setActiveTab] = useState<TabId>(tabParam || 'home');
-
-  useEffect(() => {
-    const urlTab = (searchParams.get('tab') as TabId | null) || 'home';
-    setActiveTab(urlTab);
-  }, [searchParams]);
-
-  const setTab = useCallback(
-    (tab: TabId) => {
-      setActiveTab(tab);
-      setSearchParams(tab === 'home' ? {} : { tab });
-    },
-    [setSearchParams]
-  );
-
-  const { skipHome, onSkipHomeChange } = useSkipHome({
-    pageName: 'mcpservers',
-    defaultTab: 'servers',
-    onNavigate: (tab) => setTab(tab as TabId),
-  });
-
   const [servers, setServers] = useState<McpServer[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState<{
@@ -805,31 +772,33 @@ export function McpServersPage() {
   };
 
   const handleSubmit = async (form: ServerFormData) => {
+    const isEdit = showForm?.mode === 'edit' && !!showForm.server;
+    // PUT treats an omitted field as "keep", so an emptied field must be sent as
+    // {} on edit or the stored env vars / auth headers silently survive. Invalid
+    // JSON is rejected here instead of being dropped behind a success toast.
+    const parseJsonField = (raw: string, label: string) => {
+      if (!raw.trim()) return { ok: true as const, value: isEdit ? {} : undefined };
+      try {
+        return { ok: true as const, value: JSON.parse(raw) as Record<string, string> };
+      } catch {
+        toast.error(`${label} must be valid JSON`);
+        return { ok: false as const };
+      }
+    };
+    const env = parseJsonField(form.env, 'Environment Variables');
+    if (!env.ok) return;
+    const headers = parseJsonField(form.headers, 'Headers');
+    if (!headers.ok) return;
+
     const data: CreateMcpServerInput = {
       name: form.name,
       displayName: form.displayName,
       transport: form.transport,
       command: form.transport === 'stdio' ? form.command : undefined,
       args: form.transport === 'stdio' ? form.args.split('\n').filter(Boolean) : undefined,
-      env: form.env
-        ? (() => {
-            try {
-              return JSON.parse(form.env);
-            } catch {
-              return undefined;
-            }
-          })()
-        : undefined,
+      env: env.value,
       url: form.transport !== 'stdio' ? form.url : undefined,
-      headers: form.headers
-        ? (() => {
-            try {
-              return JSON.parse(form.headers);
-            } catch {
-              return undefined;
-            }
-          })()
-        : undefined,
+      headers: headers.value,
       enabled: form.enabled,
       autoConnect: form.autoConnect,
     };
@@ -877,207 +846,113 @@ export function McpServersPage() {
         </div>
       </header>
 
-      {/* Tab bar */}
-      <div className="flex border-b border-border dark:border-dark-border px-6">
-        {(['home', 'servers'] as TabId[]).map((tab) => (
-          <button
-            key={tab}
-            onClick={() => setTab(tab)}
-            className={`flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px ${
-              activeTab === tab
-                ? 'border-primary text-primary'
-                : 'border-transparent text-text-muted dark:text-dark-text-muted hover:text-text-secondary dark:hover:text-dark-text-secondary hover:border-border dark:hover:border-dark-border'
-            }`}
-          >
-            {tab === 'home' && <Home className="w-3.5 h-3.5" />}
-            {TAB_LABELS[tab]}
-          </button>
-        ))}
-      </div>
-
-      {/* Home tab */}
-      {activeTab === 'home' && (
-        <PageHomeTab
-          heroIcons={[
-            { icon: Server, color: 'text-primary bg-primary/10' },
-            { icon: Globe, color: 'text-emerald-500 bg-emerald-500/10' },
-            { icon: Puzzle, color: 'text-violet-500 bg-violet-500/10' },
-          ]}
-          title="Connect to MCP Servers"
-          subtitle="Model Context Protocol servers extend your AI with external tools and data sources — databases, APIs, file systems, and more."
-          cta={{ label: 'Manage Servers', icon: Server, onClick: () => setTab('servers') }}
-          skipHomeChecked={skipHome}
-          onSkipHomeChange={onSkipHomeChange}
-          skipHomeLabel="Skip this screen and go directly to Servers"
-          features={[
-            {
-              icon: Globe,
-              color: 'text-blue-500 bg-blue-500/10',
-              title: 'Protocol Standard',
-              description:
-                'Built on the open Model Context Protocol standard for AI-tool interoperability.',
-            },
-            {
-              icon: Search,
-              color: 'text-emerald-500 bg-emerald-500/10',
-              title: 'Tool Discovery',
-              description: 'Automatically discover and register tools from connected MCP servers.',
-            },
-            {
-              icon: Layers,
-              color: 'text-orange-500 bg-orange-500/10',
-              title: 'Multiple Transports',
-              description:
-                'SSE, stdio, HTTP, WebSocket — connect using the transport that fits your setup.',
-            },
-            {
-              icon: Activity,
-              color: 'text-purple-500 bg-purple-500/10',
-              title: 'Live Connection',
-              description: 'Monitor server connections in real time with automatic reconnection.',
-            },
-          ]}
-          steps={[
-            { title: 'Add a server URL', detail: 'Enter the MCP server endpoint to connect.' },
-            {
-              title: 'AI discovers available tools',
-              detail: 'Your AI automatically detects tools the server provides.',
-            },
-            {
-              title: 'Use tools in conversations',
-              detail: 'Reference discovered tools naturally in your chats.',
-            },
-            {
-              title: 'Monitor connections',
-              detail: 'Track connection status and health in real time.',
-            },
-          ]}
-          quickActions={[
-            {
-              label: 'Manage Servers',
-              icon: Server,
-              description: 'Add, edit, and monitor your MCP server connections.',
-              onClick: () => setTab('servers'),
-            },
-          ]}
-          infoBox={{
-            icon: Globe,
-            color: 'blue',
-            title: 'About MCP',
-            description:
-              'The Model Context Protocol is an open standard for connecting AI to external tools and data. Servers advertise capabilities and your AI calls them on demand.',
-          }}
-        />
-      )}
-
       {/* Servers tab */}
-      {activeTab === 'servers' && (
-        <div className="max-w-3xl mx-auto p-6 space-y-8 flex-1 overflow-y-auto w-full">
-          {/* Section 1: OwnPilot as MCP Server */}
-          <OwnPilotServerSection />
+      <div className="max-w-3xl mx-auto p-6 space-y-8 flex-1 overflow-y-auto w-full">
+        {/* Section 1: OwnPilot as MCP Server */}
+        <OwnPilotServerSection />
 
-          {/* Section 2: External MCP Servers (Client) */}
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-base font-semibold text-text-primary dark:text-dark-text-primary">
-                  External MCP Servers
-                </h2>
-                <p className="text-xs text-text-muted dark:text-dark-text-muted mt-0.5">
-                  Connect to external MCP servers to add tools to OwnPilot
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={fetchServers}
-                  className="p-2 rounded-lg hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary text-text-muted dark:text-dark-text-muted transition-colors"
-                >
-                  <RefreshCw className="w-4 h-4" />
-                </button>
-                <button
-                  onClick={() => setShowForm({ mode: 'add' })}
-                  className="flex items-center gap-1.5 px-3 py-2 text-sm rounded-lg bg-primary text-white hover:bg-primary-dark transition-colors"
-                >
-                  <Plus className="w-4 h-4" />
-                  Add Server
-                </button>
-              </div>
+        {/* Section 2: External MCP Servers (Client) */}
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-base font-semibold text-text-primary dark:text-dark-text-primary">
+                External MCP Servers
+              </h2>
+              <p className="text-xs text-text-muted dark:text-dark-text-muted mt-0.5">
+                Connect to external MCP servers to add tools to OwnPilot
+              </p>
             </div>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={fetchServers}
+                className="p-2 rounded-lg hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary text-text-muted dark:text-dark-text-muted transition-colors"
+              >
+                <RefreshCw className="w-4 h-4" />
+              </button>
+              <button
+                onClick={() => setShowForm({ mode: 'add' })}
+                className="flex items-center gap-1.5 px-3 py-2 text-sm rounded-lg bg-primary text-white hover:bg-primary-dark transition-colors"
+              >
+                <Plus className="w-4 h-4" />
+                Add Server
+              </button>
+            </div>
+          </div>
 
-            {/* Server List */}
-            {loading ? (
-              <div className="text-center text-text-muted dark:text-dark-text-muted py-8">
-                Loading...
-              </div>
-            ) : servers.length === 0 ? (
-              <div className="text-center py-8 space-y-2 border border-dashed border-border dark:border-dark-border rounded-xl">
-                <Link className="w-8 h-8 mx-auto text-text-muted dark:text-dark-text-muted opacity-40" />
-                <p className="text-sm text-text-muted dark:text-dark-text-muted">
-                  No external MCP servers configured
-                </p>
-                <p className="text-xs text-text-muted dark:text-dark-text-muted">
-                  Add an MCP server or use a preset below
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {servers.map((server) => (
-                  <ServerCard
-                    key={server.id}
-                    server={server}
-                    onConnect={() => handleConnect(server)}
-                    onDisconnect={() => handleDisconnect(server)}
-                    onEdit={() => setShowForm({ mode: 'edit', server })}
-                    onDelete={() => handleDelete(server)}
-                    connecting={connectingId === server.id}
+          {/* Server List */}
+          {loading ? (
+            <div className="text-center text-text-muted dark:text-dark-text-muted py-8">
+              Loading...
+            </div>
+          ) : servers.length === 0 ? (
+            <div className="text-center py-8 space-y-2 border border-dashed border-border dark:border-dark-border rounded-xl">
+              <Link className="w-8 h-8 mx-auto text-text-muted dark:text-dark-text-muted opacity-40" />
+              <p className="text-sm text-text-muted dark:text-dark-text-muted">
+                No external MCP servers configured
+              </p>
+              <p className="text-xs text-text-muted dark:text-dark-text-muted">
+                Add an MCP server or use a preset below
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {servers.map((server) => (
+                <ServerCard
+                  key={server.id}
+                  server={server}
+                  onConnect={() => handleConnect(server)}
+                  onDisconnect={() => handleDisconnect(server)}
+                  onEdit={() => setShowForm({ mode: 'edit', server })}
+                  onDelete={() => handleDelete(server)}
+                  connecting={connectingId === server.id}
+                />
+              ))}
+            </div>
+          )}
+
+          {/* Quick Add — Popular MCP Servers (server-side catalog) */}
+          {presets.length > 0 && (
+            <div className="space-y-3 pt-2">
+              <h3 className="text-sm font-medium text-text-primary dark:text-dark-text-primary">
+                Quick Add — Popular MCP Servers
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {presets.map((preset) => (
+                  <PresetCard
+                    key={preset.id}
+                    preset={preset}
+                    alreadyAdded={servers.some((s) => s.name === preset.defaultName)}
+                    onAdd={() => setPresetInstall(preset)}
                   />
                 ))}
               </div>
-            )}
-
-            {/* Quick Add — Popular MCP Servers (server-side catalog) */}
-            {presets.length > 0 && (
-              <div className="space-y-3 pt-2">
-                <h3 className="text-sm font-medium text-text-primary dark:text-dark-text-primary">
-                  Quick Add — Popular MCP Servers
-                </h3>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {presets.map((preset) => (
-                    <PresetCard
-                      key={preset.id}
-                      preset={preset}
-                      alreadyAdded={servers.some((s) => s.name === preset.defaultName)}
-                      onAdd={() => setPresetInstall(preset)}
-                    />
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Add/Edit Dialog */}
-          {showForm && (
-            <ServerFormDialog
-              title={showForm.mode === 'edit' ? 'Edit MCP Server' : 'Add MCP Server'}
-              initial={
-                showForm.server ? serverToForm(showForm.server) : (showForm.preset ?? EMPTY_FORM)
-              }
-              onSubmit={handleSubmit}
-              onCancel={() => setShowForm(null)}
-            />
-          )}
-
-          {/* Preset Install Dialog */}
-          {presetInstall && (
-            <PresetInstallDialog
-              preset={presetInstall}
-              submitting={installing}
-              onInstall={(input) => handleInstallPreset(presetInstall, input)}
-              onCancel={() => (installing ? undefined : setPresetInstall(null))}
-            />
+            </div>
           )}
         </div>
-      )}
+
+        {/* Add/Edit Dialog */}
+        {showForm && (
+          <ServerFormDialog
+            title={showForm.mode === 'edit' ? 'Edit MCP Server' : 'Add MCP Server'}
+            initial={
+              showForm.server ? serverToForm(showForm.server) : (showForm.preset ?? EMPTY_FORM)
+            }
+            onSubmit={handleSubmit}
+            onCancel={() => setShowForm(null)}
+            lockIdentity={showForm.mode === 'edit'}
+          />
+        )}
+
+        {/* Preset Install Dialog */}
+        {presetInstall && (
+          <PresetInstallDialog
+            preset={presetInstall}
+            submitting={installing}
+            onInstall={(input) => handleInstallPreset(presetInstall, input)}
+            onCancel={() => (installing ? undefined : setPresetInstall(null))}
+          />
+        )}
+      </div>
     </div>
   );
 }

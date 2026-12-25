@@ -539,12 +539,25 @@ describe('Plan Tools', () => {
   describe('pause_plan', () => {
     it('pauses a plan', async () => {
       mockPlanService.getPlan.mockResolvedValue({ id: 'p1', name: 'Plan A' });
-      mockPlanExecutor.pause.mockResolvedValue(undefined);
+      mockPlanExecutor.pause.mockResolvedValue(true);
 
       const result = await executePlanTool('pause_plan', { plan_id: 'p1' });
 
       expect(result.success).toBe(true);
       expect(mockPlanExecutor.pause).toHaveBeenCalledWith('p1');
+    });
+
+    it('reports failure when there was no live run to pause (F1170)', async () => {
+      // pause() returns false for a pending/finished plan or a stale 'running'
+      // row with no run behind it; the LLM must not be told the plan paused.
+      mockPlanService.getPlan.mockResolvedValue({ id: 'p1', name: 'Plan A', status: 'running' });
+      mockPlanExecutor.pause.mockResolvedValue(false);
+
+      const result = await executePlanTool('pause_plan', { plan_id: 'p1' });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('nothing was paused');
+      expect(result.error).toContain('status: running');
     });
 
     it('returns error when plan not found', async () => {

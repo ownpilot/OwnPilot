@@ -81,8 +81,10 @@ export const extractEntitiesExecutor: ToolExecutor = async (
   if (phones) basicEntities.phone = [...new Set(phones)];
 
   // Money extraction
+  // An amount is a run of digits with optional thousands groups ("1,234" / "1.234") and an optional
+  // two-digit decimal part; without the groups "$1,234.56" matched as "$1,23".
   const money = text.match(
-    /[$€£¥]\s?\d+(?:[.,]\d{2})?(?:\s?(?:million|billion|k|M|B))?|\d+(?:[.,]\d{2})?\s?(?:USD|EUR|GBP|TRY)/gi
+    /[$€£¥]\s?(?:\d{1,3}(?:[.,]\d{3})+|\d+)(?:[.,]\d{2})?(?:\s?(?:million|billion|k|M|B))?|(?:\d{1,3}(?:[.,]\d{3})+|\d+)(?:[.,]\d{2})?\s?(?:USD|EUR|GBP|TRY)/gi
   );
   if (money) basicEntities.money = [...new Set(money)];
 
@@ -207,38 +209,83 @@ function parseCSV(
   delimiter: string,
   hasHeader: boolean
 ): Array<{ headers?: string[]; rows: string[][] }> {
-  const lines = content
-    .trim()
-    .split('\n')
-    .map((l) => l.trim())
-    .filter((l) => l);
-  if (lines.length === 0) return [];
-
-  const rows = lines.map((line) => {
-    const cells: string[] = [];
-    let current = '';
-    let inQuotes = false;
-
-    for (let i = 0; i < line.length; i++) {
-      const char = line[i]!;
-      if (char === '"') {
-        inQuotes = !inQuotes;
-      } else if (char === delimiter && !inQuotes) {
-        cells.push(current.trim());
-        current = '';
-      } else {
-        current += char;
-      }
-    }
-    cells.push(current.trim());
-    return cells;
-  });
+  const rows = splitCsvRows(content, delimiter);
+  if (rows.length === 0) return [];
 
   if (hasHeader && rows.length > 0) {
     return [{ headers: rows[0], rows: rows.slice(1) }];
   }
 
   return [{ rows }];
+}
+
+/**
+ * RFC 4180-style record splitter: quoted fields may contain the delimiter, line breaks and
+ * doubled quotes (""), and whitespace inside quotes is preserved. Unquoted cells are trimmed
+ * and blank lines are skipped, as before.
+ */
+function splitCsvRows(content: string, delimiter: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = '';
+  let inQuotes = false;
+  let quoted = false;
+
+  const endCell = (): void => {
+    row.push(quoted ? cell : cell.trim());
+    cell = '';
+    quoted = false;
+  };
+  const endRow = (): void => {
+    endCell();
+    if (row.length > 1 || row[0] !== '') rows.push(row);
+    row = [];
+  };
+
+  for (let i = 0; i < content.length; i++) {
+    const char = content[i]!;
+    if (inQuotes) {
+      if (char === '"') {
+        if (content[i + 1] === '"') {
+          cell += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        cell += char;
+      }
+    } else if (char === '"') {
+      if (cell.trim() === '') {
+        cell = '';
+        quoted = true;
+      }
+      inQuotes = true;
+    } else if (char === delimiter) {
+      endCell();
+    } else if (char === '\r' && content[i + 1] === '\n') {
+      // CRLF: the '\n' ends the row
+    } else if (char === '\n' || char === '\r') {
+      endRow();
+    } else if (quoted && /\s/.test(char)) {
+      // whitespace after a closing quote
+    } else {
+      cell += char;
+    }
+  }
+  if (cell !== '' || row.length > 0 || quoted) endRow();
+  return rows;
+}
+
+/**
+ * Split one pipe-delimited table row. Only the outer pipes are dropped, so an empty cell stays
+ * an empty cell and later columns keep their position under the header.
+ */
+function splitPipeRow(line: string): string[] {
+  let inner = line.trim();
+  if (inner.startsWith('|')) inner = inner.slice(1);
+  if (inner.endsWith('|')) inner = inner.slice(0, -1);
+  return inner.split('|').map((c) => c.trim());
 }
 
 /**
@@ -253,10 +300,7 @@ function parseMarkdownTable(content: string): Array<{ headers?: string[]; rows: 
 
   for (const line of lines) {
     if (line.includes('|')) {
-      const cells = line
-        .split('|')
-        .map((c) => c.trim())
-        .filter((c) => c);
+      const cells = splitPipeRow(line);
 
       // Skip separator line
       if (cells.every((c) => /^[-:]+$/.test(c))) {
@@ -304,10 +348,11 @@ function parseHTMLTable(content: string): Array<{ headers?: string[]; rows: stri
       table.headers = headerCells.map((cell) => cell.replace(/<[^>]+>/g, '').trim());
     }
 
-    // Extract rows
+    // Extract rows (the <thead> rows were consumed as headers above, not data)
+    const bodyContent = headerMatch ? tableContent.replace(headerMatch[0], '') : tableContent;
     const rowRegex = /<tr[^>]*>([\s\S]*?)<\/tr>/gi;
     let rowMatch;
-    while ((rowMatch = rowRegex.exec(tableContent)) !== null) {
+    while ((rowMatch = rowRegex.exec(bodyContent)) !== null) {
       const rowContent = rowMatch[1] || '';
       const cells = rowContent.match(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/gi) || [];
       const rowData = cells.map((cell) => cell.replace(/<[^>]+>/g, '').trim());
@@ -357,10 +402,10 @@ function parseTextTable(
   }
 
   const rows = lines.map((line) => {
-    return line
-      .split(effectiveDelimiter)
-      .map((c) => c.trim())
-      .filter((c) => c);
+    if (effectiveDelimiter === '|') return splitPipeRow(line);
+    const cells = line.split(effectiveDelimiter).map((c) => c.trim());
+    // Whitespace-aligned text: the first/last cell is empty only when the line had edge padding.
+    return effectiveDelimiter instanceof RegExp ? cells.filter((c) => c) : cells;
   });
 
   if (hasHeader && rows.length > 0) {

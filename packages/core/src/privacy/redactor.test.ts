@@ -261,4 +261,20 @@ describe('PIIRedactor', () => {
       expect(result.redacted).toContain(' and I live at 123 Main St.');
     });
   });
+
+  // Regression (F473): the printed IBAN form (space-separated groups of four)
+  // and lower-case input bypassed detection, although isValidIBAN() normalizes
+  // both.
+  describe('IBAN formats', () => {
+    it('redacts printed, letter-group and lower-case IBANs', () => {
+      expect(labelPII('Pay DE89 3704 0044 0532 0130 00 now')).toBe('Pay [BANK_ACCOUNT] now');
+      expect(labelPII('Pay GB82 WEST 1234 5698 7654 32 now')).toBe('Pay [BANK_ACCOUNT] now');
+      expect(labelPII('Pay de89370400440532013000 now')).toBe('Pay [BANK_ACCOUNT] now');
+      expect(labelPII('IBAN BE68 5390 0754 7034 with ref')).toBe('IBAN [BANK_ACCOUNT] with ref');
+    });
+
+    it('does not flag look-alike text without a valid IBAN checksum', () => {
+      expect(labelPII('Version AB12 CDEF GHIJ released')).toBe('Version AB12 CDEF GHIJ released');
+    });
+  });
 });

@@ -333,7 +333,9 @@ const SESSION_SUBDIRS: WorkspaceSubdir[] = ['scripts', 'output', 'temp', 'downlo
  * IDs should be UUIDs or short alphanumeric strings — never contain path separators or dots.
  */
 function validateWorkspaceId(id: string): string {
-  if (!id || /[/\\]|\.\./.test(id)) {
+  // A bare "." joins to the workspace ROOT itself — every session's files
+  // plus the global subdirs — so it must be refused like ".." (F340).
+  if (!id || id === '.' || /[/\\]|\.\./.test(id)) {
     throw new Error('Invalid workspace ID');
   }
   return id;
@@ -568,6 +570,11 @@ export function getSessionWorkspaceFiles(id: string, subPath: string = ''): Work
     throw new Error('Path traversal attempt detected');
   }
 
+  // Same intermediate-symlink defense as read/write/delete: readdirSync
+  // follows a linked directory, so `?path=<link>` would list an arbitrary
+  // outside tree (F341).
+  rejectSymlinkInPath(workspacePath, targetPath);
+
   if (!existsSync(targetPath)) {
     return [];
   }
@@ -587,7 +594,9 @@ function buildFileTree(dirPath: string, rootPath: string, depth = 0): WorkspaceF
     if (entry.name === '.meta.json') continue;
 
     const fullPath = join(dirPath, entry.name);
-    const stat = statSync(fullPath);
+    // Never follow a link entry: a dangling one would throw and fail the whole
+    // listing, a live one would report the outside target's stats (F341).
+    const stat = entry.isSymbolicLink() ? lstatSync(fullPath) : statSync(fullPath);
     const relativePath = relative(rootPath, fullPath);
 
     const file: WorkspaceFileInfo = {
@@ -802,13 +811,13 @@ export async function zipSessionWorkspace(id: string): Promise<string> {
   }
 
   // Dynamic import for archiver (ESM)
-  const archiver = await import('archiver').then((m) => m.default);
+  const { ZipArchive } = await import('archiver');
 
   const zipPath = join(workspaceRoot, `${id}.zip`);
 
   return new Promise((resolve, reject) => {
     const output = createWriteStream(zipPath);
-    const archive = archiver('zip', { zlib: { level: 9 } });
+    const archive = new ZipArchive({ zlib: { level: 9 } });
 
     const cleanup = (err: Error) => {
       archive.destroy();

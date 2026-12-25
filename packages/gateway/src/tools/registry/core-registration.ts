@@ -71,6 +71,7 @@ import {
   CLI_WRAPPER_TOOLS,
   executeCliWrapperTool,
 } from '../index.js';
+import { SKILL_TOOLS, executeSkillTool } from '../skill/tools.js';
 import { CONFIG_TOOLS, executeConfigTool } from '../config-tools.js';
 import {
   traceToolCallStart,
@@ -87,6 +88,13 @@ import {
   executeInspectToolSource,
   executeGetToolHelp,
 } from './meta-executors.js';
+
+const SKILL_READ_TOOLS = new Set([
+  'skill_get_info',
+  'skill_read_reference',
+  'skill_read_script',
+  'skill_list_resources',
+]);
 
 /**
  * Register all gateway domain tools (memory, goals, custom data, personal data,
@@ -113,6 +121,13 @@ export function registerGatewayTools(tools: ToolRegistry, userId: string, trace:
     { definitions: PLAN_TOOLS, executor: executePlanTool, needsUserId: true },
     { definitions: HEARTBEAT_TOOLS, executor: executeHeartbeatTool, needsUserId: true },
     { definitions: EXTENSION_TOOLS, executor: executeExtensionTool, needsUserId: true },
+    {
+      // Reading a skill, which the prompt's skill list refers to. Installing and
+      // toggling skills stay with the shared registry.
+      definitions: SKILL_TOOLS.filter((t) => SKILL_READ_TOOLS.has(t.name)),
+      executor: executeSkillTool,
+      needsUserId: true,
+    },
     { definitions: PULSE_TOOLS, executor: executePulseTool, needsUserId: true },
     { definitions: NOTIFICATION_TOOLS, executor: executeNotificationTool, needsUserId: true },
     { definitions: EVENT_TOOLS, executor: executeEventTool, needsUserId: true },

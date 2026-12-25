@@ -44,10 +44,12 @@ function cssSizeGuard(minBytes = 80_000): Plugin {
 
 export default defineConfig(({ mode }) => {
   // Load env from monorepo root (two levels up from packages/ui)
-  const env = loadEnv(mode, resolve(__dirname, '../..'), '');
+  const env = loadEnv(mode, resolve(import.meta.dirname, '../..'), '');
 
   // Read version from core package.json (single source of truth)
-  const corePkg = JSON.parse(readFileSync(resolve(__dirname, '../core/package.json'), 'utf-8'));
+  const corePkg = JSON.parse(
+    readFileSync(resolve(import.meta.dirname, '../core/package.json'), 'utf-8')
+  );
 
   const uiPort = parseInt(env.UI_PORT || '8199', 10);
   const apiPort = env.PORT || '8080';
@@ -135,7 +137,7 @@ export default defineConfig(({ mode }) => {
     },
     resolve: {
       alias: {
-        '@': resolve(__dirname, './src'),
+        '@': resolve(import.meta.dirname, './src'),
       },
     },
     server: {

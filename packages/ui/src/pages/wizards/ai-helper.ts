@@ -1,18 +1,13 @@
 /**
  * AI Helper for Wizards
  *
- * Lightweight wrapper around the chat API for getting AI suggestions
- * in wizard flows. Fetches default provider/model on first call,
- * sends a non-streaming request, and extracts the text response.
+ * Uses isolated text generation for wizard suggestions. Provider/model resolution
+ * stays in the gateway; availability hints use a short-lived settings snapshot.
  */
 
-import { apiClient } from '../../api';
-import { settingsApi } from '../../api';
-
-interface ChatResponse {
-  message?: string;
-  response?: string;
-}
+import { chatApi } from '../../api/endpoints/chat';
+import { settingsApi } from '../../api/endpoints/settings';
+import { apiClient } from '../../api/client';
 
 let cachedDefaults: {
   provider: string;
@@ -23,8 +18,6 @@ let cachedDefaults: {
 
 /** Cache TTL — refetch after 5 minutes. */
 const DEFAULTS_TTL_MS = 5 * 60 * 1000;
-
-const FALLBACK_DEFAULTS = { provider: 'openai', model: 'gpt-4o' };
 
 /** Fetch and cache default provider/model + availability from settings. */
 async function getDefaults(): Promise<{
@@ -40,15 +33,15 @@ async function getDefaults(): Promise<{
     const provider = settings.defaultProvider || '';
     const model = settings.defaultModel || '';
     cachedDefaults = {
-      provider: provider || FALLBACK_DEFAULTS.provider,
-      model: model || FALLBACK_DEFAULTS.model,
+      provider,
+      model,
       available: Boolean(provider && model),
       fetchedAt: Date.now(),
     };
     return cachedDefaults;
   } catch {
     // Don't cache failure — retry on next call
-    return { ...FALLBACK_DEFAULTS, available: false };
+    return { provider: '', model: '', available: false };
   }
 }
 
@@ -74,21 +67,25 @@ export async function isAiAvailable(): Promise<boolean> {
  * Uses the default provider/model configured in settings.
  */
 export async function aiGenerate(prompt: string, signal?: AbortSignal): Promise<string> {
-  const { provider, model } = await getDefaults();
-
-  const res = await apiClient.post<ChatResponse>(
-    '/chat',
-    {
-      message: prompt,
-      provider,
-      model,
-      stream: false,
-      historyLength: 0,
-    },
-    { signal }
-  );
-
-  return (res.message || res.response || '').trim();
+  const defaults = await getDefaults();
+  // CLI subscriptions use the existing CLI chat runtime, which also owns their
+  // native tool and login behavior. Do not send them to the API agent factory.
+  if (['cli-claude', 'cli-codex', 'cli-gemini'].includes(defaults.provider)) {
+    const res = await apiClient.post<{ message?: string; response?: string }>(
+      '/chat',
+      {
+        message: prompt,
+        provider: defaults.provider,
+        model: defaults.model,
+        stream: false,
+        historyLength: 0,
+      },
+      { signal }
+    );
+    return (res.message || res.response || '').trim();
+  }
+  const res = await chatApi.generate({ message: prompt }, { signal });
+  return res.message.trim();
 }
 
 /**

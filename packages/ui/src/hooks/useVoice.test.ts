@@ -326,4 +326,110 @@ describe('useVoice', () => {
 
     unmount();
   });
+
+  // ---- Microphone release (stream ownership) ----
+
+  function makeStream() {
+    const track = { stopped: false, stop: vi.fn(() => (track.stopped = true)) };
+    return { track, stream: { getTracks: () => [track] } };
+  }
+
+  function gateGetUserMedia() {
+    const gates: Array<(s: unknown) => void> = [];
+    (navigator.mediaDevices.getUserMedia as unknown as ReturnType<typeof vi.fn>).mockImplementation(
+      () => new Promise((resolve) => gates.push(resolve))
+    );
+    return gates;
+  }
+
+  it('unmount while recording releases the microphone', async () => {
+    const { track, stream } = makeStream();
+    (navigator.mediaDevices.getUserMedia as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      stream
+    );
+    const { result, unmount } = renderHook(() => useVoice());
+
+    await act(async () => {
+      await result.current.startRecording();
+    });
+    expect(result.current.isRecording).toBe(true);
+
+    unmount();
+
+    expect(track.stopped).toBe(true);
+    expect(mockTranscribe).not.toHaveBeenCalled();
+  });
+
+  it('unmount while getUserMedia is pending releases the late stream', async () => {
+    const gates = gateGetUserMedia();
+    const { result, unmount } = renderHook(() => useVoice());
+
+    let pending!: Promise<void>;
+    act(() => {
+      pending = result.current.startRecording();
+    });
+    unmount();
+
+    const { track, stream } = makeStream();
+    gates[0]!(stream);
+    await pending;
+
+    expect(track.stopped).toBe(true);
+    expect(recorderInstances).toHaveLength(0);
+  });
+
+  it('a second start while the first getUserMedia is pending does not orphan a live stream', async () => {
+    const gates = gateGetUserMedia();
+    const { result, unmount } = renderHook(() => useVoice());
+    const first = makeStream();
+    const second = makeStream();
+
+    let p1!: Promise<void>;
+    let p2!: Promise<void>;
+    act(() => {
+      p1 = result.current.startRecording();
+    });
+    act(() => {
+      p2 = result.current.startRecording();
+    });
+    await act(async () => {
+      gates[0]!(first.stream);
+      gates[1]!(second.stream);
+      await Promise.all([p1, p2]);
+    });
+
+    expect(first.track.stopped).toBe(true);
+    expect(recorderInstances).toHaveLength(1);
+
+    mockTranscribe.mockResolvedValue({ text: 'ok' });
+    await act(async () => {
+      await result.current.stopRecording();
+    });
+    expect(second.track.stopped).toBe(true);
+
+    unmount();
+  });
+
+  it('cancel while getUserMedia is pending never starts recording', async () => {
+    const gates = gateGetUserMedia();
+    const { result, unmount } = renderHook(() => useVoice());
+    const { track, stream } = makeStream();
+
+    let pending!: Promise<void>;
+    act(() => {
+      pending = result.current.startRecording();
+    });
+    act(() => {
+      result.current.cancelRecording();
+    });
+    await act(async () => {
+      gates[0]!(stream);
+      await pending;
+    });
+
+    expect(result.current.isRecording).toBe(false);
+    expect(track.stopped).toBe(true);
+
+    unmount();
+  });
 });

@@ -129,9 +129,10 @@ webhookRoutes.post('/telegram/:secret', async (c) => {
  * Validates X-Twilio-Signature and routes through the channel service pipeline.
  */
 webhookRoutes.post('/sms', async (c) => {
-  const { createSmsWebhookRoute } = await import('../channels/plugins/sms/webhook.js');
-  const smsApp = createSmsWebhookRoute();
-  return smsApp.fetch(c.req.raw);
+  const { handleSmsWebhook } = await import('../channels/plugins/sms/webhook.js');
+  // Handle in-place: re-dispatching c.req.raw into a sub-app whose only route
+  // is POST '/' 404'd every request (the raw URL keeps the /webhooks/sms path).
+  return handleSmsWebhook(c);
 });
 
 /**
@@ -139,7 +140,9 @@ webhookRoutes.post('/sms', async (c) => {
  *
  * Receives inbound emails via webhook (SendGrid Inbound Parse, Mailgun, or generic JSON).
  * Requires EMAIL_WEBHOOK_SECRET env var. Pass as ?secret=<value> query param or
- * X-Webhook-Secret header.
+ * X-Webhook-Secret header. Mail is only delivered when the provider reports an
+ * aligned DKIM/SPF pass or a DMARC pass for the From address (see
+ * channels/plugins/email/webhook.ts; opt-out EMAIL_WEBHOOK_TRUST_UNAUTHENTICATED_SENDER=true).
  */
 webhookRoutes.post('/email/inbound', async (c) => {
   try {
@@ -169,11 +172,13 @@ webhookRoutes.post('/email/inbound', async (c) => {
     let text = '';
     let messageId = '';
     let inReplyTo = '';
+    let fields: Record<string, unknown> = {};
 
     const contentType = c.req.header('Content-Type') ?? '';
 
     if (contentType.includes('application/json')) {
       const body = (await c.req.json()) as Record<string, unknown>;
+      fields = body;
       from = String(body.from ?? '');
       to = String(body.to ?? '');
       subject = String(body.subject ?? '');
@@ -182,6 +187,7 @@ webhookRoutes.post('/email/inbound', async (c) => {
       inReplyTo = String(body.inReplyTo ?? body.in_reply_to ?? '');
     } else {
       const formData = await c.req.parseBody();
+      fields = formData;
       from = String(formData.from ?? formData.sender ?? '');
       to = String(formData.to ?? formData.recipient ?? '');
       subject = String(formData.subject ?? '');
@@ -194,8 +200,11 @@ webhookRoutes.post('/email/inbound', async (c) => {
       return apiResponse(c, { status: 'ignored', message: 'Missing sender or empty body' });
     }
 
-    const { processInboundEmail } = await import('../channels/plugins/email/webhook.js');
-    processInboundEmail({ from, to, subject, text, messageId, inReplyTo }).catch((error) => {
+    const { processInboundEmail, extractInboundEmailAuth } =
+      await import('../channels/plugins/email/webhook.js');
+    // Provider SPF/DKIM/DMARC verdicts — required before From is trusted (F430).
+    const auth = extractInboundEmailAuth(fields);
+    processInboundEmail({ from, to, subject, text, messageId, inReplyTo, auth }).catch((error) => {
       log.error('Failed to process inbound email', { error: getErrorMessage(error), from });
     });
 

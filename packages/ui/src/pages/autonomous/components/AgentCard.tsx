@@ -2,7 +2,7 @@
  * AgentCard — card for soul-based autonomous agents
  */
 
-import { useNavigate, useSearchParams } from 'react-router';
+import { useNavigate } from 'react-router';
 import {
   Eye,
   Pause,
@@ -23,11 +23,22 @@ interface Props {
   onResume?: (id: string) => void;
   onDelete?: (id: string) => void;
   onTestRun?: (id: string) => void;
+  onView?: () => void;
+  onChat?: () => void;
+  onConfigure?: () => void;
 }
 
-export function AgentCard({ agent, onPause, onResume, onDelete, onTestRun }: Props) {
+export function AgentCard({
+  agent,
+  onPause,
+  onResume,
+  onDelete,
+  onTestRun,
+  onView,
+  onChat,
+  onConfigure,
+}: Props) {
   const navigate = useNavigate();
-  const [, setSearchParams] = useSearchParams();
 
   return (
     <div className="border border-border dark:border-dark-border rounded-xl p-4 hover:shadow-md transition-shadow bg-bg-primary dark:bg-dark-bg-primary">
@@ -41,21 +52,21 @@ export function AgentCard({ agent, onPause, onResume, onDelete, onTestRun }: Pro
             </h3>
             <p className="text-xs text-text-muted dark:text-dark-text-muted truncate">
               {agent.role}
-              {agent.crewName && (
+              {agent.crewId && (
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
-                    setSearchParams({ tab: 'crews' });
+                    navigate('/agents/teams?tab=crews');
                   }}
                   className="ml-1.5 text-primary hover:text-primary-dark transition-colors"
                 >
-                  · {agent.crewName}
+                  · {agent.crewName ?? 'Team'}
                 </button>
               )}
             </p>
           </div>
         </div>
-        <AgentStatusBadge status={agent.status} size="sm" />
+        {agent.kind === 'soul' && <AgentStatusBadge status={agent.status} size="sm" />}
       </div>
 
       {/* Mission + Kind badge */}
@@ -67,9 +78,9 @@ export function AgentCard({ agent, onPause, onResume, onDelete, onTestRun }: Pro
       <div className="mt-2 flex items-center gap-2">
         <span
           className={`text-xs px-2 py-0.5 rounded-full ${'bg-primary/10 text-primary'}`}
-          title="Soul Agent: Has personality, scheduled heartbeats, and can learn from feedback"
+          title={agent.soul ? 'Profile with scheduled tasks and budgets' : 'Reusable chat settings'}
         >
-          Soul Agent
+          {agent.kind === 'chat' ? 'Chat profile' : 'Scheduled tasks'}
         </span>
         {/* Claw mode badge */}
         {agent.soul?.autonomy.level === 5 && agent.soul.autonomy.clawMode?.enabled && (
@@ -77,7 +88,7 @@ export function AgentCard({ agent, onPause, onResume, onDelete, onTestRun }: Pro
             className="text-xs px-2 py-0.5 rounded-full bg-orange-500/10 text-orange-500 font-medium"
             title="Claw Mode: Unrestricted tool access and elevated autonomy"
           >
-            CLAW
+            Elevated access
           </span>
         )}
         {/* Schedule */}
@@ -92,6 +103,11 @@ export function AgentCard({ agent, onPause, onResume, onDelete, onTestRun }: Pro
         )}
       </div>
 
+      {agent.model && (
+        <p className="mt-2 text-xs text-text-muted dark:text-dark-text-muted">
+          {agent.provider} / {agent.model}
+        </p>
+      )}
       {/* Stats row */}
       <div className="mt-3 pt-3 border-t border-border dark:border-dark-border flex items-center gap-4 text-xs text-text-muted dark:text-dark-text-muted">
         {agent.lastActiveAt && (
@@ -109,8 +125,10 @@ export function AgentCard({ agent, onPause, onResume, onDelete, onTestRun }: Pro
             {formatTimeAgo(agent.lastActiveAt)}
           </span>
         )}
-        <span title="API cost consumed today">{formatCost(agent.todayCost)} today</span>
-        {agent.unreadMessages > 0 && (
+        <span title="API cost consumed today">
+          {agent.todayCost == null ? 'Cost unavailable' : `${formatCost(agent.todayCost)} today`}
+        </span>
+        {(agent.unreadMessages ?? 0) > 0 && (
           <span
             className="flex items-center gap-1 text-primary"
             title="Unread messages from other agents"
@@ -121,24 +139,44 @@ export function AgentCard({ agent, onPause, onResume, onDelete, onTestRun }: Pro
         )}
       </div>
 
+      {agent.status === 'needs_setup' && (
+        <p className="mt-3 text-xs text-warning">
+          No tasks are configured. Open the profile and add a task under Identity before running it.
+        </p>
+      )}
+
       {/* Actions */}
-      <div className="mt-3 pt-3 border-t border-border dark:border-dark-border flex items-center gap-2">
+      <div className="mt-3 pt-3 border-t border-border dark:border-dark-border flex flex-wrap items-center gap-2">
         <button
-          onClick={() => navigate(`/autonomous/agent/${agent.id}`)}
+          onClick={onView ?? (() => navigate(`/agents/profiles/${encodeURIComponent(agent.id)}`))}
           className="flex items-center gap-1 text-xs text-primary hover:text-primary-dark transition-colors"
         >
           <Eye className="w-3.5 h-3.5" />
           View
         </button>
-        {(agent.status === 'running' || agent.status === 'waiting') && onPause && (
-          <button
-            onClick={() => onPause(agent.id)}
-            className="flex items-center gap-1 text-xs text-warning hover:opacity-80 transition-opacity"
-          >
-            <Pause className="w-3.5 h-3.5" />
-            Pause
+        {onChat && (
+          <button onClick={onChat} className="text-xs text-primary">
+            Chat
           </button>
         )}
+        {onConfigure && (
+          <button onClick={onConfigure} className="text-xs text-primary">
+            {agent.soul ? 'Chat settings' : 'Configure'}
+          </button>
+        )}
+        {(agent.status === 'needs_setup' ||
+          agent.status === 'scheduled' ||
+          agent.status === 'running' ||
+          agent.status === 'waiting') &&
+          onPause && (
+            <button
+              onClick={() => onPause(agent.id)}
+              className="flex items-center gap-1 text-xs text-warning hover:opacity-80 transition-opacity"
+            >
+              <Pause className="w-3.5 h-3.5" />
+              Pause
+            </button>
+          )}
         {(agent.status === 'paused' || agent.status === 'idle' || agent.status === 'stopped') &&
           onResume && (
             <button
@@ -149,16 +187,19 @@ export function AgentCard({ agent, onPause, onResume, onDelete, onTestRun }: Pro
               Resume
             </button>
           )}
-        {agent.kind === 'soul' && agent.heartbeatEnabled && onTestRun && (
-          <button
-            onClick={() => onTestRun(agent.id)}
-            className="flex items-center gap-1 text-xs text-primary hover:opacity-80 transition-opacity"
-            title="Run test immediately"
-          >
-            <FlaskConical className="w-3.5 h-3.5" />
-            Test
-          </button>
-        )}
+        {agent.kind === 'soul' &&
+          agent.heartbeatEnabled &&
+          agent.status !== 'needs_setup' &&
+          onTestRun && (
+            <button
+              onClick={() => onTestRun(agent.id)}
+              className="flex items-center gap-1 text-xs text-primary hover:opacity-80 transition-opacity"
+              title="Run test immediately"
+            >
+              <FlaskConical className="w-3.5 h-3.5" />
+              Test
+            </button>
+          )}
         {onDelete && (
           <button
             onClick={() => onDelete(agent.id)}

@@ -435,7 +435,7 @@ export function LlmConfigPanel({
                   value={model}
                   onChange={(e) => setModel(e.target.value)}
                   onBlur={() => pushUpdate({ model })}
-                  placeholder="gpt-4o, claude-sonnet-4-5-20250514..."
+                  placeholder="gpt-6.2-sol, claude-sonnet-5-6..."
                   className={INPUT_CLS}
                 />
               )}

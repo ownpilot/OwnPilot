@@ -139,6 +139,24 @@ describe('MemoriesRepository', () => {
       expect(insertParams[14]).toBe('{}');
     });
 
+    // F242 regression: LLM tool paths only type-check `number`; an out-of-range
+    // importance must be clamped instead of violating the 0..1 CHECK constraint.
+    it.each([
+      [8, 1],
+      [-3, 0],
+      [0, 0],
+      [1, 1],
+      [Number.NaN, 0.5],
+    ])('clamps importance %s to %s on insert', async (input, expected) => {
+      mockAdapter.execute.mockResolvedValue({ changes: 1 });
+      mockAdapter.queryOne.mockResolvedValue(memoryRow());
+
+      await repo.create({ type: 'fact', content: 'Test', importance: input });
+
+      const insertParams = mockAdapter.execute.mock.calls[0]![1] as unknown[];
+      expect(insertParams[9]).toBe(expected);
+    });
+
     it('serializes embedding as JSON when provided', async () => {
       mockAdapter.execute.mockResolvedValue({ changes: 1 });
       mockAdapter.queryOne.mockResolvedValue(memoryRow({ embedding: [0.1, 0.2, 0.3] }));
@@ -329,6 +347,32 @@ describe('MemoriesRepository', () => {
 
       await repo.delete('nonexistent');
       expect(mockEmit).not.toHaveBeenCalled();
+    });
+
+    // F240 regression: deleting a chunked parent must also delete its chunk
+    // rows (same user, source='chunk', metadata.parentId = parent id), or the
+    // "forgotten" text stays listed/searchable/recallable through them.
+    it('cascades to the chunk rows of a deleted parent (scoped to the user)', async () => {
+      mockAdapter.execute.mockResolvedValue({ changes: 1 });
+
+      await repo.delete('parent-1');
+
+      expect(mockAdapter.execute).toHaveBeenCalledTimes(2);
+      const [sql, params] = mockAdapter.execute.mock.calls[1]! as [string, unknown[]];
+      expect(sql).toContain('DELETE FROM memories');
+      expect(sql).toContain("source = 'chunk'");
+      expect(sql).toContain('source_id = $2');
+      expect(sql).toContain("metadata->>'parentId' = $2");
+      expect(sql).toContain('user_id = $1');
+      expect(params).toEqual(['user-1', 'parent-1']);
+    });
+
+    it('does not run the chunk cascade when the parent was not found', async () => {
+      mockAdapter.execute.mockResolvedValue({ changes: 0 });
+
+      await repo.delete('nonexistent');
+
+      expect(mockAdapter.execute).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -657,6 +701,21 @@ describe('MemoriesRepository', () => {
       expect(result).toBeNull();
     });
 
+    // F242 regression: a negative amount (tool path) floors at 0 instead of
+    // writing a negative importance that violates the CHECK constraint.
+    it('floors importance at 0 for a negative amount', async () => {
+      mockAdapter.queryOne
+        .mockResolvedValueOnce(memoryRow({ importance: 0.2 }))
+        .mockResolvedValueOnce(memoryRow({ importance: 0.2 }))
+        .mockResolvedValueOnce(memoryRow({ importance: 0 }));
+      mockAdapter.execute.mockResolvedValue({ changes: 1 });
+
+      await repo.boost('mem-1', -0.5);
+
+      const params = mockAdapter.execute.mock.calls[0]![1] as unknown[];
+      expect(params[1]).toBe(0);
+    });
+
     it('uses default boost amount of 0.1', async () => {
       mockAdapter.queryOne
         .mockResolvedValueOnce(memoryRow({ importance: 0.5 }))
@@ -824,6 +883,7 @@ describe('MemoriesRepository', () => {
     });
 
     it('uses text match when no embedding provided', async () => {
+      mockAdapter.query.mockResolvedValue([]); // no content_hash candidates
       mockAdapter.queryOne.mockResolvedValue(memoryRow());
 
       const result = await repo.findSimilar('The sky is blue');
@@ -1047,19 +1107,61 @@ describe('MemoriesRepository', () => {
 
   describe('findSimilar edge cases', () => {
     it('includes type in text fallback', async () => {
+      mockAdapter.query.mockResolvedValue([]);
       mockAdapter.queryOne.mockResolvedValue(memoryRow());
       await repo.findSimilar('content', 'preference');
+      expect(mockAdapter.query.mock.calls[0]![0] as string).toContain('type =');
       expect(mockAdapter.queryOne.mock.calls[0]![0] as string).toContain('type =');
     });
     it('omits type when not provided', async () => {
+      mockAdapter.query.mockResolvedValue([]);
       mockAdapter.queryOne.mockResolvedValue(null);
       await repo.findSimilar('content');
+      expect(mockAdapter.query.mock.calls[0]![0] as string).not.toContain('type =');
       expect(mockAdapter.queryOne.mock.calls[0]![0] as string).not.toContain('type =');
     });
     it('skips vector for empty embedding', async () => {
+      mockAdapter.query.mockResolvedValue([]);
       mockAdapter.queryOne.mockResolvedValue(memoryRow());
       await repo.findSimilar('content', 'fact', []);
-      expect(mockAdapter.query).not.toHaveBeenCalled();
+      // Only the content_hash candidate lookup runs — no vector distance query.
+      const sqls = mockAdapter.query.mock.calls.map((c) => c[0] as string);
+      expect(sqls).toHaveLength(1);
+      expect(sqls[0]).toContain('content_hash');
+      expect(sqls[0]).not.toContain('<=>');
+    });
+
+    // F241 regression: the 32-bit content_hash is only a candidate
+    // filter — a colliding row with different content must not count as a dup.
+    it('ignores a content_hash match whose content differs (hash collision)', async () => {
+      // Same 32-bit hash, different text: the DB returns it for the hash lookup
+      // (whichever query method is used) but not for the exact-text fallback.
+      const collider = memoryRow({
+        id: 'collider',
+        content: 'user prefers meeting slot number 439599',
+      });
+      mockAdapter.query.mockImplementation(async (sql: string) =>
+        sql.includes('content_hash') ? [collider] : []
+      );
+      mockAdapter.queryOne.mockImplementation(async (sql: string) =>
+        sql.includes('content_hash') ? collider : null
+      );
+
+      const result = await repo.findSimilar('user prefers meeting slot number 622382', 'fact');
+
+      expect(result).toBeNull();
+    });
+
+    it('returns the hash candidate whose normalized content matches', async () => {
+      mockAdapter.query.mockResolvedValue([
+        memoryRow({ id: 'collider', content: 'something else entirely' }),
+        memoryRow({ id: 'real-dup', content: 'The  Sky is blue' }),
+      ]);
+
+      const result = await repo.findSimilar('  the sky IS blue ', 'fact');
+
+      expect(result?.id).toBe('real-dup');
+      expect(mockAdapter.queryOne).not.toHaveBeenCalled();
     });
   });
 

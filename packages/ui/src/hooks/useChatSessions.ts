@@ -42,17 +42,23 @@ export interface ChatSessionController<TSnap> {
   rejectPendingApproval: () => void;
 }
 
-export interface UseChatSessionsResult {
+export interface UseChatSessionsResult<TSnap = unknown> {
   activeSessionId: string;
   sessionTabs: SessionTab[];
   createSession: () => string;
   switchSession: (id: string) => void;
   closeSession: (id: string) => void;
+  /**
+   * Rewrite cached (background) snapshots in place — used to land a stream
+   * that finished after its tab was switched away. Return the snapshot
+   * unchanged to leave it alone.
+   */
+  updateSnapshots: (fn: (snap: TSnap) => TSnap) => void;
 }
 
 export function useChatSessions<
   TSnap extends { messages: Array<{ role: string; content: string }> },
->(controller: ChatSessionController<TSnap>): UseChatSessionsResult {
+>(controller: ChatSessionController<TSnap>): UseChatSessionsResult<TSnap> {
   const { capture, restore, clear, orphanStream, setSessionId, rejectPendingApproval } = controller;
 
   const sessionsRef = useRef(new Map<string, TSnap>());
@@ -159,5 +165,19 @@ export function useChatSessions<
     [activeSessionId, switchSession, clear]
   );
 
-  return { activeSessionId, sessionTabs, createSession, switchSession, closeSession };
+  const updateSnapshots = useCallback((fn: (snap: TSnap) => TSnap) => {
+    for (const [id, snap] of sessionsRef.current) {
+      const next = fn(snap);
+      if (next !== snap) sessionsRef.current.set(id, next);
+    }
+  }, []);
+
+  return {
+    activeSessionId,
+    sessionTabs,
+    createSession,
+    switchSession,
+    closeSession,
+    updateSnapshots,
+  };
 }

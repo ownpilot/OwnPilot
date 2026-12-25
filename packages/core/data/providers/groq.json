@@ -12,12 +12,12 @@
   },
   "models": [
     {
-      "id": "qwen/qwen3.6-27b",
-      "name": "Qwen3.6 27B",
+      "id": "qwen/qwen3.8-27b",
+      "name": "Qwen3.8 27B",
       "contextWindow": 131072,
       "maxOutput": 16384,
-      "inputPrice": 0.6,
-      "outputPrice": 3,
+      "inputPrice": 0.8,
+      "outputPrice": 4,
       "capabilities": [
         "chat",
         "vision",
@@ -26,8 +26,8 @@
         "reasoning",
         "streaming"
       ],
-      "default": true,
-      "releaseDate": "2026-04-22"
+      "default": false,
+      "releaseDate": "2026-08-14"
     },
     {
       "id": "canopylabs/orpheus-v1-english",
@@ -36,6 +36,7 @@
       "maxOutput": 50000,
       "inputPrice": 0,
       "outputPrice": 0,
+      "temperature": false,
       "capabilities": [
         "chat",
         "streaming"
@@ -50,6 +51,7 @@
       "maxOutput": 50000,
       "inputPrice": 0,
       "outputPrice": 0,
+      "temperature": false,
       "capabilities": [
         "chat",
         "streaming"
@@ -62,8 +64,9 @@
       "name": "Safety GPT OSS 20B",
       "contextWindow": 131072,
       "maxOutput": 65536,
-      "inputPrice": 0.075,
-      "outputPrice": 0.3,
+      "inputPrice": 0.17,
+      "outputPrice": 0.36,
+      "cacheReadPrice": 0.09,
       "capabilities": [
         "chat",
         "function_calling",
@@ -75,40 +78,13 @@
       "releaseDate": "2025-10-29"
     },
     {
-      "id": "groq/compound-mini",
-      "name": "Compound Mini",
-      "contextWindow": 131072,
-      "maxOutput": 8192,
-      "inputPrice": 0,
-      "outputPrice": 0,
-      "capabilities": [
-        "chat",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-09-04"
-    },
-    {
-      "id": "groq/compound",
-      "name": "Compound",
-      "contextWindow": 131072,
-      "maxOutput": 8192,
-      "inputPrice": 0,
-      "outputPrice": 0,
-      "capabilities": [
-        "chat",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-09-04"
-    },
-    {
-      "id": "openai/gpt-oss-120b",
-      "name": "GPT OSS 120B",
+      "id": "openai/gpt-oss-20b",
+      "name": "GPT OSS 20B",
       "contextWindow": 131072,
       "maxOutput": 65536,
-      "inputPrice": 0.15,
-      "outputPrice": 0.6,
+      "inputPrice": 0.17,
+      "outputPrice": 0.36,
+      "cacheReadPrice": 0.09,
       "capabilities": [
         "chat",
         "function_calling",
@@ -116,16 +92,17 @@
         "reasoning",
         "streaming"
       ],
-      "default": false,
+      "default": true,
       "releaseDate": "2025-08-05"
     },
     {
-      "id": "openai/gpt-oss-20b",
-      "name": "GPT OSS 20B",
+      "id": "openai/gpt-oss-120b",
+      "name": "GPT OSS 120B",
       "contextWindow": 131072,
       "maxOutput": 65536,
-      "inputPrice": 0.075,
-      "outputPrice": 0.3,
+      "inputPrice": 0.33,
+      "outputPrice": 0.71,
+      "cacheReadPrice": 0.17,
       "capabilities": [
         "chat",
         "function_calling",
@@ -143,12 +120,13 @@
       "maxOutput": 512,
       "inputPrice": 0.04,
       "outputPrice": 0.04,
+      "temperature": false,
       "capabilities": [
         "chat",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2025-05-29"
+      "releaseDate": "2025-04-29"
     },
     {
       "id": "meta-llama/llama-prompt-guard-2-22m",
@@ -157,12 +135,13 @@
       "maxOutput": 512,
       "inputPrice": 0.03,
       "outputPrice": 0.03,
+      "temperature": false,
       "capabilities": [
         "chat",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2025-05-29"
+      "releaseDate": "2025-04-29"
     },
     {
       "id": "allam-2-7b",
@@ -179,25 +158,10 @@
       "releaseDate": "2025-01-23"
     },
     {
-      "id": "llama-3.3-70b-versatile",
-      "name": "Llama 3.3 70B",
-      "contextWindow": 131072,
-      "maxOutput": 32768,
-      "inputPrice": 0.59,
-      "outputPrice": 0.79,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2024-12-06"
-    },
-    {
       "id": "whisper-large-v3-turbo",
       "name": "Whisper Large V3 Turbo",
-      "contextWindow": 0,
-      "maxOutput": 0,
+      "contextWindow": 448,
+      "maxOutput": 448,
       "inputPrice": 0,
       "outputPrice": 0,
       "capabilities": [
@@ -209,25 +173,10 @@
       "releaseDate": "2024-10-01"
     },
     {
-      "id": "llama-3.1-8b-instant",
-      "name": "Llama 3.1 8B",
-      "contextWindow": 131072,
-      "maxOutput": 131072,
-      "inputPrice": 0.05,
-      "outputPrice": 0.08,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2024-07-23"
-    },
-    {
       "id": "whisper-large-v3",
       "name": "Whisper",
-      "contextWindow": 0,
-      "maxOutput": 0,
+      "contextWindow": 448,
+      "maxOutput": 448,
       "inputPrice": 0,
       "outputPrice": 0,
       "capabilities": [
@@ -236,7 +185,7 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2023-09-01"
+      "releaseDate": "2023-11-06"
     }
   ],
   "baseUrl": "https://api.groq.com/openai/v1",

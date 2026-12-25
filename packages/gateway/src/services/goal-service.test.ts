@@ -125,6 +125,44 @@ describe('GoalService', () => {
         service.createGoal('user-1', { title: undefined as unknown as string })
       ).rejects.toThrow(/Title is required/);
     });
+
+    // F810: these reached Postgres and failed there (500 on POST /goals).
+    it.each(['next friday', '', '2026-02-30', '2026-13-01', '2026-10-32T10:00:00Z'])(
+      'rejects unstorable dueDate %j with VALIDATION_ERROR before the repo (F810)',
+      async (dueDate) => {
+        await expect(service.createGoal('user-1', { title: 'G', dueDate })).rejects.toMatchObject({
+          code: 'VALIDATION_ERROR',
+        });
+        expect(mockRepo.create).not.toHaveBeenCalled();
+      }
+    );
+
+    it.each(['2026-12-01', '2028-02-29', '2026-10-08T00:00:00.000Z', '2026-12-01 10:00'])(
+      'accepts dueDate %j (F810)',
+      async (dueDate) => {
+        mockRepo.create.mockResolvedValueOnce(fakeGoal());
+        await expect(service.createGoal('user-1', { title: 'G', dueDate })).resolves.toBeTruthy();
+      }
+    );
+
+    it("rejects a parentId that is not one of the caller's goals (F810)", async () => {
+      mockRepo.get.mockResolvedValueOnce(null); // user-scoped lookup misses (foreign or missing)
+
+      await expect(
+        service.createGoal('user-1', { title: 'Child', parentId: 'goal-of-someone-else' })
+      ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+      expect(mockRepo.get).toHaveBeenCalledWith('goal-of-someone-else');
+      expect(mockRepo.create).not.toHaveBeenCalled();
+    });
+
+    it('accepts an own parentId (F810)', async () => {
+      mockRepo.get.mockResolvedValueOnce(fakeGoal({ id: 'parent-1' }));
+      mockRepo.create.mockResolvedValueOnce(fakeGoal({ parentId: 'parent-1' }));
+
+      const result = await service.createGoal('user-1', { title: 'Child', parentId: 'parent-1' });
+
+      expect(result.parentId).toBe('parent-1');
+    });
   });
 
   // ========================================================================
@@ -192,6 +230,13 @@ describe('GoalService', () => {
       const result = await service.updateGoal('user-1', 'missing', { title: 'x' });
       expect(result).toBeNull();
       expect(mockEmit).not.toHaveBeenCalled();
+    });
+
+    it('rejects an unstorable dueDate without writing (F810)', async () => {
+      await expect(
+        service.updateGoal('user-1', 'goal-1', { title: 'x', dueDate: 'soon' })
+      ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+      expect(mockRepo.update).not.toHaveBeenCalled();
     });
   });
 

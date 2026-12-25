@@ -12,12 +12,71 @@
   },
   "models": [
     {
-      "id": "moonshotai/kimi-k3-free",
-      "name": "Kimi K3 (Free)",
+      "id": "minimax/minimax-m3.1-flash",
+      "name": "MiniMax-M3.1-Flash",
+      "contextWindow": 1000000,
+      "maxOutput": 524288,
+      "inputPrice": 0.15,
+      "outputPrice": 0.6,
+      "cacheReadPrice": 0.015,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-10-19"
+    },
+    {
+      "id": "xiaomi/mimo-v2.6-pro",
+      "name": "MiMo-V2.6-Pro",
       "contextWindow": 1048576,
       "maxOutput": 131072,
-      "inputPrice": 0,
-      "outputPrice": 0,
+      "inputPrice": 0.435,
+      "outputPrice": 0.87,
+      "cacheReadPrice": 0.0036,
+      "capabilities": [
+        "chat",
+        "vision",
+        "audio",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-22"
+    },
+    {
+      "id": "anthropic/claude-opus-5.5",
+      "name": "Claude Opus 5.5",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 4,
+      "outputPrice": 20,
+      "cacheReadPrice": 0.2,
+      "cacheWritePrice": 5,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-22"
+    },
+    {
+      "id": "openai/gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "contextWindow": 1050000,
+      "maxOutput": 128000,
+      "inputPrice": 2,
+      "outputPrice": 10,
+      "cacheReadPrice": 0.2,
+      "cacheWritePrice": 2.5,
       "capabilities": [
         "chat",
         "vision",
@@ -26,16 +85,185 @@
         "reasoning",
         "streaming"
       ],
-      "default": true,
-      "releaseDate": "2026-07-16"
+      "default": false,
+      "releaseDate": "2026-09-22"
+    },
+    {
+      "id": "z-ai/glm-5.3-flashx",
+      "name": "GLM 5.3 FlashX",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 0.375,
+      "outputPrice": 1.25,
+      "cacheReadPrice": 0.075,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-18"
+    },
+    {
+      "id": "x-ai/grok-voice-stt-1.0",
+      "name": "Grok Voice STT 1.0",
+      "contextWindow": 15000,
+      "maxOutput": 15000,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "audio",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-17"
+    },
+    {
+      "id": "deepseek/deepseek-v4.1-flash",
+      "name": "DeepSeek V4.1 Flash",
+      "contextWindow": 1000000,
+      "maxOutput": 384000,
+      "inputPrice": 0.075,
+      "outputPrice": 0.3,
+      "cacheReadPrice": 0.0015,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-10"
+    },
+    {
+      "id": "openai/gpt-6-astra",
+      "name": "GPT-6 Astra",
+      "contextWindow": 1050000,
+      "maxOutput": 128000,
+      "inputPrice": 10,
+      "outputPrice": 50,
+      "cacheReadPrice": 1,
+      "cacheWritePrice": 12.5,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-04"
+    },
+    {
+      "id": "anthropic/claude-fable-5.1",
+      "name": "Claude Fable 5.1",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 10,
+      "outputPrice": 50,
+      "cacheReadPrice": 0.25,
+      "cacheWritePrice": 12.5,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-01"
+    },
+    {
+      "id": "z-ai/glm-5.3-flash",
+      "name": "GLM 5.3 Flash",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 0.075,
+      "outputPrice": 0.25,
+      "cacheReadPrice": 0.015,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-26"
+    },
+    {
+      "id": "z-ai/glm-5.3",
+      "name": "GLM 5.3",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 1.4,
+      "outputPrice": 4.4,
+      "cacheReadPrice": 0.26,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-14"
+    },
+    {
+      "id": "x-ai/grok-4.6",
+      "name": "Grok 4.6",
+      "contextWindow": 500000,
+      "maxOutput": 500000,
+      "inputPrice": 2,
+      "outputPrice": 6,
+      "cacheReadPrice": 0.5,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-12"
+    },
+    {
+      "id": "x-ai/grok-imagine-image-2.0",
+      "name": "Grok Imagine Image 2.0",
+      "contextWindow": 66000,
+      "maxOutput": 0,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-07"
     },
     {
       "id": "moonshotai/kimi-k3",
       "name": "Kimi K3",
       "contextWindow": 1048576,
-      "maxOutput": 131072,
+      "maxOutput": 1048576,
       "inputPrice": 3,
       "outputPrice": 15,
+      "cacheReadPrice": 0.3,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -48,12 +276,14 @@
       "releaseDate": "2026-07-16"
     },
     {
-      "id": "openai/gpt-5.6-sol",
-      "name": "GPT-5.6 Sol",
+      "id": "openai/gpt-5.6-terra",
+      "name": "GPT-5.6 Terra",
       "contextWindow": 1050000,
       "maxOutput": 128000,
-      "inputPrice": 5,
-      "outputPrice": 30,
+      "inputPrice": 2,
+      "outputPrice": 12,
+      "cacheReadPrice": 0.2,
+      "cacheWritePrice": 2.5,
       "capabilities": [
         "chat",
         "vision",
@@ -70,8 +300,10 @@
       "name": "GPT-5.6 Luna",
       "contextWindow": 1050000,
       "maxOutput": 128000,
-      "inputPrice": 1,
-      "outputPrice": 6,
+      "inputPrice": 0.2,
+      "outputPrice": 1.2,
+      "cacheReadPrice": 0.02,
+      "cacheWritePrice": 0.25,
       "capabilities": [
         "chat",
         "vision",
@@ -84,12 +316,14 @@
       "releaseDate": "2026-07-09"
     },
     {
-      "id": "openai/gpt-5.6-terra",
-      "name": "GPT-5.6 Terra",
+      "id": "openai/gpt-5.6-sol",
+      "name": "GPT-5.6 Sol",
       "contextWindow": 1050000,
       "maxOutput": 128000,
-      "inputPrice": 2.5,
-      "outputPrice": 15,
+      "inputPrice": 4,
+      "outputPrice": 20,
+      "cacheReadPrice": 0.4,
+      "cacheWritePrice": 5,
       "capabilities": [
         "chat",
         "vision",
@@ -108,6 +342,7 @@
       "maxOutput": 500000,
       "inputPrice": 2,
       "outputPrice": 6,
+      "cacheReadPrice": 0.5,
       "capabilities": [
         "chat",
         "vision",
@@ -123,9 +358,12 @@
       "id": "anthropic/claude-sonnet-5",
       "name": "Claude Sonnet 5",
       "contextWindow": 1000000,
-      "maxOutput": 128000,
+      "maxOutput": 64000,
       "inputPrice": 2,
       "outputPrice": 10,
+      "cacheReadPrice": 0.2,
+      "cacheWritePrice": 2.5,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -135,48 +373,15 @@
       ],
       "default": false,
       "releaseDate": "2026-06-30"
-    },
-    {
-      "id": "anthropic/claude-sonnet-5-free",
-      "name": "Claude Sonnet 5 (Free)",
-      "contextWindow": 1000000,
-      "maxOutput": 128000,
-      "inputPrice": 0,
-      "outputPrice": 0,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-06-30"
-    },
-    {
-      "id": "z-ai/glm-5.2-free",
-      "name": "GLM 5.2 (Free)",
-      "contextWindow": 1000000,
-      "maxOutput": 131072,
-      "inputPrice": 0,
-      "outputPrice": 0,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-06-13"
     },
     {
       "id": "z-ai/glm-5.2",
       "name": "GLM 5.2",
       "contextWindow": 1000000,
-      "maxOutput": 131072,
+      "maxOutput": 128000,
       "inputPrice": 1.4,
-      "outputPrice": 4.5,
+      "outputPrice": 4.4,
+      "cacheReadPrice": 0.26,
       "capabilities": [
         "chat",
         "function_calling",
@@ -185,15 +390,17 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-06-13"
+      "releaseDate": "2026-06-16"
     },
     {
-      "id": "moonshotai/kimi-k2.7-code",
-      "name": "Kimi K2.7 Code",
+      "id": "moonshotai/kimi-k2.7-code-highspeed",
+      "name": "Kimi K2.7 Code HighSpeed",
       "contextWindow": 262144,
       "maxOutput": 262144,
-      "inputPrice": 0.95,
-      "outputPrice": 4,
+      "inputPrice": 1.9,
+      "outputPrice": 8,
+      "cacheReadPrice": 0.38,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -206,12 +413,14 @@
       "releaseDate": "2026-06-12"
     },
     {
-      "id": "moonshotai/kimi-k2.7-code-free",
-      "name": "Kimi K2.7 Code (Free)",
+      "id": "moonshotai/kimi-k2.7-code",
+      "name": "Kimi K2.7 Code",
       "contextWindow": 262144,
       "maxOutput": 262144,
-      "inputPrice": 0,
-      "outputPrice": 0,
+      "inputPrice": 0.95,
+      "outputPrice": 4,
+      "cacheReadPrice": 0.19,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -230,6 +439,9 @@
       "maxOutput": 128000,
       "inputPrice": 10,
       "outputPrice": 50,
+      "cacheReadPrice": 1,
+      "cacheWritePrice": 12.5,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -244,9 +456,11 @@
       "id": "qwen/qwen3.7-plus",
       "name": "Qwen3.7 Plus",
       "contextWindow": 1000000,
-      "maxOutput": 64000,
+      "maxOutput": 131072,
       "inputPrice": 0.4,
       "outputPrice": 1.6,
+      "cacheReadPrice": 0.08,
+      "cacheWritePrice": 0.5,
       "capabilities": [
         "chat",
         "vision",
@@ -260,10 +474,11 @@
     {
       "id": "minimax/minimax-m3",
       "name": "MiniMax-M3",
-      "contextWindow": 512000,
-      "maxOutput": 128000,
-      "inputPrice": 0.6,
-      "outputPrice": 2.4,
+      "contextWindow": 1000000,
+      "maxOutput": 524288,
+      "inputPrice": 0.3,
+      "outputPrice": 1.2,
+      "cacheReadPrice": 0.06,
       "capabilities": [
         "chat",
         "vision",
@@ -281,23 +496,7 @@
       "maxOutput": 256000,
       "inputPrice": 0.2,
       "outputPrice": 1.15,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-05-29"
-    },
-    {
-      "id": "stepfun/step-3.7-flash-free",
-      "name": "Step 3.7 Flash (Free)",
-      "contextWindow": 256000,
-      "maxOutput": 256000,
-      "inputPrice": 0,
-      "outputPrice": 0,
+      "cacheReadPrice": 0.04,
       "capabilities": [
         "chat",
         "vision",
@@ -315,6 +514,9 @@
       "maxOutput": 128000,
       "inputPrice": 5,
       "outputPrice": 25,
+      "cacheReadPrice": 0.5,
+      "cacheWritePrice": 6.25,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -329,9 +531,11 @@
       "id": "qwen/qwen3.7-max",
       "name": "Qwen3.7 Max",
       "contextWindow": 1000000,
-      "maxOutput": 65536,
-      "inputPrice": 2.5,
-      "outputPrice": 7.5,
+      "maxOutput": 64000,
+      "inputPrice": 1.25,
+      "outputPrice": 3.75,
+      "cacheReadPrice": 0.25,
+      "cacheWritePrice": 1.5625,
       "capabilities": [
         "chat",
         "function_calling",
@@ -348,6 +552,7 @@
       "maxOutput": 65536,
       "inputPrice": 1.5,
       "outputPrice": 9,
+      "cacheReadPrice": 0.15,
       "capabilities": [
         "chat",
         "vision",
@@ -367,6 +572,7 @@
       "maxOutput": 65536,
       "inputPrice": 0.25,
       "outputPrice": 1.5,
+      "cacheReadPrice": 0.025,
       "capabilities": [
         "chat",
         "vision",
@@ -380,28 +586,13 @@
       "releaseDate": "2026-05-07"
     },
     {
-      "id": "inclusionai/ring-2.6-1t",
-      "name": "inclusionAI: Ring-2.6-1T",
-      "contextWindow": 262000,
-      "maxOutput": 65000,
-      "inputPrice": 0.3,
-      "outputPrice": 2.5,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-05-07"
-    },
-    {
-      "id": "openai/gpt-5.5-instant",
-      "name": "GPT-5.5 Instant",
+      "id": "openai/chat-latest",
+      "name": "Chat Latest (GPT-5.5 Instant)",
       "contextWindow": 400000,
       "maxOutput": 128000,
       "inputPrice": 5,
       "outputPrice": 30,
+      "cacheReadPrice": 0.5,
       "capabilities": [
         "chat",
         "vision",
@@ -418,8 +609,9 @@
       "name": "DeepSeek V4 Flash",
       "contextWindow": 1000000,
       "maxOutput": 384000,
-      "inputPrice": 0.14,
-      "outputPrice": 0.28,
+      "inputPrice": 0.22,
+      "outputPrice": 0.66,
+      "cacheReadPrice": 0.007,
       "capabilities": [
         "chat",
         "function_calling",
@@ -435,8 +627,9 @@
       "name": "DeepSeek V4 Pro",
       "contextWindow": 1000000,
       "maxOutput": 384000,
-      "inputPrice": 0.435,
-      "outputPrice": 0.87,
+      "inputPrice": 0.66,
+      "outputPrice": 1.98,
+      "cacheReadPrice": 0.022,
       "capabilities": [
         "chat",
         "function_calling",
@@ -448,30 +641,13 @@
       "releaseDate": "2026-04-24"
     },
     {
-      "id": "openai/gpt-5.5-pro",
-      "name": "GPT-5.5 Pro",
-      "contextWindow": 1050000,
-      "maxOutput": 128000,
-      "inputPrice": 30,
-      "outputPrice": 180,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-04-23"
-    },
-    {
       "id": "openai/gpt-5.5",
       "name": "GPT-5.5",
       "contextWindow": 1050000,
       "maxOutput": 128000,
       "inputPrice": 5,
       "outputPrice": 30,
+      "cacheReadPrice": 0.5,
       "capabilities": [
         "chat",
         "vision",
@@ -484,54 +660,23 @@
       "releaseDate": "2026-04-23"
     },
     {
-      "id": "xiaomi/mimo-v2.5",
-      "name": "MiMo-V2.5",
-      "contextWindow": 1048576,
-      "maxOutput": 131072,
-      "inputPrice": 0.4,
-      "outputPrice": 2,
+      "id": "openai/gpt-5.5-pro",
+      "name": "GPT-5.5 Pro",
+      "contextWindow": 1050000,
+      "maxOutput": 128000,
+      "inputPrice": 30,
+      "outputPrice": 180,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
-        "audio",
         "function_calling",
+        "json_mode",
         "reasoning",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-04-22"
-    },
-    {
-      "id": "xiaomi/mimo-v2.5-pro",
-      "name": "MiMo-V2.5-Pro",
-      "contextWindow": 1048576,
-      "maxOutput": 131072,
-      "inputPrice": 1,
-      "outputPrice": 3,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-04-22"
-    },
-    {
-      "id": "tencent/hy3-preview",
-      "name": "Hy3 preview",
-      "contextWindow": 256000,
-      "maxOutput": 64000,
-      "inputPrice": 0.172,
-      "outputPrice": 0.572,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-04-20"
+      "releaseDate": "2026-04-23"
     },
     {
       "id": "moonshotai/kimi-k2.6",
@@ -540,6 +685,8 @@
       "maxOutput": 262140,
       "inputPrice": 0.95,
       "outputPrice": 4,
+      "cacheReadPrice": 0.16,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -557,6 +704,7 @@
       "maxOutput": 1000000,
       "inputPrice": 1.25,
       "outputPrice": 2.5,
+      "cacheReadPrice": 0.2,
       "capabilities": [
         "chat",
         "vision",
@@ -569,30 +717,15 @@
       "releaseDate": "2026-04-17"
     },
     {
-      "id": "x-ai/grok-build-0.1",
-      "name": "Grok Build 0.1",
-      "contextWindow": 256000,
-      "maxOutput": 256000,
-      "inputPrice": 1,
-      "outputPrice": 2,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-04-16"
-    },
-    {
       "id": "anthropic/claude-opus-4.7",
       "name": "Claude Opus 4.7",
       "contextWindow": 1000000,
       "maxOutput": 128000,
       "inputPrice": 5,
       "outputPrice": 25,
+      "cacheReadPrice": 0.5,
+      "cacheWritePrice": 6.25,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -605,11 +738,12 @@
     },
     {
       "id": "z-ai/glm-5.1",
-      "name": "GLM-5.1",
-      "contextWindow": 200000,
-      "maxOutput": 131072,
+      "name": "GLM 5.1",
+      "contextWindow": 202752,
+      "maxOutput": 128000,
       "inputPrice": 0.8781,
       "outputPrice": 3.5126,
+      "cacheReadPrice": 0.1903,
       "capabilities": [
         "chat",
         "function_calling",
@@ -618,15 +752,16 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-04-03"
+      "releaseDate": "2026-04-07"
     },
     {
       "id": "z-ai/glm-5v-turbo",
       "name": "GLM 5V Turbo",
-      "contextWindow": 200000,
+      "contextWindow": 202752,
       "maxOutput": 128000,
       "inputPrice": 0.726,
       "outputPrice": 3.1946,
+      "cacheReadPrice": 0.1743,
       "capabilities": [
         "chat",
         "vision",
@@ -635,22 +770,7 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-04-01"
-    },
-    {
-      "id": "kuaishou/kat-coder-pro-v2",
-      "name": "KAT-Coder-Pro-V2",
-      "contextWindow": 256000,
-      "maxOutput": 80000,
-      "inputPrice": 0.3,
-      "outputPrice": 1.2,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-03-30"
+      "releaseDate": "2026-04-02"
     },
     {
       "id": "qwen/qwen3.6-plus",
@@ -659,86 +779,8 @@
       "maxOutput": 64000,
       "inputPrice": 0.5,
       "outputPrice": 3,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-03-30"
-    },
-    {
-      "id": "sapiens-ai/agnes-1.5-lite",
-      "name": "Agnes 1.5 Lite",
-      "contextWindow": 256000,
-      "maxOutput": 256000,
-      "inputPrice": 0.12,
-      "outputPrice": 0.6,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-03-26"
-    },
-    {
-      "id": "sapiens-ai/agnes-1.5-pro",
-      "name": "Agnes 1.5 Pro",
-      "contextWindow": 256000,
-      "maxOutput": 256000,
-      "inputPrice": 0.16,
-      "outputPrice": 0.8,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-03-21"
-    },
-    {
-      "id": "z-ai/glm-5-turbo",
-      "name": "GLM 5 Turbo",
-      "contextWindow": 200000,
-      "maxOutput": 128000,
-      "inputPrice": 0.88,
-      "outputPrice": 3.48,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-03-20"
-    },
-    {
-      "id": "x-ai/grok-4.2-fast-non-reasoning",
-      "name": "Grok 4.2 Fast Non Reasoning",
-      "contextWindow": 2000000,
-      "maxOutput": 30000,
-      "inputPrice": 3,
-      "outputPrice": 9,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-03-20"
-    },
-    {
-      "id": "x-ai/grok-4.2-fast",
-      "name": "Grok 4.2 Fast",
-      "contextWindow": 2000000,
-      "maxOutput": 30000,
-      "inputPrice": 3,
-      "outputPrice": 9,
+      "cacheReadPrice": 0.1,
+      "cacheWritePrice": 0.625,
       "capabilities": [
         "chat",
         "vision",
@@ -747,47 +789,17 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-03-20"
+      "releaseDate": "2026-04-02"
     },
     {
-      "id": "openai/gpt-5.3-chat",
-      "name": "GPT-5.3 Chat",
-      "contextWindow": 128000,
-      "maxOutput": 16380,
-      "inputPrice": 1.75,
-      "outputPrice": 14,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-03-20"
-    },
-    {
-      "id": "openai/gpt-5.4-pro",
-      "name": "GPT-5.4 Pro",
-      "contextWindow": 1050000,
-      "maxOutput": 128000,
-      "inputPrice": 45,
-      "outputPrice": 225,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-03-20"
-    },
-    {
-      "id": "openai/gpt-5.3-codex",
-      "name": "GPT-5.3 Codex",
-      "contextWindow": 400000,
-      "maxOutput": 128000,
-      "inputPrice": 1.75,
-      "outputPrice": 14,
+      "id": "minimax/minimax-m2.7",
+      "name": "MiniMax M2.7",
+      "contextWindow": 204800,
+      "maxOutput": 131070,
+      "inputPrice": 0.3,
+      "outputPrice": 1.2,
+      "cacheReadPrice": 0.06,
+      "cacheWritePrice": 0.375,
       "capabilities": [
         "chat",
         "function_calling",
@@ -795,102 +807,7 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-03-20"
-    },
-    {
-      "id": "openai/gpt-5.4-mini",
-      "name": "GPT-5.4 Mini",
-      "contextWindow": 400000,
-      "maxOutput": 128000,
-      "inputPrice": 0.75,
-      "outputPrice": 4.5,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-03-20"
-    },
-    {
-      "id": "openai/gpt-5.4",
-      "name": "GPT-5.4",
-      "contextWindow": 1050000,
-      "maxOutput": 128000,
-      "inputPrice": 3.75,
-      "outputPrice": 18.75,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-03-20"
-    },
-    {
-      "id": "openai/gpt-5.4-nano",
-      "name": "GPT-5.4 Nano",
-      "contextWindow": 400000,
-      "maxOutput": 128000,
-      "inputPrice": 0.2,
-      "outputPrice": 1.25,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-03-20"
-    },
-    {
-      "id": "qwen/qwen3.5-flash",
-      "name": "Qwen3.5 Flash",
-      "contextWindow": 1020000,
-      "maxOutput": 1020000,
-      "inputPrice": 0.1,
-      "outputPrice": 0.4,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-03-20"
-    },
-    {
-      "id": "qwen/qwen3.5-plus",
-      "name": "Qwen3.5 Plus",
-      "contextWindow": 1000000,
-      "maxOutput": 64000,
-      "inputPrice": 0.8,
-      "outputPrice": 4.8,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-03-20"
-    },
-    {
-      "id": "volcengine/doubao-seed-2.0-code",
-      "name": "Doubao Seed 2.0 Code",
-      "contextWindow": 256000,
-      "maxOutput": 32000,
-      "inputPrice": 0.9,
-      "outputPrice": 4.48,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-03-20"
+      "releaseDate": "2026-03-18"
     },
     {
       "id": "minimax/minimax-m2.7-highspeed",
@@ -899,38 +816,8 @@
       "maxOutput": 131070,
       "inputPrice": 0.611,
       "outputPrice": 2.4439,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-03-20"
-    },
-    {
-      "id": "minimax/minimax-m2.7",
-      "name": "MiniMax M2.7",
-      "contextWindow": 204800,
-      "maxOutput": 131070,
-      "inputPrice": 0.3055,
-      "outputPrice": 1.2219,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-03-20"
-    },
-    {
-      "id": "xiaomi/mimo-v2-pro",
-      "name": "MiMo V2 Pro",
-      "contextWindow": 1000000,
-      "maxOutput": 256000,
-      "inputPrice": 1,
-      "outputPrice": 3,
+      "cacheReadPrice": 0.0611,
+      "cacheWritePrice": 0.3819,
       "capabilities": [
         "chat",
         "function_calling",
@@ -941,30 +828,172 @@
       "releaseDate": "2026-03-18"
     },
     {
-      "id": "xiaomi/mimo-v2-omni",
-      "name": "MiMo V2 Omni",
-      "contextWindow": 265000,
-      "maxOutput": 265000,
-      "inputPrice": 0.4,
-      "outputPrice": 2,
+      "id": "openai/gpt-5.4-mini",
+      "name": "GPT-5.4 Mini",
+      "contextWindow": 400000,
+      "maxOutput": 128000,
+      "inputPrice": 0.75,
+      "outputPrice": 4.5,
+      "cacheReadPrice": 0.075,
       "capabilities": [
         "chat",
         "vision",
-        "audio",
         "function_calling",
         "reasoning",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-03-18"
+      "releaseDate": "2026-03-17"
+    },
+    {
+      "id": "openai/gpt-5.4-nano",
+      "name": "GPT-5.4 Nano",
+      "contextWindow": 400000,
+      "maxOutput": 128000,
+      "inputPrice": 0.2,
+      "outputPrice": 1.25,
+      "cacheReadPrice": 0.02,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-03-17"
+    },
+    {
+      "id": "x-ai/grok-voice-tts-1.0",
+      "name": "Grok Voice TTS 1.0",
+      "contextWindow": 60000,
+      "maxOutput": 0,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-03-16"
+    },
+    {
+      "id": "z-ai/glm-5-turbo",
+      "name": "GLM 5 Turbo",
+      "contextWindow": 202752,
+      "maxOutput": 128000,
+      "inputPrice": 0.73,
+      "outputPrice": 3.19,
+      "cacheReadPrice": 0.174,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-03-15"
+    },
+    {
+      "id": "x-ai/grok-4.2-fast",
+      "name": "Grok 4.2 Fast",
+      "contextWindow": 2000000,
+      "maxOutput": 30000,
+      "inputPrice": 2,
+      "outputPrice": 6,
+      "cacheReadPrice": 0.2,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-03-09"
+    },
+    {
+      "id": "x-ai/grok-4.2-fast-non-reasoning",
+      "name": "Grok 4.2 Fast Non Reasoning",
+      "contextWindow": 2000000,
+      "maxOutput": 30000,
+      "inputPrice": 2,
+      "outputPrice": 6,
+      "cacheReadPrice": 0.2,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-03-09"
+    },
+    {
+      "id": "openai/gpt-5.4-pro",
+      "name": "GPT-5.4 Pro",
+      "contextWindow": 1050000,
+      "maxOutput": 128000,
+      "inputPrice": 30,
+      "outputPrice": 180,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-03-05"
+    },
+    {
+      "id": "openai/gpt-5.4",
+      "name": "GPT-5.4",
+      "contextWindow": 1050000,
+      "maxOutput": 128000,
+      "inputPrice": 2.5,
+      "outputPrice": 15,
+      "cacheReadPrice": 0.25,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-03-05"
+    },
+    {
+      "id": "qwen/qwen3.5-flash",
+      "name": "Qwen3.5 Flash",
+      "contextWindow": 1020000,
+      "maxOutput": 1020000,
+      "inputPrice": 0.1,
+      "outputPrice": 0.4,
+      "cacheReadPrice": 0.02,
+      "cacheWritePrice": 0.125,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-02-23"
     },
     {
       "id": "google/gemini-3.1-pro-preview",
       "name": "Gemini 3.1 Pro Preview",
       "contextWindow": 1048000,
-      "maxOutput": 64000,
+      "maxOutput": 65535,
       "inputPrice": 2,
       "outputPrice": 12,
+      "cacheReadPrice": 0.2,
       "capabilities": [
         "chat",
         "vision",
@@ -980,9 +1009,11 @@
       "id": "anthropic/claude-sonnet-4.6",
       "name": "Claude Sonnet 4.6",
       "contextWindow": 1000000,
-      "maxOutput": 64000,
+      "maxOutput": 128000,
       "inputPrice": 3,
       "outputPrice": 15,
+      "cacheReadPrice": 0.3,
+      "cacheWritePrice": 3.75,
       "capabilities": [
         "chat",
         "vision",
@@ -991,20 +1022,77 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-02-18"
+      "releaseDate": "2026-02-17"
     },
     {
-      "id": "volcengine/doubao-seed-2.0-mini",
-      "name": "Doubao-Seed-2.0-mini",
-      "contextWindow": 256000,
+      "id": "qwen/qwen3.5-plus",
+      "name": "Qwen3.5 Plus",
+      "contextWindow": 1000000,
       "maxOutput": 64000,
-      "inputPrice": 0.03,
-      "outputPrice": 0.28,
+      "inputPrice": 0.4,
+      "outputPrice": 2.4,
+      "cacheReadPrice": 0.08,
+      "cacheWritePrice": 0.5,
       "capabilities": [
         "chat",
         "vision",
         "function_calling",
         "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-02-16"
+    },
+    {
+      "id": "volcengine/doubao-seed-2.0-pro",
+      "name": "Doubao-Seed-2.0-pro",
+      "contextWindow": 262144,
+      "maxOutput": 64000,
+      "inputPrice": 0.45,
+      "outputPrice": 2.24,
+      "cacheReadPrice": 0.09,
+      "cacheWritePrice": 0.0024,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-02-14"
+    },
+    {
+      "id": "volcengine/doubao-seed-2.0-mini",
+      "name": "Doubao-Seed-2.0-mini",
+      "contextWindow": 262144,
+      "maxOutput": 64000,
+      "inputPrice": 0.03,
+      "outputPrice": 0.28,
+      "cacheReadPrice": 0.01,
+      "cacheWritePrice": 0.0024,
+      "capabilities": [
+        "chat",
+        "vision",
+        "audio",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-02-14"
+    },
+    {
+      "id": "volcengine/doubao-seed-2.0-code",
+      "name": "Doubao Seed 2.0 Code",
+      "contextWindow": 256000,
+      "maxOutput": 32000,
+      "inputPrice": 0.9,
+      "outputPrice": 4.48,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
         "streaming"
       ],
       "default": false,
@@ -1013,10 +1101,32 @@
     {
       "id": "volcengine/doubao-seed-2.0-lite",
       "name": "Doubao-Seed-2.0-lite",
-      "contextWindow": 256000,
+      "contextWindow": 262144,
       "maxOutput": 64000,
       "inputPrice": 0.09,
       "outputPrice": 0.51,
+      "cacheReadPrice": 0.02,
+      "cacheWritePrice": 0.0024,
+      "capabilities": [
+        "chat",
+        "vision",
+        "audio",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-02-14"
+    },
+    {
+      "id": "bytedance/doubao-seed-2.0-pro",
+      "name": "Doubao-Seed-2.0-pro",
+      "contextWindow": 262144,
+      "maxOutput": 32000,
+      "inputPrice": 0.45,
+      "outputPrice": 2.24,
+      "cacheReadPrice": 0.09,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -1028,15 +1138,54 @@
       "releaseDate": "2026-02-14"
     },
     {
-      "id": "volcengine/doubao-seed-2.0-pro",
-      "name": "Doubao-Seed-2.0-pro",
-      "contextWindow": 256000,
-      "maxOutput": 64000,
-      "inputPrice": 0.45,
-      "outputPrice": 2.24,
+      "id": "bytedance/doubao-seed-2.0-mini",
+      "name": "Doubao-Seed-2.0-mini",
+      "contextWindow": 262144,
+      "maxOutput": 131072,
+      "inputPrice": 0.03,
+      "outputPrice": 0.28,
+      "cacheReadPrice": 0.01,
       "capabilities": [
         "chat",
         "vision",
+        "audio",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-02-14"
+    },
+    {
+      "id": "bytedance/doubao-seed-2.0-code",
+      "name": "Doubao Seed 2.0 Code",
+      "contextWindow": 256000,
+      "maxOutput": 32000,
+      "inputPrice": 0.45,
+      "outputPrice": 2.24,
+      "cacheReadPrice": 0.09,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-02-14"
+    },
+    {
+      "id": "bytedance/doubao-seed-2.0-lite",
+      "name": "Doubao-Seed-2.0-lite",
+      "contextWindow": 262144,
+      "maxOutput": 131072,
+      "inputPrice": 0.09,
+      "outputPrice": 0.51,
+      "cacheReadPrice": 0.02,
+      "capabilities": [
+        "chat",
+        "vision",
+        "audio",
         "function_calling",
         "reasoning",
         "streaming"
@@ -1050,23 +1199,9 @@
       "contextWindow": 204800,
       "maxOutput": 131072,
       "inputPrice": 0.6,
-      "outputPrice": 4.8,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-02-13"
-    },
-    {
-      "id": "minimax/minimax-m2.5",
-      "name": "MiniMax M2.5",
-      "contextWindow": 204800,
-      "maxOutput": 131072,
-      "inputPrice": 0.3,
-      "outputPrice": 1.2,
+      "outputPrice": 2.4,
+      "cacheReadPrice": 0.03,
+      "cacheWritePrice": 0.375,
       "capabilities": [
         "chat",
         "function_calling",
@@ -1083,6 +1218,26 @@
       "maxOutput": 128000,
       "inputPrice": 0.58,
       "outputPrice": 2.6,
+      "cacheReadPrice": 0.14,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-02-12"
+    },
+    {
+      "id": "minimax/minimax-m2.5",
+      "name": "MiniMax M2.5",
+      "contextWindow": 204800,
+      "maxOutput": 131072,
+      "inputPrice": 0.3,
+      "outputPrice": 1.2,
+      "cacheReadPrice": 0.03,
+      "cacheWritePrice": 0.375,
       "capabilities": [
         "chat",
         "function_calling",
@@ -1099,6 +1254,8 @@
       "maxOutput": 128000,
       "inputPrice": 5,
       "outputPrice": 25,
+      "cacheReadPrice": 0.5,
+      "cacheWritePrice": 6.25,
       "capabilities": [
         "chat",
         "vision",
@@ -1107,96 +1264,50 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-02-06"
+      "releaseDate": "2026-02-05"
+    },
+    {
+      "id": "openai/gpt-5.3-codex",
+      "name": "GPT-5.3 Codex",
+      "contextWindow": 400000,
+      "maxOutput": 128000,
+      "inputPrice": 1.75,
+      "outputPrice": 14,
+      "cacheReadPrice": 0.175,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-02-05"
     },
     {
       "id": "stepfun/step-3.5-flash",
       "name": "Step 3.5 Flash",
       "contextWindow": 256000,
-      "maxOutput": 64000,
+      "maxOutput": 256000,
       "inputPrice": 0.1,
       "outputPrice": 0.3,
       "capabilities": [
         "chat",
         "function_calling",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-02-02"
-    },
-    {
-      "id": "moonshotai/kimi-k2.5",
-      "name": "Kimi K2.5",
-      "contextWindow": 262000,
-      "maxOutput": 64000,
-      "inputPrice": 0.58,
-      "outputPrice": 3.02,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
         "reasoning",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-01-27"
-    },
-    {
-      "id": "qwen/qwen3-max",
-      "name": "Qwen3-Max-Thinking",
-      "contextWindow": 256000,
-      "maxOutput": 64000,
-      "inputPrice": 1.2,
-      "outputPrice": 6,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-01-23"
-    },
-    {
-      "id": "baidu/ernie-5.0-thinking-preview",
-      "name": "ERNIE 5.0",
-      "contextWindow": 128000,
-      "maxOutput": 64000,
-      "inputPrice": 0.84,
-      "outputPrice": 3.37,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-01-22"
-    },
-    {
-      "id": "z-ai/glm-4.7-flash-free",
-      "name": "GLM 4.7 Flash (Free)",
-      "contextWindow": 200000,
-      "maxOutput": 64000,
-      "inputPrice": 0,
-      "outputPrice": 0,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-01-19"
+      "releaseDate": "2026-01-29"
     },
     {
       "id": "z-ai/glm-4.7-flashx",
       "name": "GLM 4.7 FlashX",
-      "contextWindow": 200000,
-      "maxOutput": 64000,
-      "inputPrice": 0.07,
-      "outputPrice": 0.42,
+      "contextWindow": 202752,
+      "maxOutput": 128000,
+      "inputPrice": 0.0728,
+      "outputPrice": 0.4367,
+      "cacheReadPrice": 0.0146,
       "capabilities": [
         "chat",
         "function_calling",
@@ -1207,12 +1318,31 @@
       "releaseDate": "2026-01-19"
     },
     {
-      "id": "openai/gpt-5.2-codex",
-      "name": "GPT-5.2-Codex",
-      "contextWindow": 400000,
+      "id": "z-ai/glm-4.7-flash-free",
+      "name": "GLM 4.7 Flash (Free)",
+      "contextWindow": 202752,
+      "maxOutput": 128000,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "cacheReadPrice": 0,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-01-19"
+    },
+    {
+      "id": "volcengine/doubao-seed-1.8",
+      "name": "Doubao-Seed-1.8",
+      "contextWindow": 256000,
       "maxOutput": 64000,
-      "inputPrice": 1.75,
-      "outputPrice": 14,
+      "inputPrice": 0.11,
+      "outputPrice": 0.28,
+      "cacheReadPrice": 0.02,
+      "cacheWritePrice": 0.0024,
       "capabilities": [
         "chat",
         "vision",
@@ -1221,15 +1351,35 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-01-15"
+      "releaseDate": "2025-12-28"
     },
     {
-      "id": "z-ai/glm-4.7",
-      "name": "GLM 4.7",
-      "contextWindow": 200000,
-      "maxOutput": 64000,
-      "inputPrice": 0.28,
-      "outputPrice": 1.14,
+      "id": "bytedance/doubao-seed-1.8",
+      "name": "Doubao-Seed-1.8",
+      "contextWindow": 256000,
+      "maxOutput": 32000,
+      "inputPrice": 0.11,
+      "outputPrice": 0.28,
+      "cacheReadPrice": 0.023,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-12-28"
+    },
+    {
+      "id": "minimax/minimax-m2.1",
+      "name": "MiniMax M2.1",
+      "contextWindow": 204000,
+      "maxOutput": 131072,
+      "inputPrice": 0.3,
+      "outputPrice": 1.2,
+      "cacheReadPrice": 0.03,
+      "cacheWritePrice": 0.375,
       "capabilities": [
         "chat",
         "function_calling",
@@ -1240,15 +1390,17 @@
       "releaseDate": "2025-12-23"
     },
     {
-      "id": "minimax/minimax-m2.1",
-      "name": "MiniMax M2.1",
-      "contextWindow": 204000,
-      "maxOutput": 64000,
-      "inputPrice": 0.3,
-      "outputPrice": 1.2,
+      "id": "z-ai/glm-4.7",
+      "name": "GLM 4.7",
+      "contextWindow": 200000,
+      "maxOutput": 128000,
+      "inputPrice": 0.2911,
+      "outputPrice": 1.1645,
+      "cacheReadPrice": 0.0582,
       "capabilities": [
         "chat",
         "function_calling",
+        "json_mode",
         "reasoning",
         "streaming"
       ],
@@ -1256,29 +1408,14 @@
       "releaseDate": "2025-12-22"
     },
     {
-      "id": "volcengine/doubao-seed-1.8",
-      "name": "Doubao-Seed-1.8",
-      "contextWindow": 256000,
-      "maxOutput": 64000,
-      "inputPrice": 0.11,
-      "outputPrice": 0.28,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-12-18"
-    },
-    {
       "id": "google/gemini-3-flash-preview",
       "name": "Gemini 3 Flash Preview",
       "contextWindow": 1048000,
-      "maxOutput": 64000,
+      "maxOutput": 65535,
       "inputPrice": 0.5,
       "outputPrice": 3,
+      "cacheReadPrice": 0.05,
+      "cacheWritePrice": 1,
       "capabilities": [
         "chat",
         "vision",
@@ -1291,28 +1428,33 @@
       "releaseDate": "2025-12-17"
     },
     {
-      "id": "xiaomi/mimo-v2-flash",
-      "name": "MiMo-V2-Flash",
-      "contextWindow": 262144,
-      "maxOutput": 65536,
-      "inputPrice": 0.1,
-      "outputPrice": 0.3,
+      "id": "openai/gpt-5.2",
+      "name": "GPT-5.2",
+      "contextWindow": 400000,
+      "maxOutput": 128000,
+      "inputPrice": 1.75,
+      "outputPrice": 14,
+      "cacheReadPrice": 0.175,
+      "temperature": false,
       "capabilities": [
         "chat",
+        "vision",
         "function_calling",
         "reasoning",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2025-12-16"
+      "releaseDate": "2025-12-11"
     },
     {
-      "id": "openai/gpt-5.2",
-      "name": "GPT-5.2",
+      "id": "openai/gpt-5.2-codex",
+      "name": "GPT-5.2-Codex",
       "contextWindow": 400000,
-      "maxOutput": 64000,
+      "maxOutput": 128000,
       "inputPrice": 1.75,
       "outputPrice": 14,
+      "cacheReadPrice": 0.175,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -1330,6 +1472,7 @@
       "maxOutput": 128000,
       "inputPrice": 21,
       "outputPrice": 168,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -1341,12 +1484,31 @@
       "releaseDate": "2025-12-11"
     },
     {
+      "id": "z-ai/glm-4.6v",
+      "name": "GLM 4.6V",
+      "contextWindow": 200000,
+      "maxOutput": 128000,
+      "inputPrice": 0.1456,
+      "outputPrice": 0.4367,
+      "cacheReadPrice": 0.0291,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-12-08"
+    },
+    {
       "id": "z-ai/glm-4.6v-flash",
       "name": "GLM 4.6V FlashX",
       "contextWindow": 200000,
-      "maxOutput": 64000,
-      "inputPrice": 0.02,
-      "outputPrice": 0.21,
+      "maxOutput": 128000,
+      "inputPrice": 0.0218,
+      "outputPrice": 0.2184,
+      "cacheReadPrice": 0.0044,
       "capabilities": [
         "chat",
         "vision",
@@ -1361,26 +1523,10 @@
       "id": "z-ai/glm-4.6v-flash-free",
       "name": "GLM 4.6V Flash (Free)",
       "contextWindow": 200000,
-      "maxOutput": 64000,
+      "maxOutput": 128000,
       "inputPrice": 0,
       "outputPrice": 0,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-12-08"
-    },
-    {
-      "id": "z-ai/glm-4.6v",
-      "name": "GLM 4.6V",
-      "contextWindow": 200000,
-      "maxOutput": 64000,
-      "inputPrice": 0.14,
-      "outputPrice": 0.42,
+      "cacheReadPrice": 0,
       "capabilities": [
         "chat",
         "vision",
@@ -1395,28 +1541,14 @@
       "id": "deepseek/deepseek-v3.2",
       "name": "DeepSeek V3.2",
       "contextWindow": 128000,
-      "maxOutput": 64000,
-      "inputPrice": 0.28,
-      "outputPrice": 0.43,
+      "maxOutput": 8000,
+      "inputPrice": 0.293,
+      "outputPrice": 0.4395,
+      "cacheReadPrice": 0.0293,
       "capabilities": [
         "chat",
         "function_calling",
         "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-12-05"
-    },
-    {
-      "id": "deepseek/deepseek-chat",
-      "name": "DeepSeek-V3.2 (Non-thinking Mode)",
-      "contextWindow": 128000,
-      "maxOutput": 64000,
-      "inputPrice": 0.28,
-      "outputPrice": 0.42,
-      "capabilities": [
-        "chat",
-        "function_calling",
         "streaming"
       ],
       "default": false,
@@ -1426,9 +1558,11 @@
       "id": "anthropic/claude-opus-4.5",
       "name": "Claude Opus 4.5",
       "contextWindow": 200000,
-      "maxOutput": 64000,
+      "maxOutput": 32000,
       "inputPrice": 5,
       "outputPrice": 25,
+      "cacheReadPrice": 0.5,
+      "cacheWritePrice": 6.25,
       "capabilities": [
         "chat",
         "vision",
@@ -1440,49 +1574,18 @@
       "releaseDate": "2025-11-24"
     },
     {
-      "id": "x-ai/grok-4.1-fast",
-      "name": "Grok 4.1 Fast",
-      "contextWindow": 2000000,
-      "maxOutput": 64000,
-      "inputPrice": 0.2,
-      "outputPrice": 0.5,
+      "id": "openai/gpt-5.1-codex",
+      "name": "GPT-5.1-Codex",
+      "contextWindow": 400000,
+      "maxOutput": 128000,
+      "inputPrice": 1.25,
+      "outputPrice": 10,
+      "cacheReadPrice": 0.125,
       "capabilities": [
         "chat",
         "vision",
         "function_calling",
         "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-11-20"
-    },
-    {
-      "id": "x-ai/grok-4.1-fast-non-reasoning",
-      "name": "Grok 4.1 Fast Non Reasoning",
-      "contextWindow": 2000000,
-      "maxOutput": 64000,
-      "inputPrice": 0.2,
-      "outputPrice": 0.5,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-11-20"
-    },
-    {
-      "id": "openai/gpt-5.1-chat",
-      "name": "GPT-5.1 Chat",
-      "contextWindow": 128000,
-      "maxOutput": 64000,
-      "inputPrice": 1.25,
-      "outputPrice": 10,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
         "streaming"
       ],
       "default": false,
@@ -1492,26 +1595,10 @@
       "id": "openai/gpt-5.1-codex-mini",
       "name": "GPT-5.1-Codex-Mini",
       "contextWindow": 400000,
-      "maxOutput": 64000,
+      "maxOutput": 100000,
       "inputPrice": 0.25,
       "outputPrice": 2,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-11-13"
-    },
-    {
-      "id": "openai/gpt-5.1-codex",
-      "name": "GPT-5.1-Codex",
-      "contextWindow": 400000,
-      "maxOutput": 64000,
-      "inputPrice": 1.25,
-      "outputPrice": 10,
+      "cacheReadPrice": 0.025,
       "capabilities": [
         "chat",
         "vision",
@@ -1526,9 +1613,10 @@
       "id": "openai/gpt-5.1",
       "name": "GPT-5.1",
       "contextWindow": 400000,
-      "maxOutput": 64000,
+      "maxOutput": 128000,
       "inputPrice": 1.25,
       "outputPrice": 10,
+      "cacheReadPrice": 0.125,
       "capabilities": [
         "chat",
         "vision",
@@ -1546,6 +1634,7 @@
       "maxOutput": 64000,
       "inputPrice": 0.17,
       "outputPrice": 1.12,
+      "cacheReadPrice": 0.03,
       "capabilities": [
         "chat",
         "vision",
@@ -1557,44 +1646,32 @@
       "releaseDate": "2025-11-11"
     },
     {
-      "id": "moonshotai/kimi-k2-thinking-turbo",
-      "name": "Kimi K2 Thinking Turbo",
-      "contextWindow": 262000,
-      "maxOutput": 64000,
-      "inputPrice": 1.15,
-      "outputPrice": 8,
+      "id": "bytedance/doubao-seed-code",
+      "name": "Doubao-Seed-Code",
+      "contextWindow": 256000,
+      "maxOutput": 32000,
+      "inputPrice": 0.17,
+      "outputPrice": 1.12,
+      "cacheReadPrice": 0.034,
       "capabilities": [
         "chat",
+        "vision",
         "function_calling",
         "reasoning",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2025-11-06"
-    },
-    {
-      "id": "moonshotai/kimi-k2-thinking",
-      "name": "Kimi K2 Thinking",
-      "contextWindow": 262000,
-      "maxOutput": 64000,
-      "inputPrice": 0.6,
-      "outputPrice": 2.5,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-11-06"
+      "releaseDate": "2025-11-11"
     },
     {
       "id": "minimax/minimax-m2",
       "name": "MiniMax M2",
       "contextWindow": 204000,
-      "maxOutput": 64000,
+      "maxOutput": 128000,
       "inputPrice": 0.3,
       "outputPrice": 1.2,
+      "cacheReadPrice": 0.03,
+      "cacheWritePrice": 0.375,
       "capabilities": [
         "chat",
         "function_calling",
@@ -1611,77 +1688,35 @@
       "maxOutput": 64000,
       "inputPrice": 1,
       "outputPrice": 5,
+      "cacheReadPrice": 0.1,
+      "cacheWritePrice": 1.25,
       "capabilities": [
         "chat",
         "vision",
         "function_calling",
+        "reasoning",
         "streaming"
       ],
       "default": false,
       "releaseDate": "2025-10-15"
     },
     {
-      "id": "inclusionai/ring-1t",
-      "name": "Ring-1T",
-      "contextWindow": 128000,
-      "maxOutput": 64000,
-      "inputPrice": 0.56,
-      "outputPrice": 2.24,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-10-12"
-    },
-    {
-      "id": "inclusionai/ling-1t",
-      "name": "Ling-1T",
-      "contextWindow": 128000,
-      "maxOutput": 64000,
-      "inputPrice": 0.56,
-      "outputPrice": 2.24,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-10-09"
-    },
-    {
       "id": "z-ai/glm-4.6",
       "name": "GLM 4.6",
       "contextWindow": 200000,
-      "maxOutput": 64000,
-      "inputPrice": 0.35,
-      "outputPrice": 1.54,
+      "maxOutput": 128000,
+      "inputPrice": 0.2911,
+      "outputPrice": 1.1645,
+      "cacheReadPrice": 0.0582,
       "capabilities": [
         "chat",
         "function_calling",
+        "json_mode",
         "reasoning",
         "streaming"
       ],
       "default": false,
       "releaseDate": "2025-09-30"
-    },
-    {
-      "id": "deepseek/deepseek-v3.2-exp",
-      "name": "DeepSeek-V3.2-Exp",
-      "contextWindow": 163000,
-      "maxOutput": 64000,
-      "inputPrice": 0.22,
-      "outputPrice": 0.33,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-09-29"
     },
     {
       "id": "anthropic/claude-sonnet-4.5",
@@ -1690,6 +1725,8 @@
       "maxOutput": 64000,
       "inputPrice": 3,
       "outputPrice": 15,
+      "cacheReadPrice": 0.3,
+      "cacheWritePrice": 3.75,
       "capabilities": [
         "chat",
         "vision",
@@ -1704,9 +1741,10 @@
       "id": "openai/gpt-5-codex",
       "name": "GPT-5 Codex",
       "contextWindow": 400000,
-      "maxOutput": 64000,
+      "maxOutput": 128000,
       "inputPrice": 1.25,
       "outputPrice": 10,
+      "cacheReadPrice": 0.125,
       "capabilities": [
         "chat",
         "vision",
@@ -1715,63 +1753,16 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2025-09-23"
-    },
-    {
-      "id": "x-ai/grok-4-fast",
-      "name": "Grok 4 Fast",
-      "contextWindow": 2000000,
-      "maxOutput": 64000,
-      "inputPrice": 0.2,
-      "outputPrice": 0.5,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-09-19"
-    },
-    {
-      "id": "moonshotai/kimi-k2-0905",
-      "name": "Kimi K2 0905",
-      "contextWindow": 262000,
-      "maxOutput": 64000,
-      "inputPrice": 0.6,
-      "outputPrice": 2.5,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-09-04"
-    },
-    {
-      "id": "x-ai/grok-code-fast-1",
-      "name": "Grok Code Fast 1",
-      "contextWindow": 256000,
-      "maxOutput": 64000,
-      "inputPrice": 0.2,
-      "outputPrice": 1.5,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-08-26"
+      "releaseDate": "2025-09-15"
     },
     {
       "id": "openai/gpt-5",
       "name": "GPT-5",
       "contextWindow": 400000,
-      "maxOutput": 64000,
+      "maxOutput": 128000,
       "inputPrice": 1.25,
       "outputPrice": 10,
+      "cacheReadPrice": 0.125,
       "capabilities": [
         "chat",
         "vision",
@@ -1783,46 +1774,13 @@
       "releaseDate": "2025-08-07"
     },
     {
-      "id": "anthropic/claude-opus-4.1",
-      "name": "Claude Opus 4.1",
-      "contextWindow": 200000,
-      "maxOutput": 64000,
-      "inputPrice": 15,
-      "outputPrice": 75,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-08-05"
-    },
-    {
-      "id": "stepfun/step-3",
-      "name": "Step-3",
-      "contextWindow": 65536,
-      "maxOutput": 64000,
-      "inputPrice": 0.21,
-      "outputPrice": 0.57,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-07-31"
-    },
-    {
       "id": "z-ai/glm-4.5-air",
       "name": "GLM 4.5 Air",
       "contextWindow": 128000,
-      "maxOutput": 64000,
-      "inputPrice": 0.11,
-      "outputPrice": 0.56,
+      "maxOutput": 96000,
+      "inputPrice": 0.1165,
+      "outputPrice": 0.2911,
+      "cacheReadPrice": 0.0233,
       "capabilities": [
         "chat",
         "function_calling",
@@ -1830,80 +1788,53 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2025-07-25"
+      "releaseDate": "2025-07-28"
     },
     {
       "id": "z-ai/glm-4.5",
       "name": "GLM 4.5",
       "contextWindow": 128000,
-      "maxOutput": 64000,
-      "inputPrice": 0.35,
-      "outputPrice": 1.54,
+      "maxOutput": 96000,
+      "inputPrice": 0.2911,
+      "outputPrice": 1.1645,
+      "cacheReadPrice": 0.0582,
       "capabilities": [
         "chat",
         "function_calling",
+        "json_mode",
         "reasoning",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2025-07-25"
-    },
-    {
-      "id": "qwen/qwen3-coder-plus",
-      "name": "Qwen3-Coder-Plus",
-      "contextWindow": 1000000,
-      "maxOutput": 64000,
-      "inputPrice": 1,
-      "outputPrice": 5,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-07-23"
+      "releaseDate": "2025-07-28"
     },
     {
       "id": "google/gemini-2.5-flash-lite",
       "name": "Gemini 2.5 Flash Lite",
       "contextWindow": 1048000,
-      "maxOutput": 64000,
+      "maxOutput": 65535,
       "inputPrice": 0.1,
       "outputPrice": 0.4,
+      "cacheReadPrice": 0.01,
       "capabilities": [
         "chat",
         "vision",
         "audio",
         "function_calling",
+        "reasoning",
         "streaming"
       ],
       "default": false,
       "releaseDate": "2025-07-22"
     },
     {
-      "id": "x-ai/grok-4",
-      "name": "Grok 4",
-      "contextWindow": 256000,
-      "maxOutput": 64000,
-      "inputPrice": 3,
-      "outputPrice": 15,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-07-09"
-    },
-    {
       "id": "google/gemini-2.5-flash",
       "name": "Gemini 2.5 Flash",
       "contextWindow": 1048000,
-      "maxOutput": 64000,
+      "maxOutput": 65535,
       "inputPrice": 0.3,
       "outputPrice": 2.5,
+      "cacheReadPrice": 0.03,
       "capabilities": [
         "chat",
         "vision",
@@ -1914,108 +1845,6 @@
       ],
       "default": false,
       "releaseDate": "2025-06-17"
-    },
-    {
-      "id": "google/gemini-2.5-pro",
-      "name": "Gemini 2.5 Pro",
-      "contextWindow": 1048000,
-      "maxOutput": 64000,
-      "inputPrice": 1.25,
-      "outputPrice": 10,
-      "capabilities": [
-        "chat",
-        "vision",
-        "audio",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-06-17"
-    },
-    {
-      "id": "anthropic/claude-sonnet-4",
-      "name": "Claude Sonnet 4",
-      "contextWindow": 1000000,
-      "maxOutput": 64000,
-      "inputPrice": 3,
-      "outputPrice": 15,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-05-22"
-    },
-    {
-      "id": "anthropic/claude-opus-4",
-      "name": "Claude Opus 4",
-      "contextWindow": 200000,
-      "maxOutput": 32000,
-      "inputPrice": 15,
-      "outputPrice": 75,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-05-22"
-    },
-    {
-      "id": "google/gemini-3.1-flash-lite-preview",
-      "name": "Gemini 3.1 Flash Lite Preview",
-      "contextWindow": 1050000,
-      "maxOutput": 65530,
-      "inputPrice": 0.25,
-      "outputPrice": 1.5,
-      "capabilities": [
-        "chat",
-        "vision",
-        "audio",
-        "function_calling",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-03-20"
-    },
-    {
-      "id": "anthropic/claude-3.7-sonnet",
-      "name": "Claude 3.7 Sonnet",
-      "contextWindow": 200000,
-      "maxOutput": 64000,
-      "inputPrice": 3,
-      "outputPrice": 15,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-02-24"
-    },
-    {
-      "id": "anthropic/claude-3.5-haiku",
-      "name": "Claude 3.5 Haiku",
-      "contextWindow": 200000,
-      "maxOutput": 64000,
-      "inputPrice": 0.8,
-      "outputPrice": 4,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2024-11-04"
     }
   ],
   "baseUrl": "https://zenmux.ai/api/v1",

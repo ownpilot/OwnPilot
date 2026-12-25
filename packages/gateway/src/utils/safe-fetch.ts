@@ -13,6 +13,17 @@ import { getLog } from '../services/log.js';
 const log = getLog('safeFetch');
 
 const DEFAULT_MAX_REDIRECTS = 5;
+
+/** Credentials that must never follow a redirect to a different origin (fetch spec behaviour). */
+const CROSS_ORIGIN_STRIPPED_HEADERS = ['authorization', 'cookie', 'proxy-authorization'];
+/** Entity headers that describe a request body; dropped when a redirect turns the request into a GET. */
+const BODY_HEADERS = [
+  'content-type',
+  'content-length',
+  'content-encoding',
+  'content-language',
+  'content-location',
+];
 const DEFAULT_TIMEOUT_MS = 30_000;
 // Default 10MB max request body — declared before safeFetch so the
 // destructuring default `maxRequestBodySize = DEFAULT_MAX_REQUEST_BODY_SIZE`
@@ -51,8 +62,10 @@ export async function safeFetch(url: string, options: SafeFetchOptions = {}): Pr
     maxRedirects = DEFAULT_MAX_REDIRECTS,
     timeoutMs = DEFAULT_TIMEOUT_MS,
     maxRequestBodySize = DEFAULT_MAX_REQUEST_BODY_SIZE,
-    ...fetchOptions
+    ...initialFetchOptions
   } = options;
+  // Rewritten between hops when a redirect changes the method or crosses origins.
+  let fetchOptions = initialFetchOptions;
 
   // Validate request body size before any network activity
   if (fetchOptions.body && typeof fetchOptions.body === 'string') {
@@ -163,7 +176,25 @@ export async function safeFetch(url: string, options: SafeFetchOptions = {}): Pr
 
       // Resolve relative redirects (e.g. Location: /path)
       const base = new URL(currentUrl);
-      currentUrl = new URL(location, base).toString();
+      const next = new URL(location, base);
+
+      // Follow the fetch-spec redirect rules instead of replaying the original request verbatim.
+      const currentMethod = (fetchOptions.method ?? 'GET').toUpperCase();
+      const dropBody =
+        (response.status === 303 && currentMethod !== 'GET' && currentMethod !== 'HEAD') ||
+        ((response.status === 301 || response.status === 302) && currentMethod === 'POST');
+      const crossOrigin = next.origin !== base.origin;
+      if (dropBody || crossOrigin) {
+        const headers = new Headers(fetchOptions.headers);
+        if (crossOrigin) for (const name of CROSS_ORIGIN_STRIPPED_HEADERS) headers.delete(name);
+        if (dropBody) for (const name of BODY_HEADERS) headers.delete(name);
+        fetchOptions = { ...fetchOptions, headers };
+        if (dropBody) {
+          fetchOptions = { ...fetchOptions, method: 'GET', body: undefined };
+        }
+      }
+
+      currentUrl = next.toString();
       chain.urls.push(currentUrl);
     }
 

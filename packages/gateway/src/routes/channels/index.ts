@@ -449,7 +449,21 @@ channelRoutes.post('/:id/setup', async (c) => {
     // 2. Create or update Config Center entry
     const existingEntry = configServicesRepo.getDefaultEntry(serviceName);
     if (existingEntry) {
-      const mergedData = { ...existingEntry.data, ...normalized.data };
+      // Never let a masked secret (maskSecret(): "abcd...wxyz" / "****", as the
+      // config read paths return it) overwrite the stored value — same guard as
+      // the config-services PUT route and the config_set_entry tool.
+      const incoming = { ...normalized.data };
+      for (const field of schema) {
+        const value = incoming[field.name];
+        if (
+          field.type === 'secret' &&
+          typeof value === 'string' &&
+          (value === '****' || /^.{4}\.\.\..{4}$/.test(value))
+        ) {
+          delete incoming[field.name];
+        }
+      }
+      const mergedData = { ...existingEntry.data, ...incoming };
       const missing = validateRequiredFields(mergedData, schema);
       if (missing.length > 0) {
         return apiError(

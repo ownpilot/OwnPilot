@@ -34,14 +34,19 @@ const mockComposioInstance = {
   connectedAccounts: {
     list: vi.fn(),
     waitForConnection: vi.fn(),
+    get: vi.fn(),
     delete: vi.fn(),
     refresh: vi.fn(),
   },
 };
 
+// API keys the SDK client was constructed with (one entry per construction).
+const composioCtorKeys: string[] = [];
+
 vi.mock('@composio/core', () => ({
   Composio: class MockComposio {
-    constructor() {
+    constructor(config: { apiKey: string }) {
+      composioCtorKeys.push(config.apiKey);
       return mockComposioInstance;
     }
   },
@@ -149,16 +154,35 @@ describe('ComposioService', () => {
       });
     });
 
+    // F751: the SDK filter key is `toolkits: string[]` (a `toolkit` key is
+    // stripped by its zod schema and never reaches the API).
     it('passes app filter when provided', async () => {
       mockConfigServicesRepo.getFieldValue.mockReturnValue('comp-key');
-      mockComposioInstance.tools.getRawComposioTools.mockResolvedValue({ items: [] });
+      mockComposioInstance.tools.getRawComposioTools.mockResolvedValue([]);
 
       await composioService.searchActions('send', 'gmail', 5);
       expect(mockComposioInstance.tools.getRawComposioTools).toHaveBeenCalledWith({
         search: 'send',
-        toolkit: 'gmail',
+        toolkits: ['gmail'],
         limit: 5,
       });
+    });
+
+    // F751: getRawComposioTools resolves to a flat array, not { items }.
+    it('maps the flat array the SDK returns', async () => {
+      mockConfigServicesRepo.getFieldValue.mockReturnValue('comp-key');
+      mockComposioInstance.tools.getRawComposioTools.mockResolvedValue([
+        {
+          slug: 'GMAIL_SEND_EMAIL',
+          name: 'Send Email',
+          description: 'Send an email',
+          toolkit: { slug: 'gmail', name: 'gmail' },
+        },
+      ]);
+
+      const actions = await composioService.searchActions('send', 'gmail');
+      expect(actions.map((a) => a.slug)).toEqual(['GMAIL_SEND_EMAIL']);
+      expect(actions[0].appName).toBe('gmail');
     });
   });
 
@@ -181,6 +205,29 @@ describe('ComposioService', () => {
         dangerouslySkipVersionCheck: true,
       });
     });
+
+    // F754: the SDK resolves { successful: false } instead of throwing.
+    it('throws when Composio reports the action failed', async () => {
+      mockConfigServicesRepo.getFieldValue.mockReturnValue('comp-key');
+      mockComposioInstance.tools.execute.mockResolvedValue({
+        data: {},
+        error: '401 invalid_grant',
+        successful: false,
+      });
+
+      await expect(composioService.executeAction('user1', 'GMAIL_SEND_EMAIL', {})).rejects.toThrow(
+        'Composio action GMAIL_SEND_EMAIL failed: 401 invalid_grant'
+      );
+    });
+
+    it('returns the result when successful is true', async () => {
+      mockConfigServicesRepo.getFieldValue.mockReturnValue('comp-key');
+      const ok = { data: { id: 'm1' }, error: null, successful: true };
+      mockComposioInstance.tools.execute.mockResolvedValue(ok);
+      await expect(composioService.executeAction('user1', 'GMAIL_SEND_EMAIL', {})).resolves.toBe(
+        ok
+      );
+    });
   });
 
   // ========================================================================
@@ -202,6 +249,18 @@ describe('ComposioService', () => {
         status: 'ACTIVE',
         createdAt: '2026-01-01',
         updatedAt: undefined,
+      });
+    });
+
+    // F750: `userIds` is the SDK filter key; an unknown `userId` key is stripped
+    // and the API returns every user's connected accounts.
+    it('filters by the caller user id with the SDK userIds key', async () => {
+      mockConfigServicesRepo.getFieldValue.mockReturnValue('comp-key');
+      mockComposioInstance.connectedAccounts.list.mockResolvedValue({ items: [] });
+
+      await composioService.getConnections('user1');
+      expect(mockComposioInstance.connectedAccounts.list).toHaveBeenCalledWith({
+        userIds: ['user1'],
       });
     });
 
@@ -255,15 +314,17 @@ describe('ComposioService', () => {
   describe('initiateConnection', () => {
     it('calls toolkits.authorize and returns result', async () => {
       mockConfigServicesRepo.getFieldValue.mockReturnValue('comp-key');
+      // F752: authorize() resolves to the SDK ConnectionRequest { id, status, redirectUrl }.
       mockComposioInstance.toolkits.authorize.mockResolvedValue({
+        id: 'ca_123',
+        status: 'INITIATED',
         redirectUrl: 'https://composio.dev/auth/github',
-        connectedAccountId: 'ca_123',
-        connectionStatus: 'INITIATED',
       });
 
       const result = await composioService.initiateConnection('user1', 'github');
       expect(result.redirectUrl).toBe('https://composio.dev/auth/github');
       expect(result.connectedAccountId).toBe('ca_123');
+      expect(result.connectionStatus).toBe('INITIATED');
       expect(mockComposioInstance.toolkits.authorize).toHaveBeenCalledWith('user1', 'github');
     });
   });
@@ -301,9 +362,10 @@ describe('ComposioService', () => {
       expect(conn.id).toBe('ca_123');
       expect(conn.appName).toBe('github');
       expect(conn.status).toBe('ACTIVE');
+      // F753: the SDK timeout is in milliseconds.
       expect(mockComposioInstance.connectedAccounts.waitForConnection).toHaveBeenCalledWith(
         'ca_123',
-        30
+        30_000
       );
     });
 
@@ -316,6 +378,63 @@ describe('ComposioService', () => {
 
       const conn = await composioService.waitForConnection('ca_fallback');
       expect(conn.id).toBe('ca_fallback');
+    });
+  });
+
+  // ========================================================================
+  // getConnection
+  // ========================================================================
+
+  describe('getConnection', () => {
+    // F753: a plain read that reports non-ACTIVE statuses instead of throwing.
+    it('reads a single connected account without waiting', async () => {
+      mockConfigServicesRepo.getFieldValue.mockReturnValue('comp-key');
+      mockComposioInstance.connectedAccounts.get.mockResolvedValue({
+        id: 'ca_1',
+        toolkit: { slug: 'gmail' },
+        status: 'INITIATED',
+        createdAt: '2026-01-01',
+      });
+
+      const conn = await composioService.getConnection('ca_1');
+      expect(conn).toEqual({
+        id: 'ca_1',
+        appName: 'gmail',
+        status: 'INITIATED',
+        createdAt: '2026-01-01',
+        updatedAt: undefined,
+      });
+      expect(mockComposioInstance.connectedAccounts.get).toHaveBeenCalledWith('ca_1');
+      expect(mockComposioInstance.connectedAccounts.waitForConnection).not.toHaveBeenCalled();
+    });
+  });
+
+  // ========================================================================
+  // client cache vs API key (F755)
+  // ========================================================================
+
+  describe('client cache follows the configured API key', () => {
+    it('rebuilds the SDK client when the key changes, reuses it otherwise', async () => {
+      composioCtorKeys.length = 0;
+      mockComposioInstance.connectedAccounts.list.mockResolvedValue({ items: [] });
+
+      mockConfigServicesRepo.getFieldValue.mockReturnValue('comp-key-old');
+      await composioService.getConnections('user1');
+      await composioService.getConnections('user1');
+      mockConfigServicesRepo.getFieldValue.mockReturnValue('comp-key-new');
+      await composioService.getConnections('user1');
+
+      expect(composioCtorKeys).toEqual(['comp-key-old', 'comp-key-new']);
+    });
+
+    it('does not serve the apps cache across a key change', async () => {
+      mockConfigServicesRepo.getFieldValue.mockReturnValue('comp-key-old');
+      mockComposioInstance.toolkits.get.mockResolvedValueOnce([{ slug: 'gmail', name: 'Gmail' }]);
+      expect((await composioService.getAvailableApps()).map((a) => a.slug)).toEqual(['gmail']);
+
+      mockConfigServicesRepo.getFieldValue.mockReturnValue('comp-key-new');
+      mockComposioInstance.toolkits.get.mockResolvedValueOnce([{ slug: 'slack', name: 'Slack' }]);
+      expect((await composioService.getAvailableApps()).map((a) => a.slug)).toEqual(['slack']);
     });
   });
 

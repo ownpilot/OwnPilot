@@ -1,0 +1,36 @@
+{
+  "id": "cedarllm",
+  "name": "CedarLLM",
+  "type": "openai-compatible",
+  "apiKeyEnv": "CEDARLLM_API_KEY",
+  "features": {
+    "streaming": true,
+    "toolUse": true,
+    "vision": true,
+    "jsonMode": true,
+    "systemMessage": true
+  },
+  "models": [
+    {
+      "id": "qwen3.8-27b",
+      "name": "Qwen3.8 27B",
+      "contextWindow": 262144,
+      "maxOutput": 131072,
+      "inputPrice": 0.03,
+      "outputPrice": 1.15,
+      "cacheReadPrice": 0.03,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-08-14"
+    }
+  ],
+  "baseUrl": "https://api.cedarllm.com/v1",
+  "docsUrl": "https://cedarllm.com/docs"
+}

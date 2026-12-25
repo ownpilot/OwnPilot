@@ -237,6 +237,20 @@ describe('Route Helpers', () => {
 
       expect(result).toBe(50);
     });
+
+    // Round 42 (F422): parseInt of a 309+ digit value is Infinity, not NaN.
+    it('should fall back to default for an out-of-range numeric string (Infinity)', () => {
+      const c = createMockContext();
+      vi.mocked(c.req.query).mockReturnValue('9'.repeat(400));
+      expect(getIntParam(c, 'olderThanDays', 30, 1)).toBe(30);
+
+      vi.mocked(c.req.query).mockReturnValue('-' + '9'.repeat(400));
+      expect(getIntParam(c, 'olderThanDays', 30, 1)).toBe(30);
+
+      // Largest finite magnitudes are still parsed and bounded normally.
+      vi.mocked(c.req.query).mockReturnValue('9'.repeat(300));
+      expect(getIntParam(c, 'limit', 20, 1, 100)).toBe(100);
+    });
   });
 
   describe('getOptionalIntParam', () => {
@@ -265,6 +279,13 @@ describe('Route Helpers', () => {
       const result = getOptionalIntParam(c, 'limit');
 
       expect(result).toBeUndefined();
+    });
+
+    it('should return undefined for an out-of-range numeric string (Infinity, F422)', () => {
+      const c = createMockContext();
+      vi.mocked(c.req.query).mockReturnValue('9'.repeat(400));
+
+      expect(getOptionalIntParam(c, 'offset', 0)).toBeUndefined();
     });
 
     it('should enforce minimum bound', () => {

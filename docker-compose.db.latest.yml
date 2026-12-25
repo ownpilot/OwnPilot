@@ -1,0 +1,29 @@
+# PostgreSQL 18 / pgvector for fresh installs and explicit major-version migrations.
+# This uses its own volume and port; the existing PostgreSQL 16 data is preserved.
+# pnpm 12 is configured in pnpm-workspace.yaml, independently of the database.
+# Start: docker compose -p ownpilot-latest -f docker-compose.db.latest.yml up -d --wait
+# Gateway: POSTGRES_PORT=25433 (or POSTGRES_LATEST_PORT if overridden below).
+name: ownpilot-latest
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg18
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:${POSTGRES_LATEST_PORT:-25433}:5432'
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-ownpilot}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ownpilot_secret}
+      POSTGRES_DB: ${POSTGRES_DB:-ownpilot}
+    volumes:
+      # PostgreSQL 18 stores its versioned PGDATA under this parent directory.
+      - ownpilot-postgres18-data:/var/lib/postgresql
+      - ./packages/gateway/src/db/migrations/postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-ownpilot} -d ${POSTGRES_DB:-ownpilot}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+volumes:
+  ownpilot-postgres18-data:

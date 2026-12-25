@@ -46,6 +46,7 @@ function createApp(userId?: string) {
 }
 
 const savedEnv = process.env.TRUSTED_PROXY;
+const savedProxyIps = process.env.TRUSTED_PROXY_IPS;
 
 // ---------------------------------------------------------------------------
 // Tests
@@ -64,6 +65,8 @@ describe('auditMiddleware', () => {
   afterEach(() => {
     if (savedEnv !== undefined) process.env.TRUSTED_PROXY = savedEnv;
     else delete process.env.TRUSTED_PROXY;
+    if (savedProxyIps !== undefined) process.env.TRUSTED_PROXY_IPS = savedProxyIps;
+    else delete process.env.TRUSTED_PROXY_IPS;
   });
 
   it('calls audit.logAudit for a normal request', async () => {
@@ -126,28 +129,64 @@ describe('auditMiddleware', () => {
     expect(mockLogAudit).toHaveBeenCalledWith(expect.objectContaining({ ip: 'direct' }));
   });
 
-  it('uses x-forwarded-for header when TRUSTED_PROXY=true', async () => {
-    process.env.TRUSTED_PROXY = 'true';
-    const app = createApp('user-1');
+  // F140: the audited IP comes from the shared proxy-aware resolver
+  // (utils/client-ip.ts), which reads TRUSTED_PROXY / TRUSTED_PROXY_IPS at module
+  // load — so each case reloads the middleware under its own env.
+  async function appUnderProxyEnv(trustedProxy?: string, trustedProxyIps?: string) {
+    vi.resetModules();
+    if (trustedProxy === undefined) delete process.env.TRUSTED_PROXY;
+    else process.env.TRUSTED_PROXY = trustedProxy;
+    if (trustedProxyIps === undefined) delete process.env.TRUSTED_PROXY_IPS;
+    else process.env.TRUSTED_PROXY_IPS = trustedProxyIps;
+    const { auditMiddleware: reloaded } = await import('./audit.js');
+    const app = new Hono();
+    app.use('*', reloaded);
+    app.get('/test', (c) => c.json({ ok: true }));
+    return app;
+  }
+
+  it('records the proxy-appended (last) x-forwarded-for entry, not the client-claimed first one', async () => {
+    const app = await appUnderProxyEnv('true', '10.0.0.1');
     await app.request('/test', {
-      headers: { 'x-forwarded-for': '192.168.1.1, 10.0.0.1' },
+      headers: { 'x-forwarded-for': '6.6.6.6, 192.168.1.1' },
     });
     expect(mockLogAudit).toHaveBeenCalledWith(expect.objectContaining({ ip: '192.168.1.1' }));
   });
 
-  it('uses x-real-ip when TRUSTED_PROXY=true and no x-forwarded-for', async () => {
-    process.env.TRUSTED_PROXY = 'true';
-    const app = createApp();
+  it('ignores forwarding headers when TRUSTED_PROXY=true but TRUSTED_PROXY_IPS is unset', async () => {
+    const app = await appUnderProxyEnv('true');
+    await app.request('/test', {
+      headers: { 'x-forwarded-for': '6.6.6.6', 'x-real-ip': '7.7.7.7' },
+    });
+    expect(mockLogAudit).toHaveBeenCalledWith(expect.objectContaining({ ip: 'direct' }));
+  });
+
+  it('uses x-real-ip when the proxy is configured and no x-forwarded-for', async () => {
+    const app = await appUnderProxyEnv('true', '10.0.0.1');
     await app.request('/test', {
       headers: { 'x-real-ip': '10.0.0.5' },
     });
     expect(mockLogAudit).toHaveBeenCalledWith(expect.objectContaining({ ip: '10.0.0.5' }));
   });
 
-  it('uses "unknown" when TRUSTED_PROXY=true but no IP headers', async () => {
-    process.env.TRUSTED_PROXY = 'true';
-    const app = createApp();
+  it('uses "direct" when the proxy is configured but no IP headers', async () => {
+    const app = await appUnderProxyEnv('true', '10.0.0.1');
     await app.request('/test');
-    expect(mockLogAudit).toHaveBeenCalledWith(expect.objectContaining({ ip: 'unknown' }));
+    expect(mockLogAudit).toHaveBeenCalledWith(expect.objectContaining({ ip: 'direct' }));
+  });
+
+  // F142: only read-only health probes are excluded; operator mutations mounted
+  // on the health router must still leave an audit row.
+  it('audits mutating requests under /api/v1/health', async () => {
+    const app = new Hono();
+    app.use('*', auditMiddleware);
+    app.post('/api/v1/health/sandbox/reset', (c) => c.json({ ok: true }));
+    app.post('/api/v1/health/sandbox/pull-images', (c) => c.json({ ok: true }));
+    await app.request('/api/v1/health/sandbox/reset', { method: 'POST' });
+    await app.request('/api/v1/health/sandbox/pull-images', { method: 'POST' });
+    expect(mockLogAudit).toHaveBeenCalledTimes(2);
+    expect(mockLogAudit).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'POST /api/v1/health/sandbox/reset' })
+    );
   });
 });

@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useSearchParams } from 'react-router';
 import {
-  Database,
+  type Database,
   CheckCircle2,
   Bookmark,
   FileText,
@@ -14,26 +13,15 @@ import {
   Edit3,
   ChevronDown,
   Table,
-  Layers,
-  Folder,
-  Eye,
-  Home,
 } from '../components/icons';
-import { PageHomeTab } from '../components/PageHomeTab';
 import { useDialog } from '../components/ConfirmDialog';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { EmptyState } from '../components/EmptyState';
 import { useToast } from '../components/ToastProvider';
-import { useDebouncedValue, useModalClose, useSkipHome } from '../hooks';
+import { useDebouncedValue, useModalClose } from '../hooks';
 import { apiClient } from '../api/client';
 import { safeHref } from '../utils/safe-url';
-
-type TabId = 'home' | 'browser';
-
-const TAB_LABELS: Record<TabId, string> = {
-  home: 'Home',
-  browser: 'Browser',
-};
+import { isDayString, parseLocalDay } from '../utils/formatters';
 
 // Data types
 type DataType = 'tasks' | 'bookmarks' | 'notes' | 'calendar' | 'contacts' | 'expenses';
@@ -131,6 +119,9 @@ function formatCellValue(value: unknown, type: string): string {
   if (type === 'boolean') return value ? 'Yes' : 'No';
   if (type === 'date') {
     if (typeof value === 'string') {
+      // A bare 'YYYY-MM-DD' (task due date, expense date) is a local calendar day;
+      // new Date() would read it as UTC midnight — the day before west of UTC.
+      if (isDayString(value)) return parseLocalDay(value).toLocaleDateString();
       const date = new Date(value);
       return (
         date.toLocaleDateString() +
@@ -148,29 +139,6 @@ function formatCellValue(value: unknown, type: string): string {
 }
 
 export function DataBrowserPage() {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const tabParam = searchParams.get('tab') as TabId | null;
-  const [activeTab, setActiveTab] = useState<TabId>(tabParam || 'home');
-
-  useEffect(() => {
-    const urlTab = (searchParams.get('tab') as TabId | null) || 'home';
-    setActiveTab(urlTab);
-  }, [searchParams]);
-
-  const setTab = useCallback(
-    (tab: TabId) => {
-      setActiveTab(tab);
-      setSearchParams(tab === 'home' ? {} : { tab });
-    },
-    [setSearchParams]
-  );
-
-  const { skipHome, onSkipHomeChange } = useSkipHome({
-    pageName: 'databrowser',
-    defaultTab: 'browser',
-    onNavigate: (tab) => setTab(tab as TabId),
-  });
-
   const { confirm } = useDialog();
   const toast = useToast();
   const [selectedType, setSelectedType] = useState<DataType>('tasks');
@@ -317,225 +285,150 @@ export function DataBrowserPage() {
         </div>
       </header>
 
-      {/* Tab Bar */}
-      <div className="flex border-b border-border dark:border-dark-border px-6">
-        {(['home', 'browser'] as TabId[]).map((tab) => (
-          <button
-            key={tab}
-            onClick={() => setTab(tab)}
-            className={`flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px ${
-              activeTab === tab
-                ? 'border-primary text-primary'
-                : 'border-transparent text-text-muted dark:text-dark-text-muted hover:text-text-secondary dark:hover:text-dark-text-secondary hover:border-border dark:hover:border-dark-border'
-            }`}
-          >
-            {tab === 'home' && <Home className="w-3.5 h-3.5" />}
-            {TAB_LABELS[tab]}
-          </button>
-        ))}
-      </div>
+      <>
+        {/* Click outside handler for type selector */}
+        {showTypeSelector && (
+          <div className="fixed inset-0 z-40" onClick={() => setShowTypeSelector(false)} />
+        )}
 
-      {activeTab === 'home' && (
-        <PageHomeTab
-          heroIcons={[
-            { icon: Table, color: 'text-primary bg-primary/10' },
-            { icon: Search, color: 'text-emerald-500 bg-emerald-500/10' },
-            { icon: Database, color: 'text-violet-500 bg-violet-500/10' },
-          ]}
-          title="Browse All Your Data"
-          subtitle="Explore all stored data across categories — personal, work, and memories — with powerful search and filtering."
-          cta={{
-            label: 'Browse Data',
-            icon: Table,
-            onClick: () => setTab('browser'),
-          }}
-          skipHomeChecked={skipHome}
-          onSkipHomeChange={onSkipHomeChange}
-          skipHomeLabel="Skip this screen and go directly to Browser"
-          features={[
-            {
-              icon: Layers,
-              color: 'text-primary bg-primary/10',
-              title: 'Unified View',
-              description: 'See all your data types in a single interface.',
-            },
-            {
-              icon: Search,
-              color: 'text-emerald-500 bg-emerald-500/10',
-              title: 'Advanced Search',
-              description: 'Search across all data with powerful filtering.',
-            },
-            {
-              icon: Folder,
-              color: 'text-violet-500 bg-violet-500/10',
-              title: 'Category Browser',
-              description: 'Navigate data organized by category and type.',
-            },
-            {
-              icon: Eye,
-              color: 'text-amber-500 bg-amber-500/10',
-              title: 'Data Inspector',
-              description: 'View full details of any data entry.',
-            },
-          ]}
-          steps={[
-            {
-              title: 'Select a category',
-              detail: 'Choose from tasks, bookmarks, notes, and more.',
-            },
-            { title: 'Browse entries', detail: 'View all records in a table layout.' },
-            { title: 'Search by keyword', detail: 'Use the search bar to find specific entries.' },
-            { title: 'View full details', detail: 'Click any entry to inspect its complete data.' },
-          ]}
-        />
-      )}
-
-      {activeTab === 'browser' && (
-        <>
-          {/* Click outside handler for type selector */}
-          {showTypeSelector && (
-            <div className="fixed inset-0 z-40" onClick={() => setShowTypeSelector(false)} />
+        {/* Data Type Tabs (alternative navigation) */}
+        <div className="flex gap-1 px-6 py-2 border-b border-border dark:border-dark-border overflow-x-auto">
+          {(Object.entries(DATA_TYPES) as [DataType, DataTypeConfig][]).map(
+            ([type, typeConfig]) => {
+              const Icon = typeConfig.icon;
+              return (
+                <button
+                  key={type}
+                  onClick={() => setSelectedType(type)}
+                  className={`flex items-center gap-2 px-3 py-1.5 text-sm rounded-lg transition-colors whitespace-nowrap ${
+                    selectedType === type
+                      ? 'bg-primary text-white'
+                      : 'text-text-secondary dark:text-dark-text-secondary hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary'
+                  }`}
+                >
+                  <Icon className="w-4 h-4" />
+                  {typeConfig.name}
+                </button>
+              );
+            }
           )}
+        </div>
 
-          {/* Data Type Tabs (alternative navigation) */}
-          <div className="flex gap-1 px-6 py-2 border-b border-border dark:border-dark-border overflow-x-auto">
-            {(Object.entries(DATA_TYPES) as [DataType, DataTypeConfig][]).map(
-              ([type, typeConfig]) => {
-                const Icon = typeConfig.icon;
-                return (
-                  <button
-                    key={type}
-                    onClick={() => setSelectedType(type)}
-                    className={`flex items-center gap-2 px-3 py-1.5 text-sm rounded-lg transition-colors whitespace-nowrap ${
-                      selectedType === type
-                        ? 'bg-primary text-white'
-                        : 'text-text-secondary dark:text-dark-text-secondary hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4" />
-                    {typeConfig.name}
-                  </button>
-                );
+        {/* Table Content */}
+        <div className="flex-1 overflow-auto animate-fade-in-up">
+          {isLoading ? (
+            <LoadingSpinner message="Loading..." />
+          ) : records.length === 0 ? (
+            <EmptyState
+              icon={Table}
+              title={searchQuery ? 'No records found' : `No ${config.name.toLowerCase()} yet`}
+              description={
+                searchQuery
+                  ? 'Try a different search term.'
+                  : `Add your first ${config.name.toLowerCase().replace(/s$/, '')} to get started.`
               }
-            )}
-          </div>
-
-          {/* Table Content */}
-          <div className="flex-1 overflow-auto animate-fade-in-up">
-            {isLoading ? (
-              <LoadingSpinner message="Loading..." />
-            ) : records.length === 0 ? (
-              <EmptyState
-                icon={Table}
-                title={searchQuery ? 'No records found' : `No ${config.name.toLowerCase()} yet`}
-                description={
-                  searchQuery
-                    ? 'Try a different search term.'
-                    : `Add your first ${config.name.toLowerCase().replace(/s$/, '')} to get started.`
-                }
-              />
-            ) : (
-              <div className="p-6">
-                <div className="overflow-x-auto border border-border dark:border-dark-border rounded-lg">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="bg-bg-secondary dark:bg-dark-bg-secondary border-b border-border dark:border-dark-border">
-                        {config.columns.map((col) => (
-                          <th
-                            key={col.key}
-                            className="text-left px-4 py-3 font-medium text-text-secondary dark:text-dark-text-secondary"
-                          >
-                            {col.label}
-                          </th>
-                        ))}
-                        <th className="w-24 px-4 py-3 text-right font-medium text-text-secondary dark:text-dark-text-secondary">
-                          Actions
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {records.map((record) => (
-                        <tr
-                          key={record.id as string}
-                          className="border-b border-border dark:border-dark-border last:border-b-0 hover:bg-bg-tertiary/50 dark:hover:bg-dark-bg-tertiary/50"
-                        >
-                          {config.columns.map((col) => (
-                            <td
-                              key={col.key}
-                              className="px-4 py-3 text-text-primary dark:text-dark-text-primary"
-                            >
-                              {col.key === 'url' && safeHref(record[col.key]) ? (
-                                <a
-                                  href={safeHref(record[col.key])}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="text-primary hover:underline truncate block max-w-xs"
-                                >
-                                  {formatCellValue(record[col.key], col.type)}
-                                </a>
-                              ) : (
-                                <span
-                                  className={
-                                    col.type === 'text' && col.key === 'title' ? 'font-medium' : ''
-                                  }
-                                >
-                                  {formatCellValue(record[col.key], col.type)}
-                                </span>
-                              )}
-                            </td>
-                          ))}
-                          <td className="px-4 py-3">
-                            <div className="flex items-center justify-end gap-1">
-                              <button
-                                onClick={() => setEditingRecord(record)}
-                                className="p-1.5 text-text-muted dark:text-dark-text-muted hover:text-primary rounded transition-colors"
-                                title="Edit"
-                                aria-label="Edit record"
-                              >
-                                <Edit3 className="w-4 h-4" />
-                              </button>
-                              <button
-                                onClick={() => handleDelete(record.id as string)}
-                                className="p-1.5 text-text-muted dark:text-dark-text-muted hover:text-error rounded transition-colors"
-                                title="Delete"
-                                aria-label="Delete record"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-
-                <p className="mt-4 text-sm text-text-muted dark:text-dark-text-muted">
-                  Showing {records.length} record{records.length !== 1 ? 's' : ''}
-                </p>
-              </div>
-            )}
-          </div>
-
-          {/* Add/Edit Modal */}
-          {(showAddModal || editingRecord) && (
-            <RecordModal
-              dataType={selectedType}
-              config={config}
-              record={editingRecord}
-              onClose={() => {
-                setShowAddModal(false);
-                setEditingRecord(null);
-              }}
-              onSave={() => {
-                setShowAddModal(false);
-                setEditingRecord(null);
-                fetchRecords();
-              }}
             />
+          ) : (
+            <div className="p-6">
+              <div className="overflow-x-auto border border-border dark:border-dark-border rounded-lg">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="bg-bg-secondary dark:bg-dark-bg-secondary border-b border-border dark:border-dark-border">
+                      {config.columns.map((col) => (
+                        <th
+                          key={col.key}
+                          className="text-left px-4 py-3 font-medium text-text-secondary dark:text-dark-text-secondary"
+                        >
+                          {col.label}
+                        </th>
+                      ))}
+                      <th className="w-24 px-4 py-3 text-right font-medium text-text-secondary dark:text-dark-text-secondary">
+                        Actions
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {records.map((record) => (
+                      <tr
+                        key={record.id as string}
+                        className="border-b border-border dark:border-dark-border last:border-b-0 hover:bg-bg-tertiary/50 dark:hover:bg-dark-bg-tertiary/50"
+                      >
+                        {config.columns.map((col) => (
+                          <td
+                            key={col.key}
+                            className="px-4 py-3 text-text-primary dark:text-dark-text-primary"
+                          >
+                            {col.key === 'url' && safeHref(record[col.key]) ? (
+                              <a
+                                href={safeHref(record[col.key])}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-primary hover:underline truncate block max-w-xs"
+                              >
+                                {formatCellValue(record[col.key], col.type)}
+                              </a>
+                            ) : (
+                              <span
+                                className={
+                                  col.type === 'text' && col.key === 'title' ? 'font-medium' : ''
+                                }
+                              >
+                                {formatCellValue(record[col.key], col.type)}
+                              </span>
+                            )}
+                          </td>
+                        ))}
+                        <td className="px-4 py-3">
+                          <div className="flex items-center justify-end gap-1">
+                            <button
+                              onClick={() => setEditingRecord(record)}
+                              className="p-1.5 text-text-muted dark:text-dark-text-muted hover:text-primary rounded transition-colors"
+                              title="Edit"
+                              aria-label="Edit record"
+                            >
+                              <Edit3 className="w-4 h-4" />
+                            </button>
+                            <button
+                              onClick={() => handleDelete(record.id as string)}
+                              className="p-1.5 text-text-muted dark:text-dark-text-muted hover:text-error rounded transition-colors"
+                              title="Delete"
+                              aria-label="Delete record"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <p className="mt-4 text-sm text-text-muted dark:text-dark-text-muted">
+                Showing {records.length} record{records.length !== 1 ? 's' : ''}
+              </p>
+            </div>
           )}
-        </>
-      )}
+        </div>
+
+        {/* Add/Edit Modal */}
+        {(showAddModal || editingRecord) && (
+          <RecordModal
+            dataType={selectedType}
+            config={config}
+            record={editingRecord}
+            onClose={() => {
+              setShowAddModal(false);
+              setEditingRecord(null);
+            }}
+            onSave={() => {
+              setShowAddModal(false);
+              setEditingRecord(null);
+              fetchRecords();
+            }}
+          />
+        )}
+      </>
     </div>
   );
 }

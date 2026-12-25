@@ -63,11 +63,11 @@ export function ContextDetailModal({
 
   useEffect(() => {
     chatApi
-      .getContextDetail(provider, model)
+      .getContextDetail(provider, model, sessionInfo.sessionId || undefined)
       .then((r) => setBreakdown(r.breakdown))
       .catch(() => setBreakdown(null))
       .finally(() => setLoading(false));
-  }, [provider, model]);
+  }, [provider, model, sessionInfo.sessionId]);
 
   const handleCompact = async () => {
     setCompacting(true);

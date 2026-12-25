@@ -4,7 +4,7 @@
  * Tests for start.ts — starts both server and bot together.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // ============================================================================
 // Hoisted mocks
@@ -40,6 +40,11 @@ vi.mock('@ownpilot/gateway/config', () => ({
   isDemoModeFromSettings: mockIsDemoModeFromSettings,
 }));
 
+const mockSettingsGet = vi.hoisted(() => vi.fn());
+vi.mock('@ownpilot/gateway/db', () => ({
+  settingsRepo: { get: mockSettingsGet },
+}));
+
 // ============================================================================
 // Import after mocks
 // ============================================================================
@@ -53,6 +58,7 @@ describe('Start CLI Command', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockSettingsGet.mockResolvedValue(null);
     logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
     errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     exitSpy = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
@@ -127,6 +133,56 @@ describe('Start CLI Command', () => {
       );
 
       process.env.API_KEYS = originalApiKeys;
+    });
+
+    // Regression (F310): `start` must resolve gateway auth exactly like
+    // `server` — DB settings first, then env — instead of only API_KEYS.
+    describe('gateway auth resolution (F310)', () => {
+      const saved = { API_KEYS: process.env.API_KEYS, JWT_SECRET: process.env.JWT_SECRET };
+      beforeEach(() => {
+        delete process.env.API_KEYS;
+        delete process.env.JWT_SECRET;
+      });
+      afterEach(() => {
+        for (const [k, v] of Object.entries(saved)) {
+          if (v === undefined) delete process.env[k];
+          else process.env[k] = v;
+        }
+      });
+
+      it('uses api-key auth from DB gateway_api_keys', async () => {
+        mockSettingsGet.mockImplementation(async (key: string) =>
+          key === 'gateway_api_keys' ? 'db-key-1,db-key-2' : null
+        );
+
+        await startAll({ port: '3000' });
+
+        expect(mockCreateApp).toHaveBeenCalledWith(
+          expect.objectContaining({ auth: { type: 'api-key', apiKeys: ['db-key-1', 'db-key-2'] } })
+        );
+      });
+
+      it('uses jwt auth from DB gateway_jwt_secret', async () => {
+        mockSettingsGet.mockImplementation(async (key: string) =>
+          key === 'gateway_jwt_secret' ? 'db-jwt-secret' : null
+        );
+
+        await startAll({ port: '3000' });
+
+        expect(mockCreateApp).toHaveBeenCalledWith(
+          expect.objectContaining({ auth: { type: 'jwt', jwtSecret: 'db-jwt-secret' } })
+        );
+      });
+
+      it('falls back to JWT_SECRET env when nothing is in the DB', async () => {
+        process.env.JWT_SECRET = 'env-jwt-secret';
+
+        await startAll({ port: '3000' });
+
+        expect(mockCreateApp).toHaveBeenCalledWith(
+          expect.objectContaining({ auth: { type: 'jwt', jwtSecret: 'env-jwt-secret' } })
+        );
+      });
     });
 
     it('uses default CORS origins when env var not set', async () => {

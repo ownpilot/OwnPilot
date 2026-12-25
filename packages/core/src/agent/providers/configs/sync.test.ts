@@ -1396,6 +1396,53 @@ describe('syncProviders', () => {
     expect(result.synced).not.toContain('ghost');
     expect(result.failed).not.toContain('ghost');
   });
+
+  it('treats inherited Object keys (constructor, toString) as notFound and writes nothing', async () => {
+    mockFetch.mockResolvedValueOnce(okFetchResponse({ 'prov-a': providerA }));
+    const result = await syncProviders(['constructor', 'toString'], '/tmp/out');
+    expect(result.notFound).toEqual(['constructor', 'toString']);
+    expect(result.synced).toEqual([]);
+    expect(mockWriteFileSync).not.toHaveBeenCalled();
+  });
+});
+
+// ===========================================================================
+// provider id safety (ids become file names)
+// ===========================================================================
+
+describe('provider id path safety', () => {
+  const providerA = makeDevProvider({ name: 'Provider A', models: { 'model-a': makeDevModel() } });
+
+  beforeEach(() => {
+    mockExistsSync.mockReturnValue(true);
+    mockReadFileSync.mockImplementation(() => {
+      throw new Error('ENOENT');
+    });
+  });
+
+  it('refuses remote payload ids that escape the output dir and still syncs safe ones', async () => {
+    mockFetch.mockResolvedValueOnce(
+      okFetchResponse({
+        'prov-a': providerA,
+        '../escaped': providerA,
+        'sub/dir': providerA,
+        '..\\win': providerA,
+      })
+    );
+    const result = await syncAllProviders('/tmp/out');
+    expect(result.synced).toEqual(['prov-a']);
+    expect(result.failed).toEqual(['../escaped', 'sub/dir', '..\\win']);
+    const written = mockWriteFileSync.mock.calls.map((c) => String(c[0]));
+    expect(written).toHaveLength(1);
+    expect(written[0]).toContain('prov-a.json');
+  });
+
+  it('syncProvider throws for empty, dot-leading and __proto__ ids', () => {
+    for (const bad of ['', '.hidden', '..', '__proto__']) {
+      expect(() => syncProvider(bad, providerA, '/tmp/out')).toThrow(/unsafe id/);
+    }
+    expect(mockWriteFileSync).not.toHaveBeenCalled();
+  });
 });
 
 // ===========================================================================

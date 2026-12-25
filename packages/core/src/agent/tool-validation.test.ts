@@ -433,36 +433,41 @@ describe('validateToolCall', () => {
     expect(result.errors[0]!.path).toBe('tool_name');
   });
 
-  it('unknown tool with similar name auto-corrects (correctedName set)', () => {
-    // 'send_emal' is close to 'send_email' (1 char diff)
+  // F360/F303: a near-miss name is never auto-corrected to a different tool —
+  // approval gates authorize the emitted name, so the model must retry with
+  // the exact name instead.
+  it('unknown tool with a near-miss name is not auto-corrected but suggested', () => {
     const result = validateToolCall(registry, 'send_emal', {
       to: 'alice@example.com',
       subject: 'Hello',
       body: 'Hi there',
     });
-    expect(result.correctedName).toBe('send_email');
-    expect(result.valid).toBe(true);
-    expect(result.errors).toEqual([]);
+    expect(result.valid).toBe(false);
+    expect(result.correctedName).toBeUndefined();
+    expect(result.errors).toHaveLength(1);
+    expect(result.errors[0]!.path).toBe('tool_name');
+    expect(result.errors[0]!.message).toContain("Tool 'send_emal' not found");
+    expect(result.errors[0]!.message).toContain('Did you mean: send_email');
   });
 
-  it('auto-corrected tool with valid params returns valid: true with correctedName', () => {
-    const result = validateToolCall(registry, 'list_task', {
-      status: 'pending',
-    });
-    expect(result.correctedName).toBe('list_tasks');
-    expect(result.valid).toBe(true);
+  it('a case variant of a registered name is not auto-corrected', () => {
+    const result = validateToolCall(registry, 'List_Tasks', { status: 'pending' });
+    expect(result.valid).toBe(false);
+    expect(result.correctedName).toBeUndefined();
+    expect(result.errors[0]!.message).toContain('Did you mean: list_tasks');
   });
 
-  it('auto-corrected tool with invalid params returns valid: false with correctedName and errors', () => {
+  it('a near-miss name with invalid params reports only the unknown name', () => {
     const result = validateToolCall(registry, 'send_emal', {
       to: 123, // wrong type
       subject: 'Test',
       body: 'Content',
     });
-    expect(result.correctedName).toBe('send_email');
     expect(result.valid).toBe(false);
-    expect(result.errors.length).toBeGreaterThan(0);
-    expect(result.helpText).toBeDefined();
+    expect(result.correctedName).toBeUndefined();
+    expect(result.errors).toHaveLength(1);
+    expect(result.errors[0]!.path).toBe('tool_name');
+    expect(result.helpText).toBeUndefined();
   });
 
   it('unknown tool with no similar names returns error with no suggestions', () => {

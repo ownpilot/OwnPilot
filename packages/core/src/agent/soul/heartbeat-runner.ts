@@ -96,6 +96,14 @@ export class HeartbeatRunner {
         error: new Error('Soul not found or heartbeat disabled'),
       };
     }
+    if (soul.heartbeat.checklist.length === 0) {
+      return {
+        ok: false,
+        error: new Error(
+          'Profile has no configured heartbeat tasks. Add a task before running it.'
+        ),
+      };
+    }
 
     log.info(`[Heartbeat ${agentId}] Starting cycle${force ? ' (forced)' : ''}`, {
       soulName: soul.identity.name,

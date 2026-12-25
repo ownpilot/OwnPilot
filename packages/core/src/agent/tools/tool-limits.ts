@@ -56,6 +56,11 @@ export const TOOL_MAX_LIMITS: Record<string, ToolLimit> = {
   get_next_actions: { paramName: 'limit', maxValue: 20, defaultValue: 5 },
 
   // ─────────────────────────────────────────────
+  // CREW (soul agents)
+  // ─────────────────────────────────────────────
+  get_crew_memory: { paramName: 'limit', maxValue: 50, defaultValue: 10 },
+
+  // ─────────────────────────────────────────────
   // CUSTOM DATA
   // ─────────────────────────────────────────────
   list_custom_records: { paramName: 'limit', maxValue: 50, defaultValue: 20 },
@@ -79,10 +84,16 @@ export const TOOL_MAX_LIMITS: Record<string, ToolLimit> = {
 
 /**
  * Apply limit caps to tool arguments.
- * Ensures the limit parameter doesn't exceed the configured max,
- * and applies the default if the parameter is missing.
+ * Normalizes the limit parameter to an integer in 1..maxValue, and applies the
+ * default if the parameter is missing or not a number. Numbers and non-empty
+ * numeric strings are accepted (same rules as the gateway's `toolListLimit`).
  *
- * @returns A new args object with the capped limit (original is not mutated)
+ * The lower bound matters as much as the upper one: repositories drop LIMIT for
+ * a falsy value (0 = whole table), Postgres rejects negative/fractional LIMIT,
+ * and `git log -n -1` means "no limit".
+ *
+ * @returns A new args object with the normalized limit (original is not mutated);
+ *   the original reference when the value is already a valid integer in range.
  */
 export function applyToolLimits(
   toolName: string,
@@ -92,18 +103,17 @@ export function applyToolLimits(
   if (!limit) return args;
 
   const currentValue = args[limit.paramName];
-  const numValue = currentValue != null ? Number(currentValue) : undefined;
+  const numValue =
+    typeof currentValue === 'number'
+      ? currentValue
+      : typeof currentValue === 'string' && currentValue.trim() !== ''
+        ? Number(currentValue)
+        : NaN;
 
-  if (numValue == null || isNaN(numValue)) {
-    // Parameter not provided or invalid → apply default
-    return { ...args, [limit.paramName]: limit.defaultValue };
-  }
+  const normalized = Number.isNaN(numValue)
+    ? limit.defaultValue // Parameter not provided or invalid → apply default
+    : Math.min(limit.maxValue, Math.max(1, Math.trunc(numValue)));
 
-  if (numValue > limit.maxValue) {
-    // Cap to max
-    return { ...args, [limit.paramName]: limit.maxValue };
-  }
-
-  // Value is within range
-  return args;
+  if (normalized === currentValue) return args;
+  return { ...args, [limit.paramName]: normalized };
 }

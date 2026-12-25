@@ -261,6 +261,7 @@ export class ConversationService {
   ): { trace: Record<string, unknown>; usage?: SaveChatParams['usage'] } {
     const streamLatency = Math.round(performance.now() - state.startTime);
     const mcpToolEvents = state.mcpToolEvents ?? [];
+    const usage = state.runUsage ?? state.lastUsage;
     return {
       trace: {
         duration: streamLatency,
@@ -271,14 +272,14 @@ export class ConversationService {
           success: tc.success,
           duration: tc.duration,
         })),
-        modelCalls: state.lastUsage
+        modelCalls: usage
           ? [
               {
                 provider: params.provider,
                 model: params.model,
-                inputTokens: state.lastUsage.promptTokens,
-                outputTokens: state.lastUsage.completionTokens,
-                tokens: state.lastUsage.totalTokens,
+                inputTokens: usage.promptTokens,
+                outputTokens: usage.completionTokens,
+                tokens: usage.totalTokens,
                 duration: streamLatency,
               },
             ]
@@ -303,11 +304,11 @@ export class ConversationService {
           finishReason: params.finishReason,
         },
       },
-      usage: state.lastUsage
+      usage: usage
         ? {
-            promptTokens: state.lastUsage.promptTokens,
-            completionTokens: state.lastUsage.completionTokens,
-            totalTokens: state.lastUsage.totalTokens,
+            promptTokens: usage.promptTokens,
+            completionTokens: usage.completionTokens,
+            totalTokens: usage.totalTokens,
           }
         : undefined,
     };

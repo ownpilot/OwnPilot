@@ -77,3 +77,33 @@ describe('gatewayHeaders', () => {
     expect(warnSpy).not.toHaveBeenCalled();
   });
 });
+
+// Regression (F313): callers append `/api/v1/...`, so a trailing slash in
+// OWNPILOT_GATEWAY_URL produced `//api/v1/...` (gateway 404 on every command).
+describe('getBaseUrl', () => {
+  const saved = process.env.OWNPILOT_GATEWAY_URL;
+  afterEach(() => {
+    if (saved === undefined) delete process.env.OWNPILOT_GATEWAY_URL;
+    else process.env.OWNPILOT_GATEWAY_URL = saved;
+  });
+
+  async function load() {
+    return (await import('./gateway-client.js')).getBaseUrl;
+  }
+
+  it('strips trailing slashes but keeps a path prefix', async () => {
+    const getBaseUrl = await load();
+    process.env.OWNPILOT_GATEWAY_URL = 'http://gw.example.com:8080/';
+    expect(getBaseUrl()).toBe('http://gw.example.com:8080');
+    process.env.OWNPILOT_GATEWAY_URL = 'https://gw.example.com/ownpilot//';
+    expect(getBaseUrl()).toBe('https://gw.example.com/ownpilot');
+  });
+
+  it('falls back to the default for an unset or empty value', async () => {
+    const getBaseUrl = await load();
+    delete process.env.OWNPILOT_GATEWAY_URL;
+    expect(getBaseUrl()).toBe('http://localhost:8080');
+    process.env.OWNPILOT_GATEWAY_URL = '';
+    expect(getBaseUrl()).toBe('http://localhost:8080');
+  });
+});

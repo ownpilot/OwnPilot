@@ -124,6 +124,23 @@ describe('Profile Routes', () => {
 
       expect(res.status).toBe(400);
     });
+
+    // Regression (F1204): any string was accepted and stored, but getProfile()
+    // only reads PersonalDataCategory names — ProfilePage's 'lifestyle' /
+    // 'work' / 'goals' writes answered 201 and then vanished.
+    it('returns 400 for a category the profile never reads, without writing', async () => {
+      for (const category of ['lifestyle', 'work', 'goals']) {
+        const res = await app.request('/profile/data', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ category, key: 'k', value: 'v' }),
+        });
+        expect(res.status).toBe(400);
+        const json = await res.json();
+        expect(json.error.message).toContain(`Invalid category: ${category}`);
+      }
+      expect(mockStore.set).not.toHaveBeenCalled();
+    });
   });
 
   describe('DELETE /profile/data', () => {
@@ -370,6 +387,30 @@ describe('Profile Routes', () => {
       expect(res.status).toBe(200);
       const json = await res.json();
       expect(json.data.updated).toBe(3);
+    });
+
+    // Regression (F1203): verbosity was stripped by the schema and never saved.
+    it('persists verbosity under communication/verbosity', async () => {
+      const res = await app.request('/profile/quick', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ communicationStyle: 'formal', verbosity: 'concise' }),
+      });
+
+      expect(res.status).toBe(200);
+      expect((await res.json()).data.updated).toBe(2);
+      expect(mockStore.set).toHaveBeenCalledWith('communication', 'verbosity', 'concise');
+    });
+
+    it('rejects an unknown verbosity value', async () => {
+      const res = await app.request('/profile/quick', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ verbosity: 'verbose' }),
+      });
+
+      expect(res.status).toBe(400);
+      expect(mockStore.set).not.toHaveBeenCalled();
     });
   });
 

@@ -311,24 +311,31 @@ export const workflowCopilotSchema = z.object({
 
 // ─── Artifacts ───────────────────────────────────────────────────
 
+// Bounds mirror the `artifacts` table (db/schema/coding-agents.ts): title
+// VARCHAR(200), dashboard_size CHECK (small|medium|large|full),
+// dashboard_position INTEGER. Looser bounds turned schema-valid requests into
+// Postgres errors (HTTP 500).
+const ARTIFACT_TITLE_MAX = 200;
+const artifactDashboardSizeSchema = z.enum(['small', 'medium', 'large', 'full']);
+
 export const createArtifactSchema = z.object({
-  title: z.string().min(1).max(500),
+  title: z.string().min(1).max(ARTIFACT_TITLE_MAX),
   type: z.enum(['html', 'svg', 'markdown', 'form', 'chart', 'react']),
   content: z.string().min(1).max(500000),
   conversationId: z.string().max(200).optional(),
   dataBindings: z.array(z.record(z.string(), z.unknown())).max(50).optional(),
   pinToDashboard: z.boolean().optional(),
-  dashboardSize: z.string().max(50).optional(),
+  dashboardSize: artifactDashboardSizeSchema.optional(),
   tags: z.array(z.string().max(100)).max(50).optional(),
 });
 
 export const updateArtifactSchema = z.object({
-  title: z.string().min(1).max(500).optional(),
+  title: z.string().min(1).max(ARTIFACT_TITLE_MAX).optional(),
   content: z.string().min(1).max(500000).optional(),
   dataBindings: z.array(z.record(z.string(), z.unknown())).max(50).optional(),
   pinned: z.boolean().optional(),
-  dashboardPosition: z.number().int().min(0).optional(),
-  dashboardSize: z.string().max(50).optional(),
+  dashboardPosition: z.number().int().min(0).max(2147483647).optional(),
+  dashboardSize: artifactDashboardSizeSchema.optional(),
   tags: z.array(z.string().max(100)).max(50).optional(),
 });
 

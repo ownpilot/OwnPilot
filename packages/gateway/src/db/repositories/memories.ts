@@ -98,9 +98,13 @@ function parseEmbedding(value: number[] | string | null): number[] | undefined {
  * Uses simple string normalization + hash for cross-platform compatibility.
  * AGENT-HIGH-003: Memory Deduplication - Content hash fallback for embedding gap
  */
-function computeContentHash(content: string): string {
+function normalizeForDedup(content: string): string {
   // Normalize: lowercase, trim, collapse whitespace
-  const normalized = content.toLowerCase().trim().replace(/\s+/g, ' ');
+  return content.toLowerCase().trim().replace(/\s+/g, ' ');
+}
+
+function computeContentHash(content: string): string {
+  const normalized = normalizeForDedup(content);
 
   // Simple hash function (FNV-1a variant)
   let hash = 0x811c9dc5;
@@ -111,6 +115,16 @@ function computeContentHash(content: string): string {
 
   // Convert to hex string (8 chars)
   return (hash >>> 0).toString(16).padStart(8, '0');
+}
+
+/**
+ * Importance is a 0..1 score (the table has a CHECK constraint). Only the HTTP
+ * route validates it; LLM tool paths merely type-check `number`, so clamp here
+ * rather than let one out-of-range value abort the write.
+ */
+function clampImportance(value: number | undefined, fallback: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.min(1, Math.max(0, value));
 }
 
 function rowToMemory(row: MemoryRow): Memory {
@@ -170,7 +184,7 @@ export class MemoriesRepository extends BaseRepository {
         input.embeddingModelId ?? null,
         input.source ?? null,
         input.sourceId ?? null,
-        input.importance ?? 0.5,
+        clampImportance(input.importance, 0.5),
         JSON.stringify(input.tags ?? []),
         input.accessCount ?? 0,
         now,
@@ -229,7 +243,9 @@ export class MemoriesRepository extends BaseRepository {
     `,
       [
         input.content ?? null,
-        input.importance ?? null,
+        input.importance === undefined
+          ? null
+          : clampImportance(input.importance, existing.importance),
         input.tags ? JSON.stringify(input.tags) : null,
         input.metadata ? JSON.stringify(input.metadata) : null,
         now,
@@ -262,6 +278,16 @@ export class MemoriesRepository extends BaseRepository {
     const deleted = result.changes > 0;
 
     if (deleted) {
+      // A chunked (long) memory keeps its full text in child chunk rows too;
+      // delete them with the parent so the forgotten content is not still
+      // listed/searched/recalled through the orphaned chunks.
+      await this.execute(
+        `DELETE FROM memories
+         WHERE user_id = $1 AND source = 'chunk' AND source_id = $2
+           AND metadata->>'parentId' = $2`,
+        [this.userId, id]
+      );
+
       getEventSystem().emit('resource.deleted', 'memories-repository', {
         resourceType: 'memory',
         id,
@@ -620,18 +646,22 @@ export class MemoriesRepository extends BaseRepository {
 
     // AGENT-HIGH-003: Content hash fallback for embedding gap
     // Compute content hash and check for duplicates before embedding is generated
+    // The hash is only 32 bits, so a match is a candidate: confirm the
+    // normalized content is really equal before treating it as a duplicate.
     const contentHash = computeContentHash(content);
     const hashSql = `
       SELECT * FROM memories
       WHERE user_id = $1
         AND content_hash = $2
         ${type ? 'AND type = $3' : ''}
-      LIMIT 1
+      LIMIT 20
     `;
     const hashParams: unknown[] = [this.userId, contentHash];
     if (type) hashParams.push(type);
 
-    const hashRow = await this.queryOne<MemoryRow>(hashSql, hashParams);
+    const normalized = normalizeForDedup(content);
+    const hashRows = await this.query<MemoryRow>(hashSql, hashParams);
+    const hashRow = hashRows.find((row) => normalizeForDedup(row.content) === normalized);
     if (hashRow) return rowToMemory(hashRow);
 
     // Final fallback: exact text match (for backwards compatibility with old memories)
@@ -672,7 +702,7 @@ export class MemoriesRepository extends BaseRepository {
     const existing = await this.get(id, false);
     if (!existing) return null;
 
-    const newImportance = Math.min(1, existing.importance + amount);
+    const newImportance = clampImportance(existing.importance + amount, existing.importance);
     return this.update(id, { importance: newImportance });
   }
 

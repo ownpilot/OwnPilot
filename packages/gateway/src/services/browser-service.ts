@@ -10,6 +10,7 @@ import { existsSync } from 'node:fs';
 import type { Browser, Page, SerializedAXNode } from 'puppeteer-core';
 import { hasPII, detectPII } from '@ownpilot/core/privacy';
 import { getLog, getConfigCenter } from '@ownpilot/core/services';
+import { silentCatch } from '@ownpilot/core/utils';
 import { isBlockedUrl, isPrivateUrlAsync } from '../utils/ssrf.js';
 
 const log = getLog('BrowserService');
@@ -208,6 +209,8 @@ export class BrowserService {
   private browser: Browser | null = null;
   private browserLaunch: Promise<Browser> | null = null;
   private sessions = new Map<string, PageSession>();
+  /** In-flight page creation per user — overlapping callers share one tab. */
+  private pageCreation = new Map<string, Promise<Page>>();
   private cleanupTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor() {
@@ -662,6 +665,20 @@ export class BrowserService {
       return existing.page;
     }
 
+    // Single-flight per user: overlapping calls (parallel tool calls in one
+    // agent turn) would otherwise both miss the session while the first tab is
+    // still being created, both open a tab, and the second sessions.set()
+    // would orphan the first — never closed by closePage()/cleanup (F282).
+    const pending = this.pageCreation.get(userId);
+    if (pending) return pending;
+    const creation = this.createPage(userId).finally(() => {
+      this.pageCreation.delete(userId);
+    });
+    this.pageCreation.set(userId, creation);
+    return creation;
+  }
+
+  private async createPage(userId: string): Promise<Page> {
     // Check page limit
     const userPageCount = [...this.sessions.values()].filter((s) => s.userId === userId).length;
     if (userPageCount >= MAX_PAGES_PER_USER) {
@@ -757,6 +774,14 @@ export class BrowserService {
       ],
     });
 
+    try {
+      await this.installBrowserGuards(browser);
+    } catch (err) {
+      // Fail closed: never hand out a browser without the browser-wide guard.
+      await browser.close().catch(silentCatch('browser.guardInstallFailed.close'));
+      throw err;
+    }
+
     browser.on('disconnected', () => {
       log.info('Browser disconnected');
       this.browser = null;
@@ -766,6 +791,41 @@ export class BrowserService {
     log.info('Browser launched', { executablePath: execPath });
     this.browser = browser;
     return browser;
+  }
+
+  /**
+   * Browser-wide SSRF guard + popup policy (F280). The per-page request
+   * interceptor only sees the session's own tab: popups / new tabs
+   * (window.open, target=_blank) and service workers are separate targets, so
+   * a hostile page could reach loopback/private/metadata addresses through
+   * them. A Fetch interceptor on the BROWSER target pauses every HTTP(S)
+   * request of every target and applies the same policy. Popups are closed on
+   * sight — no tool can act on them, so they would only leak tabs.
+   */
+  private async installBrowserGuards(browser: Browser): Promise<void> {
+    const cdp = await browser.target().createCDPSession();
+    cdp.on('Fetch.requestPaused', (event) => {
+      void (async () => {
+        const url = event.request.url;
+        if (isBlockedUrl(url) || (await isPrivateUrlAsync(url))) {
+          await cdp.send('Fetch.failRequest', {
+            requestId: event.requestId,
+            errorReason: 'BlockedByClient',
+          });
+        } else {
+          await cdp.send('Fetch.continueRequest', { requestId: event.requestId });
+        }
+      })().catch(silentCatch('browser.guard.requestGone'));
+    });
+    await cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
+
+    browser.on('targetcreated', (target) => {
+      if (target.type() !== 'page' || !target.opener()) return;
+      void target
+        .page()
+        .then((popup) => popup?.close())
+        .catch(silentCatch('browser.popup.alreadyClosed'));
+    });
   }
 
   // --------------------------------------------------------------------------

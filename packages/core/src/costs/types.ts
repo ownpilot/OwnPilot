@@ -59,6 +59,10 @@ export interface ModelPricing {
   inputPricePerMillion: number;
   /** Output price per 1M tokens (USD) */
   outputPricePerMillion: number;
+  /** Price per 1M prompt tokens read from the provider's cache (USD) */
+  cacheReadPricePerMillion?: number;
+  /** Price per 1M prompt tokens written to the provider's cache (USD) */
+  cacheWritePricePerMillion?: number;
   /** Context window size */
   contextWindow: number;
   /** Max output tokens */
@@ -71,10 +75,18 @@ export interface ModelPricing {
   updatedAt: string;
 }
 
+/** How much of a request's input went through the provider's prompt cache. */
+export interface CacheTokenCounts {
+  /** Input tokens read from the cache */
+  cachedTokens?: number;
+  /** Input tokens written to the cache */
+  cacheWriteTokens?: number;
+}
+
 /**
  * Usage record for a single API call
  */
-export interface UsageRecord {
+export interface UsageRecord extends CacheTokenCounts {
   /** Unique record ID */
   id: string;
   /** Timestamp */

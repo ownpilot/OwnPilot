@@ -178,6 +178,23 @@ CREATE TABLE IF NOT EXISTS job_history (
 
 -- Provider metrics for telemetry-based routing (gap 24.4).
 -- Tracks latency, error rates, token usage, cost per provider/model.
+-- Usage records (UsageTracker DB persistence — costs survive restarts).
+-- Previously only in archive/033_usage_records.sql, so fresh installs never had it.
+CREATE TABLE IF NOT EXISTS usage_records (
+  id TEXT PRIMARY KEY,
+  user_id TEXT,
+  provider TEXT NOT NULL,
+  model TEXT NOT NULL,
+  input_tokens INTEGER DEFAULT 0,
+  output_tokens INTEGER DEFAULT 0,
+  cost DECIMAL(10, 6) DEFAULT 0,
+  latency_ms DECIMAL(10, 2) DEFAULT 0,
+  request_type TEXT DEFAULT 'chat',
+  error TEXT,
+  session_id TEXT,
+  timestamp TIMESTAMPTZ DEFAULT NOW()
+);
+
 CREATE TABLE IF NOT EXISTS provider_metrics (
   id                  TEXT        PRIMARY KEY,
   provider_id         TEXT        NOT NULL,
@@ -322,6 +339,9 @@ CREATE TABLE IF NOT EXISTS system_settings (
 
 export const CORE_INDEXES_SQL = `
 -- Core indexes
+CREATE INDEX IF NOT EXISTS idx_usage_records_timestamp ON usage_records(timestamp DESC);
+CREATE INDEX IF NOT EXISTS idx_usage_records_user_timestamp ON usage_records(user_id, timestamp DESC);
+CREATE INDEX IF NOT EXISTS idx_usage_records_provider ON usage_records(provider);
 CREATE INDEX IF NOT EXISTS idx_conversations_user ON conversations(user_id);
 CREATE INDEX IF NOT EXISTS idx_conversations_updated ON conversations(updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_conversations_archived ON conversations(is_archived);

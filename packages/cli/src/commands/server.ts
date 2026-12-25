@@ -15,10 +15,9 @@ import {
 } from '@ownpilot/gateway/config';
 import { settingsRepo } from '@ownpilot/gateway/db';
 import { replaceShutdownSignalHandlers } from './shutdown-signals.js';
+import { resolveGatewayAuth } from './gateway-auth.js';
 
 // Database settings keys for gateway config
-const GATEWAY_API_KEYS_KEY = 'gateway_api_keys';
-const GATEWAY_JWT_SECRET_KEY = 'gateway_jwt_secret';
 const GATEWAY_RATE_LIMIT_MAX_KEY = 'gateway_rate_limit_max';
 const GATEWAY_RATE_LIMIT_WINDOW_KEY = 'gateway_rate_limit_window_ms';
 
@@ -48,26 +47,8 @@ export async function startServer(options: ServerOptions): Promise<void> {
     ],
   };
 
-  // Configure auth from database
-  if (options.auth !== false) {
-    // Check database first, then fall back to ENV for backward compatibility
-    const dbApiKeys = await settingsRepo.get<string>(GATEWAY_API_KEYS_KEY);
-    const dbJwtSecret = await settingsRepo.get<string>(GATEWAY_JWT_SECRET_KEY);
-
-    const apiKeys =
-      dbApiKeys?.split(',').filter(Boolean) ?? process.env.API_KEYS?.split(',').filter(Boolean);
-    const jwtSecret = dbJwtSecret ?? process.env.JWT_SECRET;
-
-    if (apiKeys && apiKeys.length > 0) {
-      config.auth = { type: 'api-key', apiKeys };
-    } else if (jwtSecret) {
-      config.auth = { type: 'jwt', jwtSecret };
-    } else {
-      config.auth = { type: 'none' };
-    }
-  } else {
-    config.auth = { type: 'none' };
-  }
+  // Configure auth from database (ENV fallback) — shared with `ownpilot start`
+  config.auth = options.auth !== false ? await resolveGatewayAuth() : { type: 'none' };
 
   // Configure rate limiting from database
   if (options.rateLimit !== false) {

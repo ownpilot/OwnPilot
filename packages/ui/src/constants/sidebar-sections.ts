@@ -166,7 +166,7 @@ export const SIDEBAR_DATA_SECTIONS: Record<string, SidebarDataSectionDef> = {
   agents: {
     id: 'agents',
     icon: Bot,
-    route: '/agents',
+    route: '/agents/profiles',
     group: 'ai',
     maxItems: 5,
     showPlus: true,
@@ -174,7 +174,7 @@ export const SIDEBAR_DATA_SECTIONS: Record<string, SidebarDataSectionDef> = {
       agentsApi
         .list()
         .then((items: { id: string; name: string }[]) =>
-          items.slice(0, 5).map((a) => ({ id: a.id, label: a.name, route: `/agents` }))
+          items.slice(0, 5).map((a) => ({ id: a.id, label: a.name, route: '/agents/profiles' }))
         ),
   },
   claws: {
@@ -257,7 +257,7 @@ export const SIDEBAR_DATA_SECTIONS: Record<string, SidebarDataSectionDef> = {
               e.status === 'running'
                 ? ({ tone: 'running', title: 'running' } as SidebarItemBadge)
                 : e.status === 'failed'
-                  ? ({ tone: 'failed', title: e.error ?? 'failed' } as SidebarItemBadge)
+                  ? ({ tone: 'failed', title: 'failed' } as SidebarItemBadge)
                   : undefined,
           }))
         )

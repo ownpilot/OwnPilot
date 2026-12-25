@@ -3,7 +3,7 @@
  * Shows a timeline of node results with resolved args, outputs, errors.
  */
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router';
 import { workflowsApi } from '../api';
 import { silentCatch } from '../utils/ignore-error';
@@ -65,18 +65,35 @@ export function WorkflowLogViewerPage() {
   const [viewMode, setViewMode] = useState<'list' | 'timeline'>('list');
   const [isReplaying, setIsReplaying] = useState(false);
 
+  // False once unmounted: a replay stream that finishes later must not navigate.
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
   useEffect(() => {
     if (!logId) return;
+    // The page is reused when :logId changes (e.g. after Re-run); a late
+    // response for the previous log must not replace the current one.
+    let stale = false;
+    setLog(null);
+    setIsLoading(true);
     (async () => {
       try {
         const data = await workflowsApi.logDetail(logId);
-        setLog(data);
+        if (!stale) setLog(data);
       } catch {
-        navigate('/workflows');
+        if (!stale) navigate('/workflows');
       } finally {
-        setIsLoading(false);
+        if (!stale) setIsLoading(false);
       }
     })();
+    return () => {
+      stale = true;
+    };
   }, [logId, navigate]);
 
   const toggleNode = useCallback((nodeId: string) => {
@@ -127,18 +144,23 @@ export function WorkflowLogViewerPage() {
 
   useEffect(() => {
     if (!log?.workflowId) return;
+    let stale = false;
     workflowsApi
       .get(log.workflowId)
-      .then((wf) =>
+      .then((wf) => {
+        if (stale) return;
         setWorkflowNodes(
           wf.nodes.map((n) => ({
             id: n.id,
             type: n.type,
             data: n.data as Record<string, unknown>,
           }))
-        )
-      )
+        );
+      })
       .catch(silentCatch('workflowLog.get'));
+    return () => {
+      stale = true;
+    };
   }, [log?.workflowId]);
 
   // Build node list for ExecutionTimeline, using workflow labels when available
@@ -163,25 +185,28 @@ export function WorkflowLogViewerPage() {
       if (!reader) return;
       const decoder = new TextDecoder();
       let newLogId: string | null = null;
+      // Read boundaries are arbitrary: carry the trailing partial line over to
+      // the next read, or an event split across two reads is dropped.
+      let buffer = '';
       let done = false;
       while (!done) {
         const { value, done: streamDone } = await reader.read();
         done = streamDone;
-        if (value) {
-          const text = decoder.decode(value, { stream: true });
-          for (const line of text.split('\n')) {
-            if (line.startsWith('data: ')) {
-              try {
-                const evt = JSON.parse(line.slice(6));
-                if (evt.type === 'done' && evt.logId) newLogId = evt.logId;
-              } catch {
-                /* skip non-JSON lines */
-              }
+        buffer += value ? decoder.decode(value, { stream: !done }) : decoder.decode();
+        const lines = buffer.split('\n');
+        buffer = done ? '' : (lines.pop() ?? '');
+        for (const line of lines) {
+          if (line.startsWith('data: ')) {
+            try {
+              const evt = JSON.parse(line.slice(6));
+              if (evt.type === 'done' && evt.logId) newLogId = evt.logId;
+            } catch {
+              /* skip non-JSON lines */
             }
           }
         }
       }
-      if (newLogId) {
+      if (newLogId && mountedRef.current) {
         navigate(`/workflows/logs/${newLogId}`);
       }
     } catch {

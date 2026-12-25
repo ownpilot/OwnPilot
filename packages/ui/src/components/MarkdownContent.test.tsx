@@ -604,14 +604,39 @@ After`}
     expect(html).toContain('<em>italic</em>');
   });
 
-  it('renders image with alt text and safe src', () => {
+  it('does not auto-load remote images; renders a click-to-load placeholder instead', () => {
+    // Remote markdown images are attacker-controllable (inbound channel
+    // messages, prompt-injected replies): fetching them on render leaks a read
+    // receipt / IP and can exfiltrate data written into the URL.
     const html = renderToStaticMarkup(
-      <MarkdownContent content="![Logo](https://example.com/logo.png)" />
+      <MarkdownContent
+        content={[
+          '![Logo](https://example.com/logo.png)',
+          '![p](//attacker.example/p.png)',
+          '![u](HTTPS://ATTACKER.EXAMPLE/u.png)',
+          '| a | b |\n|---|---|\n| ![t](https://attacker.example/t.png) | 1 |',
+        ].join('\n\n')}
+      />
+    );
+
+    expect(html).not.toContain('<img');
+    expect(html).not.toContain('src=');
+    expect(html).toContain('[Image: Logo] Load from example.com');
+    expect(html).toContain('title="Load remote image from https://example.com/logo.png"');
+    expect(html.match(/Load from /g)).toHaveLength(4);
+  });
+
+  it('still renders app-produced workspace images immediately', () => {
+    const html = renderToStaticMarkup(
+      <MarkdownContent content="![Generated image](generated_images/a.png)" workspaceId="ws1" />
     );
 
     expect(html).toContain('<img');
-    expect(html).toContain('src="https://example.com/logo.png"');
-    expect(html).toContain('alt="Logo"');
+    expect(html).toContain(
+      'src="/api/v1/file-workspaces/ws1/file/generated_images/a.png?raw=true"'
+    );
+    expect(html).toContain('alt="Generated image"');
+    expect(html).not.toContain('Load from');
   });
 
   it('renders code block with language and compact maxHeight', () => {
@@ -639,11 +664,12 @@ After`}
     expect(html).toContain('const</');
   });
 
-  it('renders image fallback text when src has no alt', () => {
+  it('uses the remote host as the placeholder label when the image has no alt', () => {
     const html = renderToStaticMarkup(
       <MarkdownContent content="![](https://example.com/image.png)" />
     );
 
-    expect(html).toContain('src="https://example.com/image.png"');
+    expect(html).toContain('[Image: example.com] Load from example.com');
+    expect(html).not.toContain('<img');
   });
 });

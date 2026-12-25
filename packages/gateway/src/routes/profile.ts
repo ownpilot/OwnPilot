@@ -151,6 +151,15 @@ app.post('/data', async (c) => {
     }
 
     const { category, key, value, data, confidence, source, sensitive } = parsed.data;
+    // Same rule as GET /category/:category: an entry under any other name is
+    // stored but never read back by getProfile(), so the caller's "saved" is a lie.
+    if (!VALID_CATEGORIES.has(category)) {
+      return apiError(
+        c,
+        { code: ERROR_CODES.INVALID_INPUT, message: `Invalid category: ${category}` },
+        400
+      );
+    }
 
     const store = await getPersonalMemoryStore(LOCAL_OWNER_ID);
     const entry = await store.set(category as PersonalDataCategory, key, value as string, {
@@ -428,6 +437,7 @@ app.post('/quick', async (c) => {
       occupation,
       language,
       communicationStyle,
+      verbosity,
       autonomyLevel,
     } = parsed.data;
 
@@ -461,6 +471,10 @@ app.post('/quick', async (c) => {
     }
     if (communicationStyle) {
       await store.set('communication', 'style', communicationStyle);
+      count++;
+    }
+    if (verbosity) {
+      await store.set('communication', 'verbosity', verbosity);
       count++;
     }
     if (autonomyLevel) {

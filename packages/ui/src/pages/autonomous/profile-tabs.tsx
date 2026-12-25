@@ -8,7 +8,6 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { soulsApi, agentMessagesApi } from '../../api/endpoints/souls';
-import { agentsApi } from '../../api/endpoints/agents';
 import type {
   AgentSoul,
   HeartbeatLog,
@@ -70,7 +69,6 @@ export function TabContent({ children }: { children: React.ReactNode }) {
 // =============================================================================
 
 export function OverviewTab({
-  agentId,
   soul,
   agentData,
   stats,
@@ -152,19 +150,13 @@ export function OverviewTab({
       const modelToSave = editModel || 'default';
 
       if (soul) {
-        // Update soul agent via agents API (main agent record)
-        await agentsApi.update(agentId, {
-          provider: providerToSave,
-          model: modelToSave,
-        });
-
         // Update soul provider configuration
         await soulsApi.update(soul.agentId, {
           provider: {
             providerId: providerToSave,
             modelId: modelToSave,
-            fallbackProviderId: editFallbackProvider || undefined,
-            fallbackModelId: editFallbackModel || undefined,
+            fallbackProviderId: editFallbackProvider || null,
+            fallbackModelId: editFallbackModel || null,
           },
         });
       } else {
@@ -175,8 +167,8 @@ export function OverviewTab({
       toast.success('Provider configuration updated');
       setIsEditingProvider(false);
       onUpdate();
-    } catch {
-      toast.error('Failed to update');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Failed to update');
     }
   };
 
@@ -184,16 +176,13 @@ export function OverviewTab({
     <div className="space-y-4">
       {/* Stat cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <StatCard
-          label="Heartbeat Cycles"
-          value={String(stats?.totalCycles ?? heartbeats.length)}
-        />
+        <StatCard label="Heartbeat Cycles" value={stats ? String(stats.totalCycles) : '—'} />
         <StatCard
           label="Success Rate"
           value={stats ? `${((1 - stats.failureRate) * 100).toFixed(0)}%` : '—'}
         />
-        <StatCard label="Total Cost" value={stats ? formatCost(stats.totalCost) : '$0.00'} />
-        <StatCard label="Messages" value={String(messages.length)} />
+        <StatCard label="Total Cost" value={stats ? formatCost(stats.totalCost) : '—'} />
+        <StatCard label="Recent Messages" value={String(messages.length)} />
       </div>
 
       {/* Agent info */}
@@ -202,10 +191,10 @@ export function OverviewTab({
           Agent Info
         </h3>
         <div className="grid grid-cols-2 gap-2 text-xs">
-          <InfoRow label="Type" value="Soul Agent" />
+          <InfoRow label="Type" value="Scheduled profile" />
           {soul && (
             <>
-              <InfoRow label="Soul Version" value={`v${soul.evolution.version}`} />
+              <InfoRow label="Profile Version" value={`v${soul.evolution.version}`} />
               <InfoRow label="Autonomy Level" value={String(soul.autonomy.level)} />
               <InfoRow
                 label="Heartbeat"

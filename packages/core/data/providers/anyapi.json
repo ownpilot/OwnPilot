@@ -25,7 +25,7 @@
         "reasoning",
         "streaming"
       ],
-      "default": true,
+      "default": false,
       "releaseDate": "2026-04-24"
     },
     {
@@ -42,7 +42,7 @@
         "reasoning",
         "streaming"
       ],
-      "default": false,
+      "default": true,
       "releaseDate": "2026-04-24"
     },
     {
@@ -70,6 +70,7 @@
       "maxOutput": 128000,
       "inputPrice": 0,
       "outputPrice": 0,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -102,7 +103,7 @@
       "id": "anthropic/claude-sonnet-4-6",
       "name": "Claude Sonnet 4.6",
       "contextWindow": 1000000,
-      "maxOutput": 64000,
+      "maxOutput": 128000,
       "inputPrice": 0,
       "outputPrice": 0,
       "capabilities": [
@@ -183,6 +184,22 @@
       ],
       "default": false,
       "releaseDate": "2025-12-09"
+    },
+    {
+      "id": "mistralai/mistral-large-2512",
+      "name": "Mistral Large 3",
+      "contextWindow": 262144,
+      "maxOutput": 262144,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-12-02"
     },
     {
       "id": "deepseek/deepseek-r1",
@@ -293,6 +310,7 @@
       "maxOutput": 128000,
       "inputPrice": 0,
       "outputPrice": 0,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -311,6 +329,7 @@
       "maxOutput": 128000,
       "inputPrice": 0,
       "outputPrice": 0,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -339,7 +358,7 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2025-06-17"
+      "releaseDate": "2025-07-22"
     },
     {
       "id": "google/gemini-2.5-flash",
@@ -386,6 +405,7 @@
       "maxOutput": 100000,
       "inputPrice": 0,
       "outputPrice": 0,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -404,6 +424,7 @@
       "maxOutput": 100000,
       "inputPrice": 0,
       "outputPrice": 0,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -450,12 +471,28 @@
       "releaseDate": "2025-04-14"
     },
     {
+      "id": "perplexity/sonar-pro",
+      "name": "Sonar Pro",
+      "contextWindow": 200000,
+      "maxOutput": 8192,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "capabilities": [
+        "chat",
+        "vision",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-01-21"
+    },
+    {
       "id": "openai/o3-mini",
       "name": "o3-mini",
       "contextWindow": 200000,
       "maxOutput": 100000,
       "inputPrice": 0,
       "outputPrice": 0,
+      "temperature": false,
       "capabilities": [
         "chat",
         "function_calling",
@@ -465,22 +502,6 @@
       ],
       "default": false,
       "releaseDate": "2024-12-20"
-    },
-    {
-      "id": "mistralai/mistral-large-2512",
-      "name": "Mistral Large 3",
-      "contextWindow": 262144,
-      "maxOutput": 262144,
-      "inputPrice": 0,
-      "outputPrice": 0,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2024-11-01"
     },
     {
       "id": "cohere/command-r-plus-08-2024",
@@ -508,21 +529,6 @@
         "chat",
         "vision",
         "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2024-01-01"
-    },
-    {
-      "id": "perplexity/sonar-pro",
-      "name": "Sonar Pro",
-      "contextWindow": 200000,
-      "maxOutput": 8192,
-      "inputPrice": 0,
-      "outputPrice": 0,
-      "capabilities": [
-        "chat",
-        "vision",
         "streaming"
       ],
       "default": false,

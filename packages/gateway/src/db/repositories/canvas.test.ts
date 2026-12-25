@@ -134,6 +134,34 @@ describe('CanvasRepository', () => {
       expect(params).toContain('canv-1');
       expect(result?.content).toBe('updated');
     });
+
+    it('writes only the supplied columns so a concurrent move is not reverted (F592)', async () => {
+      // The pre-read snapshot (x/y from makeRow) must never be written back:
+      // a content-only update overlapping a drag would otherwise undo the drag.
+      mockAdapter.queryOne.mockResolvedValueOnce(makeRow({ x: 10, y: 20 }));
+      mockAdapter.query.mockResolvedValueOnce([]);
+      mockAdapter.queryOne.mockResolvedValueOnce(makeRow({ content: 'updated' }));
+
+      await repo.update('canv-1', { content: 'updated' });
+
+      const [sql, params] = mockAdapter.query.mock.calls[0] as [string, unknown[]];
+      expect(sql).toBe(
+        'UPDATE canvas_elements SET content = $1, updated_at = NOW() WHERE id = $2 AND user_id = $3'
+      );
+      expect(params).toEqual(['updated', 'canv-1', 'default']);
+    });
+
+    it('writes style = NULL when style is explicitly cleared', async () => {
+      mockAdapter.queryOne.mockResolvedValueOnce(makeRow());
+      mockAdapter.query.mockResolvedValueOnce([]);
+      mockAdapter.queryOne.mockResolvedValueOnce(makeRow());
+
+      await repo.update('canv-1', { style: null });
+
+      const [sql, params] = mockAdapter.query.mock.calls[0] as [string, unknown[]];
+      expect(sql).toContain('SET style = $1, updated_at = NOW()');
+      expect(params).toEqual([null, 'canv-1', 'default']);
+    });
   });
 
   describe('move', () => {

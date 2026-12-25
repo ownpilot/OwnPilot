@@ -21,6 +21,13 @@ import type { ClawState } from '@ownpilot/core/services/claw';
 
 const log = getLog('PulseMetricsService');
 
+/** States after which ClawManager has already emitted (or will emit) claw.stopped. */
+const TERMINAL_CLAW_STATES: ReadonlySet<ClawState> = new Set<ClawState>([
+  'stopped',
+  'completed',
+  'failed',
+]);
+
 // Per-claw state
 interface TrackedClaw {
   circuitBreaker: ClawCircuitBreaker;
@@ -58,8 +65,10 @@ export class PulseMetricsService {
     const eventSystem = getEventSystem();
 
     // Subscribe to claw cycle summaries
+    // The event bus delivers TypedEvent envelopes: the emitter's payload is
+    // under `event.data` (ClawManager emits via emit(type, source, data)).
     const onCycleSummary: EventHandler = (event) => {
-      const summary = (event as { payload?: ClawCycleSummary }).payload;
+      const summary = event.data as ClawCycleSummary | undefined;
       if (!summary?.clawId) return;
       this.recordClawCycle(summary);
     };
@@ -70,7 +79,7 @@ export class PulseMetricsService {
 
     // Register newly started claws
     const onClawStarted: EventHandler = (event) => {
-      const payload = (event as { payload?: { clawId?: string } }).payload;
+      const payload = event.data as { clawId?: string } | undefined;
       if (payload?.clawId) this.registerClaw(payload.clawId);
     };
     eventSystem.on('claw.started' as never, onClawStarted as EventHandler);
@@ -80,7 +89,7 @@ export class PulseMetricsService {
 
     // Unregister stopped claws
     const onClawStopped: EventHandler = (event) => {
-      const payload = (event as { payload?: { clawId?: string } }).payload;
+      const payload = event.data as { clawId?: string } | undefined;
       if (payload?.clawId) this.unregisterClaw(payload.clawId);
     };
     eventSystem.on('claw.stopped' as never, onClawStopped as EventHandler);
@@ -136,6 +145,10 @@ export class PulseMetricsService {
   private recordClawCycle(summary: ClawCycleSummary): void {
     let tracked = this.claws.get(summary.clawId);
     if (!tracked) {
+      // A cycle that was in flight when its claw stopped publishes its summary
+      // AFTER claw.stopped, carrying the terminal state. Registering it would
+      // resurrect a stopped claw that nothing ever unregisters again.
+      if (TERMINAL_CLAW_STATES.has(summary.state)) return;
       // Race: claw.started might not have fired yet. Register on first summary.
       this.registerClaw(summary.clawId);
       tracked = this.claws.get(summary.clawId)!;

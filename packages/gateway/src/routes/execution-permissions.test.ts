@@ -438,6 +438,94 @@ describe('Execution Permissions Routes', () => {
   });
 
   // ========================================================================
+  // Concurrent writes (F790) / non-object bodies (F794)
+  // ========================================================================
+
+  describe('write serialization and body shape', () => {
+    const putJson = (body: unknown) =>
+      app.request('/exec', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+
+    async function drainEventLoop(turns = 50) {
+      for (let i = 0; i < turns; i++) await new Promise<void>((r) => setImmediate(r));
+    }
+
+    it('serializes overlapping PUTs so a later write cannot revert an earlier one', async () => {
+      // Model the repo's read-modify-write: snapshot first, write after an await.
+      let state: Record<string, unknown> = { ...ENABLED_PERMISSIONS, execute_shell: 'allowed' };
+      let releaseFirst!: () => void;
+      let firstEntered!: () => void;
+      const entered = new Promise<void>((r) => (firstEntered = r));
+      const gate = new Promise<void>((r) => (releaseFirst = r));
+      let calls = 0;
+      mockRepo.set.mockImplementation(async (_u: string, partial: Record<string, unknown>) => {
+        const snapshot = { ...state };
+        if (++calls === 1) {
+          firstEntered();
+          await gate;
+        }
+        state = { ...snapshot, ...partial };
+        return state;
+      });
+
+      const pA = putJson({ enabled: true });
+      await entered;
+      const pB = putJson({ execute_shell: 'blocked' });
+      await drainEventLoop();
+      // B must still be queued behind A — it may not snapshot the stale row.
+      expect(calls).toBe(1);
+      releaseFirst();
+      const [rA, rB] = await Promise.all([pA, pB]);
+
+      expect([rA.status, rB.status]).toEqual([200, 200]);
+      expect(calls).toBe(2);
+      expect(state.enabled).toBe(true);
+      expect(state.execute_shell).toBe('blocked');
+    });
+
+    it('a failed write does not block the next one', async () => {
+      mockRepo.set.mockRejectedValueOnce(new Error('db down'));
+      mockRepo.set.mockResolvedValueOnce(ENABLED_PERMISSIONS);
+
+      const [r1, r2] = await Promise.all([
+        putJson({ enabled: true }),
+        putJson({ execute_python: 'prompt' }),
+      ]);
+
+      expect(r1.status).toBe(500);
+      expect(r2.status).toBe(200);
+      expect(mockRepo.set).toHaveBeenCalledTimes(2);
+    });
+
+    it.each(['null', '[]', '42', '"x"'])('PUT rejects non-object body %s with 400', async (raw) => {
+      const res = await app.request('/exec', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: raw,
+      });
+
+      expect(res.status).toBe(400);
+      const json = await res.json();
+      expect(json.error.code).toBe('VALIDATION_ERROR');
+      expect(mockRepo.set).not.toHaveBeenCalled();
+    });
+
+    it('approval resolve rejects a null body with 400', async () => {
+      const res = await app.request('/exec/approvals/approval-1/resolve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: 'null',
+      });
+
+      expect(res.status).toBe(400);
+      expect(mockResolveApproval).not.toHaveBeenCalled();
+    });
+  });
+
+  // ========================================================================
   // POST /exec/reset
   // ========================================================================
 

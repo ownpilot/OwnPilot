@@ -8,6 +8,7 @@
  * `services/chat/streaming.ts` re-exports these for chat-internal callers.
  */
 
+import type { TokenUsage } from '@ownpilot/core/agent';
 import type { streamSSE } from 'hono/streaming';
 import type { getAgent } from './agent/service.js';
 import type { McpToolEvent } from '../mcp/mcp-events.js';
@@ -28,9 +29,10 @@ export interface StreamingConfig {
 /** Accumulated state from streaming, available after stream completes. */
 export interface StreamState {
   streamedContent: string;
-  lastUsage:
-    | { promptTokens: number; completionTokens: number; totalTokens: number; cachedTokens?: number }
-    | undefined;
+  /** Usage of the most recent model call (not the whole tool loop). */
+  lastUsage: TokenUsage | undefined;
+  /** Usage of the whole run, once it has finished. */
+  runUsage?: TokenUsage;
   traceToolCalls: Array<{
     name: string;
     arguments?: Record<string, unknown>;

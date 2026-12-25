@@ -1,5 +1,5 @@
 import { Link } from 'react-router';
-import { Github, Shield, Heart } from 'lucide-react';
+import { Github, Shield, Heart } from '@/components/icons';
 
 const footerLinks = {
   Product: [

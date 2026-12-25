@@ -29,13 +29,7 @@ import {
   deleteProviderOAuthOverride,
 } from '../services/app-settings.js';
 import { getAvailableProviders } from '@ownpilot/core/agent';
-import {
-  apiResponse,
-  apiError,
-  ERROR_CODES,
-  sanitizeProviderName,
-  zodValidationError,
-} from './helpers.js';
+import { apiResponse, apiError, ERROR_CODES, zodValidationError } from './helpers.js';
 import { getLog } from '../services/log.js';
 import { uiSessionMiddleware } from '../middleware/ui-session.js';
 import { validateBody, ValidationError } from '../middleware/validation.js';
@@ -49,6 +43,15 @@ const app = new Hono();
 app.use('*', uiSessionMiddleware);
 
 const ProviderBody = z.object({ provider: z.string().min(1).max(64) });
+
+/** Provider IDs are catalog/storage keys, not environment variable names. */
+function resolveProviderId(raw: string): string | null {
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(raw)) return null;
+  const catalog = getAvailableProviders();
+  return catalog.includes(raw)
+    ? raw
+    : (catalog.find((id) => id.toLowerCase() === raw.toLowerCase()) ?? raw);
+}
 
 /**
  * POST /auth/oauth/device/start
@@ -64,7 +67,7 @@ app.post('/oauth/device/start', async (c) => {
     return apiError(c, { code: ERROR_CODES.INVALID_INPUT, message: 'Invalid JSON body' }, 400);
   }
 
-  const provider = sanitizeProviderName(parsed.provider);
+  const provider = resolveProviderId(parsed.provider);
   if (!provider) {
     return apiError(c, { code: ERROR_CODES.INVALID_INPUT, message: 'Invalid provider id' }, 400);
   }
@@ -105,7 +108,7 @@ app.post('/oauth/device/poll', async (c) => {
     return apiError(c, { code: ERROR_CODES.INVALID_INPUT, message: 'Invalid JSON body' }, 400);
   }
 
-  const provider = sanitizeProviderName(parsed.provider);
+  const provider = resolveProviderId(parsed.provider);
   if (!provider) {
     return apiError(c, { code: ERROR_CODES.INVALID_INPUT, message: 'Invalid provider id' }, 400);
   }
@@ -148,7 +151,7 @@ app.post('/signout', async (c) => {
     return apiError(c, { code: ERROR_CODES.INVALID_INPUT, message: 'Invalid JSON body' }, 400);
   }
 
-  const provider = sanitizeProviderName(parsed.provider);
+  const provider = resolveProviderId(parsed.provider);
   if (!provider) {
     return apiError(c, { code: ERROR_CODES.INVALID_INPUT, message: 'Invalid provider id' }, 400);
   }
@@ -205,7 +208,7 @@ const ConfigBody = z.object({
 
 function paramProvider(c: import('hono').Context): string | null {
   const raw = c.req.param('provider');
-  return raw ? sanitizeProviderName(raw) : null;
+  return raw ? resolveProviderId(raw) : null;
 }
 
 /**

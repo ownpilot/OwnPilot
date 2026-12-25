@@ -34,8 +34,8 @@ export function useAgents(): UseAgentsResult {
       if (crewsData.status === 'fulfilled') setCrews(crewsData.value.items);
 
       const failures: string[] = [];
-      if (soulsData.status === 'rejected') failures.push('souls');
-      if (crewsData.status === 'rejected') failures.push('crews');
+      if (soulsData.status === 'rejected') failures.push('profiles');
+      if (crewsData.status === 'rejected') failures.push('teams');
       setError(failures.length > 0 ? `Failed to load: ${failures.join(', ')}` : null);
     } finally {
       setIsLoading(false);
@@ -57,6 +57,8 @@ export function useAgents(): UseAgentsResult {
   // Sort: running first, then by name
   agents.sort((a, b) => {
     const statusOrder: Record<string, number> = {
+      needs_setup: -1,
+      scheduled: 0,
       running: 0,
       starting: 1,
       waiting: 2,

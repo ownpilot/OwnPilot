@@ -92,12 +92,20 @@ app.post('/test/:id', async (c) => {
     );
   }
 
+  // A client that disconnects must not leave the CLI running until the timeout.
+  const reqSignal = c.req.raw.signal;
+  if (reqSignal.aborted) {
+    return apiResponse(c, { success: false, error: 'Request aborted', provider: id });
+  }
+  let onAbort: (() => void) | undefined;
   try {
     const provider = createCliChatProvider({
       binary,
       model: def.defaultModel,
       timeout: 30_000,
     });
+    onAbort = () => provider.cancel();
+    reqSignal.addEventListener('abort', onAbort, { once: true });
 
     const result = await provider.complete({
       messages: [
@@ -129,6 +137,8 @@ app.post('/test/:id', async (c) => {
       error: getErrorMessage(error),
       provider: id,
     });
+  } finally {
+    if (onAbort) reqSignal.removeEventListener('abort', onAbort);
   }
 });
 

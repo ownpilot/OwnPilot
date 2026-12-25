@@ -14,17 +14,20 @@
  */
 
 import type { JobRecord } from '../../db/repositories/jobs.js';
+import { getJobsRepository } from '../../db/repositories/jobs.js';
 import { getToolService } from '@ownpilot/core/services';
 import type { IToolService } from '@ownpilot/core/services';
 import type {
   NodeResult,
+  SwitchNodeData,
   WorkflowNode,
   WorkflowEdge,
 } from '../../db/repositories/workflows/index.js';
 import { createWorkflowsRepository } from '../../db/repositories/workflows/index.js';
 import { JobQueueService } from '../job-queue-service.js';
 import { getLog } from '../log.js';
-import { getDownstreamNodes } from './dag-utils.js';
+import { computeSkippedNodes, getDownstreamNodes } from './dag-utils.js';
+import { nodeDataField } from './node-data.js';
 import { WORKFLOW_NODE_TYPES } from './node-types.js';
 
 const log = getLog('WorkflowNodeJobHandler');
@@ -52,8 +55,68 @@ export interface WorkflowNodePayload {
   orchestrateDownstream?: boolean;
 }
 
+/** Run statuses after which no queued node job of that run may execute. */
+const FINALIZED_RUN_STATUSES: ReadonlySet<string> = new Set(['completed', 'failed', 'cancelled']);
+
+/**
+ * Per-run tail of the node-result read-merge-write. The worker runs several
+ * jobs concurrently, and two nodes of one run that finish together would both
+ * read the log before either writes — the second write then drops the first
+ * node's result and the level waits for it until it times out. Serializing the
+ * merge per run (in-process; the worker lives in the gateway process) keeps
+ * every result.
+ */
+const persistTails = new Map<string, Promise<void>>();
+
+async function withRunPersistLock<T>(runId: string, fn: () => Promise<T>): Promise<T> {
+  const run = (persistTails.get(runId) ?? Promise.resolve()).then(fn);
+  const tail = run.then(
+    () => undefined,
+    () => undefined
+  );
+  persistTails.set(runId, tail);
+  try {
+    return await run;
+  } finally {
+    if (persistTails.get(runId) === tail) persistTails.delete(runId);
+  }
+}
+
 function isSuccessfulDependency(result: NodeResult | undefined): boolean {
   return result?.status === 'success' || result?.output !== undefined;
+}
+
+/**
+ * Whether a predecessor no longer blocks the node it feeds. Mirrors the
+ * in-process level loop in WorkflowService: a triggerNode never executes (it
+ * only defines how the run starts), and a 'skipped' predecessor is a not-taken
+ * condition / switch branch whose join computeSkippedNodes kept alive — a node
+ * fed only by dead edges is skipped itself and never enqueued. A predecessor
+ * that errored or has not run yet still blocks.
+ */
+function isSatisfiedDependency(
+  sourceId: string,
+  outputs: Record<string, NodeResult>,
+  nodeMap: Map<string, WorkflowNode>
+): boolean {
+  const result = outputs[sourceId];
+  if (isSuccessfulDependency(result) || result?.status === 'skipped') return true;
+  // A failed predecessor recovered by the global error handler: the in-process
+  // executor (workflow-service) runs its downstream when the handler is set to
+  // continueOnSuccess and is not itself the failed node — mirror that here.
+  if (result?.status === 'error') {
+    for (const node of nodeMap.values()) {
+      if (
+        node.type === 'errorHandlerNode' &&
+        node.id !== sourceId &&
+        nodeDataField(node, 'continueOnSuccess') === true
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+  return result === undefined && nodeMap.get(sourceId)?.type === 'triggerNode';
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -176,9 +239,25 @@ async function executeWorkflowNodeJob(job: JobRecord): Promise<Record<string, un
   }
 
   for (const edge of workflowSnapshot.edges) {
-    if (edge.target === nodeId && !isSuccessfulDependency(nodeOutputs[edge.source])) {
+    if (edge.target === nodeId && !isSatisfiedDependency(edge.source, nodeOutputs, nodeMap)) {
       throw new Error(`Upstream node ${edge.source} has not completed — cannot execute ${nodeId}`);
     }
+  }
+
+  // A job can be claimed long after it was enqueued (shared worker pool). If
+  // the run was cancelled, timed out or otherwise finalized meanwhile, running
+  // the node now would perform its side effects for a run the user was told
+  // had stopped. 'awaiting_approval' is NOT final: jobified nodes in the same
+  // level as an approval node run while the log is in that state.
+  const runLog = await repo.getLog(workflowRunId);
+  if (runLog && FINALIZED_RUN_STATUSES.has(runLog.status)) {
+    log.info('Skipping workflow node job — run already finalized', {
+      jobId: job.id,
+      nodeId,
+      workflowRunId,
+      runStatus: runLog.status,
+    });
+    return { nodeId, status: 'skipped', completedAt: new Date().toISOString() };
   }
 
   const toolService = getToolService() as IToolService;
@@ -191,17 +270,40 @@ async function executeWorkflowNodeJob(job: JobRecord): Promise<Record<string, un
   // Persist node output to workflow log (enables crash recovery). Merge with
   // the latest log state so parallel nodes in the same level do not clobber
   // each other's results when they started from the same payload snapshot.
-  const currentLog = await repo.getLog(workflowRunId);
-  const newNodeOutputs = {
-    ...nodeOutputs,
-    ...(currentLog?.nodeResults ?? {}),
-    [nodeId]: result,
-  };
-  await repo.persistNodeOutputs(workflowRunId, newNodeOutputs);
+  const { outputs: newNodeOutputs, finished } = await withRunPersistLock(
+    workflowRunId,
+    async () => {
+      const currentLog = await repo.getLog(workflowRunId);
+      let merged: Record<string, NodeResult> = {
+        ...nodeOutputs,
+        ...(currentLog?.nodeResults ?? {}),
+        [nodeId]: result,
+      };
+      // Recovery runs have no service level loop behind them: apply its
+      // branch / error skips and finalize the run once every node has a result.
+      if (orchestrateDownstream) {
+        const settled = settleRecoveredRun(workflowSnapshot.nodes, workflowSnapshot.edges, merged);
+        merged = settled.outputs;
+        if (settled.finished && currentLog?.status === 'running') {
+          await finalizeRecoveredRun(
+            repo,
+            workflowId,
+            workflowRunId,
+            merged,
+            settled.hasErrors,
+            currentLog.startedAt
+          );
+          return { outputs: merged, finished: true };
+        }
+      }
+      await repo.persistNodeOutputs(workflowRunId, merged);
+      return { outputs: merged, finished: false };
+    }
+  );
 
   // Service-orchestrated runs advance by topological level; recovery runs can
   // let workers enqueue the next unblocked nodes from persisted state.
-  if (orchestrateDownstream) {
+  if (orchestrateDownstream && !finished) {
     await enqueueUnblockedDownstream(
       workflowId,
       workflowRunId,
@@ -380,7 +482,8 @@ export function stopWorkflowNodeWorker(): void {
 
 /**
  * Check if any downstream nodes are now unblocked and enqueue them.
- * A node is unblocked when ALL its upstream dependencies have completed successfully.
+ * A node is unblocked when ALL its upstream dependencies are satisfied
+ * (isSatisfiedDependency).
  */
 async function enqueueUnblockedDownstream(
   workflowId: string,
@@ -398,7 +501,7 @@ async function enqueueUnblockedDownstream(
     // Check if all upstream nodes of this downstream node completed successfully
     const upstreamEdges = workflowEdges.filter((e) => e.target === downId);
     const allUpstreamComplete = upstreamEdges.every((e) =>
-      isSuccessfulDependency(nodeOutputs[e.source])
+      isSatisfiedDependency(e.source, nodeOutputs, nodeMap)
     );
 
     if (!allUpstreamComplete) continue;
@@ -437,6 +540,133 @@ async function enqueueUnblockedDownstream(
   }
 }
 
+/** Upper bound on queued workflow_node jobs scanned for one recovered run. */
+const RECOVERY_QUEUED_JOB_SCAN_LIMIT = 10_000;
+
+export interface RecoveredRunState {
+  /** Persisted results plus the skip markers derived from them. */
+  outputs: Record<string, NodeResult>;
+  /** Nodes without a result whose upstream nodes are all satisfied. */
+  ready: string[];
+  /** Every executable node has a result — the run can be finalized. */
+  finished: boolean;
+  hasErrors: boolean;
+}
+
+/**
+ * Apply WorkflowService's per-node post-processing to a recovered run.
+ *
+ * Recovery advances a run through the worker chain, not the service's level
+ * loop, which is where not-taken condition / switch branches and the
+ * downstream of a failed node are marked 'skipped' and the run is finalized.
+ * Without this, recovery executed the not-taken branch (a crash can persist the
+ * branch node's result before the service writes the skip markers, and nodes
+ * evaluated during recovery never got them) and never finalized the run.
+ * Mirrors the service: dead edges seed computeSkippedNodes; an error skips
+ * everything downstream unless a continue-on-success error handler exists.
+ */
+export function settleRecoveredRun(
+  nodes: WorkflowNode[],
+  edges: WorkflowEdge[],
+  persisted: Record<string, NodeResult>
+): RecoveredRunState {
+  const outputs: Record<string, NodeResult> = { ...persisted };
+  const executable = nodes.filter((n) => n.type !== 'triggerNode');
+  const skip = (ids: Iterable<string>) => {
+    for (const id of ids) {
+      if (!outputs[id]) {
+        outputs[id] = { nodeId: id, status: 'skipped', completedAt: new Date().toISOString() };
+      }
+    }
+  };
+  const errorHandler = executable.find((n) => n.type === 'errorHandlerNode');
+  const handlerContinues =
+    errorHandler !== undefined && nodeDataField(errorHandler, 'continueOnSuccess') === true;
+
+  for (const node of executable) {
+    const result = persisted[node.id];
+    if (!result) continue;
+    if (result.status === 'success' && result.branchTaken) {
+      let deadSeed: WorkflowEdge[] = [];
+      if (node.type === 'conditionNode') {
+        const skippedHandle = result.branchTaken === 'true' ? 'false' : 'true';
+        deadSeed = edges.filter(
+          (e) => e.source === node.id && (e.sourceHandle ?? '') === skippedHandle
+        );
+      } else if (node.type === 'switchNode') {
+        const cases = (node.data as SwitchNodeData).cases ?? [];
+        const notTaken = new Set(
+          [...cases.map((c) => c.label), 'default'].filter((h) => h !== result.branchTaken)
+        );
+        deadSeed = edges.filter((e) => e.source === node.id && notTaken.has(e.sourceHandle ?? ''));
+      }
+      if (deadSeed.length > 0) skip(computeSkippedNodes(deadSeed, edges));
+    } else if (result.status === 'error' && !handlerContinues) {
+      skip(getDownstreamNodes(node.id, edges));
+    }
+  }
+
+  const nodeMap = new Map(nodes.map((n) => [n.id, n]));
+  const ready = executable
+    .filter(
+      (n) =>
+        !outputs[n.id] &&
+        edges
+          .filter((e) => e.target === n.id)
+          .every((e) => isSatisfiedDependency(e.source, outputs, nodeMap))
+    )
+    .map((n) => n.id);
+
+  return {
+    outputs,
+    ready,
+    finished: executable.every((n) => outputs[n.id] !== undefined),
+    hasErrors: Object.values(outputs).some((r) => r.status === 'error'),
+  };
+}
+
+async function finalizeRecoveredRun(
+  repo: ReturnType<typeof createWorkflowsRepository>,
+  workflowId: string,
+  workflowRunId: string,
+  outputs: Record<string, NodeResult>,
+  hasErrors: boolean,
+  startedAt: Date | string | undefined
+): Promise<void> {
+  const now = Date.now();
+  const status = hasErrors ? 'failed' : 'completed';
+  await repo.updateLog(workflowRunId, {
+    status,
+    nodeResults: outputs,
+    completedAt: new Date(now).toISOString(),
+    ...(startedAt ? { durationMs: now - new Date(startedAt).getTime() } : {}),
+  });
+  await repo.markRun(workflowId);
+  log.info('Recovered workflow run finalized', { workflowId, workflowRunId, status });
+}
+
+/**
+ * Cancel the run's node jobs that were enqueued before the crash and never
+ * claimed. Recovery re-derives the runnable nodes from the persisted results;
+ * leaving these queued ran every such node twice. server.ts runs recovery
+ * before it starts the node worker, so none of them is executing here.
+ */
+async function cancelQueuedNodeJobs(workflowRunId: string): Promise<number> {
+  const jobsRepo = getJobsRepository();
+  const queued = await jobsRepo.listByStatus(
+    'available',
+    'workflow_nodes',
+    RECOVERY_QUEUED_JOB_SCAN_LIMIT
+  );
+  let cancelled = 0;
+  for (const job of queued) {
+    if (job.payload?.workflowRunId !== workflowRunId) continue;
+    await jobsRepo.cancel(job.id);
+    cancelled++;
+  }
+  return cancelled;
+}
+
 /**
  * Resume a crashed workflow from its persisted nodeOutputs.
  * Called during orphan recovery to restart incomplete workflow runs.
@@ -452,7 +682,7 @@ export async function resumeWorkflowFromRecovery(
     return;
   }
 
-  const { nodeResults: nodeOutputs, workflowId } = recovery;
+  const { workflowId } = recovery;
 
   // Get current workflow definition
   const workflow = await repo.get(workflowId);
@@ -461,21 +691,28 @@ export async function resumeWorkflowFromRecovery(
     return;
   }
 
-  const executableNodes = workflow.nodes.filter((n: WorkflowNode) => n.type !== 'triggerNode');
+  const cancelledJobs = await cancelQueuedNodeJobs(workflowRunId);
 
   // Find pending nodes whose upstream dependencies are already persisted.
   // Workers will chain further downstream nodes after each recovery job.
-  const pendingNodeIds: string[] = [];
-  for (const n of executableNodes) {
-    if (nodeOutputs[n.id]) continue;
-    const incoming = workflow.edges.filter((e: WorkflowEdge) => e.target === n.id);
-    const upstreamReady = incoming.every((e: WorkflowEdge) => {
-      const result = nodeOutputs[e.source];
-      return isSuccessfulDependency(result);
-    });
-    if (upstreamReady) {
-      pendingNodeIds.push(n.id);
-    }
+  const settled = settleRecoveredRun(workflow.nodes, workflow.edges, recovery.nodeResults);
+  if (settled.finished) {
+    // The crash hit after the last node persisted but before finalize.
+    const current = await repo.getLog(workflowRunId);
+    await finalizeRecoveredRun(
+      repo,
+      workflowId,
+      workflowRunId,
+      settled.outputs,
+      settled.hasErrors,
+      current?.startedAt
+    );
+    return;
+  }
+  const nodeOutputs = settled.outputs;
+  const pendingNodeIds = settled.ready;
+  if (Object.keys(nodeOutputs).length !== Object.keys(recovery.nodeResults).length) {
+    await repo.persistNodeOutputs(workflowRunId, nodeOutputs);
   }
 
   if (pendingNodeIds.length === 0) {
@@ -486,6 +723,7 @@ export async function resumeWorkflowFromRecovery(
   log.info(`Resuming workflow ${workflowId} from crash, ${pendingNodeIds.length} pending nodes`, {
     workflowRunId,
     pendingNodeIds,
+    cancelledJobs,
   });
 
   // Enqueue all pending nodes — they'll gate on upstream completion

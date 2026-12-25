@@ -38,20 +38,37 @@ const log = getLog('EdgeService');
 // =============================================================================
 
 class EdgeServiceImpl implements IEdgeService {
-  private mqttInitialized = false;
+  private mqttInit: Promise<void> | null = null;
 
   // -------------------------------------------------------------------------
   // MQTT Initialization
   // -------------------------------------------------------------------------
 
   /**
-   * Initialize MQTT subscriptions for telemetry and status.
-   * Called lazily on first use.
+   * Start the telemetry/status subscriptions in the background. Called when
+   * the singleton is created (server.ts installs it at boot), so devices that
+   * were registered before a restart are tracked without waiting for a
+   * registerDevice()/sendCommand() call.
    */
-  private async initMqtt(): Promise<void> {
-    if (this.mqttInitialized) return;
-    this.mqttInitialized = true;
+  startMqtt(): void {
+    void this.initMqtt();
+  }
 
+  /**
+   * Initialize MQTT subscriptions for telemetry and status (once; concurrent
+   * callers share the same in-flight connect). Never rejects: device CRUD and
+   * commands must keep working when the broker is unavailable.
+   */
+  private initMqtt(): Promise<void> {
+    if (!this.mqttInit) {
+      this.mqttInit = this.doInitMqtt().catch((err) =>
+        log.warn(`Edge MQTT init failed: ${err instanceof Error ? err.message : String(err)}`)
+      );
+    }
+    return this.mqttInit;
+  }
+
+  private async doInitMqtt(): Promise<void> {
     const mqtt = getEdgeMqttClient();
     const connected = await mqtt.connect();
     if (!connected) return;
@@ -86,12 +103,20 @@ class EdgeServiceImpl implements IEdgeService {
       return;
     }
 
+    // The telemetry table has no owner column: only accept readings for a
+    // device that belongs to the user named in the topic, so a publisher in
+    // another user's namespace (or for a deleted device) cannot write into it.
+    const devicesRepo = new EdgeDevicesRepository(ids.userId);
+    if (!(await devicesRepo.getById(ids.deviceId))) {
+      log.warn(`Dropping telemetry for unknown device ${ids.deviceId}`);
+      return;
+    }
+
     // Store telemetry
     const telemetryRepo = new EdgeTelemetryRepository(ids.userId);
     await telemetryRepo.insert(ids.deviceId, sensorId, value);
 
     // Update sensor last value on the device
-    const devicesRepo = new EdgeDevicesRepository(ids.userId);
     await devicesRepo.updateSensorValue(ids.deviceId, sensorId, value);
 
     this.broadcast('updated', ids.deviceId);
@@ -220,7 +245,9 @@ class EdgeServiceImpl implements IEdgeService {
     return this.getCommandsRepo(userId).listByDevice(deviceId, limit);
   }
 
+  // Telemetry rows carry no owner — scope reads through the owned device.
   async getLatestTelemetry(userId: string, deviceId: string): Promise<EdgeTelemetry[]> {
+    if (!(await this.getDevicesRepo(userId).getById(deviceId))) return [];
     return this.getTelemetryRepo(userId).getLatest(deviceId);
   }
 
@@ -230,6 +257,7 @@ class EdgeServiceImpl implements IEdgeService {
     sensorId: string,
     limit?: number
   ): Promise<EdgeTelemetry[]> {
+    if (!(await this.getDevicesRepo(userId).getById(deviceId))) return [];
     return this.getTelemetryRepo(userId).getHistory(deviceId, sensorId, limit);
   }
 
@@ -255,6 +283,7 @@ let _service: EdgeServiceImpl | null = null;
 export function getEdgeService(): EdgeServiceImpl {
   if (!_service) {
     _service = new EdgeServiceImpl();
+    _service.startMqtt();
   }
   return _service;
 }

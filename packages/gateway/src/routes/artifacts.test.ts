@@ -277,6 +277,73 @@ describe('Artifact Routes', () => {
       });
       expect(res.status).toBe(500);
     });
+
+    it('returns 400 VALIDATION_ERROR for schema failures, not 500 (F621)', async () => {
+      for (const body of [{ title: '' }, { pinned: 'yes' }, { dashboardPosition: -1 }]) {
+        const res = await app.request('/artifacts/art-1', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        expect(res.status).toBe(400);
+        const json = await res.json();
+        expect(json.error.code).toBe('VALIDATION_ERROR');
+      }
+      expect(mockService.updateArtifact).not.toHaveBeenCalled();
+    });
+  });
+
+  // ========================================================================
+  // Request bounds match the artifacts table (F620) + malformed JSON (F624)
+  // ========================================================================
+
+  describe('request validation', () => {
+    const send = (method: string, path: string, body: string) =>
+      app.request(path, { method, headers: { 'Content-Type': 'application/json' }, body });
+
+    it('rejects values the artifacts table would reject (VARCHAR(200), size CHECK, INTEGER) (F620)', async () => {
+      const base = { type: 'html', content: '<p/>' };
+      const cases: Array<[string, string, unknown]> = [
+        ['POST', '/artifacts', { ...base, title: 't'.repeat(201) }],
+        ['POST', '/artifacts', { ...base, title: 'ok', dashboardSize: 'huge' }],
+        ['PATCH', '/artifacts/art-1', { title: 't'.repeat(201) }],
+        ['PATCH', '/artifacts/art-1', { dashboardSize: 'xl' }],
+        ['PATCH', '/artifacts/art-1', { dashboardPosition: 2147483648 }],
+      ];
+      for (const [method, path, body] of cases) {
+        const res = await send(method, path, JSON.stringify(body));
+        expect(res.status).toBe(400);
+      }
+      expect(mockService.createArtifact).not.toHaveBeenCalled();
+      expect(mockService.updateArtifact).not.toHaveBeenCalled();
+
+      // DB-legal boundaries still pass.
+      expect(
+        (
+          await send(
+            'POST',
+            '/artifacts',
+            JSON.stringify({ ...base, title: 't'.repeat(200), dashboardSize: 'full' })
+          )
+        ).status
+      ).toBe(201);
+      expect(
+        (await send('PATCH', '/artifacts/art-1', JSON.stringify({ dashboardPosition: 2147483647 })))
+          .status
+      ).toBe(200);
+    });
+
+    it('answers malformed JSON with 400 BAD_REQUEST on POST and PATCH (F624)', async () => {
+      for (const [method, path] of [
+        ['POST', '/artifacts'],
+        ['PATCH', '/artifacts/art-1'],
+      ] as const) {
+        const res = await send(method, path, '{"title": ');
+        expect(res.status).toBe(400);
+        const json = await res.json();
+        expect(json.error.code).toBe('BAD_REQUEST');
+      }
+    });
   });
 
   // ========================================================================

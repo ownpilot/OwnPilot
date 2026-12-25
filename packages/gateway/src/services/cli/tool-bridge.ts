@@ -51,6 +51,11 @@ interface ToolBridgeConfig {
   workspaceDir?: string;
   /** Maximum tool-calling rounds (default: 8) */
   maxRounds?: number;
+  /**
+   * Aborted when the caller cancels (user Stop / client disconnect): no
+   * further CLI round or tool call is started, and the loop rejects.
+   */
+  signal?: AbortSignal;
   /** Called when a new tool-bridge round starts */
   onRoundStart?: (round: number) => void;
   /** Called after tool calls are parsed from a model response */
@@ -390,15 +395,32 @@ async function completeWithRepair(
 /**
  * Execute parsed tool calls against the ToolRegistry.
  */
+function throwIfCancelled(config: ToolBridgeConfig): void {
+  if (config.signal?.aborted) throw new Error('ToolBridge cancelled');
+}
+
+/**
+ * Only the exposed `toolDefinitions` may run. The registry holds every tool,
+ * while the exposed set is what the caller filtered (e.g. by enabled tool
+ * groups) — executing anything else would bypass that filter.
+ */
+function createExposedToolCheck(config: ToolBridgeConfig): (name: string) => boolean {
+  const canonical = (name: string) => config.tools.get?.(name)?.definition.name ?? name;
+  const exposed = new Set(config.toolDefinitions.map((d) => canonical(d.name)));
+  return (name) => exposed.has(canonical(name));
+}
+
 async function executeToolCalls(
   calls: ParsedToolCall[],
   config: ToolBridgeConfig
 ): Promise<{ toolCalls: ToolCall[]; results: ToolResult[] }> {
   const toolCalls: ToolCall[] = [];
   const results: ToolResult[] = [];
+  const isExposed = createExposedToolCheck(config);
   let callIndex = 0;
 
   for (const call of calls) {
+    throwIfCancelled(config);
     const callId = `bridge_${Date.now()}_${callIndex++}`;
     const toolCall: ToolCall = {
       id: callId,
@@ -409,11 +431,24 @@ async function executeToolCalls(
 
     config.onToolStart?.(toolCall, call.arguments);
 
+    if (!isExposed(call.name)) {
+      log.warn(`ToolBridge refused unexposed tool: ${call.name}`);
+      const refused: ToolResult = {
+        toolCallId: callId,
+        content: `Error: Tool "${call.name}" is not available. Use only the listed tools.`,
+        isError: true,
+      };
+      results.push(refused);
+      config.onToolEnd?.(toolCall, refused);
+      continue;
+    }
+
     try {
       const result = await config.tools.executeToolCall(
         toolCall,
         config.conversationId,
-        config.userId
+        config.userId,
+        { signal: config.signal }
       );
       results.push(result);
       config.onToolEnd?.(toolCall, result);
@@ -534,14 +569,23 @@ export async function runToolBridgeLoop(
   );
   let rounds = 0;
   let finalContent = '';
+  // Neither start a CLI call (round or repair) after a cancel, nor act on the
+  // output of one that was running when the cancel landed.
+  const guardedCompleteFn = async (msgs: readonly Message[]): Promise<string> => {
+    throwIfCancelled(config);
+    const output = await completeFn(msgs);
+    throwIfCancelled(config);
+    return output;
+  };
 
   for (let round = 0; round < maxRounds; round++) {
+    throwIfCancelled(config);
     rounds = round + 1;
     config.onRoundStart?.(rounds);
 
     // Call the CLI
     log.info(`ToolBridge round ${rounds}: calling CLI...`);
-    const parsed = await completeWithRepair(currentMessages, completeFn);
+    const parsed = await completeWithRepair(currentMessages, guardedCompleteFn);
 
     if (parsed.kind === 'invalid') {
       throw new Error(parsed.error ?? 'Invalid ToolBridge output');
@@ -576,6 +620,7 @@ export async function runToolBridgeLoop(
       log.warn(`ToolBridge hit max rounds (${maxRounds}), stopping`);
     }
   }
+  throwIfCancelled(config);
 
   return {
     content: finalContent,

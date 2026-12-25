@@ -193,6 +193,8 @@ describe('EdgeService', () => {
     // Default: MQTT connect resolves to false (not connected) unless overridden
     mockMqttClient.connect.mockResolvedValue(false);
     mockMqttClient.isConnected.mockReturnValue(false);
+    // Default: the device exists for the caller (telemetry reads are ownership-scoped)
+    mockDevicesRepo.getById.mockResolvedValue(makeDevice());
 
     // Grab the singleton (already constructed since module is already loaded)
     service = getEdgeService();
@@ -552,6 +554,18 @@ describe('EdgeService', () => {
 
       expect(MockEdgeTelemetryRepository).toHaveBeenCalledWith('user-44');
     });
+
+    it('returns [] without reading telemetry when the caller does not own the device', async () => {
+      mockDevicesRepo.getById.mockResolvedValue(null);
+      mockTelemetryRepo.getLatest.mockResolvedValue([makeTelemetry()]);
+
+      const result = await service.getLatestTelemetry('intruder', 'dev-1');
+
+      expect(MockEdgeDevicesRepository).toHaveBeenCalledWith('intruder');
+      expect(mockDevicesRepo.getById).toHaveBeenCalledWith('dev-1');
+      expect(mockTelemetryRepo.getLatest).not.toHaveBeenCalled();
+      expect(result).toEqual([]);
+    });
   });
 
   // ===========================================================================
@@ -583,6 +597,16 @@ describe('EdgeService', () => {
       await service.getTelemetryHistory('user-66', 'dev-1', 'temp');
 
       expect(MockEdgeTelemetryRepository).toHaveBeenCalledWith('user-66');
+    });
+
+    it('returns [] without reading telemetry when the caller does not own the device', async () => {
+      mockDevicesRepo.getById.mockResolvedValue(null);
+      mockTelemetryRepo.getHistory.mockResolvedValue([makeTelemetry()]);
+
+      const result = await service.getTelemetryHistory('intruder', 'dev-1', 'temp', 10);
+
+      expect(mockTelemetryRepo.getHistory).not.toHaveBeenCalled();
+      expect(result).toEqual([]);
     });
   });
 });
@@ -623,6 +647,8 @@ describe('EdgeService MQTT callbacks', () => {
 
     // Clear mocks after init so they don't pollute actual test assertions
     vi.clearAllMocks();
+    // Default: the topic's device belongs to the topic's user
+    mockDevicesRepo.getById.mockResolvedValue(makeDevice());
   });
 
   // ---------------------------------------------------------------------------
@@ -635,7 +661,9 @@ describe('EdgeService MQTT callbacks', () => {
       mockDevicesRepo.updateSensorValue.mockResolvedValue(undefined);
 
       const topic = 'ownpilot/user-1/devices/dev-1/telemetry';
-      await telemetryCallback(topic, { sensorId: 'temp', value: 22.5 });
+      telemetryCallback(topic, { sensorId: 'temp', value: 22.5 });
+      // Fire-and-forget handler (ownership lookup, insert, update) — flush it.
+      await new Promise((resolve) => setTimeout(resolve, 0));
 
       expect(mockTelemetryRepo.insert).toHaveBeenCalledWith('dev-1', 'temp', 22.5);
       expect(mockDevicesRepo.updateSensorValue).toHaveBeenCalledWith('dev-1', 'temp', 22.5);
@@ -704,6 +732,22 @@ describe('EdgeService MQTT callbacks', () => {
       expect(MockEdgeTelemetryRepository).toHaveBeenCalledWith('user-99');
       expect(MockEdgeDevicesRepository).toHaveBeenCalledWith('user-99');
       expect(mockTelemetryRepo.insert).toHaveBeenCalledWith('dev-42', 'temp', 30);
+    });
+
+    it('drops telemetry for a device the topic user does not own (no insert, no broadcast)', async () => {
+      // e.g. ownpilot/intruder/devices/<someone else's device>/telemetry, or a deleted device
+      mockDevicesRepo.getById.mockResolvedValue(null);
+
+      await telemetryCallback('ownpilot/intruder/devices/dev-1/telemetry', {
+        sensorId: 'temp',
+        value: 999,
+      });
+
+      expect(MockEdgeDevicesRepository).toHaveBeenCalledWith('intruder');
+      expect(mockDevicesRepo.getById).toHaveBeenCalledWith('dev-1');
+      expect(mockTelemetryRepo.insert).not.toHaveBeenCalled();
+      expect(mockDevicesRepo.updateSensorValue).not.toHaveBeenCalled();
+      expect(mockWsBroadcast).not.toHaveBeenCalled();
     });
   });
 
@@ -801,5 +845,36 @@ describe('getEdgeService singleton', () => {
     const a = getEdgeService();
     const b = getEdgeService();
     expect(a).toBe(b);
+  });
+
+  it('subscribes to telemetry and status when created, before any register/command call', async () => {
+    // server.ts installs the service at boot via getEdgeService(); after a
+    // restart, already-registered devices must be tracked without waiting for
+    // registerDevice()/sendCommand().
+    vi.clearAllMocks();
+    vi.resetModules();
+    let connected!: () => void;
+    const connecting = new Promise<boolean>((resolve) => {
+      connected = () => resolve(true);
+    });
+    mockMqttClient.connect.mockReturnValue(connecting);
+
+    const { getEdgeService: freshGetEdgeService } = await import('./service.js');
+    const svc = freshGetEdgeService();
+    await svc.listDevices('default');
+    expect(mockMqttClient.connect).toHaveBeenCalledTimes(1);
+
+    connected();
+    await connecting;
+    await svc.getDevice('default', 'dev-1'); // a later await lets initMqtt finish
+
+    const topics = mockMqttClient.subscribe.mock.calls.map((c) => c[0]);
+    expect(topics).toEqual(['ownpilot/+/devices/+/telemetry', 'ownpilot/+/devices/+/status']);
+
+    // A later register shares the same init — no second connect / duplicate subscriptions
+    mockDevicesRepo.create.mockResolvedValue(makeDevice());
+    await svc.registerDevice('default', { name: 'x', type: 'esp32' as const });
+    expect(mockMqttClient.connect).toHaveBeenCalledTimes(1);
+    expect(mockMqttClient.subscribe).toHaveBeenCalledTimes(2);
   });
 });

@@ -203,7 +203,7 @@ class CodingAgentService implements ICodingAgentService {
     const customName = getCustomProviderName(provider);
     if (customName) {
       const cp = await cliProvidersRepo.getByName(customName);
-      return cp ? isBinaryInstalled(cp.binary) : false;
+      return cp && cp.isActive !== false ? isBinaryInstalled(cp.binary) : false;
     }
     return false;
   }
@@ -311,16 +311,19 @@ class CodingAgentService implements ICodingAgentService {
     let apiKey: string | undefined;
     let binary: string;
     let apiKeyEnvVar: string | undefined;
+    let customProvider: CliProviderRecord | undefined;
 
     const customName = getCustomProviderName(provider);
     if (customName) {
-      // Custom provider: load from DB
+      // Custom provider: load from DB. A deactivated provider is hidden from
+      // getStatus() (listActive) and must not be launchable either.
       const cp = await cliProvidersRepo.getByName(customName, userId);
-      if (!cp) {
+      if (!cp || cp.isActive === false) {
         throw new Error(
           `Custom CLI provider '${customName}' not found. Register it first via Settings.`
         );
       }
+      customProvider = cp;
       binary = validateCliBinaryPath(cp.binary);
       apiKeyEnvVar = cp.apiKeyEnvVar;
       apiKey = resolveCustomApiKey(cp);
@@ -388,9 +391,10 @@ class CodingAgentService implements ICodingAgentService {
 
     // Build CLI args: custom providers get their own template, built-in use existing logic
     let cliArgs: string[];
-    if (customName) {
-      const cp = await cliProvidersRepo.getByName(customName, userId);
-      cliArgs = this.buildCustomSessionArgs(input, cp!);
+    if (customProvider) {
+      // Same record the binary/env came from — re-reading after the awaits
+      // above could see a deleted (null) or edited provider.
+      cliArgs = this.buildCustomSessionArgs(input, customProvider);
     } else {
       cliArgs = this.buildSessionArgs(input);
     }
@@ -561,10 +565,18 @@ class CodingAgentService implements ICodingAgentService {
     const args = [...cp.defaultArgs];
 
     if (cp.promptTemplate) {
-      const expanded = cp.promptTemplate
-        .replace(/\{prompt\}/g, input.prompt)
-        .replace(/\{cwd\}/g, input.cwd ?? process.cwd())
-        .replace(/\{model\}/g, input.model && input.model !== 'default' ? input.model : '');
+      // Single pass with a replacer function: a string replacement would
+      // interpret `$&` / `$'` / `$$` in the prompt as patterns, and chained
+      // passes would also expand a literal `{cwd}` / `{model}` typed in it.
+      const values: Record<string, string> = {
+        prompt: input.prompt,
+        cwd: input.cwd ?? process.cwd(),
+        model: input.model && input.model !== 'default' ? input.model : '',
+      };
+      const expanded = cp.promptTemplate.replace(
+        /\{(prompt|cwd|model)\}/g,
+        (_match, key: string) => values[key] ?? ''
+      );
       args.push(expanded);
     } else {
       args.push(input.prompt);

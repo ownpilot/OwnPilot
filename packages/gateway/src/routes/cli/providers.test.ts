@@ -10,7 +10,7 @@ import { errorHandler } from '../../middleware/error-handler.js';
 // Mocks
 // ---------------------------------------------------------------------------
 
-const { mockRepo, mockExecFileSync } = vi.hoisted(() => ({
+const { mockRepo, mockExecFileSync, mockClearDiscoveryCache } = vi.hoisted(() => ({
   mockRepo: {
     list: vi.fn(async () => []),
     getByName: vi.fn(async () => null),
@@ -20,6 +20,11 @@ const { mockRepo, mockExecFileSync } = vi.hoisted(() => ({
     delete: vi.fn(async () => false),
   },
   mockExecFileSync: vi.fn(),
+  mockClearDiscoveryCache: vi.fn(),
+}));
+
+vi.mock('../../services/cli/tools-discovery.js', () => ({
+  clearDiscoveryCache: mockClearDiscoveryCache,
 }));
 
 vi.mock('../../db/repositories/cli/providers.js', () => ({
@@ -304,6 +309,48 @@ describe('CLI Providers Routes', () => {
   // ========================================================================
   // POST /:id/test
   // ========================================================================
+
+  describe('CLI tool discovery cache invalidation', () => {
+    // Providers are listed by GET /cli-tools as custom:<name>; a stale discovery
+    // cache would hide a new provider or keep showing a deactivated/deleted one.
+    it('clears the discovery cache after create, update and delete', async () => {
+      await app.request('/cli-providers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'mytool', display_name: 'My Tool', binary: 'mytool' }),
+      });
+      expect(mockClearDiscoveryCache).toHaveBeenLastCalledWith('default');
+
+      mockClearDiscoveryCache.mockClear();
+      await app.request('/cli-providers/prov-1', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ is_active: false }),
+      });
+      expect(mockClearDiscoveryCache).toHaveBeenCalledWith('default');
+
+      mockClearDiscoveryCache.mockClear();
+      await app.request('/cli-providers/prov-1', { method: 'DELETE' });
+      expect(mockClearDiscoveryCache).toHaveBeenCalledWith('default');
+    });
+
+    it('does not clear the cache when nothing changed (404 / failed write)', async () => {
+      mockRepo.getById.mockResolvedValue(null);
+      await app.request('/cli-providers/missing', { method: 'DELETE' });
+      await app.request('/cli-providers/missing', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ is_active: false }),
+      });
+      mockRepo.create.mockRejectedValue(new Error('db down'));
+      await app.request('/cli-providers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'mytool', display_name: 'My Tool', binary: 'mytool' }),
+      });
+      expect(mockClearDiscoveryCache).not.toHaveBeenCalled();
+    });
+  });
 
   describe('POST /cli-providers/:id/test', () => {
     it('returns installed: true and version when binary found', async () => {

@@ -20,6 +20,10 @@
 export interface LLMTokenUsage {
   promptTokens?: number;
   completionTokens?: number;
+  /** Part of `promptTokens` read from the provider's prompt cache */
+  cachedTokens?: number;
+  /** Part of `promptTokens` written to the provider's prompt cache */
+  cacheWriteTokens?: number;
 }
 
 /**

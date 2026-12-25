@@ -84,7 +84,7 @@ Briefly explain what you built or changed before the JSON block.
 }
 \`\`\`
 - \`provider\` (required): Use \`"default"\` to automatically use the user's configured provider. Or specify: \`"openai"\` | \`"anthropic"\` | \`"google"\` | \`"deepseek"\` | etc.
-- \`model\` (required): Use \`"default"\` to automatically use the user's configured model. Or specify: \`"gpt-4o"\`, \`"claude-sonnet-4-5-20250514"\`, \`"gemini-2.0-flash"\`, etc.
+- \`model\` (required): Use \`"default"\` to automatically use the user's configured model. Or specify: \`"gpt-6.2-sol"\`, \`"claude-sonnet-5-6"\`, \`"gemini-3.8-flash"\`, etc.
 - \`systemPrompt\` (optional): system-level instruction — provide specific role and formatting instructions for better results
 - \`userMessage\` (required): user message — use \`{{nodeId.output}}\` to inject upstream data
 - \`temperature\` (optional): 0.0-2.0, default 0.7. Use lower values (0.1-0.3) for classification/extraction, higher (0.7-0.9) for creative tasks

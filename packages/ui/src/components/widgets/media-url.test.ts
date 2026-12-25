@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { safeAudioSrc, safeEmbedSrc, safeImageSrc, safeVideoSrc } from './media-url';
+import {
+  isRemoteMediaSrc,
+  remoteMediaHost,
+  safeAudioSrc,
+  safeEmbedSrc,
+  safeImageSrc,
+  safeVideoSrc,
+} from './media-url';
 
 describe('widget media URL safety', () => {
   it('allows remote media URLs and safe image data URLs', () => {
@@ -27,5 +34,14 @@ describe('widget media URL safety', () => {
     expect(safeEmbedSrc('https://example.com/embed')).toBe('https://example.com/embed');
     expect(safeEmbedSrc('mailto:alice@example.com')).toBeUndefined();
     expect(safeEmbedSrc('javascript:alert(1)')).toBeUndefined();
+  });
+
+  it('classifies http(s) and protocol-relative sources as remote, data: as local', () => {
+    expect(isRemoteMediaSrc('https://example.com/a.png')).toBe(true);
+    expect(isRemoteMediaSrc('HTTP://example.com/a.png')).toBe(true);
+    expect(isRemoteMediaSrc('//cdn.example.com/a.png')).toBe(true);
+    expect(isRemoteMediaSrc('data:image/png;base64,AAAA')).toBe(false);
+    expect(remoteMediaHost('//cdn.example.com/a.png')).toBe('cdn.example.com');
+    expect(remoteMediaHost('https://example.com:8443/a.png')).toBe('example.com:8443');
   });
 });

@@ -26,15 +26,18 @@
  *   - `loadSession` / session listing — would require mapping our
  *     conversation DB to ACP session shape
  *   - permission request → user — would need a callback channel the
- *     gateway can route to a UI surface; for now we run with
- *     auto-approve and trust the calling client to enforce policy
+ *     gateway can route to a UI surface (ACP session/request_permission).
+ *     Until then every tool call goes through the user's autonomy policy
+ *     (checkToolCallApproval) and anything it does not auto-approve is
+ *     rejected (fail closed)
  */
 
 import { randomUUID } from 'node:crypto';
 import {
-  AgentSideConnection,
+  agent as createAgentApp,
   PROTOCOL_VERSION,
-  type Agent,
+  type AgentConnection,
+  type AgentContext,
   type Stream,
   type InitializeRequest,
   type InitializeResponse,
@@ -52,6 +55,8 @@ import {
   type ContentBlock,
   type StopReason,
 } from '@agentclientprotocol/sdk';
+import { checkToolCallApproval } from '../assistant/index.js';
+import { LOCAL_OWNER_ID } from '../config/defaults.js';
 import { getOrCreateChatAgent } from '../services/agent/service.js';
 import { resolveDefaultProviderAndModel } from '../services/app-settings.js';
 import { getLog } from '../services/log.js';
@@ -73,11 +78,11 @@ interface ServerSession {
  * `connection` reference (for sessionUpdate notifications) can be held
  * alongside the session map.
  */
-export class AcpServerAgent implements Agent {
-  private readonly connection: AgentSideConnection;
+export class AcpServerAgent {
+  private readonly connection: Pick<AgentContext, 'notify'>;
   private readonly sessions = new Map<string, ServerSession>();
 
-  constructor(connection: AgentSideConnection) {
+  constructor(connection: Pick<AgentContext, 'notify'>) {
     this.connection = connection;
   }
 
@@ -114,15 +119,18 @@ export class AcpServerAgent implements Agent {
       );
     }
 
+    // The session id doubles as the chat-agent cache key's conversation id:
+    // without it every ACP session on the same cwd got the SAME cached agent,
+    // sharing one conversation history (and one isProcessing lock).
+    const sessionId = randomUUID();
     const ownpilotAgent = await getOrCreateChatAgent(
       resolved.provider,
       resolved.model,
       undefined,
       { path: params.cwd },
-      undefined
+      sessionId
     );
 
-    const sessionId = randomUUID();
     this.sessions.set(sessionId, {
       sessionId,
       cwd: params.cwd,
@@ -154,7 +162,7 @@ export class AcpServerAgent implements Agent {
 
     // Cancel any prior in-flight prompt on this session — the client may
     // have started a new turn before the previous one completed.
-    session.abortController?.abort();
+    this.cancelInFlight(session);
     session.abortController = new AbortController();
     const { signal } = session.abortController;
 
@@ -166,10 +174,15 @@ export class AcpServerAgent implements Agent {
     try {
       const result = await session.ownpilotAgent.chat(text, {
         stream: true,
+        // Same autonomy/approval gate as every other chat entry point (the
+        // ACP server is single-user, so the local owner's policy applies).
+        // Without it every tool call the model made ran unchecked.
+        onBeforeToolCall: (toolCall: ToolCall) =>
+          checkToolCallApproval(LOCAL_OWNER_ID, toolCall, { conversationId: params.sessionId }),
         onChunk: (chunk: StreamChunk) => {
           if (signal.aborted) return;
           if (chunk.content) {
-            void this.connection.sessionUpdate({
+            void this.connection.notify('session/update', {
               sessionId: params.sessionId,
               update: {
                 sessionUpdate: 'agent_message_chunk',
@@ -179,7 +192,7 @@ export class AcpServerAgent implements Agent {
           }
         },
         onToolStart: (toolCall: ToolCall) => {
-          void this.connection.sessionUpdate({
+          void this.connection.notify('session/update', {
             sessionId: params.sessionId,
             update: {
               sessionUpdate: 'tool_call',
@@ -195,7 +208,7 @@ export class AcpServerAgent implements Agent {
           toolCall: ToolCall,
           execResult: { content: string; isError: boolean; durationMs: number }
         ) => {
-          void this.connection.sessionUpdate({
+          void this.connection.notify('session/update', {
             sessionId: params.sessionId,
             update: {
               sessionUpdate: 'tool_call_update',
@@ -231,7 +244,19 @@ export class AcpServerAgent implements Agent {
 
   async cancel(params: CancelNotification): Promise<void> {
     const session = this.sessions.get(params.sessionId);
-    session?.abortController?.abort();
+    if (session) this.cancelInFlight(session);
+  }
+
+  /**
+   * Abort the session's in-flight turn. Aborting only our controller is not
+   * enough: the OwnPilot agent would keep running the turn (LLM call + tools)
+   * and stay busy, so the client's next prompt was rejected with "Agent is
+   * already processing a request". Agent.cancel() stops the run and releases it.
+   */
+  private cancelInFlight(session: ServerSession): void {
+    if (!session.abortController || session.abortController.signal.aborted) return;
+    session.abortController.abort();
+    session.ownpilotAgent.cancel();
   }
 
   async extMethod(
@@ -248,8 +273,8 @@ export class AcpServerAgent implements Agent {
 
 /**
  * Bind an {@link AcpServerAgent} to a duplex stream. Returns the
- * underlying {@link AgentSideConnection} so callers can pass it to
- * `connection.done()` (or hold it for diagnostic introspection).
+ * underlying {@link AgentConnection} so callers can await its `closed`
+ * promise (or hold it for diagnostic introspection).
  *
  * Typical usage from a CLI command:
  * ```ts
@@ -260,8 +285,20 @@ export class AcpServerAgent implements Agent {
  * runAcpServer(stream);
  * ```
  */
-export function runAcpServer(stream: Stream): AgentSideConnection {
-  return new AgentSideConnection((conn) => new AcpServerAgent(conn), stream);
+export function runAcpServer(stream: Stream): AgentConnection {
+  let implementation: AcpServerAgent;
+  return createAgentApp()
+    .onConnect((connection) => {
+      implementation = new AcpServerAgent(connection.client);
+    })
+    .onRequest('initialize', ({ params }) => implementation.initialize(params))
+    .onRequest('authenticate', ({ params }) => implementation.authenticate(params))
+    .onRequest('session/new', ({ params }) => implementation.newSession(params))
+    .onRequest('session/prompt', ({ params }) => implementation.prompt(params))
+    .onRequest('session/load', ({ params }) => implementation.loadSession(params))
+    .onRequest('session/set_mode', ({ params }) => implementation.setSessionMode(params))
+    .onNotification('session/cancel', ({ params }) => implementation.cancel(params))
+    .connect(stream);
 }
 
 /**

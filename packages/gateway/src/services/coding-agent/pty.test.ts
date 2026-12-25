@@ -4,15 +4,22 @@
  * Tests runWithPty and spawnStreamingPty using a mocked node-pty module.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { EventEmitter } from 'node:events';
 
 // ---------------------------------------------------------------------------
 // Mocks
 // ---------------------------------------------------------------------------
 
-const { mockTryImport, mockLog } = vi.hoisted(() => ({
+const { mockTryImport, mockLog, mockSpawn } = vi.hoisted(() => ({
   mockTryImport: vi.fn(),
   mockLog: { debug: vi.fn(), error: vi.fn(), info: vi.fn(), warn: vi.fn() },
+  mockSpawn: vi.fn(),
+}));
+
+vi.mock('node:child_process', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('node:child_process')>()),
+  spawn: (...args: unknown[]) => mockSpawn(...args),
 }));
 
 vi.mock('@ownpilot/core/tools', () => ({
@@ -201,7 +208,8 @@ describe('runWithPty', () => {
 
     expect(ptyMod.spawn).toHaveBeenCalledWith(
       expect.any(String),
-      expect.any(Array),
+      // args form is platform-dependent (string on Windows); covered below
+      expect.anything(),
       expect.objectContaining({ cwd: '/workspace', cols: 80, rows: 24 })
     );
   });
@@ -218,7 +226,8 @@ describe('runWithPty', () => {
 
     expect(ptyMod.spawn).toHaveBeenCalledWith(
       expect.any(String),
-      expect.any(Array),
+      // args form is platform-dependent (string on Windows); covered below
+      expect.anything(),
       expect.objectContaining({ cols: 120, rows: 40 })
     );
   });
@@ -319,7 +328,9 @@ describe('spawnStreamingPty', () => {
     const handle = await spawnStreamingPty('cmd', [], {}, callbacks);
     handle.kill('SIGTERM');
 
-    expect(proc.kill).toHaveBeenCalledWith('SIGTERM');
+    // node-pty on Windows rejects any signal argument (see platform tests below)
+    if (process.platform === 'win32') expect(proc.kill).toHaveBeenCalledWith();
+    else expect(proc.kill).toHaveBeenCalledWith('SIGTERM');
   });
 
   it('throws when PTY spawn fails', async () => {
@@ -341,8 +352,193 @@ describe('spawnStreamingPty', () => {
 
     expect(ptyMod.spawn).toHaveBeenCalledWith(
       expect.any(String),
-      expect.any(Array),
+      // args form is platform-dependent (string on Windows); covered below
+      expect.anything(),
       expect.objectContaining({ cwd: '/home', env })
     );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Platform-specific node-pty handling
+// ---------------------------------------------------------------------------
+
+/** Re-import pty.ts with process.platform stubbed (IS_WINDOWS is read at load). */
+async function loadPtyFor(platform: NodeJS.Platform): Promise<typeof import('./pty.js')> {
+  const original = Object.getOwnPropertyDescriptor(process, 'platform')!;
+  Object.defineProperty(process, 'platform', { value: platform });
+  try {
+    vi.resetModules();
+    return await import('./pty.js');
+  } finally {
+    Object.defineProperty(process, 'platform', original);
+  }
+}
+
+/** node-pty's WindowsTerminal.kill(): any signal argument throws. */
+function makeWindowsPtyProc() {
+  const proc = makeMockProc();
+  proc.kill.mockImplementation((signal?: string) => {
+    if (signal) throw new Error('Signals not supported on windows.');
+  });
+  return proc;
+}
+
+const noopCallbacks = () => ({ onData: vi.fn(), onExit: vi.fn(), onError: vi.fn() });
+
+describe('node-pty on Windows', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('passes the quoted cmd.exe command line as one string (node-pty re-escapes arrays)', async () => {
+    const { spawnStreamingPty: spawnWin } = await loadPtyFor('win32');
+    const proc = makeWindowsPtyProc();
+    const ptyMod = makePtyModule(proc);
+    mockTryImport.mockResolvedValue(ptyMod);
+
+    await spawnWin('claude', ['-p', 'fix & calc'], {}, noopCallbacks());
+
+    const [file, args, opts] = ptyMod.spawn.mock.calls[0] as unknown as [string, unknown, object];
+    expect(file).toBe('cmd.exe');
+    expect(args).toBe('/c ""claude" "-p" "fix & calc""');
+    expect(opts).not.toHaveProperty('windowsVerbatimArguments');
+  });
+
+  it('runWithPty also passes the command line as one string', async () => {
+    const { runWithPty: runWin } = await loadPtyFor('win32');
+    const proc = makeWindowsPtyProc();
+    const ptyMod = makePtyModule(proc);
+    mockTryImport.mockResolvedValue(ptyMod);
+
+    const done = runWin('codex', ['exec', 'a b']);
+    await vi.waitFor(() => expect(ptyMod.spawn).toHaveBeenCalled());
+    proc._emitExit(0);
+    await done;
+
+    expect((ptyMod.spawn.mock.calls[0] as unknown[])[1]).toBe('/c ""codex" "exec" "a b""');
+  });
+
+  it('handle.kill(signal) kills once, without a signal, so the CLI actually dies', async () => {
+    const { spawnStreamingPty: spawnWin } = await loadPtyFor('win32');
+    const proc = makeWindowsPtyProc();
+    mockTryImport.mockResolvedValue(makePtyModule(proc));
+
+    const handle = await spawnWin('cmd', [], {}, noopCallbacks());
+    handle.kill('SIGTERM');
+    // A second kill (stop()'s SIGKILL escalation) must not reach node-pty again.
+    handle.kill('SIGKILL');
+
+    expect(proc.kill.mock.calls).toEqual([[]]);
+  });
+
+  it('session timeout kills the process once without a signal (escalation is a no-op)', async () => {
+    vi.useFakeTimers();
+    const { spawnStreamingPty: spawnWin } = await loadPtyFor('win32');
+    const proc = makeWindowsPtyProc();
+    mockTryImport.mockResolvedValue(makePtyModule(proc));
+    const callbacks = noopCallbacks();
+
+    await spawnWin('cmd', [], { timeout: 1000 }, callbacks);
+    vi.advanceTimersByTime(1000);
+    expect(callbacks.onError).toHaveBeenCalledWith('Process timed out after 1000ms');
+    vi.advanceTimersByTime(5000);
+
+    expect(proc.kill.mock.calls).toEqual([[]]);
+  });
+
+  it('runWithPty timeout kills without a signal', async () => {
+    vi.useFakeTimers();
+    const { runWithPty: runWin } = await loadPtyFor('win32');
+    const proc = makeWindowsPtyProc();
+    mockTryImport.mockResolvedValue(makePtyModule(proc));
+
+    const settled = runWin('cmd', [], { timeout: 1000 }).catch((e: Error) => e);
+    await vi.advanceTimersByTimeAsync(1000);
+    proc._emitExit(1);
+
+    expect(await settled).toBeInstanceOf(Error);
+    expect(proc.kill.mock.calls).toEqual([[]]);
+  });
+
+  it('on POSIX keeps the args array and forwards the signal', async () => {
+    const { spawnStreamingPty: spawnPosix } = await loadPtyFor('linux');
+    const proc = makeMockProc();
+    const ptyMod = makePtyModule(proc);
+    mockTryImport.mockResolvedValue(ptyMod);
+
+    const handle = await spawnPosix('claude', ['-p', 'x y'], {}, noopCallbacks());
+    handle.kill('SIGTERM');
+
+    expect((ptyMod.spawn.mock.calls[0] as unknown[])[1]).toEqual(['-p', 'x y']);
+    expect(proc.kill).toHaveBeenCalledWith('SIGTERM');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// spawnStreamingProcess — timeout escalation
+// ---------------------------------------------------------------------------
+
+/** A child that ignores SIGTERM; kill() flips `killed` the way Node does. */
+function makeStubbornChild() {
+  const child = Object.assign(new EventEmitter(), {
+    pid: 4242,
+    killed: false,
+    exitCode: null as number | null,
+    signalCode: null as string | null,
+    stdin: { write: vi.fn() },
+    stdout: new EventEmitter(),
+    stderr: new EventEmitter(),
+    kill: vi.fn(),
+  });
+  child.kill.mockImplementation((signal: string) => {
+    child.killed = true; // Node: set once the signal is SENT, not when the child dies
+    if (signal === 'SIGKILL') child.signalCode = 'SIGKILL';
+    return true;
+  });
+  return child;
+}
+
+describe('spawnStreamingProcess timeout escalation', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('escalates to SIGKILL when the CLI ignores SIGTERM (child.killed is already true)', async () => {
+    const { spawnStreamingProcess } = await loadPtyFor('linux');
+    const child = makeStubbornChild();
+    mockSpawn.mockReturnValue(child);
+    const callbacks = noopCallbacks();
+
+    spawnStreamingProcess('cli', [], { timeout: 1000 }, callbacks);
+    vi.advanceTimersByTime(1000);
+    expect(child.kill.mock.calls).toEqual([['SIGTERM']]);
+    vi.advanceTimersByTime(5000);
+
+    expect(child.kill.mock.calls).toEqual([['SIGTERM'], ['SIGKILL']]);
+    expect(callbacks.onError).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not SIGKILL a child that already exited after SIGTERM', async () => {
+    const { spawnStreamingProcess } = await loadPtyFor('linux');
+    const child = makeStubbornChild();
+    child.kill.mockImplementation(() => {
+      child.killed = true;
+      child.signalCode = 'SIGTERM'; // exited on SIGTERM
+      return true;
+    });
+    mockSpawn.mockReturnValue(child);
+
+    spawnStreamingProcess('cli', [], { timeout: 1000 }, noopCallbacks());
+    vi.advanceTimersByTime(6000);
+
+    expect(child.kill.mock.calls).toEqual([['SIGTERM']]);
   });
 });

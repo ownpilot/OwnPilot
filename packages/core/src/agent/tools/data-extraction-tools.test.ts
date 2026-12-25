@@ -602,11 +602,8 @@ describe('extractTableDataExecutor', () => {
       expect(content.tableCount).toBe(1);
       const tables = content.tables as Array<{ headers?: string[]; rows: string[][] }>;
       expect(tables[0]!.headers).toEqual(['Name', 'Age']);
-      // The rowRegex also matches the <tr> inside <thead>, so headers appear as a data row too
-      expect(tables[0]!.rows).toEqual([
-        ['Name', 'Age'],
-        ['Alice', '30'],
-      ]);
+      // The <thead> row is the header, not a data row (F1225)
+      expect(tables[0]!.rows).toEqual([['Alice', '30']]);
     });
 
     it('should parse HTML table with th in tr (no thead)', async () => {
@@ -859,5 +856,74 @@ describe('extractTableDataExecutor', () => {
       const tables = content.tables as unknown[];
       expect(content.tableCount).toBe(tables.length);
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Round regression tests (F1225-F1228)
+// ---------------------------------------------------------------------------
+describe('extract_table_data / extract_entities regressions', () => {
+  type T = { headers?: string[]; rows: string[][] };
+  async function tables(content: string, format: string, extra: Record<string, unknown> = {}) {
+    const result = await extractTableDataExecutor({ content, format, ...extra }, ctx);
+    return (result.content as { tables: T[] }).tables;
+  }
+
+  it('html: a <thead> row is the header only, never also a data row (F1225)', async () => {
+    const [t] = await tables(
+      '<table><thead><tr><th>A</th><th>B</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody></table>',
+      'html'
+    );
+    expect(t!.headers).toEqual(['A', 'B']);
+    expect(t!.rows).toEqual([['1', '2']]);
+  });
+
+  it('markdown: empty cells keep their column position (F1226)', async () => {
+    const [t] = await tables(
+      '| a | b | c |\n|---|---|---|\n| 1 |  | 3 |\n|  | 5 | 6 |',
+      'markdown'
+    );
+    expect(t!.rows).toEqual([
+      ['1', '', '3'],
+      ['', '5', '6'],
+    ]);
+  });
+
+  it('text: tab- and pipe-delimited rows keep blanks, aligned text still collapses (F1226)', async () => {
+    expect((await tables('a\tb\tc\n1\t\t3', 'text'))[0]!.rows).toEqual([['1', '', '3']]);
+    expect((await tables('| a | b | c |\n| 1 |  | 3 |', 'text'))[0]!.rows).toEqual([
+      ['1', '', '3'],
+    ]);
+    expect((await tables('name   qty\nfoo    3', 'text'))[0]!.rows).toEqual([['foo', '3']]);
+  });
+
+  it('money keeps thousands separators instead of truncating them (F1227)', async () => {
+    const result = await extractEntitiesExecutor(
+      { text: 'Pay $1,234.56 or $1,000 or €12,345,678.90 or 1.234,56 EUR, not $12.50' },
+      ctx
+    );
+    const money = (result.content as { basicEntities: { money: string[] } }).basicEntities.money;
+    expect(money).toEqual(['$1,234.56', '$1,000', '€12,345,678.90', '1.234,56 EUR', '$12.50']);
+  });
+
+  it('csv: escaped quotes, embedded newlines and inner whitespace survive (F1228)', async () => {
+    const [t] = await tables('a,b\n"say ""hi""",2\n"line1\nline2",3\n"  pad  ",4', 'csv');
+    expect(t!.rows).toEqual([
+      ['say "hi"', '2'],
+      ['line1\nline2', '3'],
+      ['  pad  ', '4'],
+    ]);
+  });
+
+  it('csv: CRLF, blank lines, trailing delimiter and custom delimiter still work (F1228)', async () => {
+    const [t] = await tables('a,b\r\n\r\n1,2,\r\n"",x\r\n', 'csv');
+    expect(t!.headers).toEqual(['a', 'b']);
+    expect(t!.rows).toEqual([
+      ['1', '2', ''],
+      ['', 'x'],
+    ]);
+    expect((await tables('a;b\n"x;y";2', 'csv', { delimiter: ';' }))[0]!.rows).toEqual([
+      ['x;y', '2'],
+    ]);
   });
 });

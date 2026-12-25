@@ -1,0 +1,49 @@
+{
+  "id": "therouter",
+  "name": "TheRouter",
+  "type": "openai-compatible",
+  "apiKeyEnv": "THEROUTER_API_KEY",
+  "features": {
+    "streaming": true,
+    "toolUse": true,
+    "vision": true,
+    "jsonMode": false,
+    "systemMessage": true
+  },
+  "models": [
+    {
+      "id": "anthropic/claude-haiku-4.5",
+      "name": "Claude Haiku 4.5",
+      "contextWindow": 200000,
+      "maxOutput": 8192,
+      "inputPrice": 1.15,
+      "outputPrice": 5.75,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2025-10-15"
+    },
+    {
+      "id": "openai/gpt-4o-mini",
+      "name": "GPT-4o mini",
+      "contextWindow": 128000,
+      "maxOutput": 16384,
+      "inputPrice": 0.1725,
+      "outputPrice": 0.69,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2024-07-18"
+    }
+  ],
+  "baseUrl": "https://api.therouter.ai/v1",
+  "docsUrl": "https://therouter.ai/docs/quickstart/"
+}

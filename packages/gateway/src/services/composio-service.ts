@@ -59,9 +59,22 @@ function toStr(value: unknown, fallback = ''): string {
   return fallback;
 }
 
+/** Map an SDK connected-account object to the service's connection shape. */
+function toConnection(c: Record<string, unknown>, fallbackId = ''): ComposioConnection {
+  return {
+    id: toStr(c.id) || toStr(c.nanoid) || fallbackId,
+    appName: toStr(c.appName) || toStr(c.toolkit),
+    status: toStr(c.status, 'UNKNOWN'),
+    createdAt: c.createdAt ? toStr(c.createdAt) : undefined,
+    updatedAt: c.updatedAt ? toStr(c.updatedAt) : undefined,
+  };
+}
+
 class ComposioService {
   private client: unknown = null;
-  private appsCache: { data: ComposioApp[]; timestamp: number } | null = null;
+  /** API key the cached client was built with — a changed key forces a rebuild. */
+  private clientApiKey: string | null = null;
+  private appsCache: { data: ComposioApp[]; timestamp: number; apiKey: string } | null = null;
 
   /**
    * Resolve API key from Config Center or env var.
@@ -83,8 +96,6 @@ class ComposioService {
    * Lazy-init the Composio SDK client.
    */
   private async getClient(): Promise<unknown> {
-    if (this.client) return this.client;
-
     const apiKey = this.getApiKey();
     if (!apiKey) {
       throw new Error(
@@ -92,9 +103,14 @@ class ComposioService {
       );
     }
 
+    // Nothing calls resetClient() when the key is edited in Config Center, so
+    // compare against the key the cached client was built with.
+    if (this.client && this.clientApiKey === apiKey) return this.client;
+
     try {
       const { Composio } = await import('@composio/core');
       this.client = new Composio({ apiKey });
+      this.clientApiKey = apiKey;
       log.info('Composio SDK initialized');
       return this.client;
     } catch (err) {
@@ -109,6 +125,7 @@ class ComposioService {
    */
   resetClient(): void {
     this.client = null;
+    this.clientApiKey = null;
     this.appsCache = null;
   }
 
@@ -120,11 +137,16 @@ class ComposioService {
    * List available Composio apps/toolkits (cached).
    */
   async getAvailableApps(): Promise<ComposioApp[]> {
-    if (this.appsCache && Date.now() - this.appsCache.timestamp < APPS_CACHE_TTL_MS) {
+    if (
+      this.appsCache &&
+      this.appsCache.apiKey === this.getApiKey() &&
+      Date.now() - this.appsCache.timestamp < APPS_CACHE_TTL_MS
+    ) {
       return this.appsCache.data;
     }
 
     const client = (await this.getClient()) as Record<string, unknown>;
+    const apiKey = this.clientApiKey ?? '';
     const toolkits = client.toolkits as { get: (q?: unknown) => Promise<unknown> };
     // SDK returns a flat array of toolkit items (not { items: [...] })
     const response = await toolkits.get();
@@ -151,7 +173,7 @@ class ComposioService {
       };
     });
 
-    this.appsCache = { data: apps, timestamp: Date.now() };
+    this.appsCache = { data: apps, timestamp: Date.now(), apiKey };
     return apps;
   }
 
@@ -166,12 +188,17 @@ class ComposioService {
     const client = (await this.getClient()) as Record<string, unknown>;
     const tools = client.tools as { getRawComposioTools: (q: unknown) => Promise<unknown> };
 
+    // The SDK's ToolListParams key is `toolkits: string[]` (unknown keys are
+    // stripped by its zod schema), and the call resolves to a flat array.
     const filters: Record<string, unknown> = { search: query, limit: Math.min(limit, 25) };
-    if (appName) filters.toolkit = appName;
+    if (appName) filters.toolkits = [appName];
 
-    const response = (await tools.getRawComposioTools(filters)) as { items?: unknown[] };
+    const response = await tools.getRawComposioTools(filters);
+    const items: unknown[] = Array.isArray(response)
+      ? response
+      : ((response as { items?: unknown[] } | null)?.items ?? []);
 
-    return (response.items || []).map((item: unknown) => {
+    return items.map((item: unknown) => {
       const t = item as Record<string, unknown>;
       return {
         slug: toStr(t.slug),
@@ -203,6 +230,16 @@ class ComposioService {
       dangerouslySkipVersionCheck: true,
     });
 
+    // The SDK resolves (does not throw) when Composio reports the action failed.
+    if (
+      result &&
+      typeof result === 'object' &&
+      (result as Record<string, unknown>).successful === false
+    ) {
+      const error = (result as Record<string, unknown>).error;
+      throw new Error(`Composio action ${actionSlug} failed: ${toStr(error, 'unknown error')}`);
+    }
+
     return result;
   }
 
@@ -217,18 +254,23 @@ class ComposioService {
     const client = (await this.getClient()) as Record<string, unknown>;
     const accounts = client.connectedAccounts as { list: (q?: unknown) => Promise<unknown> };
 
-    const response = (await accounts.list({ userId })) as { items?: unknown[] };
+    // `userIds` is the SDK's filter key; an unknown `userId` key is stripped and
+    // the API then returns every user's connected accounts in the project.
+    const response = (await accounts.list({ userIds: [userId] })) as { items?: unknown[] };
 
-    return (response.items || []).map((item: unknown) => {
-      const c = item as Record<string, unknown>;
-      return {
-        id: toStr(c.id) || toStr(c.nanoid),
-        appName: toStr(c.appName) || toStr(c.toolkit),
-        status: toStr(c.status, 'UNKNOWN'),
-        createdAt: c.createdAt ? toStr(c.createdAt) : undefined,
-        updatedAt: c.updatedAt ? toStr(c.updatedAt) : undefined,
-      };
-    });
+    return (response.items || []).map((item: unknown) =>
+      toConnection(item as Record<string, unknown>)
+    );
+  }
+
+  /**
+   * Get a single connected account's current status (no waiting).
+   */
+  async getConnection(connectionId: string): Promise<ComposioConnection> {
+    const client = (await this.getClient()) as Record<string, unknown>;
+    const accounts = client.connectedAccounts as { get: (id: string) => Promise<unknown> };
+    const result = (await accounts.get(connectionId)) as Record<string, unknown>;
+    return toConnection(result, connectionId);
   }
 
   /**
@@ -252,12 +294,13 @@ class ComposioService {
       authorize: (userId: string, toolkit: string, authConfigId?: string) => Promise<unknown>;
     };
 
+    // authorize() resolves to the SDK's ConnectionRequest: { id, status, redirectUrl }.
     const result = (await toolkits.authorize(userId, appName)) as Record<string, unknown>;
 
     return {
       redirectUrl: result.redirectUrl ? toStr(result.redirectUrl) : null,
-      connectedAccountId: toStr(result.connectedAccountId),
-      connectionStatus: toStr(result.connectionStatus, 'INITIATED'),
+      connectedAccountId: toStr(result.id),
+      connectionStatus: toStr(result.status, 'INITIATED'),
     };
   }
 
@@ -273,18 +316,13 @@ class ComposioService {
       waitForConnection: (id: string, timeout?: number) => Promise<unknown>;
     };
 
-    const result = (await accounts.waitForConnection(connectedAccountId, timeoutSeconds)) as Record<
-      string,
-      unknown
-    >;
+    // The SDK timeout is in milliseconds.
+    const result = (await accounts.waitForConnection(
+      connectedAccountId,
+      timeoutSeconds * 1000
+    )) as Record<string, unknown>;
 
-    return {
-      id: toStr(result.id) || toStr(result.nanoid) || connectedAccountId,
-      appName: toStr(result.appName) || toStr(result.toolkit),
-      status: toStr(result.status, 'UNKNOWN'),
-      createdAt: result.createdAt ? toStr(result.createdAt) : undefined,
-      updatedAt: result.updatedAt ? toStr(result.updatedAt) : undefined,
-    };
+    return toConnection(result, connectedAccountId);
   }
 
   /**

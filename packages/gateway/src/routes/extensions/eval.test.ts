@@ -54,6 +54,7 @@ vi.mock('../settings.js', () => ({
 vi.mock('../../db/repositories/index.js', () => ({
   localProvidersRepo: {
     getProvider: vi.fn(async () => null),
+    getProviderSync: vi.fn(() => null),
   },
 }));
 
@@ -291,7 +292,57 @@ describe('Extensions Eval Routes', () => {
 
       expect(res.status).toBe(200);
       const json = await res.json();
-      expect(json.data.score).toBe(0.5); // fallback score
+      // F1265: an unscored reply is reported as failed, never as a pass
+      expect(json.data.score).toBe(0);
+      expect(json.data.passed).toBe(false);
+      expect(json.data.feedback).toBe('The response looks decent overall.');
+    });
+
+    it('F1265: rejects a reply whose score/passed have the wrong types', async () => {
+      mockComplete.mockResolvedValue({
+        ok: true,
+        value: { content: '{"score":"high","passed":"yes","feedback":"ok"}' },
+      });
+      const res = await app.request('/ext/ext-1/eval/grade', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query: 'test', response: 'resp' }),
+      });
+      const json = await res.json();
+      expect(json.data.passed).toBe(false);
+      expect(json.data.score).toBe(0);
+    });
+
+    it('F1265: clamps an out-of-range score into [0, 1]', async () => {
+      mockComplete.mockResolvedValue({
+        ok: true,
+        value: { content: '{"score":7,"passed":true,"feedback":"great"}' },
+      });
+      const res = await app.request('/ext/ext-1/eval/grade', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query: 'test', response: 'resp' }),
+      });
+      expect((await res.json()).data).toEqual({ score: 1, passed: true, feedback: 'great' });
+    });
+
+    it('F1266: optimize-description validates testQueries and iterations', async () => {
+      const post = (body: unknown) =>
+        app.request('/ext/ext-1/eval/optimize-description', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+      expect((await post({ testQueries: 'abc' })).status).toBe(400);
+      expect((await post({ testQueries: [1, 2] })).status).toBe(400);
+      expect(
+        (await post({ testQueries: Array.from({ length: 21 }, (_, i) => `q${i}`) })).status
+      ).toBe(400);
+
+      mockComplete.mockResolvedValue({ ok: true, value: { content: 'yes' } });
+      const ok = await post({ currentDescription: 'd', testQueries: ['a'], iterations: 'abc' });
+      expect(ok.status).toBe(200);
+      expect((await ok.json()).data.iterations).toHaveLength(3);
     });
 
     it('returns 400 when query is missing', async () => {

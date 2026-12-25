@@ -1,0 +1,108 @@
+{
+  "id": "zro",
+  "name": "Zro",
+  "type": "openai-compatible",
+  "apiKeyEnv": "ZRO_API_KEY",
+  "features": {
+    "streaming": true,
+    "toolUse": true,
+    "vision": true,
+    "jsonMode": true,
+    "systemMessage": true
+  },
+  "models": [
+    {
+      "id": "dolly2-security",
+      "name": "Dolly 2 Security",
+      "contextWindow": 1048576,
+      "maxOutput": 131000,
+      "inputPrice": 2.1,
+      "outputPrice": 6.3,
+      "cacheReadPrice": 0.45,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-10-20"
+    },
+    {
+      "id": "dolly1-security",
+      "name": "Dolly 1 Security",
+      "contextWindow": 1048576,
+      "maxOutput": 64000,
+      "inputPrice": 0.45,
+      "outputPrice": 1.5,
+      "cacheReadPrice": 0.12,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-14"
+    },
+    {
+      "id": "deepseek-v4.1-flash",
+      "name": "DeepSeek V4.1 Flash",
+      "contextWindow": 1048576,
+      "maxOutput": 64000,
+      "inputPrice": 0.3,
+      "outputPrice": 1.1,
+      "cacheReadPrice": 0.01,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-10"
+    },
+    {
+      "id": "glm-5.3-flash",
+      "name": "GLM-5.3-Flash",
+      "contextWindow": 1048576,
+      "maxOutput": 64000,
+      "inputPrice": 0.15,
+      "outputPrice": 0.5,
+      "cacheReadPrice": 0.04,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-26"
+    },
+    {
+      "id": "glm-5.3",
+      "name": "GLM-5.3",
+      "contextWindow": 1048576,
+      "maxOutput": 131000,
+      "inputPrice": 1.4,
+      "outputPrice": 4.2,
+      "cacheReadPrice": 0.3,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-14"
+    }
+  ],
+  "baseUrl": "https://zro.moonmath.ai/v1",
+  "docsUrl": "https://zro.moonmath.ai/"
+}

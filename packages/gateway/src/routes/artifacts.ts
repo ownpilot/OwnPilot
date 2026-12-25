@@ -6,7 +6,7 @@
  */
 
 import { LOCAL_OWNER_ID } from '../config/defaults.js';
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import type { ArtifactType, DataBinding, DashboardSize } from '@ownpilot/core/services';
 import { getArtifactService } from '../services/artifact/service.js';
 import {
@@ -27,6 +27,22 @@ import {
 export const artifactsRoutes = new Hono();
 
 const VALID_TYPES = ['html', 'svg', 'markdown', 'form', 'chart', 'react'] as const;
+
+// A malformed body is a client error; the handlers' catch-all used to turn the
+// SyntaxError from c.req.json() into a 500.
+const INVALID_JSON = Symbol('invalid-json');
+
+function readJsonBody(c: Context): Promise<unknown> {
+  return c.req.json<unknown>().catch(() => INVALID_JSON);
+}
+
+function invalidJsonError(c: Context) {
+  return apiError(
+    c,
+    { code: ERROR_CODES.BAD_REQUEST, message: 'Invalid JSON in request body' },
+    400
+  );
+}
 
 // =============================================================================
 // GET / - List artifacts with filters
@@ -85,7 +101,9 @@ artifactsRoutes.get('/:id', async (c) => {
 artifactsRoutes.post('/', async (c) => {
   try {
     const userId = LOCAL_OWNER_ID;
-    const body = validateBody(createArtifactSchema, await c.req.json());
+    const raw = await readJsonBody(c);
+    if (raw === INVALID_JSON) return invalidJsonError(c);
+    const body = validateBody(createArtifactSchema, raw);
 
     const service = getArtifactService();
     const artifact = await service.createArtifact(userId, {
@@ -115,7 +133,9 @@ artifactsRoutes.patch('/:id', async (c) => {
   try {
     const userId = LOCAL_OWNER_ID;
     const id = c.req.param('id');
-    const body = validateBody(updateArtifactSchema, await c.req.json());
+    const raw = await readJsonBody(c);
+    if (raw === INVALID_JSON) return invalidJsonError(c);
+    const body = validateBody(updateArtifactSchema, raw);
     const service = getArtifactService();
 
     const updated = await service.updateArtifact(userId, id, {
@@ -134,6 +154,8 @@ artifactsRoutes.patch('/:id', async (c) => {
 
     return apiResponse(c, updated);
   } catch (err) {
+    if (err instanceof Error && err.message.startsWith('Validation failed:'))
+      return apiError(c, { code: ERROR_CODES.VALIDATION_ERROR, message: err.message }, 400);
     return apiError(c, { code: ERROR_CODES.INTERNAL_ERROR, message: getErrorMessage(err) }, 500);
   }
 });

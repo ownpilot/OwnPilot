@@ -1,0 +1,35 @@
+{
+  "id": "llmtech",
+  "name": "LLM Tech",
+  "type": "openai-compatible",
+  "apiKeyEnv": "LLMTECH_API_KEY",
+  "features": {
+    "streaming": true,
+    "toolUse": true,
+    "vision": true,
+    "jsonMode": true,
+    "systemMessage": true
+  },
+  "models": [
+    {
+      "id": "unsloth/Qwen3.8-27B-NVFP4",
+      "name": "Qwen3.8 27B",
+      "contextWindow": 262144,
+      "maxOutput": 32768,
+      "inputPrice": 0.25,
+      "outputPrice": 2.09,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-08-14"
+    }
+  ],
+  "baseUrl": "https://api.llmtech.eu/v1",
+  "docsUrl": "https://llmtech.eu/models/qwen3.8-27b"
+}

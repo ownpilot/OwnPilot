@@ -81,7 +81,10 @@ export class UCPPipeline {
     let index = 0;
     let current = msg;
 
-    const next = async (): Promise<UCPMessage> => {
+    const next = async (nextMsg?: UCPMessage): Promise<UCPMessage> => {
+      // A middleware that builds a modified copy (`{ ...msg, threadId }`) hands it on here;
+      // without this the copy was invisible downstream and dropped from the final result.
+      if (nextMsg) current = nextMsg;
       if (index >= chain.length) {
         return current;
       }

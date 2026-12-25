@@ -25,9 +25,83 @@ import type {
   ActionCategory,
   AutonomyDisposition,
 } from '@ownpilot/core/services';
-import { setPermissionGate } from '@ownpilot/core/services';
+import {
+  setPermissionGate,
+  getExtensionService,
+  hasExtensionService,
+  getToolService,
+  hasToolService,
+} from '@ownpilot/core/services';
+import { AI_META_TOOL_NAMES } from '../../config/defaults.js';
+import { resolveToolAlias } from '../../tools/registry/aliases.js';
 
 const log = getLog('PermissionGate');
+
+/**
+ * Meta-tools that run another tool by name (tools/registry/meta-executors.ts).
+ * The inner dispatch goes straight to the registry and never comes back
+ * through this gate, so the gate must authorize the dispatched tools itself.
+ */
+const META_DISPATCH_TOOLS = new Set<string>(['use_tool', 'batch_use_tool']);
+
+const META_TOOL_NAMES = new Set<string>(AI_META_TOOL_NAMES);
+
+/**
+ * Extension ids that own `tool`. A qualified `ext.<id>.x` / `skill.<id>.x`
+ * name carries its owner in the prefix. An un-namespaced name is resolved by
+ * the ToolRegistry to its single qualified tool via the base-name index, so it
+ * is attributed to every installed extension exposing a tool of that name.
+ * Returns null when the owners cannot be determined (fail closed).
+ */
+function extensionOwners(tool: string): string[] | null {
+  const prefixed = /^(?:ext|skill)\.([^.]+)\./.exec(tool);
+  if (prefixed) return [prefixed[1]!];
+  if (tool.includes('.') || META_TOOL_NAMES.has(tool) || !hasExtensionService()) return [];
+  try {
+    const defs = getExtensionService().getToolDefinitions() as Array<{
+      name?: unknown;
+      extensionId?: unknown;
+    }>;
+    return defs
+      .filter((d) => d.name === tool && typeof d.extensionId === 'string')
+      .map((d) => d.extensionId as string);
+  } catch (err) {
+    log.warn(`Could not resolve extension owner of "${tool}": ${String(err)}`);
+    return null;
+  }
+}
+
+/**
+ * Whether `name` is a tool the registry resolves: true when the ToolService
+ * (shared registry) has it or an extension exposes it, false when both lookups
+ * positively say no, null when that cannot be determined.
+ */
+function isRegisteredTool(name: string): boolean | null {
+  if (!hasToolService()) return null;
+  try {
+    if (getToolService().has(name)) return true;
+  } catch {
+    return null;
+  }
+  const owners = extensionOwners(name);
+  return owners === null ? null : owners.length > 0;
+}
+
+/**
+ * The spellings of a meta-dispatched tool an allowlist must admit. The
+ * dispatcher (tools/registry/meta-executors.ts) runs `toolName` when it is
+ * registered and only otherwise its alias — so only the spelling that will run
+ * needs to be listed (`write_file` is both a real tool and an alias key for the
+ * non-existent `file_write`; `send_mail` is no tool and runs `send_email`).
+ * When registration cannot be determined, both spellings must be listed.
+ */
+export function spellingsToAllow(toolName: string, alias: string | null): string[] {
+  if (!alias) return [toolName];
+  const registered = isRegisteredTool(toolName);
+  if (registered === true) return [toolName];
+  if (registered === false) return [alias];
+  return [toolName, alias];
+}
 
 // ============================================================================
 // Autonomy-policy enforcement (PermissionGate "Phase B")
@@ -52,9 +126,11 @@ const ALWAYS_DESTRUCTIVE_TOOLS = new Set<string>([
   'move_file',
   'rename_file',
   'send_email',
+  'reply_email',
   'send_channel_message',
   'broadcast_channel_message',
   'broadcast_to_crew',
+  'delete_email',
   'git_push',
   'git_reset',
   'git_clean',
@@ -106,9 +182,11 @@ const FILESYSTEM_DESTRUCTIVE_TOOLS = new Set<string>([
 
 const COMMUNICATION_TOOLS = new Set<string>([
   'send_email',
+  'reply_email',
   'send_channel_message',
   'broadcast_channel_message',
   'broadcast_to_crew',
+  'delete_email',
 ]);
 
 const VCS_TOOLS = new Set<string>(['git_push', 'git_reset', 'git_clean']);
@@ -338,33 +416,30 @@ export class DefaultPermissionGate implements IPermissionGate {
     const { skillAccessBlocked, skillAccessAllowed, allowedTools, autonomyPolicy, workspaceDir } =
       context;
 
+    const hasBlocked = !!skillAccessBlocked && skillAccessBlocked.length > 0;
+    const hasAllowed = !!skillAccessAllowed && skillAccessAllowed.length > 0;
+    const owners = hasBlocked || hasAllowed ? extensionOwners(tool) : [];
+    if (owners === null) {
+      return {
+        type: 'deny',
+        reason: `Cannot verify which extension provides ${tool}; call it by its qualified name`,
+      };
+    }
+
     // 1. Blocked extension/skill — hard deny.
-    if (skillAccessBlocked && skillAccessBlocked.length > 0) {
-      const isBlocked = skillAccessBlocked.some(
-        (id) => tool.startsWith(`ext.${id}.`) || tool.startsWith(`skill.${id}.`)
-      );
-      if (isBlocked) {
-        return {
-          type: 'deny',
-          reason: `Extension ${tool} is blocked for this actor`,
-        };
-      }
+    if (hasBlocked && owners.some((id) => skillAccessBlocked!.includes(id))) {
+      return {
+        type: 'deny',
+        reason: `Extension ${tool} is blocked for this actor`,
+      };
     }
 
     // 2. Allowed extensions — if set, ext./skill. tools must match one.
-    if (skillAccessAllowed && skillAccessAllowed.length > 0) {
-      const isExtTool = tool.startsWith('ext.') || tool.startsWith('skill.');
-      if (isExtTool) {
-        const isAllowed = skillAccessAllowed.some(
-          (id) => tool.startsWith(`ext.${id}.`) || tool.startsWith(`skill.${id}.`)
-        );
-        if (!isAllowed) {
-          return {
-            type: 'deny',
-            reason: `Extension ${tool} not in actor's allowed skills`,
-          };
-        }
-      }
+    if (hasAllowed && owners.some((id) => !skillAccessAllowed!.includes(id))) {
+      return {
+        type: 'deny',
+        reason: `Extension ${tool} not in actor's allowed skills`,
+      };
     }
 
     // 3. Task-level allowedTools — if set, the tool must match exactly or by
@@ -391,7 +466,73 @@ export class DefaultPermissionGate implements IPermissionGate {
       if (decision.type !== 'allow') return decision;
     }
 
+    // 5. Meta-tool dispatch — authorize every tool the meta-tool will run.
+    if (META_DISPATCH_TOOLS.has(toolBaseName(tool))) {
+      return this.checkDispatched(request);
+    }
+
     return { type: 'allow' };
+  }
+
+  /**
+   * Check the tools a `use_tool` / `batch_use_tool` call dispatches, under the
+   * same context with the inner arguments. The executor rewrites an unknown
+   * name through the alias map, so both spellings are checked. Any deny wins,
+   * then any require_approval.
+   */
+  private async checkDispatched(request: PermissionRequest): Promise<PermissionDecision> {
+    const args = request.context?.args;
+    const calls: unknown[] | null =
+      toolBaseName(request.tool) === 'use_tool'
+        ? [args]
+        : Array.isArray(args?.calls)
+          ? (args.calls as unknown[])
+          : null;
+    if (!calls || calls.length === 0) {
+      return { type: 'deny', reason: `${request.tool} call has no verifiable target tool` };
+    }
+
+    let pending: PermissionDecision | null = null;
+    for (const call of calls) {
+      const c = (call ?? {}) as { tool_name?: unknown; arguments?: unknown };
+      if (typeof c.tool_name !== 'string' || !c.tool_name) {
+        return { type: 'deny', reason: `${request.tool} call has no verifiable target tool` };
+      }
+      const innerArgs =
+        c.arguments && typeof c.arguments === 'object' && !Array.isArray(c.arguments)
+          ? (c.arguments as Record<string, unknown>)
+          : undefined;
+      const alias = resolveToolAlias(c.tool_name);
+      const names = alias ? [c.tool_name, alias] : [c.tool_name];
+      if (names.some((name) => META_DISPATCH_TOOLS.has(toolBaseName(name)))) {
+        return {
+          type: 'deny',
+          reason: `${c.tool_name} cannot be dispatched through ${request.tool}`,
+        };
+      }
+      // The allowlist must admit the spelling the executor will run (see
+      // spellingsToAllow). Every other filter applies to both spellings; a
+      // deny on either wins.
+      const allowedTools = request.context?.allowedTools;
+      if (allowedTools && allowedTools.length > 0) {
+        const unlisted = spellingsToAllow(c.tool_name, alias).find(
+          (name) => !allowedTools.some((t) => toolBaseName(t) === toolBaseName(name))
+        );
+        if (unlisted) {
+          return { type: 'deny', reason: `Tool ${unlisted} not in actor's allowed tools` };
+        }
+      }
+      for (const name of names) {
+        const decision = await this.check({
+          ...request,
+          tool: name,
+          context: { ...request.context, args: innerArgs, allowedTools: undefined },
+        });
+        if (decision.type === 'deny') return decision;
+        if (decision.type === 'require_approval') pending ??= decision;
+      }
+    }
+    return pending ?? { type: 'allow' };
   }
 }
 

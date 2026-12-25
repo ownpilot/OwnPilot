@@ -190,6 +190,10 @@ vi.mock('./prompt.js', () => ({
   BASE_SYSTEM_PROMPT: 'Test system prompt',
 }));
 
+vi.mock('./compactor.js', () => ({ installCompactor: vi.fn() }));
+
+vi.mock('../../tools/overrides/index.js', () => ({ registerToolOverrides: vi.fn() }));
+
 vi.mock('../../tools/agent-tool-registry.js', () => ({
   registerGatewayTools: vi.fn(),
   registerDynamicTools: vi.fn(async () => []),
@@ -351,13 +355,17 @@ function makeMockMemory(opts?: {
 }) {
   const defaultStats = { messageCount: 5, estimatedTokens: 2000, lastActivity: new Date() };
   const statsValue = opts?.stats === null ? undefined : (opts?.stats ?? defaultStats);
-  return {
+  const memory = {
     delete: vi.fn(),
     create: vi.fn((prompt?: string) => makeMockConversation('new-conv-456', prompt)),
     getStats: vi.fn(() => statsValue),
     getContextMessages: vi.fn(() => opts?.contextMessages ?? []),
     clearMessages: vi.fn(),
     addMessage: vi.fn(),
+  };
+  return {
+    ...memory,
+    get: vi.fn(() => ({ messages: memory.getContextMessages() })),
   };
 }
 
@@ -592,6 +600,18 @@ describe('getContextBreakdown', () => {
     chatAgentCache.set('chat|openai|gpt-4o', agent);
     const result = mod.getContextBreakdown('openai', 'gpt-4o');
     expect(result).not.toBeNull();
+  });
+
+  it('finds the conversation agent cached with a fallback segment', () => {
+    // Regression: the web chat passes its routing fallback, so the agent key is
+    // `chat|p|m|fb_…|conv_<id>`; rebuilding the key without the fallback segment
+    // never found it (context breakdown null, compaction `no_agent`).
+    const { agent } = makeMockAgent({ systemPrompt: 'Hello world' });
+    chatAgentCache.set('chat|openai|gpt-4o|fb_anthropic_claude-x|conv_c1', agent);
+    expect(mod.getContextBreakdown('openai', 'gpt-4o', undefined, 'c1')).not.toBeNull();
+    // Another conversation, or another model, must not resolve to it.
+    expect(mod.getContextBreakdown('openai', 'gpt-4o', undefined, 'c2')).toBeNull();
+    expect(mod.getContextBreakdown('openai', 'gpt-4o-mini', undefined, 'c1')).toBeNull();
   });
 
   it('parses ## headings into sections', () => {
@@ -1716,6 +1736,28 @@ describe('compactContext', () => {
     expect(result.newTokenEstimate).toBe(0);
   });
 
+  it('reaches the per-conversation chat agent by conversationId (F331 key parity)', async () => {
+    // Capture the key getOrCreateChatAgent uses for a web-chat conversation.
+    const { agent, memory } = makeMockAgent();
+    memory.getContextMessages.mockReturnValue([{ role: 'user', content: 'hi' }]);
+    mockLruGet.mockReturnValue(agent);
+    await mod.getOrCreateChatAgent('openai', 'gpt-4o', undefined, undefined, 'conv|7');
+    const chatKey = mockLruGet.mock.calls.at(-1)![1] as string;
+    chatAgentCache.set(chatKey, agent);
+
+    // Regression: compaction/context-detail looked up `chat|openai|gpt-4o`
+    // only, so the web chat's per-conversation agent was never found.
+    expect((await mod.compactContext('openai', 'gpt-4o', 6, undefined, 'u', 'conv|7')).reason).toBe(
+      'too_few_messages'
+    );
+    expect(mod.getContextBreakdown('openai', 'gpt-4o', undefined, 'conv|7')).not.toBeNull();
+    // Another conversation (or none) must not resolve to this agent.
+    expect((await mod.compactContext('openai', 'gpt-4o', 6, undefined, 'u', 'other')).reason).toBe(
+      'no_agent'
+    );
+    expect((await mod.compactContext('openai', 'gpt-4o')).reason).toBe('no_agent');
+  });
+
   it('returns { compacted: false } when too few messages', async () => {
     const { agent, memory } = makeMockAgent({
       contextMessages: [
@@ -2288,6 +2330,7 @@ describe('compactContext', () => {
     await mod.compactContext('openai', 'gpt-4o');
 
     expect(mockCreateProvider).toHaveBeenCalledWith({
+      id: 'openai',
       provider: 'openai',
       apiKey: 'test-api-key',
       baseUrl: 'https://custom.api.com',

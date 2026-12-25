@@ -43,19 +43,55 @@ export interface AgenticStepResult {
   output?: unknown;
 }
 
+/** One row of GET /agentic/executions (no per-step detail, no completed-step count). */
 export interface AgenticExecution {
   id: string;
   taskName: string;
   status: ExecutionStatus;
   summary: string;
-  provider?: string | null;
-  model?: string | null;
+  provider: string | null;
+  model: string | null;
+  totalCostUsd: number;
+  totalDurationMs: number;
+  stepCount: number;
+  startedAt: string;
+  completedAt: string | null;
+}
+
+/** Body of GET /agentic/executions/:id — the task is nested, steps carry their output. */
+export interface AgenticExecutionReport {
+  id: string;
+  task: {
+    name: string;
+    description: string;
+    expectedOutput?: string;
+    priority?: TaskPriority;
+  };
+  provider: string | null;
+  model: string | null;
+  status: ExecutionStatus;
+  summary: string;
+  totalCostUsd: number;
+  totalDurationMs: number;
+  error?: string;
+  steps: AgenticStepResult[];
+  startedAt: string;
+  completedAt: string | null;
+}
+
+/** Body of POST /agentic/execute (no task name; steps without output). */
+export interface AgenticExecuteResult {
+  id: string;
+  status: ExecutionStatus;
+  summary: string;
+  provider: string | null;
+  model: string | null;
   totalCostUsd: number;
   totalDurationMs: number;
   stepCount: number;
   completedSteps: number;
   error?: string;
-  steps?: AgenticStepResult[];
+  steps: Omit<AgenticStepResult, 'output'>[];
   startedAt: string;
   completedAt: string | null;
 }
@@ -99,13 +135,16 @@ export interface AgenticPlanStep {
   retryOnFailure: boolean;
 }
 
+/** Body of POST /agentic/plan — the step list and estimates are nested under `plan`. */
 export interface AgenticPlan {
   analysis: AgenticPlanAnalysis;
-  steps: AgenticPlanStep[];
-  estimatedCostUsd: number;
-  estimatedDurationMs: number;
-  requiresApproval: boolean;
-  fallbackStrategy: string;
+  plan: {
+    steps: AgenticPlanStep[];
+    estimatedCostUsd: number;
+    estimatedDurationMs: number;
+    requiresApproval: boolean;
+    fallbackStrategy: string;
+  };
 }
 
 export interface ExecuteTaskInput {
@@ -156,7 +195,8 @@ export interface PlanTaskInput {
 
 export const agenticApi = {
   /** Execute a task */
-  execute: (input: ExecuteTaskInput) => apiClient.post<AgenticExecution>('/agentic/execute', input),
+  execute: (input: ExecuteTaskInput) =>
+    apiClient.post<AgenticExecuteResult>('/agentic/execute', input),
 
   /** Plan a task without executing */
   plan: (input: PlanTaskInput) => apiClient.post<AgenticPlan>('/agentic/plan', input),
@@ -168,7 +208,7 @@ export const agenticApi = {
     ),
 
   /** Get a single execution report */
-  get: (id: string) => apiClient.get<AgenticExecution>(`/agentic/executions/${id}`),
+  get: (id: string) => apiClient.get<AgenticExecutionReport>(`/agentic/executions/${id}`),
 
   /** Cancel a running execution */
   cancel: (id: string) =>

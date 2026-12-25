@@ -40,6 +40,7 @@ const mockApprovalsRepo = {
   getPending: vi.fn().mockResolvedValue([]),
   countAll: vi.fn().mockResolvedValue(0),
   getAll: vi.fn().mockResolvedValue([]),
+  get: vi.fn().mockResolvedValue(null),
   decide: vi.fn(),
 };
 
@@ -102,6 +103,7 @@ const { workflowRoutes } = await import('./index.js');
 const { topologicalSort: mockTopologicalSort } = await import('../../services/workflow/index.js');
 const { detectCycle: mockDetectCycle } = await import('../../services/workflow/dag-utils.js');
 const { validateBody: mockValidateBody } = await import('../../middleware/validation.js');
+const { wsGateway: mockWsGateway } = await import('../../ws/server.js');
 
 // ---------------------------------------------------------------------------
 // App setup
@@ -179,6 +181,7 @@ describe('Workflow Routes', () => {
     mockApprovalsRepo.getPending.mockResolvedValue([]);
     mockApprovalsRepo.countAll.mockResolvedValue(0);
     mockApprovalsRepo.getAll.mockResolvedValue([]);
+    mockApprovalsRepo.get.mockResolvedValue(null);
     app = createApp();
   });
 
@@ -1082,6 +1085,110 @@ describe('Workflow Routes', () => {
       const json = await res.json();
       expect(json.success).toBe(false);
       expect(json.error.code).toBe('NOT_FOUND');
+    });
+
+    it('refuses with 409 and leaves the approval pending while another run of the workflow holds the lock', async () => {
+      // Resuming would throw "already running" and the catch would fail the
+      // paused run with its approval already consumed.
+      mockApprovalsRepo.get.mockResolvedValue({
+        id: 'apr-1',
+        workflowId: 'wf-1',
+        workflowLogId: 'wflog-1',
+        nodeId: 'n1',
+        status: 'pending',
+      });
+      mockService.isRunning.mockReturnValue(true);
+
+      const res = await app.request('/workflows/approvals/apr-1/approve', { method: 'POST' });
+
+      expect(res.status).toBe(409);
+      const json = await res.json();
+      expect(json.error.code).toBe('WORKFLOW_ALREADY_RUNNING');
+      expect(mockService.isRunning).toHaveBeenCalledWith('wf-1');
+      expect(mockApprovalsRepo.decide).not.toHaveBeenCalled();
+      expect(mockService.resumeFromApproval).not.toHaveBeenCalled();
+      expect(mockRepo.updateLog).not.toHaveBeenCalled();
+    });
+
+    it('does not resume or touch the run log when decide reports the approval was already decided', async () => {
+      // decide() returns null for a repeated / concurrent approve (F260)
+      mockApprovalsRepo.get.mockResolvedValue({
+        id: 'apr-1',
+        workflowId: 'wf-1',
+        status: 'approved',
+      });
+      mockApprovalsRepo.decide.mockResolvedValue(null);
+
+      const res = await app.request('/workflows/approvals/apr-1/approve', { method: 'POST' });
+
+      expect(res.status).toBe(404);
+      expect(mockService.resumeFromApproval).not.toHaveBeenCalled();
+      expect(mockRepo.updateLog).not.toHaveBeenCalled();
+    });
+
+    describe('expired gates (F1150)', () => {
+      const gate = (expiresAt: Date | null) => ({
+        id: 'apr-1',
+        workflowId: 'wf-1',
+        workflowLogId: 'wflog-1',
+        nodeId: 'n1',
+        status: 'pending',
+        expiresAt,
+      });
+
+      beforeEach(() => {
+        // decide(approved) is refused for an expired row; decide(rejected) wins.
+        mockApprovalsRepo.decide.mockImplementation(async (_id: string, status: string) =>
+          status === 'rejected' ? { ...gate(null), status: 'rejected' } : null
+        );
+        mockRepo.getLog.mockResolvedValue({ ...sampleLog, status: 'awaiting_approval' });
+      });
+
+      it('settles an expired gate as rejected and fails the paused run instead of resuming', async () => {
+        mockApprovalsRepo.get.mockResolvedValue(gate(new Date(Date.now() - 60_000)));
+        mockService.isRunning.mockReturnValue(true); // expiry wins over the 409 busy check
+
+        const res = await app.request('/workflows/approvals/apr-1/approve', { method: 'POST' });
+
+        expect(res.status).toBe(410);
+        expect((await res.json()).error.code).toBe('APPROVAL_ERROR');
+        expect(mockApprovalsRepo.decide.mock.calls).toEqual([['apr-1', 'rejected']]);
+        expect(mockService.resumeFromApproval).not.toHaveBeenCalled();
+        expect(mockRepo.updateLog).toHaveBeenCalledWith(
+          'wflog-1',
+          expect.objectContaining({ status: 'failed', error: 'Approval expired' })
+        );
+        expect(mockWsGateway.broadcast).toHaveBeenCalledWith('approval:decided', {
+          approvalId: 'apr-1',
+          status: 'rejected',
+        });
+      });
+
+      it('returns 410 without resuming when the window closes between the read and the decide', async () => {
+        mockApprovalsRepo.get
+          .mockResolvedValueOnce(gate(new Date(Date.now() + 60_000)))
+          .mockResolvedValueOnce(gate(new Date(Date.now() - 1)));
+
+        const res = await app.request('/workflows/approvals/apr-1/approve', { method: 'POST' });
+
+        expect(res.status).toBe(410);
+        expect(mockApprovalsRepo.decide.mock.calls).toEqual([
+          ['apr-1', 'approved'],
+          ['apr-1', 'rejected'],
+        ]);
+        expect(mockService.resumeFromApproval).not.toHaveBeenCalled();
+      });
+
+      it('returns 404 when the expired gate was decided concurrently', async () => {
+        mockApprovalsRepo.get.mockResolvedValue(gate(new Date(Date.now() - 60_000)));
+        mockApprovalsRepo.decide.mockResolvedValue(null);
+
+        const res = await app.request('/workflows/approvals/apr-1/approve', { method: 'POST' });
+
+        expect(res.status).toBe(404);
+        expect(mockRepo.updateLog).not.toHaveBeenCalled();
+        expect(mockWsGateway.broadcast).not.toHaveBeenCalled();
+      });
     });
   });
 

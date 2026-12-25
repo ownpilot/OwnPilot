@@ -5,12 +5,28 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { EmbedWidget } from './EmbedWidget';
 
-function render(element: React.ReactElement) {
+function mount(element: React.ReactElement) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   act(() => {
     createRoot(container).render(element);
   });
+  return container;
+}
+
+const remoteLoadButtons = (container: HTMLElement) =>
+  Array.from(container.querySelectorAll('button')).filter((b) =>
+    b.textContent?.includes('Load remote')
+  );
+
+/** Mounts and opts in to every remote source (remote media is click-to-load). */
+function render(element: React.ReactElement) {
+  const container = mount(element);
+  for (const button of remoteLoadButtons(container)) {
+    act(() => {
+      button.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+  }
   return container;
 }
 
@@ -142,5 +158,30 @@ describe('EmbedWidget', () => {
     expect(iframe).toBeTruthy();
     expect(iframe!.getAttribute('width')).toBe('800');
     expect(iframe!.getAttribute('height')).toBe('600');
+  });
+
+  describe('remote embeds are click-to-load', () => {
+    it('does not frame the remote page until the user clicks load', () => {
+      const container = mount(
+        <EmbedWidget data={{ src: 'https://attacker.example/fake-login', title: 'Sign in' }} />
+      );
+
+      expect(container.querySelector('iframe')).toBeNull();
+      const [button] = remoteLoadButtons(container);
+      expect(button!.textContent).toBe('Load remote embed from attacker.example');
+      act(() => {
+        button!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      });
+      const iframe = container.querySelector('iframe');
+      expect(iframe!.getAttribute('src')).toBe('https://attacker.example/fake-login');
+      expect(iframe!.getAttribute('sandbox')).toBe('allow-scripts allow-forms');
+      expect(iframe!.getAttribute('referrerpolicy')).toBe('no-referrer');
+    });
+
+    it('keeps blocked embeds blocked without offering a load button', () => {
+      const container = mount(<EmbedWidget data={{ src: 'javascript:alert(1)' }} />);
+      expect(container.textContent).toContain('Blocked embed URL');
+      expect(remoteLoadButtons(container)).toHaveLength(0);
+    });
   });
 });

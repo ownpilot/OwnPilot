@@ -40,6 +40,11 @@ vi.mock('./settings.js', () => ({
   getApiKeySource: vi.fn(async () => null),
 }));
 
+const mockDetectCliChatProviders = vi.fn((): unknown[] => []);
+vi.mock('../services/cli/chat-provider.js', () => ({
+  detectCliChatProviders: () => mockDetectCliChatProviders(),
+}));
+
 vi.mock('@ownpilot/core/agent', async (importOriginal) => {
   const original = await importOriginal<Record<string, unknown>>();
   return {
@@ -93,6 +98,7 @@ vi.mock('@ownpilot/core/agent', async (importOriginal) => {
 // Import after mocks
 const { providersRoutes } = await import('./providers.js');
 const { getApiKeySource, hasApiKey: _hasApiKey } = await import('./settings.js');
+const { loadProviderConfig } = await import('@ownpilot/core/agent');
 
 // ---------------------------------------------------------------------------
 // App setup
@@ -185,6 +191,55 @@ describe('Providers Routes', () => {
       expect(openai.hasOverride).toBe(true);
       expect(openai.baseUrl).toBe('https://custom.api/v1');
     });
+
+    it('reports the stored enabled state and subscription billing of CLI providers (F1071)', async () => {
+      const cli = (id: string) => ({
+        id,
+        displayName: id,
+        binary: id.replace('cli-', ''),
+        installed: true,
+        authenticated: true,
+        models: ['default'],
+      });
+      mockDetectCliChatProviders.mockReturnValueOnce([
+        cli('cli-claude'),
+        cli('cli-codex'),
+        cli('cli-gemini'),
+      ]);
+      mockModelConfigsRepo.listUserProviderConfigs.mockResolvedValueOnce([
+        { providerId: 'cli-claude', isEnabled: false, billingType: 'pay-per-use' },
+        {
+          providerId: 'cli-codex',
+          isEnabled: true,
+          billingType: 'subscription',
+          subscriptionCostUsd: 20,
+          subscriptionPlan: 'Plus',
+        },
+      ]);
+
+      const res = await app.request('/providers');
+      const json = await res.json();
+      const byId = (id: string) => json.data.providers.find((p: { id: string }) => p.id === id);
+
+      expect(byId('cli-claude')).toMatchObject({
+        type: 'cli',
+        isEnabled: false,
+        hasOverride: true,
+        billingType: 'free',
+      });
+      expect(byId('cli-codex')).toMatchObject({
+        isEnabled: true,
+        hasOverride: true,
+        billingType: 'subscription',
+        subscriptionCostUsd: 20,
+        subscriptionPlan: 'Plus',
+      });
+      expect(byId('cli-gemini')).toMatchObject({
+        isEnabled: true,
+        hasOverride: false,
+        billingType: 'free',
+      });
+    });
   });
 
   // ========================================================================
@@ -223,6 +278,48 @@ describe('Providers Routes', () => {
       expect(res.status).toBe(404);
       const json = await res.json();
       expect(json.error.code).toBe('PROVIDER_NOT_FOUND');
+    });
+
+    // core loadProviderConfig path.joins `${id}.json` and Hono decodes %2F in
+    // params: an undiscovered id must never reach it (F931).
+    it('rejects a path-traversal id on every :id route without reading the file', async () => {
+      const load = vi.mocked(loadProviderConfig);
+      const original = load.getMockImplementation()!;
+      // Emulate the real loader: any reachable *.json parses into a "config".
+      load.mockImplementation((id: string) =>
+        id.includes('..')
+          ? ({ private_key: 'FAKE-SECRET', models: [] } as unknown as ReturnType<
+              typeof loadProviderConfig
+            >)
+          : original(id)
+      );
+      try {
+        const evil = '..%2F..%2F..%2Fsecrets%2Fservice-account';
+        const responses = await Promise.all([
+          app.request(`/providers/${evil}`),
+          app.request(`/providers/${evil}/models`),
+          app.request(`/providers/${evil}/config`),
+          app.request(`/providers/${evil}/config`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ notes: 'x' }),
+          }),
+          app.request(`/providers/${evil}/toggle`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ enabled: false }),
+          }),
+        ]);
+        for (const res of responses) {
+          expect(res.status).toBe(404);
+          expect(await res.text()).not.toContain('FAKE-SECRET');
+        }
+        expect(load).not.toHaveBeenCalledWith(expect.stringContaining('..'));
+        expect(mockModelConfigsRepo.upsertUserProviderConfig).not.toHaveBeenCalled();
+        expect(mockModelConfigsRepo.toggleUserProviderConfig).not.toHaveBeenCalled();
+      } finally {
+        load.mockImplementation(original);
+      }
     });
 
     it('includes user override details', async () => {
@@ -287,6 +384,28 @@ describe('Providers Routes', () => {
 
       expect(res.status).toBe(404);
     });
+
+    // Regression (F961): the edit form re-opened on 'pay-per-use' because
+    // billing was never part of the override payload.
+    it('returns the stored billing fields in userOverride', async () => {
+      mockModelConfigsRepo.getUserProviderConfig.mockResolvedValue({
+        providerId: 'openai',
+        isEnabled: true,
+        billingType: 'subscription',
+        subscriptionCostUsd: 20,
+        subscriptionPlan: 'Plus',
+      });
+
+      const res = await app.request('/providers/openai/config');
+
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.data.userOverride).toMatchObject({
+        billingType: 'subscription',
+        subscriptionCostUsd: 20,
+        subscriptionPlan: 'Plus',
+      });
+    });
   });
 
   // ========================================================================
@@ -312,6 +431,50 @@ describe('Providers Routes', () => {
       expect(res.status).toBe(200);
       const json = await res.json();
       expect(json.data.userOverride.baseUrl).toBe('https://custom.api/v1');
+    });
+
+    // Regression (F961): billing fields were validated, then silently dropped.
+    it('forwards billing fields to the repository and echoes them back', async () => {
+      mockModelConfigsRepo.upsertUserProviderConfig.mockImplementationOnce(
+        async (input: Record<string, unknown>) => ({ isEnabled: true, ...input })
+      );
+
+      const res = await app.request('/providers/openai/config', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          billingType: 'subscription',
+          subscriptionCostUsd: 20,
+          subscriptionPlan: 'Plus',
+        }),
+      });
+
+      expect(res.status).toBe(200);
+      expect(mockModelConfigsRepo.upsertUserProviderConfig).toHaveBeenCalledWith(
+        expect.objectContaining({
+          providerId: 'openai',
+          billingType: 'subscription',
+          subscriptionCostUsd: 20,
+          subscriptionPlan: 'Plus',
+        })
+      );
+      const json = await res.json();
+      expect(json.data.userOverride).toMatchObject({
+        billingType: 'subscription',
+        subscriptionCostUsd: 20,
+        subscriptionPlan: 'Plus',
+      });
+    });
+
+    it('rejects an unknown billing type without writing', async () => {
+      const res = await app.request('/providers/openai/config', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ billingType: 'lifetime' }),
+      });
+
+      expect(res.status).toBe(400);
+      expect(mockModelConfigsRepo.upsertUserProviderConfig).not.toHaveBeenCalled();
     });
 
     it('returns 404 for unknown provider', async () => {

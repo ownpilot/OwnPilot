@@ -31,9 +31,11 @@ vi.mock('../log.js', () => ({
 
 import { PulseMetricsService } from './pulse.js';
 
-function emit(eventName: string, payload: unknown): void {
+// Mirrors the core EventBus TypedEvent envelope: the emitter's payload is
+// delivered under `data` (there is no `payload` field).
+function emit(eventName: string, data: unknown): void {
   for (const handler of eventHandlers.get(eventName) ?? []) {
-    handler({ payload });
+    handler({ type: eventName, source: 'claw-manager', timestamp: new Date().toISOString(), data });
   }
 }
 
@@ -145,5 +147,41 @@ describe('PulseMetricsService', () => {
       lastCycleError: 'cycle-5-failed',
     });
     expect(status?.nextRetryAt).toBe(new Date('2026-01-01T10:01:00.000Z').getTime());
+  });
+
+  it('reads the payload from the TypedEvent `data` field, not a `payload` field', () => {
+    const service = new PulseMetricsService();
+    service.start();
+
+    for (const handler of eventHandlers.get('claw.started') ?? []) {
+      handler({ payload: { clawId: 'legacy-shape' } });
+    }
+    expect(service.getPulseClawStatusById('legacy-shape')).toBeNull();
+
+    emit('claw.cycle.summary', cycleSummary({ clawId: 'claw-data', cycleNumber: 4 }));
+    expect(service.getPulseClawStatusById('claw-data')?.cyclesCompleted).toBe(4);
+    service.stop();
+  });
+
+  it('does not resurrect a claw whose in-flight cycle summary lands after claw.stopped', () => {
+    const service = new PulseMetricsService();
+    service.start();
+
+    emit('claw.started', { clawId: 'claw-race' });
+    emit('claw.stopped', { clawId: 'claw-race' });
+    emit('claw.cycle.summary', cycleSummary({ clawId: 'claw-race', state: 'stopped' }));
+    emit('claw.cycle.summary', cycleSummary({ clawId: 'claw-done', state: 'completed' }));
+    emit('claw.cycle.summary', cycleSummary({ clawId: 'claw-failed', state: 'failed' }));
+
+    expect(service.getPulseClawStatus()).toEqual([]);
+
+    // A live claw whose first summary beats claw.started is still registered.
+    emit('claw.cycle.summary', cycleSummary({ clawId: 'claw-live', state: 'running' }));
+    expect(service.getPulseClawStatusById('claw-live')?.state).toBe('running');
+
+    // A tracked claw still records its own terminal summary before claw.stopped.
+    emit('claw.cycle.summary', cycleSummary({ clawId: 'claw-live', state: 'completed' }));
+    expect(service.getPulseClawStatusById('claw-live')?.state).toBe('completed');
+    service.stop();
   });
 });

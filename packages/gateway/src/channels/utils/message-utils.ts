@@ -52,6 +52,13 @@ export function splitMessage(text: string, maxLength: number): string[] {
     }
     if (splitIndex === -1 || splitIndex < maxLength * 0.5) {
       splitIndex = maxLength;
+      // Never hard-cut between a UTF-16 surrogate pair (emoji, rare CJK) —
+      // that would send a lone surrogate at the end of one part and the start
+      // of the next.
+      const before = remaining.charCodeAt(splitIndex - 1);
+      if (before >= 0xd800 && before <= 0xdbff && splitIndex > 1) {
+        splitIndex -= 1;
+      }
     }
 
     parts.push(remaining.slice(0, splitIndex));

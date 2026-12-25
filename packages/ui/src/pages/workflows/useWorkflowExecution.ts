@@ -6,7 +6,7 @@
  * boundary. DB row is the source of truth.
  */
 
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import type { Edge, Node } from '@xyflow/react';
 
 import { workflowsApi, triggersApi } from '../../api';
@@ -43,7 +43,7 @@ interface WorkflowExecutionParams {
     wfName: string,
     td: TriggerNodeData,
     nodeId: string
-  ) => Promise<void>;
+  ) => Promise<string | undefined>;
   toast: {
     success: (msg: string) => void;
     error: (msg: string) => void;
@@ -89,59 +89,92 @@ export function useWorkflowExecution(params: WorkflowExecutionParams) {
   // Save
   // ========================================================================
 
-  const handleSave = useCallback(async () => {
-    if (!id || !workflow) return false;
-    setIsSaving(true);
-    try {
-      const { nodes: wfNodes, edges: wfEdges } = serializeWorkflowCanvas(nodes, edges);
+  // A save in flight; concurrent callers (Run during Save, double-clicked Run) join it instead of
+  // racing a second save + trigger sync.
+  const saveInFlightRef = useRef<Promise<boolean> | null>(null);
+  // Trigger id this workflow was linked to at its last save. `workflow` is the row loaded at
+  // mount and is not refreshed by in-session saves, so it is only the initial fallback.
+  const linkedTriggerRef = useRef<{ workflowId: string; triggerId: string | undefined } | null>(
+    null
+  );
 
-      await workflowsApi.update(id, {
-        name: workflowName,
-        nodes: wfNodes,
-        edges: wfEdges,
-        variables,
-        inputSchema,
-      });
+  const handleSave = useCallback((): Promise<boolean> => {
+    if (!id || !workflow) return Promise.resolve(false);
+    if (saveInFlightRef.current) return saveInFlightRef.current;
 
-      // Sync trigger node with trigger system
-      const triggerNode = nodes.find((n) => n.type === 'triggerNode');
-      if (triggerNode) {
-        const td = triggerNode.data as TriggerNodeData;
-        if (td.triggerType !== 'manual') {
-          await syncTrigger(id, workflowName, td, triggerNode.id);
-        } else if (td.triggerId) {
-          // Manual mode -- delete linked trigger
-          try {
-            await triggersApi.delete(td.triggerId);
-          } catch {
-            /* may not exist */
-          }
-          updateNodeData(triggerNode.id, { triggerId: undefined });
+    const save = (async () => {
+      setIsSaving(true);
+      try {
+        const triggerNode = nodes.find((n) => n.type === 'triggerNode');
+        const td = triggerNode?.data as TriggerNodeData | undefined;
+        const scheduled = !!triggerNode && !!td && td.triggerType !== 'manual';
+
+        const persist = (triggerId: string | undefined) => {
+          const persistedNodes = triggerNode
+            ? nodes.map((n) =>
+                n.id === triggerNode.id ? { ...n, data: { ...n.data, triggerId } } : n
+              )
+            : nodes;
+          const { nodes: wfNodes, edges: wfEdges } = serializeWorkflowCanvas(persistedNodes, edges);
+          return workflowsApi.update(id, {
+            name: workflowName,
+            nodes: wfNodes,
+            edges: wfEdges,
+            variables,
+            inputSchema,
+          });
+        };
+
+        let previousTriggerId: string | undefined;
+        if (linkedTriggerRef.current?.workflowId === id) {
+          previousTriggerId = linkedTriggerRef.current.triggerId;
+        } else {
+          const loaded = workflow.nodes.find((n) => n.type === 'triggerNode')?.data as
+            Record<string, unknown> | undefined;
+          previousTriggerId = typeof loaded?.triggerId === 'string' ? loaded.triggerId : undefined;
         }
-      } else {
-        // Trigger node removed -- clean up linked trigger if it existed
-        const oldTrigger = workflow.nodes.find((n) => n.type === 'triggerNode');
-        const oldTriggerData = oldTrigger?.data as Record<string, unknown> | undefined;
-        const oldTriggerId =
-          typeof oldTriggerData?.triggerId === 'string' ? oldTriggerData.triggerId : undefined;
-        if (oldTriggerId) {
-          try {
-            await triggersApi.delete(oldTriggerId);
-          } catch {
-            /* ignore */
+
+        // A manual node must not keep the id of the trigger deleted below, or re-scheduling it
+        // later updates a dead trigger.
+        await persist(scheduled ? td.triggerId : undefined);
+
+        // Sync trigger node with trigger system
+        let linkedTriggerId: string | undefined;
+        if (scheduled) {
+          linkedTriggerId = await syncTrigger(id, workflowName, td, triggerNode.id);
+          // A newly created/adopted trigger: persist its id so a reload can still unlink it.
+          if (linkedTriggerId !== td.triggerId) await persist(linkedTriggerId);
+        } else {
+          // Manual mode or trigger node removed -- delete the linked trigger
+          const unlinkId = td?.triggerId ?? previousTriggerId;
+          if (unlinkId) {
+            try {
+              await triggersApi.delete(unlinkId);
+            } catch {
+              /* may not exist */
+            }
           }
+          if (triggerNode && td?.triggerId)
+            updateNodeData(triggerNode.id, { triggerId: undefined });
         }
+        linkedTriggerRef.current = { workflowId: id, triggerId: linkedTriggerId };
+
+        setHasUnsavedChanges(false);
+        toast.success('Workflow saved');
+        return true;
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Failed to save');
+        return false;
+      } finally {
+        setIsSaving(false);
       }
+    })();
 
-      setHasUnsavedChanges(false);
-      toast.success('Workflow saved');
-      return true;
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to save');
-      return false;
-    } finally {
-      setIsSaving(false);
-    }
+    saveInFlightRef.current = save;
+    void save.finally(() => {
+      if (saveInFlightRef.current === save) saveInFlightRef.current = null;
+    });
+    return save;
   }, [
     id,
     workflow,
@@ -297,13 +330,21 @@ export function useWorkflowExecution(params: WorkflowExecutionParams) {
   // Execute -- SSE stream with real-time node coloring
   // ========================================================================
 
+  const runInFlightRef = useRef(false);
+
   const handleExecute = useCallback(
     async (dryRun = false) => {
-      if (!id || isExecuting) return;
+      // The ref closes the window before isExecuting renders (pre-run save in flight), where a
+      // second Run click would start a second execution.
+      if (!id || isExecuting || runInFlightRef.current) return;
+      runInFlightRef.current = true;
 
       if (hasUnsavedChanges) {
         const saved = await handleSave();
-        if (!saved) return;
+        if (!saved) {
+          runInFlightRef.current = false;
+          return;
+        }
       }
 
       setIsExecuting(true);
@@ -369,6 +410,7 @@ export function useWorkflowExecution(params: WorkflowExecutionParams) {
           toast.error(err instanceof Error ? err.message : 'Execution failed');
         }
       } finally {
+        runInFlightRef.current = false;
         setIsExecuting(false);
         setIsDryRun(false);
         setExecutionProgress(null);

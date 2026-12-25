@@ -1,0 +1,103 @@
+{
+  "id": "refuseless",
+  "name": "Refuseless",
+  "type": "openai-compatible",
+  "apiKeyEnv": "REFUSELESS_API_KEY",
+  "features": {
+    "streaming": true,
+    "toolUse": true,
+    "vision": true,
+    "jsonMode": false,
+    "systemMessage": true
+  },
+  "models": [
+    {
+      "id": "minimax-m3.1-flash",
+      "name": "MiniMax M3.1 Flash",
+      "contextWindow": 1048576,
+      "maxOutput": 524288,
+      "inputPrice": 0.02,
+      "outputPrice": 0.08,
+      "cacheReadPrice": 0.002,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-10-19"
+    },
+    {
+      "id": "deepseek-v4.1-flash-fast",
+      "name": "DeepSeek V4.1 Flash 1017",
+      "contextWindow": 1048576,
+      "maxOutput": 262144,
+      "inputPrice": 0.01,
+      "outputPrice": 0.08,
+      "cacheReadPrice": 0.002,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-17"
+    },
+    {
+      "id": "deepseek-v4.1-flash-abliterated",
+      "name": "DeepSeek V4.1 Flash 1017 Abliterated",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 0.12,
+      "outputPrice": 0.45,
+      "cacheReadPrice": 0.025,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-17"
+    },
+    {
+      "id": "glm-5.3-flash-abliterated",
+      "name": "GLM 5.3 Flash Abliterated",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 0.12,
+      "outputPrice": 0.5,
+      "cacheReadPrice": 0.03,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-26"
+    },
+    {
+      "id": "glm-5.3-abliterated",
+      "name": "GLM 5.3 Abliterated",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 1,
+      "outputPrice": 2,
+      "cacheReadPrice": 0.15,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-14"
+    }
+  ],
+  "baseUrl": "https://api.refuseless.com/v1",
+  "docsUrl": "https://docs.refuseless.com/models"
+}

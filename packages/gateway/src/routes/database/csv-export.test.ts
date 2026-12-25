@@ -7,7 +7,7 @@
  * we mock all three and assert the rejection path.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Hono } from 'hono';
 
 // ---------------------------------------------------------------------------
@@ -445,4 +445,89 @@ describe('csvExportRoutes — CSV import header-order mapping (round 59)', () =>
     expect(body.imported).toBe(1);
     expect(insertedValues()).toEqual(['n1', 'My note']);
   });
+});
+
+describe('csvExportRoutes — CSV import decodes cells by column type (round 78 F782)', () => {
+  // Real notes columns: tags is JSONB, everything else here is TEXT.
+  function mockNotesColumns() {
+    mockAdapter.query.mockImplementation(async (sql: string) =>
+      sql.includes('information_schema.columns')
+        ? [
+            { column_name: 'id', data_type: 'text' },
+            { column_name: 'title', data_type: 'text' },
+            { column_name: 'content', data_type: 'text' },
+            { column_name: 'tags', data_type: 'jsonb' },
+          ]
+        : []
+    );
+  }
+
+  async function importNotes(body: string): Promise<unknown[][]> {
+    const res = await createApp().request('/db/import/csv/notes', {
+      method: 'POST',
+      headers: { 'X-Admin-Key': ADMIN_KEY, 'Content-Type': 'text/csv' },
+      body,
+    });
+    expect(res.status).toBe(200);
+    return mockAdapter.execute.mock.calls.map((call) => call[1] as unknown[]);
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.ADMIN_KEY = ADMIN_KEY;
+    mockNotesColumns();
+  });
+
+  it('binds the exported semicolon tag list as a JSON array, never a JS array', async () => {
+    const [params] = await importNotes('id,title,tags\nn1,t,a;b');
+    expect(params).toEqual(['n1', 't', '["a","b"]']);
+  });
+
+  it('a single exported tag becomes a one-element JSON array, not a bare string', async () => {
+    const [params] = await importNotes('id,title,tags\nn1,t,solo');
+    expect(params).toEqual(['n1', 't', '["solo"]']);
+  });
+
+  it('JSON-text tag cells (tags containing commas) round-trip as JSON', async () => {
+    const [params] = await importNotes('id,title,tags\nn1,t,"[""x,y"",""z""]"');
+    expect(params).toEqual(['n1', 't', '["x,y","z"]']);
+  });
+
+  it('TEXT cells containing ; [ or { are kept verbatim', async () => {
+    const [params] = await importNotes('id,title,content\nn1,milk; eggs,[1;2]');
+    expect(params).toEqual(['n1', 'milk; eggs', '[1;2]']);
+  });
+
+  afterEach(() => {
+    mockAdapter.query.mockImplementation(async () => []);
+  });
+});
+
+describe('csvExportRoutes — export owner scope (round 78 F783/F785)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockAdapter.query.mockImplementation(async () => []);
+  });
+
+  function appAs(userId: string) {
+    const app = new Hono();
+    app.use('*', async (c, next) => {
+      c.set('userId', userId);
+      await next();
+    });
+    app.route('/db', csvExportRoutes);
+    return app;
+  }
+
+  for (const table of ['notes', 'expenses']) {
+    it(`single-table ${table} export is scoped to LOCAL_OWNER_ID under an api-key principal`, async () => {
+      const res = await appAs('apikey:abcd1234...').request(`/db/export/csv/${table}`);
+      expect(res.status).toBe(200);
+      const call = mockAdapter.query.mock.calls.find((c) =>
+        String(c[0]).includes(`FROM "${table}"`)
+      );
+      expect(call![0]).toContain('WHERE user_id = $1');
+      expect(call![1]).toEqual(['default']);
+    });
+  }
 });

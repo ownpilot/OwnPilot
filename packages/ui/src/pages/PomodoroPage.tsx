@@ -71,15 +71,18 @@ export function PomodoroPage() {
     try {
       const [sessionRes, statsRes] = await Promise.all([
         pomodoroApi.getSession().catch(() => ({ session: null })),
-        pomodoroApi.getStats().catch(() => ({
-          completedSessions: 0,
+        pomodoroApi.getStats().catch((): PomodoroStats => ({
+          totalSessions: 0,
           totalWorkMinutes: 0,
           totalBreakMinutes: 0,
-          interruptions: 0,
+          totalInterruptions: 0,
+          currentStreak: 0,
+          bestStreak: 0,
+          today: null,
         })),
       ]);
       setActiveSession(sessionRes.session);
-      setStats(statsRes as PomodoroStats);
+      setStats(statsRes);
 
       if (sessionRes.session?.status === 'running') {
         const elapsed = Math.floor(
@@ -285,7 +288,7 @@ export function PomodoroPage() {
         {stats && (
           <div className="grid grid-cols-3 gap-3 pt-4 border-t border-border dark:border-dark-border">
             <div className="text-center">
-              <div className="text-xl font-bold text-primary">{stats.completedSessions}</div>
+              <div className="text-xl font-bold text-primary">{stats.totalSessions}</div>
               <div className="text-[10px] text-text-muted dark:text-dark-text-muted">Sessions</div>
             </div>
             <div className="text-center">
@@ -293,7 +296,7 @@ export function PomodoroPage() {
               <div className="text-[10px] text-text-muted dark:text-dark-text-muted">Focus min</div>
             </div>
             <div className="text-center">
-              <div className="text-xl font-bold text-warning">{stats.interruptions}</div>
+              <div className="text-xl font-bold text-warning">{stats.totalInterruptions}</div>
               <div className="text-[10px] text-text-muted dark:text-dark-text-muted">
                 Interrupts
               </div>

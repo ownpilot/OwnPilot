@@ -187,3 +187,49 @@ describe('executeHabitTool', () => {
     expect(result.error).toContain('DB connection failed');
   });
 });
+
+describe('executeHabitTool argument validation (F563)', () => {
+  // Every case below passes the registry's JSON-type check; the values are the
+  // ones POST /habits and POST /habits/:id/log reject.
+  it.each([
+    ['log_habit', { habitId: 'h1', count: -50 }],
+    ['log_habit', { habitId: 'h1', count: 0 }],
+    ['log_habit', { habitId: 'h1', count: 1.5 }],
+    ['log_habit', { habitId: 'h1', date: 'yesterday' }],
+    ['log_habit', { habitId: 'h1', date: '2026-02-30' }],
+    ['create_habit', { name: 'x', targetCount: 0 }],
+    ['create_habit', { name: 'x', frequency: 'custom', targetDays: [7] }],
+    ['create_habit', { name: '' }],
+    ['update_habit', { habitId: 'h1', targetCount: -3 }],
+    ['update_habit', { habitId: 'h1', targetDays: [1.5] }],
+  ])('%s rejects %j without writing', async (tool, args) => {
+    const result = await executeHabitTool(tool, args, 'user-1');
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain('Invalid arguments');
+    expect(mockRepo.logHabit).not.toHaveBeenCalled();
+    expect(mockRepo.create).not.toHaveBeenCalled();
+    expect(mockRepo.update).not.toHaveBeenCalled();
+  });
+
+  it('passes valid values through and treats null as omitted', async () => {
+    mockRepo.logHabit.mockResolvedValue({ id: 'l1' });
+    mockRepo.update.mockResolvedValue({ id: 'h1' });
+
+    const logged = await executeHabitTool(
+      'log_habit',
+      { habitId: 'h1', date: '2028-02-29', count: 1000, notes: null },
+      'user-1'
+    );
+    const updated = await executeHabitTool(
+      'update_habit',
+      { habitId: 'h1', targetCount: 2, isArchived: false, description: null },
+      'user-1'
+    );
+
+    expect(logged.success).toBe(true);
+    expect(mockRepo.logHabit).toHaveBeenCalledWith('h1', { date: '2028-02-29', count: 1000 });
+    expect(updated.success).toBe(true);
+    expect(mockRepo.update).toHaveBeenCalledWith('h1', { targetCount: 2, isArchived: false });
+  });
+});

@@ -198,6 +198,23 @@ vi.mock('@ownpilot/core/services', async (importOriginal) => {
     // Memory now resolves through the capability accessor.
     getMemoryService: () => mockMemoryService,
     hasMemoryService: () => true,
+    // server.ts installs a ToolService over the shared registry; the gate's
+    // meta-dispatch allowlist rule asks it which spelling the dispatcher runs.
+    hasToolService: () => true,
+    getToolService: () => ({
+      has: (name: string) =>
+        [
+          'search_web',
+          'web_search',
+          'send_email',
+          'list_notes',
+          'delete_file',
+          'write_file',
+          'execute_shell',
+          'git_log',
+          'git_history',
+        ].includes(name.slice(name.lastIndexOf('.') + 1)),
+    }),
     // Runtime context bundle — the SoulHeartbeatService resolves capabilities
     // through this rather than reaching for each global individually. Build
     // it from the same mocks the rest of the file already wires up.
@@ -252,6 +269,11 @@ vi.mock('../../tools/notification-tools.js', () => ({
   sendTelegramMessage: mockSendTelegramMessage,
 }));
 
+const mockSyncHeartbeatTriggers = vi.hoisted(() => vi.fn());
+vi.mock('../../routes/souls/heartbeat-triggers.js', () => ({
+  syncHeartbeatTriggers: mockSyncHeartbeatTriggers,
+}));
+
 const mockGetSessionWorkspacePath = vi.hoisted(() =>
   vi.fn((id: string) => `/srv/data/workspaces/${id}`)
 );
@@ -271,6 +293,7 @@ import { resetHeartbeatRunner, getHeartbeatRunner, runAgentHeartbeat } from './s
 
 type Engine = {
   processMessage: (req: {
+    agentId?: string;
     message: string;
     context?: { allowedTools?: string[]; workspaceId?: string };
   }) => Promise<unknown>;
@@ -384,6 +407,21 @@ describe('resetHeartbeatRunner()', () => {
 // ---------------------------------------------------------------------------
 
 describe('runAgentHeartbeat()', () => {
+  it('returns failure when the cycle completed with failed configured tasks', async () => {
+    mockRunHeartbeat.mockResolvedValue({
+      ok: true,
+      value: {
+        tasks: [{ taskId: 'brief', status: 'failure', error: 'Provider unavailable' }],
+        totalCost: 0.02,
+        durationMs: 10,
+      },
+    });
+    expect(await runAgentHeartbeat('agent-1')).toEqual({
+      success: false,
+      error: 'Provider unavailable',
+    });
+  });
+
   it('returns { success: true } when runner reports ok', async () => {
     mockRunHeartbeat.mockResolvedValue({
       ok: true,
@@ -421,6 +459,109 @@ describe('runAgentHeartbeat()', () => {
     });
     await runAgentHeartbeat('agent-1', true);
     expect(mockRunHeartbeat).toHaveBeenCalledWith('agent-1', true);
+  });
+
+  it('gives each soul its own runner + circuit breaker, reused across its cycles', async () => {
+    // A single shared runner meant one failing soul opened the breaker and
+    // skipped every other soul's heartbeat.
+    mockRunHeartbeat.mockResolvedValue({
+      ok: true,
+      value: { tasks: [], totalCost: 0, durationMs: 0 },
+    });
+    await runAgentHeartbeat('soul-a');
+    await runAgentHeartbeat('soul-b');
+    await runAgentHeartbeat('soul-a');
+    expect(MockHeartbeatRunner).toHaveBeenCalledTimes(2);
+    const [callA, callB] = MockHeartbeatRunner.mock.calls as unknown[][];
+    // HeartbeatRunner(engine, soulRepo, bus, hbLog, budget, eventBus, breaker, metrics)
+    expect(callA![6]).toBeDefined();
+    expect(callA![6]).not.toBe(callB![6]);
+    expect(callA![7]).not.toBe(callB![7]);
+    // Engine, repos, communication bus and budget tracker stay shared.
+    for (const i of [0, 1, 2, 3, 4]) expect(callA![i]).toBe(callB![i]);
+    expect(MockAgentCommunicationBus).toHaveBeenCalledOnce();
+  });
+
+  it('isolates the circuit breaker end-to-end with the real breaker', async () => {
+    // Runner stub over the REAL HeartbeatCircuitBreaker the service passes in
+    // (the core mock spreads importOriginal): skip when open, else record.
+    MockHeartbeatRunner.mockImplementation(function (this: unknown, ...args: unknown[]) {
+      const breaker = args[6] as {
+        shouldSkipCycle(): boolean;
+        recordFailure(): void;
+        recordSuccess(): void;
+      };
+      return {
+        runHeartbeat: async (agentId: string) => {
+          if (breaker.shouldSkipCycle()) return { ok: false, error: new Error('circuit_open') };
+          if (agentId === 'failing') breaker.recordFailure();
+          else breaker.recordSuccess();
+          return { ok: true, value: { tasks: [], totalCost: 0, durationMs: 0 } };
+        },
+      };
+    });
+    for (let i = 0; i < 3; i++) await runAgentHeartbeat('failing');
+    expect(await runAgentHeartbeat('failing')).toEqual({ success: false, error: 'circuit_open' });
+    expect(await runAgentHeartbeat('healthy')).toEqual({ success: true });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Auto-pause keeps the soul's run_heartbeat trigger in sync (F630)
+// ---------------------------------------------------------------------------
+
+describe('heartbeat trigger sync on pause', () => {
+  async function soulsRepoMock() {
+    return (await import('../../db/repositories/souls.js')).getSoulsRepository() as unknown as {
+      getByAgentId: ReturnType<typeof vi.fn>;
+      setHeartbeatEnabled: ReturnType<typeof vi.fn>;
+    };
+  }
+
+  it('runner auto-pause (setHeartbeatEnabled false) disables the soul trigger', async () => {
+    const repo = await soulsRepoMock();
+    repo.getByAgentId.mockResolvedValue({
+      heartbeat: { enabled: false, interval: '0 */6 * * *' },
+    });
+    getHeartbeatRunner();
+    const soulRepo = MockHeartbeatRunner.mock.calls[0]![1] as {
+      setHeartbeatEnabled(agentId: string, enabled: boolean): Promise<void>;
+    };
+    await soulRepo.setHeartbeatEnabled('agent-1', false);
+    expect(repo.setHeartbeatEnabled).toHaveBeenCalledWith('agent-1', false);
+    expect(mockSyncHeartbeatTriggers).toHaveBeenCalledWith('agent-1', {
+      enabled: false,
+      interval: '0 */6 * * *',
+    });
+  });
+
+  it('a trigger-store failure during auto-pause is logged, not thrown into the cycle', async () => {
+    const repo = await soulsRepoMock();
+    repo.getByAgentId.mockResolvedValue({ heartbeat: { enabled: false, interval: '* * * * *' } });
+    mockSyncHeartbeatTriggers.mockRejectedValueOnce(new Error('db down'));
+    getHeartbeatRunner();
+    const soulRepo = MockHeartbeatRunner.mock.calls[0]![1] as {
+      setHeartbeatEnabled(agentId: string, enabled: boolean): Promise<void>;
+    };
+    await expect(soulRepo.setHeartbeatEnabled('agent-1', false)).resolves.toBeUndefined();
+  });
+
+  it('a "heartbeat disabled" fire syncs the trigger (heals souls paused earlier)', async () => {
+    const repo = await soulsRepoMock();
+    repo.getByAgentId.mockResolvedValue(null);
+    mockRunHeartbeat.mockResolvedValue({
+      ok: false,
+      error: new Error('Soul not found or heartbeat disabled'),
+    });
+    const result = await runAgentHeartbeat('agent-gone');
+    expect(result).toEqual({ success: false, error: 'Soul not found or heartbeat disabled' });
+    expect(mockSyncHeartbeatTriggers).toHaveBeenCalledWith('agent-gone', { enabled: false });
+  });
+
+  it('other heartbeat failures do not touch the trigger', async () => {
+    mockRunHeartbeat.mockResolvedValue({ ok: false, error: new Error('Budget exceeded') });
+    await runAgentHeartbeat('agent-1');
+    expect(mockSyncHeartbeatTriggers).not.toHaveBeenCalled();
   });
 });
 
@@ -533,8 +674,26 @@ describe('heartbeat engine — processMessage()', () => {
     initRunner();
     mockResolveForProcess.mockResolvedValue({ provider: 'openai', model: 'gpt-4' });
     mockChat.mockResolvedValue({ ok: true, value: { content: 'ok', usage: null } });
-    await getEngine().processMessage({ message: 'test' });
-    expect(mockGetOrCreateChatAgent).toHaveBeenCalledWith('openai', 'gpt-4', undefined);
+    await getEngine().processMessage({ agentId: 'soul-1', message: 'test' });
+    expect(mockGetOrCreateChatAgent).toHaveBeenCalledWith(
+      'openai',
+      'gpt-4',
+      undefined,
+      null,
+      'soul-heartbeat-soul-1'
+    );
+  });
+
+  it('runs each soul on its own dedicated chat agent, never the bare shared key', async () => {
+    // The bare (provider, model, fallback) key is shared with the scheduler /
+    // channel routing / other souls: a second soul failed with "already
+    // processing" and souls saw each other's prompts and replies.
+    initRunner();
+    mockChat.mockResolvedValue({ ok: true, value: { content: 'ok', usage: null } });
+    await getEngine().processMessage({ agentId: 'soul-a', message: 'a' });
+    await getEngine().processMessage({ agentId: 'soul-b', message: 'b' });
+    const keys = mockGetOrCreateChatAgent.mock.calls.map((c) => c[4]);
+    expect(keys).toEqual(['soul-heartbeat-soul-a', 'soul-heartbeat-soul-b']);
   });
 
   it('onBeforeToolCall approves tools in allowedTools list (H2 fix)', async () => {
@@ -580,7 +739,11 @@ describe('heartbeat engine — processMessage()', () => {
       } as never);
 
       let captured:
-        ((tc: { name: string }) => Promise<{ approved: boolean; reason?: string }>) | undefined;
+        | ((tc: { name: string; arguments?: string }) => Promise<{
+            approved: boolean;
+            reason?: string;
+          }>)
+        | undefined;
       mockChat.mockImplementation((_msg: string, opts: { onBeforeToolCall?: typeof captured }) => {
         captured = opts.onBeforeToolCall;
         return Promise.resolve({ ok: true, value: { content: 'ok', usage: null } });
@@ -606,6 +769,21 @@ describe('heartbeat engine — processMessage()', () => {
       const d = await filter({ name: 'core.send_email' });
       expect(d.approved).toBe(false);
       expect(d.reason).toContain('blockedActions');
+    });
+
+    it('runs mail tools only when the soul allows them by name', async () => {
+      const byDefault = await captureFilterWithSoul({});
+      for (const name of ['send_email', 'core.reply_email', 'core.delete_email']) {
+        expect((await byDefault({ name })).approved, name).toBe(false);
+      }
+      const nested = { tool_name: 'core.reply_email', arguments: {} };
+      expect(
+        (await byDefault({ name: 'use_tool', arguments: JSON.stringify(nested) })).approved
+      ).toBe(false);
+
+      const allowed = await captureFilterWithSoul({ allowedActions: ['send_email'] });
+      expect(await allowed({ name: 'core.send_email' })).toEqual({ approved: true });
+      expect((await allowed({ name: 'core.delete_email' })).approved).toBe(false);
     });
 
     it('blocks a tool matching a blockedActions CATEGORY (execute_code → execute_shell)', async () => {
@@ -637,9 +815,82 @@ describe('heartbeat engine — processMessage()', () => {
         allowedActions: ['search_web'],
         blockedActions: ['use_tool'],
       });
-      // use_tool / search_tools are how the agent reaches any tool — never blocked.
-      expect(await filter({ name: 'use_tool' })).toEqual({ approved: true });
+      // use_tool / search_tools are how the agent reaches any tool — never blocked
+      // themselves; use_tool is judged by the tool it dispatches.
+      const useAllowed = { tool_name: 'core.search_web', arguments: {} };
+      expect(await filter({ name: 'use_tool', arguments: JSON.stringify(useAllowed) })).toEqual({
+        approved: true,
+      });
       expect(await filter({ name: 'search_tools' })).toEqual({ approved: true });
+    });
+
+    // Heartbeat agents expose only the meta-tools, so every real tool call is a
+    // use_tool / batch_use_tool — the lists must judge the dispatched tool.
+    const call = (name: string, args: unknown) => ({ name, arguments: JSON.stringify(args) });
+
+    it('judges use_tool / batch_use_tool by the tools they dispatch', async () => {
+      const blocked = await captureFilterWithSoul({ blockedActions: ['send_email'] });
+      const d1 = await blocked(call('use_tool', { tool_name: 'core.send_email', arguments: {} }));
+      expect(d1.approved).toBe(false);
+      expect(d1.reason).toContain('blockedActions');
+      expect(
+        await blocked(call('use_tool', { tool_name: 'core.list_notes', arguments: {} }))
+      ).toEqual({ approved: true });
+
+      // crew default category, one bad call refuses the whole batch
+      const crew = await captureFilterWithSoul({ blockedActions: ['delete_data', 'execute_code'] });
+      const batch = {
+        calls: [{ tool_name: 'core.list_notes' }, { tool_name: 'core.delete_file' }],
+      };
+      expect((await crew(call('batch_use_tool', batch))).approved).toBe(false);
+
+      const approval = await captureFilterWithSoul({ requiresApproval: ['send_email'] });
+      const d2 = await approval(call('use_tool', { tool_name: 'send_email' }));
+      expect(d2.approved).toBe(false);
+      expect(d2.reason).toContain('requires approval');
+
+      const allow = await captureFilterWithSoul({ allowedActions: ['list_notes'] });
+      const d3 = await allow(call('use_tool', { tool_name: 'core.delete_file' }));
+      expect(d3.approved).toBe(false);
+      expect(d3.reason).toContain('allowedActions');
+      expect(await allow(call('batch_use_tool', { calls: [{ tool_name: 'list_notes' }] }))).toEqual(
+        { approved: true }
+      );
+    });
+
+    it('checks alias spellings and refuses malformed or nested dispatch', async () => {
+      // send_mail is rewritten to send_email by the dispatcher.
+      const blocked = await captureFilterWithSoul({ blockedActions: ['send_email'] });
+      expect((await blocked(call('use_tool', { tool_name: 'send_mail' }))).approved).toBe(false);
+      const allow = await captureFilterWithSoul({ allowedActions: ['send_email'] });
+      expect(await allow(call('use_tool', { tool_name: 'send_mail' }))).toEqual({
+        approved: true,
+      });
+      // The allowlist must name the spelling that actually runs: send_mail is no
+      // tool (send_email runs); git_log is a registered tool (git_history never runs).
+      const aliasKeyOnly = await captureFilterWithSoul({ allowedActions: ['send_mail'] });
+      expect((await aliasKeyOnly(call('use_tool', { tool_name: 'send_mail' }))).approved).toBe(
+        false
+      );
+      const targetOnly = await captureFilterWithSoul({ allowedActions: ['git_history'] });
+      expect((await targetOnly(call('use_tool', { tool_name: 'git_log' }))).approved).toBe(false);
+      const keyListed = await captureFilterWithSoul({ allowedActions: ['git_log'] });
+      expect(await keyListed(call('use_tool', { tool_name: 'git_log' }))).toEqual({
+        approved: true,
+      });
+
+      const plain = await captureFilterWithSoul({});
+      for (const tc of [
+        { name: 'use_tool' },
+        call('use_tool', { tool_name: '' }),
+        call('batch_use_tool', { calls: [] }),
+        call('use_tool', { tool_name: 'batch_use_tool', arguments: { calls: [] } }),
+        { name: 'use_tool', arguments: '{not json' },
+      ]) {
+        const d = await plain(tc);
+        expect(d.approved).toBe(false);
+        expect(d.reason).toContain('no verifiable target tool');
+      }
     });
   });
 

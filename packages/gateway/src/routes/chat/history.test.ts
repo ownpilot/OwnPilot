@@ -1258,6 +1258,18 @@ describe('Chat History & Logs Routes', () => {
       expect(mockLogsRepo.deleteOldLogs).toHaveBeenCalledWith(7);
     });
 
+    it('clamps a huge finite olderThanDays to a Date-safe maximum (F481)', async () => {
+      // 300000000 days leaves the JS Date range: deleteOldLogs' cutoff became
+      // Invalid Date and toISOString() threw -> 500.
+      const res = await app.request('/api/logs?olderThanDays=300000000', { method: 'DELETE' });
+
+      expect(res.status).toBe(200);
+      expect(mockLogsRepo.deleteOldLogs).toHaveBeenCalledWith(36_500);
+      const cutoff = new Date();
+      cutoff.setDate(cutoff.getDate() - 36_500);
+      expect(() => cutoff.toISOString()).not.toThrow();
+    });
+
     it('prefers all=true over olderThanDays', async () => {
       const res = await app.request('/api/logs?all=true&olderThanDays=7', { method: 'DELETE' });
 
@@ -1390,7 +1402,26 @@ describe('Chat History & Logs Routes', () => {
       expect(json.data.breakdown.systemPromptTokens).toBe(1200);
       expect(json.data.breakdown.messageHistoryTokens).toBe(800);
       expect(json.data.breakdown.sections).toHaveLength(2);
-      expect(mockGetContextBreakdown).toHaveBeenCalledWith('openai', 'gpt-4o', undefined);
+      expect(mockGetContextBreakdown).toHaveBeenCalledWith(
+        'openai',
+        'gpt-4o',
+        undefined,
+        undefined
+      );
+    });
+
+    it('forwards conversationId so the per-conversation chat agent is inspected (F331)', async () => {
+      const res = await app.request(
+        '/api/context-detail?provider=openai&model=gpt-4o&conversationId=conv-42'
+      );
+
+      expect(res.status).toBe(200);
+      expect(mockGetContextBreakdown).toHaveBeenCalledWith(
+        'openai',
+        'gpt-4o',
+        undefined,
+        'conv-42'
+      );
     });
 
     it('returns null breakdown when no cached agent exists', async () => {
@@ -1430,14 +1461,43 @@ describe('Chat History & Logs Routes', () => {
       expect(json.data.removedMessages).toBe(8);
       expect(json.data.newTokenEstimate).toBe(450);
       // 4th arg: per-user context window override (undefined in tests).
-      // 5th arg: userId for DB mirroring.
+      // 5th arg: userId for DB mirroring. 6th: conversationId (absent here).
       expect(mockCompactContext).toHaveBeenCalledWith(
         'openai',
         'gpt-4o',
         4,
         undefined,
-        expect.any(String)
+        expect.any(String),
+        undefined
       );
+    });
+
+    it('forwards conversationId so the per-conversation chat agent is compacted (F331)', async () => {
+      const res = await app.request('/api/compact', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider: 'openai', model: 'gpt-4o', conversationId: 'conv-42' }),
+      });
+
+      expect(res.status).toBe(200);
+      expect(mockCompactContext).toHaveBeenCalledWith(
+        'openai',
+        'gpt-4o',
+        6,
+        undefined,
+        expect.any(String),
+        'conv-42'
+      );
+    });
+
+    it('ignores a non-string conversationId', async () => {
+      await app.request('/api/compact', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider: 'openai', model: 'gpt-4o', conversationId: 42 }),
+      });
+
+      expect(mockCompactContext.mock.calls[0]![5]).toBeUndefined();
     });
 
     it('uses default keepRecentMessages of 6', async () => {
@@ -1453,7 +1513,8 @@ describe('Chat History & Logs Routes', () => {
         'claude-3',
         6,
         undefined,
-        expect.any(String)
+        expect.any(String),
+        undefined
       );
     });
 

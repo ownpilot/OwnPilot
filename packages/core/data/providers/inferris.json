@@ -1,0 +1,87 @@
+{
+  "id": "inferris",
+  "name": "Inferris",
+  "type": "openai-compatible",
+  "apiKeyEnv": "INFERRIS_API_KEY",
+  "features": {
+    "streaming": true,
+    "toolUse": true,
+    "vision": false,
+    "jsonMode": false,
+    "systemMessage": true
+  },
+  "models": [
+    {
+      "id": "kimi-k3.1-pro",
+      "name": "Kimi K3.1 Pro",
+      "contextWindow": 1048576,
+      "maxOutput": 1048576,
+      "inputPrice": 1.2,
+      "outputPrice": 6,
+      "cacheReadPrice": 0.12,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-10-23"
+    },
+    {
+      "id": "glm-5.3-flash",
+      "name": "GLM-5.3-Flash",
+      "contextWindow": 1000000,
+      "maxOutput": 131072,
+      "inputPrice": 0.09,
+      "outputPrice": 0.3,
+      "cacheReadPrice": 0.018,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-26"
+    },
+    {
+      "id": "glm-5.3",
+      "name": "GLM-5.3",
+      "contextWindow": 131072,
+      "maxOutput": 131072,
+      "inputPrice": 0.84,
+      "outputPrice": 2.64,
+      "cacheReadPrice": 0.156,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-14"
+    },
+    {
+      "id": "kimi-k3",
+      "name": "Kimi K3",
+      "contextWindow": 262144,
+      "maxOutput": 262144,
+      "inputPrice": 1.8,
+      "outputPrice": 9,
+      "cacheReadPrice": 0.18,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07-16"
+    }
+  ],
+  "baseUrl": "https://api.inferris.ai/v1",
+  "docsUrl": "https://inferris.ai/developers.md"
+}

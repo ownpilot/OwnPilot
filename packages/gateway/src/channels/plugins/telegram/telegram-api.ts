@@ -262,7 +262,7 @@ export class TelegramChannelAPI implements ChannelPluginAPI {
           if (!args) {
             const current = (session.context?.preferredModel as string) || 'default';
             await ctx.reply(
-              `Current model: <code>${current}</code>\n\nUsage: /model &lt;name&gt;\nExamples:\n/model gpt-4o\n/model claude-sonnet-4-5-20250514\n/model default`,
+              `Current model: <code>${current}</code>\n\nUsage: /model &lt;name&gt;\nExamples:\n/model gpt-6.2-sol\n/model claude-sonnet-5-6\n/model default`,
               { parse_mode: 'HTML' }
             );
             return;

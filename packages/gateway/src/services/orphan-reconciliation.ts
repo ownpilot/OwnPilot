@@ -1,10 +1,17 @@
 /**
  * Orphan Session Reconciliation
  *
- * At boot, autonomous systems (Claw, Plan, Workflow) may have
+ * At boot, autonomous systems (Plan, Workflow) may have
  * sessions that were running when the parent process was killed (OOM, crash,
  * SIGKILL, deploy). These sessions are "orphaned" — the DB reflects a running
  * state but no actual process is executing them.
+ *
+ * Claw sessions are deliberately NOT reconciled here. A persisted
+ * 'running' / 'waiting' claw session is the resume marker: ClawManager.stop()
+ * keeps that state on shutdown and ClawManager.start() resumes every such
+ * session via getInterruptedSessions(). Marking them 'stopped' first (this
+ * sweep runs earlier in boot) killed every interval/event claw idle for more
+ * than the threshold, and every claw after > 5 min of downtime.
  *
  * This module provides a single reconcileOrphanedSessions() call that scans
  * all relevant tables and marks orphans as aborted with a reason.
@@ -23,9 +30,10 @@ const log = getLog('OrphanReconciliation');
 // ============================================================================
 
 /**
- * Any session that has been in 'running' state without completing
- * for longer than this threshold is considered orphaned.
- * Set conservatively high to avoid false positives on long-running tasks.
+ * Any workflow run that has been in 'running' state without completing
+ * for longer than this threshold is considered orphaned (failed here); younger
+ * runs are resumed by the boot workflow recovery in server.ts.
+ * Plans do not use it: they have no resume (see reconcileOrphanedPlans).
  */
 const ORPHAN_THRESHOLD_MS = 5 * 60 * 1000; // 5 minutes
 
@@ -38,51 +46,6 @@ interface ReconciliationResult {
   orphaned: number;
   recovered: number;
   errors: string[];
-}
-
-// ============================================================================
-// Claw Reconciliation
-// ============================================================================
-
-/**
- * Reconcile orphaned claw sessions.
- * Finds claw_sessions with state='running' and last_heartbeat older than ORPHAN_THRESHOLD_MS,
- * marks them as 'stopped' with reason 'orphan_recovery'.
- */
-async function reconcileOrphanedClaws(): Promise<ReconciliationResult> {
-  const result: ReconciliationResult = { system: 'claw', orphaned: 0, recovered: 0, errors: [] };
-
-  try {
-    const { getClawsRepository } = await import('../db/repositories/claws.js');
-    const repo = getClawsRepository();
-
-    const orphaned = await repo.getOrphanedSessions(ORPHAN_THRESHOLD_MS);
-    result.orphaned = orphaned.length;
-
-    for (const session of orphaned) {
-      try {
-        await repo.updateSessionStatus(session.id, 'stopped', 'orphan_recovery');
-        result.recovered++;
-        log.warn(`[reconcile] Claw orphan recovered: ${session.id} [${session.name}]`);
-      } catch (err) {
-        const msg = `Failed to reconcile claw ${session.id}: ${err}`;
-        log.error(msg);
-        result.errors.push(msg);
-      }
-    }
-
-    if (orphaned.length > 0) {
-      log.warn(
-        `[reconcile] Claw: found ${orphaned.length} orphaned sessions, recovered ${result.recovered}`
-      );
-    }
-  } catch (err) {
-    const msg = `Claw reconciliation failed: ${err}`;
-    log.error(msg);
-    result.errors.push(msg);
-  }
-
-  return result;
 }
 
 // ============================================================================
@@ -143,9 +106,14 @@ async function reconcileOrphanedWorkflows(): Promise<ReconciliationResult> {
 
 /**
  * Reconcile orphaned plan executions.
- * Finds plan_history rows with status='running' where started_at
- * is older than ORPHAN_THRESHOLD_MS.
- * Marks them as 'failed' with reason 'orphan_recovery'.
+ * Marks EVERY plan with status='running' as 'failed' with reason
+ * 'orphan_recovery', whatever its age: plan runs live only in the process
+ * that started them (PlanExecutor's in-memory run map), plans have no boot
+ * resume, and this sweep runs before anything in this process can start one.
+ * An age threshold left a plan started < 5 min before the restart 'running'
+ * with no run behind it — execute/resume refused, pause/abort no-ops.
+ * Steps left 'running' (in any plan, e.g. one paused mid-step) go back to
+ * 'pending' so a re-execute / resume runs the interrupted step again.
  */
 async function reconcileOrphanedPlans(): Promise<ReconciliationResult> {
   const result: ReconciliationResult = {
@@ -159,7 +127,7 @@ async function reconcileOrphanedPlans(): Promise<ReconciliationResult> {
     const { createPlansRepository } = await import('../db/repositories/plans.js');
     const repo = createPlansRepository();
 
-    const orphaned = await repo.getOrphanedPlans(ORPHAN_THRESHOLD_MS);
+    const orphaned = await repo.getOrphanedPlans(0);
     result.orphaned = orphaned.length;
 
     for (const plan of orphaned) {
@@ -178,6 +146,17 @@ async function reconcileOrphanedPlans(): Promise<ReconciliationResult> {
       log.warn(
         `[reconcile] Plan: found ${orphaned.length} orphaned executions, recovered ${result.recovered}`
       );
+    }
+
+    try {
+      const resetSteps = await repo.resetInterruptedSteps('interrupted by gateway restart');
+      if (resetSteps > 0) {
+        log.warn(`[reconcile] Plan: reset ${resetSteps} interrupted step(s) to pending`);
+      }
+    } catch (err) {
+      const msg = `Failed to reset interrupted plan steps: ${err}`;
+      log.error(msg);
+      result.errors.push(msg);
     }
   } catch (err) {
     const msg = `Plan reconciliation failed: ${err}`;
@@ -202,7 +181,6 @@ export async function reconcileOrphanedSessions(): Promise<ReconciliationResult[
   log.info('[reconcile] Starting orphan session reconciliation...');
 
   const results = await Promise.allSettled([
-    reconcileOrphanedClaws(),
     reconcileOrphanedWorkflows(),
     reconcileOrphanedPlans(),
   ]);

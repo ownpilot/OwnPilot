@@ -4,10 +4,11 @@
 # ============================================
 # Stage 1: Build
 # ============================================
-FROM node:22-alpine AS builder
+FROM node:26.12.1-alpine AS builder
 
 # Install pnpm (pinned to match packageManager field)
-RUN corepack enable && corepack prepare pnpm@10.29.3 --activate
+RUN npm install --global pnpm@12.15.0
+RUN apk add --no-cache python3 make g++
 
 WORKDIR /app
 
@@ -34,13 +35,13 @@ RUN pnpm build
 # ============================================
 # Stage 2: Production
 # ============================================
-FROM node:22-alpine AS production
+FROM node:26.12.1-alpine AS production
 
 # Install Chromium for headless browser automation (puppeteer-core)
 RUN apk add --no-cache chromium nss freetype harfbuzz ca-certificates ttf-freefont
 
 # Install pnpm (pinned to match packageManager field)
-RUN corepack enable && corepack prepare pnpm@10.29.3 --activate
+RUN npm install --global pnpm@12.15.0
 
 WORKDIR /app
 
@@ -52,7 +53,9 @@ COPY packages/cli/package.json ./packages/cli/
 COPY packages/ui/package.json ./packages/ui/
 
 # Install production dependencies only
-RUN pnpm install --frozen-lockfile --prod
+RUN apk add --no-cache --virtual .native-build-deps python3 make g++ \
+  && pnpm install --frozen-lockfile --prod \
+  && apk del .native-build-deps
 
 # Copy built files from builder
 COPY --from=builder /app/packages/core/dist ./packages/core/dist
@@ -74,6 +77,7 @@ RUN mkdir -p /app/data && chown -R ownpilot:ownpilot /app/data
 ENV NODE_ENV=production
 ENV PORT=8080
 ENV HOST=0.0.0.0
+ENV OWNPILOT_DATA_DIR=/app/data
 ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-browser
 
 # Switch to non-root user

@@ -179,7 +179,9 @@ export const dateDiffExecutor: ToolExecutor = async (args): Promise<ToolExecutio
   try {
     const d1 = new Date(args.date1 as string);
     const d2 = new Date(args.date2 as string);
-    const unit = (args.unit as string) || 'all';
+    const rawUnit = ((args.unit as string) || 'all').toLowerCase();
+    // Models often send the singular ("hour"); accept it instead of silently answering in days.
+    const unit = rawUnit === 'all' || rawUnit.endsWith('s') ? rawUnit : `${rawUnit}s`;
 
     if (isNaN(d1.getTime()) || isNaN(d2.getTime())) {
       return {
@@ -228,11 +230,22 @@ export const dateDiffExecutor: ToolExecutor = async (args): Promise<ToolExecutio
       years: diffYears,
     };
 
+    const selected = unitMap[unit];
+    if (selected === undefined) {
+      return {
+        content: JSON.stringify({
+          error: `Unknown unit "${args.unit}"`,
+          supportedUnits: [...Object.keys(unitMap), 'all'],
+        }),
+        isError: true,
+      };
+    }
+
     return {
       content: JSON.stringify({
         from: d1.toISOString(),
         to: d2.toISOString(),
-        difference: formatNum(unitMap[unit] || diffDays),
+        difference: formatNum(selected),
         unit,
       }),
     };
@@ -274,6 +287,19 @@ export const dateAddTool: ToolDefinition = {
   },
 };
 
+/**
+ * Add whole calendar months in place, clamping the day to the last day of the target month
+ * (Jan 31 + 1 month = Feb 28/29). Plain setMonth() keeps the day number and overflows into
+ * the following month (Jan 31 + 1 month = Mar 2/3).
+ */
+function addCalendarMonths(date: Date, months: number): void {
+  const day = date.getDate();
+  date.setDate(1);
+  date.setMonth(date.getMonth() + months);
+  const lastDay = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+  date.setDate(Math.min(day, lastDay));
+}
+
 export const dateAddExecutor: ToolExecutor = async (args): Promise<ToolExecutionResult> => {
   try {
     const dateStr = args.date as string;
@@ -308,10 +334,10 @@ export const dateAddExecutor: ToolExecutor = async (args): Promise<ToolExecution
         result.setDate(result.getDate() + amount * 7);
         break;
       case 'months':
-        result.setMonth(result.getMonth() + amount);
+        addCalendarMonths(result, amount);
         break;
       case 'years':
-        result.setFullYear(result.getFullYear() + amount);
+        addCalendarMonths(result, amount * 12);
         break;
     }
 

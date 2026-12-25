@@ -878,16 +878,18 @@ describe('PlanExecutor', () => {
         status: 'cancelled',
       });
 
-      // Release getNextStep — returns null so executeSteps completes
-      // Note: abort signal is only checked at the top of the loop,
-      // so when getNextStep returns null, the plan completes normally
+      // Release getNextStep — returns null (no step left). The abort landed
+      // while getNextStep was in flight, so the completion path must NOT
+      // overwrite the persisted 'cancelled' with 'completed' (F122).
       resolveNextStep(null);
       await vi.advanceTimersByTimeAsync(100);
       const result = await promise;
 
-      // After abort, updatePlan was called with 'cancelled'
-      // but executeSteps completed (step=null → completed path)
       expect(result.planId).toBe('plan-1');
+      expect(result.status).toBe('cancelled');
+      expect(mockPlanService.updatePlan).not.toHaveBeenCalledWith('user-1', 'plan-1', {
+        status: 'completed',
+      });
     });
 
     it('persists status=cancelled (not failed) when aborted mid-loop', async () => {
@@ -1858,6 +1860,252 @@ describe('PlanExecutor', () => {
 
       // @ts-expect-error accessing private config for test
       expect(seqExecutor.config.enableWaveExecution).toBe(false);
+    });
+  });
+
+  // ========================================================================
+  // Run ownership, termination and cancellation regressions (audit r12)
+  // ========================================================================
+
+  describe('run ownership and cancellation regressions', () => {
+    afterEach(() => {
+      // Restore the stateless defaults these tests override with impls.
+      mockPlanService.getSteps.mockImplementation(async () => []);
+      mockPlanService.getNextStep.mockImplementation(async () => null);
+      mockPlanService.getStepsByStatus.mockImplementation(async () => []);
+      mockPlanService.updateStep.mockImplementation(async () => ({}));
+      mockPlanService.updatePlan.mockImplementation(async () => ({}));
+      (executeTool as ReturnType<typeof vi.fn>).mockImplementation(async () => ({
+        success: true,
+        result: 'tool output',
+      }));
+    });
+
+    it('pause/abort/status from a fresh getPlanExecutor({userId}) reach the running plan', async () => {
+      // Every route/tool calls getPlanExecutor({ userId }), which builds a new
+      // instance per call — run state must be shared or pause/abort are no-ops.
+      const { getPlanExecutor } = await import('./executor.js');
+      mockPlanService.getPlan.mockResolvedValue(makePlan());
+      let release!: (v: null) => void;
+      mockPlanService.getNextStep.mockImplementationOnce(
+        () => new Promise<null>((resolve) => (release = resolve))
+      );
+
+      const run = getPlanExecutor({ userId: 'user-1', enableWaveExecution: false }).execute(
+        'plan-1'
+      );
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(getPlanExecutor({ userId: 'user-1' }).getRunningPlans()).toContain('plan-1');
+      expect(await getPlanExecutor({ userId: 'user-1' }).abort('plan-1')).toBe(true);
+      await expect(new PlanExecutor({ userId: 'user-1' }).execute('plan-1')).rejects.toThrow(
+        'already running'
+      );
+
+      release(null);
+      await vi.advanceTimersByTimeAsync(10);
+      expect((await run).status).toBe('cancelled');
+      expect(getPlanExecutor({ userId: 'user-1' }).isRunning('plan-1')).toBe(false);
+    });
+
+    it('wave mode fails a dependency deadlock instead of polling forever', async () => {
+      const waveExecutor = new PlanExecutor({ userId: 'user-1', enableWaveExecution: true });
+      const blocked = makeStep({ id: 'step-b', dependencies: ['step-a'] });
+      mockPlanService.getPlan.mockResolvedValue(makePlan());
+      mockPlanService.getSteps.mockResolvedValue([
+        makeStep({ id: 'step-a', status: 'failed', onFailure: 'skip' }),
+        blocked,
+      ]);
+      mockPlanService.getStepsByStatus.mockImplementation(async (_u, _p, status) =>
+        status === 'pending' ? [blocked] : []
+      );
+      mockPlanService.areDependenciesMet.mockResolvedValue(false);
+
+      let settled: { status: string; error?: string } | undefined;
+      void waveExecutor.execute('plan-1').then((r) => (settled = r));
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      expect(settled?.status).toBe('failed');
+      expect(settled?.error).toMatch(/Dependency deadlock/);
+      expect(mockPlanService.updateStep).toHaveBeenCalledWith('user-1', 'step-b', {
+        status: 'blocked',
+      });
+    });
+
+    it('a user_input step finishing after abort() does not reopen the cancelled plan as paused', async () => {
+      mockPlanService.getPlan.mockResolvedValue(makePlan());
+      const step = makeStep({ type: 'user_input', config: { question: 'q?' } });
+      mockPlanService.getNextStep.mockResolvedValueOnce(step).mockResolvedValue(null);
+      let releaseRunning!: () => void;
+      mockPlanService.updateStep.mockImplementationOnce(
+        () => new Promise((resolve) => (releaseRunning = () => resolve({})))
+      );
+      const pausedListener = vi.fn();
+      executor.on('plan:paused', pausedListener);
+
+      const run = executor.execute('plan-1');
+      await vi.advanceTimersByTimeAsync(0); // step is marking itself 'running'
+      expect(await executor.abort('plan-1')).toBe(true);
+      releaseRunning();
+      await vi.advanceTimersByTimeAsync(10);
+
+      expect((await run).status).toBe('cancelled');
+      expect(mockPlanService.updatePlan).not.toHaveBeenCalledWith('user-1', 'plan-1', {
+        status: 'paused',
+      });
+      expect(pausedListener).not.toHaveBeenCalled();
+      expect(executor.isPaused('plan-1')).toBe(false);
+    });
+
+    it('a timed-out loop step stops calling its tool (onFailure: skip)', async () => {
+      mockPlanService.getPlan.mockResolvedValue(makePlan());
+      const loopStep = makeStep({
+        type: 'loop',
+        config: { toolName: 'slow_tool', toolArgs: {}, maxIterations: 1000 },
+        timeoutMs: 100,
+        maxRetries: 0,
+        onFailure: 'skip',
+      });
+      mockPlanService.getNextStep.mockResolvedValueOnce(loopStep).mockResolvedValue(null);
+      (executeTool as ReturnType<typeof vi.fn>).mockImplementation(async () => {
+        await new Promise((r) => setTimeout(r, 30));
+        return { success: true, result: 'tick' };
+      });
+
+      const run = executor.execute('plan-1');
+      await vi.advanceTimersByTimeAsync(200);
+      const result = await run;
+      const callsAtSettle = (executeTool as ReturnType<typeof vi.fn>).mock.calls.length;
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      expect(mockPlanService.updatePlan).toHaveBeenCalledWith('user-1', 'plan-1', {
+        status: 'completed',
+      });
+      expect(result.status).not.toBe('failed');
+      expect(mockPlanService.updateStep).toHaveBeenCalledWith(
+        'user-1',
+        'step-1',
+        expect.objectContaining({ status: 'failed' })
+      );
+      expect((executeTool as ReturnType<typeof vi.fn>).mock.calls.length).toBe(callsAtSettle);
+    });
+
+    it('aborting a paused plan (no live run) cancels it so resume cannot restart it', async () => {
+      // The Plans page offers Abort on paused plans; with no live run abort()
+      // used to return false and leave the plan paused (and resumable).
+      const statuses: Record<string, string> = { 'plan-1': 'paused' };
+      mockPlanService.getPlan.mockImplementation(async (_u, id: string) =>
+        makePlan({ id, status: statuses[id] as Plan['status'] })
+      );
+      mockPlanService.updatePlan.mockImplementation(async (_u, id: string, patch) => {
+        if (patch.status) statuses[id] = patch.status;
+        return {};
+      });
+
+      expect(await executor.abort('plan-1')).toBe(true);
+      expect(statuses['plan-1']).toBe('cancelled');
+      expect(mockPlanService.logEvent).toHaveBeenCalledWith('user-1', 'plan-1', 'cancelled');
+      await expect(executor.resume('plan-1')).rejects.toThrow('not paused');
+
+      // An idle plan that is not paused is still left alone.
+      statuses['plan-1'] = 'completed';
+      expect(await executor.abort('plan-1')).toBe(false);
+      expect(statuses['plan-1']).toBe('completed');
+      mockPlanService.getPlan.mockReset();
+    });
+
+    it('resume() while the paused run is still winding down is refused without touching state', async () => {
+      const statuses: Record<string, string> = { 'plan-1': 'pending' };
+      mockPlanService.getPlan.mockImplementation(async (_u, id: string) =>
+        makePlan({ id, status: statuses[id] as Plan['status'] })
+      );
+      mockPlanService.updatePlan.mockImplementation(async (_u, id: string, patch) => {
+        if (patch.status) statuses[id] = patch.status;
+        return {};
+      });
+      mockPlanService.getNextStep
+        .mockResolvedValueOnce(makeStep({ maxRetries: 0 }))
+        .mockResolvedValue(null);
+      let releaseTool: (() => void) | undefined;
+      (executeTool as ReturnType<typeof vi.fn>).mockImplementation(async () => {
+        await new Promise<void>((r) => (releaseTool = r));
+        return { success: true, result: 'done' };
+      });
+
+      const run = executor.execute('plan-1');
+      await vi.advanceTimersByTimeAsync(10); // step-1's tool is in flight
+      expect(releaseTool).toBeDefined();
+      expect(await executor.pause('plan-1')).toBe(true);
+
+      // The DB already says 'paused', but the run still owns the plan.
+      await expect(new PlanExecutor({ userId: 'user-1' }).resume('plan-1')).rejects.toThrow(
+        'still pausing'
+      );
+      expect(statuses['plan-1']).toBe('paused');
+      expect(executor.isPaused('plan-1')).toBe(true);
+      expect(mockPlanService.logEvent).not.toHaveBeenCalledWith('user-1', 'plan-1', 'resumed');
+
+      releaseTool!();
+      await vi.advanceTimersByTimeAsync(10);
+      expect((await run).status).toBe('paused');
+      expect(statuses['plan-1']).toBe('paused');
+
+      const resumed = executor.resume('plan-1');
+      await vi.advanceTimersByTimeAsync(10);
+      expect((await resumed).status).toBe('completed');
+      mockPlanService.getPlan.mockReset();
+    });
+
+    it('aborting the parent plan cancels a running sub-plan', async () => {
+      const statuses: Record<string, string> = { parent: 'pending', child: 'pending' };
+      mockPlanService.getPlan.mockImplementation(async (_u, id: string) =>
+        makePlan({ id, status: statuses[id] as Plan['status'] })
+      );
+      mockPlanService.updatePlan.mockImplementation(async (_u, id: string, patch) => {
+        if (patch.status) statuses[id] = patch.status;
+        return {};
+      });
+      const subStep = makeStep({
+        id: 'p1',
+        planId: 'parent',
+        type: 'sub_plan',
+        config: { subPlanId: 'child' },
+        maxRetries: 0,
+      });
+      const c1 = makeStep({
+        id: 'c1',
+        planId: 'child',
+        config: { toolName: 'slow', toolArgs: {} },
+      });
+      const c2 = makeStep({
+        id: 'c2',
+        planId: 'child',
+        orderNum: 2,
+        config: { toolName: 'after', toolArgs: {} },
+      });
+      const queue: Record<string, PlanStep[]> = { parent: [subStep], child: [c1, c2] };
+      mockPlanService.getNextStep.mockImplementation(
+        async (_u, planId: string) => queue[planId].shift() ?? null
+      );
+      let releaseSlow!: () => void;
+      const calls: string[] = [];
+      (executeTool as ReturnType<typeof vi.fn>).mockImplementation(async (name: string) => {
+        calls.push(name);
+        if (name === 'slow') await new Promise<void>((r) => (releaseSlow = r));
+        return { success: true, result: name };
+      });
+
+      const run = executor.execute('parent');
+      await vi.advanceTimersByTimeAsync(10); // child is inside its 'slow' tool
+      expect(calls).toEqual(['slow']);
+      expect(await executor.abort('parent')).toBe(true);
+      releaseSlow();
+      await vi.advanceTimersByTimeAsync(10);
+
+      expect((await run).status).toBe('cancelled');
+      expect(statuses.child).toBe('cancelled');
+      expect(calls).toEqual(['slow']);
+      mockPlanService.getPlan.mockReset();
     });
   });
 });

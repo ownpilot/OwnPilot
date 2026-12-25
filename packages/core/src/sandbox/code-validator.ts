@@ -67,8 +67,19 @@ export const DANGEROUS_CODE_PATTERNS: ReadonlyArray<CodeValidationPattern> = [
 
   // ── Dynamic code execution (defense-in-depth) ─────────────────
   { pattern: /\beval\s*\(/i, message: 'eval() is not allowed' },
-  { pattern: /\bFunction\s*\(/i, message: 'Function() constructor is not allowed' },
-  { pattern: /\bnew\s+Function\b/i, message: 'new Function() is not allowed' },
+  // `Function` in ANY letter case (as the former /i flag did) EXCEPT the exact
+  // lowercase `function` keyword: outside a property access (`x.function(`
+  // stays blocked) that reserved word can only start a function expression
+  // (`arr.map(function (x) {…})`, `new function () {…}`), never name the
+  // Function constructor.
+  {
+    pattern: /(?:\.\s*|\b(?!function\b))[Ff][Uu][Nn][Cc][Tt][Ii][Oo][Nn]\s*\(/,
+    message: 'Function() constructor is not allowed',
+  },
+  {
+    pattern: /\b[Nn][Ee][Ww]\s+(?!function\b)[Ff][Uu][Nn][Cc][Tt][Ii][Oo][Nn]\b/,
+    message: 'new Function() is not allowed',
+  },
 
   // ── Process/system access ─────────────────────────────────────
   { pattern: /\bprocess\b/, message: 'process object access is not allowed' },
@@ -183,6 +194,35 @@ export const DANGEROUS_CODE_PATTERNS: ReadonlyArray<CodeValidationPattern> = [
 // =============================================================================
 
 /**
+ * Canonical spelling for a SECOND matching pass. V8 tokenizes
+ * `\u0046unction(`, `Function/**\/(`, `x['\x63onstructor']` and
+ * x[`constructor`] exactly like the plain spellings the patterns target, so:
+ * comments become whitespace, `\uXXXX` / `\u{X}` / `\xXX` escapes are decoded
+ * and backticks become quotes. Each pattern is tested against the raw code AND
+ * this text — strictly additive, so it never un-blocks a raw match. Every
+ * replacement is linear (an unterminated block comment consumes to the end).
+ */
+function canonicalizeForMatching(code: string): string {
+  return code
+    .replace(/\/\*[\s\S]*?(?:\*\/|$)/g, ' ')
+    .replace(/\/\/[^\n\r]*/g, '')
+    .replace(
+      /\\u\{([0-9a-fA-F]{1,6})\}|\\u([0-9a-fA-F]{4})|\\x([0-9a-fA-F]{2})/g,
+      (escape, braced?: string, u4?: string, x2?: string) => {
+        const codePoint = parseInt(braced ?? u4 ?? x2 ?? '', 16);
+        return codePoint <= 0x10ffff ? String.fromCodePoint(codePoint) : escape;
+      }
+    )
+    .replace(/`/g, "'");
+}
+
+/** Returns a matcher that tests a pattern against the raw and canonical code. */
+function patternMatcher(code: string): (pattern: RegExp) => boolean {
+  const canonical = canonicalizeForMatching(code);
+  return (pattern) => pattern.test(code) || pattern.test(canonical);
+}
+
+/**
  * Validate code against all dangerous patterns.
  * Returns a result with all errors found (not just the first one).
  */
@@ -195,8 +235,9 @@ export function validateToolCode(code: string): CodeValidationResult {
   }
 
   // Pattern checks
+  const matches = patternMatcher(code);
   for (const { pattern, message } of DANGEROUS_CODE_PATTERNS) {
-    if (pattern.test(code)) {
+    if (matches(pattern)) {
       errors.push(message);
     }
   }
@@ -273,8 +314,9 @@ export function validateToolCodeWithPermissions(
   }
 
   // Pattern checks with permission-aware filtering
+  const matches = patternMatcher(code);
   for (const { pattern, message } of DANGEROUS_CODE_PATTERNS) {
-    if (pattern.test(code)) {
+    if (matches(pattern)) {
       // Skip if this pattern is relaxed by current permissions
       if (allowedMessages.has(message)) continue;
       errors.push(message);
@@ -293,8 +335,9 @@ export function findFirstDangerousPattern(code: string): string | null {
   if (code.length > MAX_TOOL_CODE_SIZE) {
     return `Code exceeds maximum size of ${MAX_TOOL_CODE_SIZE} characters`;
   }
+  const matches = patternMatcher(code);
   for (const { pattern, message } of DANGEROUS_CODE_PATTERNS) {
-    if (pattern.test(code)) {
+    if (matches(pattern)) {
       return message;
     }
   }

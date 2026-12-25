@@ -77,6 +77,13 @@ vi.mock('../../services/heartbeat/soul-service.js', () => ({
   runAgentHeartbeat: mockRunAgentHeartbeat,
 }));
 
+// Mock heartbeat trigger sync (pause/resume keep the run_heartbeat trigger in step)
+const mockSyncHeartbeatTriggers = vi.fn();
+
+vi.mock('./heartbeat-triggers.js', () => ({
+  syncHeartbeatTriggers: mockSyncHeartbeatTriggers,
+}));
+
 // Mock @ownpilot/core
 const { mockListMemories, mockListGoals, MockMemorySymbol, MockGoalSymbol } = vi.hoisted(() => ({
   mockListMemories: vi.fn(),
@@ -552,6 +559,10 @@ describe('soulAgentRoutes', () => {
       const body = await res.json();
       expect(body.data.result.message).toBe('Agent paused');
       expect(mockSetHeartbeatEnabled).toHaveBeenCalledWith('agent-test', false);
+      expect(mockSyncHeartbeatTriggers).toHaveBeenCalledWith(
+        'agent-test',
+        expect.objectContaining({ enabled: false })
+      );
     });
 
     it('handles resume command', async () => {
@@ -566,6 +577,10 @@ describe('soulAgentRoutes', () => {
       const body = await res.json();
       expect(body.data.result.message).toBe('Agent resumed');
       expect(mockSetHeartbeatEnabled).toHaveBeenCalledWith('agent-test', true);
+      expect(mockSyncHeartbeatTriggers).toHaveBeenCalledWith(
+        'agent-test',
+        expect.objectContaining({ enabled: true })
+      );
     });
 
     it('handles run_heartbeat command', async () => {

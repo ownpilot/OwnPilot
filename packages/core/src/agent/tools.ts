@@ -2,6 +2,7 @@
  * Tool registry and management
  */
 
+import { applyToolLimits } from './tools/tool-limits.js';
 import { randomUUID } from 'node:crypto';
 import type { Result } from '../types/result.js';
 import { ok, err } from '../types/result.js';
@@ -89,6 +90,33 @@ type ConfigRegistrationHandler = (
   source: ToolSource,
   requirements: readonly ToolConfigRequirement[]
 ) => Promise<void>;
+
+/**
+ * Run a before-middleware inside a `tool:before-execute` hook, failing closed.
+ * Middleware blocks a call by throwing, but the hook bus logs and swallows
+ * handler errors and skips handlers that time out — either would let the tool
+ * run. The cancel is therefore held until the middleware completes.
+ */
+async function runBeforeMiddlewareFailClosed(
+  ctx: {
+    cancelled: boolean;
+    metadata: Record<string, unknown>;
+    data: { args: Record<string, unknown> };
+  },
+  middleware: ToolMiddleware,
+  mwCtx: ToolMiddlewareContext
+): Promise<void> {
+  ctx.cancelled = true;
+  try {
+    await middleware.before!(mwCtx);
+  } catch (e) {
+    ctx.metadata.cancelReason = getErrorMessage(e);
+    throw e; // still logged by the hook bus
+  }
+  ctx.cancelled = false;
+  // Write back any modifications
+  ctx.data.args = mwCtx.args;
+}
 
 export class ToolRegistry {
   private readonly tools = new Map<string, RegisteredTool>();
@@ -451,7 +479,13 @@ export class ToolRegistry {
 
       // Check if hook cancelled the execution
       if (beforeCtx.cancelled) {
-        return err(new PluginError(tool.pluginId ?? 'core', `Tool execution cancelled by hook`));
+        const reason = beforeCtx.metadata.cancelReason;
+        return err(
+          new PluginError(
+            tool.pluginId ?? 'core',
+            `Tool execution cancelled by hook${typeof reason === 'string' ? `: ${reason}` : ''}`
+          )
+        );
       }
 
       // Use potentially modified args from hooks
@@ -717,48 +751,38 @@ export class ToolRegistry {
       };
     }
 
-    // Validate tool call (existence + fuzzy name match + parameter schema)
+    // Validate tool call (existence + parameter schema). Unknown names get
+    // suggestions, never an auto-correction: the name that runs must be the
+    // name the caller's approval gate saw.
     const validateToolCall = await getValidateToolCall();
     const validation = validateToolCall(this, toolCall.name, args);
 
-    let effectiveName = toolCall.name;
+    const effectiveName = toolCall.name;
 
     if (!validation.valid) {
-      if (validation.correctedName) {
-        // Auto-corrected tool name — re-validate params against corrected tool
-        effectiveName = validation.correctedName;
-        const revalidation = validateToolCall(this, effectiveName, args);
-        if (!revalidation.valid) {
-          const errorContent = `Error: Tool '${toolCall.name}' auto-corrected to '${effectiveName}', but parameter errors remain: ${revalidation.errors.map((e) => e.message).join('; ')}${revalidation.helpText ?? ''}`;
-          if (isDebugEnabled()) {
-            logToolResult({
-              toolCallId: toolCall.id,
-              name: toolCall.name,
-              success: false,
-              result: errorContent,
-              resultLength: errorContent.length,
-              durationMs: Date.now() - startTime,
-              error: 'Parameter validation failed',
-            });
-          }
-          return { toolCallId: toolCall.id, content: errorContent, isError: true };
-        }
-      } else {
-        // Tool not found or param errors — return helpful error
-        const errorContent = `Error: ${validation.errors.map((e) => e.message).join('; ')}${validation.helpText ?? ''}`;
-        if (isDebugEnabled()) {
-          logToolResult({
-            toolCallId: toolCall.id,
-            name: toolCall.name,
-            success: false,
-            result: errorContent,
-            resultLength: errorContent.length,
-            durationMs: Date.now() - startTime,
-            error: 'Tool call validation failed',
-          });
-        }
-        return { toolCallId: toolCall.id, content: errorContent, isError: true };
+      // Tool not found or param errors — return helpful error
+      const errorContent = `Error: ${validation.errors.map((e) => e.message).join('; ')}${validation.helpText ?? ''}`;
+      if (isDebugEnabled()) {
+        logToolResult({
+          toolCallId: toolCall.id,
+          name: toolCall.name,
+          success: false,
+          result: errorContent,
+          resultLength: errorContent.length,
+          durationMs: Date.now() - startTime,
+          error: 'Tool call validation failed',
+        });
       }
+      return { toolCallId: toolCall.id, content: errorContent, isError: true };
+    }
+
+    // A cancelled caller must not start new tool side effects.
+    if (extraContext?.signal?.aborted) {
+      return {
+        toolCallId: toolCall.id,
+        content: 'Error: Tool call cancelled before execution',
+        isError: true,
+      };
     }
 
     // Log the tool call with arguments
@@ -771,7 +795,7 @@ export class ToolRegistry {
       });
     }
 
-    const result = await this.execute(effectiveName, args, {
+    const result = await this.execute(effectiveName, applyToolLimits(effectiveName, args), {
       conversationId,
       userId,
       requestApproval: extraContext?.requestApproval,
@@ -946,9 +970,7 @@ export class ToolRegistry {
           trustLevel: ctx.data.trustLevel,
           pluginId: ctx.data.pluginId,
         };
-        await middleware.before!(mwCtx);
-        // Write back any modifications
-        ctx.data.args = mwCtx.args;
+        await runBeforeMiddlewareFailClosed(ctx, middleware, mwCtx);
       });
       this.hookUnsubs.push(unsub);
     }
@@ -996,8 +1018,7 @@ export class ToolRegistry {
             trustLevel: ctx.data.trustLevel,
             pluginId: ctx.data.pluginId,
           };
-          await middleware.before!(mwCtx);
-          ctx.data.args = mwCtx.args;
+          await runBeforeMiddlewareFailClosed(ctx, middleware, mwCtx);
         },
         20
       ); // per-tool runs after global (priority 20 > default 10)

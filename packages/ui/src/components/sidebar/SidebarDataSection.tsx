@@ -2,14 +2,15 @@
  * SidebarDataSection — generic accordion/flat renderer for registry-backed sections.
  *
  * In FLAT mode: single nav button (icon + label → navigates to section page).
- * In ACCORDION mode: collapsible header (chevron + label + plus) + item list from API.
+ * In ACCORDION mode: collapsible header with a page link + item list from API.
  *
  * Driven by SidebarDataSectionDef from sidebar-sections registry.
  * Data fetching is lazy — only fires when visible AND in accordion mode.
  */
-import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router';
-import { ChevronRight, Plus } from '../icons';
+import { useState, useEffect, useId, useCallback } from 'react';
+import { Link, NavLink, useLocation } from 'react-router';
+import { ChevronRight } from '../icons';
+import { isNavigationActive } from '../../utils/navigation';
 import type {
   SidebarDataSectionDef,
   SidebarItem,
@@ -84,7 +85,8 @@ export function SidebarDataSection({
   onToggleCollapse,
   onCloseCustomize,
 }: SidebarDataSectionProps) {
-  const navigate = useNavigate();
+  const location = useLocation();
+  const contentsId = useId();
   const label = SIDEBAR_SECTION_LABELS[config.id] ?? config.id;
   const Icon = def.icon;
 
@@ -93,14 +95,14 @@ export function SidebarDataSection({
   // while collapsed). Flat-mode sections never fetch.
   const hasLiveState = LIVE_REFETCH_TOPICS[config.id] !== undefined;
   const shouldFetch = config.style !== 'flat' && (!collapsed || hasLiveState);
-  const { items, isLoading, refetch } = useSidebarItems(def.fetchItems, shouldFetch);
+  const { items, isLoading, error, refetch } = useSidebarItems(def.fetchItems, shouldFetch);
 
   // Worst-tone attention summary for the collapsed header. Reflection /
   // stalled / escalation are the tones that warrant a pulsing red marker;
   // running shows a calm green dot when the section is collapsed so the
   // user sees "yes, something is alive in here" without expanding.
   const headerAttention = (() => {
-    if (!collapsed) return null;
+    if (!collapsed || error) return null;
     if (items.length === 0) return null;
     const counts: Partial<Record<SidebarItemBadgeTone, number>> = {};
     for (const it of items) {
@@ -139,44 +141,41 @@ export function SidebarDataSection({
     return () => unsubs.forEach((u) => u());
   }, [shouldFetch, config.id, subscribe, refetch]);
 
-  // --- Flat mode: single nav link ---
+  const sectionClass = ({ isActive }: { isActive: boolean }) =>
+    `flex min-w-0 flex-1 items-center gap-2 rounded-lg border px-2 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${isActive ? 'border-primary/25 bg-primary/10 text-primary' : 'border-transparent text-text-secondary hover:bg-bg-tertiary dark:text-dark-text-secondary dark:hover:bg-dark-bg-tertiary'}`;
+
   if (config.style === 'flat') {
     return (
-      <button
-        onClick={() => {
-          onCloseCustomize();
-          navigate(def.route);
-        }}
+      <NavLink
+        to={def.route}
+        onClick={onCloseCustomize}
+        className={sectionClass}
         data-testid={`sidebar-${config.id}`}
-        className="w-full flex items-center gap-2 px-3 py-2.5 md:py-1.5 rounded-md transition-all text-base text-text-secondary dark:text-dark-text-secondary hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary hover:translate-x-0.5 text-left"
       >
-        <Icon className="w-4 h-4 shrink-0" />
-        <span className="truncate flex-1">{label}</span>
-      </button>
+        <Icon className="h-4 w-4 shrink-0" />
+        <span className="min-w-0 flex-1 truncate">{label}</span>
+      </NavLink>
     );
   }
 
-  // --- Accordion mode: collapsible header + items ---
   return (
     <div className="mb-2" data-testid={`sidebar-${config.id}`}>
-      <div className="flex items-center px-3 py-1 gap-1.5">
+      <div className="flex items-center gap-1">
         <button
+          type="button"
           onClick={onToggleCollapse}
-          className="p-0.5 rounded text-text-muted dark:text-dark-text-muted hover:text-text-secondary dark:hover:text-dark-text-secondary transition-colors"
           aria-label={collapsed ? `Expand ${label}` : `Collapse ${label}`}
+          aria-expanded={!collapsed}
+          aria-controls={contentsId}
+          className="shrink-0 rounded-lg p-2 text-text-muted hover:bg-bg-tertiary hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary dark:text-dark-text-muted dark:hover:bg-dark-bg-tertiary dark:hover:text-dark-text-primary"
         >
           <ChevronRight
-            className={`w-[17px] h-[17px] shrink-0 transition-transform duration-150 ${!collapsed ? 'rotate-90' : ''}`}
+            className={`h-4 w-4 transition-transform motion-reduce:transition-none ${collapsed ? '' : 'rotate-90'}`}
           />
         </button>
-        <button
-          onClick={() => {
-            onCloseCustomize();
-            navigate(def.route);
-          }}
-          className="flex-1 text-left text-[15px] font-semibold text-text-muted dark:text-dark-text-muted uppercase tracking-wider hover:text-text-secondary dark:hover:text-dark-text-secondary transition-colors flex items-center gap-1.5"
-        >
-          <span>{label}</span>
+        <NavLink to={def.route} onClick={onCloseCustomize} className={sectionClass}>
+          <Icon className="h-4 w-4 shrink-0" />
+          <span className="min-w-0 flex-1 truncate">{label}</span>
           {headerAttention && (
             <span
               className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
@@ -196,59 +195,77 @@ export function SidebarDataSection({
               {headerAttention.count}
             </span>
           )}
-        </button>
-        {def.showPlus && (
-          <button
-            onClick={() => {
-              onCloseCustomize();
-              navigate(def.route);
-            }}
-            className="p-0.5 rounded text-text-muted dark:text-dark-text-muted hover:text-primary transition-colors"
-            aria-label={`New ${label}`}
-          >
-            <Plus className="w-4 h-4" />
-          </button>
-        )}
+        </NavLink>
       </div>
-      {!collapsed &&
-        (isLoading ? (
-          <div className="px-3 py-2 text-xs text-text-muted dark:text-dark-text-muted">
-            Loading...
-          </div>
-        ) : items.length === 0 ? (
-          <div className="px-3 py-2 text-xs text-text-muted dark:text-dark-text-muted">
-            No {label.toLowerCase()}
-          </div>
-        ) : (
-          <div className="space-y-0.5">
-            {items.map((item) => (
-              <button
-                key={item.id}
-                onClick={() => {
-                  onCloseCustomize();
-                  navigate(item.route);
-                }}
-                className="w-full flex items-center gap-2 px-3 py-2.5 md:py-1.5 rounded-md transition-all text-base text-text-secondary dark:text-dark-text-secondary hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary hover:translate-x-0.5 text-left"
-                title={item.badge?.title ? `${item.label} \u2014 ${item.badge.title}` : item.label}
+      {!collapsed && (
+        <div
+          id={contentsId}
+          className="ml-4 border-l border-border pl-2 dark:border-dark-border"
+          aria-busy={isLoading}
+        >
+          {isLoading ? (
+            <p
+              role="status"
+              className="px-2 py-2 text-xs text-text-muted dark:text-dark-text-muted"
+            >
+              Loading...
+            </p>
+          ) : error ? (
+            <div className="px-2 py-2">
+              <p
+                role="status"
+                className="text-xs text-text-secondary dark:text-dark-text-secondary"
               >
-                {item.badge ? (
-                  // Live status dot replaces the section icon for items that
-                  // carry runtime state. Pulsing tones (escalation/reflection
-                  // /stalled) draw the eye to the rows that need a human.
-                  <span
-                    className={`w-2 h-2 rounded-full shrink-0 ${BADGE_TONE_CLASS[item.badge.tone]}`}
-                    aria-label={item.badge.title ?? item.badge.tone}
-                  />
-                ) : (
-                  <Icon className="w-4 h-4 shrink-0 opacity-60" />
-                )}
-                <span className="truncate flex-1">
-                  {item.label.length > 25 ? item.label.slice(0, 25) + '\u2026' : item.label}
-                </span>
+                Couldn't load {label.toLowerCase()}
+              </p>
+              <button
+                type="button"
+                aria-label={`Retry loading ${label}`}
+                onClick={refetch}
+                className="mt-1 rounded-md px-2 py-1 text-xs font-medium text-primary hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                Retry
               </button>
-            ))}
-          </div>
-        ))}
+            </div>
+          ) : items.length === 0 ? (
+            <p className="px-2 py-2 text-xs text-text-muted dark:text-dark-text-muted">
+              No {label.toLowerCase()}
+            </p>
+          ) : (
+            <div className="space-y-0.5">
+              {items.map((item) => {
+                const target = new URL(item.route, 'http://ownpilot.local');
+                const currentParams = new URLSearchParams(location.search);
+                const isActive =
+                  isNavigationActive(location.pathname, target.pathname) &&
+                  [...target.searchParams].every(([key, value]) =>
+                    currentParams.getAll(key).includes(value)
+                  );
+                return (
+                  <Link
+                    key={item.id}
+                    to={item.route}
+                    onClick={onCloseCustomize}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={`flex min-w-0 items-center gap-2 rounded-lg border px-2 py-2 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${isActive ? 'border-primary/25 bg-primary/10 font-medium text-primary' : 'border-transparent text-text-secondary hover:bg-bg-tertiary dark:text-dark-text-secondary dark:hover:bg-dark-bg-tertiary'}`}
+                    title={item.badge?.title ? `${item.label} — ${item.badge.title}` : item.label}
+                  >
+                    {item.badge ? (
+                      <span
+                        className={`h-2 w-2 shrink-0 rounded-full ${BADGE_TONE_CLASS[item.badge.tone]}`}
+                        aria-label={item.badge.title ?? item.badge.tone}
+                      />
+                    ) : (
+                      <Icon className="h-3.5 w-3.5 shrink-0 opacity-60" />
+                    )}
+                    <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -258,9 +275,10 @@ export function SidebarDataSection({
 function useSidebarItems(
   fetchFn: () => Promise<SidebarItem[]>,
   enabled: boolean
-): { items: SidebarItem[]; isLoading: boolean; refetch: () => void } {
+): { items: SidebarItem[]; isLoading: boolean; error: boolean; refetch: () => void } {
   const [items, setItems] = useState<SidebarItem[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(enabled);
+  const [error, setError] = useState(false);
   // Bump a tick to trigger a refetch. Avoids exposing the raw fetch promise
   // and keeps the cancellation logic centralized in the effect below.
   const [tick, setTick] = useState(0);
@@ -270,16 +288,18 @@ function useSidebarItems(
 
     let cancelled = false;
     setIsLoading(true);
+    setError(false);
 
     fetchFn()
       .then((result) => {
         if (!cancelled) setItems(result);
       })
       .catch((err) => {
-        // Sidebar items are non-critical — log and fall back to empty list
-        // so the dev-tools warning is visible (R4 migration).
-        console.warn('[ignored sidebar items fetch]', err);
-        if (!cancelled) setItems([]);
+        if (!cancelled) {
+          console.warn('[sidebar items fetch failed]', err);
+          setError(true);
+          setItems([]);
+        }
       })
       .finally(() => {
         if (!cancelled) setIsLoading(false);
@@ -290,5 +310,6 @@ function useSidebarItems(
     };
   }, [fetchFn, enabled, tick]);
 
-  return { items, isLoading, refetch: () => setTick((t) => t + 1) };
+  const refetch = useCallback(() => setTick((t) => t + 1), []);
+  return { items, isLoading, error, refetch };
 }

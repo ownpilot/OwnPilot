@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { rm, mkdir } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
@@ -282,9 +282,65 @@ describe('AuditLogger', () => {
         expect(result.value[1]?.resource.id).toBe('msg-2');
       }
     });
+
+    // Regression (F470): desc (the default, and every /audit route) must page
+    // from the NEWEST event. limit/offset used to be applied while scanning the
+    // file oldest-first, returning the oldest page reversed.
+    it('applies limit/offset from the newest event for desc order', async () => {
+      const logger = createAuditLogger({ path: logPath });
+      for (let i = 0; i < 6; i++) {
+        await logger.log({
+          type: i % 2 === 0 ? 'tool.execute' : 'message.receive',
+          actor: SYSTEM_ACTOR,
+          resource: { type: 'message', id: `msg-${i}` },
+          outcome: 'success',
+          severity: 'info',
+        });
+      }
+      const ids = async (q: Parameters<AuditLogger['query']>[0]) => {
+        const r = await logger.query(q);
+        if (!r.ok) throw r.error;
+        return r.value.map((e) => e.resource.id);
+      };
+
+      expect(await ids({ limit: 2 })).toEqual(['msg-5', 'msg-4']);
+      expect(await ids({ limit: 2, offset: 1, order: 'desc' })).toEqual(['msg-4', 'msg-3']);
+      expect(await ids({ types: ['tool.execute'], limit: 2 })).toEqual(['msg-4', 'msg-2']);
+      expect(await ids({ limit: 5, offset: 10 })).toEqual([]);
+    });
   });
 
   describe('integrity verification', () => {
+    // Regression (F472): previousChecksum must be bound into each checksum.
+    // Before, deleting a mid-chain event and re-pointing the next event's
+    // (unhashed) link passed verification with an unchanged head checksum.
+    it('detects a mid-chain deletion with a re-pointed link', async () => {
+      const logger = createAuditLogger({ path: logPath });
+      for (const id of ['a', 'b', 'c']) {
+        await logger.log({
+          type: 'tool.execute',
+          actor: SYSTEM_ACTOR,
+          resource: { type: 'tool', id },
+          outcome: 'success',
+        });
+      }
+      const verified = await verifyAuditLog(logPath);
+      expect(verified.ok && verified.value.valid).toBe(true);
+
+      const events = readFileSync(logPath, 'utf-8')
+        .trim()
+        .split('\n')
+        .map((l) => JSON.parse(l) as Record<string, unknown>);
+      const tampered = [events[0], { ...events[2], previousChecksum: events[0]!.checksum }];
+      writeFileSync(logPath, tampered.map((e) => JSON.stringify(e)).join('\n') + '\n');
+
+      const result = await verifyAuditLog(logPath);
+      expect(result.ok).toBe(true);
+      if (result.ok) {
+        expect(result.value.valid).toBe(false);
+      }
+    });
+
     it('verifies valid log', async () => {
       const logger = createAuditLogger({ path: logPath });
 
@@ -366,6 +422,27 @@ describe('AuditLogger', () => {
       // Check that rotation happened
       const result = await logger.query({ limit: 100 });
       expect(result.ok).toBe(true);
+    });
+
+    // Regression (F471): the first event of the rotated-into file used to keep
+    // the old file's head as previousChecksum (read before rotation reset the
+    // chain), so every post-rotation file failed verifyAuditLog().
+    it('every file produced by rotation verifies on its own', async () => {
+      const logger = createAuditLogger({ path: logPath, maxFileSize: 300 });
+      for (let i = 0; i < 3; i++) {
+        await logger.log({
+          type: 'message.receive',
+          actor: SYSTEM_ACTOR,
+          resource: { type: 'message', id: `msg-${i}` },
+          outcome: 'success',
+        });
+      }
+      const files = readdirSync(testDir);
+      expect(files.length).toBeGreaterThan(1);
+      for (const f of files) {
+        const result = await verifyAuditLog(join(testDir, f));
+        expect(result.ok && result.value.valid).toBe(true);
+      }
     });
 
     it('handles empty file gracefully', async () => {

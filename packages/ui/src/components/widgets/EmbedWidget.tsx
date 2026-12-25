@@ -1,6 +1,7 @@
 import type { WidgetProps } from './widget-types';
 import { WidgetShell } from './WidgetShell';
 import { safeEmbedSrc } from './media-url';
+import { RemoteMediaGate } from './RemoteMediaGate';
 
 interface EmbedItem {
   src: string;
@@ -96,15 +97,18 @@ function EmbedItemRenderer({ item }: { item: EmbedItem }) {
           <span className="text-xs font-medium text-text-muted">{title}</span>
         </div>
       )}
-      <iframe
-        src={safeSrc}
-        title={title || 'Embedded content'}
-        width={width}
-        height={height}
-        sandbox="allow-scripts allow-forms"
-        className="border-0 w-full"
-        loading="lazy"
-      />
+      <RemoteMediaGate srcs={[safeSrc]} kind="embed">
+        <iframe
+          src={safeSrc}
+          title={title || 'Embedded content'}
+          width={width}
+          height={height}
+          sandbox="allow-scripts allow-forms"
+          className="border-0 w-full"
+          loading="lazy"
+          referrerPolicy="no-referrer"
+        />
+      </RemoteMediaGate>
     </div>
   );
 }

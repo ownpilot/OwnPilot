@@ -165,11 +165,14 @@ export class CrewManager {
 
       // Create heartbeat trigger
       if (soulData.heartbeat.enabled) {
+        // Match the gateway trigger contract: 'schedule' type keyed on `cron`,
+        // handler args come from `action.payload`; top-level `agentId` is what
+        // per-agent trigger cleanup looks up.
         await this.triggerRepo.create({
           name: `${soulData.identity.name} Heartbeat`,
-          type: 'cron',
-          config: { expression: soulData.heartbeat.interval },
-          action: { type: 'run_heartbeat', agentId: agent.id },
+          type: 'schedule',
+          config: { cron: soulData.heartbeat.interval },
+          action: { type: 'run_heartbeat', agentId: agent.id, payload: { agentId: agent.id } },
           enabled: true,
         });
       }

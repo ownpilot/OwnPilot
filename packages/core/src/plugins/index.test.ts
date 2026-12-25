@@ -1220,6 +1220,31 @@ describe('PluginRegistry.routeMessage()', () => {
     resetAllMocksWithDefaults();
   });
 
+  it('skips handlers of disabled plugins', async () => {
+    // Regression: getTool/getAllTools hid a disabled plugin but its handlers
+    // kept intercepting routeMessage().
+    const registry = makeRegistry();
+    await registry.register(makeManifest({ id: 'p' }), { handlers: [makeHandler()] });
+    await registry.disable('p');
+
+    expect(await registry.routeMessage('hello', makeHandlerContext())).toEqual({ handled: false });
+  });
+
+  it('does not keep a replaced plugin handler after re-register + unregister', async () => {
+    // Regression: re-registering an id left the old plugin's handlers in the
+    // routing table; unregister only removed the new ones (zombie handler).
+    const registry = makeRegistry();
+    const v1 = makeHandler({ name: 'v1' });
+    const v2 = makeHandler({ name: 'v2' });
+    await registry.register(makeManifest({ id: 'p' }), { handlers: [v1] });
+    await registry.register(makeManifest({ id: 'p' }), { handlers: [v2] });
+    expect((registry as unknown as { handlers: MessageHandler[] }).handlers).toEqual([v2]);
+
+    await registry.unregister('p');
+    expect(await registry.routeMessage('hello', makeHandlerContext())).toEqual({ handled: false });
+    expect(v1.handle).not.toHaveBeenCalled();
+  });
+
   it('returns { handled: false } when no handlers registered', async () => {
     const registry = makeRegistry();
     const result = await registry.routeMessage('hello', makeHandlerContext());
@@ -1449,6 +1474,29 @@ describe('PluginRegistry.createContext()', () => {
 describe('PluginRegistry — Storage API', () => {
   beforeEach(() => {
     resetAllMocksWithDefaults();
+  });
+
+  it('concurrent storage.set() calls do not lose updates', async () => {
+    // Regression: set() was an unserialized read-modify-write of one file —
+    // every concurrent read saw the same snapshot, so only the last write's
+    // single key survived.
+    const files = new Map<string, string>();
+    mockReadFile.mockImplementation(async (file: string) => {
+      const content = files.get(file);
+      if (content === undefined) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+      return content;
+    });
+    mockWriteFile.mockImplementation(async (file: string, content: string) => {
+      files.set(file, content);
+    });
+
+    const registry = makeRegistry();
+    await registry.register(makeManifest({ id: 'p' }), {});
+    const a = registry.createContext('p').storage;
+    const b = registry.createContext('p').storage;
+    await Promise.all(Array.from({ length: 10 }, (_, i) => (i % 2 ? a : b).set(`k${i}`, i)));
+
+    expect((await a.list()).sort()).toEqual(Array.from({ length: 10 }, (_, i) => `k${i}`).sort());
   });
 
   it('storage.get() returns undefined when file does not exist', async () => {

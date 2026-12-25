@@ -459,8 +459,11 @@ export function calculateContentHash(files: Map<string, Buffer>): string {
   // Sort files by name for deterministic hash
   const sortedFiles = [...files.entries()].sort((a, b) => a[0].localeCompare(b[0]));
 
+  // Length-prefix every name and content. Bare concatenation is ambiguous:
+  // bytes could move across name/content/file boundaries (dropping or
+  // injecting a file) without changing the hash a signature covers.
   for (const [name, content] of sortedFiles) {
-    hash.update(name);
+    hash.update(`${Buffer.byteLength(name)}:${name}:${content.length}:`);
     hash.update(content);
   }
 

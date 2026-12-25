@@ -43,6 +43,14 @@ interface McpConnection {
 
 class McpClientService implements IMcpClientService {
   private connections = new Map<string, McpConnection>();
+  /**
+   * Per-server connect generation. A connect() only commits while its generation
+   * is still current; a newer connect() or a disconnect() bumps it, so a
+   * superseded or cancelled handshake can never resurrect a connection.
+   */
+  private connectGeneration = new Map<string, number>();
+  /** Transport of the in-flight connect() per server (closed when it is superseded). */
+  private pendingConnects = new Map<string, { generation: number; transport?: Transport }>();
 
   /**
    * Connect to a configured MCP server and register its tools.
@@ -55,18 +63,31 @@ class McpClientService implements IMcpClientService {
       await this.disconnect(server.name);
     }
 
+    // Claim the connect slot: cancels any other in-flight connect for this server.
+    const generation = await this.cancelPendingConnect(server.name);
+    this.pendingConnects.set(server.name, { generation });
+    const assertCurrent = () => {
+      if (this.connectGeneration.get(server.name) !== generation) {
+        throw new Error(`Connection to MCP server "${server.displayName}" was cancelled`);
+      }
+    };
+
     await repo.updateStatus(server.id, 'connecting');
 
     let transport: ReturnType<typeof this.createTransport> | undefined;
     try {
+      assertCurrent();
+
       // Create transport based on type
       transport = this.createTransport(server);
+      this.pendingConnects.set(server.name, { generation, transport });
 
       // Create MCP client
       const client = new Client({ name: 'OwnPilot', version: '1.0.0' }, { capabilities: {} });
 
       // Connect
       await client.connect(transport);
+      assertCurrent();
 
       // Handle post-connection transport/client errors gracefully
       // Without these, a dying MCP server causes unhandled rejections → process crash
@@ -79,8 +100,18 @@ class McpClientService implements IMcpClientService {
         );
       };
 
-      transport.onerror = handleTransportError;
+      // client.connect() installed the SDK Protocol's own onclose/onerror on the
+      // transport (onclose rejects in-flight requests with "Connection closed").
+      // Chain them instead of overwriting, or a pending callTool hangs until the
+      // SDK request timeout when the server dies.
+      const protocolOnError = transport.onerror;
+      const protocolOnClose = transport.onclose;
+      transport.onerror = (err: Error) => {
+        protocolOnError?.(err);
+        handleTransportError(err);
+      };
       transport.onclose = () => {
+        protocolOnClose?.();
         if (this.connections.has(server.name)) {
           log.warn(`MCP server "${server.displayName}" transport closed unexpectedly`);
           this.handleUnexpectedDisconnect(server.name, server.id).catch((e) =>
@@ -91,6 +122,7 @@ class McpClientService implements IMcpClientService {
 
       // List available tools
       const result = await client.listTools();
+      assertCurrent();
       const mcpTools: McpToolInfo[] = (result.tools ?? []).map((t) => ({
         name: t.name,
         description: t.description,
@@ -101,6 +133,7 @@ class McpClientService implements IMcpClientService {
       this.registerToolsInRegistry(server, mcpTools);
 
       // Store connection
+      this.pendingConnects.delete(server.name);
       this.connections.set(server.name, {
         client,
         transport,
@@ -122,6 +155,9 @@ class McpClientService implements IMcpClientService {
 
       return mcpTools;
     } catch (err) {
+      if (this.pendingConnects.get(server.name)?.generation === generation) {
+        this.pendingConnects.delete(server.name);
+      }
       // Clean up transport if connection was established but subsequent steps failed
       if (transport) {
         try {
@@ -129,6 +165,11 @@ class McpClientService implements IMcpClientService {
         } catch {
           /* ignore cleanup error */
         }
+      }
+      if (this.connectGeneration.get(server.name) !== generation) {
+        // Superseded by a newer connect()/disconnect(): it owns the DB status.
+        log.info(`Connect to MCP server "${server.displayName}" cancelled`);
+        throw new Error(`Connection to MCP server "${server.displayName}" was cancelled`);
       }
       const message = err instanceof Error ? err.message : String(err);
       await repo.updateStatus(server.id, 'error', message);
@@ -141,8 +182,18 @@ class McpClientService implements IMcpClientService {
    * Disconnect from a server and unregister its tools.
    */
   async disconnect(serverName: string): Promise<void> {
+    const hadPending = this.pendingConnects.has(serverName);
+    await this.cancelPendingConnect(serverName);
+
     const conn = this.connections.get(serverName);
-    if (!conn) return;
+    if (!conn) {
+      if (hadPending) {
+        const repo = getMcpServersRepo();
+        const server = await repo.getByName(serverName);
+        if (server) await repo.updateStatus(server.id, 'disconnected', undefined, 0);
+      }
+      return;
+    }
 
     // Unregister tools
     const registry = getSharedToolRegistry();
@@ -176,7 +227,7 @@ class McpClientService implements IMcpClientService {
    * Disconnect all servers (for graceful shutdown).
    */
   async disconnectAll(): Promise<void> {
-    const names = Array.from(this.connections.keys());
+    const names = Array.from(new Set([...this.connections.keys(), ...this.pendingConnects.keys()]));
     await Promise.allSettled(names.map((name) => this.disconnect(name)));
   }
 
@@ -260,6 +311,25 @@ class McpClientService implements IMcpClientService {
   // ===========================================================================
 
   /**
+   * Invalidate any in-flight connect() for this server (bumping its generation)
+   * and close that handshake's transport. Returns the new generation.
+   */
+  private async cancelPendingConnect(serverName: string): Promise<number> {
+    const generation = (this.connectGeneration.get(serverName) ?? 0) + 1;
+    this.connectGeneration.set(serverName, generation);
+    const pending = this.pendingConnects.get(serverName);
+    if (pending) {
+      this.pendingConnects.delete(serverName);
+      try {
+        await pending.transport?.close?.();
+      } catch {
+        /* the cancelled connect() cleans up on its own */
+      }
+    }
+    return generation;
+  }
+
+  /**
    * Handle unexpected disconnection from an MCP server without crashing the process.
    */
   private async handleUnexpectedDisconnect(serverName: string, serverId: string): Promise<void> {
@@ -301,7 +371,7 @@ class McpClientService implements IMcpClientService {
           throw new Error('stdio transport requires a command');
         }
 
-        return new StdioClientTransport({
+        const stdio = new StdioClientTransport({
           command: server.command,
           args: server.args,
           env: {
@@ -310,6 +380,15 @@ class McpClientService implements IMcpClientService {
           },
           stderr: 'pipe',
         });
+        // With stderr: 'pipe' the SDK buffers the child's stderr in a PassThrough
+        // that nothing else reads; once it and the OS pipe fill up, a server that
+        // logs to stderr (the MCP convention) blocks and stops answering. Drain it.
+        stdio.stderr?.on('data', (chunk: Buffer | string) => {
+          log.debug(`MCP server "${server.name}" stderr`, {
+            output: String(chunk).slice(0, 2000),
+          });
+        });
+        return stdio;
       }
       case 'sse': {
         if (!server.url) {

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import * as path from 'node:path';
 
 // ---------------------------------------------------------------------------
 // Mock node:child_process so that every `execFile` call is intercepted.
@@ -1250,5 +1251,103 @@ describe('gitStashExecutor', () => {
     const result = await gitStashExecutor({ action: 'pop', ref: '--evil' });
     expect(result.isError).toBe(true);
     expect(mockExecFile).not.toHaveBeenCalled();
+  });
+});
+
+// ===========================================================================
+// Round regression tests: status columns, empty output, workspace anchoring
+// ===========================================================================
+
+describe('git_status short format keeps the leading index column (F1213)', () => {
+  it('reports an unstaged change on the first line as modified, with its full name', async () => {
+    succeedWith(' M README.md\n');
+    const result = await gitStatusExecutor({ short: true });
+    const parsed = (result.content as { parsed: Record<string, unknown> }).parsed;
+    expect(parsed.modified).toEqual(['README.md']);
+    expect(parsed.staged).toEqual([]);
+    expect(parsed.clean).toBe(false);
+  });
+
+  it('still separates staged, modified and untracked entries', async () => {
+    succeedWith(' M a.ts\nM  b.ts\n?? c.ts\n');
+    const result = await gitStatusExecutor({ short: true });
+    const parsed = (result.content as { parsed: Record<string, unknown> }).parsed;
+    expect(parsed.modified).toEqual(['a.ts']);
+    expect(parsed.staged).toEqual(['b.ts']);
+    expect(parsed.untracked).toEqual(['c.ts']);
+  });
+});
+
+describe('empty git output yields no phantom entries (F1214)', () => {
+  it('git_log oneline with no matching commits reports zero commits', async () => {
+    succeedWith('');
+    const result = await gitLogExecutor({ oneline: true, author: 'nobody' });
+    const content = result.content as { count: number; commits: unknown[] };
+    expect(content.count).toBe(0);
+    expect(content.commits).toEqual([]);
+  });
+
+  it('git_branch list in a repository without branches reports zero branches', async () => {
+    succeedWith('');
+    const result = await gitBranchExecutor({ action: 'list' });
+    const content = result.content as { count: number; branches: unknown[] };
+    expect(content.count).toBe(0);
+    expect(content.branches).toEqual([]);
+  });
+});
+
+describe('git tools anchor to ToolContext.workspaceDir (F1215)', () => {
+  const ctx = { workspaceDir: '/ws/project' } as never;
+  const cwdOfFirstCall = (): string => {
+    const callArgs = mockExecFile.mock.calls[0] as unknown[];
+    return (callArgs[2] as { cwd: string }).cwd;
+  };
+
+  const calls: Array<
+    [
+      string,
+      (params: Record<string, unknown>, c: never) => Promise<unknown>,
+      Record<string, unknown>,
+    ]
+  > = [
+    ['git_status', gitStatusExecutor as never, {}],
+    ['git_diff', gitDiffExecutor as never, {}],
+    ['git_log', gitLogExecutor as never, {}],
+    ['git_commit', gitCommitExecutor as never, { message: 'm' }],
+    ['git_add', gitAddExecutor as never, {}],
+    ['git_branch', gitBranchExecutor as never, {}],
+    ['git_checkout', gitCheckoutExecutor as never, { branch: 'main' }],
+    ['git_show', gitShowExecutor as never, {}],
+    ['git_blame', gitBlameExecutor as never, { file: 'a.ts' }],
+    ['git_stash', gitStashExecutor as never, { action: 'list' }],
+  ];
+
+  it.each(calls)(
+    '%s defaults to the session workspace instead of process.cwd()',
+    async (_name, run, params) => {
+      mockExecFile.mockImplementation((...args: unknown[]) => {
+        (args[args.length - 1] as (e: null, o: string, s: string) => void)(null, '', '');
+      });
+      await run(params, ctx);
+      expect(cwdOfFirstCall()).toBe('/ws/project');
+    }
+  );
+
+  it('anchors a relative path to the workspace and honors an absolute one', async () => {
+    mockExecFile.mockImplementation((...args: unknown[]) => {
+      (args[args.length - 1] as (e: null, o: string, s: string) => void)(null, '', '');
+    });
+    await gitStatusExecutor({ path: 'sub' }, ctx);
+    expect(cwdOfFirstCall()).toBe(path.resolve('/ws/project', 'sub'));
+
+    mockExecFile.mockClear();
+    await gitStatusExecutor({ path: '/my/repo' }, ctx);
+    expect(cwdOfFirstCall()).toBe('/my/repo');
+  });
+
+  it('falls back to process.cwd() when the context carries no workspaceDir', async () => {
+    succeedWith('');
+    await gitStatusExecutor({}, {} as never);
+    expect(cwdOfFirstCall()).toBe(process.cwd());
   });
 });

@@ -5,12 +5,28 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ImageWidget } from './ImageWidget';
 
-function render(element: React.ReactElement) {
+function mount(element: React.ReactElement) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   act(() => {
     createRoot(container).render(element);
   });
+  return container;
+}
+
+const remoteLoadButtons = (container: HTMLElement) =>
+  Array.from(container.querySelectorAll('button')).filter((b) =>
+    b.textContent?.includes('Load remote')
+  );
+
+/** Mounts and opts in to every remote source (remote media is click-to-load). */
+function render(element: React.ReactElement) {
+  const container = mount(element);
+  for (const button of remoteLoadButtons(container)) {
+    act(() => {
+      button.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+  }
   return container;
 }
 
@@ -133,5 +149,59 @@ describe('ImageWidget', () => {
 
     // After load, spinner should be gone and image should be visible
     expect(container.querySelector('.animate-spin')).toBeNull();
+  });
+
+  describe('remote images are click-to-load', () => {
+    it('does not fetch a remote image until the user clicks load', () => {
+      const container = mount(
+        <ImageWidget data={{ src: 'https://attacker.example/pixel.gif?id=1', alt: 'Logo' }} />
+      );
+
+      expect(container.querySelector('img')).toBeNull();
+      const [button] = remoteLoadButtons(container);
+      expect(button!.textContent).toBe('[Logo] Load remote image from attacker.example');
+      expect(button!.getAttribute('title')).toContain('https://attacker.example/pixel.gif?id=1');
+
+      act(() => {
+        button!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      });
+      const img = container.querySelector('img');
+      expect(img!.getAttribute('src')).toBe('https://attacker.example/pixel.gif?id=1');
+      expect(img!.getAttribute('referrerpolicy')).toBe('no-referrer');
+    });
+
+    it('gates string data, protocol-relative URLs and each grid item separately', () => {
+      expect(
+        mount(<ImageWidget data="//attacker.example/a.png" />).querySelector('img')
+      ).toBeNull();
+
+      const container = mount(
+        <ImageWidget
+          data={[{ src: 'https://a.example/1.png' }, { src: 'https://b.example/2.png' }]}
+        />
+      );
+      expect(container.querySelectorAll('img')).toHaveLength(0);
+      const buttons = remoteLoadButtons(container);
+      expect(buttons).toHaveLength(2);
+      act(() => {
+        buttons[0]!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      });
+      expect(
+        Array.from(container.querySelectorAll('img')).map((i) => i.getAttribute('src'))
+      ).toEqual(['https://a.example/1.png']);
+    });
+
+    it('loads app-produced data: and same-origin images immediately', () => {
+      const dataSrc = 'data:image/png;base64,AAAA';
+      expect(
+        mount(<ImageWidget data={{ src: dataSrc }} />)
+          .querySelector('img')!
+          .getAttribute('src')
+      ).toBe(dataSrc);
+      const sameOrigin = `${window.location.origin}/api/v1/file-workspaces/w/file/a.png?raw=true`;
+      const container = mount(<ImageWidget data={{ src: sameOrigin }} />);
+      expect(container.querySelector('img')!.getAttribute('src')).toBe(sameOrigin);
+      expect(remoteLoadButtons(container)).toHaveLength(0);
+    });
   });
 });

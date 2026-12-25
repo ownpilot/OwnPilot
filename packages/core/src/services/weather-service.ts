@@ -140,7 +140,7 @@ async function openWeatherMapCurrent(apiKey: string, location: string): Promise<
       country,
       lat,
       lon,
-      timezone: `UTC${data.timezone >= 0 ? '+' : ''}${Math.floor(data.timezone / 3600)}`,
+      timezone: formatUtcOffset(data.timezone),
     },
     current: {
       temperature: Math.round(data.main.temp),
@@ -188,6 +188,13 @@ async function openWeatherMapForecast(
   // Geocode location
   const geoUrl = `https://api.openweathermap.org/geo/1.0/direct?q=${encodeURIComponent(location)}&limit=1&appid=${apiKey}`;
   const geoResponse = await fetch(geoUrl);
+
+  // Same check as the current-weather path: a 401 (bad key) body is an object,
+  // so without it the failure surfaced as "Location not found".
+  if (!geoResponse.ok) {
+    throw new Error(`OpenWeatherMap geocoding error: ${await geoResponse.text()}`);
+  }
+
   const geoData = (await geoResponse.json()) as GeoLocation[];
   const geoLocation = geoData[0];
 
@@ -298,8 +305,7 @@ async function weatherAPICurrent(apiKey: string, location: string): Promise<Weat
   const response = await fetch(url);
 
   if (!response.ok) {
-    const error = (await response.json()) as { error?: { message?: string } };
-    throw new Error(`WeatherAPI error: ${error.error?.message || 'Unknown error'}`);
+    throw new Error(await weatherAPIErrorMessage(response));
   }
 
   const data = (await response.json()) as WeatherAPICurrentResponse;
@@ -376,8 +382,7 @@ async function weatherAPIForecast(
   const response = await fetch(url);
 
   if (!response.ok) {
-    const error = (await response.json()) as { error?: { message?: string } };
-    throw new Error(`WeatherAPI error: ${error.error?.message || 'Unknown error'}`);
+    throw new Error(await weatherAPIErrorMessage(response));
   }
 
   const data = (await response.json()) as WeatherAPIForecastResponse;
@@ -414,6 +419,34 @@ async function weatherAPIForecast(
 // =============================================================================
 // Helper Functions
 // =============================================================================
+
+/**
+ * Format a UTC offset in seconds as `UTC+H` / `UTC-H`, appending `:MM` for
+ * half/quarter-hour zones (e.g. 19800 -> `UTC+5:30`, -12600 -> `UTC-3:30`).
+ */
+function formatUtcOffset(offsetSeconds: number): string {
+  const sign = offsetSeconds < 0 ? '-' : '+';
+  const totalMinutes = Math.round(Math.abs(offsetSeconds) / 60);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return `UTC${sign}${hours}${minutes ? `:${String(minutes).padStart(2, '0')}` : ''}`;
+}
+
+/**
+ * Build the error message for a failed WeatherAPI response. Proxies and gateways answer with
+ * HTML / plain text, so the body is only used for the provider message when it is JSON;
+ * otherwise the HTTP status is reported.
+ */
+async function weatherAPIErrorMessage(response: Response): Promise<string> {
+  const body = await response.text().catch(() => '');
+  try {
+    const parsed = JSON.parse(body) as { error?: { message?: string } } | null;
+    return `WeatherAPI error: ${parsed?.error?.message || 'Unknown error'}`;
+  } catch {
+    // not JSON - report the status instead
+  }
+  return `WeatherAPI error: HTTP ${response.status}${response.statusText ? ` ${response.statusText}` : ''}`;
+}
 
 function getWindDirection(degrees: number): string {
   const directions = [

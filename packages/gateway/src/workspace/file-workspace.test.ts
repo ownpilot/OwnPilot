@@ -141,6 +141,7 @@ function makeDirent(name: string, isDir: boolean) {
     name,
     isDirectory: () => isDir,
     isFile: () => !isDir,
+    isSymbolicLink: () => false,
   };
 }
 
@@ -1745,7 +1746,11 @@ describe('zipSessionWorkspace', () => {
 
     // Mock the archiver dynamic import
     vi.doMock('archiver', () => ({
-      default: () => mockArchive,
+      ZipArchive: class {
+        constructor() {
+          return mockArchive;
+        }
+      },
     }));
 
     // Simulate the events:
@@ -2174,6 +2179,8 @@ describe('Path traversal security', () => {
       '/absolute',
       '\\absolute',
       '',
+      // "." joins to the workspace ROOT (every session + global subdirs) — F340
+      '.',
     ];
 
     for (const id of dangerousIds) {

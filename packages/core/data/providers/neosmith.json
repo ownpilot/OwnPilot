@@ -1,0 +1,93 @@
+{
+  "id": "neosmith",
+  "name": "NeoSmith",
+  "type": "openai-compatible",
+  "apiKeyEnv": "NEOSMITH_API_KEY",
+  "features": {
+    "streaming": true,
+    "toolUse": true,
+    "vision": true,
+    "jsonMode": false,
+    "systemMessage": true
+  },
+  "models": [
+    {
+      "id": "neosmith.intelligent-maestro",
+      "name": "NeoSmith Maestro",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 2.4,
+      "outputPrice": 12,
+      "cacheReadPrice": 0.35,
+      "cacheWritePrice": 0,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-08-03"
+    },
+    {
+      "id": "neosmith.neolite",
+      "name": "NeoSmith NeoLite",
+      "contextWindow": 512000,
+      "maxOutput": 64000,
+      "inputPrice": 0.6,
+      "outputPrice": 2.4,
+      "cacheReadPrice": 0.08,
+      "cacheWritePrice": 0,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-06-20"
+    },
+    {
+      "id": "neosmith.intelligent-basic",
+      "name": "NeoSmith Basic",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 1.17,
+      "outputPrice": 4.37,
+      "cacheReadPrice": 0.22,
+      "cacheWritePrice": 0,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-04-26"
+    },
+    {
+      "id": "neosmith.intelligent-pro",
+      "name": "NeoSmith Pro",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 1.81,
+      "outputPrice": 8.39,
+      "cacheReadPrice": 0.3,
+      "cacheWritePrice": 0,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-04-26"
+    }
+  ],
+  "baseUrl": "https://router.neosmith.ai/v1",
+  "docsUrl": "https://neosmith.ai/docs"
+}

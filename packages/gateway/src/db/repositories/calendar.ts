@@ -57,7 +57,8 @@ export interface UpdateEventInput {
   allDay?: boolean;
   timezone?: string;
   recurrence?: string;
-  reminderMinutes?: number;
+  /** null clears the reminder. */
+  reminderMinutes?: number | null;
   category?: string;
   tags?: string[];
   color?: string;
@@ -79,8 +80,9 @@ interface EventRow {
   title: string;
   description: string | null;
   location: string | null;
-  start_time: string;
-  end_time: string | null;
+  // TIMESTAMP columns: the pg adapter parses them as `new Date(str + 'Z')`.
+  start_time: string | Date;
+  end_time: string | Date | null;
   all_day: boolean;
   timezone: string;
   recurrence: string | null;
@@ -102,8 +104,8 @@ function rowToEvent(row: EventRow): CalendarEvent {
     title: row.title,
     description: row.description ?? undefined,
     location: row.location ?? undefined,
-    startTime: row.start_time, // ISO string from DB — do not convert to Date
-    endTime: row.end_time ?? undefined, // ISO string from DB — do not convert to Date
+    startTime: timestampToISO(row.start_time) ?? '',
+    endTime: row.end_time ? timestampToISO(row.end_time) : undefined,
     allDay: row.all_day === true,
     timezone: row.timezone,
     recurrence: row.recurrence ?? undefined,
@@ -121,6 +123,35 @@ function rowToEvent(row: EventRow): CalendarEvent {
 
 function toISOString(value: string | Date): string {
   return value instanceof Date ? value.toISOString() : value;
+}
+
+/**
+ * Normalise a TIMESTAMP column to the declared ISO string. The pg adapter
+ * hands back a Date (stored wall clock read as UTC), which in-process callers
+ * that rely on the `string` type (`.startsWith`, interpolation) mishandle; the
+ * JSON wire form is unchanged (`Date#toJSON` is the same ISO string).
+ */
+function timestampToISO(value: string | Date): string | undefined {
+  if (!(value instanceof Date)) return value;
+  return Number.isNaN(value.getTime()) ? undefined : value.toISOString();
+}
+
+/**
+ * Serialise a Date range bound on the storage basis: start_time holds the
+ * user's LOCAL wall clock (POST /calendar writes `${startDate}T${HH:mm}:00`)
+ * in a zone-less TIMESTAMP, so a bound must be the local wall clock too —
+ * toISOString() (UTC digits) shifted every window by the UTC offset.
+ */
+function toLocalWallClock(date: Date): string {
+  const pad = (n: number, w = 2) => String(n).padStart(w, '0');
+  return (
+    `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` +
+    `T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}.${pad(date.getMilliseconds(), 3)}`
+  );
+}
+
+function toRangeBound(value: string | Date): string {
+  return value instanceof Date ? toLocalWallClock(value) : value;
 }
 
 export class CalendarRepository extends BaseRepository {
@@ -248,12 +279,12 @@ export class CalendarRepository extends BaseRepository {
 
     if (query.startAfter) {
       sql += ` AND start_time >= $${paramIndex++}`;
-      params.push(toISOString(query.startAfter));
+      params.push(toRangeBound(query.startAfter));
     }
 
     if (query.startBefore) {
       sql += ` AND start_time <= $${paramIndex++}`;
-      params.push(toISOString(query.startBefore));
+      params.push(toRangeBound(query.startBefore));
     }
 
     if (query.category) {
@@ -286,7 +317,16 @@ export class CalendarRepository extends BaseRepository {
   async getToday(): Promise<CalendarEvent[]> {
     const today = new Date();
     const startOfDay = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-    const endOfDay = new Date(startOfDay.getTime() + MS_PER_DAY - 1);
+    // Calendar end of day, not start + 24h (a DST day is 23h or 25h long).
+    const endOfDay = new Date(
+      today.getFullYear(),
+      today.getMonth(),
+      today.getDate(),
+      23,
+      59,
+      59,
+      999
+    );
 
     return this.list({
       startAfter: startOfDay,

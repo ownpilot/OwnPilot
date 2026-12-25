@@ -22,6 +22,34 @@ const VALID_CATEGORIES: ReadonlySet<string> = new Set([
   'package_manager',
 ]);
 
+/**
+ * Per-user write queue. `executionPermissionsRepo.set()` is a read-modify-write
+ * of every column, and the UI fires one single-key PUT per click without
+ * waiting — two overlapping writes would both read the old row and the later
+ * one would revert the earlier (e.g. a just-made "block execute_shell"
+ * silently restored to "allowed"). Serializing PUT/reset per user makes each
+ * write read the previous write's result.
+ */
+const writeQueues = new Map<string, Promise<void>>();
+
+function serializeWrite<T>(userId: string, fn: () => Promise<T>): Promise<T> {
+  const prev = writeQueues.get(userId) ?? Promise.resolve();
+  const run = prev.then(fn);
+  const tail = run.then(
+    () => undefined,
+    () => undefined
+  );
+  writeQueues.set(userId, tail);
+  void tail.then(() => {
+    if (writeQueues.get(userId) === tail) writeQueues.delete(userId);
+  });
+  return run;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 const app = new Hono();
 
 /**
@@ -38,7 +66,14 @@ app.get('/', async (c) => {
  */
 app.put('/', async (c) => {
   const userId = LOCAL_OWNER_ID;
-  const body = await c.req.json<Record<string, unknown>>();
+  const body: unknown = await c.req.json();
+  if (!isPlainObject(body)) {
+    return apiError(
+      c,
+      { code: ERROR_CODES.VALIDATION_ERROR, message: 'Request body must be a JSON object' },
+      400
+    );
+  }
 
   // Validate: accept enabled (boolean), mode (string), and category permissions
   const cleaned: Partial<ExecutionPermissions> = {};
@@ -65,7 +100,7 @@ app.put('/', async (c) => {
     );
   }
 
-  const updated = await executionPermissionsRepo.set(userId, cleaned);
+  const updated = await serializeWrite(userId, () => executionPermissionsRepo.set(userId, cleaned));
   return apiResponse(c, updated);
 });
 
@@ -74,7 +109,7 @@ app.put('/', async (c) => {
  */
 app.post('/reset', async (c) => {
   const userId = LOCAL_OWNER_ID;
-  await executionPermissionsRepo.reset(userId);
+  await serializeWrite(userId, () => executionPermissionsRepo.reset(userId));
   return apiResponse(c, { reset: true });
 });
 
@@ -83,10 +118,10 @@ app.post('/reset', async (c) => {
  */
 app.post('/approvals/:id/resolve', async (c) => {
   const approvalId = c.req.param('id');
-  const body = await c.req.json<{ approved: boolean }>();
+  const body: unknown = await c.req.json();
   const userId = LOCAL_OWNER_ID;
 
-  if (typeof body.approved !== 'boolean') {
+  if (!isPlainObject(body) || typeof body.approved !== 'boolean') {
     return apiError(
       c,
       { code: ERROR_CODES.VALIDATION_ERROR, message: 'approved field must be a boolean' },

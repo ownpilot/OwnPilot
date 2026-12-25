@@ -1,4 +1,4 @@
-import { Github, ArrowRight } from 'lucide-react';
+import { Github, ArrowRight } from '@/components/icons';
 import { Button } from '@/components/ui/Button';
 
 export function CTA() {

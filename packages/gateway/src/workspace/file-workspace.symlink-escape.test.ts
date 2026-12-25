@@ -99,6 +99,36 @@ describe('session workspace file ops refuse intermediate symlinks/junctions (rou
     }
   });
 
+  it('getSessionWorkspaceFiles does not list OUTSIDE the workspace through a linked directory (F341)', () => {
+    plantLeak(ws.path);
+    try {
+      expect(() => fw.getSessionWorkspaceFiles(ws.id, 'leak')).toThrow(
+        /Symlinks are not permitted/
+      );
+      // A root listing shows the link entry but never descends into it.
+      const names = JSON.stringify(fw.getSessionWorkspaceFiles(ws.id));
+      expect(names).toContain('"leak"');
+      expect(names).not.toContain('secret.txt');
+    } finally {
+      rmSync(join(ws.path, 'leak'), { force: true, recursive: true });
+    }
+  });
+
+  it('a dangling link does not fail the whole workspace listing (F341)', () => {
+    const gone = mkdtempSync(join(tmpdir(), 'r34-ws-gone-'));
+    symlinkSync(gone, join(ws.path, 'dangling'), process.platform === 'win32' ? 'junction' : 'dir');
+    rmSync(gone, { recursive: true, force: true });
+    try {
+      fw.writeSessionWorkspaceFile(ws.id, 'notes/kept.txt', 'kept');
+      const names = JSON.stringify(fw.getSessionWorkspaceFiles(ws.id));
+      expect(names).toContain('"dangling"');
+      expect(names).toContain('"kept.txt"');
+    } finally {
+      rmSync(join(ws.path, 'dangling'), { force: true, recursive: true });
+      rmSync(join(ws.path, 'notes'), { force: true, recursive: true });
+    }
+  });
+
   it('control: normal in-workspace read/write/delete keeps working (real fs)', () => {
     fw.writeSessionWorkspaceFile(ws.id, 'notes/plain.txt', 'in-workspace');
     expect(fw.readSessionWorkspaceFile(ws.id, 'notes/plain.txt')?.toString('utf-8')).toBe(

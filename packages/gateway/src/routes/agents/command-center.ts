@@ -13,7 +13,7 @@ import { apiResponse, apiError, ERROR_CODES, getErrorMessage, getIntParam } from
 import { getSoulsRepository } from '../../db/repositories/souls.js';
 import { getCrewsRepository } from '../../db/repositories/crew/index.js';
 import { getHeartbeatLogRepository } from '../../db/repositories/heartbeats/log.js';
-import { getClawService } from '../../services/claw/service.js';
+import { getAgentRuntimeOverview } from '../../services/agent/runtime-overview.js';
 import {
   validateBody,
   agentCommandSchema,
@@ -70,13 +70,14 @@ agentCommandCenterRoutes.post('/command', async (c) => {
                 const { runAgentHeartbeat } =
                   await import('../../services/heartbeat/soul-service.js');
                 const hbResult = await runAgentHeartbeat(target.id);
+                if (!hbResult.success) throw new Error(hbResult.error || 'Profile task failed');
                 result = {
                   status: hbResult.success ? 'executed' : 'failed',
                   error: hbResult.error,
                 };
                 break;
               default:
-                result = { status: 'unknown_command', command: body.command };
+                throw new Error(`Unsupported ${target.type} command: ${body.command}`);
             }
             break;
           }
@@ -108,10 +109,12 @@ agentCommandCenterRoutes.post('/command', async (c) => {
                 result = { status: 'resumed', affectedAgents: members.length };
                 break;
               default:
-                result = { status: 'unknown_command', command: body.command };
+                throw new Error(`Unsupported ${target.type} command: ${body.command}`);
             }
             break;
           }
+          default:
+            throw new Error(`Unsupported target type: ${target.type}`);
         }
 
         results.push({ target, success: true, result });
@@ -141,229 +144,7 @@ agentCommandCenterRoutes.post('/command', async (c) => {
 
 agentCommandCenterRoutes.get('/overview', async (c) => {
   try {
-    const userId = LOCAL_OWNER_ID;
-    const hbRepo = getHeartbeatLogRepository();
-    const crewRepo = getCrewsRepository();
-    const soulRepo = getSoulsRepository();
-    const clawService = getClawService();
-
-    const [soulStats, soulHealth, crewStats, crewHealth, souls, crews, clawStats, clawHealth] =
-      await Promise.all([
-        hbRepo
-          .getStatsByUser(userId)
-          .catch(() => ({ totalCycles: 0, totalCost: 0, avgDurationMs: 0, failureRate: 0 })),
-        (async () => {
-          try {
-            const stats = await hbRepo
-              .getStatsByUser(userId)
-              .catch(() => ({ totalCycles: 0, totalCost: 0, avgDurationMs: 0, failureRate: 0 }));
-            const score = stats.failureRate > 0.5 ? 30 : stats.failureRate > 0.2 ? 55 : 90;
-            const status: 'healthy' | 'watch' | 'stuck' | 'failed' =
-              stats.failureRate > 0.5 ? 'failed' : stats.failureRate > 0.2 ? 'watch' : 'healthy';
-            const signals: string[] =
-              stats.failureRate > 0.2
-                ? [`high failure rate: ${(stats.failureRate * 100).toFixed(1)}%`]
-                : [];
-            const recommendations: string[] =
-              stats.failureRate > 0.2
-                ? ['Review failed heartbeat tasks and agent configuration']
-                : [];
-            return {
-              status,
-              score,
-              signals,
-              recommendations,
-              totalCycles: stats.totalCycles,
-              totalCost: stats.totalCost,
-              failureRate: stats.failureRate,
-            };
-          } catch {
-            return {
-              status: 'healthy' as const,
-              score: 90,
-              signals: [] as string[],
-              recommendations: [] as string[],
-              totalCycles: 0,
-              totalCost: 0,
-              failureRate: 0,
-            };
-          }
-        })(),
-        crewRepo
-          .list(userId, 1000, 0)
-          .then((crews) => ({
-            totalCrews: crews.length,
-            totalCycles: 0,
-            totalCost: 0,
-            failureRate: 0,
-            byStatus: crews.reduce(
-              (acc, cr) => {
-                acc[cr.status] = (acc[cr.status] ?? 0) + 1;
-                return acc;
-              },
-              {} as Record<string, number>
-            ),
-          }))
-          .catch(() => ({
-            totalCrews: 0,
-            totalCycles: 0,
-            totalCost: 0,
-            failureRate: 0,
-            byStatus: {} as Record<string, number>,
-          })),
-        (async () => {
-          try {
-            const crews = await crewRepo.list(userId, 100, 0);
-            const allMembers = await Promise.all(crews.map((crew) => crewRepo.getMembers(crew.id)));
-            const agentIds = allMembers.flatMap((m) => m.map((mem) => mem.agentId));
-            const latestHBMap = await hbRepo.getLatestByAgentIds(agentIds);
-            let totalErrors = 0;
-            let neverRun = 0;
-            for (const members of allMembers) {
-              for (const m of members) {
-                const lastHB = latestHBMap.get(m.agentId);
-                if (!lastHB) neverRun++;
-                else if (lastHB.tasksFailed.length > 0) totalErrors++;
-              }
-            }
-            const score =
-              totalErrors > 0 ? Math.max(30, 70 - totalErrors * 10) : neverRun > 0 ? 75 : 85;
-            const status: 'healthy' | 'watch' | 'stuck' | 'failed' =
-              totalErrors > 3 ? 'watch' : 'healthy';
-            const signals: string[] = [];
-            const recommendations: string[] = [];
-            if (totalErrors > 0) {
-              signals.push(totalErrors + ' agents with errors');
-              recommendations.push('Review individual agent heartbeat logs');
-            }
-            if (neverRun > 0) signals.push(neverRun + ' agents never run');
-            return {
-              status,
-              score,
-              signals,
-              recommendations,
-              totalCrews: crews.length,
-              pausedCrews: crews.filter((c) => c.status === 'paused').length,
-            };
-          } catch {
-            return {
-              status: 'healthy' as const,
-              score: 80,
-              signals: [] as string[],
-              recommendations: [] as string[],
-              totalCrews: 0,
-              pausedCrews: 0,
-            };
-          }
-        })(),
-        soulRepo.list(userId, 1000, 0).catch(() => []),
-        crewRepo.list(userId, 100, 0).catch(() => []),
-        (async () => {
-          try {
-            const configs = await clawService.listClaws(userId);
-            const sessions = clawService.listSessions(userId);
-            const totalCost = sessions.reduce((s, ses) => s + ses.totalCostUsd, 0);
-            const totalCycles = sessions.reduce((s, ses) => s + ses.cyclesCompleted, 0);
-            const byMode: Record<string, number> = {};
-            const byState: Record<string, number> = {};
-            for (const cfg of configs) {
-              byMode[cfg.mode] = (byMode[cfg.mode] ?? 0) + 1;
-              const state = sessions.find((s) => s.config.id === cfg.id)?.state ?? 'stopped';
-              byState[state] = (byState[state] ?? 0) + 1;
-            }
-            return {
-              total: configs.length,
-              running: sessions.filter((s) => ['running', 'starting', 'waiting'].includes(s.state))
-                .length,
-              totalCost: Math.round(totalCost * 10000) / 10000,
-              totalCycles,
-              byMode,
-              byState,
-            };
-          } catch {
-            return { total: 0, running: 0, totalCost: 0, totalCycles: 0, byMode: {}, byState: {} };
-          }
-        })(),
-        (async () => {
-          try {
-            const configs = await clawService.listClaws(userId);
-            const sessions = clawService.listSessions(userId);
-            const signals: string[] = [];
-            const recommendations: string[] = [];
-            const failedConfigs = configs.filter((cfg) => {
-              const session = sessions.find((s) => s.config.id === cfg.id);
-              if (!session) return false;
-              if (session.state === 'failed') return true;
-              if (session.lastCycleError) return true;
-              return false;
-            });
-            const runningCount = sessions.filter((s) =>
-              ['running', 'starting', 'waiting'].includes(s.state)
-            ).length;
-            if (failedConfigs.length > 0) {
-              signals.push(`${failedConfigs.length} claw(s) need attention`);
-              recommendations.push('Review claws with failed/stuck status');
-            }
-            if (runningCount === 0 && configs.length > 0) {
-              signals.push('No claws currently running');
-              recommendations.push('Start a claw or set one to auto-start');
-            }
-            const score =
-              failedConfigs.length === 0
-                ? runningCount > 0
-                  ? 90
-                  : 75
-                : Math.max(30, 70 - failedConfigs.length * 15);
-            const status: 'healthy' | 'watch' | 'stuck' | 'failed' =
-              failedConfigs.length > 2 ? 'stuck' : failedConfigs.length > 0 ? 'watch' : 'healthy';
-            return {
-              status,
-              score,
-              signals,
-              recommendations,
-              needsAttention: failedConfigs.length,
-            };
-          } catch {
-            return {
-              status: 'healthy' as const,
-              score: 75,
-              signals: [] as string[],
-              recommendations: [] as string[],
-              needsAttention: 0,
-            };
-          }
-        })(),
-      ]);
-
-    const totalCost = (soulStats.totalCost ?? 0) + (clawStats.totalCost ?? 0);
-
-    return apiResponse(c, {
-      soul: {
-        stats: soulStats,
-        health: soulHealth,
-      },
-      crew: {
-        stats: crewStats,
-        health: crewHealth,
-      },
-      claw: {
-        stats: {
-          total: clawStats.total,
-          running: clawStats.running,
-          totalCost: clawStats.totalCost,
-          totalCycles: clawStats.totalCycles,
-          byMode: clawStats.byMode,
-          byState: clawStats.byState,
-        },
-        health: clawHealth,
-      },
-      totalCost,
-      summary: {
-        totalSouls: souls.length,
-        totalCrews: crews.length,
-        activeSouls: souls.filter((s) => s.heartbeat.enabled).length,
-      },
-    });
+    return apiResponse(c, await getAgentRuntimeOverview(LOCAL_OWNER_ID));
   } catch (err) {
     return apiError(c, { code: ERROR_CODES.INTERNAL_ERROR, message: getErrorMessage(err) }, 500);
   }
@@ -395,7 +176,7 @@ agentCommandCenterRoutes.get('/status', async (c) => {
         type: 'soul' as const,
         id: soul.agentId,
         name: soul.identity.name,
-        status: soul.heartbeat.enabled ? 'running' : 'paused',
+        status: soul.heartbeat.enabled ? 'scheduled' : 'paused',
         lastActivity: lastLog?.createdAt ?? null,
         emoji: soul.identity.emoji,
         role: soul.identity.role,
@@ -414,8 +195,8 @@ agentCommandCenterRoutes.get('/status', async (c) => {
       summary: {
         totalAgents: soulStatuses.length,
         totalCrews: crewStatuses.length,
-        running: soulStatuses.filter((s) => s.status === 'healthy' || s.status === 'running')
-          .length,
+        running: null,
+        scheduled: soulStatuses.filter((s) => s.status === 'scheduled').length,
         paused: soulStatuses.filter((s) => s.status === 'paused').length,
       },
       souls: soulStatuses,
@@ -476,14 +257,21 @@ agentCommandCenterRoutes.post('/mission', async (c) => {
       const crewRepo = getCrewsRepository();
       for (const crewId of body.crewIds) {
         try {
+          const crew = await crewRepo.getById(crewId, LOCAL_OWNER_ID);
+          if (!crew) throw new Error('Team not found');
           const members = await crewRepo.getMembers(crewId);
-          for (const member of members) {
-            const soul = await soulRepo.getByAgentId(member.agentId);
-            if (soul) {
-              soul.purpose.mission = `${body.mission} (Crew: ${crewId})`;
-              soul.updatedAt = new Date();
-              await soulRepo.update(soul);
-            }
+          if (members.length === 0) throw new Error('Team has no members');
+          const profiles = (
+            await Promise.all(members.map((member) => soulRepo.getByAgentId(member.agentId)))
+          ).filter(
+            (profile): profile is NonNullable<typeof profile> =>
+              profile !== null && profile !== undefined
+          );
+          if (profiles.length !== members.length) throw new Error('Team member profile not found');
+          for (const soul of profiles) {
+            soul.purpose.mission = `${body.mission} (Crew: ${crewId})`;
+            soul.updatedAt = new Date();
+            await soulRepo.update(soul);
           }
           results.push({ target: crewId, success: true });
         } catch (err) {
@@ -600,40 +388,16 @@ agentCommandCenterRoutes.post('/execute', async (c) => {
     const results: { target: { type: string; id: string }; success: boolean; error?: string }[] =
       [];
 
-    if (body.parallel) {
-      // Execute in parallel
-      const promises = body.targets.map(async (target) => {
-        try {
-          if (target.type === 'soul') {
-            const result = await runAgentHeartbeat(target.id);
-            return { target, success: result.success, error: result.error };
-          }
-          return { target, success: false, error: `Unsupported target type: ${target.type}` };
-        } catch (err) {
-          return { target, success: false, error: getErrorMessage(err) };
-        }
-      });
-      const parallelResults = await Promise.all(promises);
-      results.push(...parallelResults);
-    } else {
-      // Execute sequentially
-      for (const target of body.targets) {
-        try {
-          if (target.type === 'soul') {
-            const result = await runAgentHeartbeat(target.id);
-            results.push({ target, success: result.success, error: result.error });
-          } else {
-            results.push({
-              target,
-              success: false,
-              error: `Unsupported target type: ${target.type}`,
-            });
-          }
-        } catch (err) {
-          results.push({ target, success: false, error: getErrorMessage(err) });
-        }
+    const executeTarget = async (target: (typeof body.targets)[number]) => {
+      try {
+        const result = await runAgentHeartbeat(target.id);
+        return { target, success: result.success, error: result.error };
+      } catch (err) {
+        return { target, success: false, error: getErrorMessage(err) };
       }
-    }
+    };
+    if (body.parallel) results.push(...(await Promise.all(body.targets.map(executeTarget))));
+    else for (const target of body.targets) results.push(await executeTarget(target));
 
     const successCount = results.filter((r) => r.success).length;
 
@@ -692,7 +456,7 @@ agentCommandCenterRoutes.get('/analytics', async (c) => {
         cycles: stats.totalCycles,
         cost: stats.totalCost,
         errorRate: stats.failureRate,
-        status: soul.heartbeat.enabled ? 'running' : 'paused',
+        status: soul.heartbeat.enabled ? 'scheduled' : 'paused',
       });
     }
 

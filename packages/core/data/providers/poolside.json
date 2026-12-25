@@ -18,6 +18,8 @@
       "maxOutput": 32768,
       "inputPrice": 0,
       "outputPrice": 0,
+      "cacheReadPrice": 0,
+      "cacheWritePrice": 0,
       "capabilities": [
         "chat",
         "function_calling",
@@ -34,6 +36,8 @@
       "maxOutput": 32768,
       "inputPrice": 0,
       "outputPrice": 0,
+      "cacheReadPrice": 0,
+      "cacheWritePrice": 0,
       "capabilities": [
         "chat",
         "function_calling",
@@ -50,6 +54,8 @@
       "maxOutput": 32768,
       "inputPrice": 0,
       "outputPrice": 0,
+      "cacheReadPrice": 0,
+      "cacheWritePrice": 0,
       "capabilities": [
         "chat",
         "function_calling",

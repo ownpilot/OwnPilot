@@ -55,7 +55,7 @@ function hasBlockedImageUrlSyntax(url: string): boolean {
   }
 }
 
-function isRemoteImageUrl(url: string): boolean {
+export function isRemoteImageUrl(url: string): boolean {
   if (url.startsWith('//')) return true;
   if (!ABSOLUTE_SCHEME_RE.test(url)) return false;
 

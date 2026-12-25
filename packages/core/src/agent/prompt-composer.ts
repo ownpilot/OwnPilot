@@ -222,13 +222,32 @@ export function getTimeContext(timezone?: string): TimeContext {
 }
 
 /**
+ * Collapse a profile value onto one line. Profile values (some LLM-extracted
+ * from conversation text) are rendered as single "- key: value" bullets; an
+ * embedded newline would let a value open its own heading or forge a
+ * '\n\n---\n\n' section boundary that truncation and the gateway's cache-split
+ * marker treat as real.
+ */
+function oneLine(value: string): string {
+  return value.replace(/\s*[\r\n]+\s*/g, ' ').trim();
+}
+
+/**
+ * Indent continuation lines so a multi-line custom instruction stays inside
+ * its own bullet instead of starting a new top-level block.
+ */
+function indentContinuation(value: string): string {
+  return value.replace(/\r?\n/g, '\n  ');
+}
+
+/**
  * Format user profile for prompt
  */
 function formatUserProfile(profile: UserProfile): string {
   const lines: string[] = [];
 
   if (profile.name) {
-    lines.push(`- Name: ${profile.name}`);
+    lines.push(`- Name: ${oneLine(profile.name)}`);
   }
 
   // Add facts
@@ -236,7 +255,7 @@ function formatUserProfile(profile: UserProfile): string {
     const highConfidenceFacts = profile.facts.filter((f) => f.confidence >= 0.7).slice(0, 10);
 
     for (const fact of highConfidenceFacts) {
-      lines.push(`- ${fact.key}: ${fact.value}`);
+      lines.push(`- ${oneLine(fact.key)}: ${oneLine(fact.value)}`);
     }
   }
 
@@ -250,22 +269,22 @@ function formatUserProfile(profile: UserProfile): string {
       lines.push(`- Prefers ${style.verbosity} responses`);
     }
     if (style.language) {
-      lines.push(`- Primary language: ${style.language}`);
+      lines.push(`- Primary language: ${oneLine(style.language)}`);
     }
     if (style.timezone) {
-      lines.push(`- Timezone: ${style.timezone}`);
+      lines.push(`- Timezone: ${oneLine(style.timezone)}`);
     }
   }
 
   // Add interests
   if (profile.interests.length > 0) {
-    const topInterests = profile.interests.slice(0, 5).join(', ');
+    const topInterests = profile.interests.slice(0, 5).map(oneLine).join(', ');
     lines.push(`- Interests: ${topInterests}`);
   }
 
   // Add goals
   if (profile.goals.length > 0) {
-    const topGoals = profile.goals.slice(0, 3).join('; ');
+    const topGoals = profile.goals.slice(0, 3).map(oneLine).join('; ');
     lines.push(`- Current goals: ${topGoals}`);
   }
 
@@ -369,7 +388,9 @@ export class PromptComposer {
 
     // 3. Custom instructions
     if (context.customInstructions && context.customInstructions.length > 0) {
-      const instructions = context.customInstructions.map((i) => `- ${i}`).join('\n');
+      const instructions = context.customInstructions
+        .map((i) => `- ${indentContinuation(i)}`)
+        .join('\n');
       push(
         'custom_instructions',
         PROMPT_SECTIONS.customInstructions.replace('{{instructions}}', () => instructions)
@@ -476,13 +497,14 @@ export class PromptComposer {
       }
     }
 
-    // Combine all sections
-    let prompt = namedSections.map(([, text]) => text).join('\n\n---\n\n');
-
-    // Truncate if too long
-    if (prompt.length > this.options.maxPromptLength) {
-      prompt = this.truncatePrompt(prompt, this.options.maxPromptLength);
-    }
+    // Combine all sections, truncating if too long. Truncation works on the
+    // section array, never on a re-split of the joined string: section content
+    // (a markdown HR in an agent's base prompt, a user instruction) may itself
+    // contain the divider.
+    const prompt = this.truncatePrompt(
+      namedSections.map(([, text]) => text),
+      this.options.maxPromptLength
+    );
 
     // Debug: record each section in debugLog so /api/v1/debug shows the full breakdown
     const sections = namedSections.map(([name, text]) => ({
@@ -509,11 +531,9 @@ export class PromptComposer {
   /**
    * Truncate prompt while preserving structure
    */
-  private truncatePrompt(prompt: string, maxLength: number): string {
+  private truncatePrompt(sections: readonly string[], maxLength: number): string {
+    const prompt = sections.join('\n\n---\n\n');
     if (prompt.length <= maxLength) return prompt;
-
-    // Split by section dividers
-    const sections = prompt.split('\n\n---\n\n');
 
     // Always keep first section (base prompt)
     const firstSection = sections[0] ?? '';

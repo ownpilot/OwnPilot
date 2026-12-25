@@ -109,7 +109,13 @@ export class UsageRepository extends BaseRepository {
     totalCost: number;
     byProvider: Record<
       string,
-      { requests: number; inputTokens: number; outputTokens: number; cost: number }
+      {
+        requests: number;
+        inputTokens: number;
+        outputTokens: number;
+        cost: number;
+        averageLatencyMs: number;
+      }
     >;
     byModel: Record<
       string,
@@ -119,6 +125,7 @@ export class UsageRepository extends BaseRepository {
         inputTokens: number;
         outputTokens: number;
         cost: number;
+        averageLatencyMs: number;
       }
     >;
     byDay: Record<
@@ -156,11 +163,13 @@ export class UsageRepository extends BaseRepository {
       input_tokens: string;
       output_tokens: string;
       cost: string;
+      avg_latency: string;
     }>(
       `SELECT provider, COUNT(*)::text AS requests,
               COALESCE(SUM(input_tokens), 0)::text AS input_tokens,
               COALESCE(SUM(output_tokens), 0)::text AS output_tokens,
-              COALESCE(SUM(cost), 0)::text AS cost
+              COALESCE(SUM(cost), 0)::text AS cost,
+              COALESCE(AVG(latency_ms), 0)::text AS avg_latency
        FROM usage_records
        WHERE ${conditions.join(' AND ')}
        GROUP BY provider`,
@@ -174,17 +183,23 @@ export class UsageRepository extends BaseRepository {
       input_tokens: string;
       output_tokens: string;
       cost: string;
+      avg_latency: string;
     }>(
       `SELECT model, provider, COUNT(*)::text AS requests,
               COALESCE(SUM(input_tokens), 0)::text AS input_tokens,
               COALESCE(SUM(output_tokens), 0)::text AS output_tokens,
-              COALESCE(SUM(cost), 0)::text AS cost
+              COALESCE(SUM(cost), 0)::text AS cost,
+              COALESCE(AVG(latency_ms), 0)::text AS avg_latency
        FROM usage_records
        WHERE ${conditions.join(' AND ')}
        GROUP BY model, provider`,
       params
     );
 
+    // Day buckets on the host's LOCAL calendar day — the same basis as every
+    // cost window (local midnight). DATE(timestamp) used the DB session zone
+    // (UTC), filing early-morning usage under yesterday in UTC+ zones.
+    const tzParam = `$${params.length + 1}`;
     const dayRows = await this.query<{
       day: string;
       requests: string;
@@ -192,21 +207,27 @@ export class UsageRepository extends BaseRepository {
       input_tokens: string;
       output_tokens: string;
     }>(
-      `SELECT DATE(timestamp)::text AS day,
+      `SELECT DATE(timestamp AT TIME ZONE ${tzParam})::text AS day,
               COUNT(*)::text AS requests,
               COALESCE(SUM(cost), 0)::text AS cost,
               COALESCE(SUM(input_tokens), 0)::text AS input_tokens,
               COALESCE(SUM(output_tokens), 0)::text AS output_tokens
        FROM usage_records
        WHERE ${conditions.join(' AND ')}
-       GROUP BY DATE(timestamp)
+       GROUP BY 1
        ORDER BY day DESC`,
-      params
+      [...params, Intl.DateTimeFormat().resolvedOptions().timeZone]
     );
 
     const byProvider: Record<
       string,
-      { requests: number; inputTokens: number; outputTokens: number; cost: number }
+      {
+        requests: number;
+        inputTokens: number;
+        outputTokens: number;
+        cost: number;
+        averageLatencyMs: number;
+      }
     > = {};
     for (const r of providerRows) {
       byProvider[r.provider] = {
@@ -214,6 +235,7 @@ export class UsageRepository extends BaseRepository {
         inputTokens: parseInt(r.input_tokens, 10),
         outputTokens: parseInt(r.output_tokens, 10),
         cost: parseFloat(r.cost),
+        averageLatencyMs: parseFloat(r.avg_latency),
       };
     }
 
@@ -225,6 +247,7 @@ export class UsageRepository extends BaseRepository {
         inputTokens: number;
         outputTokens: number;
         cost: number;
+        averageLatencyMs: number;
       }
     > = {};
     for (const r of modelRows) {
@@ -234,6 +257,7 @@ export class UsageRepository extends BaseRepository {
         inputTokens: parseInt(r.input_tokens, 10),
         outputTokens: parseInt(r.output_tokens, 10),
         cost: parseFloat(r.cost),
+        averageLatencyMs: parseFloat(r.avg_latency),
       };
     }
 

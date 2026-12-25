@@ -12,29 +12,54 @@
   },
   "models": [
     {
-      "id": "deepseek-ai/DeepSeek-V4-Flash-0731",
-      "name": "DeepSeek V4 Flash 0731",
+      "id": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+      "name": "DeepSeek V4.1 Flash 1214",
       "contextWindow": 1048576,
       "maxOutput": 1048576,
-      "inputPrice": 0.13,
-      "outputPrice": 0.28,
+      "inputPrice": 0.12,
+      "outputPrice": 0.5,
+      "cacheReadPrice": 0.003,
+      "cacheWritePrice": 0,
       "capabilities": [
         "chat",
+        "vision",
         "function_calling",
         "json_mode",
         "reasoning",
         "streaming"
       ],
       "default": true,
-      "releaseDate": "2026-07-31"
+      "releaseDate": "2026-12-14"
     },
     {
-      "id": "zai-org/GLM-5.2",
-      "name": "GLM 5.2",
+      "id": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+      "name": "DeepSeek V4.1 Flash 1017",
       "contextWindow": 1048576,
       "maxOutput": 1048576,
-      "inputPrice": 0.75,
-      "outputPrice": 2.9,
+      "inputPrice": 0.3,
+      "outputPrice": 0.45,
+      "cacheReadPrice": 0.003,
+      "cacheWritePrice": 0,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-17"
+    },
+    {
+      "id": "zai-org/GLM-5.3-Flash",
+      "name": "GLM 5.3 Flash",
+      "contextWindow": 1048576,
+      "maxOutput": 1048576,
+      "inputPrice": 0.16,
+      "outputPrice": 0.5,
+      "cacheReadPrice": 0.05,
+      "cacheWritePrice": 0,
       "capabilities": [
         "chat",
         "function_calling",
@@ -43,15 +68,36 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-06-13"
+      "releaseDate": "2026-08-26"
+    },
+    {
+      "id": "zai-org/GLM-5.3",
+      "name": "GLM 5.3",
+      "contextWindow": 1048576,
+      "maxOutput": 1048576,
+      "inputPrice": 0.6,
+      "outputPrice": 2,
+      "cacheReadPrice": 0.14,
+      "cacheWritePrice": 0,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-14"
     },
     {
       "id": "moonshotai/Kimi-K2.7-Code",
       "name": "Kimi K2.7 Code",
       "contextWindow": 262144,
       "maxOutput": 262144,
-      "inputPrice": 0.67,
-      "outputPrice": 3.4,
+      "inputPrice": 0.63,
+      "outputPrice": 3.5,
+      "cacheReadPrice": 0.15,
+      "cacheWritePrice": 0,
       "capabilities": [
         "chat",
         "vision",
@@ -68,8 +114,10 @@
       "name": "Kimi K2.6",
       "contextWindow": 262144,
       "maxOutput": 262144,
-      "inputPrice": 0.6,
+      "inputPrice": 0.57,
       "outputPrice": 3.41,
+      "cacheReadPrice": 0.15,
+      "cacheWritePrice": 0,
       "capabilities": [
         "chat",
         "vision",
@@ -79,24 +127,7 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-04-21"
-    },
-    {
-      "id": "MiniMaxAI/MiniMax-M2.5",
-      "name": "MiniMax M2.5",
-      "contextWindow": 196608,
-      "maxOutput": 196608,
-      "inputPrice": 0.22,
-      "outputPrice": 0.9,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-02-12"
+      "releaseDate": "2026-04-20"
     }
   ],
   "baseUrl": "https://api.inceptron.io/v1",

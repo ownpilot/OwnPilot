@@ -217,4 +217,33 @@ describe('useChatSessions', () => {
     expect(result.current.sessionTabs.length).toBe(10);
     expect(result.current.sessionTabs.find((t) => t.id === firstId)).toBeUndefined();
   });
+
+  it('updateSnapshots rewrites only the cached snapshots the callback changes', () => {
+    const { controller, setCurrent } = makeController();
+    const { result } = renderHook(() => useChatSessions<TestSnap>(controller));
+    const firstId = result.current.activeSessionId;
+
+    setCurrent({ messages: [{ role: 'user', content: 'q' }] });
+    act(() => {
+      result.current.createSession();
+    });
+    setCurrent({ messages: [{ role: 'user', content: 'live tab' }] });
+
+    // A background stream for the cached tab finishes and lands its reply.
+    result.current.updateSnapshots((snap) =>
+      snap.messages[0]?.content === 'q'
+        ? { messages: [...snap.messages, { role: 'assistant', content: 'a' }] }
+        : snap
+    );
+
+    act(() => {
+      result.current.switchSession(firstId);
+    });
+    expect(controller.restore).toHaveBeenLastCalledWith({
+      messages: [
+        { role: 'user', content: 'q' },
+        { role: 'assistant', content: 'a' },
+      ],
+    });
+  });
 });

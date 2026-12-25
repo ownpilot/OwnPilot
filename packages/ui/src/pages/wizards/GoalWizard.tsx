@@ -11,7 +11,7 @@ import { useWizardKeyboard } from '../../components/wizard';
 import { goalsApi } from '../../api';
 import { AlertTriangle, Target, Plus, Trash, Sparkles } from '../../components/icons';
 import { aiGenerate, extractJsonArray } from './ai-helper';
-import { localDayString } from '../../utils/formatters';
+import { localDayString, parseLocalDay } from '../../utils/formatters';
 
 interface Props {
   onComplete: () => void;
@@ -459,7 +459,7 @@ Return ONLY the JSON array, nothing else.`;
           <p className="text-sm text-text-muted dark:text-dark-text-muted mb-6 max-w-md mx-auto">
             <strong>{title}</strong> has been created with{' '}
             {goalSteps.filter((s) => s.title.trim()).length} step(s).
-            {dueDate && ` Target date: ${new Date(dueDate).toLocaleDateString()}.`}
+            {dueDate && ` Target date: ${parseLocalDay(dueDate).toLocaleDateString()}.`}
           </p>
           <div className="flex justify-center gap-3">
             <button

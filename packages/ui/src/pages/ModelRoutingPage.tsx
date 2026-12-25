@@ -5,22 +5,10 @@
  * Processes: chat, channels, channel media, and pulse.
  */
 
-import { useState, useCallback, useMemo, useEffect } from 'react';
-import {
-  AlertCircle,
-  Check,
-  X,
-  Home,
-  Shuffle,
-  Brain,
-  Gauge,
-  DollarSign,
-  Shield,
-} from '../components/icons';
-import { PageHomeTab } from '../components/PageHomeTab';
+import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
+import { AlertCircle, Check, X } from '../components/icons';
 import { useToast } from '../components/ToastProvider';
 import { LoadingSpinner } from '../components/LoadingSpinner';
-import { useSkipHome } from '../hooks/useSkipHome';
 import {
   modelRoutingApi,
   modelsApi,
@@ -31,13 +19,6 @@ import {
   type RoutingProcess,
 } from '../api';
 import type { ModelInfo } from '../types';
-
-type TabId = 'home' | 'routing';
-
-const TAB_LABELS: Record<TabId, string> = {
-  home: 'Home',
-  routing: 'Routing',
-};
 
 const PROCESSES: Array<{
   id: RoutingProcess;
@@ -94,13 +75,7 @@ const emptyResolved: ResolvedRouting = {
 
 export function ModelRoutingPage() {
   const toast = useToast();
-  const [activeTab, setActiveTab] = useState<TabId>('home');
 
-  const { skipHome, onSkipHomeChange } = useSkipHome({
-    pageName: 'modelrouting',
-    defaultTab: 'routing',
-    onNavigate: (tab) => setActiveTab(tab as TabId),
-  });
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [models, setModels] = useState<ModelInfo[]>([]);
@@ -117,6 +92,8 @@ export function ModelRoutingPage() {
     pulse: { routing: emptyRouting, resolved: emptyResolved, isDirty: false, isSaving: false },
   });
   const [channelStates, setChannelStates] = useState<Record<string, ChannelCardState>>({});
+  const pendingWritesRef = useRef(new Set<string>());
+  const loadRequestRef = useRef(0);
 
   // Derived: unique configured provider list for dropdowns
   const providerOptions = useMemo(() => {
@@ -131,6 +108,8 @@ export function ModelRoutingPage() {
 
   // Load data
   const loadData = useCallback(async () => {
+    const request = ++loadRequestRef.current;
+    const isCurrent = () => loadRequestRef.current === request;
     try {
       setError(null);
       const [routingData, modelsData, channelRoutingData] = await Promise.all([
@@ -138,6 +117,7 @@ export function ModelRoutingPage() {
         modelsApi.list(),
         modelRoutingApi.getChannels(),
       ]);
+      if (!isCurrent()) return;
 
       setModels(modelsData.models);
       setConfiguredProviders(modelsData.configuredProviders);
@@ -165,14 +145,18 @@ export function ModelRoutingPage() {
       }
       setChannelStates(nextChannelStates);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load model routing data');
+      if (isCurrent())
+        setError(err instanceof Error ? err.message : 'Failed to load model routing data');
     } finally {
-      setIsLoading(false);
+      if (isCurrent()) setIsLoading(false);
     }
   }, []);
 
   useEffect(() => {
     loadData();
+    return () => {
+      loadRequestRef.current++;
+    };
   }, [loadData]);
 
   // Update a field in the local form state
@@ -223,19 +207,23 @@ export function ModelRoutingPage() {
   // Save routing for a process
   const handleSave = useCallback(
     async (process: RoutingProcess) => {
+      const key = `process:${process}`;
+      if (pendingWritesRef.current.has(key)) return;
+      pendingWritesRef.current.add(key);
+      const submitted = states[process].routing;
       setStates((prev) => ({
         ...prev,
         [process]: { ...prev[process], isSaving: true },
       }));
 
       try {
-        const result = await modelRoutingApi.update(process, states[process].routing);
+        const result = await modelRoutingApi.update(process, submitted);
         setStates((prev) => ({
           ...prev,
           [process]: {
-            routing: result.routing,
+            routing: prev[process].routing === submitted ? result.routing : prev[process].routing,
             resolved: result.resolved,
-            isDirty: false,
+            isDirty: prev[process].routing !== submitted,
             isSaving: false,
           },
         }));
@@ -246,6 +234,8 @@ export function ModelRoutingPage() {
           ...prev,
           [process]: { ...prev[process], isSaving: false },
         }));
+      } finally {
+        pendingWritesRef.current.delete(key);
       }
     },
     [states, toast]
@@ -254,6 +244,11 @@ export function ModelRoutingPage() {
   // Clear routing for a process (revert to global default)
   const handleClear = useCallback(
     async (process: RoutingProcess) => {
+      const key = `process:${process}`;
+      if (pendingWritesRef.current.has(key)) return;
+      pendingWritesRef.current.add(key);
+      const submitted = states[process].routing;
+      setStates((prev) => ({ ...prev, [process]: { ...prev[process], isSaving: true } }));
       try {
         await modelRoutingApi.clear(process);
         // Refresh to get new resolved values
@@ -261,22 +256,31 @@ export function ModelRoutingPage() {
         setStates((prev) => ({
           ...prev,
           [process]: {
-            routing: result.routing,
+            routing: prev[process].routing === submitted ? result.routing : prev[process].routing,
             resolved: result.resolved,
-            isDirty: false,
+            isDirty: prev[process].routing !== submitted,
             isSaving: false,
           },
         }));
         toast.success('Routing cleared — using global default');
       } catch (err) {
         toast.error(err instanceof Error ? err.message : 'Failed to clear routing');
+        setStates((prev) => ({ ...prev, [process]: { ...prev[process], isSaving: false } }));
+      } finally {
+        pendingWritesRef.current.delete(key);
       }
     },
-    [toast]
+    [states, toast]
   );
 
   const handleChannelSave = useCallback(
     async (pluginId: string, kind: ChannelRoutingKind = 'default') => {
+      const current = channelStates[pluginId];
+      if (!current) return;
+      const key = `channel:${pluginId}:${kind}`;
+      if (pendingWritesRef.current.has(key)) return;
+      pendingWritesRef.current.add(key);
+      const submitted = kind === 'media' ? current.mediaRouting : current.routing;
       setChannelStates((prev) => {
         const current = prev[pluginId];
         if (!current) return prev;
@@ -288,32 +292,28 @@ export function ModelRoutingPage() {
       });
 
       try {
-        const current = channelStates[pluginId];
-        if (!current) return;
-        const result = await modelRoutingApi.updateChannel(
-          pluginId,
-          kind === 'media' ? current.mediaRouting : current.routing,
-          kind
-        );
+        const result = await modelRoutingApi.updateChannel(pluginId, submitted, kind);
         setChannelStates((prev) => {
           const existing = prev[pluginId];
           if (!existing) return prev;
+          const newerEdits =
+            (kind === 'media' ? existing.mediaRouting : existing.routing) !== submitted;
           return {
             ...prev,
             [pluginId]:
               kind === 'media'
                 ? {
                     ...existing,
-                    mediaRouting: result.routing,
+                    mediaRouting: newerEdits ? existing.mediaRouting : result.routing,
                     mediaResolved: result.resolved,
-                    isMediaDirty: false,
+                    isMediaDirty: newerEdits,
                     isMediaSaving: false,
                   }
                 : {
                     ...existing,
-                    routing: result.routing,
+                    routing: newerEdits ? existing.routing : result.routing,
                     resolved: result.resolved,
-                    isDirty: false,
+                    isDirty: newerEdits,
                     isSaving: false,
                   },
           };
@@ -332,6 +332,8 @@ export function ModelRoutingPage() {
                 : { ...existing, isSaving: false },
           };
         });
+      } finally {
+        pendingWritesRef.current.delete(key);
       }
     },
     [channelStates, toast]
@@ -339,28 +341,47 @@ export function ModelRoutingPage() {
 
   const handleChannelClear = useCallback(
     async (pluginId: string, kind: ChannelRoutingKind = 'default') => {
+      const current = channelStates[pluginId];
+      if (!current) return;
+      const key = `channel:${pluginId}:${kind}`;
+      if (pendingWritesRef.current.has(key)) return;
+      pendingWritesRef.current.add(key);
+      const submitted = kind === 'media' ? current.mediaRouting : current.routing;
+      setChannelStates((prev) => {
+        const existing = prev[pluginId];
+        if (!existing) return prev;
+        return {
+          ...prev,
+          [pluginId]:
+            kind === 'media'
+              ? { ...existing, isMediaSaving: true }
+              : { ...existing, isSaving: true },
+        };
+      });
       try {
         await modelRoutingApi.clearChannel(pluginId, kind);
         const result = await modelRoutingApi.getChannel(pluginId, kind);
         setChannelStates((prev) => {
           const existing = prev[pluginId];
           if (!existing) return prev;
+          const newerEdits =
+            (kind === 'media' ? existing.mediaRouting : existing.routing) !== submitted;
           return {
             ...prev,
             [pluginId]:
               kind === 'media'
                 ? {
                     ...existing,
-                    mediaRouting: result.routing,
+                    mediaRouting: newerEdits ? existing.mediaRouting : result.routing,
                     mediaResolved: result.resolved,
-                    isMediaDirty: false,
+                    isMediaDirty: newerEdits,
                     isMediaSaving: false,
                   }
                 : {
                     ...existing,
-                    routing: result.routing,
+                    routing: newerEdits ? existing.routing : result.routing,
                     resolved: result.resolved,
-                    isDirty: false,
+                    isDirty: newerEdits,
                     isSaving: false,
                   },
           };
@@ -368,9 +389,22 @@ export function ModelRoutingPage() {
         toast.success('Channel routing cleared');
       } catch (err) {
         toast.error(err instanceof Error ? err.message : 'Failed to clear channel routing');
+        setChannelStates((prev) => {
+          const existing = prev[pluginId];
+          if (!existing) return prev;
+          return {
+            ...prev,
+            [pluginId]:
+              kind === 'media'
+                ? { ...existing, isMediaSaving: false }
+                : { ...existing, isSaving: false },
+          };
+        });
+      } finally {
+        pendingWritesRef.current.delete(key);
       }
     },
-    [toast]
+    [channelStates, toast]
   );
 
   // Get models for a specific provider
@@ -403,107 +437,14 @@ export function ModelRoutingPage() {
         </div>
       </header>
 
-      {/* Tab bar */}
-      <div className="flex border-b border-border dark:border-dark-border px-6">
-        {(['home', 'routing'] as TabId[]).map((tab) => (
-          <button
-            key={tab}
-            onClick={() => setActiveTab(tab)}
-            className={`flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px ${
-              activeTab === tab
-                ? 'border-primary text-primary'
-                : 'border-transparent text-text-muted dark:text-dark-text-muted hover:text-text-secondary dark:hover:text-dark-text-secondary hover:border-border dark:hover:border-dark-border'
-            }`}
-          >
-            {tab === 'home' && <Home className="w-3.5 h-3.5" />}
-            {TAB_LABELS[tab]}
-          </button>
-        ))}
-      </div>
-
-      {/* Home tab */}
-      {activeTab === 'home' && (
-        <div className="flex-1 overflow-y-auto">
-          <PageHomeTab
-            heroIcons={[
-              { icon: Shuffle, color: 'text-primary bg-primary/10' },
-              { icon: Brain, color: 'text-violet-500 bg-violet-500/10' },
-              { icon: Gauge, color: 'text-emerald-500 bg-emerald-500/10' },
-            ]}
-            title="Smart Model Routing"
-            subtitle="Route AI requests to the right model based on task complexity, cost limits, or custom rules. Optimize for speed, quality, or budget."
-            cta={{ label: 'View Routes', icon: Shuffle, onClick: () => setActiveTab('routing') }}
-            skipHomeChecked={skipHome}
-            onSkipHomeChange={onSkipHomeChange}
-            skipHomeLabel="Skip this screen and go directly to Routing"
-            features={[
-              {
-                icon: Shuffle,
-                color: 'text-blue-500 bg-blue-500/10',
-                title: 'Rule-Based Routing',
-                description:
-                  'Route each process to a specific provider and model, or let it fall back to the global default.',
-              },
-              {
-                icon: DollarSign,
-                color: 'text-purple-500 bg-purple-500/10',
-                title: 'Cost Optimization',
-                description:
-                  'Assign cheaper models to simple tasks and reserve powerful models for complex reasoning.',
-              },
-              {
-                icon: Shield,
-                color: 'text-emerald-500 bg-emerald-500/10',
-                title: 'Fallback Chains',
-                description:
-                  'Set a fallback provider and model for automatic failover when the primary is unavailable.',
-              },
-              {
-                icon: Gauge,
-                color: 'text-orange-500 bg-orange-500/10',
-                title: 'Performance Metrics',
-                description:
-                  'See which provider and model each process resolves to — process-level or global default.',
-              },
-            ]}
-            steps={[
-              {
-                title: 'Define routing rules',
-                detail: 'Choose a provider and model for each process — chat, channels, and pulse.',
-              },
-              {
-                title: 'Set model preferences',
-                detail: 'Pick from your configured providers and their available models.',
-              },
-              {
-                title: 'Configure fallbacks',
-                detail: 'Add a fallback provider and model for automatic failover.',
-              },
-              {
-                title: 'Monitor performance',
-                detail: 'Check the effective routing for each process and adjust as needed.',
-              },
-            ]}
-            quickActions={[
-              {
-                icon: Shuffle,
-                label: 'Manage Routes',
-                description: 'Configure provider and model routing per process',
-                onClick: () => setActiveTab('routing'),
-              },
-            ]}
-          />
-        </div>
-      )}
-
       {/* Routing tab content */}
-      {activeTab === 'routing' && isLoading && (
+      {isLoading && (
         <div className="flex items-center justify-center py-20">
           <LoadingSpinner size="md" />
         </div>
       )}
 
-      {activeTab === 'routing' && !isLoading && error && (
+      {!isLoading && error && (
         <div className="p-6">
           <div className="flex items-center gap-2 text-error">
             <AlertCircle className="h-5 w-5" />
@@ -512,13 +453,17 @@ export function ModelRoutingPage() {
         </div>
       )}
 
-      {activeTab === 'routing' && !isLoading && !error && (
+      {!isLoading && !error && (
         <div className="flex-1 overflow-y-auto">
           <div className="mx-auto max-w-4xl space-y-6 p-6">
             {/* Process Cards */}
             {PROCESSES.map((proc) => {
               const state = states[proc.id];
-              const hasProcessConfig = state.routing.provider || state.routing.model;
+              const hasProcessConfig =
+                state.routing.provider ||
+                state.routing.model ||
+                state.routing.fallbackProvider ||
+                state.routing.fallbackModel;
               const resolvedSource = state.resolved.source;
 
               return (
@@ -646,8 +591,9 @@ export function ModelRoutingPage() {
                   <div className="flex justify-end gap-2">
                     {hasProcessConfig && (
                       <button
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm border border-border dark:border-dark-border rounded-lg text-text-secondary dark:text-dark-text-secondary hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary transition-colors"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm border border-border dark:border-dark-border rounded-lg text-text-secondary dark:text-dark-text-secondary hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                         onClick={() => handleClear(proc.id)}
+                        disabled={state.isSaving}
                       >
                         <X className="h-3.5 w-3.5" />
                         Clear
@@ -821,8 +767,9 @@ export function ModelRoutingPage() {
                           <div className="flex justify-end gap-2">
                             {hasConfig && (
                               <button
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm border border-border dark:border-dark-border rounded-lg text-text-secondary dark:text-dark-text-secondary hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary transition-colors"
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm border border-border dark:border-dark-border rounded-lg text-text-secondary dark:text-dark-text-secondary hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                                 onClick={() => handleChannelClear(channel.pluginId, section.kind)}
+                                disabled={section.isSaving}
                               >
                                 <X className="h-3.5 w-3.5" />
                                 Clear

@@ -20,8 +20,12 @@ const {
   mockGetSharedToolRegistry,
   mockMemorySvc,
   mockGoalSvc,
+  mockDeleteHeartbeatTriggers,
+  mockListTriggers,
+  mockUpdateTrigger,
 } = vi.hoisted(() => ({
   mockSoulsRepo: {
+    lockForUpdate: vi.fn(),
     list: vi.fn(),
     count: vi.fn(),
     create: vi.fn(),
@@ -44,6 +48,9 @@ const {
   mockGetSharedToolRegistry: vi.fn(),
   mockMemorySvc: { listMemories: vi.fn() },
   mockGoalSvc: { listGoals: vi.fn() },
+  mockDeleteHeartbeatTriggers: vi.fn(),
+  mockListTriggers: vi.fn(),
+  mockUpdateTrigger: vi.fn(),
 }));
 
 // ---------------------------------------------------------------------------
@@ -67,11 +74,23 @@ vi.mock('../../services/heartbeat/soul-service.js', () => ({
 }));
 
 vi.mock('../../db/repositories/agents/index.js', () => ({
-  agentsRepo: { create: vi.fn(), delete: vi.fn() },
+  agentsRepo: {
+    create: vi.fn(),
+    delete: vi.fn(),
+    lockForUpdate: vi.fn(),
+    transaction: vi.fn(async (fn: () => Promise<unknown>) => fn()),
+    getById: async () => null,
+    update: vi.fn(),
+  },
 }));
 
 vi.mock('../../db/repositories/triggers.js', () => ({
-  createTriggersRepository: () => ({ create: vi.fn() }),
+  createTriggersRepository: () => ({
+    create: vi.fn(),
+    deleteHeartbeatTriggersForAgent: mockDeleteHeartbeatTriggers,
+    list: mockListTriggers,
+    update: mockUpdateTrigger,
+  }),
 }));
 
 vi.mock('../../db/repositories/index.js', () => ({
@@ -176,6 +195,16 @@ function createApp() {
 // Tests
 // ---------------------------------------------------------------------------
 
+function heartbeatTrigger(agentId: string, cron: string, enabled: boolean) {
+  return {
+    id: `trigger-${agentId}`,
+    type: 'schedule',
+    enabled,
+    config: { cron },
+    action: { type: 'run_heartbeat', agentId, payload: { agentId } },
+  };
+}
+
 describe('Soul Routes — HTTP-level', () => {
   let app: Hono;
 
@@ -189,6 +218,9 @@ describe('Soul Routes — HTTP-level', () => {
     mockSoulsRepo.getVersions.mockResolvedValue([]);
     mockSoulsRepo.getVersion.mockResolvedValue(null);
     mockSoulsRepo.createVersion.mockResolvedValue(undefined);
+    mockDeleteHeartbeatTriggers.mockResolvedValue(0);
+    mockListTriggers.mockResolvedValue([]);
+    mockUpdateTrigger.mockResolvedValue(null);
     mockHbRepo.listByAgent.mockResolvedValue([]);
     mockHbRepo.getStats.mockResolvedValue(null);
     mockToolRegistry.getAllTools.mockReturnValue([]);
@@ -654,6 +686,29 @@ describe('Soul Routes — HTTP-level', () => {
       expect(mockSoulsRepo.setHeartbeatEnabled).toHaveBeenCalledWith(AGENT_ID, false);
     });
 
+    it('disables the agent heartbeat trigger on pause and re-enables it on resume', async () => {
+      const trigger = heartbeatTrigger(AGENT_ID, '0 */6 * * *', true);
+      mockListTriggers.mockResolvedValue([trigger]);
+      await app.request(`/souls/${AGENT_ID}/command`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ command: 'pause' }),
+      });
+      expect(mockUpdateTrigger).toHaveBeenCalledWith(trigger.id, { enabled: false });
+
+      mockUpdateTrigger.mockClear();
+      mockListTriggers.mockResolvedValue([{ ...trigger, enabled: false }]);
+      await app.request(`/souls/${AGENT_ID}/command`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ command: 'resume' }),
+      });
+      expect(mockUpdateTrigger).toHaveBeenCalledWith(trigger.id, {
+        enabled: true,
+        config: { cron: '0 */6 * * *' },
+      });
+    });
+
     it('handles resume command', async () => {
       const res = await app.request(`/souls/${AGENT_ID}/command`, {
         method: 'POST',
@@ -984,6 +1039,62 @@ describe('Soul Routes — HTTP-level', () => {
       expect(mockSoulsRepo.update).toHaveBeenCalled();
     });
 
+    // F570: an interval edit must reschedule the existing trigger (same id).
+    it('reschedules the agent heartbeat trigger in place when the interval changes', async () => {
+      const own = heartbeatTrigger(AGENT_ID, '0 */6 * * *', true);
+      const other = heartbeatTrigger('agent-other', '0 */6 * * *', true);
+      mockListTriggers.mockResolvedValue([own, other]);
+
+      const res = await app.request(`/souls/${AGENT_ID}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ heartbeat: { ...mockSoul.heartbeat, interval: '*/15 * * * *' } }),
+      });
+
+      expect(res.status).toBe(200);
+      expect(mockListTriggers).toHaveBeenCalledWith({ type: 'schedule' });
+      expect(mockUpdateTrigger).toHaveBeenCalledOnce();
+      expect(mockUpdateTrigger).toHaveBeenCalledWith(own.id, {
+        enabled: true,
+        config: { cron: '*/15 * * * *' },
+      });
+    });
+
+    // F571: the UI's Pause/Resume buttons PUT heartbeat.enabled.
+    it('disables the heartbeat trigger on a paused PUT and writes nothing when in sync', async () => {
+      const own = heartbeatTrigger(AGENT_ID, '0 */6 * * *', true);
+      mockListTriggers.mockResolvedValue([own]);
+      const pause = JSON.stringify({ heartbeat: { ...mockSoul.heartbeat, enabled: false } });
+      const put = () =>
+        app.request(`/souls/${AGENT_ID}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: pause,
+        });
+
+      expect((await put()).status).toBe(200);
+      expect(mockUpdateTrigger).toHaveBeenCalledWith(own.id, { enabled: false });
+
+      mockUpdateTrigger.mockClear();
+      mockListTriggers.mockResolvedValue([{ ...own, enabled: false }]);
+      expect((await put()).status).toBe(200);
+      expect(mockUpdateTrigger).not.toHaveBeenCalled();
+    });
+
+    it.each(['99 99 99 99 99', 'every 6 hours'])(
+      'rejects a changed heartbeat.interval %j before writing soul or trigger',
+      async (interval) => {
+        const res = await app.request(`/souls/${AGENT_ID}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ heartbeat: { ...mockSoul.heartbeat, interval } }),
+        });
+        expect(res.status).toBe(400);
+        expect(mockSoulsRepo.update).not.toHaveBeenCalled();
+        expect(mockUpdateTrigger).not.toHaveBeenCalled();
+      }
+    );
+
     it('allows update when no evolution changes (validateEvolutionChanges early return)', async () => {
       mockSoulsRepo.getByAgentId
         .mockResolvedValueOnce({ ...mockSoul })
@@ -1154,6 +1265,34 @@ describe('Soul Routes — HTTP-level', () => {
 
       const res = await app.request(`/souls/${AGENT_ID}`, { method: 'DELETE' });
       expect(res.status).toBe(500);
+    });
+
+    // F493: without this the soul's run_heartbeat schedule kept firing forever
+    // for an agent that no longer has a soul.
+    it('removes the agent heartbeat triggers before deleting the soul', async () => {
+      const order: string[] = [];
+      mockDeleteHeartbeatTriggers.mockImplementation(async () => {
+        order.push('triggers');
+        return 1;
+      });
+      mockSoulsRepo.delete.mockImplementation(async () => {
+        order.push('soul');
+        return true;
+      });
+
+      const res = await app.request(`/souls/${AGENT_ID}`, { method: 'DELETE' });
+      expect(res.status).toBe(200);
+      expect(mockDeleteHeartbeatTriggers).toHaveBeenCalledWith(AGENT_ID);
+      expect(order).toEqual(['triggers', 'soul']);
+    });
+
+    it('keeps the soul when heartbeat trigger cleanup fails (retry-safe)', async () => {
+      mockDeleteHeartbeatTriggers.mockRejectedValue(new Error('DB error'));
+      mockSoulsRepo.delete.mockResolvedValue(true);
+
+      const res = await app.request(`/souls/${AGENT_ID}`, { method: 'DELETE' });
+      expect(res.status).toBe(500);
+      expect(mockSoulsRepo.delete).not.toHaveBeenCalled();
     });
   });
 

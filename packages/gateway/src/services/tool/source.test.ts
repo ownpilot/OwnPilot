@@ -30,6 +30,7 @@ vi.mock('fs', () => ({
   }),
 }));
 
+import { readFileSync } from 'fs';
 import { getToolSource, initToolSourceMappings } from './source.js';
 
 // ---------------------------------------------------------------------------
@@ -214,7 +215,7 @@ export const readFileExecutor = async (args: unknown, _context: ToolContext): Pr
   return { content: 'File content' };
 };
 `;
-      _setMockFile('core/src/agent/tools/file-system.ts', mockFileContent);
+      _setMockFile('core/src/agent/tools/file-system-executors.ts', mockFileContent);
 
       const source = getToolSource('read_file');
       // With suffix-matching mock, the file is found and executor is extracted
@@ -349,9 +350,9 @@ export const readFileExecutor = async (args: unknown, _context: ToolContext): Pr
     });
 
     it('extractConstFunction: extracts an arrow function from a core tool file', () => {
-      // 'calculate' maps to utility-tools.ts with executor calculateExecutor (not yet cached)
+      // 'calculate' maps to utility-math-tools.ts with executor calculateExecutor (not yet cached)
       mockFiles.set(
-        'utility-tools.ts',
+        'utility-math-tools.ts',
         [
           'export const calculateExecutor = async (',
           '  args: { expression: string },',
@@ -389,8 +390,33 @@ export const readFileExecutor = async (args: unknown, _context: ToolContext): Pr
       expect(source).toContain('readPdfExecutor');
     });
 
+    // F1249: the module sits in services/tool/, so the package root is three levels up. With two levels the
+    // resolved core/gateway directories pointed at non-existent paths and every extraction returned null.
+    it('resolves core and gateway source files under the real package directories', () => {
+      const read = vi.mocked(readFileSync);
+      read.mockClear();
+      initToolSourceMappings({
+        memoryNames: ['tx_path_probe'],
+        goalNames: [],
+        customDataNames: [],
+        personalDataNames: [],
+        triggerNames: [],
+        planNames: [],
+        heartbeatNames: [],
+      });
+      getToolSource('git_status');
+      getToolSource('tx_path_probe');
+      const paths = read.mock.calls.map((c) => String(c[0]).split('\\').join('/'));
+      expect(paths.some((p) => /\/packages\/core\/src\/agent\/tools\/git-tools\.ts$/.test(p))).toBe(
+        true
+      );
+      expect(paths.some((p) => /\/packages\/gateway\/src\/tools\/memory-tools\.ts$/.test(p))).toBe(
+        true
+      );
+    });
+
     it('returns null gracefully when extraction patterns do not match', () => {
-      // generate_uuid maps to utility-tools.ts (cached with calculateExecutor content)
+      // generate_uuid maps to utility-gen-tools.ts (not mocked here)
       // generateUuidExecutor is not in the cached content → returns null
       expect(() => getToolSource('generate_uuid')).not.toThrow();
     });

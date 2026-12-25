@@ -150,6 +150,26 @@ CREATE TABLE IF NOT EXISTS captures (
   created_at TIMESTAMP NOT NULL DEFAULT NOW(),
   processed_at TIMESTAMP
 );
+
+-- Expenses. Previously only in archive/021_expenses_table.sql, which nothing
+-- runs, so fresh installs had no table and every /expenses call failed.
+-- Kept identical to that migration so existing installs are unaffected.
+CREATE TABLE IF NOT EXISTS expenses (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL DEFAULT 'default',
+  date TEXT NOT NULL,
+  amount DECIMAL(12, 2) NOT NULL,
+  currency TEXT NOT NULL DEFAULT 'TRY',
+  category TEXT NOT NULL DEFAULT 'other',
+  description TEXT NOT NULL,
+  payment_method TEXT,
+  tags JSONB DEFAULT '[]',
+  source TEXT NOT NULL DEFAULT 'manual',
+  receipt_image TEXT,
+  notes TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
 `;
 
 export const PERSONAL_DATA_MIGRATIONS_SQL = ``;
@@ -175,6 +195,8 @@ CREATE INDEX IF NOT EXISTS idx_captures_user ON captures(user_id);
 CREATE INDEX IF NOT EXISTS idx_captures_processed ON captures(processed);
 CREATE INDEX IF NOT EXISTS idx_captures_type ON captures(type);
 CREATE INDEX IF NOT EXISTS idx_captures_created ON captures(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_expenses_user_date ON expenses(user_id, date DESC);
+CREATE INDEX IF NOT EXISTS idx_expenses_user_category ON expenses(user_id, category);
 
 -- Composite indexes for high-frequency multi-column queries
 CREATE INDEX IF NOT EXISTS idx_tasks_user_status ON tasks(user_id, status);

@@ -5,6 +5,7 @@
  * Supports multiple languages, code validation, and execution tracking.
  */
 
+import { Script } from 'node:vm';
 import { createSandbox } from '../sandbox/executor.js';
 import { validateCode } from '../sandbox/context.js';
 import type { SandboxPermissions, ResourceLimits } from '../sandbox/types.js';
@@ -355,11 +356,15 @@ export class CodeGenerator {
       const duration = Date.now() - startTime;
 
       // Track execution (bounded: oldest entries roll off)
+      // `result.ok` only means the sandbox ran; code that threw or rejected
+      // comes back as ok({ success: false, error }).
+      const succeeded = result.ok && result.value.success;
+
       if (options.userId) {
         this.executionHistory.push({
           userId: options.userId,
           language,
-          success: result.ok,
+          success: succeeded,
           duration,
           timestamp: new Date().toISOString(),
         });
@@ -370,6 +375,13 @@ export class CodeGenerator {
 
       if (result.ok) {
         const execResult = result.value;
+        if (!execResult.success) {
+          return {
+            success: false,
+            error: execResult.error ?? 'Execution failed',
+            duration,
+          };
+        }
         return {
           success: true,
           output: execResult.value,
@@ -447,6 +459,11 @@ export class CodeGenerator {
   private wrapCodeForExecution(code: string, _language: CodeLanguage): string {
     // For TypeScript, would need to transpile first
     // For now, assume JavaScript or already transpiled
+    //
+    // The sandbox runs the code as the BODY of an async function, so only an
+    // explicit `return` yields a value, and the code is already function-scoped
+    // (no IIFE needed — a `function() {` wrapper is also rejected outright by
+    // the sandbox validator's Function( rule).
 
     // Check if code already returns/exports something
     if (code.includes('module.exports') || code.includes('export ')) {
@@ -456,27 +473,19 @@ export class CodeGenerator {
         const module = __module__;
         const exports = __module__.exports;
         ${code}
-        __module__.exports;
+        return __module__.exports;
       `;
     }
 
-    // Check if it's an expression or statements
-    if (
-      code.trim().startsWith('function ') ||
-      code.includes('const ') ||
-      code.includes('let ') ||
-      code.includes('var ')
-    ) {
-      // Statement-based code - wrap in IIFE
-      return `
-        (function() {
-          ${code}
-        })();
-      `;
+    // A single expression: return its value. Compile-only check (never run on
+    // the host); anything that is not one expression runs as statements.
+    const asExpression = `return (\n${code}\n);`;
+    try {
+      new Script(`(async () => {\n${asExpression}\n})`);
+      return asExpression;
+    } catch {
+      return code;
     }
-
-    // Expression - evaluate directly
-    return code;
   }
 
   /**

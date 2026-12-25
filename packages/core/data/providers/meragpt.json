@@ -1,0 +1,32 @@
+{
+  "id": "meragpt",
+  "name": "meraGPT",
+  "type": "openai-compatible",
+  "apiKeyEnv": "MERAGPT_API_KEY",
+  "features": {
+    "streaming": true,
+    "toolUse": false,
+    "vision": false,
+    "jsonMode": false,
+    "systemMessage": true
+  },
+  "models": [
+    {
+      "id": "restyler-1",
+      "name": "Restyler 1",
+      "contextWindow": 4096,
+      "maxOutput": 2048,
+      "inputPrice": 0.04,
+      "outputPrice": 0.16,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-09-02"
+    }
+  ],
+  "baseUrl": "https://meragpt.com/v1",
+  "docsUrl": "https://meragpt.com/docs/models"
+}

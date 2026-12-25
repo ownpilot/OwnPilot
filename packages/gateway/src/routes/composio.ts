@@ -137,7 +137,9 @@ composioRoutes.post('/connections', async (c) => {
 composioRoutes.get('/connections/:id', async (c) => {
   try {
     const connectionId = c.req.param('id');
-    const connection = await composioService.waitForConnection(connectionId, 5);
+    // Plain read: waitForConnection throws for every non-ACTIVE state, so the
+    // pending/failed statuses this endpoint exists to report would become 500s.
+    const connection = await composioService.getConnection(connectionId);
     return apiResponse(c, connection);
   } catch (err) {
     log.error('Failed to get connection:', err);

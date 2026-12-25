@@ -52,10 +52,19 @@ function restorePlaceholders(text: string, state: PlaceholderState): string {
 
 /**
  * Apply inline Markdown formatting to already-escaped text.
- * Order matters: bold-italic first, then bold, italic, strikethrough, links.
+ * Order matters: links first, then bold-italic, bold, italic, strikethrough.
  */
 function applyInlineFormatting(text: string, ph: PlaceholderState): string {
   let result = text;
+
+  // Links: [text](url). Extracted FIRST so emphasis rules never reach the URL
+  // (`#object.__init__` / `/_draft_/` would otherwise inject <b>/<i> into the
+  // href, which Telegram rejects). Only the label gets inline formatting, and
+  // `"` is escaped so it cannot terminate the attribute.
+  result = result.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_m, label: string, url: string) => {
+    const formattedLabel = applyInlineFormatting(label, ph);
+    return makePlaceholder(ph, `<a href="${url.replace(/"/g, '&quot;')}">${formattedLabel}</a>`);
+  });
 
   // Bold-italic: ***text*** or ___text___
   result = result.replace(/(\*\*\*|___)(.+?)\1/g, (_m, _d, content) =>
@@ -77,11 +86,6 @@ function applyInlineFormatting(text: string, ph: PlaceholderState): string {
 
   // Strikethrough: ~~text~~
   result = result.replace(/~~(.+?)~~/g, (_m, content) => makePlaceholder(ph, `<s>${content}</s>`));
-
-  // Links: [text](url)
-  result = result.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_m, text, url) =>
-    makePlaceholder(ph, `<a href="${url}">${text}</a>`)
-  );
 
   return result;
 }

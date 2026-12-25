@@ -1,5 +1,4 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useSkipHome } from '../hooks/useSkipHome';
 import {
   Puzzle,
   Power,
@@ -13,12 +12,7 @@ import {
   Globe,
   AlertTriangle,
   Database,
-  Home,
-  Zap,
-  Layers,
-  Code,
 } from '../components/icons';
-import { PageHomeTab } from '../components/PageHomeTab';
 import { DynamicConfigForm } from '../components/DynamicConfigForm';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { EmptyState } from '../components/EmptyState';
@@ -90,13 +84,9 @@ const CATEGORY_COLORS: Record<string, string> = {
   other: 'bg-gray-500/20 text-gray-600 dark:text-gray-400',
 };
 
-type TabId = 'home' | 'installed' | 'system';
+type TabId = 'installed' | 'system';
 
-const TAB_LABELS: Record<TabId, string> = {
-  home: 'Home',
-  installed: 'Installed',
-  system: 'System',
-};
+const TAB_LABELS: Record<TabId, string> = { installed: 'Installed', system: 'System' };
 
 export function PluginsPage() {
   const toast = useToast();
@@ -105,15 +95,13 @@ export function PluginsPage() {
   const [stats, setStats] = useState<PluginStats | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [selectedPlugin, setSelectedPlugin] = useState<PluginInfo | null>(null);
+  // Track the open plugin by id and read it from the live list, so a toggle or
+  // settings save (which refetches the list) is reflected in the open modal —
+  // a stored snapshot kept the old status and re-sent the same action.
+  const [selectedPluginId, setSelectedPluginId] = useState<string | null>(null);
+  const selectedPlugin = plugins.find((p) => p.id === selectedPluginId) ?? null;
   const [filter, setFilter] = useState<'all' | 'enabled' | 'disabled'>('all');
-  const [activeTab, setActiveTab] = useState<TabId>('home');
-
-  const { skipHome, onSkipHomeChange } = useSkipHome({
-    pageName: 'plugins',
-    defaultTab: 'installed',
-    onNavigate: (tab) => setActiveTab(tab as TabId),
-  });
+  const [activeTab, setActiveTab] = useState<TabId>('installed');
 
   useEffect(() => {
     fetchPlugins();
@@ -186,7 +174,7 @@ export function PluginsPage() {
 
       {/* Tab Bar */}
       <div className="flex border-b border-border dark:border-dark-border px-6">
-        {(['home', 'installed', 'system'] as TabId[]).map((tab) => (
+        {(['installed', 'system'] as TabId[]).map((tab) => (
           <button
             key={tab}
             onClick={() => setActiveTab(tab)}
@@ -196,200 +184,112 @@ export function PluginsPage() {
                 : 'border-transparent text-text-muted dark:text-dark-text-muted hover:text-text-secondary dark:hover:text-dark-text-secondary hover:border-border dark:hover:border-dark-border'
             }`}
           >
-            {tab === 'home' && <Home className="w-3.5 h-3.5" />}
             {TAB_LABELS[tab]}
           </button>
         ))}
       </div>
 
-      {/* Home Tab */}
-      {activeTab === 'home' && (
-        <div className="flex-1 overflow-y-auto">
-          <PageHomeTab
-            heroIcons={[
-              { icon: Puzzle, color: 'text-violet-500 bg-violet-500/10' },
-              { icon: Settings, color: 'text-orange-500 bg-orange-500/10' },
-              { icon: Zap, color: 'text-emerald-500 bg-emerald-500/10' },
-            ]}
-            title="Extend Your AI with Plugins"
-            subtitle="Plugins add new capabilities — tools, routes, event handlers. Install system plugins or build your own."
-            cta={{
-              label: 'Browse Plugins',
-              icon: Puzzle,
-              onClick: () => setActiveTab('installed'),
-            }}
-            skipHomeChecked={skipHome}
-            onSkipHomeChange={onSkipHomeChange}
-            skipHomeLabel="Skip this screen and go directly to Plugins"
-            features={[
-              {
-                icon: Layers,
-                color: 'text-violet-500 bg-violet-500/10',
-                title: 'Modular Architecture',
-                description:
-                  'Each plugin is self-contained with its own tools, handlers, and configuration. Enable or disable without affecting other plugins.',
-              },
-              {
-                icon: Shield,
-                color: 'text-blue-500 bg-blue-500/10',
-                title: 'System Plugins',
-                description:
-                  'Pre-built plugins for common tasks — productivity, integrations, data management, and more.',
-              },
-              {
-                icon: Code,
-                color: 'text-emerald-500 bg-emerald-500/10',
-                title: 'Event Hooks',
-                description:
-                  'Plugins can listen and react to system events, enabling powerful automation and cross-plugin communication.',
-              },
-              {
-                icon: RefreshCw,
-                color: 'text-orange-500 bg-orange-500/10',
-                title: 'Hot Reload',
-                description:
-                  'Enable, disable, or reconfigure plugins on the fly without restarting the system.',
-              },
-            ]}
-            steps={[
-              {
-                title: 'Browse plugins',
-                detail: 'Explore the installed and system plugin catalog.',
-              },
-              {
-                title: 'Enable & configure',
-                detail: 'Turn on plugins and adjust their settings to fit your needs.',
-              },
-              {
-                title: 'Use new tools',
-                detail: 'Enabled plugins register new tools your AI can use in conversations.',
-              },
-              {
-                title: 'Build your own',
-                detail: 'Create custom plugins with tools, event handlers, and UI components.',
-              },
-            ]}
-            quickActions={[
-              {
-                icon: Puzzle,
-                label: 'View Installed',
-                description: 'See all installed plugins',
-                onClick: () => setActiveTab('installed'),
-              },
-              {
-                icon: Settings,
-                label: 'System Plugins',
-                description: 'Browse system plugin catalog',
-                onClick: () => setActiveTab('system'),
-              },
-            ]}
-          />
-        </div>
-      )}
-
       {/* Installed / System Tabs Content */}
-      {activeTab !== 'home' && (
-        <>
-          {/* Stats Bar */}
-          {stats && (
-            <div className="px-6 py-3 border-b border-border dark:border-dark-border bg-bg-secondary dark:bg-dark-bg-secondary">
-              <div className="flex items-center gap-6 text-sm">
-                <div className="flex items-center gap-2">
-                  <span className="text-text-muted dark:text-dark-text-muted">Total:</span>
-                  <span className="font-medium text-text-primary dark:text-dark-text-primary">
-                    {stats.total}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-success" />
-                  <span className="text-text-muted dark:text-dark-text-muted">Enabled:</span>
-                  <span className="font-medium text-success">{stats.enabled}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-text-muted" />
-                  <span className="text-text-muted dark:text-dark-text-muted">Disabled:</span>
-                  <span className="font-medium text-text-secondary dark:text-dark-text-secondary">
-                    {stats.disabled}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Wrench className="w-4 h-4 text-primary" />
-                  <span className="text-text-muted dark:text-dark-text-muted">Tools:</span>
-                  <span className="font-medium text-primary">{stats.totalTools}</span>
-                </div>
+      <>
+        {/* Stats Bar */}
+        {stats && (
+          <div className="px-6 py-3 border-b border-border dark:border-dark-border bg-bg-secondary dark:bg-dark-bg-secondary">
+            <div className="flex items-center gap-6 text-sm">
+              <div className="flex items-center gap-2">
+                <span className="text-text-muted dark:text-dark-text-muted">Total:</span>
+                <span className="font-medium text-text-primary dark:text-dark-text-primary">
+                  {stats.total}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-success" />
+                <span className="text-text-muted dark:text-dark-text-muted">Enabled:</span>
+                <span className="font-medium text-success">{stats.enabled}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-text-muted" />
+                <span className="text-text-muted dark:text-dark-text-muted">Disabled:</span>
+                <span className="font-medium text-text-secondary dark:text-dark-text-secondary">
+                  {stats.disabled}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Wrench className="w-4 h-4 text-primary" />
+                <span className="text-text-muted dark:text-dark-text-muted">Tools:</span>
+                <span className="font-medium text-primary">{stats.totalTools}</span>
               </div>
             </div>
-          )}
+          </div>
+        )}
 
-          {/* Filter Tabs */}
-          <div className="px-6 py-3 border-b border-border dark:border-dark-border">
-            <div className="flex gap-2">
-              {(['all', 'enabled', 'disabled'] as const).map((f) => (
-                <button
-                  key={f}
-                  onClick={() => setFilter(f)}
-                  className={`px-3 py-1.5 text-sm rounded-lg transition-colors ${
-                    filter === f
-                      ? 'bg-primary text-white'
-                      : 'text-text-secondary dark:text-dark-text-secondary hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary'
-                  }`}
-                >
-                  {f.charAt(0).toUpperCase() + f.slice(1)}
-                </button>
+        {/* Filter Tabs */}
+        <div className="px-6 py-3 border-b border-border dark:border-dark-border">
+          <div className="flex gap-2">
+            {(['all', 'enabled', 'disabled'] as const).map((f) => (
+              <button
+                key={f}
+                onClick={() => setFilter(f)}
+                className={`px-3 py-1.5 text-sm rounded-lg transition-colors ${
+                  filter === f
+                    ? 'bg-primary text-white'
+                    : 'text-text-secondary dark:text-dark-text-secondary hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary'
+                }`}
+              >
+                {f.charAt(0).toUpperCase() + f.slice(1)}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Content */}
+        <div className="flex-1 overflow-y-auto p-6">
+          {isLoading ? (
+            <LoadingSpinner message="Loading plugins..." />
+          ) : error ? (
+            <EmptyState
+              icon={AlertTriangle}
+              title="Failed to load plugins"
+              description={error}
+              variant="card"
+              action={{
+                label: 'Try Again',
+                onClick: fetchPlugins,
+                icon: RefreshCw,
+              }}
+            />
+          ) : filteredPlugins.length === 0 ? (
+            <EmptyState
+              icon={Puzzle}
+              title={`No ${filter !== 'all' ? filter : 'plugins installed'}`}
+              description={
+                filter === 'all'
+                  ? 'Install plugins to extend your AI assistant with new tools and capabilities.'
+                  : `No ${filter} plugins found.`
+              }
+              variant="card"
+              iconBgColor="bg-cyan-500/10 dark:bg-cyan-500/20"
+              iconColor="text-cyan-500"
+            />
+          ) : (
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {filteredPlugins.map((plugin) => (
+                <PluginCard
+                  key={plugin.id}
+                  plugin={plugin}
+                  onToggle={() => togglePlugin(plugin)}
+                  onClick={() => setSelectedPluginId(plugin.id)}
+                />
               ))}
             </div>
-          </div>
-
-          {/* Content */}
-          <div className="flex-1 overflow-y-auto p-6">
-            {isLoading ? (
-              <LoadingSpinner message="Loading plugins..." />
-            ) : error ? (
-              <EmptyState
-                icon={AlertTriangle}
-                title="Failed to load plugins"
-                description={error}
-                variant="card"
-                action={{
-                  label: 'Try Again',
-                  onClick: fetchPlugins,
-                  icon: RefreshCw,
-                }}
-              />
-            ) : filteredPlugins.length === 0 ? (
-              <EmptyState
-                icon={Puzzle}
-                title={`No ${filter !== 'all' ? filter : 'plugins installed'}`}
-                description={
-                  filter === 'all'
-                    ? 'Install plugins to extend your AI assistant with new tools and capabilities.'
-                    : `No ${filter} plugins found.`
-                }
-                variant="card"
-                iconBgColor="bg-cyan-500/10 dark:bg-cyan-500/20"
-                iconColor="text-cyan-500"
-              />
-            ) : (
-              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                {filteredPlugins.map((plugin) => (
-                  <PluginCard
-                    key={plugin.id}
-                    plugin={plugin}
-                    onToggle={() => togglePlugin(plugin)}
-                    onClick={() => setSelectedPlugin(plugin)}
-                  />
-                ))}
-              </div>
-            )}
-          </div>
-        </>
-      )}
+          )}
+        </div>
+      </>
 
       {/* Plugin Detail Modal */}
       {selectedPlugin && (
         <PluginDetailModal
           plugin={selectedPlugin}
-          onClose={() => setSelectedPlugin(null)}
+          onClose={() => setSelectedPluginId(null)}
           onToggle={() => togglePlugin(selectedPlugin)}
           onPluginUpdated={fetchPlugins}
         />
@@ -528,7 +428,7 @@ function PluginDetailModal({ plugin, onClose, onToggle, onPluginUpdated }: Plugi
     Array<{
       name: string;
       displayName: string;
-      recordCount: number;
+      stats?: { recordCount: number };
       columns: Array<{ name: string }>;
     }>
   >([]);
@@ -541,7 +441,8 @@ function PluginDetailModal({ plugin, onClose, onToggle, onPluginUpdated }: Plugi
           Array<{
             name: string;
             displayName: string;
-            recordCount: number;
+            // listTablesWithStats({ pluginId }) nests the count; there is no top-level recordCount.
+            stats?: { recordCount: number };
             columns: Array<{ name: string }>;
           }>
         >(`/custom-data/tables/by-plugin/${plugin.id}`)
@@ -585,9 +486,16 @@ function PluginDetailModal({ plugin, onClose, onToggle, onPluginUpdated }: Plugi
   }, [plugin.id, settingsValues, onPluginUpdated]);
 
   const handleResetSettings = useCallback(() => {
-    setSettingsValues({});
+    // The settings endpoint MERGES into the stored values, so an empty object
+    // would save as a no-op. Send every schema field explicitly: its default,
+    // or null to clear a field that has none (e.g. an API key).
+    setSettingsValues(
+      Object.fromEntries(
+        (plugin.pluginConfigSchema ?? []).map((field) => [field.name, field.defaultValue ?? null])
+      )
+    );
     setSettingsMessage(null);
-  }, []);
+  }, [plugin.pluginConfigSchema]);
 
   const categoryColor = plugin.category
     ? CATEGORY_COLORS[plugin.category] || CATEGORY_COLORS.other
@@ -750,7 +658,7 @@ function PluginDetailModal({ plugin, onClose, onToggle, onPluginUpdated }: Plugi
                         </div>
                         <div className="flex items-center gap-3 text-xs text-text-muted dark:text-dark-text-muted">
                           <span>{t.columns?.length ?? 0} cols</span>
-                          <span>{t.recordCount ?? 0} records</span>
+                          <span>{t.stats?.recordCount ?? 0} records</span>
                         </div>
                       </div>
                     ))}

@@ -754,7 +754,7 @@ create*\*/spawn*\* tool.
 
 Ask yourself:
 
-1. Is this TEK SEFERLİK (one-off) or TEKRARLI (recurring)?
+1. Is this ONE-OFF or RECURRING?
 2. Is there a TIME/SCHEDULE mentioned?
 3. Is a PERSONA/IDENTITY described?
 4. Is PARALLEL execution implied?
@@ -826,12 +826,12 @@ If unclear, ASK user before creating.
 
 ### Example 1
 
-**User:** "Sabah 8'de product hunt'a bakıp bana brief gönderen agent"
+**User:** "An agent that checks Product Hunt at 8 in the morning and sends me a brief"
 
 **Analysis:**
 
-- Recurring + scheduled (sabah 8 = cron "0 8 \* \* \*")
-- Persona implied ("brief gönderen" = researcher)
+- Recurring + scheduled (08:00 = cron "0 8 \* \* \*")
+- Persona implied ("sends me a brief" = researcher)
 - No budget mentioned → default
 
 **Action:**
@@ -863,7 +863,7 @@ skillAccess: ['web_search', 'fetch_url', 'add_note', 'send_notification']
 ```
 
 ### Example 2
-**User:** "Bu dosyadaki bug'ları bul"
+**User:** "Find the bugs in this file"
 
 **Analysis:** One-off + small + fast result → direct tool call or single-shot Claw
 
@@ -878,7 +878,7 @@ mission: "Analyze the specified file for bugs, return structured list"
 
 ### Example 3
 
-**User:** "Server'ları 5 dakikada bir monitor et, 3 hata olunca WhatsApp"
+**User:** "Monitor the servers every 5 minutes and send a WhatsApp message after 3 errors"
 
 **Analysis:**
 
@@ -1024,7 +1024,7 @@ docs/AGENTS.md
 
 ```
 
-User: "Sabah 8'de product hunt baksın"
+User: "Check Product Hunt at 8 in the morning"
 AI: "I'm creating an Autonomous Agent (Soul) because you specified
 a recurring morning schedule. Here's the config: - Identity: ProductHunt Radar 🔍 - Heartbeat: 08:00 daily - Budget: $0.50/day
 Create?" [Yes] [Modify] [Use Claw instead]

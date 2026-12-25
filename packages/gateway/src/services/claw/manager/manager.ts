@@ -78,6 +78,8 @@ export class ClawManager {
    * setup and double-spawning runners/timers/workspaces.
    */
   private starting = new Set<string>();
+  /** Instances whose stopClawInternal() is in progress (see that method). */
+  private stopping = new WeakSet<ManagedClaw>();
   private running = false;
   private cleanupTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -235,8 +237,14 @@ export class ClawManager {
       throw new Error(`Claw ${clawId} is currently starting`);
     }
 
-    // Enforce concurrent claw limit (count both running and starting)
-    if (this.claws.size + this.starting.size >= MAX_CONCURRENT_CLAWS) {
+    // Enforce concurrent claw limit (count both running and starting). A
+    // starting id that is already registered in `claws` (e.g. a single-shot
+    // start awaiting its cycle) must be counted once, not twice.
+    let pendingStarts = 0;
+    for (const id of this.starting) {
+      if (!this.claws.has(id)) pendingStarts++;
+    }
+    if (this.claws.size + pendingStarts >= MAX_CONCURRENT_CLAWS) {
       throw new Error(
         `Maximum concurrent claws (${MAX_CONCURRENT_CLAWS}) reached. Stop some claws before starting new ones.`
       );
@@ -356,8 +364,14 @@ export class ClawManager {
     // Set initial state based on mode
     session.state = config.mode === 'event' ? 'waiting' : 'running';
 
-    // Persist session
-    await this.persistSession(clawId, managed);
+    // Persist session. On failure, unregister: no timer is armed yet, so a
+    // left-behind entry would report 'running' forever and refuse restarts.
+    try {
+      await this.persistSession(clawId, managed);
+    } catch (err) {
+      if (this.claws.get(clawId) === managed) this.claws.delete(clawId);
+      throw err;
+    }
 
     // Emit start event
     this.emitEvent('claw.started', { clawId, userId, name: config.name });
@@ -1026,10 +1040,18 @@ export class ClawManager {
       managed.inboxEvictedDuringCycle = 0;
 
       // Fresh AbortController per cycle so pause/stop can cancel mid-cycle.
-      managed.abortController = new AbortController();
+      const cycleSignal = (managed.abortController = new AbortController()).signal;
 
       // Execute
-      const result = await managed.runner.runCycle(managed.session, managed.abortController.signal);
+      const result = await managed.runner.runCycle(managed.session, cycleSignal);
+
+      // ClawRunner resolves a cancelled pipeline as a failed result rather
+      // than rejecting, so the signal — not the rejection — decides whether
+      // this cycle was aborted (pause/stop/escalation/steer). An aborted
+      // cycle must not be counted, recorded, or drive the lifecycle.
+      if (cycleSignal.aborted) {
+        return this.handleAbortedCycle(clawId, managed, cycleNumber);
+      }
 
       // Consume messages that were present at cycle start
       const consumed = Math.max(0, inboxLengthAtStart - managed.inboxEvictedDuringCycle);
@@ -1148,16 +1170,7 @@ export class ClawManager {
         managed.abortController?.signal.aborted === true ||
         (err instanceof Error && err.name === 'AbortError');
       if (aborted) {
-        log.info(`[${clawId}] Cycle ${cycleNumber} cancelled (pause/stop/escalation/steer)`);
-        if (
-          managed.steerPending &&
-          this.claws.has(clawId) &&
-          this.isSchedulableState(managed.session.state)
-        ) {
-          managed.steerPending = false;
-          this.scheduleImmediate(clawId, managed);
-        }
-        return null;
+        return this.handleAbortedCycle(clawId, managed, cycleNumber);
       }
 
       const errorMsg = getErrorMessage(err);
@@ -1203,6 +1216,25 @@ export class ClawManager {
     }
   }
 
+  /**
+   * Cancelled-cycle path: no error count, no history, inbox left intact (so a
+   * steer message reaches the fresh cycle). A pending steer restarts the
+   * cycle immediately if this instance still owns the id and may run.
+   */
+  private handleAbortedCycle(clawId: string, managed: ManagedClaw, cycleNumber: number): null {
+    log.info(`[${clawId}] Cycle ${cycleNumber} cancelled (pause/stop/escalation/steer)`);
+    const steer = managed.steerPending;
+    managed.steerPending = false;
+    if (
+      steer &&
+      this.claws.get(clawId) === managed &&
+      this.isSchedulableState(managed.session.state)
+    ) {
+      this.scheduleImmediate(clawId, managed);
+    }
+    return null;
+  }
+
   private isSchedulableState(state: ClawSession['state']): boolean {
     return isSchedulableStateImpl(state);
   }
@@ -1224,6 +1256,20 @@ export class ClawManager {
     managed: ManagedClaw,
     reason: string
   ): Promise<void> {
+    // Stop only the instance that owns this id, once. A second call for an
+    // already-stopped (or concurrently stopping) instance — e.g. startClaw's
+    // single-shot teardown after executeCycle already stopped it — must not
+    // clobber the first terminal state or delete a newer instance.
+    if (this.claws.get(clawId) !== managed || this.stopping.has(managed)) return;
+    this.stopping.add(managed);
+    try {
+      await this.stopOwnedClaw(clawId, managed, reason);
+    } finally {
+      this.stopping.delete(managed);
+    }
+  }
+
+  private async stopOwnedClaw(clawId: string, managed: ManagedClaw, reason: string): Promise<void> {
     this.clearScheduling(managed);
     managed.abortController?.abort();
 

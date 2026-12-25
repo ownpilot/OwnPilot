@@ -148,3 +148,38 @@ describe('GoalsPage due-date render basis (America/New_York)', () => {
     expect(dueText()).toContain(parseLocalDay(STORED_DAY).toLocaleDateString());
   });
 });
+
+// Round 89 (F890): goals.due_date is TIMESTAMP and the pg adapter returns a Date,
+// so the real REST value is 'YYYY-MM-DDT00:00:00.000Z' — not the bare day the
+// fixtures above use. parseLocalDay() split that whole string on '-' -> NaN, so
+// every real goal card read "Due: Invalid Date", and the edit dialog's
+// <input type="date"> could not show the ISO value (blank field).
+describe('GoalsPage due date from the real TIMESTAMP wire value (F890)', () => {
+  const WIRE = JSON.parse(JSON.stringify({ d: new Date('2026-09-13 00:00:00Z') })).d as string;
+
+  async function openEdit(): Promise<HTMLInputElement | null> {
+    const card = Array.from(container.querySelectorAll('[role="button"]')).find((el) =>
+      (el.textContent ?? '').includes('Run a marathon')
+    ) as HTMLElement | undefined;
+    expect(card, 'goal card did not render').toBeTruthy();
+    await act(async () => card!.click());
+    return container.querySelector<HTMLInputElement>('input[type="date"]');
+  }
+
+  it.each(['America/New_York', 'Asia/Tokyo'])(
+    'renders and edits the stored day in %s',
+    async (tz) => {
+      process.env.TZ = tz;
+      expect(WIRE).toBe('2026-09-13T00:00:00.000Z');
+      await mount([goal({ dueDate: WIRE })]);
+      expect(dueText()).toBe(`Due: ${new Date(2026, 8, 13).toLocaleDateString()}`);
+      expect((await openEdit())?.value).toBe(STORED_DAY);
+    }
+  );
+
+  it('a goal without a due date shows no due line and an empty date field', async () => {
+    await mount([goal({ dueDate: undefined })]);
+    expect(dueText()).toBeNull();
+    expect((await openEdit())?.value).toBe('');
+  });
+});

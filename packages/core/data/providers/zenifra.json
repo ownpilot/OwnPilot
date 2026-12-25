@@ -12,12 +12,161 @@
   },
   "models": [
     {
-      "id": "alibaba/qwen3.6-35b-a3b",
-      "name": "Qwen3.6 35B-A3B",
-      "contextWindow": 262144,
-      "maxOutput": 65536,
-      "inputPrice": 0.19,
-      "outputPrice": 0.48,
+      "id": "zenifra/qwen3.8-flash",
+      "name": "Qwen3.8 Flash",
+      "contextWindow": 1000000,
+      "maxOutput": 131072,
+      "inputPrice": 0.1088,
+      "outputPrice": 0.3627,
+      "cacheReadPrice": 0.0181,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-08-26"
+    },
+    {
+      "id": "zenifra/deepseek-v4-pro",
+      "name": "DeepSeek V4 Pro",
+      "contextWindow": 1000000,
+      "maxOutput": 393216,
+      "inputPrice": 1.5414,
+      "outputPrice": 3.0827,
+      "cacheReadPrice": 0.1269,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-13"
+    },
+    {
+      "id": "zenifra/qwen3.8-max",
+      "name": "Qwen3.8 Max",
+      "contextWindow": 1000000,
+      "maxOutput": 131072,
+      "inputPrice": 1.5414,
+      "outputPrice": 4.6422,
+      "cacheReadPrice": 0.1995,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-03"
+    },
+    {
+      "id": "zenifra/deepseek-v4-flash-0731",
+      "name": "DeepSeek V4 Flash 0731",
+      "contextWindow": 1000000,
+      "maxOutput": 393216,
+      "inputPrice": 0.3989,
+      "outputPrice": 1.1968,
+      "cacheReadPrice": 0.0526,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07-31"
+    },
+    {
+      "id": "zenifra/kimi-k3",
+      "name": "Kimi K3",
+      "contextWindow": 1048576,
+      "maxOutput": 1048576,
+      "inputPrice": 2.6657,
+      "outputPrice": 13.3264,
+      "cacheReadPrice": 0.272,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07-16"
+    },
+    {
+      "id": "zenifra/glm-5.2",
+      "name": "GLM-5.2",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 1.0336,
+      "outputPrice": 3.6267,
+      "cacheReadPrice": 0.2539,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-06-16"
+    },
+    {
+      "id": "zenifra/kimi-k2.7-code",
+      "name": "Kimi K2.7 Code",
+      "contextWindow": 229376,
+      "maxOutput": 16384,
+      "inputPrice": 0.8523,
+      "outputPrice": 3.5179,
+      "cacheReadPrice": 0.0635,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-06-12"
+    },
+    {
+      "id": "zenifra/qwen3.7-plus",
+      "name": "Qwen3.7 Plus",
+      "contextWindow": 1000000,
+      "maxOutput": 131072,
+      "inputPrice": 0.272,
+      "outputPrice": 1.0336,
+      "cacheReadPrice": 0.0725,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-06-02"
+    },
+    {
+      "id": "zenifra/qwen3.7-max",
+      "name": "Qwen3.7 Max",
+      "contextWindow": 1000000,
+      "maxOutput": 131072,
+      "inputPrice": 1.5414,
+      "outputPrice": 4.6241,
+      "cacheReadPrice": 0.3083,
       "capabilities": [
         "chat",
         "function_calling",
@@ -25,8 +174,83 @@
         "reasoning",
         "streaming"
       ],
-      "default": true,
-      "releaseDate": "2026-04-17"
+      "default": false,
+      "releaseDate": "2026-05-21"
+    },
+    {
+      "id": "zenifra/qwen3.6-flash",
+      "name": "Qwen3.6 Flash",
+      "contextWindow": 991808,
+      "maxOutput": 65536,
+      "inputPrice": 0.1541,
+      "outputPrice": 0.9248,
+      "cacheReadPrice": 0.0163,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-04-27"
+    },
+    {
+      "id": "zenifra/glm-5.1",
+      "name": "GLM-5.1",
+      "contextWindow": 202745,
+      "maxOutput": 131072,
+      "inputPrice": 1.079,
+      "outputPrice": 4.3176,
+      "cacheReadPrice": 0.2158,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-04-07"
+    },
+    {
+      "id": "zenifra/qwen3.6-plus",
+      "name": "Qwen3.6 Plus",
+      "contextWindow": 991808,
+      "maxOutput": 65536,
+      "inputPrice": 0.2593,
+      "outputPrice": 1.5432,
+      "cacheReadPrice": 0.0272,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-04-02"
+    },
+    {
+      "id": "zenifra/kimi-k2.5",
+      "name": "Kimi K2.5",
+      "contextWindow": 229376,
+      "maxOutput": 16384,
+      "inputPrice": 0.544,
+      "outputPrice": 2.847,
+      "cacheReadPrice": 0.1088,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-01-27"
     }
   ],
   "baseUrl": "https://ai.zenifra.com/v1",

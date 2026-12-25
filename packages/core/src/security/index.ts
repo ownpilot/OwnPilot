@@ -285,8 +285,13 @@ export const CRITICAL_PATTERNS: readonly CriticalPattern[] = [
   { pattern: /\brm\s+-\w*rf\w*\s+\//i, description: 'Force recursive delete' },
   { pattern: /\bmkfs\b/i, description: 'Filesystem format' },
   { pattern: /\bdd\s+if=\/dev\/(zero|random|urandom)/i, description: 'Raw disk overwrite' },
-  // Fork bombs
-  { pattern: /:\(\)\s*\{.*:\|:.*\}/s, description: 'Fork bomb (bash)' },
+  // Fork bombs. Same language as /:\(\)\s*\{.*:\|:.*\}/s, but anchored with
+  // tempered tokens so only the FIRST `:(){` / `:|:` are considered — the
+  // unanchored `.*`…`.*` form backtracked cubically (12 KB of `:(){ :|:` ≈ 4 s).
+  {
+    pattern: /^(?:(?!:\(\)\s*\{)[\s\S])*:\(\)\s*\{(?:(?!:\|:)[\s\S])*:\|:[\s\S]*\}/,
+    description: 'Fork bomb (bash)',
+  },
   // System control
   { pattern: /\b(shutdown|reboot|halt|poweroff)\s/i, description: 'System shutdown/reboot' },
   { pattern: /\binit\s+[06]\b/i, description: 'Init level change' },
@@ -315,16 +320,24 @@ export const CRITICAL_PATTERNS: readonly CriticalPattern[] = [
   { pattern: /\bcrontab\s+-r\b/i, description: 'Remove all cron jobs' },
   // World-writable root
   { pattern: /\bchmod\s+777\s+\//i, description: 'World-writable root directory' },
-  // Shell metacharacter injection — prevents piping/substitution in exec()
-  // Blocked: | $(cmd) >file >>file <file
-  // Note: && and ; are excluded — chaining is not catastrophic on its own;
-  //       the existing curl|wget piped-to-shell pattern covers the real danger.
-  // Note: & alone is allowed (appears in URLs: curl?foo=bar&baz=qux)
-  {
-    pattern: /\||\$\(|>{1,2}(?:\s|$)|<(?:\s|$)/,
-    description: 'Shell metacharacter injection (piping, substitution, redirection)',
-  },
 ];
+
+/**
+ * Shell metacharacter injection — prevents piping/substitution in shell
+ * commands (exec(), execute_shell, executeShellLocal).
+ * Blocked: | $(cmd) >file >>file <file
+ * Note: && and ; are excluded — chaining is not catastrophic on its own;
+ *       the existing curl|wget piped-to-shell pattern covers the real danger.
+ * Note: & alone is allowed (appears in URLs: curl?foo=bar&baz=qux)
+ *
+ * Applied by isCommandBlocked() ONLY — not part of CRITICAL_PATTERNS, because
+ * checkCriticalPatterns() also gates JavaScript/Python source (spawned via
+ * argv, no shell), where `||`, `a > b`, `a < b` are ordinary operators.
+ */
+export const SHELL_METACHARACTER_PATTERN: CriticalPattern = {
+  pattern: /\||\$\(|>{1,2}(?:\s|$)|<(?:\s|$)/,
+  description: 'Shell metacharacter injection (piping, substitution, redirection)',
+};
 
 /**
  * Check code against critical patterns (Layer 1 security).
@@ -340,11 +353,13 @@ export function checkCriticalPatterns(code: string): { blocked: boolean; reason?
 }
 
 /**
- * Check if a command is blocked for security.
- * Backward-compatible wrapper around checkCriticalPatterns().
+ * Check if a shell command is blocked for security: critical patterns plus
+ * shell metacharacter injection.
  */
 export function isCommandBlocked(command: string): boolean {
-  return checkCriticalPatterns(command).blocked;
+  return (
+    checkCriticalPatterns(command).blocked || SHELL_METACHARACTER_PATTERN.pattern.test(command)
+  );
 }
 
 // Safe math expression evaluator (replaces new Function() usage)

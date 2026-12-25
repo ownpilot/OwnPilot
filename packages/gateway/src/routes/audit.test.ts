@@ -115,6 +115,18 @@ describe('Audit Routes', () => {
       expect(call.to).toBeInstanceOf(Date);
     });
 
+    it.each(['from=not-a-date', 'to=2026-13-45', 'from=2026-01-01&to=garbage'])(
+      'rejects an unparseable date filter (%s) instead of dropping it',
+      async (qs) => {
+        const res = await app.request(`/audit?${qs}`);
+
+        expect(res.status).toBe(400);
+        const json = await res.json();
+        expect(json.error.code).toBe('INVALID_INPUT');
+        expect(mockAuditLogger.query).not.toHaveBeenCalled();
+      }
+    );
+
     it('returns 500 when query fails', async () => {
       mockAuditLogger.query.mockResolvedValueOnce({
         ok: false,

@@ -20,7 +20,7 @@ const { mockTasksRepo, mockGoalsRepo, mockMemoriesRepo, mockCustomDataRepo } = v
   mockTasksRepo: { list: vi.fn(), query: vi.fn(), queryAggregate: vi.fn() },
   mockGoalsRepo: { list: vi.fn(), getById: vi.fn() },
   mockMemoriesRepo: { list: vi.fn(), search: vi.fn() },
-  mockCustomDataRepo: { listRecords: vi.fn() },
+  mockCustomDataRepo: { listRecords: vi.fn(), getTable: vi.fn() },
 }));
 
 vi.mock('../../db/repositories/index.js', () => ({
@@ -72,6 +72,11 @@ describe('resolveBinding', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockTasksRepo.queryAggregate.mockImplementation((...args) => mockTasksRepo.query(...args));
+    mockCustomDataRepo.getTable.mockImplementation(async (nameOrId: string) => ({
+      id: `table_${nameOrId}`,
+      name: nameOrId,
+      isProtected: false,
+    }));
   });
 
   // --------------------------------------------------------------------------
@@ -146,7 +151,8 @@ describe('resolveBinding', () => {
     const result = await resolveBinding(USER_ID, binding);
 
     expect(result).toEqual(records);
-    expect(mockCustomDataRepo.listRecords).toHaveBeenCalledWith('products', { limit: 100 });
+    expect(mockCustomDataRepo.getTable).toHaveBeenCalledWith('products');
+    expect(mockCustomDataRepo.listRecords).toHaveBeenCalledWith('table_products', { limit: 100 });
   });
 
   it('resolves query for unknown entity with custom limit', async () => {
@@ -157,7 +163,87 @@ describe('resolveBinding', () => {
     const result = await resolveBinding(USER_ID, binding);
 
     expect(result).toEqual(records);
-    expect(mockCustomDataRepo.listRecords).toHaveBeenCalledWith('invoices', { limit: 25 });
+    expect(mockCustomDataRepo.listRecords).toHaveBeenCalledWith('table_invoices', { limit: 25 });
+  });
+
+  it('returns null for a plugin-owned (protected) custom table without reading it (F631)', async () => {
+    mockCustomDataRepo.getTable.mockResolvedValueOnce({
+      id: 'table_plugin_rss_feeds',
+      name: 'plugin_rss_feeds',
+      isProtected: true,
+    });
+
+    const binding = makeBinding({ type: 'query', entity: 'plugin_rss_feeds', filter: {} });
+    const result = await resolveBinding(USER_ID, binding);
+
+    expect(result).toBeNull();
+    expect(mockCustomDataRepo.listRecords).not.toHaveBeenCalled();
+  });
+
+  it('returns null for an unknown custom table', async () => {
+    mockCustomDataRepo.getTable.mockResolvedValueOnce(null);
+
+    const binding = makeBinding({ type: 'query', entity: 'nope', filter: {} });
+    expect(await resolveBinding(USER_ID, binding)).toBeNull();
+    expect(mockCustomDataRepo.listRecords).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [1_000_000, 1000],
+    [1000, 1000],
+    [0, 1],
+    [-1, 1],
+    [7.9, 7],
+    ['25', 100],
+    [undefined, 100],
+  ])('clamps custom-table binding limit %j to %d (F632)', async (limit, expected) => {
+    mockCustomDataRepo.listRecords.mockResolvedValueOnce({ records: [], total: 0 });
+
+    const binding = makeBinding({ type: 'query', entity: 'invoices', filter: { limit } });
+    await resolveBinding(USER_ID, binding);
+
+    expect(mockCustomDataRepo.listRecords).toHaveBeenCalledWith('table_invoices', {
+      limit: expected,
+    });
+  });
+
+  describe.each([
+    ['tasks', mockTasksRepo],
+    ['goals', mockGoalsRepo],
+    ['memories', mockMemoriesRepo],
+  ] as const)('query/%s binding pagination (F680)', (entity, repo) => {
+    it.each([
+      [0, 1], // 0 made the tasks/goals repos drop LIMIT (whole table)
+      [1_000_000, 1000],
+      [1000, 1000],
+      [-1, 1],
+      [2.5, 2],
+      [Infinity, 1000],
+      [Number.NaN, 100],
+      [null, 100],
+      [undefined, 100],
+    ])('clamps limit %j to %d', async (limit, expected) => {
+      repo.list.mockResolvedValueOnce([]);
+      const binding = makeBinding({ type: 'query', entity, filter: { status: 'x', limit } });
+
+      expect(await resolveBinding(USER_ID, binding)).toEqual([]);
+      expect(repo.list).toHaveBeenCalledWith({ status: 'x', limit: expected, offset: undefined });
+    });
+
+    it.each([
+      [30, 30],
+      [2.9, 2],
+      [-1, undefined],
+      [0.5, undefined],
+      [Number.NaN, undefined],
+      ['5', undefined],
+    ])('normalizes offset %j to %j', async (offset, expected) => {
+      repo.list.mockResolvedValueOnce([]);
+      const binding = makeBinding({ type: 'query', entity, filter: { offset } });
+
+      expect(await resolveBinding(USER_ID, binding)).toEqual([]);
+      expect(repo.list).toHaveBeenCalledWith({ limit: 100, offset: expected });
+    });
   });
 
   // --------------------------------------------------------------------------
@@ -435,6 +521,21 @@ describe('resolveBinding', () => {
 
     expect(result).toEqual(memories);
     expect(mockMemoriesRepo.search).toHaveBeenCalledWith('dentist', { limit: 5 });
+  });
+
+  it.each([
+    [1_000_000, 1000],
+    [-1, 1],
+    [0, 1],
+    [2.5, 2],
+    [Number.NaN, 10],
+  ])('clamps memory source limit %j to %d (F680)', async (limit, expected) => {
+    mockMemoriesRepo.search.mockResolvedValueOnce([]);
+
+    const binding = makeBinding({ type: 'memory', query: 'q', limit });
+    expect(await resolveBinding(USER_ID, binding)).toEqual([]);
+
+    expect(mockMemoriesRepo.search).toHaveBeenCalledWith('q', { limit: expected });
   });
 
   // --------------------------------------------------------------------------

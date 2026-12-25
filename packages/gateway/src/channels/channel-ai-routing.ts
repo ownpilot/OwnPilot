@@ -9,6 +9,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { pricingByExactKey } from '@ownpilot/core/costs';
+import type { Agent } from '@ownpilot/core/agent';
 import type { ChannelIncomingMessage, ChannelPluginAPI } from '@ownpilot/core/channels';
 import type { IMessageBus, NormalizedMessage } from '@ownpilot/core/services';
 import type { ToolCall } from '@ownpilot/core/tools';
@@ -33,6 +34,30 @@ function getApprovalApi(api: ChannelPluginAPI | undefined): ApprovalChannelApi |
   if (!api) return null;
   const requestApproval = (api as { requestApproval?: unknown }).requestApproval;
   return typeof requestApproval === 'function' ? (api as ApprovalChannelApi) : null;
+}
+
+/**
+ * Per-agent turn lanes. Every channel chat shares one cached chat agent per
+ * provider/model (getOrCreateChatAgent is called without a conversationId), and
+ * a turn mutates that agent (loadConversation, setRequestApproval, direct-tool
+ * mode). Unserialized, a second message either hits the agent's single-flight
+ * guard ("Agent is already processing a request") or switches its active
+ * conversation under an in-flight reply, writing that reply into another chat.
+ */
+const agentLaneTails = new WeakMap<object, Promise<void>>();
+
+async function acquireAgentLane(agent: object): Promise<() => void> {
+  const prev = agentLaneTails.get(agent) ?? Promise.resolve();
+  let release!: () => void;
+  const current = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  agentLaneTails.set(
+    agent,
+    prev.then(() => current)
+  );
+  await prev;
+  return release;
 }
 
 /**
@@ -86,31 +111,79 @@ export async function processViaBus(
       : undefined;
   const agent = await getOrCreateChatAgent(effectiveProvider, effectiveModel, fallback);
 
+  const releaseAgentLane = await acquireAgentLane(agent);
+  try {
+    return await runChannelTurn(
+      bus,
+      agent,
+      message,
+      session,
+      channelUser,
+      deps,
+      effectiveProvider,
+      effectiveModel,
+      progress
+    );
+  } finally {
+    releaseAgentLane();
+  }
+}
+
+/** One channel turn on the shared `agent`. The caller must hold its lane. */
+async function runChannelTurn(
+  bus: IMessageBus,
+  agent: Agent,
+  message: ChannelIncomingMessage,
+  session: {
+    sessionId: string;
+    conversationId: string | null;
+    context?: Record<string, unknown>;
+  },
+  channelUser: { ownpilotUserId: string },
+  deps: {
+    sessionsRepo: ChannelSessionsRepository;
+    getChannel: (id: string) => ChannelPluginAPI | undefined;
+  },
+  effectiveProvider: string,
+  effectiveModel: string,
+  progress?: { update(text: string): void }
+): Promise<string> {
   // Load session conversation for context continuity
   let activeConversationId = session.conversationId;
   if (activeConversationId) {
     if (!agent.getMemory().has(activeConversationId)) {
-      // Conversation lost (server restart, agent cache eviction) — create a new one
+      // Not in memory (server restart, agent cache eviction): reload it. Only
+      // when the database has no trace of it either does the chat start over.
       const systemPrompt = agent.getConversation().systemPrompt;
-      const newConv = agent.getMemory().create(systemPrompt);
-      activeConversationId = newConv.id;
+      const { ChatRepository } = await import('../db/repositories/chat/index.js');
+      const { restoreHistory } = await import('../services/agent/restore-history.js');
+      const stored = await new ChatRepository(
+        channelUser.ownpilotUserId
+      ).getConversationWithMessages(activeConversationId);
+      if (stored) {
+        agent.getMemory().createWithId(activeConversationId, systemPrompt);
+        restoreHistory(agent.getMemory(), activeConversationId, stored.messages);
+      } else {
+        const newConv = agent.getMemory().create(systemPrompt);
+        activeConversationId = newConv.id;
 
-      // Persist to DB before updating the FK on channel_sessions
-      const { createConversationsRepository } =
-        await import('../db/repositories/chat/conversations.js');
-      const conversationsRepo = createConversationsRepository();
-      await conversationsRepo.create({
-        id: activeConversationId,
-        agentName: 'default',
-        metadata: {
-          source: 'channel',
-          platform: message.platform,
-          recoveredFrom: session.conversationId,
-        },
-      });
+        // Persist to DB before updating the FK on channel_sessions
+        const { createConversationsRepository } =
+          await import('../db/repositories/chat/conversations.js');
+        const conversationsRepo = createConversationsRepository();
+        await conversationsRepo.create({
+          id: activeConversationId,
+          agentName: 'default',
+          metadata: {
+            source: 'channel',
+            platform: message.platform,
+            recoveredFrom: session.conversationId,
+          },
+        });
 
-      // Now safe to update session FK
-      await deps.sessionsRepo.linkConversation(session.sessionId, activeConversationId);
+        // Now safe to update session FK
+        await deps.sessionsRepo.linkConversation(session.sessionId, activeConversationId);
+      }
     }
     agent.loadConversation(activeConversationId);
   }
@@ -162,8 +235,6 @@ export async function processViaBus(
     : undefined;
 
   // Process through the pipeline with context
-  // directToolMode: expose all tools directly to the LLM instead of meta-tool indirection
-  // (simpler/local models used via Telegram don't understand use_tool() pattern)
   try {
     const result = await bus.process(normalized, {
       stream: streamCallbacks,
@@ -174,7 +245,6 @@ export async function processViaBus(
         provider: effectiveProvider,
         model: effectiveModel,
         conversationId: activeConversationId,
-        directToolMode: true,
       },
     });
 
@@ -191,7 +261,10 @@ export async function processViaBus(
     // the same provider" which can return a 1M-window catalog entry for a
     // 128K-window request, hiding the warning when the user is actually
     // near the limit. Unknown models stay on a conservative 128K default.
-    const inputTokens = result.response.metadata?.tokens?.input ?? 0;
+    // `tokens.input` is summed over the whole tool loop; the window only has to
+    // hold the last call's prompt.
+    const tokens = result.response.metadata?.tokens;
+    const inputTokens = tokens?.context ?? tokens?.input ?? 0;
     if (inputTokens > 0) {
       const pricing = pricingByExactKey.get(`${effectiveProvider}:${effectiveModel}`);
       const contextWindow = pricing?.contextWindow ?? 128_000;

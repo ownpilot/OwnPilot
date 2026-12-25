@@ -99,6 +99,9 @@ function rowToCommand(row: EdgeCommandRow): EdgeCommand {
   };
 }
 
+/** Telemetry columns with `value` as JSON text, so rowToTelemetry parses it exactly once. */
+const TELEMETRY_COLUMNS = 'id, device_id, sensor_id, value::text AS value, recorded_at';
+
 function rowToTelemetry(row: EdgeTelemetryRow): EdgeTelemetry {
   return {
     id: row.id,
@@ -259,23 +262,25 @@ export class EdgeDevicesRepository extends BaseRepository {
   }
 
   async updateSensorValue(deviceId: string, sensorId: string, value: unknown): Promise<void> {
-    // Update the sensor's lastValue and lastUpdated within the JSONB sensors array
+    // Update the sensor's lastValue and lastUpdated within the JSONB sensors array.
+    // jsonb_agg over an empty array is NULL (sensors is NOT NULL) -> COALESCE.
+    // The value is bound as JSON so numbers/booleans/objects keep their type.
     await this.query(
       `UPDATE edge_devices
-       SET sensors = (
+       SET sensors = COALESCE((
          SELECT jsonb_agg(
            CASE
              WHEN elem->>'id' = $1
-             THEN elem || jsonb_build_object('lastValue', to_jsonb($2::text), 'lastUpdated', to_jsonb(NOW()::text))
+             THEN elem || jsonb_build_object('lastValue', $2::jsonb, 'lastUpdated', to_jsonb(NOW()::text))
              ELSE elem
            END
          )
          FROM jsonb_array_elements(sensors) elem
-       ),
+       ), '[]'::jsonb),
        last_seen = NOW(),
        updated_at = NOW()
        WHERE id = $3 AND user_id = $4`,
-      [sensorId, String(value), deviceId, this.userId]
+      [sensorId, JSON.stringify(value ?? null), deviceId, this.userId]
     );
   }
 }
@@ -396,8 +401,10 @@ export class EdgeTelemetryRepository extends BaseRepository {
    * Get latest telemetry per sensor for a device (one row per sensor).
    */
   async getLatest(deviceId: string): Promise<EdgeTelemetry[]> {
+    // value::text: node-postgres already decodes JSONB, and parseJsonField would
+    // then JSON.parse a bare string reading ('open') and fall back to null.
     const rows = await this.query<EdgeTelemetryRow>(
-      `SELECT DISTINCT ON (sensor_id) *
+      `SELECT DISTINCT ON (sensor_id) ${TELEMETRY_COLUMNS}
        FROM edge_telemetry
        WHERE device_id = $1
        ORDER BY sensor_id, recorded_at DESC`,
@@ -411,7 +418,7 @@ export class EdgeTelemetryRepository extends BaseRepository {
    */
   async getHistory(deviceId: string, sensorId: string, limit = 100): Promise<EdgeTelemetry[]> {
     const rows = await this.query<EdgeTelemetryRow>(
-      `SELECT * FROM edge_telemetry
+      `SELECT ${TELEMETRY_COLUMNS} FROM edge_telemetry
        WHERE device_id = $1 AND sensor_id = $2
        ORDER BY recorded_at DESC
        LIMIT $3`,

@@ -61,6 +61,8 @@ const mockApprovalsRepo = vi.hoisted(() => ({
   create: vi.fn(),
 }));
 
+const mockWsBroadcast = vi.hoisted(() => vi.fn());
+
 // Shared test locks map — used to seed active executions in tests that need to
 // bypass executeWorkflow's normal lock acquisition.
 const { testLocks } = vi.hoisted(() => {
@@ -162,6 +164,10 @@ vi.mock('./node-executors.js', () => ({
 
 vi.mock('../../db/repositories/workflows/approvals.js', () => ({
   createWorkflowApprovalsRepository: vi.fn(() => mockApprovalsRepo),
+}));
+
+vi.mock('../../ws/server.js', () => ({
+  wsGateway: { broadcast: mockWsBroadcast },
 }));
 
 vi.mock('./foreach-executor.js', () => ({
@@ -1323,6 +1329,22 @@ describe('approvalNode', () => {
     expect(doneEvent).toBeDefined();
   });
 
+  it('broadcasts approval:required for the new gate so open Approvals pages refresh (F1151)', async () => {
+    const nodes = [makeNode('ap1', 'approvalNode', { approvalMessage: 'Please approve' })];
+    mockRepo.get.mockResolvedValue(makeWorkflow(nodes));
+    mockApprovalsRepo.create.mockResolvedValue({ id: 'approval-1' });
+    mockRepo.updateLog.mockResolvedValue(undefined);
+    mockRepo.getLog.mockResolvedValue(makeLog({ status: 'awaiting_approval' }));
+
+    await service.executeWorkflow('wf-1', 'user1');
+
+    expect(mockWsBroadcast).toHaveBeenCalledWith('approval:required', {
+      approvalId: 'approval-1',
+      workflowId: 'wf-1',
+      nodeId: 'ap1',
+    });
+  });
+
   it('persists awaiting_approval and never overwrites it with failed', async () => {
     const nodes = [
       makeNode('ap1', 'approvalNode', { approvalMessage: 'Please approve', timeoutMinutes: 30 }),
@@ -1551,6 +1573,56 @@ describe('additional executeWorkflow paths', () => {
     // Should catch the 'Workflow execution cancelled' error → failed log
     expect(result).toBeDefined();
     expect(service.isRunning('wf-1')).toBe(false);
+  });
+
+  it('finalizes as cancelled when the cancel lands during the final level', async () => {
+    // Single-level workflow: no later level-start check would see the abort.
+    const nodes = [makeNode('n1', 'toolNode', { toolName: 'tool1', toolArgs: {} })];
+    mockRepo.get.mockResolvedValue(makeWorkflow(nodes));
+    mockExecuteNode.mockImplementationOnce(async () => {
+      expect(service.cancelExecution('wf-1')).toBe(true);
+      return makeNodeResult('n1', 'result');
+    });
+    const onProgress = vi.fn();
+
+    await service.executeWorkflow('wf-1', 'user1', onProgress);
+
+    expect(mockRepo.updateLog).toHaveBeenCalledWith(
+      'log-1',
+      expect.objectContaining({ status: 'cancelled', error: 'Workflow execution cancelled' })
+    );
+    expect(mockRepo.updateLog).not.toHaveBeenCalledWith(
+      'log-1',
+      expect.objectContaining({ status: 'completed' })
+    );
+    expect(mockRepo.markRun).not.toHaveBeenCalled();
+    expect(onProgress).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'done' }));
+  });
+
+  it('resumeFromApproval finalizes as cancelled when cancelled during the final level', async () => {
+    const nodes = [
+      makeNode('ap1', 'approvalNode', {}),
+      makeNode('n1', 'toolNode', { toolName: 'tool1', toolArgs: {} }),
+    ];
+    mockRepo.get.mockResolvedValue(makeWorkflow(nodes, [makeEdge('ap1', 'n1')]));
+    mockRepo.getLog.mockResolvedValue(
+      makeLog({
+        status: 'awaiting_approval',
+        nodeResults: { ap1: { nodeId: 'ap1', status: 'running' } },
+      })
+    );
+    mockExecuteNode.mockImplementationOnce(async () => {
+      expect(service.cancelExecution('wf-1')).toBe(true);
+      return makeNodeResult('n1', 'result');
+    });
+
+    await service.resumeFromApproval('wf-1', 'user1', 'ap1', 'approved', 'log-1');
+
+    expect(mockRepo.updateLog).toHaveBeenCalledWith(
+      'log-1',
+      expect.objectContaining({ status: 'cancelled' })
+    );
+    expect(mockRepo.markRun).not.toHaveBeenCalled();
   });
 
   it('mirrors node output to alias when outputAlias is set', async () => {

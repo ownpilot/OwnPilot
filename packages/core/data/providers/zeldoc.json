@@ -27,7 +27,7 @@
         "streaming"
       ],
       "default": true,
-      "releaseDate": "2026-04-15"
+      "releaseDate": "2026-08-26"
     }
   ],
   "baseUrl": "https://api.zeldoc.ai/v1",

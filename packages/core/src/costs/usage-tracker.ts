@@ -16,6 +16,17 @@ export const costLog = getLog('Costs');
 export const MAX_RECORDS = 10_000;
 
 /**
+ * One CSV cell. String fields (model/provider/ids) are caller-supplied — via
+ * POST /costs/record any 1..200 char model — so quote per RFC 4180 and defuse
+ * a leading formula trigger before a spreadsheet evaluates it.
+ */
+function csvCell(value: string | number | undefined): string {
+  if (typeof value !== 'string') return String(value ?? '');
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+}
+
+/**
  * Usage Tracker - Records and analyzes API usage
  */
 export class UsageTracker extends EventEmitter {
@@ -45,7 +56,14 @@ export class UsageTracker extends EventEmitter {
   async record(usage: Omit<UsageRecord, 'id' | 'timestamp' | 'cost'>): Promise<UsageRecord> {
     await this.ensureInitialized();
 
-    const cost = calculateCost(usage.provider, usage.model, usage.inputTokens, usage.outputTokens);
+    const cost = calculateCost(
+      usage.provider,
+      usage.model,
+      usage.inputTokens,
+      usage.outputTokens,
+      undefined,
+      usage
+    );
 
     const record: UsageRecord = {
       ...usage,
@@ -174,8 +192,13 @@ export class UsageTracker extends EventEmitter {
       // By user
       summary.byUser[record.userId] = (summary.byUser[record.userId] ?? 0) + record.cost;
 
-      // Daily
-      const dateKey = record.timestamp.split('T')[0]!;
+      // Daily — keyed by the LOCAL calendar day, the same basis as the
+      // windows (getTodayUsage/getWeekUsage/getMonthUsage start at local
+      // midnight). The UTC date filed early-morning usage under yesterday.
+      const ts = new Date(record.timestamp);
+      const dateKey = `${ts.getFullYear()}-${String(ts.getMonth() + 1).padStart(2, '0')}-${String(
+        ts.getDate()
+      ).padStart(2, '0')}`;
       if (!dailyMap.has(dateKey)) {
         dailyMap.set(dateKey, {
           date: dateKey,
@@ -296,7 +319,9 @@ export class UsageTracker extends EventEmitter {
           r.cost.toFixed(6),
           r.latencyMs,
           r.requestType,
-        ].join(',')
+        ]
+          .map(csvCell)
+          .join(',')
       );
 
       return [headers, ...rows].join('\n');

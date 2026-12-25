@@ -5,7 +5,7 @@
  * Each user gets their own container with strict security controls.
  */
 
-import { spawn, execSync, execFileSync, type ChildProcess } from 'node:child_process';
+import { spawn, execSync, execFile, execFileSync, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { getLog } from '../services/get-log.js';
 import { getErrorMessage } from '../services/error-utils.js';
@@ -25,13 +25,46 @@ import type {
 const DOCKER_SECURITY_ARGS = [
   '--rm', // Remove container after exit
   '--read-only', // Read-only root filesystem
-  '--no-new-privileges', // Prevent privilege escalation
   '--cap-drop=ALL', // Drop all capabilities
+  // Prevent privilege escalation (`--no-new-privileges` is not a docker run flag —
+  // passing it made every `docker run` fail with "unknown flag")
   '--security-opt=no-new-privileges:true',
   '--pids-limit=100', // Limit processes
   '-u',
   '1000:1000', // Non-root user
 ];
+
+/**
+ * Wrapper for `docker exec`: `sh -c EXEC_WRAPPER <pidFile> <cmd...>` records the
+ * wrapper PID (the exec process leads its own process group) and removes the file
+ * when the command exits, preserving its exit code.
+ */
+const EXEC_WRAPPER = '{ echo $$ > "$0"; } 2>/dev/null; "$@"; rc=$?; rm -f "$0"; exit $rc';
+
+/**
+ * Kill an execution's whole process group inside the container. Never rejects.
+ */
+function killExecutionInContainer(containerId: string, pidFile: string): Promise<void> {
+  return new Promise((resolve) => {
+    try {
+      execFile(
+        'docker',
+        [
+          'exec',
+          containerId,
+          'sh',
+          '-c',
+          'p=$(cat "$0" 2>/dev/null) && kill -9 "-$p" 2>/dev/null; rm -f "$0"',
+          pidFile,
+        ],
+        { timeout: 10000 },
+        () => resolve()
+      );
+    } catch {
+      resolve();
+    }
+  });
+}
 
 /**
  * Validate Docker container ID format (12-64 hex characters)
@@ -166,6 +199,9 @@ export class UserContainerOrchestrator {
       '--name',
       containerName,
       ...DOCKER_SECURITY_ARGS,
+      // Init as PID 1 reaps orphaned processes; `tail` never does, and the zombies
+      // count against --pids-limit until no further execution can fork.
+      '--init',
       `--memory=${config.memoryMB}m`,
       `--cpus=${config.cpuCores}`,
       `--pids-limit=100`,
@@ -180,12 +216,10 @@ export class UserContainerOrchestrator {
       '/workspace',
     ];
 
-    // Network policy
-    if (config.networkPolicy === 'none') {
-      args.push('--network=none');
-    } else if (config.networkPolicy === 'restricted' && config.allowedHosts) {
-      // For restricted, we'd need a custom network setup
-      // For now, default to none for safety
+    // Network policy — fail closed: only an explicit 'full' gets Docker's default
+    // network. 'restricted' (with or without allowedHosts) would need a custom
+    // egress setup, so it is isolated too; omitting the flag means full egress.
+    if (config.networkPolicy !== 'full') {
       args.push('--network=none');
     }
 
@@ -225,6 +259,13 @@ export class UserContainerOrchestrator {
       return containerId;
     } catch (err) {
       log.error('Failed to create container:', err);
+      // The daemon may already have created/started the container (e.g. the CLI was
+      // killed by the timeout above) — it is untracked, so remove it by name.
+      try {
+        execFileSync('docker', ['rm', '-f', containerName], { stdio: 'ignore', timeout: 10000 });
+      } catch {
+        // Nothing was created
+      }
       throw new Error(`Failed to create container: ${getErrorMessage(err)}`);
     }
   }
@@ -263,17 +304,30 @@ export class UserContainerOrchestrator {
 
       // Build docker exec args without shell interpolation
       const validId = validateContainerId(containerId);
+      const pidFile = `/tmp/.ownpilot-exec-${executionId}.pid`;
+      // Killing the local `docker exec` client does NOT stop the process inside the
+      // container, so the command runs under a wrapper that records its PID (the exec
+      // process is its own process-group leader) for killExecutionInContainer().
+      const buildExecArgs = (command: string[]): string[] => [
+        'exec',
+        validId,
+        'sh',
+        '-c',
+        EXEC_WRAPPER,
+        pidFile,
+        ...command,
+      ];
       let execArgs: string[];
 
       switch (language) {
         case 'python':
-          execArgs = ['exec', validId, 'python', '-c', code];
+          execArgs = buildExecArgs(['python', '-c', code]);
           break;
         case 'javascript':
-          execArgs = ['exec', validId, 'node', '-e', code];
+          execArgs = buildExecArgs(['node', '-e', code]);
           break;
         case 'shell':
-          execArgs = ['exec', validId, 'sh', '-c', code];
+          execArgs = buildExecArgs(['sh', '-c', code]);
           break;
         default:
           resolve({
@@ -288,9 +342,16 @@ export class UserContainerOrchestrator {
         stdio: ['ignore', 'pipe', 'pipe'],
       });
 
+      // Started at most once (timeout or output overflow); close waits for it.
+      let inContainerKill: Promise<void> | null = null;
+      const stopInContainer = () => {
+        inContainerKill ??= killExecutionInContainer(validId, pidFile);
+      };
+
       let sigkillHandle: ReturnType<typeof setTimeout> | null = null;
       const timeoutHandle = setTimeout(() => {
         timedOut = true;
+        stopInContainer();
         child.kill('SIGTERM');
         // SIGKILL fallback if SIGTERM is ignored. Tracked so child.on('close')
         // can clear it — otherwise this timer keeps the event loop alive for
@@ -313,6 +374,7 @@ export class UserContainerOrchestrator {
         // Limit output size
         if (stdout.length > 1024 * 1024) {
           stdout = stdout.substring(0, 1024 * 1024) + '\n... [output truncated]';
+          stopInContainer();
           child.kill('SIGTERM');
         }
       });
@@ -327,7 +389,14 @@ export class UserContainerOrchestrator {
       child.on('close', (exitCode: number | null) => {
         clearTimers();
         const executionTimeMs = Date.now() - startTime;
+        if (inContainerKill) {
+          void inContainerKill.then(() => finish(exitCode, executionTimeMs));
+        } else {
+          finish(exitCode, executionTimeMs);
+        }
+      });
 
+      const finish = (exitCode: number | null, executionTimeMs: number) => {
         if (timedOut) {
           resolve({
             executionId,
@@ -347,7 +416,7 @@ export class UserContainerOrchestrator {
             executionTimeMs,
           });
         }
-      });
+      };
 
       child.on('error', (err: Error) => {
         clearTimers();

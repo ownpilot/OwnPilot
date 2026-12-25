@@ -1187,7 +1187,7 @@ describe('Pipeline Middleware', () => {
       expect(mockBuildEnhancedSystemPrompt).toHaveBeenCalledTimes(1); // not called again
     });
 
-    it('bypasses cache when TTL expires (2 minutes)', async () => {
+    it('bypasses cache when TTL expires', async () => {
       vi.useFakeTimers();
       const mockAgent = {
         getConversation: () => ({ systemPrompt: 'Original' }),
@@ -1205,8 +1205,7 @@ describe('Pipeline Middleware', () => {
       await middleware(createMockMessage(), ctx1, createMockNext());
       expect(mockBuildEnhancedSystemPrompt).toHaveBeenCalledTimes(1);
 
-      // Advance past 2-minute TTL
-      vi.advanceTimersByTime(2 * 60 * 1000 + 1);
+      vi.advanceTimersByTime(60 * 60 * 1000 + 1);
 
       const ctx2 = createMockContext({ agent: mockAgent, userId: 'u2', agentId: 'a2' });
       await middleware(createMockMessage(), ctx2, createMockNext());

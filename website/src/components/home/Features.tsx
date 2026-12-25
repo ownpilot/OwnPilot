@@ -10,7 +10,6 @@ import {
   GitBranch,
   Wifi,
   Mic,
-  Chrome,
   Code,
   Lock,
   Network,
@@ -131,7 +130,7 @@ const features = [
     iconColor: 'text-pink-500',
   },
   {
-    icon: Chrome,
+    icon: Globe,
     title: 'Browser Agent',
     badge: 'Playwright',
     badgeVariant: 'blue' as const,

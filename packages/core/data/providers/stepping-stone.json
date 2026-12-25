@@ -1,0 +1,270 @@
+{
+  "id": "stepping-stone",
+  "name": "stepping stone AG",
+  "type": "openai-compatible",
+  "apiKeyEnv": "STONEY_API_KEY",
+  "features": {
+    "streaming": true,
+    "toolUse": true,
+    "vision": true,
+    "jsonMode": false,
+    "systemMessage": true
+  },
+  "models": [
+    {
+      "id": "apertus-ai/Apertus-v1.5-8B",
+      "name": "Apertus v1.5 8B",
+      "contextWindow": 131072,
+      "maxOutput": 8192,
+      "inputPrice": 0.0238,
+      "outputPrice": 0.119,
+      "cacheReadPrice": 0.0036,
+      "capabilities": [
+        "chat",
+        "vision",
+        "audio",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-10-15"
+    },
+    {
+      "id": "zai-org/GLM-5.3-Flash",
+      "name": "GLM-5.3-Flash",
+      "contextWindow": 262144,
+      "maxOutput": 131072,
+      "inputPrice": 0.357,
+      "outputPrice": 1.785,
+      "cacheReadPrice": 0.0536,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-26"
+    },
+    {
+      "id": "Qwen/Qwen3.8-27B",
+      "name": "Qwen3.8 27B",
+      "contextWindow": 262144,
+      "maxOutput": 131072,
+      "inputPrice": 0.2975,
+      "outputPrice": 1.785,
+      "cacheReadPrice": 0.0607,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-14"
+    },
+    {
+      "id": "deepseek-ai/DeepSeek-V4-Flash-0731",
+      "name": "DeepSeek V4 Flash 0731",
+      "contextWindow": 524288,
+      "maxOutput": 384000,
+      "inputPrice": 0.5355,
+      "outputPrice": 2.142,
+      "cacheReadPrice": 0.0803,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07-31"
+    },
+    {
+      "id": "google/gemma-4-31B-it",
+      "name": "Gemma 4 31B IT",
+      "contextWindow": 163840,
+      "maxOutput": 32768,
+      "inputPrice": 0.2975,
+      "outputPrice": 1.19,
+      "cacheReadPrice": 0.0446,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-04-02"
+    },
+    {
+      "id": "NVIDIA/NVIDIA-Nemotron-3-Super-120B-A12B",
+      "name": "Nemotron 3 Super 120B A12B",
+      "contextWindow": 131072,
+      "maxOutput": 131072,
+      "inputPrice": 2.38,
+      "outputPrice": 5.95,
+      "cacheReadPrice": 0.357,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-03-11"
+    },
+    {
+      "id": "Qwen/Qwen3.5-35B-A3B-FP8",
+      "name": "Qwen3.5 35B-A3B FP8",
+      "contextWindow": 131072,
+      "maxOutput": 65536,
+      "inputPrice": 0.2023,
+      "outputPrice": 1.19,
+      "cacheReadPrice": 0.0303,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-02-23"
+    },
+    {
+      "id": "MiniMaxAI/MiniMax-M2.5",
+      "name": "MiniMax-M2.5",
+      "contextWindow": 196608,
+      "maxOutput": 131072,
+      "inputPrice": 2.3086,
+      "outputPrice": 11.543,
+      "cacheReadPrice": 0.3463,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-02-12"
+    },
+    {
+      "id": "Qwen/Qwen3-Coder-Next",
+      "name": "Qwen3 Coder Next",
+      "contextWindow": 262144,
+      "maxOutput": 65536,
+      "inputPrice": 0.4046,
+      "outputPrice": 2.023,
+      "cacheReadPrice": 0.0446,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-02-03"
+    },
+    {
+      "id": "lightonai/LightOnOCR-2-1B",
+      "name": "LightOnOCR 2 1B",
+      "contextWindow": 16384,
+      "maxOutput": 16384,
+      "inputPrice": 0.0238,
+      "outputPrice": 0.0714,
+      "cacheReadPrice": 0.0036,
+      "capabilities": [
+        "chat",
+        "vision",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-01-16"
+    },
+    {
+      "id": "allenai/olmOCR-2-7B",
+      "name": "olmOCR 2 7B",
+      "contextWindow": 8192,
+      "maxOutput": 8192,
+      "inputPrice": 0.0714,
+      "outputPrice": 0.3451,
+      "cacheReadPrice": 0.0107,
+      "capabilities": [
+        "chat",
+        "vision",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-10-22"
+    },
+    {
+      "id": "opendatalab/MinerU2.5-2509-1.2B",
+      "name": "MinerU2.5 2509 1.2B",
+      "contextWindow": 16384,
+      "maxOutput": 16384,
+      "inputPrice": 0.0238,
+      "outputPrice": 0.0714,
+      "cacheReadPrice": 0.0036,
+      "capabilities": [
+        "chat",
+        "vision",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-09-17"
+    },
+    {
+      "id": "openai/gpt-oss-120b",
+      "name": "GPT OSS 120B",
+      "contextWindow": 131072,
+      "maxOutput": 131072,
+      "inputPrice": 0.476,
+      "outputPrice": 1.904,
+      "cacheReadPrice": 0.0714,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-08-05"
+    },
+    {
+      "id": "BAAI/bge-reranker-v2-m3",
+      "name": "BGE Reranker V2 M3",
+      "contextWindow": 8192,
+      "maxOutput": 0,
+      "inputPrice": 0.119,
+      "outputPrice": 0,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2024-03-15"
+    },
+    {
+      "id": "BAAI/bge-m3",
+      "name": "BGE M3",
+      "contextWindow": 8192,
+      "maxOutput": 0,
+      "inputPrice": 0.119,
+      "outputPrice": 0,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2024-01-30"
+    }
+  ],
+  "baseUrl": "https://llm.stoney-cloud.com/v1",
+  "docsUrl": "https://www.stepping-stone.ch/en/products/artificial-intelligence"
+}

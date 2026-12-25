@@ -130,6 +130,52 @@ describe('JobQueueService pollWorker concurrency', () => {
   });
 });
 
+describe('JobQueueService claim priority ceiling', () => {
+  it('claims positive-priority jobs (enqueueSystem / retention use priority 100)', async () => {
+    // The repo's claim SQL filters `priority <= $2`; claiming with 0 left every
+    // positive-priority job 'available' forever.
+    mockRepo.claimJob.mockImplementationOnce(async (queue: string, maxPriority?: number) =>
+      100 <= (maxPriority ?? 0)
+        ? {
+            id: 'job-p100',
+            name: 'nightly',
+            queue,
+            priority: 100,
+            payload: {},
+            attempts: 0,
+            maxAttempts: 3,
+            status: 'active',
+          }
+        : null
+    );
+    const handled: string[] = [];
+    const worker = {
+      id: 'w-prio',
+      queue: 'system',
+      concurrency: 1,
+      handler: async (job: { id: string }) => {
+        handled.push(job.id);
+        return {};
+      },
+      activeJobs: new Set<string>(),
+      stopped: false,
+      polling: false,
+    };
+    const svc = new JobQueueService() as unknown as {
+      pollWorker: (w: typeof worker) => Promise<void>;
+    };
+    await svc.pollWorker(worker);
+    worker.stopped = true;
+
+    // executeJob invokes the handler synchronously when the claim loop runs.
+    expect(handled).toEqual(['job-p100']);
+    const ceiling = (mockRepo.claimJob.mock.calls[0] as unknown[])[1] as number;
+    // jobs.priority is INTEGER: the bound must fit int4 or Postgres rejects it.
+    expect(ceiling).toBeLessThanOrEqual(2_147_483_647);
+    expect(ceiling).toBeGreaterThanOrEqual(100);
+  });
+});
+
 describe('JobQueueService error resilience', () => {
   type Svc = {
     executeJob: (w: RunningWorkerLike, j: Record<string, unknown>) => Promise<void>;

@@ -251,6 +251,8 @@ export async function handleLegacySend(params: LegacySendParams): Promise<Respon
         inputTokens: result.value.usage.promptTokens,
         outputTokens: result.value.usage.completionTokens,
         totalTokens: result.value.usage.totalTokens,
+        cachedTokens: result.value.usage.cachedTokens,
+        cacheWriteTokens: result.value.usage.cacheWriteTokens,
         latencyMs: Math.round(processingTime),
         requestType: 'chat',
       });

@@ -7,7 +7,7 @@
  * function, and all provider-specific API callers (OpenAI, Stability, FAL, Replicate).
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // ---------------------------------------------------------------------------
 // Hoisted mocks
@@ -41,8 +41,12 @@ const mockFetch = vi.hoisted(() => vi.fn());
 
 // SSRF-001: image.ts downloads provider-returned image URLs via safeFetch.
 // Route it to the same fetch mock so tests don't perform real DNS/SSRF checks.
-vi.mock('../../utils/safe-fetch.js', () => ({
-  safeFetch: (...args: unknown[]) => mockFetch(...args),
+// The keyed provider request itself also goes through safeFetch (F540); the
+// separate mockSafeFetch spy lets tests tell it apart from a bare fetch().
+const mockSafeFetch = vi.hoisted(() => vi.fn());
+vi.mock('../../utils/safe-fetch.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../utils/safe-fetch.js')>()),
+  safeFetch: (...args: unknown[]) => mockSafeFetch(...args),
 }));
 
 vi.mock('../../db/repositories/config-services.js', () => ({
@@ -132,6 +136,7 @@ vi.mock('node:path', () => {
 // ---------------------------------------------------------------------------
 
 import { registerImageOverrides } from './image.js';
+import { SafeFetchError } from '../../utils/safe-fetch.js';
 
 // ---------------------------------------------------------------------------
 // Types & helpers
@@ -209,6 +214,7 @@ describe('image-overrides', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.stubGlobal('fetch', mockFetch);
+    mockSafeFetch.mockImplementation((...args: unknown[]) => mockFetch(...args));
     mockFsMkdir.mockResolvedValue(undefined);
     mockFsWriteFile.mockResolvedValue(undefined);
     mockUpsert.mockResolvedValue(undefined);
@@ -1826,6 +1832,54 @@ describe('image-overrides', () => {
       it('defaults to realistic style when not provided', async () => {
         const result = await generate({ prompt: 'A mountain' }, defaultContext);
         expect(result.content.prompt).toBe('A mountain');
+      });
+    });
+
+    // --- SSRF / key exfil guard on the configured base_url (F540) ---
+
+    describe('configured base_url SSRF guard', () => {
+      afterEach(() => {
+        delete process.env.OWNPILOT_ALLOW_LOCAL_LLM_URL;
+      });
+
+      it('sends the keyed provider request through safeFetch, never bare fetch()', async () => {
+        delete process.env.OWNPILOT_ALLOW_LOCAL_LLM_URL;
+        setupImageGenConfig({ provider_type: 'openai-compatible', base_url: 'http://127.0.0.1:9' });
+        mockSafeFetch.mockRejectedValueOnce(
+          new SafeFetchError(
+            'Request to blocked URL: http://127.0.0.1:9/v1/images/generations',
+            'SSRF_BLOCKED'
+          )
+        );
+
+        const result = await generate({ prompt: 'test' }, defaultContext);
+
+        expect(result.isError).toBe(true);
+        expect(result.content.error).toContain('OWNPILOT_ALLOW_LOCAL_LLM_URL');
+        expect(mockSafeFetch).toHaveBeenCalledWith(
+          'http://127.0.0.1:9/v1/images/generations',
+          expect.objectContaining({
+            headers: expect.objectContaining({ Authorization: 'Bearer sk-test-key' }),
+          })
+        );
+        // The API key must never have been handed to an unguarded fetch().
+        expect(mockFetch).not.toHaveBeenCalled();
+      });
+
+      it('uses plain fetch for an intentionally local endpoint when OWNPILOT_ALLOW_LOCAL_LLM_URL=true', async () => {
+        process.env.OWNPILOT_ALLOW_LOCAL_LLM_URL = 'true';
+        setupImageGenConfig({ provider_type: 'openai-compatible', base_url: 'http://127.0.0.1:9' });
+        mockFsStat.mockResolvedValue({ size: 1024 });
+        mockFetch.mockResolvedValue({
+          ok: true,
+          json: async () => ({ data: [{ b64_json: 'aW1hZ2VkYXRh' }] }),
+        });
+
+        const result = await generate({ prompt: 'test' }, defaultContext);
+
+        expect(result.isError).toBeFalsy();
+        expect(mockSafeFetch).not.toHaveBeenCalled();
+        expect(mockFetch.mock.calls[0]![0]).toBe('http://127.0.0.1:9/v1/images/generations');
       });
     });
 

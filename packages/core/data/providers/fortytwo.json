@@ -1,0 +1,55 @@
+{
+  "id": "fortytwo",
+  "name": "Fortytwo",
+  "type": "openai-compatible",
+  "apiKeyEnv": "FORTYTWO_API_KEY",
+  "features": {
+    "streaming": true,
+    "toolUse": true,
+    "vision": true,
+    "jsonMode": true,
+    "systemMessage": true
+  },
+  "models": [
+    {
+      "id": "nvidia/nemotron-3.5-super-vl",
+      "name": "Nemotron 3.5 Super VL 120B A12B",
+      "contextWindow": 262144,
+      "maxOutput": 235929,
+      "inputPrice": 0.15,
+      "outputPrice": 0.45,
+      "cacheReadPrice": 0.015,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-10-15"
+    },
+    {
+      "id": "qwen/qwen3.8-27b",
+      "name": "Qwen3.8 27B",
+      "contextWindow": 262144,
+      "maxOutput": 235929,
+      "inputPrice": 0.425,
+      "outputPrice": 2.55,
+      "cacheReadPrice": 0.085,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-14"
+    }
+  ],
+  "baseUrl": "https://api.fortytwo.network/v1",
+  "docsUrl": "https://docs.fortytwo.network/docs/models"
+}

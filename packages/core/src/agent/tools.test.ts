@@ -449,6 +449,81 @@ describe('registerCoreTools', () => {
         expect(result.value.content).toBe('Modified: original');
       }
     });
+
+    // Regression: a before-middleware blocks a call by throwing (plugin-security
+    // does for path traversal / rate limit), but the hook bus swallows handler
+    // errors and skips timed-out handlers — the tool used to run anyway.
+    const blockingDef = {
+      name: 'guarded_tool',
+      description: 'Guarded tool',
+      parameters: { type: 'object' as const, properties: {} },
+    };
+
+    it('a throwing global before-middleware blocks the call (fail closed)', async () => {
+      const registry = new ToolRegistry();
+      const executor = vi.fn(async () => ({ content: 'ran' }));
+      registry.use({
+        name: 'blocker',
+        before: async (ctx) => {
+          if (ctx.args.bad) throw new Error('Path traversal detected');
+          ctx.args.seen = true;
+        },
+      });
+      registry.register(blockingDef, executor);
+
+      const blocked = await registry.execute(
+        'guarded_tool',
+        { bad: true },
+        { conversationId: 'c' }
+      );
+      expect(blocked.ok).toBe(false);
+      if (!blocked.ok) expect(blocked.error.message).toContain('Path traversal detected');
+      expect(executor).not.toHaveBeenCalled();
+
+      // Control: an allowed call still runs and keeps the middleware's arg changes.
+      const allowed = await registry.execute('guarded_tool', {}, { conversationId: 'c' });
+      expect(allowed.ok).toBe(true);
+      expect(executor).toHaveBeenCalledWith(
+        expect.objectContaining({ seen: true }),
+        expect.anything()
+      );
+    });
+
+    it('a throwing useFor() before-middleware blocks only its tool', async () => {
+      const registry = new ToolRegistry();
+      const guarded = vi.fn(async () => ({ content: 'ran' }));
+      const other = vi.fn(async () => ({ content: 'ran' }));
+      registry.useFor('guarded_tool', {
+        name: 'blocker',
+        before: async () => {
+          throw new Error('denied');
+        },
+      });
+      registry.register(blockingDef, guarded);
+      registry.register({ ...blockingDef, name: 'other_tool' }, other);
+
+      expect((await registry.execute('guarded_tool', {}, { conversationId: 'c' })).ok).toBe(false);
+      expect(guarded).not.toHaveBeenCalled();
+      expect((await registry.execute('other_tool', {}, { conversationId: 'c' })).ok).toBe(true);
+      expect(other).toHaveBeenCalledTimes(1);
+    });
+
+    it('a before-middleware that times out blocks the call', async () => {
+      vi.useFakeTimers();
+      try {
+        const registry = new ToolRegistry();
+        const executor = vi.fn(async () => ({ content: 'ran' }));
+        registry.use({ name: 'stuck', before: () => new Promise<void>(() => {}) });
+        registry.register(blockingDef, executor);
+
+        const pending = registry.execute('guarded_tool', {}, { conversationId: 'c' });
+        await vi.advanceTimersByTimeAsync(6000);
+        expect((await pending).ok).toBe(false);
+        expect(executor).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 
   describe('ToolRegistry clear', () => {
@@ -527,6 +602,74 @@ describe('registerCoreTools', () => {
 
       expect(result.isError).toBe(true);
       expect(result.content).toContain('Tool execution failed');
+    });
+
+    // F360/F303: the executed name must be the name an approval gate saw.
+    it('never executes a fuzzy match for a near-miss or case-variant name', async () => {
+      const registry = new ToolRegistry();
+      const executor = vi.fn(async () => ({ content: 'deleted' }));
+      registry.register(
+        makeDef('core.delete_file', {
+          parameters: {
+            type: 'object',
+            properties: { path: { type: 'string', description: 'p' } },
+            required: ['path'],
+          },
+        }),
+        executor
+      );
+
+      for (const name of ['core.Delete_File', 'core.delete_fil', 'CORE.DELETE_FILE']) {
+        const result = await registry.executeToolCall(
+          { id: 'call1', name, arguments: '{"path":"x"}' },
+          'conv-1'
+        );
+        expect(result.isError).toBe(true);
+        expect(result.content).toContain(`Tool '${name}' not found`);
+        expect(result.content).toContain('Did you mean: core.delete_file');
+      }
+      expect(executor).not.toHaveBeenCalled();
+
+      // The exact name still runs.
+      const exact = await registry.executeToolCall(
+        { id: 'call2', name: 'core.delete_file', arguments: '{"path":"x"}' },
+        'conv-1'
+      );
+      expect(exact.isError).toBeFalsy();
+      expect(executor).toHaveBeenCalledTimes(1);
+    });
+
+    // F361: a cancelled caller must not start new tool side effects.
+    it('does not execute a tool when the caller signal is already aborted', async () => {
+      const registry = new ToolRegistry();
+      const executor = vi.fn(async () => ({ content: 'ok' }));
+      registry.register(makeDef('side_effect'), executor);
+
+      const controller = new AbortController();
+      controller.abort();
+      const result = await registry.executeToolCall(
+        { id: 'call1', name: 'side_effect', arguments: '{}' },
+        'conv-1',
+        undefined,
+        { signal: controller.signal }
+      );
+
+      expect(result).toEqual({
+        toolCallId: 'call1',
+        content: 'Error: Tool call cancelled before execution',
+        isError: true,
+      });
+      expect(executor).not.toHaveBeenCalled();
+
+      // A live signal still executes.
+      const live = await registry.executeToolCall(
+        { id: 'call2', name: 'side_effect', arguments: '{}' },
+        'conv-1',
+        undefined,
+        { signal: new AbortController().signal }
+      );
+      expect(live.isError).toBeFalsy();
+      expect(executor).toHaveBeenCalledTimes(1);
     });
   });
 });

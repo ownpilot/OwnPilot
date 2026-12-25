@@ -866,5 +866,70 @@ describe('Local Providers Routes', () => {
       });
       expect(res.status).toBe(400);
     });
+
+    // F443: URL.hostname keeps IPv6 brackets, so the fd00: (AWS IPv6 IMDS)
+    // check never matched.
+    it('returns 400 for bracketed IPv6 metadata baseUrl', async () => {
+      const res = await app.request('/local-providers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: 'IPv6 IMDS',
+          providerType: 'custom',
+          baseUrl: 'http://[fd00:ec2::254]',
+        }),
+      });
+      expect(res.status).toBe(400);
+    });
+
+    // F443: discoveryEndpoint is resolved against baseUrl at discovery time, so
+    // an absolute/protocol-relative value bypassed the baseUrl metadata guard
+    // (and received the provider apiKey as a Bearer token).
+    it.each([
+      'http://169.254.169.254/latest/meta-data/',
+      '//169.254.169.254/latest/meta-data/',
+      'http://[fd00:ec2::254]/latest/',
+    ])('returns 400 for metadata discoveryEndpoint %s', async (discoveryEndpoint) => {
+      const res = await app.request('/local-providers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: 'Sneaky',
+          providerType: 'custom',
+          baseUrl: 'http://localhost:8080',
+          discoveryEndpoint,
+        }),
+      });
+      expect(res.status).toBe(400);
+      expect(mockLocalProvidersRepo.createProvider).not.toHaveBeenCalled();
+    });
+
+    it.each(['/v1/models', 'http://other-host:9090/models'])(
+      'accepts discoveryEndpoint %s',
+      async (discoveryEndpoint) => {
+        const res = await app.request('/local-providers', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: 'Fine',
+            providerType: 'custom',
+            baseUrl: 'http://localhost:8080',
+            discoveryEndpoint,
+          }),
+        });
+        expect(res.status).toBe(201);
+      }
+    );
+
+    it('PUT returns 400 for a metadata discoveryEndpoint', async () => {
+      mockLocalProvidersRepo.getProvider.mockResolvedValue(sampleProvider);
+      const res = await app.request('/local-providers/ollama-1', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ discoveryEndpoint: 'http://169.254.169.254/' }),
+      });
+      expect(res.status).toBe(400);
+      expect(mockLocalProvidersRepo.updateProvider).not.toHaveBeenCalled();
+    });
   });
 });

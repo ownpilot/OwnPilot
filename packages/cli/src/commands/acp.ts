@@ -41,6 +41,8 @@ type AcpInitializer = () => Promise<void>;
 
 function getConnectionDone(connection: unknown): (() => Promise<void>) | null {
   if (typeof connection !== 'object' || connection === null) return null;
+  const closed = (connection as { closed?: unknown }).closed;
+  if (closed instanceof Promise) return () => closed;
   const done = (connection as { done?: unknown }).done;
   if (typeof done !== 'function') return null;
   return () => Promise.resolve(done.call(connection));
@@ -74,13 +76,13 @@ export async function startAcpServe(
   }
 
   // Park until the peer disconnects. ndJsonStream surfaces EOF as a
-  // closed readable, which makes the AgentSideConnection finish; we
-  // expose that through the connection's done() promise (when present)
+  // closed readable, which makes the AgentConnection finish; we
+  // expose that through the connection's closed promise
   // and additionally watch stdin for completeness.
   await new Promise<void>((resolve) => {
     const done = getConnectionDone(connection);
     if (done) {
-      void done().finally(resolve);
+      void done().then(resolve, resolve);
     }
     process.stdin.once('end', resolve);
     process.stdin.once('close', resolve);

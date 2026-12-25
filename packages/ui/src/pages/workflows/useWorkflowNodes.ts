@@ -546,8 +546,24 @@ export function useWorkflowNodes(params: WorkflowNodesParams) {
       };
 
       try {
-        if (td.triggerId) {
-          await triggersApi.update(td.triggerId, body);
+        let triggerId = td.triggerId;
+        if (!triggerId) {
+          // The node may lack triggerId even though a trigger exists: handleSave persists the
+          // nodes before this sync assigns the id, and definition re-apply drops it. Adopt the
+          // trigger already linked to this workflow instead of creating a duplicate that would
+          // fire it twice.
+          try {
+            const { triggers } = await triggersApi.list({ limit: '100' });
+            triggerId = triggers.find(
+              (t) => t.action?.type === 'workflow' && t.action.payload?.workflowId === workflowId
+            )?.id;
+          } catch {
+            // Lookup failure falls back to creating a trigger (previous behaviour).
+          }
+        }
+        if (triggerId) {
+          await triggersApi.update(triggerId, body);
+          if (triggerId !== td.triggerId) updateNodeData(nodeId, { triggerId });
         } else {
           const created = await apiClient.post<{ id: string }>('/triggers', body);
           updateNodeData(nodeId, { triggerId: created.id });

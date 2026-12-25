@@ -68,7 +68,16 @@ export type PollResult =
   | { status: 'pending'; error: DeviceAuthError }
   | { status: 'error'; error: DeviceAuthError; description?: string };
 
-export interface StartDeviceAuthorizationOptions {
+interface OAuthRequestOptions {
+  /** Cancels the entire HTTP operation, including response body reads. */
+  signal?: AbortSignal;
+  /** Entire request deadline in milliseconds (default 30,000). */
+  timeoutMs?: number;
+  /** Fetch impl — pass `globalThis.fetch` by default. Tests override this. */
+  fetchImpl?: typeof fetch;
+}
+
+export interface StartDeviceAuthorizationOptions extends OAuthRequestOptions {
   /** Provider device-code endpoint (RFC 8628 §3.1). */
   deviceCodeUrl: string;
   /** OAuth client identifier issued by the provider. */
@@ -77,8 +86,6 @@ export interface StartDeviceAuthorizationOptions {
   scope?: string;
   /** Optional extra form params some providers require (e.g. `audience`). */
   extraParams?: Record<string, string>;
-  /** Fetch impl — pass `globalThis.fetch` by default. Tests override this. */
-  fetchImpl?: typeof fetch;
 }
 
 /**
@@ -96,52 +103,54 @@ export async function startDeviceAuthorization(
     for (const [k, v] of Object.entries(opts.extraParams)) body.set(k, v);
   }
 
-  const fetchFn = opts.fetchImpl ?? globalThis.fetch;
-  const response = await fetchFn(opts.deviceCodeUrl, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/x-www-form-urlencoded',
-      Accept: 'application/json',
-    },
-    body: body.toString(),
+  return withOAuthResponse(opts, opts.deviceCodeUrl, body, async (response) => {
+    if (!response.ok) {
+      const text = await safeText(response);
+      throw new Error(
+        `Device authorization request failed: ${response.status} ${response.statusText}: ${text}`
+      );
+    }
+
+    const json = await readOAuthObject(response, 'device-code');
+    const deviceCode = json.device_code;
+    const userCode = json.user_code;
+    const verificationUri = json.verification_uri ?? json.verification_url;
+
+    if (!nonblankString(deviceCode) || !nonblankString(userCode) || !httpUri(verificationUri)) {
+      throw new Error(
+        `Malformed device-code response: missing one of device_code/user_code/verification_uri`
+      );
+    }
+
+    const expiresIn = json.expires_in === undefined ? 900 : json.expires_in;
+    const interval = json.interval === undefined ? 5 : json.interval;
+    if (
+      !validSeconds(expiresIn, 1) ||
+      !Number.isSafeInteger(expiresIn) ||
+      !validSeconds(interval, 0) ||
+      interval === 0
+    ) {
+      throw new Error('Malformed device-code response: invalid expires_in/interval');
+    }
+
+    return {
+      deviceCode,
+      userCode,
+      verificationUri,
+      verificationUriComplete:
+        typeof json.verification_uri_complete === 'string'
+          ? json.verification_uri_complete
+          : undefined,
+      expiresIn,
+      interval,
+    };
   });
-
-  if (!response.ok) {
-    const text = await safeText(response);
-    throw new Error(
-      `Device authorization request failed: ${response.status} ${response.statusText}: ${text}`
-    );
-  }
-
-  const json = (await response.json()) as Record<string, unknown>;
-  const deviceCode = json.device_code;
-  const userCode = json.user_code;
-  const verificationUri = (json.verification_uri ?? json.verification_url) as string | undefined;
-
-  if (typeof deviceCode !== 'string' || typeof userCode !== 'string' || !verificationUri) {
-    throw new Error(
-      `Malformed device-code response: missing one of device_code/user_code/verification_uri`
-    );
-  }
-
-  return {
-    deviceCode,
-    userCode,
-    verificationUri,
-    verificationUriComplete:
-      typeof json.verification_uri_complete === 'string'
-        ? json.verification_uri_complete
-        : undefined,
-    expiresIn: typeof json.expires_in === 'number' ? json.expires_in : 900,
-    interval: typeof json.interval === 'number' ? json.interval : 5,
-  };
 }
 
-export interface PollForTokenOptions {
+export interface PollForTokenOptions extends OAuthRequestOptions {
   tokenUrl: string;
   clientId: string;
   deviceCode: string;
-  fetchImpl?: typeof fetch;
 }
 
 /**
@@ -158,47 +167,47 @@ export async function pollForToken(opts: PollForTokenOptions): Promise<PollResul
     client_id: opts.clientId,
   });
 
-  const fetchFn = opts.fetchImpl ?? globalThis.fetch;
-  const response = await fetchFn(opts.tokenUrl, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/x-www-form-urlencoded',
-      Accept: 'application/json',
-    },
-    body: body.toString(),
+  return withOAuthResponse(opts, opts.tokenUrl, body, async (response) => {
+    // RFC 8628 §3.5: pending/slow_down come back as 4xx with an error code.
+    let json: Record<string, unknown> = {};
+    try {
+      json = await readOAuthObject(response, 'token');
+    } catch {
+      return {
+        status: 'error',
+        error: 'invalid_response',
+        description: `Token endpoint returned invalid JSON object (${response.status})`,
+      };
+    }
+
+    if (response.ok && (typeof json.access_token === 'string' || !nonblankString(json.error))) {
+      try {
+        return { status: 'success', token: tokenFromJson(json) };
+      } catch (error) {
+        return {
+          status: 'error',
+          error: 'invalid_response',
+          description: (error as Error).message,
+        };
+      }
+    }
+
+    const errorCode = nonblankString(json.error) ? json.error : `http_${response.status}`;
+    const description =
+      typeof json.error_description === 'string' ? json.error_description : undefined;
+
+    if (errorCode === 'authorization_pending' || errorCode === 'slow_down') {
+      return { status: 'pending', error: errorCode };
+    }
+
+    return { status: 'error', error: errorCode, description };
   });
-
-  // RFC 8628 §3.5: pending/slow_down come back as 4xx with an error code.
-  let json: Record<string, unknown> = {};
-  try {
-    json = (await response.json()) as Record<string, unknown>;
-  } catch {
-    return {
-      status: 'error',
-      error: 'invalid_response',
-      description: `Token endpoint returned non-JSON (${response.status})`,
-    };
-  }
-
-  if (response.ok && typeof json.access_token === 'string') {
-    return { status: 'success', token: tokenFromJson(json) };
-  }
-
-  const errorCode = (json.error as string | undefined) ?? `http_${response.status}`;
-  const description = json.error_description as string | undefined;
-
-  if (errorCode === 'authorization_pending' || errorCode === 'slow_down') {
-    return { status: 'pending', error: errorCode };
-  }
-
-  return { status: 'error', error: errorCode, description };
 }
 
-export interface RefreshAccessTokenOptions {
+export interface RefreshAccessTokenOptions extends OAuthRequestOptions {
   tokenUrl: string;
   clientId: string;
   refreshToken: string;
-  fetchImpl?: typeof fetch;
 }
 
 /**
@@ -213,37 +222,123 @@ export async function refreshAccessToken(opts: RefreshAccessTokenOptions): Promi
     client_id: opts.clientId,
   });
 
-  const fetchFn = opts.fetchImpl ?? globalThis.fetch;
-  const response = await fetchFn(opts.tokenUrl, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/x-www-form-urlencoded',
-      Accept: 'application/json',
-    },
-    body: body.toString(),
+  return withOAuthResponse(opts, opts.tokenUrl, body, async (response) => {
+    if (!response.ok) {
+      const text = await safeText(response);
+      throw new Error(`Token refresh failed: ${response.status} ${response.statusText}: ${text}`);
+    }
+
+    const json = await readOAuthObject(response, 'token');
+
+    return tokenFromJson(json);
   });
+}
 
-  if (!response.ok) {
-    const text = await safeText(response);
-    throw new Error(`Token refresh failed: ${response.status} ${response.statusText}: ${text}`);
+async function withOAuthResponse<T>(
+  options: OAuthRequestOptions,
+  url: string,
+  body: URLSearchParams,
+  consume: (response: Response) => Promise<T>
+): Promise<T> {
+  const timeoutMs = options.timeoutMs ?? 30_000;
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2_147_483_647) {
+    throw new RangeError('timeoutMs must be an integer between 1 and 2147483647');
   }
-
-  const json = (await response.json()) as Record<string, unknown>;
-  if (typeof json.access_token !== 'string') {
-    throw new Error('Token refresh response missing access_token');
+  options.signal?.throwIfAborted();
+  const controller = new AbortController();
+  const onCallerAbort = () => controller.abort(options.signal?.reason);
+  let rejectAbort!: (reason: unknown) => void;
+  const aborted = new Promise<never>((_resolve, reject) => {
+    rejectAbort = reject;
+  });
+  const onAbort = () => rejectAbort(controller.signal.reason);
+  controller.signal.addEventListener('abort', onAbort, { once: true });
+  options.signal?.addEventListener('abort', onCallerAbort, { once: true });
+  const timer = setTimeout(() => {
+    controller.abort(new DOMException('OAuth request timed out', 'TimeoutError'));
+  }, timeoutMs);
+  try {
+    const work = async () => {
+      const response = await (options.fetchImpl ?? globalThis.fetch)(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          Accept: 'application/json',
+        },
+        body: body.toString(),
+        signal: controller.signal,
+      });
+      const value = await consume(response);
+      controller.signal.throwIfAborted();
+      return value;
+    };
+    // Enforce the lifetime even if a caller-supplied fetch ignores AbortSignal.
+    return await Promise.race([work(), aborted]);
+  } finally {
+    clearTimeout(timer);
+    options.signal?.removeEventListener('abort', onCallerAbort);
+    controller.signal.removeEventListener('abort', onAbort);
   }
-
-  return tokenFromJson(json);
 }
 
 function tokenFromJson(json: Record<string, unknown>): TokenResponse {
+  const accessToken = json.access_token;
+  if (!nonblankString(accessToken)) {
+    throw new Error('Malformed token response: missing or empty access_token');
+  }
+  const expiresIn = json.expires_in;
+  if (
+    expiresIn !== undefined &&
+    (!validSeconds(expiresIn, 0) || !Number.isSafeInteger(expiresIn))
+  ) {
+    throw new Error('Malformed token response: invalid expires_in');
+  }
   return {
-    accessToken: json.access_token as string,
+    accessToken,
     tokenType: typeof json.token_type === 'string' ? json.token_type : undefined,
-    expiresIn: typeof json.expires_in === 'number' ? json.expires_in : undefined,
+    expiresIn,
     refreshToken: typeof json.refresh_token === 'string' ? json.refresh_token : undefined,
     scope: typeof json.scope === 'string' ? json.scope : undefined,
   };
+}
+
+function nonblankString(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+function httpUri(value: unknown): value is string {
+  if (!nonblankString(value)) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' || url.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+function validSeconds(value: unknown, minimum: number): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isFinite(value) &&
+    value >= minimum &&
+    Number.isFinite(new Date(Date.now() + value * 1000).getTime())
+  );
+}
+
+async function readOAuthObject(
+  response: Response,
+  kind: 'device-code' | 'token'
+): Promise<Record<string, unknown>> {
+  let json: unknown;
+  try {
+    json = await response.json();
+  } catch {
+    throw new Error(`Malformed ${kind} response: expected a JSON object`);
+  }
+  if (!json || typeof json !== 'object' || Array.isArray(json)) {
+    throw new Error(`Malformed ${kind} response: expected a JSON object`);
+  }
+  return json as Record<string, unknown>;
 }
 
 async function safeText(response: Response): Promise<string> {

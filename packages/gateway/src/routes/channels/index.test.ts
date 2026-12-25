@@ -609,6 +609,39 @@ describe('Channels Routes', () => {
       );
     });
 
+    it('keeps the stored secret when the client re-submits its masked value', async () => {
+      mockConfigServicesRepo.getByName.mockReturnValue({
+        name: 'telegram_bot',
+        configSchema: [
+          { name: 'bot_token', label: 'Bot Token', type: 'secret', required: true },
+          { name: 'webhook_secret', label: 'Webhook Secret', type: 'secret', required: false },
+          { name: 'allowed_users', label: 'Allowed Users', type: 'string', required: false },
+        ],
+      });
+      mockConfigServicesRepo.getDefaultEntry.mockReturnValue({
+        id: 'entry-1',
+        data: { bot_token: '123456789:REAL-TOKEN-XYZ', webhook_secret: 'hook', allowed_users: '1' },
+      });
+
+      // maskSecret() output as returned by the config read paths
+      const res = await app.request('/channels/channel.telegram/setup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          config: { bot_token: '1234...-XYZ', webhook_secret: '****', allowed_users: '1,2' },
+        }),
+      });
+
+      expect(res.status).toBe(200);
+      expect(mockConfigServicesRepo.updateEntry).toHaveBeenCalledWith('entry-1', {
+        data: {
+          bot_token: '123456789:REAL-TOKEN-XYZ',
+          webhook_secret: 'hook',
+          allowed_users: '1,2',
+        },
+      });
+    });
+
     it('returns 400 when required config fields are missing', async () => {
       mockConfigServicesRepo.getDefaultEntry.mockReturnValue(null);
 

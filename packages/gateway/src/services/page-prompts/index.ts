@@ -83,6 +83,7 @@ When suggesting changes, output the COMPLETE workflow JSON inside a \`\`\`json c
 - **aggregate** — reduce: \`arrayExpression\`, \`operation\`: sum/count/avg/min/max/groupBy/flatten/unique
 - **delay** — pause: \`duration\` + \`unit\` (seconds/minutes/hours). Max 1 hour.
 - **dataStore** — persist: \`operation\`: get/set/delete/list/has, \`key\`, \`value\`, \`namespace\`
+- **schemaValidator** — validate upstream \`data\`: \`schema\` (required; JSON Schema with \`required\`/\`properties\`), \`strict\` (fail node when invalid). Output: \`{ valid, errors, data }\`
 - **notification** — alert: \`message\` (required), \`severity\`: info/warning/error/success
 - **subWorkflow** — nested: \`subWorkflowId\` (required), \`inputMapping\`, \`maxDepth\`
 - **approval** — human gate: \`approvalMessage\`, \`timeoutMinutes\`

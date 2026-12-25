@@ -9,6 +9,8 @@ import type { AgentStatus } from './types';
 // =============================================================================
 
 export const STATUS_COLORS: Record<AgentStatus, string> = {
+  needs_setup: 'bg-amber-500',
+  scheduled: 'bg-blue-500',
   running: 'bg-green-500',
   starting: 'bg-yellow-500',
   waiting: 'bg-yellow-500',
@@ -19,6 +21,8 @@ export const STATUS_COLORS: Record<AgentStatus, string> = {
 };
 
 export const STATUS_LABELS: Record<AgentStatus, string> = {
+  needs_setup: 'Setup required',
+  scheduled: 'Scheduled',
   running: 'Running',
   starting: 'Starting',
   waiting: 'Waiting',
@@ -29,6 +33,8 @@ export const STATUS_LABELS: Record<AgentStatus, string> = {
 };
 
 export const STATUS_TEXT_COLORS: Record<AgentStatus, string> = {
+  needs_setup: 'text-amber-600 dark:text-amber-400',
+  scheduled: 'text-blue-600 dark:text-blue-400',
   running: 'text-green-600 dark:text-green-400',
   starting: 'text-yellow-600 dark:text-yellow-400',
   waiting: 'text-yellow-600 dark:text-yellow-400',

@@ -11,9 +11,10 @@
  * root, from `packages/gateway/`, or from a standalone install.
  */
 
-import { existsSync } from 'fs';
+import { existsSync, realpathSync } from 'fs';
 import { join, dirname, resolve } from 'path';
 import { fileURLToPath } from 'url';
+import { isWithinDirectory } from '../../utils/file-safety.js';
 
 export async function resolveSkillDirectory(pkg: {
   sourcePath?: string;
@@ -67,4 +68,26 @@ async function locateNpmPackageDirectory(npmPackage: string): Promise<string | n
   }
 
   return null;
+}
+
+/**
+ * Resolve `relativePath` inside `skillDir` and return the canonical file path, or null when it
+ * escapes the directory. The lexical check alone is not enough: a symlink/junction inside the
+ * skill (git-cloned skills keep them) would let the read leave the directory.
+ */
+export function resolveContainedPath(skillDir: string, relativePath: string): string | null {
+  const filePath = resolve(skillDir, relativePath);
+  if (!isWithinDirectory(skillDir, filePath)) return null;
+  try {
+    return isWithinDirectory(realpathSync(skillDir), realpathSync(filePath)) ? filePath : null;
+  } catch (err) {
+    // A missing file stays inside the lexical check above; the caller reports "not found".
+    return (err as NodeJS.ErrnoException).code === 'ENOENT' ? filePath : null;
+  }
+}
+
+/** Parse a tool-supplied limit into an integer in [1, max]; non-numeric or non-positive input falls back to `fallback`. */
+export function clampLimit(value: unknown, fallback: number, max: number): number {
+  const n = parseInt(String(value ?? ''), 10);
+  return Number.isFinite(n) && n >= 1 ? Math.min(n, max) : fallback;
 }

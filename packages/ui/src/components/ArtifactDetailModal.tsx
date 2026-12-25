@@ -66,9 +66,10 @@ export function sanitizeArtifactForNewTab(content: string, type: 'html' | 'svg')
 
   // Browsers strip TAB/LF/CR from URLs before scheme parsing, so a value like
   // "java\tscript:alert(1)" executes even though it never matches a naive
-  // prefix test — detect the scheme on the stripped form (round 60).
+  // prefix test — detect the scheme on the stripped form (round 60). The URL parser
+  // also drops ALL leading C0 controls/space, so "\x01javascript:" is a live script URL.
   const isDangerousUrl = (value: string): boolean =>
-    /^\s*(?:javascript|data):/i.test(value.replace(/[\t\n\r]/g, ''));
+    /^[\u0000- \s]*(?:javascript|data):/i.test(value.replace(/[\t\n\r]/g, ''));
 
   // Attributes a browser resolves as URLs and which can carry a scripting
   // scheme. action/formaction/data/poster/background were previously missed —
@@ -92,7 +93,12 @@ export function sanitizeArtifactForNewTab(content: string, type: 'html' | 'svg')
         el.removeAttribute(attr.name);
         continue;
       }
-      if (URL_ATTRS.has(name) && isDangerousUrl(attr.value)) {
+      // Match by localName too: in an SVG (XML) artifact the XLink href may use ANY
+      // prefix bound to the XLink namespace (`x:href`), not just `xlink:`.
+      if (
+        (URL_ATTRS.has(name) || URL_ATTRS.has(attr.localName.toLowerCase())) &&
+        isDangerousUrl(attr.value)
+      ) {
         el.removeAttribute(attr.name);
       }
     }

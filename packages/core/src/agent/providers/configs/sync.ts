@@ -250,6 +250,9 @@ function getProviderDataDir(): string {
 
 const MODELS_DEV_API = 'https://models.dev/api.json';
 
+/** A provider id is used as `<id>.json`: one path segment, no leading dot. */
+const SAFE_PROVIDER_ID = /^[a-z0-9][a-z0-9._-]*$/i;
+
 /**
  * Models.dev API response types
  */
@@ -270,9 +273,13 @@ interface ModelsDevModel {
     output?: string[];
   };
   open_weights?: boolean;
+  /** 'alpha' | 'beta' | 'deprecated'; absent for generally available models */
+  status?: string;
   cost?: {
     input?: number;
     output?: number;
+    cache_read?: number;
+    cache_write?: number;
     unit?: string;
   };
   limit?: {
@@ -347,10 +354,42 @@ function convertModel(modelId: string, model: ModelsDevModel, isFirst: boolean):
     maxOutput: model.limit?.output ?? 4096,
     inputPrice: model.cost?.input ?? 0,
     outputPrice: model.cost?.output ?? 0,
+    ...(model.cost?.cache_read !== undefined && { cacheReadPrice: model.cost.cache_read }),
+    ...(model.cost?.cache_write !== undefined && { cacheWritePrice: model.cost.cache_write }),
+    ...(model.temperature === false && { temperature: false as const }),
     capabilities: mapCapabilities(model),
     default: isFirst, // First model is default
     releaseDate: model.release_date,
   };
+}
+
+/**
+ * The newest model an assistant can actually run on: text output, tool calls,
+ * not deprecated or pre-release. Of models released together the shortest id
+ * wins, which skips specialised variants (`-healthcare`, `-highspeed`).
+ * A provider's own models win over ones it resells (MiniMax also lists DeepSeek).
+ * Falls back to the newest model when a provider has no such model.
+ */
+function pickDefaultModel(
+  providerId: string,
+  newestFirst: ModelConfig[],
+  source: Record<string, ModelsDevModel>
+): ModelConfig | undefined {
+  const byId = new Map(Object.entries(source).map(([key, m]) => [m.id ?? key, m]));
+  const usable = newestFirst.filter((m) => {
+    const model = byId.get(m.id);
+    return (
+      model?.tool_call && !model.status && (model.modalities?.output ?? ['text']).includes('text')
+    );
+  });
+  const brand = providerId.split('-')[0]!.toLowerCase();
+  const own = usable.filter((m) => !m.id.includes('/') && m.id.toLowerCase().startsWith(brand));
+  const candidates = own.length > 0 ? own : usable;
+  const newest = candidates[0];
+  if (!newest) return newestFirst[0];
+  return candidates
+    .filter((m) => m.releaseDate === newest.releaseDate)
+    .reduce((best, m) => (m.id.length < best.id.length ? m : best));
 }
 
 /**
@@ -377,14 +416,8 @@ function convertProvider(providerId: string, provider: ModelsDevProvider): Provi
     return a.name.localeCompare(b.name);
   });
 
-  // Mark first model as default after sorting
-  if (models.length > 0 && models[0]) {
-    models[0].default = true;
-    for (let i = 1; i < models.length; i++) {
-      const m = models[i];
-      if (m) m.default = false;
-    }
-  }
+  const defaultModel = pickDefaultModel(providerId, models, provider.models ?? {});
+  for (const m of models) m.default = m === defaultModel;
 
   // Determine API key env var
   const apiKeyEnv = provider.env?.[0] ?? `${providerId.toUpperCase().replace(/-/g, '_')}_API_KEY`;
@@ -429,6 +462,10 @@ export function syncProvider(
   providerData: ModelsDevProvider,
   outputDir?: string
 ): ProviderConfig {
+  // The id becomes a file name and comes from the remote payload / request body.
+  if (!SAFE_PROVIDER_ID.test(providerId)) {
+    throw new Error(`Refusing to sync provider with unsafe id: ${JSON.stringify(providerId)}`);
+  }
   const newConfig = convertProvider(providerId, providerData);
   const dir = outputDir ?? getProviderDataDir();
 
@@ -505,7 +542,8 @@ export async function syncProviders(
   let totalModels = 0;
 
   for (const providerId of providerIds) {
-    const providerData = data[providerId];
+    // Own keys only: `constructor` / `__proto__` must not resolve to Object internals.
+    const providerData = Object.hasOwn(data, providerId) ? data[providerId] : undefined;
     if (!providerData) {
       notFound.push(providerId);
       continue;

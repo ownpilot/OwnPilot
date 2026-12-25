@@ -1,13 +1,4 @@
-/**
- * SoulEditor — embedded soul editor for the Agent Profile page.
- *
- * Instead of duplicating the 1400-line SoulEditorPage, this component
- * wraps the essential editing functionality: loads a soul by agentId,
- * provides tab-based editing with dirty state tracking, and save/discard.
- *
- * The full SoulEditorPage remains available at /souls for direct access.
- * This is a simplified inline version for the profile page context.
- */
+/** Scheduled profile settings editor shared by the profile detail view. */
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { soulsApi } from '../../../api/endpoints/souls';
@@ -19,6 +10,7 @@ import { CyclesTab } from './CyclesTab';
 
 interface Props {
   agentId: string;
+  onSaved?: (profile: AgentSoul) => void;
 }
 
 type TabId =
@@ -49,7 +41,7 @@ function deepClone<T>(obj: T): T {
   return JSON.parse(JSON.stringify(obj));
 }
 
-export function SoulEditor({ agentId }: Props) {
+export function SoulEditor({ agentId, onSaved }: Props) {
   const toast = useToast();
   const [soul, setSoul] = useState<AgentSoul | null>(null);
   const [edited, setEdited] = useState<AgentSoul | null>(null);
@@ -104,12 +96,13 @@ export function SoulEditor({ agentId }: Props) {
       toast.success('Soul saved');
       setSoul(updated);
       setEdited(deepClone(updated));
+      onSaved?.(updated);
     } catch {
       toast.error('Failed to save');
     } finally {
       setIsSaving(false);
     }
-  }, [edited, toast]);
+  }, [edited, toast, onSaved]);
 
   const handleDiscard = useCallback(() => {
     if (soul) setEdited(deepClone(soul));
@@ -125,11 +118,12 @@ export function SoulEditor({ agentId }: Props) {
       toast.success('Feedback applied');
       setSoul(updated);
       setEdited(deepClone(updated));
+      onSaved?.(updated);
       setFeedbackContent('');
     } catch {
       toast.error('Failed to apply feedback');
     }
-  }, [soul, feedbackType, feedbackContent, toast]);
+  }, [soul, feedbackType, feedbackContent, toast, onSaved]);
 
   if (isLoading) {
     return (
@@ -150,7 +144,7 @@ export function SoulEditor({ agentId }: Props) {
   }
 
   return (
-    <div className="space-y-4 w-full min-w-[800px] max-w-4xl">
+    <div className="space-y-4 w-full min-w-0 max-w-4xl">
       {/* Dirty state bar */}
       {isDirty && (
         <div className="flex items-center gap-3 p-3 bg-warning/10 border border-warning/30 rounded-lg">

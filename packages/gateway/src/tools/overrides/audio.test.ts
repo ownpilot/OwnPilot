@@ -7,7 +7,8 @@
  * callWhisperTranscribe), and the registration function.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { EventEmitter } from 'node:events';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // ---------------------------------------------------------------------------
 // Hoisted mocks
@@ -32,9 +33,11 @@ const mockFsWriteFile = vi.hoisted(() => vi.fn());
 const mockFsMkdir = vi.hoisted(() => vi.fn());
 const mockFsAccess = vi.hoisted(() => vi.fn());
 const mockFsReaddir = vi.hoisted(() => vi.fn());
+const mockFsUnlink = vi.hoisted(() => vi.fn());
 
 // child_process mocks
 const mockExecFile = vi.hoisted(() => vi.fn());
+const mockSpawn = vi.hoisted(() => vi.fn());
 
 // fetch mock
 const mockFetch = vi.hoisted(() => vi.fn());
@@ -42,6 +45,17 @@ const mockFetch = vi.hoisted(() => vi.fn());
 // ---------------------------------------------------------------------------
 // Module mocks
 // ---------------------------------------------------------------------------
+
+// Keyed provider calls (and URL-source downloads) go through the real safeFetch.
+// Keep its DNS step hermetic: every hostname resolves to a public address unless
+// a test overrides it. The sync isBlockedUrl stays real (literal private IPs).
+const mockIsPrivateUrlAsync = vi.hoisted(() => vi.fn());
+const mockResolvePublicAddressesFresh = vi.hoisted(() => vi.fn());
+vi.mock('../../utils/ssrf.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../utils/ssrf.js')>()),
+  isPrivateUrlAsync: (...args: unknown[]) => mockIsPrivateUrlAsync(...args),
+  resolvePublicAddressesFresh: (...args: unknown[]) => mockResolvePublicAddressesFresh(...args),
+}));
 
 vi.mock('../../db/repositories/config-services.js', () => ({
   configServicesRepo: {
@@ -87,6 +101,7 @@ vi.mock('node:fs/promises', () => ({
   mkdir: (...args: unknown[]) => mockFsMkdir(...args),
   access: (...args: unknown[]) => mockFsAccess(...args),
   readdir: (...args: unknown[]) => mockFsReaddir(...args),
+  unlink: (...args: unknown[]) => mockFsUnlink(...args),
 }));
 
 vi.mock('node:path', () => ({
@@ -132,6 +147,7 @@ vi.mock('../../utils/file-safety.js', () => ({
 
 vi.mock('node:child_process', () => ({
   execFile: mockExecFile,
+  spawn: mockSpawn,
 }));
 
 vi.mock('node:util', () => ({
@@ -152,7 +168,13 @@ vi.mock('node:util', () => ({
 // Import under test
 // ---------------------------------------------------------------------------
 
-import { diagnoseAudioSetup, registerAudioOverrides } from './audio.js';
+import {
+  callElevenLabsTTS,
+  callLocalPiperTTS,
+  callOpenAITTS,
+  diagnoseAudioSetup,
+  registerAudioOverrides,
+} from './audio.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -265,6 +287,8 @@ let executors: Record<string, Executor>;
 beforeEach(async () => {
   vi.clearAllMocks();
   vi.stubGlobal('fetch', mockFetch);
+  mockIsPrivateUrlAsync.mockResolvedValue(false);
+  mockResolvePublicAddressesFresh.mockResolvedValue([{ address: '93.184.216.34', family: 4 }]);
   mockUpsert.mockResolvedValue(undefined);
   mockFsMkdir.mockResolvedValue(undefined);
   mockFsWriteFile.mockResolvedValue(undefined);
@@ -376,22 +400,22 @@ describe('tryUpdateExecutor', () => {
   });
 
   it('should log success on base name override', async () => {
-    mockLogInfo.mockClear();
+    mockLogDebug.mockClear();
     const mockRegistry = {
       updateExecutor: vi.fn(() => true),
     };
     await registerAudioOverrides(mockRegistry as never);
-    expect(mockLogInfo).toHaveBeenCalledWith(expect.stringContaining('Overrode text_to_speech'));
-    expect(mockLogInfo).toHaveBeenCalledWith(expect.stringContaining('Overrode speech_to_text'));
+    expect(mockLogDebug).toHaveBeenCalledWith(expect.stringContaining('Overrode text_to_speech'));
+    expect(mockLogDebug).toHaveBeenCalledWith(expect.stringContaining('Overrode speech_to_text'));
   });
 
   it('should log success with core. prefix when fallback works', async () => {
-    mockLogInfo.mockClear();
+    mockLogDebug.mockClear();
     const mockRegistry = {
       updateExecutor: vi.fn((name: string) => name.startsWith('core.')),
     };
     await registerAudioOverrides(mockRegistry as never);
-    expect(mockLogInfo).toHaveBeenCalledWith(
+    expect(mockLogDebug).toHaveBeenCalledWith(
       expect.stringContaining('Overrode core.text_to_speech')
     );
   });
@@ -2104,5 +2128,220 @@ describe('edge cases', () => {
       defaultContext
     );
     expect(elResult.content.model).toBe('elevenlabs');
+  });
+});
+
+// ============================================================================
+// Configured base_url SSRF / API-key exfil guard (F540)
+// ============================================================================
+
+describe('configured base_url SSRF guard', () => {
+  afterEach(() => {
+    delete process.env.OWNPILOT_ALLOW_LOCAL_LLM_URL;
+  });
+
+  it('does not send the API key to a loopback base_url (text_to_speech)', async () => {
+    setupDedicatedAudioConfig({ base_url: 'http://127.0.0.1:2022' });
+
+    const result = await executors.text_to_speech!({ text: 'Hello' }, defaultContext);
+
+    expect(result.isError).toBe(true);
+    expect(result.content.error).toContain('OWNPILOT_ALLOW_LOCAL_LLM_URL');
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it('does not send the API key to a hostname that resolves privately (speech_to_text)', async () => {
+    setupDedicatedAudioConfig({ base_url: 'https://rebind.example' });
+    mockIsPrivateUrlAsync.mockResolvedValue(true);
+    mockResolvePublicAddressesFresh.mockResolvedValue(null);
+    mockFsStat.mockResolvedValue({ size: 1024 });
+    mockFsReadFile.mockResolvedValue(Buffer.from('audio'));
+
+    const result = await executors.speech_to_text!({ source: '/audio/test.mp3' }, defaultContext);
+
+    expect(result.isError).toBe(true);
+    expect(result.content.error).toContain('private/internal');
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it('allows an intentionally local keyed endpoint with OWNPILOT_ALLOW_LOCAL_LLM_URL=true', async () => {
+    process.env.OWNPILOT_ALLOW_LOCAL_LLM_URL = 'true';
+    setupDedicatedAudioConfig({ base_url: 'http://127.0.0.1:2022' });
+    mockFetch.mockResolvedValue(makeFetchResponse({ body: Buffer.from('audio').buffer }));
+    mockFsStat.mockResolvedValue({ size: 1024 });
+
+    const result = await executors.text_to_speech!({ text: 'Hello' }, defaultContext);
+
+    expect(result.isError).toBe(false);
+    expect(mockFetch.mock.calls[0]![0]).toBe('http://127.0.0.1:2022/v1/audio/speech');
+  });
+});
+
+describe('TTS cancellation signal (F662)', () => {
+  afterEach(() => {
+    delete process.env.OWNPILOT_ALLOW_LOCAL_LLM_URL;
+  });
+
+  it('keyed safeFetch path: the provider request aborts when the caller signal aborts', async () => {
+    mockFetch.mockResolvedValue(makeFetchResponse({ body: Buffer.from('audio').buffer }));
+    const caller = new AbortController();
+
+    await callOpenAITTS(
+      'sk',
+      'https://api.openai.com',
+      'hi',
+      'alloy',
+      'tts-1',
+      1,
+      'mp3',
+      caller.signal
+    );
+    await callElevenLabsTTS('xi', 'https://api.elevenlabs.io', 'hi', 'alloy', caller.signal);
+
+    const sent = mockFetch.mock.calls.map((call) => (call[1] as RequestInit).signal!);
+    expect(sent).toHaveLength(2);
+    expect(sent.every((s) => s instanceof AbortSignal && !s.aborted)).toBe(true);
+    caller.abort();
+    // Combined with the provider timeout, so not the same object — but it follows the caller.
+    expect(sent.every((s) => s.aborted)).toBe(true);
+  });
+
+  it('opt-in plain fetch path forwards the caller signal as-is', async () => {
+    process.env.OWNPILOT_ALLOW_LOCAL_LLM_URL = 'true';
+    mockFetch.mockResolvedValue(makeFetchResponse({ body: Buffer.from('audio').buffer }));
+    const caller = new AbortController();
+
+    await callOpenAITTS(
+      'sk',
+      'http://127.0.0.1:2022',
+      'hi',
+      'alloy',
+      'tts-1',
+      1,
+      'mp3',
+      caller.signal
+    );
+    await callElevenLabsTTS('xi', 'http://127.0.0.1:2022', 'hi', 'alloy', caller.signal);
+
+    expect((mockFetch.mock.calls[0]![1] as RequestInit).signal).toBe(caller.signal);
+    expect((mockFetch.mock.calls[1]![1] as RequestInit).signal).toBe(caller.signal);
+  });
+});
+
+describe('TTS tool cancellation and local Piper lifecycle (F710-F713)', () => {
+  /** Fake piper child: kill() closes it like a terminated process. */
+  function makeFakePiper() {
+    const child = new EventEmitter() as EventEmitter & {
+      stdin: EventEmitter & { end: ReturnType<typeof vi.fn> };
+      stderr: EventEmitter;
+      kill: ReturnType<typeof vi.fn>;
+    };
+    child.stdin = Object.assign(new EventEmitter(), { end: vi.fn() });
+    child.stderr = new EventEmitter();
+    child.kill = vi.fn((sig: string) => {
+      queueMicrotask(() => child.emit('close', null, sig));
+      return true;
+    });
+    mockSpawn.mockReturnValueOnce(child);
+    return child;
+  }
+
+  const piperConfig = {
+    baseUrl: 'http://127.0.0.1:2022',
+    providerType: 'local',
+    localTtsCommand: 'piper',
+    localTtsModel: 'voices/tr_TR.onnx',
+  };
+  const spawned = async () => {
+    while (mockSpawn.mock.calls.length === 0) await new Promise((r) => setImmediate(r));
+    return mockSpawn.mock.calls[0]![1] as string[];
+  };
+
+  beforeEach(() => {
+    mockFsUnlink.mockResolvedValue(undefined);
+    mockFsReadFile.mockResolvedValue(Buffer.from('wav'));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    delete process.env.OWNPILOT_ALLOW_LOCAL_LLM_URL;
+  });
+
+  it('text_to_speech forwards the agent cancellation signal to the provider request', async () => {
+    // Regression (F710): a cancelled chat/claw must stop the billed TTS request.
+    setupDedicatedAudioConfig();
+    mockFetch.mockResolvedValue(makeFetchResponse({ body: Buffer.from('audio').buffer }));
+    mockFsStat.mockResolvedValue({ size: 5 });
+    const agent = new AbortController();
+
+    await executors.text_to_speech!({ text: 'hi' }, { ...defaultContext, signal: agent.signal });
+    const sent = (mockFetch.mock.calls[0]![1] as RequestInit).signal!;
+    expect(sent.aborted).toBe(false);
+    agent.abort();
+    expect(sent.aborted).toBe(true);
+
+    process.env.OWNPILOT_ALLOW_LOCAL_LLM_URL = 'true';
+    setupDedicatedAudioConfig({ provider_type: 'elevenlabs', base_url: 'http://127.0.0.1:1' });
+    const second = new AbortController();
+    await executors.text_to_speech!({ text: 'hi' }, { ...defaultContext, signal: second.signal });
+    expect((mockFetch.mock.calls[1]![1] as RequestInit).signal).toBe(second.signal);
+  });
+
+  it('cancelling the tool kills a hung local piper and removes its temp file', async () => {
+    // Regression (F711/F713): the call used to stay pending forever.
+    setupLocalAudioConfig();
+    const child = makeFakePiper();
+    const agent = new AbortController();
+
+    const run = executors.text_to_speech!(
+      { text: 'hi' },
+      { ...defaultContext, signal: agent.signal }
+    );
+    const args = await spawned();
+    agent.abort();
+    const result = await run;
+
+    expect(child.kill).toHaveBeenCalledWith('SIGKILL');
+    expect(result.isError).toBe(true);
+    expect(result.content.error).toMatch(/abort/i);
+    expect(mockFsUnlink).toHaveBeenCalledWith(args[args.indexOf('--output_file') + 1]);
+  });
+
+  it('kills a hung local piper after the timeout even without a caller signal', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const child = makeFakePiper();
+    const run = callLocalPiperTTS(piperConfig, 'hi', 'alloy', 1);
+    const outcome = run.catch((e: Error) => e.message);
+    await spawned();
+
+    await vi.advanceTimersByTimeAsync(299_999);
+    expect(child.kill).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(child.kill).toHaveBeenCalledWith('SIGKILL');
+    expect(await outcome).toBe('Local Piper TTS timed out after 300s');
+  });
+
+  it('does not spawn piper for an already-cancelled call', async () => {
+    const ac = new AbortController();
+    ac.abort();
+    await expect(callLocalPiperTTS(piperConfig, 'hi', 'alloy', 1, ac.signal)).rejects.toThrow(
+      /abort/i
+    );
+    expect(mockSpawn).not.toHaveBeenCalled();
+  });
+
+  it('a stdin write error from an early-exiting piper is handled, and the temp file removed', async () => {
+    // Regression (F712/F713): an unhandled stdin EPIPE became an uncaughtException
+    // (gateway shutdown); a failed run left its partial WAV in the temp dir.
+    const child = makeFakePiper();
+    const run = callLocalPiperTTS(piperConfig, 'x'.repeat(200_000), 'alloy', 1);
+    const args = await spawned();
+
+    expect(() => child.stdin.emit('error', new Error('write EPIPE'))).not.toThrow();
+    child.stderr.emit('data', 'model not found');
+    child.emit('close', 1, null);
+
+    await expect(run).rejects.toThrow('Piper exited with code 1: model not found');
+    expect(mockFsUnlink).toHaveBeenCalledWith(args[args.indexOf('--output_file') + 1]);
   });
 });

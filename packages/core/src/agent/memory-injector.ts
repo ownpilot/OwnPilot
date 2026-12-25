@@ -101,6 +101,8 @@ const PROFILE_CACHE_TTL_MS = 5 * 60 * 1000;
 export class MemoryInjector {
   private readonly composer: PromptComposer;
   private readonly profileCache = new Map<string, CachedProfile>();
+  /** Token of the latest in-flight load per user; invalidateCache() revokes it. */
+  private readonly inflightLoads = new Map<string, symbol>();
 
   constructor() {
     this.composer = new PromptComposer();
@@ -115,6 +117,8 @@ export class MemoryInjector {
       return cached;
     }
 
+    const token = Symbol(userId);
+    this.inflightLoads.set(userId, token);
     try {
       const memoryStore = await getPersonalMemoryStore(userId);
       const profile = await memoryStore.getProfile();
@@ -128,18 +132,25 @@ export class MemoryInjector {
         cachedAt: Date.now(),
       };
 
-      this.profileCache.set(userId, entry);
+      // Only cache if no invalidateCache() (or newer load) happened while this
+      // load was in flight — otherwise this pre-update snapshot would be
+      // re-cached for the full TTL after the invalidation.
+      if (this.inflightLoads.get(userId) === token) {
+        this.profileCache.set(userId, entry);
 
-      // Limit cache size to 20 users
-      if (this.profileCache.size > 20) {
-        const oldest = this.profileCache.keys().next().value;
-        if (oldest) this.profileCache.delete(oldest);
+        // Limit cache size to 20 users
+        if (this.profileCache.size > 20) {
+          const oldest = this.profileCache.keys().next().value;
+          if (oldest) this.profileCache.delete(oldest);
+        }
       }
 
       return entry;
     } catch (error) {
       log.warn('Failed to load user memory:', error);
       return null;
+    } finally {
+      if (this.inflightLoads.get(userId) === token) this.inflightLoads.delete(userId);
     }
   }
 
@@ -148,6 +159,7 @@ export class MemoryInjector {
    */
   invalidateCache(userId: string): void {
     this.profileCache.delete(userId);
+    this.inflightLoads.delete(userId);
   }
 
   /**

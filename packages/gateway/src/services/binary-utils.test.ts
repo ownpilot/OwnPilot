@@ -213,6 +213,25 @@ describe('validateCwd', () => {
     expect(require('node:path').isAbsolute(result)).toBe(true);
   });
 
+  it('accepts a directory whose NAME contains ".." (not a traversal segment)', () => {
+    // Regression: the old substring check rejected names like "a..b" even
+    // though resolve() had already removed every real ".." segment.
+    const fs = require('node:fs') as typeof import('node:fs');
+    const path = require('node:path') as typeof import('node:path');
+    const os = require('node:os') as typeof import('node:os');
+    const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'cwd-dotdot-')));
+    try {
+      const dotted = path.join(root, 'a..b');
+      fs.mkdirSync(dotted);
+      expect(validateCwd(dotted)).toBe(dotted);
+      expect(validateCwd(dotted, [root])).toBe(dotted);
+      // A real escape out of the allowed root is still refused.
+      expect(() => validateCwd(path.join(root, '..'), [root])).toThrow();
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('throws if directory does not exist', () => {
     expect(() => validateCwd('/nonexistent/path/that/does/not/exist/xyz123')).toThrow(
       'Working directory does not exist'
@@ -242,6 +261,54 @@ describe('validateCwd', () => {
     expect(() => validateCwd(cwd, ['/some/other/path/that/exists'])).toThrow(
       'is not within any allowed directory'
     );
+  });
+
+  describe('real-path containment (F660/F661)', () => {
+    const fs = require('node:fs') as typeof import('node:fs');
+    const path = require('node:path') as typeof import('node:path');
+    const os = require('node:os') as typeof import('node:os');
+    // Junctions need no privilege on Windows; plain dir symlinks elsewhere.
+    const linkType = process.platform === 'win32' ? 'junction' : 'dir';
+    let root = '';
+
+    beforeEach(() => {
+      root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'validate-cwd-')));
+      fs.mkdirSync(path.join(root, 'allowed', 'repo'), { recursive: true });
+      fs.mkdirSync(path.join(root, 'outside'), { recursive: true });
+    });
+    afterEach(() => {
+      fs.rmSync(root, { recursive: true, force: true });
+    });
+
+    it('rejects a link inside an allowed directory that points outside it', () => {
+      const escape = path.join(root, 'allowed', 'repo', 'escape');
+      fs.symlinkSync(path.join(root, 'outside'), escape, linkType);
+
+      expect(() => validateCwd(escape, [path.join(root, 'allowed')])).toThrow(
+        'is not within any allowed directory'
+      );
+    });
+
+    it('accepts a link that stays inside and returns the real path', () => {
+      const inner = path.join(root, 'allowed', 'inner');
+      fs.symlinkSync(path.join(root, 'allowed', 'repo'), inner, linkType);
+
+      expect(validateCwd(inner, [path.join(root, 'allowed')])).toBe(
+        path.join(root, 'allowed', 'repo')
+      );
+    });
+
+    it('does not treat a case-variant sibling as allowed on a case-sensitive filesystem', () => {
+      fs.mkdirSync(path.join(root, 'Work'));
+      fs.mkdirSync(path.join(root, 'work'), { recursive: true });
+      const distinct =
+        fs.statSync(path.join(root, 'Work')).ino !== fs.statSync(path.join(root, 'work')).ino;
+      if (!distinct) return; // case-insensitive filesystem (Windows/macOS default): same directory
+
+      expect(() => validateCwd(path.join(root, 'work'), [path.join(root, 'Work')])).toThrow(
+        'is not within any allowed directory'
+      );
+    });
   });
 });
 
@@ -512,6 +579,78 @@ describe('spawnCliProcess', () => {
 
     await expect(promise).rejects.toThrow('timed out');
     expect(proc.kill).toHaveBeenCalledWith('SIGKILL');
+
+    vi.useRealTimers();
+  });
+
+  it('sends SIGKILL to a child that traps SIGTERM even though proc.killed is true', async () => {
+    // Regression (F602): Node sets `proc.killed = true` once SIGTERM is delivered,
+    // even if the child ignores it. Checking `proc.killed` skipped the SIGKILL and
+    // the promise never settled.
+    vi.useFakeTimers();
+
+    const proc = new EventEmitter() as EventEmitter & {
+      stdout: EventEmitter;
+      stderr: EventEmitter;
+      kill: ReturnType<typeof vi.fn>;
+      killed: boolean;
+    };
+    proc.stdout = new EventEmitter();
+    proc.stderr = new EventEmitter();
+    proc.killed = false;
+    proc.kill = vi.fn((signal?: string) => {
+      proc.killed = true; // signal delivered; process still running unless SIGKILL
+      if (signal === 'SIGKILL') {
+        queueMicrotask(() => {
+          proc.emit('exit', null, 'SIGKILL');
+          proc.emit('close', null, 'SIGKILL');
+        });
+      }
+      return true;
+    });
+    mockSpawn.mockReturnValue(proc);
+
+    const promise = spawnCliProcess('traps-sigterm', [], { env: {}, timeout: 500 });
+    const settled = promise.catch((e: Error) => e.message);
+
+    await vi.advanceTimersByTimeAsync(600);
+    expect(proc.kill).toHaveBeenCalledWith('SIGTERM');
+    await vi.advanceTimersByTimeAsync(5000);
+
+    expect(proc.kill).toHaveBeenCalledWith('SIGKILL');
+    await expect(settled).resolves.toBe('Process timed out after 500ms');
+
+    vi.useRealTimers();
+  });
+
+  it('does not SIGKILL a child that already exited during the grace period', async () => {
+    vi.useFakeTimers();
+
+    const proc = new EventEmitter() as EventEmitter & {
+      stdout: EventEmitter;
+      stderr: EventEmitter;
+      kill: ReturnType<typeof vi.fn>;
+      killed: boolean;
+    };
+    proc.stdout = new EventEmitter();
+    proc.stderr = new EventEmitter();
+    proc.killed = false;
+    proc.kill = vi.fn(() => {
+      proc.killed = true;
+      return true;
+    });
+    mockSpawn.mockReturnValue(proc);
+
+    const settled = spawnCliProcess('slow-exit', [], { env: {}, timeout: 500 }).catch(
+      (e: Error) => e.message
+    );
+    await vi.advanceTimersByTimeAsync(600);
+    proc.emit('exit', 0, null); // exited; 'close' still pending on open stdio
+    await vi.advanceTimersByTimeAsync(5000);
+
+    expect(proc.kill).not.toHaveBeenCalledWith('SIGKILL');
+    proc.emit('close', 0, null);
+    await expect(settled).resolves.toBe('Process timed out after 500ms');
 
     vi.useRealTimers();
   });

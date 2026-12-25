@@ -19,6 +19,9 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { isOwnPilotPath } from '../../security/self-protection.js';
 
+/** Dangling-symlink chain length at which resolution fails closed (matches the usual OS ELOOP bound). */
+const MAX_SYMLINK_HOPS = 40;
+
 /**
  * Get allowed base directories for file operations (security)
  * For self-hosted single-user setups, workspace and temp dirs are allowed
@@ -58,11 +61,27 @@ export function getWorkspaceDir(workspaceDir?: string): string {
 export async function realpathNearestExistingAncestor(target: string): Promise<string> {
   let current = path.resolve(target);
   const trailing: string[] = [];
+  let hops = 0;
   for (;;) {
     try {
       const real = await fs.realpath(current);
       return trailing.length ? path.join(real, ...trailing) : real;
     } catch {
+      // A DANGLING symlink also makes realpath fail, but the link is not a
+      // missing path: a later write follows it and creates its target. Follow
+      // the link by hand so the caller range-checks where the write will land
+      // instead of the directory that merely holds the link.
+      let linkTarget: string | null = null;
+      try {
+        if ((await fs.lstat(current)).isSymbolicLink()) linkTarget = await fs.readlink(current);
+      } catch {
+        /* lstat failed: genuinely missing, fall through to the parent */
+      }
+      if (linkTarget !== null) {
+        if (++hops > MAX_SYMLINK_HOPS) throw new Error('Too many levels of symbolic links');
+        current = path.resolve(path.dirname(current), linkTarget);
+        continue;
+      }
       const parent = path.dirname(current);
       if (parent === current) {
         // Reached the filesystem root without an existing ancestor — fall back
@@ -118,7 +137,11 @@ export async function isPathAllowedAsync(
     const allowedPaths = getAllowedPaths(workspaceDir);
 
     for (const allowed of allowedPaths) {
-      const resolvedAllowed = path.resolve(allowed);
+      // Canonicalize the allow-list entry the same way as the target: the target
+      // went through realpath (symlinks resolved, filesystem letter case), so a
+      // verbatim entry reached through a symlink/junction or spelled in another
+      // case would never match and every path under it would be denied.
+      const resolvedAllowed = await realpathNearestExistingAncestor(allowed);
 
       // Normalize separators for cross-platform comparison (Windows backslash → forward slash)
       const normalizedPath = resolvedPath.replace(/\\/g, '/');

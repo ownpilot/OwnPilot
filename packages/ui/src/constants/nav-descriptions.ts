@@ -26,7 +26,7 @@ export const NAV_DESCRIPTIONS: Record<string, string> = {
   '/plans': 'AI-generated step-by-step action plans',
   '/triggers': 'Automate actions on events or schedules',
   '/workflows': 'Build and run multi-step automations',
-  '/autonomous': 'Souls, crews, and heartbeat-driven persistent agents',
+  '/autonomous': 'Scheduled profiles and team coordination',
   '/claws': 'Unified autonomous agent runtime (single-shot, interval, continuous)',
   '/mission-control':
     'Single-pane operator view of every Claw — live state, escalations, plan activity',
@@ -43,7 +43,15 @@ export const NAV_DESCRIPTIONS: Record<string, string> = {
   '/plugins': 'Extend OwnPilot with community plugins',
 
   // System
-  '/agents': 'Reusable agent presets (profile templates, not running instances)',
+  '/agents': 'Agent runners, code sessions, profiles, teams, and activity',
+  '/agents/runners': 'Run and monitor autonomous tasks',
+  '/agents/code': 'Start and manage external coding sessions',
+  '/agents/profiles': 'Configure shared agent identities and behavior',
+  '/agents/profiles/scheduled': 'Configure schedules for autonomous profiles',
+  '/agents/teams': 'Coordinate agents on shared tasks',
+  '/agents/tasks': 'Review scheduled and delegated work',
+  '/agents/activity': 'Inspect recent agent runs and events',
+  '/agents/activity/metrics': 'Track agent runtime metrics',
   '/wizards': 'Guided setup flows for new features',
   '/workspaces': 'Manage file and project workspaces',
   '/custom-data': 'Define and query your custom data types',

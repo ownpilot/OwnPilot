@@ -90,6 +90,39 @@ CREATE TABLE IF NOT EXISTS agent_crew_members (
   PRIMARY KEY (crew_id, agent_id)
 );
 
+-- Crew shared memory + task queue (crew memory/task tools, crew routes).
+-- Previously only in archive/019_claw_crew_enhancements.sql, so fresh
+-- installs never had them.
+CREATE TABLE IF NOT EXISTS crew_shared_memory (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  crew_id UUID NOT NULL REFERENCES agent_crews(id) ON DELETE CASCADE,
+  agent_id TEXT NOT NULL,
+  category VARCHAR(50) NOT NULL DEFAULT 'general',
+  title VARCHAR(200) NOT NULL,
+  content TEXT NOT NULL,
+  metadata JSONB DEFAULT '{}',
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS crew_task_queue (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  crew_id UUID NOT NULL REFERENCES agent_crews(id) ON DELETE CASCADE,
+  created_by TEXT NOT NULL,
+  claimed_by TEXT,
+  task_name VARCHAR(200) NOT NULL,
+  description TEXT NOT NULL,
+  context TEXT,
+  expected_output TEXT,
+  priority VARCHAR(10) DEFAULT 'normal' CHECK (priority IN ('low', 'normal', 'high', 'urgent')),
+  status VARCHAR(20) DEFAULT 'pending' CHECK (status IN ('pending', 'in_progress', 'completed', 'failed')),
+  result TEXT,
+  deadline TIMESTAMPTZ,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  claimed_at TIMESTAMPTZ,
+  completed_at TIMESTAMPTZ
+);
+
 -- Heartbeat Log — audit trail for every heartbeat cycle
 CREATE TABLE IF NOT EXISTS heartbeat_log (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -157,4 +190,7 @@ CREATE INDEX IF NOT EXISTS idx_agent_messages_from ON agent_messages(from_agent_
 -- Heartbeat log indexes
 CREATE INDEX IF NOT EXISTS idx_heartbeat_log_agent ON heartbeat_log(agent_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_heartbeat_log_cost ON heartbeat_log(agent_id, created_at) WHERE cost > 0;
+CREATE INDEX IF NOT EXISTS idx_crew_memory_crew ON crew_shared_memory(crew_id, category, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_crew_tasks_crew ON crew_task_queue(crew_id, status, priority);
+CREATE INDEX IF NOT EXISTS idx_crew_tasks_claimed ON crew_task_queue(claimed_by, status);
 `;

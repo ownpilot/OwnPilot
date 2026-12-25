@@ -36,6 +36,9 @@ const {
   mockGetProviderService,
   mockTriggerEngine,
   mockRunInSandbox,
+  mockCreateConfiguredAgent,
+  mockHeartbeatRunner,
+  mockCrewRepo,
 } = vi.hoisted(() => {
   const mockExecuteNow = vi.fn();
   const mockCreateClaw = vi.fn();
@@ -94,6 +97,9 @@ const {
     mockHasProviderService: mockHasProviderServiceFn,
     mockGetProviderService: mockGetProviderServiceFn,
     mockRunInSandbox: mockRunInSandboxFn,
+    mockCreateConfiguredAgent: vi.fn(),
+    mockHeartbeatRunner: { runHeartbeat: vi.fn() },
+    mockCrewRepo: { getById: vi.fn(), getMembers: vi.fn() },
   };
 });
 
@@ -131,6 +137,14 @@ vi.mock('../db/repositories/execution-permissions.js', () => ({
 vi.mock('../services/agent/service.js', () => ({
   getOrCreateChatAgent: mockGetOrCreateChatAgent,
 }));
+
+vi.mock('../services/agent/runner-utils.js', () => ({
+  createConfiguredAgent: mockCreateConfiguredAgent,
+}));
+vi.mock('../services/heartbeat/soul-service.js', () => ({
+  runAgentHeartbeatDetailed: mockHeartbeatRunner.runHeartbeat,
+}));
+vi.mock('../db/repositories/crew/index.js', () => ({ getCrewsRepository: () => mockCrewRepo }));
 
 vi.mock('@ownpilot/core/events', () => ({
   getEventSystem: mockGetEventSystem,
@@ -170,6 +184,28 @@ function makeStep(executorKind: string, params: Record<string, unknown> = {}): E
 describe('AgenticGatewayExecutor', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockHeartbeatRunner.runHeartbeat.mockResolvedValue({
+      ok: true,
+      value: {
+        tasks: [{ taskId: 'task-1', status: 'success', output: 'Finished configured task' }],
+        totalCost: 0.04,
+        totalTokens: { input: 10, output: 5 },
+        durationMs: 10,
+      },
+    });
+    mockCrewRepo.getById.mockResolvedValue({
+      id: 'crew-1',
+      status: 'active',
+      coordinationPattern: 'pipeline',
+    });
+    mockCrewRepo.getMembers.mockResolvedValue([{ agentId: 'member-1' }, { agentId: 'member-2' }]);
+    mockCreateConfiguredAgent.mockResolvedValue({
+      chat: vi.fn().mockResolvedValue({
+        ok: true,
+        value: { content: 'Generated answer', usage: { promptTokens: 10, completionTokens: 5 } },
+      }),
+      cancel: vi.fn(),
+    });
     resetAgenticExecutor();
     // Default: no provider service
     mockHasProviderService.mockReturnValue(false);
@@ -192,7 +228,7 @@ describe('AgenticGatewayExecutor', () => {
     });
 
     it('calls ClawService.executeNow when clawId is provided', async () => {
-      mockClawService.executeNow.mockResolvedValue({ costUsd: 0.01 } as never);
+      mockClawService.executeNow.mockResolvedValue({ success: true, costUsd: 0.01 } as never);
       const executor = new AgenticGatewayExecutor();
       const result = await executor.dispatch(
         makeStep('claw', { task: 'hello', clawId: 'claw-42', userId: 'user-1' })
@@ -202,10 +238,43 @@ describe('AgenticGatewayExecutor', () => {
       expect(result.costUsd).toBe(0.01);
     });
 
+    it('does not report a failed persistent cycle as completed', async () => {
+      mockClawService.executeNow.mockResolvedValue({
+        success: false,
+        error: 'Tool execution failed',
+        costUsd: 0.02,
+      } as never);
+      const result = await new AgenticGatewayExecutor().dispatch(
+        makeStep('claw', { clawId: 'existing' })
+      );
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Tool execution failed');
+      expect(result.costUsd).toBe(0.02);
+      expect(result.retryable).toBe(false);
+    });
+
+    it('stops an ordered team after a failed member and retains spent cost', async () => {
+      mockHeartbeatRunner.runHeartbeat.mockResolvedValueOnce({
+        ok: true,
+        value: {
+          tasks: [{ taskId: 'failed-task', status: 'failure', error: 'Quota exceeded' }],
+          totalCost: 0.07,
+        },
+      });
+      const result = await new AgenticGatewayExecutor().dispatch(
+        makeStep('crew', { crewId: 'crew-1' })
+      );
+      expect(result.success).toBe(false);
+      expect(result.costUsd).toBe(0.07);
+      expect(result.retryable).toBe(false);
+      expect(mockHeartbeatRunner.runHeartbeat).toHaveBeenCalledTimes(1);
+      expect(result.output).toMatchObject({ skippedAgentIds: ['member-2'] });
+    });
+
     it('uses chat agent when no clawId and provider is set via env', async () => {
       // Simulate provider resolved via env (DEFAULT_PROVIDER set)
       const mockAgent = { chat: vi.fn(), updateSystemPrompt: vi.fn() };
-      mockGetOrCreateChatAgent.mockResolvedValue(mockAgent as never);
+      mockCreateConfiguredAgent.mockResolvedValue(mockAgent as never);
       mockAgent.chat.mockResolvedValue({
         ok: true,
         value: { content: 'Hello!' },
@@ -220,7 +289,9 @@ describe('AgenticGatewayExecutor', () => {
       const executor = new AgenticGatewayExecutor();
       const result = await executor.dispatch(makeStep('claw', { task: 'say hello' }));
 
-      expect(mockGetOrCreateChatAgent).toHaveBeenCalledWith('openai', 'gpt-4o');
+      expect(mockCreateConfiguredAgent).toHaveBeenCalledWith(
+        expect.objectContaining({ provider: 'openai', model: 'gpt-4o' })
+      );
       expect(mockAgent.chat).toHaveBeenCalledWith('say hello');
       expect(result.success).toBe(true);
       expect(result.output).toEqual({ content: 'Hello!' });
@@ -231,7 +302,7 @@ describe('AgenticGatewayExecutor', () => {
 
     it('returns error when chat agent returns failure', async () => {
       const mockAgent = { chat: vi.fn(), updateSystemPrompt: vi.fn() };
-      mockGetOrCreateChatAgent.mockResolvedValue(mockAgent as never);
+      mockCreateConfiguredAgent.mockResolvedValue(mockAgent as never);
       mockAgent.chat.mockResolvedValue({ ok: false, error: { message: 'Model overloaded' } });
 
       const origProvider = process.env.DEFAULT_PROVIDER;
@@ -251,7 +322,7 @@ describe('AgenticGatewayExecutor', () => {
 
     it('applies custom system prompt when provided', async () => {
       const mockAgent = { chat: vi.fn(), updateSystemPrompt: vi.fn() };
-      mockGetOrCreateChatAgent.mockResolvedValue(mockAgent as never);
+      mockCreateConfiguredAgent.mockResolvedValue(mockAgent as never);
       mockAgent.chat.mockResolvedValue({ ok: true, value: { content: 'done' } });
 
       const origProvider = process.env.DEFAULT_PROVIDER;
@@ -264,7 +335,9 @@ describe('AgenticGatewayExecutor', () => {
         makeStep('claw', { task: 'do it', prompt: 'You are a pirate assistant' })
       );
 
-      expect(mockAgent.updateSystemPrompt).toHaveBeenCalledWith('You are a pirate assistant');
+      expect(mockCreateConfiguredAgent).toHaveBeenCalledWith(
+        expect.objectContaining({ systemPrompt: 'You are a pirate assistant' })
+      );
 
       process.env.DEFAULT_PROVIDER = origProvider ?? '';
       process.env.DEFAULT_MODEL = origModel ?? '';
@@ -810,7 +883,7 @@ describe('AgenticGatewayExecutor', () => {
       expect(result.error).toMatch(/agentId or soulId/i);
     });
 
-    it('returns success with resolved provider/model when agentId provided', async () => {
+    it('runs the configured heartbeat and returns its actual task results and cost', async () => {
       mockRuntimeContext.llm.pick.mockResolvedValue({ provider: 'anthropic', model: 'claude-3' });
 
       const executor = new AgenticGatewayExecutor();
@@ -818,11 +891,27 @@ describe('AgenticGatewayExecutor', () => {
         makeStep('soul_heartbeat', { task: 'beat', agentId: 'soul-1' })
       );
       expect(result.success).toBe(true);
+      expect(mockHeartbeatRunner.runHeartbeat).toHaveBeenCalledWith('soul-1', true);
       expect(result.output).toMatchObject({
         agentId: 'soul-1',
-        provider: 'anthropic',
-        model: 'claude-3',
+        tasks: [{ taskId: 'task-1', status: 'success', output: 'Finished configured task' }],
       });
+      expect(result.costUsd).toBe(0.04);
+    });
+
+    it('reports failed heartbeat tasks as execution failures', async () => {
+      mockHeartbeatRunner.runHeartbeat.mockResolvedValue({
+        ok: true,
+        value: {
+          tasks: [{ status: 'failure', error: 'Tool execution failed' }],
+          totalCost: 0.01,
+        },
+      });
+      const result = await new AgenticGatewayExecutor().dispatch(
+        makeStep('soul_heartbeat', { agentId: 'soul-1' })
+      );
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('Tool execution failed');
     });
   });
 
@@ -845,6 +934,24 @@ describe('AgenticGatewayExecutor', () => {
       const result = await executor.dispatch(makeStep('crew', { crewId: 'crew-1', task: 'do it' }));
       expect(result.success).toBe(true);
       expect(result.output).toMatchObject({ crewId: 'crew-1' });
+      expect(mockHeartbeatRunner.runHeartbeat).toHaveBeenCalledWith('member-1', true);
+      expect(mockHeartbeatRunner.runHeartbeat).toHaveBeenCalledWith('member-2', true);
+      expect(result.costUsd).toBe(0.08);
+    });
+
+    it('rejects missing or empty teams without claiming they executed', async () => {
+      mockCrewRepo.getById.mockResolvedValue(null);
+      const missing = await new AgenticGatewayExecutor().dispatch(
+        makeStep('crew', { crewId: 'missing' })
+      );
+      expect(missing.success).toBe(false);
+      expect(mockHeartbeatRunner.runHeartbeat).not.toHaveBeenCalled();
+      mockCrewRepo.getById.mockResolvedValue({ id: 'empty', status: 'active' });
+      mockCrewRepo.getMembers.mockResolvedValue([]);
+      const empty = await new AgenticGatewayExecutor().dispatch(
+        makeStep('crew', { crewId: 'empty' })
+      );
+      expect(empty.success).toBe(false);
     });
   });
 
@@ -877,7 +984,38 @@ describe('AgenticGatewayExecutor', () => {
   // ── dispatchDirectLlm ─────────────────────────────────────────────
 
   describe('dispatchDirectLlm', () => {
-    it('returns a placeholder with resolved provider/model', async () => {
+    it('uses separate conversation contexts for separate tasks', async () => {
+      mockRuntimeContext.llm.pick.mockResolvedValue({ provider: 'openai', model: 'gpt-4o' });
+      const executor = new AgenticGatewayExecutor();
+      await executor.dispatch(makeStep('direct_llm', { task: 'First private task' }));
+      await executor.dispatch(makeStep('direct_llm', { task: 'Second private task' }));
+      const [first, second] = mockCreateConfiguredAgent.mock.calls;
+      expect(first![0].conversationId).toBeTruthy();
+      expect(second![0].conversationId).not.toBe(first![0].conversationId);
+      expect(mockGetOrCreateChatAgent).not.toHaveBeenCalled();
+    });
+
+    it('cancels the active agent and does not report a late completion as success', async () => {
+      mockRuntimeContext.llm.pick.mockResolvedValue({ provider: 'openai', model: 'gpt-4o' });
+      const controller = new AbortController();
+      const cancel = vi.fn();
+      mockCreateConfiguredAgent.mockResolvedValue({
+        cancel,
+        chat: vi.fn(async () => {
+          controller.abort();
+          return { ok: true, value: { content: 'Late result' } };
+        }),
+      });
+      const result = await new AgenticGatewayExecutor().dispatch(
+        makeStep('direct_llm', { task: 'Task' }),
+        controller.signal
+      );
+      expect(cancel).toHaveBeenCalledTimes(1);
+      expect(result.success).toBe(false);
+      expect(result.cancelled).toBe(true);
+    });
+
+    it('returns a real completion from an isolated agent without tools', async () => {
       mockRuntimeContext.llm.pick.mockResolvedValue({ provider: 'openai', model: 'gpt-4o' });
 
       const executor = new AgenticGatewayExecutor();
@@ -888,9 +1026,26 @@ describe('AgenticGatewayExecutor', () => {
       expect(result.output).toMatchObject({
         provider: 'openai',
         model: 'gpt-4o',
-        systemPrompt: 'Be funny',
-        task: 'Tell me a joke',
+        content: 'Generated answer',
       });
+      expect(mockCreateConfiguredAgent).toHaveBeenCalledWith(
+        expect.objectContaining({ systemPrompt: 'Be funny', toolFilter: [], maxTurns: 1 })
+      );
+      const agent = await mockCreateConfiguredAgent.mock.results[0]!.value;
+      expect(agent.chat).toHaveBeenCalledWith('Tell me a joke');
+    });
+
+    it('propagates completion failures instead of reporting dispatch success', async () => {
+      mockRuntimeContext.llm.pick.mockResolvedValue({ provider: 'openai', model: 'gpt-4o' });
+      mockCreateConfiguredAgent.mockResolvedValue({
+        chat: vi.fn().mockResolvedValue({ ok: false, error: new Error('Provider unavailable') }),
+        cancel: vi.fn(),
+      });
+      const result = await new AgenticGatewayExecutor().dispatch(
+        makeStep('direct_llm', { task: 'Answer' })
+      );
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('Provider unavailable');
     });
   });
 
@@ -999,14 +1154,16 @@ describe('AgenticGatewayExecutor', () => {
       mockHasProviderService.mockReturnValue(true);
       mockGetProviderService.mockReturnValueOnce({ resolve: mockResolve });
       const mockAgent = { chat: vi.fn(), updateSystemPrompt: vi.fn() };
-      mockGetOrCreateChatAgent.mockResolvedValue(mockAgent as never);
+      mockCreateConfiguredAgent.mockResolvedValue(mockAgent as never);
       mockAgent.chat.mockResolvedValue({ ok: true, value: { content: 'hello' } });
 
       const executor = new AgenticGatewayExecutor();
       const result = await executor.dispatch(makeStep('claw', { task: 'test' }));
       expect(result.success).toBe(true);
       expect(mockResolve).toHaveBeenCalled();
-      expect(mockGetOrCreateChatAgent).toHaveBeenCalledWith('anthropic', 'claude-3');
+      expect(mockCreateConfiguredAgent).toHaveBeenCalledWith(
+        expect.objectContaining({ provider: 'anthropic', model: 'claude-3' })
+      );
     });
 
     it('handles ProviderService.resolve rejection gracefully', async () => {

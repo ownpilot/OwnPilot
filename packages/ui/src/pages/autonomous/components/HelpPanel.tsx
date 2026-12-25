@@ -22,7 +22,7 @@ export function HelpPanel({ onClose }: Props) {
           <div className="flex items-center gap-2">
             <BookOpen className="w-5 h-5 text-primary" />
             <h2 className="text-lg font-semibold text-text-primary dark:text-dark-text-primary">
-              Understanding Autonomous Agents
+              Profiles, Runners, and Teams
             </h2>
           </div>
           <button
@@ -38,13 +38,12 @@ export function HelpPanel({ onClose }: Props) {
           {/* Core Concepts */}
           <section>
             <h3 className="text-base font-semibold text-text-primary dark:text-dark-text-primary mb-3">
-              What Are Autonomous Agents?
+              Choose the Right Feature
             </h3>
             <p className="text-sm text-text-muted dark:text-dark-text-muted leading-relaxed">
-              Autonomous agents are AI assistants that work independently on your behalf. Unlike
-              regular chat agents that wait for your messages, these agents wake up on a schedule,
-              perform tasks, and report back to you. Think of them as digital employees with
-              specific roles and responsibilities.
+              Use Profiles for identity, permissions, and scheduled tasks. Use Runners for ongoing
+              tool-enabled work and Code for coding sessions. Teams coordinate existing profiles and
+              their tasks.
             </p>
           </section>
 
@@ -54,24 +53,24 @@ export function HelpPanel({ onClose }: Props) {
               <div className="flex items-center gap-2 mb-2">
                 <Heart className="w-4 h-4 text-primary" />
                 <h4 className="font-medium text-text-primary dark:text-dark-text-primary">
-                  Soul Agents
+                  Scheduled Profiles
                 </h4>
               </div>
               <p className="text-xs text-text-muted dark:text-dark-text-muted">
-                Rich personalities with identity, purpose, and scheduled heartbeats. Ideal for
-                ongoing tasks like daily briefings, research monitoring, or content creation.
+                A profile defines a mission, permissions, budget, and task checklist. Enable its
+                schedule for recurring work such as briefings or saved-source monitoring.
               </p>
             </div>
             <div className="p-4 rounded-xl bg-bg-tertiary dark:bg-dark-bg-tertiary border border-border dark:border-dark-border">
               <div className="flex items-center gap-2 mb-2">
                 <Zap className="w-4 h-4 text-text-muted dark:text-dark-text-muted" />
                 <h4 className="font-medium text-text-primary dark:text-dark-text-primary">
-                  Claw Agents
+                  Runners (Claw)
                 </h4>
               </div>
               <p className="text-xs text-text-muted dark:text-dark-text-muted">
-                Autonomous agents with workspace, directives, and audit trail. Run continuously, on
-                intervals, event-driven, or single-shot. Spawn subclaws for parallel work.
+                Run tool-enabled tasks with a workspace, directives, budget, and execution history.
+                Choose the Code section when the task needs a coding provider session.
               </p>
             </div>
           </section>
@@ -88,12 +87,12 @@ export function HelpPanel({ onClose }: Props) {
                 </div>
                 <div>
                   <h4 className="text-sm font-medium text-text-primary dark:text-dark-text-primary">
-                    Soul
+                    Profile
                   </h4>
                   <p className="text-xs text-text-muted dark:text-dark-text-muted">
-                    A soul is the persistent identity of an agent. It includes the agent&apos;s
-                    name, personality, mission, autonomy rules, and learning history. Souls evolve
-                    over time based on feedback.
+                    A profile stores a name, personality, mission, permissions, and history. Edit
+                    these settings in the profile. Creating a profile does not start a continuous
+                    runner.
                   </p>
                 </div>
               </div>
@@ -107,9 +106,10 @@ export function HelpPanel({ onClose }: Props) {
                     Heartbeat
                   </h4>
                   <p className="text-xs text-text-muted dark:text-dark-text-muted">
-                    A heartbeat is the agent&apos;s scheduled wake-up time. Agents check their
-                    inbox, run their checklist of tasks, and go back to sleep. Heartbeats use cron
-                    expressions like &quot;0 9 * * *&quot; (daily at 9am).
+                    A heartbeat runs the profile&apos;s configured task checklist. Its schedule uses
+                    a cron expression such as &quot;0 9 * * *&quot; (daily at 9am). An empty
+                    checklist requires setup; an enabled schedule alone does not mean work is
+                    running.
                   </p>
                 </div>
               </div>
@@ -120,12 +120,11 @@ export function HelpPanel({ onClose }: Props) {
                 </div>
                 <div>
                   <h4 className="text-sm font-medium text-text-primary dark:text-dark-text-primary">
-                    Crews
+                    Teams
                   </h4>
                   <p className="text-xs text-text-muted dark:text-dark-text-muted">
-                    A crew is a team of agents that work together. Agents in a crew can send
-                    messages to each other via their inbox, delegate tasks, and collaborate on
-                    complex workflows.
+                    A team groups existing profiles, shared tasks, and messages. Manage membership
+                    and coordination in Teams. Membership alone does not start execution.
                   </p>
                 </div>
               </div>
@@ -160,15 +159,15 @@ export function HelpPanel({ onClose }: Props) {
               </li>
               <li className="flex gap-2">
                 <span className="text-primary">2.</span>
-                Use the AI Agent Creator — describe what you want in plain language
+                Use the AI designer to propose a profile, then review its permissions and schedule
               </li>
               <li className="flex gap-2">
                 <span className="text-primary">3.</span>
-                Deploy a crew for complex workflows — multiple agents working together
+                Configure tasks and check a test run before relying on a recurring schedule
               </li>
               <li className="flex gap-2">
                 <span className="text-primary">4.</span>
-                Give feedback — praise good work or correct issues to help agents learn
+                Review actual outputs and activity; adjust the mission and permissions as needed
               </li>
               <li className="flex gap-2">
                 <span className="text-primary">5.</span>

@@ -62,10 +62,6 @@ export const STATE_LABELS: Record<CodingAgentSessionState, string> = {
   terminated: 'Terminated',
 };
 
-export type TabId = 'home' | 'agents' | 'pipelines';
+export type TabId = 'agents' | 'pipelines';
 
-export const TAB_LABELS: Record<TabId, string> = {
-  home: 'Home',
-  agents: 'Agents',
-  pipelines: 'Pipelines',
-};
+export const TAB_LABELS: Record<TabId, string> = { agents: 'Agents', pipelines: 'Pipelines' };

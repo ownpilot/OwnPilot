@@ -54,7 +54,14 @@ function isDisposable(value: unknown): value is Disposable {
 export class ServiceRegistry {
   private readonly instances = new Map<string, unknown>();
   private readonly factories = new Map<string, () => unknown>();
-  private readonly disposables: Disposable[] = [];
+  /**
+   * Disposal records keyed by token name. Round 74: a flat array let
+   * re-registration keep the REPLACED instance's record — dispose() then
+   * double-disposed a service no longer reachable from the registry, and
+   * repeated re-registration accumulated stale entries forever. Keying by
+   * token makes register() replace (or clear) exactly one record.
+   */
+  private readonly disposables = new Map<string, Disposable>();
 
   /**
    * Register a service instance.
@@ -62,8 +69,11 @@ export class ServiceRegistry {
    */
   register<T>(token: ServiceToken<T>, instance: T): void {
     this.instances.set(token.name, instance);
+    // Delete first: Map.set on an existing key keeps its ORIGINAL position, so a re-registered
+    // service would otherwise be disposed in its old slot instead of as the newest registration.
+    this.disposables.delete(token.name);
     if (isDisposable(instance)) {
-      this.disposables.push(instance);
+      this.disposables.set(token.name, instance);
     }
   }
 
@@ -87,7 +97,7 @@ export class ServiceRegistry {
       this.instances.set(token.name, instance);
       this.factories.delete(token.name);
       if (isDisposable(instance)) {
-        this.disposables.push(instance);
+        this.disposables.set(token.name, instance);
       }
       return instance;
     }
@@ -128,7 +138,14 @@ export class ServiceRegistry {
    * Dispose all disposable services in reverse registration order.
    */
   async dispose(): Promise<void> {
-    const toDispose = [...this.disposables].reverse();
+    // One call per distinct instance (the same object may be registered under several tokens);
+    // it is disposed at its newest registration's position.
+    const seen = new Set<Disposable>();
+    const toDispose = [...this.disposables.values()].reverse().filter((d) => {
+      if (seen.has(d)) return false;
+      seen.add(d);
+      return true;
+    });
     for (const d of toDispose) {
       try {
         await d.dispose();
@@ -138,7 +155,7 @@ export class ServiceRegistry {
     }
     this.instances.clear();
     this.factories.clear();
-    this.disposables.length = 0;
+    this.disposables.clear();
   }
 
   /**
@@ -149,7 +166,7 @@ export class ServiceRegistry {
   reset(): void {
     this.instances.clear();
     this.factories.clear();
-    this.disposables.length = 0;
+    this.disposables.clear();
   }
 }
 

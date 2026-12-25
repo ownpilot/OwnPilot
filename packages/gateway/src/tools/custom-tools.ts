@@ -41,6 +41,19 @@ interface ToolExecutionResult extends BaseToolExecutionResult {
   pendingToolId?: string;
 }
 
+const VALID_PERMISSIONS = [
+  'network',
+  'filesystem',
+  'database',
+  'shell',
+  'email',
+  'scheduling',
+  'local',
+];
+
+/** Permissions that send an LLM-created tool to 'pending_approval' (custom/tools.ts create()). */
+const DANGEROUS_PERMISSIONS = ['shell', 'filesystem', 'email'];
+
 /**
  * Execute custom tool management tools (meta-tools).
  * Used by LLM to create, list, delete, and toggle custom tools.
@@ -100,15 +113,6 @@ export async function executeCustomToolTool(
           return { success: false, error: 'Category must be a string with max 50 characters' };
         }
 
-        const VALID_PERMISSIONS = [
-          'network',
-          'filesystem',
-          'database',
-          'shell',
-          'email',
-          'scheduling',
-          'local',
-        ];
         if (permissions) {
           if (!Array.isArray(permissions) || permissions.length > 7) {
             return { success: false, error: 'Permissions must be an array with max 7 entries' };
@@ -330,6 +334,19 @@ export async function executeCustomToolTool(
           return { success: false, error: `Tool '${sanitizeText(name)}' not found` };
         }
 
+        // Enabling is not approving: repo.enable() sets 'active' unconditionally,
+        // so a pending or rejected tool may only be activated by the user. Block
+        // disabling too — 'disabled' drops the review state, and a later enable
+        // would then activate the tool.
+        if (tool.status === 'pending_approval' || tool.status === 'rejected') {
+          return {
+            success: false,
+            requiresApproval: tool.status === 'pending_approval',
+            pendingToolId: tool.status === 'pending_approval' ? tool.id : undefined,
+            error: `Tool '${sanitizeText(name)}' is ${sanitizeId(tool.status)} — only the user can approve it in the Custom Tools page.`,
+          };
+        }
+
         const updated = enabled ? await repo.enable(tool.id) : await repo.disable(tool.id);
         if (updated) {
           syncToolToRegistry(updated);
@@ -403,8 +420,37 @@ export async function executeCustomToolTool(
           updateFields.category = category.trim();
         }
 
-        if (permissions !== undefined && Array.isArray(permissions)) {
+        if (permissions !== undefined) {
+          if (!Array.isArray(permissions) || permissions.length > 7) {
+            return { success: false, error: 'Permissions must be an array with max 7 entries' };
+          }
+          const invalid = permissions.filter((p) => !VALID_PERMISSIONS.includes(p));
+          if (invalid.length > 0) {
+            return {
+              success: false,
+              error: `Invalid permissions: ${invalid.map((p) => sanitizeId(String(p))).join(', ')}. Allowed: ${VALID_PERMISSIONS.join(', ')}`,
+            };
+          }
           updateFields.permissions = permissions;
+        }
+
+        // An update must not skip the review create_tool would force: adding a
+        // dangerous permission, or swapping the code of a tool that holds one,
+        // would run unreviewed code with shell/filesystem/email access.
+        const finalPermissions =
+          (updateFields.permissions as ToolPermission[] | undefined) ?? tool.permissions ?? [];
+        const addsDangerous = finalPermissions.some(
+          (p) => DANGEROUS_PERMISSIONS.includes(p) && !(tool.permissions ?? []).includes(p)
+        );
+        const rewritesDangerous =
+          updateFields.code !== undefined &&
+          finalPermissions.some((p) => DANGEROUS_PERMISSIONS.includes(p));
+        if (addsDangerous || rewritesDangerous) {
+          return {
+            success: false,
+            requiresApproval: true,
+            error: `Updating '${sanitizeText(name)}' this way needs user review (${DANGEROUS_PERMISSIONS.join('/')} access). Ask the user to make this change in the Custom Tools page.`,
+          };
         }
 
         if (Object.keys(updateFields).length === 0) {

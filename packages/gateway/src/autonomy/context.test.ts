@@ -45,6 +45,7 @@ const mockTasksRepo = {
 const mockCalendarRepo = {
   getToday: vi.fn(),
   getUpcoming: vi.fn(),
+  getByDateRange: vi.fn(),
 };
 
 vi.mock('@ownpilot/core/services', () => ({
@@ -96,6 +97,15 @@ vi.mock('../db/repositories/index.js', () => ({
   }),
   CalendarRepository: vi.fn(function (userId: string) {
     this.userId = userId;
+    return mockCalendarRepo;
+  }),
+}));
+
+// context.ts resolves CalendarRepository through the barrel, but the barrel
+// mock alone did not reach it (the real class hit the adapter), so pin the
+// source module as well.
+vi.mock('../db/repositories/calendar.js', () => ({
+  CalendarRepository: vi.fn(function () {
     return mockCalendarRepo;
   }),
 }));
@@ -180,6 +190,47 @@ describe('gatherPulseContext', () => {
 
       expect(ctx.goals.upcoming).toHaveLength(1);
       expect(ctx.goals.upcoming[0].daysUntilDue).toBeLessThanOrEqual(5);
+    });
+
+    it('counts deadlines in local calendar days from the stored due day (F903)', async () => {
+      // due_date arrives as a pg Date at UTC midnight of the stored LOCAL day.
+      // Instant math dropped tomorrow's goal in UTC- evenings, was a day short
+      // otherwise, and String(Date).split('T')[0] reached the prompt.
+      const prevTz = process.env.TZ;
+      process.env.TZ = 'America/New_York';
+      try {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date(2026, 9, 8, 21, 0, 0)); // Thu 2026-10-08 21:00 EDT
+        const goal = (id: string, due: string | null) => ({
+          id,
+          title: id,
+          progress: 0,
+          updatedAt: new Date(),
+          dueDate: due === null ? null : new Date(`${due}T00:00:00Z`),
+        });
+        mockGoalService.listGoals.mockResolvedValue([
+          goal('d-1', '2026-10-07'),
+          goal('d0', '2026-10-08'),
+          goal('d1', '2026-10-09'),
+          goal('d7', '2026-10-15'),
+          goal('d8', '2026-10-16'),
+          goal('none', null),
+        ]);
+
+        const ctx = await gatherPulseContext('user-1');
+
+        expect(ctx.goals.upcoming.map((g) => [g.title, g.daysUntilDue])).toEqual([
+          ['d0', 0],
+          ['d1', 1],
+          ['d7', 7],
+        ]);
+        expect(ctx.goals.active.find((g) => g.id === 'd1')?.dueDate).toBe('2026-10-09');
+        expect(ctx.goals.active.find((g) => g.id === 'none')?.dueDate).toBeNull();
+      } finally {
+        vi.useRealTimers();
+        if (prevTz === undefined) delete process.env.TZ;
+        else process.env.TZ = prevTz;
+      }
     });
 
     it('should handle goal service errors gracefully', async () => {
@@ -386,6 +437,33 @@ describe('gatherPulseContext', () => {
       }
     });
 
+    it('overdue bound is the previous calendar day across DST (F902)', async () => {
+      // localDayString(now - 24h) is not "yesterday" on a 23h/25h day.
+      const prevTz = process.env.TZ;
+      process.env.TZ = 'America/New_York';
+      try {
+        vi.useFakeTimers();
+        mockTasksRepo.list.mockResolvedValue([]);
+        const cases: Array<[Date, string]> = [
+          [new Date(2026, 10, 1, 23, 30), '2026-10-31'], // fall-back day
+          [new Date(2026, 2, 9, 0, 30), '2026-03-08'], // after spring-forward
+        ];
+        for (const [now, expected] of cases) {
+          vi.setSystemTime(now);
+          mockTasksRepo.list.mockClear();
+          await gatherPulseContext('user-1');
+          const calls = mockTasksRepo.list.mock.calls as unknown as Array<
+            [{ dueAfter?: string; dueBefore?: string }]
+          >;
+          expect(calls.find((c) => c[0].dueAfter === undefined)?.[0].dueBefore).toBe(expected);
+        }
+      } finally {
+        vi.useRealTimers();
+        if (prevTz === undefined) delete process.env.TZ;
+        else process.env.TZ = prevTz;
+      }
+    });
+
     it('should handle tasks errors', async () => {
       mockTasksRepo.list.mockRejectedValue(new Error('DB error'));
 
@@ -406,6 +484,35 @@ describe('gatherPulseContext', () => {
       expect(ctx.calendar).toBeDefined();
       expect(Array.isArray(ctx.calendar.todayEvents)).toBe(true);
       expect(Array.isArray(ctx.calendar.tomorrowEvents)).toBe(true);
+    });
+
+    it('lists whole local today/tomorrow and renders the stored wall clock (F900/F901)', async () => {
+      // startTime arrives from the repo as a pg Date (or its ISO string); the
+      // old `.startsWith` threw on the Date, and getUpcoming(1) (now..now+24h)
+      // could never hold tomorrow's events later than the current time.
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        vi.setSystemTime(new Date(2026, 9, 8, 12, 0, 0));
+        mockCalendarRepo.getToday.mockResolvedValue([
+          { title: 'standup', startTime: new Date('2026-10-08T14:00:00Z') },
+        ]);
+        mockCalendarRepo.getByDateRange.mockResolvedValue([
+          { title: 'dinner', startTime: '2026-10-09T20:00:00.000Z' },
+        ]);
+
+        const ctx = await gatherPulseContext('user-1');
+        expect(ctx.calendar.todayEvents).toEqual([
+          { title: 'standup', startTime: '2026-10-08 14:00' },
+        ]);
+        expect(ctx.calendar.tomorrowEvents).toEqual([
+          { title: 'dinner', startTime: '2026-10-09 20:00' },
+        ]);
+        const [start, end] = mockCalendarRepo.getByDateRange.mock.calls[0] as [Date, Date];
+        expect(start).toEqual(new Date(2026, 9, 9, 0, 0, 0, 0));
+        expect(end).toEqual(new Date(2026, 9, 9, 23, 59, 59, 999));
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('should handle calendar errors', async () => {

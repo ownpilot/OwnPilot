@@ -154,6 +154,9 @@ export class WorkflowService implements IWorkflowService {
       const levels = topologicalSort(executableNodes, workflow.edges);
       const nodeMap = new Map(executableNodes.map((n) => [n.id, n]));
       const nodeOutputs: Record<string, NodeResult> = {};
+      // Trigger nodes ride along in each node job's snapshot so the job gate can
+      // tell a trigger predecessor (never executed) from one that has not run.
+      const triggerNodes = workflow.nodes.filter((n) => n.type === 'triggerNode');
 
       // Pre-compute ForEach body nodes — these are handled internally by executeForEachNode
       const forEachBodyNodeSet = new Set<string>();
@@ -286,7 +289,13 @@ export class WorkflowService implements IWorkflowService {
         // Execute jobified nodes via the persistent job queue
         const jobifiedResults: Record<string, NodeResult> = {};
         if (jobifiedNodeIds.length > 0 && !dryRun) {
-          const levelNodeMap = new Map(level.map((id) => [id, nodeMap.get(id)!]));
+          // The global error handler rides along too: the job gate needs its
+          // continueOnSuccess to let a recovered failure's downstream run.
+          const levelNodeMap = new Map([
+            ...level.map((id) => [id, nodeMap.get(id)!] as const),
+            ...triggerNodes.map((n) => [n.id, n] as const),
+            ...(errorHandlerNode ? [[errorHandlerNode.id, errorHandlerNode] as const] : []),
+          ]);
           await runJobifiedLevel(
             workflowId,
             jobifiedNodeIds,
@@ -488,6 +497,13 @@ export class WorkflowService implements IWorkflowService {
           // Update log incrementally
           await repo.updateLog(wfLog.id, { nodeResults: nodeOutputs });
         }
+      }
+
+      // The abort check above runs only at the START of a level, so a cancel
+      // that lands while the final level is in flight would otherwise finalize
+      // as 'completed' after cancelExecution() already reported success.
+      if (abortController.signal.aborted) {
+        throw new Error('Workflow execution cancelled');
       }
 
       // Finalize
@@ -889,6 +905,11 @@ export class WorkflowService implements IWorkflowService {
           await repo.updateLog(logId, { nodeResults: nodeOutputs });
           throw approvalPause;
         }
+      }
+
+      // Same final-level cancel check as executeWorkflow.
+      if (abortController.signal.aborted) {
+        throw new Error('Workflow execution cancelled');
       }
 
       // Finalize

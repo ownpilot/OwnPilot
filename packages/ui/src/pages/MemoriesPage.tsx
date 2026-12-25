@@ -1,8 +1,6 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
-import { useSearchParams } from 'react-router';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useGateway } from '../hooks/useWebSocket';
-import { useSkipHome } from '../hooks/useSkipHome';
-import { memoriesApi } from '../api';
+import { apiClient, memoriesApi } from '../api';
 import type { Memory } from '../api';
 import {
   Brain,
@@ -11,10 +9,6 @@ import {
   Search,
   Star,
   Filter,
-  Sparkles,
-  Edit2,
-  Heart,
-  Home,
   RefreshCw,
   AlertTriangle,
 } from '../components/icons';
@@ -23,10 +17,6 @@ import { useToast } from '../components/ToastProvider';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { EmptyState } from '../components/EmptyState';
 import { useDebouncedValue, useModalClose, useDebouncedCallback } from '../hooks';
-import { PageHomeTab } from '../components/PageHomeTab';
-
-type TabId = 'home' | 'memories';
-const TAB_LABELS: Record<TabId, string> = { home: 'Home', memories: 'Memories' };
 
 const typeColors = {
   fact: 'bg-blue-500/10 text-blue-500',
@@ -34,6 +24,9 @@ const typeColors = {
   conversation: 'bg-green-500/10 text-green-500',
   event: 'bg-orange-500/10 text-orange-500',
 };
+
+// GET /memories defaults to the top 20 by importance; ask for the route's max.
+const MEMORY_LIST_LIMIT = '100';
 
 const typeLabels = {
   fact: 'Fact',
@@ -43,21 +36,11 @@ const typeLabels = {
 };
 
 export function MemoriesPage() {
-  const [searchParams, setSearchParams] = useSearchParams();
-
-  // Skip home preference from localStorage
-  const { skipHome, onSkipHomeChange } = useSkipHome({
-    pageName: 'memories',
-    defaultTab: 'memories',
-  });
-
-  const activeTab = (searchParams.get('tab') as TabId) || 'home';
-  const setActiveTab = (t: TabId) => setSearchParams(t === 'home' ? {} : { tab: t });
-
   const { confirm } = useDialog();
   const toast = useToast();
   const { subscribe } = useGateway();
   const [memories, setMemories] = useState<Memory[]>([]);
+  const [total, setTotal] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -65,24 +48,40 @@ export function MemoriesPage() {
   const [typeFilter, setTypeFilter] = useState<Memory['type'] | 'all'>('all');
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [editingMemory, setEditingMemory] = useState<Memory | null>(null);
+  // Only the latest list request may write state: an older search response
+  // settling last must not overwrite the results for the current query.
+  const fetchSeqRef = useRef(0);
   const fetchMemories = useCallback(async () => {
+    const seq = ++fetchSeqRef.current;
     setIsLoading(true);
     setError(null);
     try {
-      const params: Record<string, string> = {};
-      if (debouncedSearch) {
-        params.query = debouncedSearch;
-      }
+      const params: Record<string, string> = { limit: MEMORY_LIST_LIMIT };
       if (typeFilter !== 'all') {
         params.type = typeFilter;
       }
 
-      const data = await memoriesApi.list(params);
-      setMemories(data.memories);
+      // GET /memories has no search parameter; searching goes to /memories/search.
+      if (debouncedSearch) {
+        const data = await apiClient.get<{ memories: Memory[] }>('/memories/search', {
+          params: { ...params, q: debouncedSearch },
+        });
+        if (seq !== fetchSeqRef.current) return;
+        setMemories(data.memories);
+        setTotal(data.memories.length);
+      } else {
+        // The route also returns the unpaged `total`; the client type omits it.
+        const data: { memories: Memory[]; total?: number } = await memoriesApi.list(params);
+        if (seq !== fetchSeqRef.current) return;
+        setMemories(data.memories);
+        setTotal(data.total ?? data.memories.length);
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load memories');
+      if (seq === fetchSeqRef.current) {
+        setError(err instanceof Error ? err.message : 'Failed to load memories');
+      }
     } finally {
-      setIsLoading(false);
+      if (seq === fetchSeqRef.current) setIsLoading(false);
     }
   }, [debouncedSearch, typeFilter]);
 
@@ -145,7 +144,8 @@ export function MemoriesPage() {
             Memories
           </h2>
           <p className="text-sm text-text-muted dark:text-dark-text-muted">
-            {factCount} facts, {preferenceCount} preferences, {memories.length} total
+            {factCount} facts, {preferenceCount} preferences, {total} total
+            {memories.length < total && ` (showing ${memories.length})`}
           </p>
         </div>
         <button
@@ -158,180 +158,95 @@ export function MemoriesPage() {
       </header>
 
       {/* URL-based tabs */}
-      <div className="flex border-b border-border dark:border-dark-border px-6">
-        {(['home', 'memories'] as TabId[]).map((t) => (
-          <button
-            key={t}
-            onClick={() => setActiveTab(t)}
-            className={`flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px ${
-              activeTab === t
-                ? 'border-primary text-primary'
-                : 'border-transparent text-text-muted dark:text-dark-text-muted hover:text-text-secondary dark:hover:text-dark-text-secondary hover:border-border dark:hover:border-dark-border'
-            }`}
-          >
-            {t === 'home' && <Home className="w-3.5 h-3.5" />}
-            {TAB_LABELS[t]}
-          </button>
-        ))}
-      </div>
-
-      {/* Home Tab */}
-      {activeTab === 'home' && (
-        <div className="flex-1 overflow-y-auto p-6">
-          <PageHomeTab
-            heroIcons={[
-              { icon: Brain, color: 'text-primary bg-primary/10' },
-              { icon: Heart, color: 'text-violet-500 bg-violet-500/10' },
-              { icon: Search, color: 'text-emerald-500 bg-emerald-500/10' },
-            ]}
-            title="Your AI's Long-Term Memory"
-            subtitle="Memories let your AI remember facts, preferences, and context across conversations — so it gets better over time."
-            cta={{ label: 'View Memories', icon: Brain, onClick: () => setActiveTab('memories') }}
-            skipHomeChecked={skipHome}
-            onSkipHomeChange={onSkipHomeChange}
-            skipHomeLabel="Skip this screen and go directly to Memories"
-            features={[
-              {
-                icon: Sparkles,
-                color: 'text-amber-500 bg-amber-500/10',
-                title: 'Auto-Capture',
-                description:
-                  'The AI automatically identifies and saves important facts from conversations.',
-              },
-              {
-                icon: Edit2,
-                color: 'text-blue-500 bg-blue-500/10',
-                title: 'Manual Memories',
-                description: 'Add your own memories manually for things the AI should know.',
-              },
-              {
-                icon: Heart,
-                color: 'text-pink-500 bg-pink-500/10',
-                title: 'Favorites',
-                description: 'Mark important memories as favorites for quick access.',
-              },
-              {
-                icon: Search,
-                color: 'text-green-500 bg-green-500/10',
-                title: 'Semantic Search',
-                description: 'Find memories using natural language — not just keyword matching.',
-              },
-            ]}
-            steps={[
-              {
-                title: 'AI captures key facts automatically',
-                detail:
-                  'During conversations, the AI identifies important information and saves it as memories.',
-              },
-              {
-                title: 'Review saved memories',
-                detail:
-                  'Browse all captured memories, edit them, or remove ones that are no longer relevant.',
-              },
-              {
-                title: 'Mark important ones as favorites',
-                detail: 'Star key memories so they are prioritized in future conversations.',
-              },
-              {
-                title: 'AI recalls them in future conversations',
-                detail:
-                  'The AI uses stored memories to provide more personalized and contextual responses.',
-              },
-            ]}
-          />
-        </div>
-      )}
 
       {/* Memories Tab */}
-      {activeTab === 'memories' && (
-        <>
-          {/* Search and Filters */}
-          <div className="flex gap-4 px-6 py-3 border-b border-border dark:border-dark-border">
-            <form onSubmit={handleSearch} className="flex-1 flex gap-2">
-              <div className="relative flex-1">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted dark:text-dark-text-muted" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search memories..."
-                  className="w-full pl-10 pr-4 py-2 bg-bg-tertiary dark:bg-dark-bg-tertiary border border-border dark:border-dark-border rounded-lg text-text-primary dark:text-dark-text-primary focus:outline-none focus:ring-2 focus:ring-primary/50"
-                />
-              </div>
-              <button
-                type="submit"
-                className="px-4 py-2 bg-primary hover:bg-primary-dark text-white rounded-lg transition-colors"
-              >
-                Search
-              </button>
-            </form>
-
-            <div className="flex items-center gap-2">
-              <Filter className="w-4 h-4 text-text-muted dark:text-dark-text-muted" />
-              <select
-                aria-label="Filter by memory type"
-                value={typeFilter}
-                onChange={(e) => setTypeFilter(e.target.value as Memory['type'] | 'all')}
-                className="px-3 py-2 bg-bg-tertiary dark:bg-dark-bg-tertiary border border-border dark:border-dark-border rounded-lg text-text-primary dark:text-dark-text-primary focus:outline-none focus:ring-2 focus:ring-primary/50"
-              >
-                <option value="all">All Types</option>
-                <option value="fact">Facts</option>
-                <option value="preference">Preferences</option>
-                <option value="conversation">Conversations</option>
-                <option value="event">Events</option>
-              </select>
+      <>
+        {/* Search and Filters */}
+        <div className="flex gap-4 px-6 py-3 border-b border-border dark:border-dark-border">
+          <form onSubmit={handleSearch} className="flex-1 flex gap-2">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted dark:text-dark-text-muted" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search memories..."
+                className="w-full pl-10 pr-4 py-2 bg-bg-tertiary dark:bg-dark-bg-tertiary border border-border dark:border-dark-border rounded-lg text-text-primary dark:text-dark-text-primary focus:outline-none focus:ring-2 focus:ring-primary/50"
+              />
             </div>
-          </div>
+            <button
+              type="submit"
+              className="px-4 py-2 bg-primary hover:bg-primary-dark text-white rounded-lg transition-colors"
+            >
+              Search
+            </button>
+          </form>
 
-          {/* Content */}
-          <div className="flex-1 overflow-y-auto p-6 animate-fade-in-up">
-            {isLoading ? (
-              <LoadingSpinner message="Loading memories..." />
-            ) : error ? (
-              <EmptyState
-                icon={AlertTriangle}
-                title="Failed to load memories"
-                description={error}
-                variant="card"
-                action={{
-                  label: 'Try Again',
-                  onClick: fetchMemories,
-                  icon: RefreshCw,
-                }}
-              />
-            ) : memories.length === 0 ? (
-              <EmptyState
-                icon={Brain}
-                title={searchQuery ? 'No memories found' : 'No memories yet'}
-                description={
-                  searchQuery
-                    ? `No memories matching "${searchQuery}". Try a different search term.`
-                    : 'The AI will automatically remember important information from conversations. You can also add memories manually.'
-                }
-                variant="card"
-                iconBgColor="bg-violet-500/10 dark:bg-violet-500/20"
-                iconColor="text-violet-500"
-                action={{
-                  label: 'Add Memory',
-                  onClick: () => setShowCreateModal(true),
-                  icon: Plus,
-                }}
-              />
-            ) : (
-              <div className="space-y-3">
-                {memories.map((memory) => (
-                  <MemoryItem
-                    key={memory.id}
-                    memory={memory}
-                    onEdit={() => setEditingMemory(memory)}
-                    onDelete={() => handleDelete(memory.id)}
-                  />
-                ))}
-              </div>
-            )}
+          <div className="flex items-center gap-2">
+            <Filter className="w-4 h-4 text-text-muted dark:text-dark-text-muted" />
+            <select
+              aria-label="Filter by memory type"
+              value={typeFilter}
+              onChange={(e) => setTypeFilter(e.target.value as Memory['type'] | 'all')}
+              className="px-3 py-2 bg-bg-tertiary dark:bg-dark-bg-tertiary border border-border dark:border-dark-border rounded-lg text-text-primary dark:text-dark-text-primary focus:outline-none focus:ring-2 focus:ring-primary/50"
+            >
+              <option value="all">All Types</option>
+              <option value="fact">Facts</option>
+              <option value="preference">Preferences</option>
+              <option value="conversation">Conversations</option>
+              <option value="event">Events</option>
+            </select>
           </div>
-        </>
-      )}
+        </div>
+
+        {/* Content */}
+        <div className="flex-1 overflow-y-auto p-6 animate-fade-in-up">
+          {isLoading ? (
+            <LoadingSpinner message="Loading memories..." />
+          ) : error ? (
+            <EmptyState
+              icon={AlertTriangle}
+              title="Failed to load memories"
+              description={error}
+              variant="card"
+              action={{
+                label: 'Try Again',
+                onClick: fetchMemories,
+                icon: RefreshCw,
+              }}
+            />
+          ) : memories.length === 0 ? (
+            <EmptyState
+              icon={Brain}
+              title={searchQuery ? 'No memories found' : 'No memories yet'}
+              description={
+                searchQuery
+                  ? `No memories matching "${searchQuery}". Try a different search term.`
+                  : 'The AI will automatically remember important information from conversations. You can also add memories manually.'
+              }
+              variant="card"
+              iconBgColor="bg-violet-500/10 dark:bg-violet-500/20"
+              iconColor="text-violet-500"
+              action={{
+                label: 'Add Memory',
+                onClick: () => setShowCreateModal(true),
+                icon: Plus,
+              }}
+            />
+          ) : (
+            <div className="space-y-3">
+              {memories.map((memory) => (
+                <MemoryItem
+                  key={memory.id}
+                  memory={memory}
+                  onEdit={() => setEditingMemory(memory)}
+                  onDelete={() => handleDelete(memory.id)}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      </>
 
       {/* Create/Edit Modal */}
       {(showCreateModal || editingMemory) && (
@@ -427,16 +342,11 @@ function MemoryModal({ memory, onClose, onSave }: MemoryModalProps) {
 
     setIsSaving(true);
     try {
-      const body = {
-        content: content.trim(),
-        type,
-        importance,
-      };
-
       if (memory) {
-        await memoriesApi.update(memory.id, body);
+        // PATCH /memories/:id accepts content/importance/tags only (type is fixed).
+        await memoriesApi.update(memory.id, { content: content.trim(), importance });
       } else {
-        await memoriesApi.create(body);
+        await memoriesApi.create({ content: content.trim(), type, importance });
       }
       onSave();
     } catch {
@@ -482,7 +392,9 @@ function MemoryModal({ memory, onClose, onSave }: MemoryModalProps) {
                 <select
                   value={type}
                   onChange={(e) => setType(e.target.value as Memory['type'])}
-                  className="w-full px-3 py-2 bg-bg-tertiary dark:bg-dark-bg-tertiary border border-border dark:border-dark-border rounded-lg text-text-primary dark:text-dark-text-primary focus:outline-none focus:ring-2 focus:ring-primary/50"
+                  disabled={!!memory}
+                  title={memory ? 'The type of an existing memory cannot be changed' : undefined}
+                  className="w-full disabled:opacity-60 disabled:cursor-not-allowed px-3 py-2 bg-bg-tertiary dark:bg-dark-bg-tertiary border border-border dark:border-dark-border rounded-lg text-text-primary dark:text-dark-text-primary focus:outline-none focus:ring-2 focus:ring-primary/50"
                 >
                   <option value="fact">Fact</option>
                   <option value="preference">Preference</option>

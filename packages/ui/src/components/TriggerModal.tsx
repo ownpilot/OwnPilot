@@ -30,7 +30,7 @@ export function validateCron(cron: string): { valid: boolean; error?: string } {
   }
 
   const fieldNames = ['Minute', 'Hour', 'Day', 'Month', 'Weekday'];
-  const fieldRanges = [
+  const fieldRanges: [number, number][] = [
     [0, 59],
     [0, 23],
     [1, 31],
@@ -68,17 +68,29 @@ export function validateCron(cron: string): { valid: boolean; error?: string } {
         const [a, b] = rangePart!.split('-').map(Number);
         if (isNaN(a!) || isNaN(b!))
           return { valid: false, error: `${name}: invalid range "${el}"` };
-        if (a! < min! || a! > max! || b! < min! || b! > max!)
+        if (a! < min || a! > max || b! < min || b! > max)
           return { valid: false, error: `${name}: ${el} out of range ${min}-${max}` };
         if (stepPart !== undefined) {
           const step = parseInt(stepPart, 10);
           if (isNaN(step) || step <= 0)
             return { valid: false, error: `${name}: invalid step "/${stepPart}"` };
         }
+      } else if (el.includes('/')) {
+        // Value with step (n/s) — mirrors the backend grammar
+        // (matchesCronElement).  Detected BEFORE parseInt so the slash does
+        // not silently discard the step (parseInt('1/3',10) === 1, not an error).
+        const [startPart = '', stepPart = ''] = el.split('/');
+        const n = parseInt(startPart, 10);
+        if (isNaN(n)) return { valid: false, error: `${name}: "${el}" is not a number` };
+        if (n < min || n > max)
+          return { valid: false, error: `${name}: ${n} out of range ${min}-${max}` };
+        const step = parseInt(stepPart, 10);
+        if (isNaN(step) || step <= 0)
+          return { valid: false, error: `${name}: invalid step "/${stepPart}"` };
       } else {
         const n = parseInt(el, 10);
         if (isNaN(n)) return { valid: false, error: `${name}: "${el}" is not a number` };
-        if (n < min! || n > max!)
+        if (n < min || n > max)
           return { valid: false, error: `${name}: ${n} out of range ${min}-${max}` };
       }
     }

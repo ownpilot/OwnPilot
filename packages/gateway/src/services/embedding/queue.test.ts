@@ -309,6 +309,91 @@ describe('EmbeddingQueue', () => {
     });
   });
 
+  // ── Newer content for an already-queued / in-flight memory (F740) ───────
+
+  describe('content updates for an already-queued memory', () => {
+    const runBatch = () =>
+      (queue as unknown as { processNextBatch(): Promise<void> }).processNextBatch();
+    const embedByLength = async (texts: string[]) =>
+      texts.map((t) => ({ embedding: [t.length], cached: false }));
+
+    it('replaces the queued content so the newest text is embedded', async () => {
+      mockGenerateBatch.mockImplementation(embedByLength);
+      mockUpdateEmbedding.mockResolvedValue(true);
+      queue.enqueue('mem-1', 'user-1', 'old');
+      queue.enqueue('mem-1', 'user-1', 'new content v2');
+      expect(queue.getStats().queueSize).toBe(1);
+
+      await runBatch();
+
+      expect(mockGenerateBatch).toHaveBeenCalledTimes(1);
+      expect(mockGenerateBatch).toHaveBeenCalledWith(['new content v2']);
+      expect(mockUpdateEmbedding).toHaveBeenCalledWith('mem-1', [14]);
+    });
+
+    it('re-embeds content that arrived while the old version was in flight', async () => {
+      let release!: () => void;
+      const gate = new Promise<void>((r) => (release = r));
+      mockGenerateBatch.mockImplementationOnce(async (texts: string[]) => {
+        await gate;
+        return embedByLength(texts);
+      });
+      mockGenerateBatch.mockImplementation(embedByLength);
+      mockUpdateEmbedding.mockResolvedValue(true);
+
+      queue.enqueue('mem-1', 'user-1', 'old');
+      const inFlight = runBatch();
+      queue.enqueue('mem-1', 'user-1', 'edited during API call');
+      release();
+      await inFlight;
+
+      expect(queue.getStats().queueSize).toBe(1);
+      await runBatch();
+      expect(mockGenerateBatch).toHaveBeenLastCalledWith(['edited during API call']);
+      expect(mockUpdateEmbedding).toHaveBeenLastCalledWith('mem-1', [22]);
+    });
+
+    it('does not re-embed when identical content is re-enqueued in flight', async () => {
+      let release!: () => void;
+      const gate = new Promise<void>((r) => (release = r));
+      mockGenerateBatch.mockImplementationOnce(async (texts: string[]) => {
+        await gate;
+        return embedByLength(texts);
+      });
+      mockUpdateEmbedding.mockResolvedValue(true);
+
+      queue.enqueue('mem-1', 'user-1', 'same');
+      const inFlight = runBatch();
+      queue.enqueue('mem-1', 'user-1', 'same', 10); // e.g. backfill overlap
+      release();
+      await inFlight;
+
+      expect(queue.getStats().queueSize).toBe(0);
+    });
+
+    it('retries the newer content (not the stale text) when the in-flight batch fails', async () => {
+      let release!: () => void;
+      const gate = new Promise<void>((r) => (release = r));
+      mockGenerateBatch.mockImplementationOnce(async () => {
+        await gate;
+        throw new Error('503');
+      });
+      mockGenerateBatch.mockImplementation(embedByLength);
+      mockUpdateEmbedding.mockResolvedValue(true);
+
+      queue.enqueue('mem-1', 'user-1', 'old');
+      const inFlight = runBatch();
+      queue.enqueue('mem-1', 'user-1', 'fresh!');
+      release();
+      await inFlight;
+      await runBatch();
+
+      expect(mockGenerateBatch).toHaveBeenLastCalledWith(['fresh!']);
+      expect(mockUpdateEmbedding).toHaveBeenCalledTimes(1);
+      expect(mockUpdateEmbedding).toHaveBeenCalledWith('mem-1', [6]);
+    });
+  });
+
   // ── getEmbeddingQueue singleton ─────────────────────────────────────────
 
   describe('getEmbeddingQueue', () => {

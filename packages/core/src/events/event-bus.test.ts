@@ -366,4 +366,52 @@ describe('EventBus (new API)', () => {
       expect(direct).toHaveBeenCalledTimes(1);
     });
   });
+
+  // ==========================================================================
+  // Re-entrancy and (un)subscribe during dispatch
+  // ==========================================================================
+
+  describe('dispatch re-entrancy', () => {
+    it('once() fires exactly once when the same type is re-emitted by an earlier handler', () => {
+      let reentered = false;
+      bus.on('agent.error', () => {
+        if (reentered) return;
+        reentered = true;
+        bus.emit('agent.error', 'test', { agentId: 'a1', error: 'inner', iteration: 2 });
+      });
+      const onceHandler = vi.fn();
+      bus.once('agent.error', onceHandler);
+
+      bus.emit('agent.error', 'test', { agentId: 'a1', error: 'outer', iteration: 1 });
+      bus.emit('agent.error', 'test', { agentId: 'a1', error: 'later', iteration: 3 });
+
+      expect(reentered).toBe(true);
+      expect(onceHandler).toHaveBeenCalledTimes(1);
+    });
+
+    it('category and pattern subscribers added during dispatch do not receive the in-flight event', () => {
+      const lateCategory = vi.fn();
+      const latePattern = vi.fn();
+      const lateExistingPattern = vi.fn();
+      bus.onPattern('agent.*', () => {});
+      let subscribed = false;
+      bus.on('agent.complete', () => {
+        if (subscribed) return;
+        subscribed = true;
+        bus.onCategory('agent', lateCategory);
+        bus.onPattern('agent.**', latePattern);
+        bus.onPattern('agent.*', lateExistingPattern);
+      });
+
+      bus.emit('agent.complete', 'test', { agentId: 'a1', response: 'first', iterationCount: 1 });
+      expect(lateCategory).not.toHaveBeenCalled();
+      expect(latePattern).not.toHaveBeenCalled();
+      expect(lateExistingPattern).not.toHaveBeenCalled();
+
+      bus.emit('agent.complete', 'test', { agentId: 'a1', response: 'second', iterationCount: 1 });
+      expect(lateCategory).toHaveBeenCalledTimes(1);
+      expect(latePattern).toHaveBeenCalledTimes(1);
+      expect(lateExistingPattern).toHaveBeenCalledTimes(1);
+    });
+  });
 });

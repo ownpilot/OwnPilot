@@ -452,3 +452,34 @@ describe('normalizeChatWidgets — apostrophes in single-quoted JSON data (round
     expect(out).toContain('Done.');
   });
 });
+
+describe('flattenChatWidgetsToText regressions', () => {
+  const tableWidget = (rows: unknown) =>
+    `<widget name="table" data='${JSON.stringify({ headers: ['cmd', 'note'], rows })}' />`;
+
+  it('F1274: keeps runs of blank lines inside fenced code verbatim', () => {
+    const code = '```NLline1NLNLNLNLline2NL```'.split('NL').join(String.fromCharCode(10));
+    const out = flattenChatWidgetsToText(
+      'before' + String.fromCharCode(10) + code + String.fromCharCode(10) + 'after'
+    );
+    expect(out).toContain(code);
+  });
+
+  it('F1274: still squeezes the blank lines a removed widget leaves in prose', () => {
+    const nl = String.fromCharCode(10);
+    const out = flattenChatWidgetsToText('a' + nl.repeat(4) + 'b ' + tableWidget([['x', 'y']]));
+    expect(out.startsWith('a' + nl.repeat(2) + 'b')).toBe(true);
+    expect(out).toContain('| x | y |');
+  });
+
+  it('F1275: escapes pipes and flattens line breaks inside table cells', () => {
+    const nl = String.fromCharCode(10);
+    const piped = flattenChatWidgetsToText(tableWidget([['ls | wc -l', 'count']]));
+    expect(piped.split(nl)[2]).toBe(
+      '| ls BSBS| wc -l | count |'.replace('BSBS', String.fromCharCode(92))
+    );
+    const multi = flattenChatWidgetsToText(tableWidget([['multi' + nl + 'line', 'x']]));
+    expect(multi.trim().split(nl)).toHaveLength(3);
+    expect(multi).toContain('| multi line | x |');
+  });
+});

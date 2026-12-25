@@ -309,6 +309,37 @@ describe('Operation Routes', () => {
       const json = await res.json();
       expect(json.data.type).toBe('full');
     });
+
+    // Round 78 F784: maintenance used to skip the in-process gate, overwrite a
+    // running backup's status and clear isRunning while pg_dump still ran.
+    it('returns 409 while another operation holds the in-process gate, leaving its status intact', async () => {
+      testOperationStatus = { isRunning: true, operation: 'backup' };
+
+      const res = await app.request('/db/maintenance', { method: 'POST' });
+      expect(res.status).toBe(409);
+      const json = await res.json();
+      expect(json.error.code).toBe('OPERATION_IN_PROGRESS');
+      expect(json.error.message).toContain('backup');
+      expect(mockQueryOne).not.toHaveBeenCalled();
+      expect(mockSetOperationStatus).not.toHaveBeenCalled();
+      expect(testOperationStatus).toMatchObject({ isRunning: true, operation: 'backup' });
+    });
+
+    it('releases its gate claim when the advisory lock is held elsewhere', async () => {
+      mockQueryOne.mockResolvedValueOnce({ acquired: false });
+
+      const res = await app.request('/db/maintenance', { method: 'POST' });
+      expect(res.status).toBe(409);
+      expect(testOperationStatus.isRunning).toBe(false);
+    });
+
+    it('releases its gate claim when the advisory-lock query throws', async () => {
+      mockQueryOne.mockRejectedValueOnce(new Error('connection lost'));
+
+      const res = await app.request('/db/maintenance', { method: 'POST' });
+      expect(res.status).toBe(500);
+      expect(testOperationStatus.isRunning).toBe(false);
+    });
   });
 
   // ---------------------------------------------------------------------------

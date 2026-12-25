@@ -1,6 +1,6 @@
 {
   "id": "xai",
-  "name": "xAI",
+  "name": "SpaceXSI",
   "type": "openai-compatible",
   "apiKeyEnv": "XAI_API_KEY",
   "features": {
@@ -12,12 +12,29 @@
   },
   "models": [
     {
-      "id": "grok-4.6",
-      "name": "Grok 4.6",
+      "id": "grok-imagine-video-1.5-lite",
+      "name": "Grok Imagine Video 1.5 Lite",
+      "contextWindow": 1024,
+      "maxOutput": 0,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-01"
+    },
+    {
+      "id": "grok-4.7",
+      "name": "Grok 4.7",
       "contextWindow": 500000,
       "maxOutput": 500000,
       "inputPrice": 2,
       "outputPrice": 6,
+      "cacheReadPrice": 0.5,
       "capabilities": [
         "chat",
         "vision",
@@ -27,22 +44,26 @@
         "streaming"
       ],
       "default": true,
-      "releaseDate": "2026-08-12"
+      "releaseDate": "2026-09-21"
     },
     {
-      "id": "grok-imagine-image-2.0",
-      "name": "Grok Imagine Image 2.0",
-      "contextWindow": 8000,
-      "maxOutput": 0,
-      "inputPrice": 0,
-      "outputPrice": 0,
+      "id": "grok-4.6",
+      "name": "Grok 4.6",
+      "contextWindow": 500000,
+      "maxOutput": 500000,
+      "inputPrice": 2,
+      "outputPrice": 6,
+      "cacheReadPrice": 0.5,
       "capabilities": [
         "chat",
         "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-08-07"
+      "releaseDate": "2026-08-12"
     },
     {
       "id": "grok-4.5",
@@ -51,6 +72,7 @@
       "maxOutput": 500000,
       "inputPrice": 2,
       "outputPrice": 6,
+      "cacheReadPrice": 0.3,
       "capabilities": [
         "chat",
         "vision",
@@ -69,6 +91,7 @@
       "maxOutput": 0,
       "inputPrice": 0,
       "outputPrice": 0,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -85,6 +108,7 @@
       "maxOutput": 30000,
       "inputPrice": 1.25,
       "outputPrice": 2.5,
+      "cacheReadPrice": 0.2,
       "capabilities": [
         "chat",
         "vision",
@@ -97,62 +121,13 @@
       "releaseDate": "2026-04-17"
     },
     {
-      "id": "grok-build-0.1",
-      "name": "Grok Build 0.1",
-      "contextWindow": 256000,
-      "maxOutput": 256000,
-      "inputPrice": 1,
-      "outputPrice": 2,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-04-16"
-    },
-    {
-      "id": "grok-imagine-image-quality",
-      "name": "Grok Imagine Image Quality",
-      "contextWindow": 8000,
-      "maxOutput": 0,
-      "inputPrice": 0,
-      "outputPrice": 0,
-      "capabilities": [
-        "chat",
-        "vision",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-04-03"
-    },
-    {
-      "id": "grok-4.20-0309-non-reasoning",
-      "name": "Grok 4.20 (Non-Reasoning)",
-      "contextWindow": 1000000,
-      "maxOutput": 30000,
-      "inputPrice": 1.25,
-      "outputPrice": 2.5,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-03-09"
-    },
-    {
       "id": "grok-4.20-0309-reasoning",
       "name": "Grok 4.20 (Reasoning)",
       "contextWindow": 1000000,
       "maxOutput": 30000,
       "inputPrice": 1.25,
       "outputPrice": 2.5,
+      "cacheReadPrice": 0.2,
       "capabilities": [
         "chat",
         "vision",
@@ -171,6 +146,7 @@
       "maxOutput": 30000,
       "inputPrice": 1.25,
       "outputPrice": 2.5,
+      "cacheReadPrice": 0.2,
       "capabilities": [
         "chat",
         "vision",
@@ -182,12 +158,31 @@
       "releaseDate": "2026-03-09"
     },
     {
+      "id": "grok-4.20-0309-non-reasoning",
+      "name": "Grok 4.20 (Non-Reasoning)",
+      "contextWindow": 1000000,
+      "maxOutput": 30000,
+      "inputPrice": 1.25,
+      "outputPrice": 2.5,
+      "cacheReadPrice": 0.2,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-03-09"
+    },
+    {
       "id": "grok-imagine-video",
       "name": "Grok Imagine Video",
-      "contextWindow": 1024,
+      "contextWindow": 0,
       "maxOutput": 0,
       "inputPrice": 0,
       "outputPrice": 0,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -199,10 +194,11 @@
     {
       "id": "grok-imagine-image",
       "name": "Grok Imagine Image",
-      "contextWindow": 8000,
+      "contextWindow": 16000,
       "maxOutput": 0,
       "inputPrice": 0,
       "outputPrice": 0,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",

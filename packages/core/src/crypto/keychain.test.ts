@@ -569,3 +569,63 @@ describe('retrieveSecret - Win32 DPAPI', () => {
 // ---------------------------------------------------------------------------
 // isKeychainAvailable - Linux
 // ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// Win32 DPAPI script contract (round 16 / F161)
+// ---------------------------------------------------------------------------
+// Windows PowerShell 5.1 does not load System.Security.dll by default, and
+// `$input` is an automatic variable (assigning ReadToEnd() to it yields ""),
+// so the previous scripts always failed and storeSecret silently wrote the
+// master key to cred.dat in PLAINTEXT. Pin the parts that make DPAPI work.
+describe('Win32 DPAPI PowerShell scripts', () => {
+  let osMock: typeof import('node:os');
+  let cpMock: typeof import('node:child_process');
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    osMock = await import('node:os');
+    cpMock = await import('node:child_process');
+    vi.mocked(osMock.platform).mockReturnValue('win32');
+  });
+
+  function expectWorkingDpapiScript(call: unknown[], method: 'Protect' | 'Unprotect'): void {
+    const [cmd, args] = call as [string, string[]];
+    expect(cmd).toBe('powershell');
+    const script = args[args.length - 1]!;
+    expect(script).toContain('Add-Type -AssemblyName System.Security');
+    expect(script).toContain(`ProtectedData]::${method}(`);
+    expect(script).not.toMatch(/\$input\s*=/i);
+    expect(script.indexOf('Add-Type')).toBeLessThan(script.indexOf('ProtectedData'));
+  }
+
+  it('storeSecret loads System.Security and reads stdin into an ordinary variable', async () => {
+    const proc = createMockProcess(0, 'protected-blob');
+    vi.mocked(cpMock.spawn).mockReturnValue(proc as any);
+    const secret = new Uint8Array([1, 2, 3]);
+
+    const result = await storeSecret(secret);
+
+    expect(result.ok).toBe(true);
+    expectWorkingDpapiScript(vi.mocked(cpMock.spawn).mock.calls[0]!, 'Protect');
+    expect((proc as any).stdin.write).toHaveBeenCalledWith(Buffer.from(secret).toString('base64'));
+    expect(mockWriteFileSync).toHaveBeenCalledWith(
+      expect.stringContaining('cred.dat'),
+      'protected-blob',
+      expect.anything()
+    );
+  });
+
+  it('retrieveSecret loads System.Security and reads stdin into an ordinary variable', async () => {
+    mockReadFileSync.mockReturnValueOnce('protected-blob');
+    const encoded = Buffer.from(new Uint8Array([4, 5, 6])).toString('base64');
+    const proc = createMockProcess(0, encoded);
+    vi.mocked(cpMock.spawn).mockReturnValue(proc as any);
+
+    const result = await retrieveSecret();
+
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(Array.from(result.value!)).toEqual([4, 5, 6]);
+    expectWorkingDpapiScript(vi.mocked(cpMock.spawn).mock.calls[0]!, 'Unprotect');
+    expect((proc as any).stdin.write).toHaveBeenCalledWith('protected-blob');
+  });
+});

@@ -8,7 +8,7 @@
 
 import { LOCAL_OWNER_ID } from '../../config/defaults.js';
 import { Hono } from 'hono';
-import { createProvider, getProviderConfig as coreGetProviderConfig } from '@ownpilot/core/agent';
+import { createProvider } from '@ownpilot/core/agent';
 import type { AIProvider } from '@ownpilot/core/costs';
 import { getGatewayExtensionService } from '../../services/extension/accessor.js';
 import {
@@ -21,6 +21,8 @@ import {
 } from '../helpers.js';
 import { resolveDefaultProviderAndModel, getApiKey } from '../settings.js';
 import { localProvidersRepo } from '../../db/repositories/index.js';
+// Resolves gateway local providers (LM Studio, Ollama, bridge-*) as well as the core catalogue.
+import { loadProviderConfig } from '../../services/agent/cache.js';
 import { getLog } from '../../services/log.js';
 
 const log = getLog('ExtensionEval');
@@ -42,6 +44,9 @@ const NATIVE_PROVIDERS = new Set([
 ]);
 
 const getExtService = getGatewayExtensionService;
+
+/** Each optimisation iteration fans out one LLM call per test query, so the list is bounded. */
+const MAX_TEST_QUERIES = 20;
 
 // ---------------------------------------------------------------------------
 // Shared: create a provider instance
@@ -66,7 +71,7 @@ async function buildProvider(providerOverride?: string, modelOverride?: string) 
       error: `API key not configured for: ${resolved.provider}`,
     };
   }
-  const providerConfig = coreGetProviderConfig(resolved.provider);
+  const providerConfig = loadProviderConfig(resolved.provider);
   const providerType = NATIVE_PROVIDERS.has(resolved.provider) ? resolved.provider : 'openai';
   const instance = createProvider({
     provider: providerType as AIProvider,
@@ -202,9 +207,21 @@ Return ONLY valid JSON: {"score": 0.85, "passed": true, "feedback": "Brief expla
     let parsed: { score: number; passed: boolean; feedback: string };
     try {
       const jsonMatch = text.match(/\{[\s\S]*\}/);
-      parsed = JSON.parse(jsonMatch?.[0] ?? text);
+      const raw = JSON.parse(jsonMatch?.[0] ?? text) as {
+        score?: unknown;
+        passed?: unknown;
+        feedback?: unknown;
+      };
+      if (typeof raw.score !== 'number' || !Number.isFinite(raw.score)) throw new Error('no score');
+      if (typeof raw.passed !== 'boolean') throw new Error('no verdict');
+      parsed = {
+        score: Math.min(1, Math.max(0, raw.score)),
+        passed: raw.passed,
+        feedback: typeof raw.feedback === 'string' ? raw.feedback : '',
+      };
     } catch {
-      parsed = { score: 0.5, passed: true, feedback: text };
+      // An unscored reply is not a pass: report it as failed so it cannot hide a bad skill.
+      parsed = { score: 0, passed: false, feedback: text };
     }
 
     return apiResponse(c, parsed);
@@ -232,15 +249,27 @@ evalRoutes.post('/:id/eval/optimize-description', async (c) => {
     iterations?: number;
   }>(c);
 
-  if (!body?.testQueries?.length) {
+  if (
+    !Array.isArray(body?.testQueries) ||
+    body.testQueries.length === 0 ||
+    body.testQueries.length > MAX_TEST_QUERIES ||
+    !body.testQueries.every((q) => typeof q === 'string')
+  ) {
     return apiError(
       c,
-      { code: ERROR_CODES.VALIDATION_ERROR, message: 'testQueries array is required' },
+      {
+        code: ERROR_CODES.VALIDATION_ERROR,
+        message: `testQueries must be an array of 1-${MAX_TEST_QUERIES} strings`,
+      },
       400
     );
   }
 
-  const numIterations = Math.min(Math.max(body.iterations ?? 3, 1), 5);
+  const requestedIterations = Number(body.iterations ?? 3);
+  const numIterations = Math.min(
+    Math.max(Number.isFinite(requestedIterations) ? Math.floor(requestedIterations) : 3, 1),
+    5
+  );
   const { provider, model, error } = await buildProvider();
   if (!provider || !model) {
     return apiError(c, { code: ERROR_CODES.INTERNAL_ERROR, message: error ?? 'No provider' }, 500);

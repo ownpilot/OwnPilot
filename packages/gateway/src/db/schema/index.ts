@@ -47,6 +47,7 @@ import {
   UI_SESSIONS_MIGRATIONS_SQL,
   UI_SESSIONS_INDEXES_SQL,
 } from './ui-sessions.js';
+import { EDGE_TABLES_SQL, EDGE_MIGRATIONS_SQL, EDGE_INDEXES_SQL } from './edge.js';
 
 const log = getLog('Schema');
 
@@ -67,6 +68,7 @@ export const SCHEMA_SQL = [
   CHANNELS_TABLES_SQL,
   CLAW_TABLES_SQL,
   UI_SESSIONS_TABLES_SQL,
+  EDGE_TABLES_SQL,
 ].join('\n');
 
 /**
@@ -86,6 +88,7 @@ export const MIGRATIONS_SQL = [
   CHANNELS_MIGRATIONS_SQL,
   CLAW_MIGRATIONS_SQL,
   UI_SESSIONS_MIGRATIONS_SQL,
+  EDGE_MIGRATIONS_SQL,
 ].join('\n');
 
 /**
@@ -104,6 +107,7 @@ export const INDEXES_SQL = [
   CHANNELS_INDEXES_SQL,
   CLAW_INDEXES_SQL,
   UI_SESSIONS_INDEXES_SQL,
+  EDGE_INDEXES_SQL,
 ].join('\n');
 
 /**

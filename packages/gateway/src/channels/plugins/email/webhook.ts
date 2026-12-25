@@ -19,17 +19,102 @@ const log = getLog('Email-Webhook');
 
 /**
  * Extract email address from "Display Name <email@example.com>" format.
- * Returns { email, displayName }.
+ * Returns { email, displayName }; email is '' when the header is ambiguous.
  */
 function parseEmailAddress(raw: string): { email: string; displayName: string } {
-  const match = raw.match(/<([^>]+)>/);
-  if (match) {
-    return {
-      email: match[1]!,
-      displayName: raw.replace(/<[^>]+>/, '').trim() || match[1]!,
-    };
+  // Blank out quoted strings and comments (same length, so indices still map
+  // onto `raw`): an angle-addr typed inside a display name or comment —
+  // `"<owner@x.com>" <a@evil.test>` — must never be taken for the address.
+  const masked = raw
+    .replace(/"(?:[^"\\]|\\.)*"/g, (m) => ' '.repeat(m.length))
+    .replace(/\((?:[^()\\]|\\.)*\)/g, (m) => ' '.repeat(m.length));
+  // Leftover quote/paren = unbalanced or nested → ambiguous, fail closed.
+  if (/["()]/.test(masked)) return { email: '', displayName: '' };
+  const lt = masked.indexOf('<');
+  if (lt !== -1) {
+    const gt = masked.indexOf('>', lt);
+    // Unterminated, or more than one angle-addr (mailbox list) → ambiguous.
+    if (gt === -1 || masked.indexOf('<', lt + 1) !== -1) return { email: '', displayName: '' };
+    const email = raw.slice(lt + 1, gt).trim();
+    return { email, displayName: raw.slice(0, lt).trim() || email };
   }
-  return { email: raw.trim(), displayName: raw.trim() };
+  return { email: masked.trim(), displayName: raw.trim() };
+}
+
+/**
+ * Sender-authentication verdicts the inbound provider reported for one mail.
+ * - SendGrid Inbound Parse: `dkim` ("{@domain : pass, @other : fail}"),
+ *   `SPF` ("pass"), `envelope` (JSON with the SMTP `from`).
+ * - Custom JSON forwarder (it holds the webhook secret, so its verdicts are as
+ *   trusted as a provider's): same fields, or `dmarc: "pass"`.
+ */
+export interface InboundEmailAuth {
+  dkim?: string;
+  spf?: string;
+  envelopeFrom?: string;
+  dmarc?: string;
+}
+
+/** Pull the provider's verdict fields out of a parsed webhook body. */
+export function extractInboundEmailAuth(fields: Record<string, unknown>): InboundEmailAuth {
+  const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
+  let envelope: unknown = fields.envelope;
+  if (typeof envelope === 'string') {
+    try {
+      envelope = JSON.parse(envelope);
+    } catch {
+      envelope = undefined;
+    }
+  }
+  const envelopeFrom =
+    typeof envelope === 'object' && envelope !== null
+      ? str((envelope as Record<string, unknown>).from)
+      : undefined;
+  return {
+    dkim: str(fields.dkim),
+    spf: str(fields.SPF) ?? str(fields.spf) ?? str(fields['X-Mailgun-Spf']),
+    envelopeFrom: envelopeFrom ?? str(fields.envelopeFrom) ?? str(fields.sender),
+    dmarc: str(fields.dmarc),
+  };
+}
+
+function domainOf(address: string): string {
+  const at = address.lastIndexOf('@');
+  return at > 0
+    ? address
+        .slice(at + 1)
+        .trim()
+        .toLowerCase()
+        .replace(/\.$/, '')
+    : '';
+}
+
+/** Relaxed (DMARC-style) alignment: same domain, or one is a subdomain of the other. */
+function isAligned(authDomain: string, fromDomain: string): boolean {
+  if (!authDomain || !fromDomain || !authDomain.includes('.')) return false;
+  return (
+    authDomain === fromDomain ||
+    fromDomain.endsWith(`.${authDomain}`) ||
+    authDomain.endsWith(`.${fromDomain}`)
+  );
+}
+
+/**
+ * True when the provider vouches for the From address: DMARC pass, a DKIM pass
+ * for a domain aligned with the From domain, or an SPF pass for an aligned
+ * envelope sender. Absent or failing verdicts → false.
+ */
+export function isSenderAuthenticated(fromEmail: string, auth?: InboundEmailAuth): boolean {
+  if (!auth) return false;
+  const fromDomain = domainOf(fromEmail);
+  if (!fromDomain) return false;
+  if (auth.dmarc?.toLowerCase() === 'pass') return true;
+  for (const m of (auth.dkim ?? '').matchAll(/@([^\s:{},]+)\s*:\s*([a-z]+)/gi)) {
+    if (m[2]!.toLowerCase() === 'pass' && isAligned(m[1]!.toLowerCase(), fromDomain)) return true;
+  }
+  return (
+    auth.spf?.toLowerCase() === 'pass' && isAligned(domainOf(auth.envelopeFrom ?? ''), fromDomain)
+  );
 }
 
 /**
@@ -43,11 +128,31 @@ export async function processInboundEmail(payload: {
   text: string;
   messageId?: string;
   inReplyTo?: string;
+  auth?: InboundEmailAuth;
 }): Promise<void> {
   const { email: senderEmail, displayName: senderName } = parseEmailAddress(payload.from);
 
   if (!payload.text.trim()) {
     log.debug('Empty email ignored', { from: payload.from });
+    return;
+  }
+
+  if (!senderEmail) {
+    log.warn('Inbound email ignored: ambiguous From header', { from: payload.from });
+    return;
+  }
+
+  // The sender address IS the channel identity (owner gate compares it), and
+  // From is sender-controlled. Fail closed unless the provider authenticated
+  // it. EMAIL_WEBHOOK_TRUST_UNAUTHENTICATED_SENDER=true restores the legacy
+  // behaviour for forwarders that verify senders themselves.
+  if (
+    process.env.EMAIL_WEBHOOK_TRUST_UNAUTHENTICATED_SENDER !== 'true' &&
+    !isSenderAuthenticated(senderEmail, payload.auth)
+  ) {
+    log.warn('Inbound email dropped: sender not authenticated (no aligned DKIM/SPF/DMARC pass)', {
+      from: senderEmail,
+    });
     return;
   }
 

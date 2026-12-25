@@ -232,9 +232,13 @@ describe('ArtifactService', () => {
 
       const result = await service.refreshBindings('user-1', 'art-1');
       expect(mockResolveAllBindings).toHaveBeenCalledWith('user-1', [binding]);
-      expect(mockRepo.updateBindings).toHaveBeenCalledWith('art-1', [
-        { ...binding, lastValue: [] },
-      ]);
+      // The binding list that was resolved is passed as the compare-and-set
+      // guard, so an edit committed mid-refresh is not overwritten (F591).
+      expect(mockRepo.updateBindings).toHaveBeenCalledWith(
+        'art-1',
+        [{ ...binding, lastValue: [] }],
+        [binding]
+      );
       expect(result).toBe(refreshedArtifact);
     });
 

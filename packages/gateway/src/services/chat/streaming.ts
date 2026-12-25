@@ -8,7 +8,7 @@
 
 import type { streamSSE } from 'hono/streaming';
 import type { StreamChunkResponse, SessionInfo } from '../../types/index.js';
-import type { StreamChunk } from '@ownpilot/core/agent';
+import type { StreamChunk, TokenUsage } from '@ownpilot/core/agent';
 import type { ToolCall } from '@ownpilot/core/tools';
 import type { AIProvider } from '@ownpilot/core/costs';
 import type { StreamCallbacks, ToolEndResult } from '@ownpilot/core/services';
@@ -23,11 +23,7 @@ import {
 } from '../../utils/index.js';
 import { generateApprovalId, createApprovalRequest } from '../permission/execution-approval.js';
 import type { getAgent } from '../agent/service.js';
-import {
-  ConversationService,
-  runPostChatProcessing,
-  toAttachmentMeta,
-} from '../conversation-service.js';
+import { ConversationService, toAttachmentMeta } from '../conversation-service.js';
 /**
  * Extract display-friendly tool name and args from a ToolCall.
  * For use_tool calls, unwraps the inner tool_name and arguments.
@@ -611,20 +607,25 @@ export async function recordStreamUsage(
     conversationId: string;
     provider: string;
     model: string;
+    /** Usage of the whole run; `state.lastUsage` only covers its last model call. */
+    usage?: TokenUsage;
     error?: string;
   }
 ): Promise<void> {
   const latencyMs = Math.round(performance.now() - state.startTime);
-  if (state.lastUsage) {
+  const usage = params.usage ?? state.lastUsage;
+  if (usage) {
     try {
       await usageTracker.record({
         userId: params.userId,
         sessionId: params.conversationId,
         provider: params.provider as AIProvider,
         model: params.model,
-        inputTokens: state.lastUsage.promptTokens,
-        outputTokens: state.lastUsage.completionTokens,
-        totalTokens: state.lastUsage.totalTokens,
+        inputTokens: usage.promptTokens,
+        outputTokens: usage.completionTokens,
+        totalTokens: usage.totalTokens,
+        ...(usage.cachedTokens != null && { cachedTokens: usage.cachedTokens }),
+        ...(usage.cacheWriteTokens != null && { cacheWriteTokens: usage.cacheWriteTokens }),
         latencyMs,
         requestType: 'chat',
       });
@@ -713,6 +714,17 @@ export async function processStreamingViaBus(
   });
   params.onStateReady?.(state);
 
+  // Track whether the pipeline already reported a failure to the client
+  // (thrown errors reach onError) so a failed run gets exactly one error event.
+  let errorEventSent = false;
+  const streamCallbacks: StreamCallbacks = {
+    ...callbacks,
+    onError(error: Error) {
+      errorEventSent = true;
+      callbacks.onError?.(error);
+    },
+  };
+
   // Normalize into NormalizedMessage
   const normalized: NormalizedMessage = {
     id: crypto.randomUUID(),
@@ -744,7 +756,7 @@ export async function processStreamingViaBus(
   // This prevents the double-write bug: middleware + saveStreamingChat both saving
   // user+assistant messages to the same conversation.
   const result = await bus.process(normalized, {
-    stream: callbacks,
+    stream: streamCallbacks,
     context: {
       agent,
       userId,
@@ -769,6 +781,29 @@ export async function processStreamingViaBus(
     }
   }
 
+  // A failed or aborted run (provider error, client disconnect -> agent.cancel(),
+  // "already processing", pipeline-stage throw) comes back with a synthetic
+  // `Error: <msg>` content. It is not an assistant reply: report it to the
+  // client and do NOT persist it or run memory/goal/trigger post-processing on
+  // it — same contract as the legacy streaming path and the persistence
+  // middleware (which both skip failed runs).
+  const runError =
+    result.response.metadata.error ??
+    (result.response.metadata.aborted ? result.response.content : undefined);
+  if (runError) {
+    if (!errorEventSent) {
+      try {
+        await sseStream.writeSSE({
+          data: JSON.stringify({ error: String(runError) }),
+          event: 'error',
+        });
+      } catch {
+        /* client disconnected */
+      }
+    }
+    return;
+  }
+
   // Usage recording: the audit middleware's exit phase already records this
   // request — ctx 'usage'/'agentResult' are set by the agent-execution stage
   // from the same agent.chat() result. Calling recordStreamUsage here as well
@@ -787,6 +822,7 @@ export async function processStreamingViaBus(
     (/<(?:memories|suggestions)>/.test(rawAssistantContent) ? '' : rawAssistantContent);
   if (assistantContent) {
     const toolCalls = result.response.metadata.toolCalls as unknown[] | undefined;
+    state.runUsage = agent.getRunUsage?.();
     await new ConversationService(userId).saveStreamingChat(state, {
       conversationId,
       agentId,
@@ -800,8 +836,11 @@ export async function processStreamingViaBus(
       attachments: toAttachmentMeta(body.attachments),
     });
 
-    // Post-processing middleware skips web UI memory extraction.
-    // Run it here so web chat messages also generate memories.
-    runPostChatProcessing(userId, chatMessage, assistantContent, toolCalls as never);
+    // No runPostChatProcessing() here: the post-processing middleware already
+    // ran goal-progress + trigger evaluation for this turn, so a second call
+    // fired condition triggers / chat.completed twice per web message. Its
+    // memory step was a no-op anyway (assistantContent has <memories>
+    // stripped) — web memories reach the UI via the done event for the user to
+    // accept or reject.
   }
 }

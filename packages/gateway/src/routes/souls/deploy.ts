@@ -6,14 +6,78 @@
 
 import { Hono } from 'hono';
 import { randomUUID, randomBytes } from 'node:crypto';
+import { z } from 'zod';
+import type { HeartbeatTask } from '@ownpilot/core';
+import { validateCronExpression } from '@ownpilot/core/scheduler';
 import { getSoulsRepository } from '../../db/repositories/souls.js';
 import { agentsRepo } from '../../db/repositories/agents/index.js';
 import { createTriggersRepository } from '../../db/repositories/triggers.js';
 import { getAdapter } from '../../db/adapters/index.js';
 import { apiResponse, apiError, ERROR_CODES, getErrorMessage } from '../helpers.js';
-import { getLog } from '../../services/log.js';
 
-const log = getLog('SoulDeploy');
+const DEFAULT_HEARTBEAT_INTERVAL = '0 */6 * * *';
+const numericPriority = z
+  .number()
+  .int()
+  .min(1)
+  .max(5)
+  .transform((value) => value as 1 | 2 | 3 | 4 | 5);
+const heartbeatTaskSchema: z.ZodType<HeartbeatTask> = z
+  .object({
+    id: z
+      .string()
+      .trim()
+      .min(1)
+      .default(() => randomUUID()),
+    name: z.string().trim().min(1),
+    description: z.string().trim().min(1),
+    schedule: z.enum(['every', 'daily', 'weekly', 'condition']).default('every'),
+    dailyAt: z
+      .string()
+      .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+      .optional(),
+    weeklyOn: z.number().int().min(0).max(6).optional(),
+    condition: z.string().trim().min(1).optional(),
+    tools: z.array(z.string().trim().min(1)).default([]),
+    prompt: z.string().trim().min(1).optional(),
+    outputTo: z
+      .discriminatedUnion('type', [
+        z.object({ type: z.literal('memory') }),
+        z.object({ type: z.literal('note'), category: z.string().optional() }),
+        z.object({ type: z.literal('inbox'), agentId: z.string().min(1) }),
+        z.object({
+          type: z.literal('channel'),
+          channel: z.string().min(1),
+          chatId: z.string().optional(),
+        }),
+        z.object({ type: z.literal('task'), listId: z.string().optional() }),
+        z.object({ type: z.literal('artifact'), dashboardPin: z.boolean().optional() }),
+        z.object({ type: z.literal('broadcast'), crewId: z.string().min(1) }),
+      ])
+      .optional(),
+    priority: z
+      .union([z.enum(['low', 'medium', 'high', 'critical']), numericPriority])
+      .default('medium'),
+    numericPriority: numericPriority.optional(),
+    retryBudget: z
+      .object({
+        maxRetries: z.number().int().nonnegative(),
+        retryDelayMs: z.number().nonnegative(),
+        backoffMultiplier: z.number().min(1).optional(),
+        maxRetryDelayMs: z.number().nonnegative().optional(),
+      })
+      .optional(),
+    stalenessHours: z.number().nonnegative().default(0),
+    lastRunAt: z.coerce.date().optional(),
+    lastResult: z.enum(['success', 'failure', 'skipped']).optional(),
+    lastError: z.string().optional(),
+    consecutiveFailures: z.number().int().nonnegative().optional(),
+  })
+  .refine((task) => task.schedule !== 'condition' || Boolean(task.condition), {
+    message: 'Conditional tasks require a condition',
+  });
+const CRON_REGEX =
+  /^[\*0-9,\-\/]+\s+[\*0-9,\-\/]+\s+[\*0-9,\-\/]+\s+[\*0-9,\-\/]+\s+[\*0-9,\-\/]+$/;
 
 export const soulDeployRoutes = new Hono();
 
@@ -89,6 +153,54 @@ soulDeployRoutes.post('/deploy', async (c) => {
       );
     }
 
+    // Validate the heartbeat schedule BEFORE anything is persisted — a 400 must
+    // not leave an orphan agent + soul behind. The interval checked here is the
+    // one the soul stores and the trigger uses (blank/omitted = the default).
+    const heartbeatEnabled = body.heartbeat?.enabled ?? false;
+    const heartbeatInterval = body.heartbeat?.interval?.trim() || DEFAULT_HEARTBEAT_INTERVAL;
+    if (
+      heartbeatEnabled &&
+      (!CRON_REGEX.test(heartbeatInterval) || !validateCronExpression(heartbeatInterval).valid)
+    ) {
+      return apiError(
+        c,
+        {
+          code: ERROR_CODES.VALIDATION_ERROR,
+          message: 'heartbeat.interval must be a valid cron expression (e.g. "0 */6 * * *")',
+        },
+        400
+      );
+    }
+
+    // A new profile must carry executable work, not merely a timer and a mission label.
+    const mission = typeof body.purpose?.mission === 'string' ? body.purpose.mission.trim() : '';
+    const providedTasks = body.heartbeat?.checklist;
+    const taskInput =
+      (Array.isArray(providedTasks) && providedTasks.length === 0) || providedTasks === undefined
+        ? mission
+          ? [
+              {
+                name: 'Profile mission',
+                description: mission,
+                tools: body.purpose?.toolPreferences ?? body.autonomy?.allowedActions ?? [],
+              },
+            ]
+          : []
+        : providedTasks;
+    const parsedTasks = z.array(heartbeatTaskSchema).safeParse(taskInput);
+    if (!parsedTasks.success || (heartbeatEnabled && parsedTasks.data.length === 0)) {
+      return apiError(
+        c,
+        {
+          code: ERROR_CODES.VALIDATION_ERROR,
+          message: !parsedTasks.success
+            ? `Invalid heartbeat.checklist: ${parsedTasks.error.issues.map((issue) => issue.message).join('; ')}`
+            : 'A scheduled profile requires a mission or an executable heartbeat checklist.',
+        },
+        400
+      );
+    }
+
     // Get default provider/model if not specified
     const { settingsRepo } = await import('../../db/repositories/index.js');
     const defaultProvider = settingsRepo.get<string>('default_ai_provider');
@@ -100,7 +212,7 @@ soulDeployRoutes.post('/deploy', async (c) => {
     const agentId = randomUUID();
     let agentName = body.identity?.name ?? 'Unnamed Agent';
 
-    // 1+2. Create agent + soul atomically in a DB transaction.
+    // Create profile identity, executable tasks, and its trigger in one transaction.
     // Retries up to 5 times on duplicate name conflict.
     let soul;
     let attempts = 0;
@@ -118,7 +230,7 @@ soulDeployRoutes.post('/deploy', async (c) => {
             provider: agentProvider,
             model: agentModel,
           });
-          return soulRepo.create({
+          const createdSoul = await soulRepo.create({
             agentId,
             identity: {
               name: agentName,
@@ -143,7 +255,7 @@ soulDeployRoutes.post('/deploy', async (c) => {
               allowedActions: body.autonomy?.allowedActions ?? [
                 'search_web',
                 'create_note',
-                'read_url',
+                'fetch_web_page',
                 'search_memories',
               ],
               blockedActions: body.autonomy?.blockedActions ?? ['delete_data', 'execute_code'],
@@ -156,9 +268,9 @@ soulDeployRoutes.post('/deploy', async (c) => {
               notifyUserOnPause: true,
             },
             heartbeat: {
-              enabled: body.heartbeat?.enabled ?? false,
-              interval: body.heartbeat?.interval ?? '0 */6 * * *',
-              checklist: (body.heartbeat?.checklist as []) ?? [],
+              enabled: heartbeatEnabled,
+              interval: heartbeatInterval,
+              checklist: parsedTasks.data,
               selfHealingEnabled: body.heartbeat?.selfHealingEnabled ?? false,
               maxDurationMs: body.heartbeat?.maxDurationMs ?? 120000,
             },
@@ -189,6 +301,16 @@ soulDeployRoutes.post('/deploy', async (c) => {
               blocked: body.skillAccess?.blocked ?? [],
             },
           });
+          if (heartbeatEnabled) {
+            await createTriggersRepository().create({
+              name: `${agentName} Heartbeat`,
+              type: 'schedule',
+              config: { cron: heartbeatInterval },
+              action: { type: 'run_heartbeat', agentId, payload: { agentId } } as never,
+              enabled: true,
+            });
+          }
+          return createdSoul;
         });
       } catch (txErr) {
         lastError = txErr;
@@ -214,45 +336,6 @@ soulDeployRoutes.post('/deploy', async (c) => {
       );
     }
 
-    // 3. Create heartbeat trigger if enabled and interval is valid
-    const CRON_REGEX =
-      /^[\*0-9,\-\/]+\s+[\*0-9,\-\/]+\s+[\*0-9,\-\/]+\s+[\*0-9,\-\/]+\s+[\*0-9,\-\/]+$/;
-    if (
-      body.heartbeat?.enabled &&
-      body.heartbeat?.interval &&
-      !CRON_REGEX.test(body.heartbeat.interval.trim())
-    ) {
-      return apiError(
-        c,
-        {
-          code: ERROR_CODES.VALIDATION_ERROR,
-          message: 'heartbeat.interval must be a valid cron expression (e.g. "0 */6 * * *")',
-        },
-        400
-      );
-    }
-
-    let triggerCreated = false;
-    if (body.heartbeat?.enabled && body.heartbeat?.interval?.trim()) {
-      const triggerRepo = createTriggersRepository();
-      try {
-        await triggerRepo.create({
-          name: `${agentName} Heartbeat`,
-          type: 'schedule' as never,
-          config: { expression: body.heartbeat.interval } as never,
-          action: { type: 'run_heartbeat', agentId } as never,
-          enabled: true,
-        });
-        triggerCreated = true;
-      } catch (triggerError) {
-        // Trigger creation failure is non-fatal — agent still deployed
-        log.warn('Heartbeat trigger creation failed (non-fatal)', {
-          agentId,
-          error: getErrorMessage(triggerError),
-        });
-      }
-    }
-
     return apiResponse(
       c,
       {
@@ -260,7 +343,7 @@ soulDeployRoutes.post('/deploy', async (c) => {
         soul,
         provider: agentProvider,
         model: agentModel,
-        triggerCreated,
+        triggerCreated: heartbeatEnabled,
       },
       201
     );

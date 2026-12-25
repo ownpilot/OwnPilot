@@ -441,6 +441,63 @@ describe('MemoryInjector', () => {
       expect(() => injector.invalidateCache('no-such-user')).not.toThrow();
     });
 
+    // Regression (round 94, F941): a load in flight when invalidateCache() ran
+    // read the pre-update profile; it must not be re-cached for the full TTL.
+    it('does not re-cache a load that was in flight when invalidateCache ran', async () => {
+      const staleProfile = await mockMemoryStore.getProfile();
+      let release!: () => void;
+      const gate = new Promise<void>((r) => (release = r));
+      let markRead!: () => void;
+      const readDone = new Promise<void>((r) => (markRead = r));
+      mockMemoryStore.getProfile.mockImplementationOnce(async () => {
+        markRead();
+        await gate;
+        return staleProfile;
+      });
+
+      const inflight = injector.injectMemory('base', { userId: 'user-1' });
+      await readDone;
+      injector.invalidateCache('user-1'); // profile route: write, then invalidate
+      release();
+      await inflight;
+
+      vi.mocked(getPersonalMemoryStore).mockClear();
+      await injector.injectMemory('base', { userId: 'user-1' });
+      expect(getPersonalMemoryStore).toHaveBeenCalledTimes(1); // fresh load, not the stale entry
+    });
+
+    it('an older overlapping load finishing last does not overwrite the newer cache entry', async () => {
+      const base = await mockMemoryStore.getProfile();
+      const withInstr = (instr: string) => ({
+        ...base,
+        aiPreferences: { ...base.aiPreferences, customInstructions: [instr] },
+      });
+      let releaseOld!: () => void;
+      const oldGate = new Promise<void>((r) => (releaseOld = r));
+      let markOldRead!: () => void;
+      const oldRead = new Promise<void>((r) => (markOldRead = r));
+      mockMemoryStore.getProfile
+        .mockImplementationOnce(async () => {
+          markOldRead();
+          await oldGate;
+          return withInstr('OLD');
+        })
+        .mockImplementationOnce(async () => withInstr('NEW'));
+
+      const p1 = injector.injectMemory('base', { userId: 'user-1' });
+      await oldRead;
+      await injector.injectMemory('base', { userId: 'user-1' }); // newer load completes first
+      releaseOld();
+      await p1;
+
+      const result = await injector.injectMemory('base', { userId: 'user-1' });
+      expect(result.instructionCount).toBe(1);
+      const composer = vi.mocked(PromptComposer).mock.results.at(-1)!.value as {
+        compose: ReturnType<typeof vi.fn>;
+      };
+      expect(composer.compose.mock.calls.at(-1)![0].customInstructions).toEqual(['NEW']);
+    });
+
     it('should reload profile after TTL expires', async () => {
       const realDateNow = Date.now;
       let nowValue = 1_000_000;

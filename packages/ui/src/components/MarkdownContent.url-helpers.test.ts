@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { isSafeUrl, resolveImageUrl, BLOCKED_IMG_PLACEHOLDER } from './MarkdownContent.url-helpers';
+import {
+  isRemoteImageUrl,
+  isSafeUrl,
+  resolveImageUrl,
+  BLOCKED_IMG_PLACEHOLDER,
+} from './MarkdownContent.url-helpers';
 
 describe('isSafeUrl', () => {
   it('allows http/https/mailto', () => {
@@ -73,5 +78,19 @@ describe('resolveImageUrl', () => {
     expect(resolveImageUrl('/leading.png', 'ws1')).toBe(
       '/api/v1/file-workspaces/ws1/file/leading.png?raw=true'
     );
+  });
+});
+
+describe('isRemoteImageUrl', () => {
+  it('flags http(s) and protocol-relative URLs regardless of scheme case', () => {
+    expect(isRemoteImageUrl('https://cdn.example.com/a.png')).toBe(true);
+    expect(isRemoteImageUrl('HTTP://cdn.example.com/a.png')).toBe(true);
+    expect(isRemoteImageUrl('//cdn.example.com/a.png')).toBe(true);
+  });
+
+  it('does not flag same-origin paths, workspace URLs or the blocked placeholder', () => {
+    expect(isRemoteImageUrl('/api/v1/file-workspaces/ws1/file/a.png?raw=true')).toBe(false);
+    expect(isRemoteImageUrl('generated_images/a.png')).toBe(false);
+    expect(isRemoteImageUrl(BLOCKED_IMG_PLACEHOLDER)).toBe(false);
   });
 });

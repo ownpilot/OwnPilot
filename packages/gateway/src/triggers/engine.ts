@@ -98,6 +98,10 @@ export class TriggerEngine {
   private isProcessingSchedule = false;
   private isProcessingConditions = false;
   private executingTriggers: Set<string> = new Set();
+  /** Bumped every time a trigger execution settles (see settledSince). */
+  private settleSeq = 0;
+  /** Per-trigger settleSeq of its most recent settled execution. */
+  private lastSettledSeq = new Map<string, number>();
   private eventHandlers: Map<string, EventHandler[]> = new Map();
   private actionHandlers: Map<string, (payload: Record<string, unknown>) => Promise<ActionResult>> =
     new Map();
@@ -174,6 +178,8 @@ export class TriggerEngine {
     // Wait for custom tool sync then run initial checks
     waitForToolSync()
       .then(() => {
+        // stop() may have been called while tool sync was still pending.
+        if (!this.running) return;
         this.processScheduleTriggers().catch((err) =>
           log.error('Initial schedule trigger poll failed', { error: err })
         );
@@ -430,12 +436,31 @@ export class TriggerEngine {
   private async processScheduleTriggers(): Promise<void> {
     if (this.isProcessingSchedule) return;
     this.isProcessingSchedule = true;
+    // The poll lock covers only the fetch + dispatch, never the actions
+    // themselves: holding it until every action settled let one slow/hung
+    // action (long chat, workflow) freeze every other schedule trigger.
+    // Per-trigger overlap is still prevented by executingTriggers.
+    const runs: Promise<void>[] = [];
     try {
+      const mark = this.settleSeq;
       const dueTriggers = await this.triggerService.getDueTriggers(this.config.userId);
-      await Promise.allSettled(dueTriggers.map((t) => this.executeTrigger(t)));
+      for (const t of dueTriggers) {
+        if (!this.settledSince(t.id, mark)) runs.push(this.executeTrigger(t));
+      }
     } finally {
       this.isProcessingSchedule = false;
+      // Awaited in finally so already-dispatched runs are never orphaned.
+      await Promise.allSettled(runs);
     }
+  }
+
+  /**
+   * True when the trigger finished an execution after `mark` was taken — i.e.
+   * while a fetch was in flight, so the fetched row may predate that run's
+   * markFired (stale next_fire / lastFired) and firing it again would double-fire.
+   */
+  private settledSince(triggerId: string, mark: number): boolean {
+    return (this.lastSettledSeq.get(triggerId) ?? 0) > mark;
   }
 
   /**
@@ -493,10 +518,17 @@ export class TriggerEngine {
   private async processConditionTriggers(): Promise<void> {
     if (this.isProcessingConditions) return;
     this.isProcessingConditions = true;
+    // As in processScheduleTriggers: evaluate under the lock, but dispatch the
+    // actions without awaiting them so a slow action can't stall the rest.
+    const runs: Promise<void>[] = [];
     try {
+      const mark = this.settleSeq;
       const triggers = await this.triggerService.getConditionTriggers(this.config.userId);
 
       for (const trigger of triggers) {
+        if (this.executingTriggers.has(trigger.id) || this.settledSince(trigger.id, mark)) {
+          continue;
+        }
         const config = trigger.config as ConditionConfig;
 
         // Respect checkInterval to avoid firing too frequently
@@ -509,12 +541,15 @@ export class TriggerEngine {
 
         const shouldFire = await this.evaluateCondition(config);
 
-        if (shouldFire) {
-          await this.executeTrigger(trigger);
+        // Re-check after the await: the trigger may have settled meanwhile.
+        if (shouldFire && !this.settledSince(trigger.id, mark)) {
+          runs.push(this.executeTrigger(trigger));
         }
       }
     } finally {
       this.isProcessingConditions = false;
+      // A later evaluateCondition() throw must not orphan already-dispatched runs.
+      await Promise.allSettled(runs);
     }
   }
 
@@ -846,6 +881,7 @@ export class TriggerEngine {
         });
       }
     } finally {
+      this.lastSettledSeq.set(trigger.id, ++this.settleSeq);
       this.executingTriggers.delete(trigger.id);
     }
   }

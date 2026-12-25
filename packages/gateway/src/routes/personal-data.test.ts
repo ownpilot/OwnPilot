@@ -665,6 +665,44 @@ describe('Personal Data Routes', () => {
       expect(json.data).toHaveLength(1);
     });
 
+    it('GET /calendar - a day-string startBefore covers the whole end day (F482)', async () => {
+      // The CalendarPage sends inclusive view days; Postgres reads a bare date
+      // as midnight, so the day view used to drop every event after 00:00.
+      mockCalendarRepo.list.mockResolvedValue([]);
+
+      const res = await app.request('/pd/calendar?startAfter=2026-10-08&startBefore=2026-10-08');
+
+      expect(res.status).toBe(200);
+      expect(mockCalendarRepo.list).toHaveBeenCalledWith(
+        expect.objectContaining({
+          startAfter: '2026-10-08T00:00:00',
+          startBefore: '2026-10-08T23:59:59.999999',
+        })
+      );
+    });
+
+    it('GET /calendar - date-time bounds pass through unchanged (F482)', async () => {
+      mockCalendarRepo.list.mockResolvedValue([]);
+
+      await app.request('/pd/calendar?startBefore=2026-10-08T09:30');
+
+      expect(mockCalendarRepo.list).toHaveBeenCalledWith(
+        expect.objectContaining({ startAfter: undefined, startBefore: '2026-10-08T09:30' })
+      );
+    });
+
+    it('GET /calendar - malformed bounds are a 400, not a Postgres 500 (F483)', async () => {
+      for (const qs of [
+        'startAfter=not-a-date',
+        'startBefore=2026-02-30',
+        'startAfter=2026-13-01',
+      ]) {
+        const res = await app.request(`/pd/calendar?${qs}`);
+        expect(res.status, qs).toBe(400);
+      }
+      expect(mockCalendarRepo.list).not.toHaveBeenCalled();
+    });
+
     it('GET /calendar/today - returns today events', async () => {
       mockCalendarRepo.getToday.mockResolvedValue([{ id: 'e1' }]);
 
@@ -1014,6 +1052,43 @@ describe('Personal Data Routes', () => {
       expect(json.data.habits.bestStreak).toBe(12);
       expect(json.data.expenses.total).toBe(0);
       expect(json.data.expenses.thisMonth).toBe(0);
+    });
+
+    // Regression (F1201): thisMonth was the unbounded getSummary() total, i.e.
+    // every expense ever recorded.
+    it('reports expenses.thisMonth from a month-bounded summary', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date(2026, 2, 15, 12, 0, 0)); // 15 Mar 2026, local
+      try {
+        mockExpensesRepo.getSummary.mockImplementation(async (from?: string) =>
+          from
+            ? { totalAmount: 12.5, count: 2, byCategory: {}, byCurrency: {} }
+            : {
+                totalAmount: 1112.5,
+                count: 4,
+                byCategory: { food: { amount: 1112.5, count: 4 } },
+                byCurrency: {},
+              }
+        );
+        mockExpensesRepo.count.mockResolvedValue(4);
+
+        const res = await app.request('/pd/summary');
+        const json = await res.json();
+
+        expect(mockExpensesRepo.getSummary).toHaveBeenCalledWith('2026-03-01', '2026-03-15');
+        expect(json.data.expenses.thisMonth).toBe(12.5);
+        expect(json.data.expenses.total).toBe(4);
+        expect(json.data.expenses.byCategory).toEqual({ food: { amount: 1112.5, count: 4 } });
+      } finally {
+        vi.useRealTimers();
+        mockExpensesRepo.getSummary.mockImplementation(async () => ({
+          totalAmount: 0,
+          count: 0,
+          byCategory: {},
+          byCurrency: {},
+        }));
+        mockExpensesRepo.count.mockResolvedValue(0);
+      }
     });
   });
 });

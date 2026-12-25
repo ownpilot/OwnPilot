@@ -11,10 +11,23 @@ import { InternalError } from '../types/errors.js';
 import { type AuditEvent, type AuditIntegrityResult } from './events.js';
 
 /**
- * Compute checksum of an event (without checksum fields)
+ * Compute checksum of an event: everything except `checksum`, so the chain
+ * link `previousChecksum` is bound into the hash (see AuditLogger).
  */
 function computeChecksum(event: AuditEvent): string {
-  // Create a copy without checksum fields
+  const { checksum: _, ...eventWithoutChecksum } = event;
+  const hash = createHash('sha256');
+  hash.update(JSON.stringify(eventWithoutChecksum));
+  return hash.digest('hex');
+}
+
+/**
+ * Legacy checksum (logs written before the chain link was hashed): content
+ * only, without `previousChecksum`. Accepted for backward compatibility —
+ * such an event's link is not tamper-evident, but any edit to a newer event
+ * still changes its checksum and therefore the chain head.
+ */
+function computeLegacyChecksum(event: AuditEvent): string {
   const { checksum: _, previousChecksum: __, ...eventWithoutChecksums } = event;
   const hash = createHash('sha256');
   hash.update(JSON.stringify(eventWithoutChecksums));
@@ -52,6 +65,9 @@ export async function verifyAuditLog(
     });
 
     let lineNumber = 0;
+    // Once a link-bound event is seen, a later legacy-format event can only be
+    // the product of a downgrade rewrite (logs are append-only).
+    let seenLinkBound = false;
 
     for await (const line of rl) {
       lineNumber++;
@@ -90,7 +106,9 @@ export async function verifyAuditLog(
 
       // Verify event checksum
       const computedChecksum = computeChecksum(event);
-      if (event.checksum !== computedChecksum) {
+      if (event.checksum === computedChecksum) {
+        seenLinkBound = true;
+      } else if (seenLinkBound || event.checksum !== computeLegacyChecksum(event)) {
         errors.push({
           line: lineNumber,
           eventId: event.id,
@@ -120,8 +138,9 @@ export async function verifyAuditLog(
  * Verify a single event's checksum
  */
 export function verifyEventChecksum(event: AuditEvent): boolean {
-  const computedChecksum = computeChecksum(event);
-  return event.checksum === computedChecksum;
+  return (
+    event.checksum === computeChecksum(event) || event.checksum === computeLegacyChecksum(event)
+  );
 }
 
 /**

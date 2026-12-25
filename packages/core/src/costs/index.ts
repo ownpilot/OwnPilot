@@ -21,6 +21,7 @@ export type {
   BillingType,
   ProviderBillingConfig,
   ModelPricing,
+  CacheTokenCounts,
   UsageRecord,
   UsageSummary,
   ProviderUsage,
@@ -43,6 +44,13 @@ export {
   getModelPricing,
   calculateCost,
   estimateCost,
+  setModelPriceOverrideResolver,
+  setProviderBillingTypeResolver,
+} from './calculator.js';
+export type {
+  ModelPriceOverride,
+  ModelPriceOverrideResolver,
+  ProviderBillingTypeResolver,
 } from './calculator.js';
 
 // Usage Tracker

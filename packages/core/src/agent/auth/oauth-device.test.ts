@@ -6,7 +6,8 @@
  * grant types — because providers reject anything else with opaque errors.
  */
 
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { getEventListeners } from 'node:events';
 import { startDeviceAuthorization, pollForToken, refreshAccessToken } from './oauth-device.js';
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -305,4 +306,346 @@ describe('refreshAccessToken', () => {
       })
     ).rejects.toThrow(/access_token/);
   });
+});
+
+describe('device authorization response validation', () => {
+  const valid = {
+    device_code: 'device',
+    user_code: 'CODE',
+    verification_uri: 'https://example.test/verify',
+    expires_in: 300,
+    interval: 0.5,
+  };
+  const start = (body: unknown) =>
+    startDeviceAuthorization({
+      deviceCodeUrl: 'https://example.test/device',
+      clientId: 'client',
+      fetchImpl: vi.fn(async () => jsonResponse(body)),
+    });
+
+  it('keeps a valid response and ignores unrelated provider metadata', async () => {
+    expect(await start({ ...valid, extension: { retainedByProvider: true } })).toEqual({
+      deviceCode: 'device',
+      userCode: 'CODE',
+      verificationUri: valid.verification_uri,
+      expiresIn: 300,
+      interval: 0.5,
+    });
+  });
+  it('keeps the existing omitted timing defaults', async () => {
+    const { expires_in: _expiry, interval: _interval, ...minimal } = valid;
+    expect(await start(minimal)).toMatchObject({ expiresIn: 900, interval: 5 });
+  });
+  it('keeps the verification_url alias', async () => {
+    const { verification_uri, ...rest } = valid;
+    expect(await start({ ...rest, verification_url: verification_uri })).toMatchObject({
+      verificationUri: verification_uri,
+    });
+  });
+  it.each([{ body: null }, { body: [] }, { body: 'not-an-object' }])(
+    'rejects a non-object response $body with a contract error',
+    async ({ body }) => {
+      await expect(start(body)).rejects.toThrow(/Malformed device-code response/);
+    }
+  );
+  it.each([
+    { device_code: '' },
+    { device_code: '   ' },
+    { user_code: '' },
+    { user_code: '\t' },
+    { verification_uri: 42 },
+    { verification_uri: {} },
+    { verification_uri: '' },
+    { verification_uri: '/relative' },
+    { expires_in: 0 },
+    { expires_in: -1 },
+    { expires_in: null },
+    { expires_in: '300' },
+    { expires_in: 1.25 },
+    { expires_in: 1e13 },
+    { interval: 0 },
+    { interval: -5 },
+    { interval: '5' },
+  ])('rejects malformed device fields %j', async (patch) => {
+    await expect(start({ ...valid, ...patch })).rejects.toThrow(/Malformed device-code response/);
+  });
+});
+
+describe('OAuth token response validation', () => {
+  const poll = (body: unknown, status = 200) =>
+    pollForToken({
+      tokenUrl: 'https://example.test/token',
+      clientId: 'client',
+      deviceCode: 'device',
+      fetchImpl: vi.fn(async () => jsonResponse(body, status)),
+    });
+  const refresh = (body: unknown) =>
+    refreshAccessToken({
+      tokenUrl: 'https://example.test/token',
+      clientId: 'client',
+      refreshToken: 'old-refresh',
+      fetchImpl: vi.fn(async () => jsonResponse(body)),
+    });
+  it('keeps a valid token with no expiry and unknown provider fields', async () => {
+    expect(await refresh({ access_token: 'token', extra: true })).toMatchObject({
+      accessToken: 'token',
+    });
+    expect(await poll({ access_token: 'token' })).toMatchObject({
+      status: 'success',
+      token: { accessToken: 'token' },
+    });
+  });
+  it('preserves an explicit zero expiry for immediate expiration', async () => {
+    expect(await refresh({ access_token: 'token', expires_in: 0 })).toMatchObject({ expiresIn: 0 });
+  });
+  it('preserves the pending and terminal string error controls', async () => {
+    expect(await poll({ error: 'authorization_pending' }, 400)).toEqual({
+      status: 'pending',
+      error: 'authorization_pending',
+    });
+    expect(await poll({ error: 'access_denied', error_description: 'declined' }, 400)).toEqual({
+      status: 'error',
+      error: 'access_denied',
+      description: 'declined',
+    });
+  });
+  it.each(
+    [
+      null,
+      [],
+      'not-an-object',
+      {},
+      { access_token: '' },
+      { access_token: '  ' },
+      { access_token: 42 },
+      { access_token: 'token', expires_in: -1 },
+      { access_token: 'token', expires_in: '3600' },
+      { access_token: 'token', expires_in: null },
+      { access_token: 'token', expires_in: 1.25 },
+      { access_token: 'token', expires_in: 1e13 },
+    ].map((body) => ({ body }))
+  )('rejects a malformed token body $body consistently for poll and refresh', async ({ body }) => {
+    await expect(poll(body)).resolves.toMatchObject({ status: 'error', error: 'invalid_response' });
+    await expect(refresh(body)).rejects.toThrow(/Malformed token response/);
+  });
+  it('does not return object-valued provider errors through the typed result', async () => {
+    expect(await poll({ error: { code: 'bad' }, error_description: { text: 'bad' } }, 400)).toEqual(
+      {
+        status: 'error',
+        error: 'http_400',
+        description: undefined,
+      }
+    );
+  });
+});
+
+describe('OAuth request lifetime', () => {
+  interface RequestFixtureOptions {
+    fetchImpl: typeof fetch;
+    signal?: AbortSignal;
+    timeoutMs?: number;
+  }
+  const operations = [
+    {
+      name: 'start',
+      body: {
+        device_code: 'device',
+        user_code: 'CODE',
+        verification_uri: 'https://example.test/verify',
+        expires_in: 300,
+        interval: 5,
+      },
+      expected: { deviceCode: 'device' },
+      run: (options: RequestFixtureOptions) =>
+        startDeviceAuthorization({
+          ...options,
+          deviceCodeUrl: 'https://example.test/device',
+          clientId: 'client',
+        }),
+    },
+    {
+      name: 'poll',
+      body: { access_token: 'token' },
+      expected: { status: 'success' },
+      run: (options: RequestFixtureOptions) =>
+        pollForToken({
+          ...options,
+          tokenUrl: 'https://example.test/token',
+          clientId: 'client',
+          deviceCode: 'device',
+        }),
+    },
+    {
+      name: 'refresh',
+      body: { access_token: 'token' },
+      expected: { accessToken: 'token' },
+      run: (options: RequestFixtureOptions) =>
+        refreshAccessToken({
+          ...options,
+          tokenUrl: 'https://example.test/token',
+          clientId: 'client',
+          refreshToken: 'refresh',
+        }),
+    },
+  ];
+  function gate<T>() {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((r) => {
+      resolve = r;
+    });
+    return { promise, resolve };
+  }
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  describe.each(operations)('$name', ({ run, body, expected }) => {
+    it('preserves the normal response control and releases deadline resources', async () => {
+      const controller = new AbortController();
+      const value = await run({
+        fetchImpl: vi.fn(async () => jsonResponse(body)),
+        signal: controller.signal,
+      });
+      expect(value).toMatchObject(expected);
+      expect(vi.getTimerCount()).toBe(0);
+      expect(getEventListeners(controller.signal, 'abort')).toHaveLength(0);
+    });
+    it('preserves a transport rejection and releases deadline resources', async () => {
+      const offline = new Error('offline');
+      const controller = new AbortController();
+      await expect(
+        run({
+          signal: controller.signal,
+          fetchImpl: vi.fn(async () => {
+            throw offline;
+          }),
+        })
+      ).rejects.toBe(offline);
+      expect(vi.getTimerCount()).toBe(0);
+      expect(getEventListeners(controller.signal, 'abort')).toHaveLength(0);
+    });
+    it('honors an already aborted caller without contacting the provider', async () => {
+      const controller = new AbortController();
+      const reason = new DOMException('cancelled', 'AbortError');
+      controller.abort(reason);
+      const fetchImpl = vi.fn(async () => jsonResponse(body));
+      const result = await run({ fetchImpl, signal: controller.signal }).then(
+        () => 'resolved',
+        (error) => error
+      );
+      expect(result).toBe(reason);
+      expect(fetchImpl).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+    it('honors in-flight caller cancellation even if a custom fetch settles later', async () => {
+      const response = gate<Response>();
+      const controller = new AbortController();
+      const reason = new DOMException('cancelled', 'AbortError');
+      let outcome: unknown = 'waiting';
+      let requestSignal: AbortSignal | null | undefined;
+      const fetchImpl = vi.fn((_input: string | URL | Request, init?: RequestInit) => {
+        requestSignal = init?.signal;
+        return response.promise;
+      });
+      const pending = run({ fetchImpl, signal: controller.signal }).then(
+        () => {
+          outcome = 'resolved';
+        },
+        (error) => {
+          outcome = error;
+        }
+      );
+      controller.abort(reason);
+      await vi.advanceTimersByTimeAsync(0);
+      const atAbort = outcome;
+      response.resolve(jsonResponse(body));
+      await pending;
+      expect(atAbort).toBe(reason);
+      expect(requestSignal?.aborted).toBe(true);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+    it('bounds an unresponsive request with the default thirty second deadline', async () => {
+      const response = gate<Response>();
+      let outcome = 'waiting';
+      const pending = run({ fetchImpl: vi.fn(() => response.promise) }).then(
+        () => {
+          outcome = 'resolved';
+        },
+        (error) => {
+          outcome = error.name;
+        }
+      );
+      await vi.advanceTimersByTimeAsync(30_000);
+      const atDeadline = outcome;
+      response.resolve(jsonResponse(body));
+      await pending;
+      expect(atDeadline).toBe('TimeoutError');
+      expect(vi.getTimerCount()).toBe(0);
+    });
+    it('uses the caller deadline and aborts the provider transport', async () => {
+      const response = gate<Response>();
+      const controller = new AbortController();
+      let requestSignal: AbortSignal | null | undefined;
+      let outcome = 'waiting';
+      const fetchImpl = vi.fn((_input: string | URL | Request, init?: RequestInit) => {
+        requestSignal = init?.signal;
+        return response.promise;
+      });
+      const pending = run({ fetchImpl, timeoutMs: 40, signal: controller.signal }).then(
+        () => {
+          outcome = 'resolved';
+        },
+        (error) => {
+          outcome = error.name;
+        }
+      );
+      await vi.advanceTimersByTimeAsync(39);
+      expect(outcome).toBe('waiting');
+      await vi.advanceTimersByTimeAsync(1);
+      const atDeadline = outcome;
+      response.resolve(jsonResponse(body));
+      await pending;
+      expect(atDeadline).toBe('TimeoutError');
+      expect(requestSignal?.aborted).toBe(true);
+      expect(vi.getTimerCount()).toBe(0);
+      expect(controller.signal.aborted).toBe(false);
+      expect(getEventListeners(controller.signal, 'abort')).toHaveLength(0);
+    });
+    it('keeps the deadline active while a successful HTTP response body is stalled', async () => {
+      let streamController!: ReadableStreamDefaultController<Uint8Array>;
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          streamController = controller;
+        },
+      });
+      const response = new Response(stream, { headers: { 'content-type': 'application/json' } });
+      let outcome = 'waiting';
+      const pending = run({ fetchImpl: vi.fn(async () => response), timeoutMs: 40 }).then(
+        () => {
+          outcome = 'resolved';
+        },
+        (error) => {
+          outcome = error.name;
+        }
+      );
+      await vi.advanceTimersByTimeAsync(40);
+      const atDeadline = outcome;
+      streamController.enqueue(new TextEncoder().encode(JSON.stringify(body)));
+      streamController.close();
+      await pending;
+      expect(atDeadline).toBe('TimeoutError');
+      expect(vi.getTimerCount()).toBe(0);
+    });
+  });
+  it.each([0, -1, NaN, 2_147_483_648])(
+    'rejects invalid timeoutMs %s before HTTP I/O',
+    async (timeoutMs) => {
+      const fetchImpl = vi.fn(async () => jsonResponse(operations[0]!.body));
+      await expect(operations[0]!.run({ fetchImpl, timeoutMs })).rejects.toThrow(/timeoutMs/);
+      expect(fetchImpl).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+    }
+  );
 });

@@ -500,6 +500,40 @@ Body.`;
     expect(result.frontmatter.name).toBe('test-skill');
     expect(result.frontmatter['valid-key']).toBe('valid value');
   });
+
+  // F352: "key:\n- item" (zero-indent sequence) is standard YAML / PyYAML's dump style.
+  it('parses zero-indent block sequences', () => {
+    const content = `---
+name: test-skill
+description: Test.
+allowed-tools:
+- execute_shell
+- "read_file"
+requires-binaries:
+- ffmpeg
+---
+
+Body.`;
+
+    const manifest = parseAgentSkillsMd(content);
+    expect(manifest.allowed_tools).toEqual(['execute_shell', 'read_file']);
+    expect(manifest.requirements).toEqual({ binaries: ['ffmpeg'] });
+  });
+
+  it('does not let a stray zero-indent item hijack a populated nested map', () => {
+    const content = `---
+name: test-skill
+description: Test.
+metadata:
+  author: alice
+- stray
+---
+
+Body.`;
+
+    const { frontmatter } = parseSkillMdFrontmatter(content);
+    expect(frontmatter.metadata).toEqual({ author: 'alice' });
+  });
 });
 
 // =============================================================================

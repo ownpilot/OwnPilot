@@ -236,6 +236,8 @@ class CliToolService implements ICliToolService {
 
   async setToolPolicy(name: string, policy: CliToolPolicy, userId = 'default'): Promise<void> {
     await cliToolPoliciesRepo.setPolicy(name, policy, userId);
+    // Discovery results carry the policy; drop them so listTools reflects the change.
+    clearDiscoveryCache(userId);
   }
 
   async refreshDiscovery(): Promise<void> {
@@ -264,7 +266,8 @@ class CliToolService implements ICliToolService {
       const customName = name.slice(7);
       try {
         const cp = await cliProvidersRepo.getByName(customName, userId);
-        if (cp) return { binaryName: cp.binary };
+        // A deactivated provider is hidden from discovery — it must not run either.
+        if (cp && cp.isActive !== false) return { binaryName: cp.binary };
       } catch {
         // DB not ready
       }

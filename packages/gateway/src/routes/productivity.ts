@@ -6,6 +6,7 @@
 
 import { LOCAL_OWNER_ID } from '../config/defaults.js';
 import { Hono } from 'hono';
+import { z } from 'zod';
 import { PomodoroRepository, type UpdateSettingsInput } from '../db/repositories/pomodoro.js';
 import { HabitsRepository, type UpdateHabitInput } from '../db/repositories/habits.js';
 import { CapturesRepository } from '../db/repositories/captures.js';
@@ -287,21 +288,34 @@ habitsRoutes.get('/:id', async (c) => {
 /**
  * PATCH /habits/:id - Update a habit
  */
+// Same rules as POST /habits (and the update_habit tool). Unchecked, a bad
+// frequency / fractional targetCount was a Postgres 500, and targetCount 0,
+// targetDays [7] or an empty name were stored.
+const updateHabitSchema = createHabitSchema
+  .partial()
+  .extend({ isArchived: z.boolean().optional() });
+
 habitsRoutes.patch('/:id', async (c) => {
-  const userId = LOCAL_OWNER_ID;
-  const id = c.req.param('id');
-  const body = await c.req.json<UpdateHabitInput>();
+  try {
+    const userId = LOCAL_OWNER_ID;
+    const id = c.req.param('id');
+    const body: UpdateHabitInput = validateBody(updateHabitSchema, await c.req.json());
 
-  const repo = getHabitsRepo(userId);
-  const habit = await repo.update(id, body);
+    const repo = getHabitsRepo(userId);
+    const habit = await repo.update(id, body);
 
-  if (!habit) {
-    return notFoundError(c, 'Habit', id);
+    if (!habit) {
+      return notFoundError(c, 'Habit', id);
+    }
+
+    wsGateway.broadcast('data:changed', { entity: 'habit', action: 'updated', id });
+
+    return apiResponse(c, habit);
+  } catch (err) {
+    if (err instanceof Error && err.message.startsWith('Validation failed:'))
+      return apiError(c, { code: ERROR_CODES.VALIDATION_ERROR, message: err.message }, 400);
+    throw err;
   }
-
-  wsGateway.broadcast('data:changed', { entity: 'habit', action: 'updated', id });
-
-  return apiResponse(c, habit);
 });
 
 /**
@@ -342,18 +356,47 @@ habitsRoutes.post('/:id/archive', async (c) => {
   return apiResponse(c, { habit, message: 'Habit archived.' });
 });
 
+const habitLogSchema = z.object({
+  date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'expected YYYY-MM-DD')
+    .refine((value) => {
+      const [y, m, d] = value.split('-').map(Number) as [number, number, number];
+      const date = new Date(Date.UTC(y, m - 1, d));
+      return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
+    }, 'not a calendar day')
+    .optional(),
+  count: z.number().int().min(1).max(1000).optional(),
+  notes: z.string().max(2000).optional(),
+});
+
 /**
  * POST /habits/:id/log - Log habit completion
  */
 habitsRoutes.post('/:id/log', async (c) => {
   const userId = LOCAL_OWNER_ID;
   const id = c.req.param('id');
-  const body = await c.req
-    .json<{ date?: string; count?: number; notes?: string }>()
-    .catch(() => ({}));
+  const raw = await c.req.json<unknown>().catch(() => ({}));
+  // The body goes straight into habit_logs (date TEXT, count INTEGER): an
+  // unchecked count was a cast error (1.5 -> 500) or string-concatenated onto
+  // the day's existing count (1 + "2" = 12), and a malformed date was stored
+  // and fed NaN into the streak math.
+  const parsed = habitLogSchema.safeParse(raw ?? {});
+  if (!parsed.success) {
+    return apiError(
+      c,
+      {
+        code: ERROR_CODES.VALIDATION_ERROR,
+        message: `Validation failed: ${parsed.error.issues
+          .map((i) => `${i.path.join('.') || 'body'}: ${i.message}`)
+          .join('; ')}`,
+      },
+      400
+    );
+  }
 
   const repo = getHabitsRepo(userId);
-  const log = await repo.logHabit(id, body);
+  const log = await repo.logHabit(id, parsed.data);
 
   if (!log) {
     return notFoundError(c, 'Habit', id);

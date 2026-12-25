@@ -17,7 +17,11 @@
 
 import { sanitizeProviderName } from '../utils/common.js';
 import { settingsRepo, localProvidersRepo } from '../db/repositories/index.js';
-import { getDefaultModelForProvider, type ResolvedAuth } from '@ownpilot/core/agent';
+import {
+  getDefaultModelForProvider,
+  getAvailableProviders,
+  type ResolvedAuth,
+} from '@ownpilot/core/agent';
 import { DEFAULT_ENABLED_GROUPS } from '@ownpilot/core/tools';
 import { DEFAULT_SANDBOX_SETTINGS } from '@ownpilot/core/workspace';
 import type { SandboxSettings } from '@ownpilot/core/workspace';
@@ -107,7 +111,7 @@ export async function getApiKeySource(provider: string): Promise<'database' | nu
  * - `{ method: 'api_key', value }` (only if a caller wrote it explicitly)
  */
 export async function getResolvedAuth(provider: string): Promise<ResolvedAuth | undefined> {
-  const blob = await settingsRepo.get<string>(`${AUTH_PREFIX}${provider}`);
+  const blob = await getOAuthSetting(AUTH_PREFIX, provider);
   if (blob) {
     try {
       const parsed = JSON.parse(blob) as ResolvedAuth;
@@ -138,7 +142,33 @@ export async function setResolvedAuth(provider: string, auth: ResolvedAuth): Pro
 
 /** Delete the stored auth blob for a provider (does NOT touch the legacy API key). */
 export async function deleteResolvedAuth(provider: string): Promise<void> {
-  await settingsRepo.delete(`${AUTH_PREFIX}${provider}`);
+  await deleteOAuthSetting(AUTH_PREFIX, provider);
+}
+
+/** Old provider-auth routes folded catalog IDs into environment-variable names.
+ * Read/delete that key only when one catalog ID can own it; never guess for an
+ * unknown custom ID or a collision. Canonical writes and API keys are unchanged.
+ */
+function legacyOAuthProviderId(provider: string): string | undefined {
+  const legacy = sanitizeProviderName(provider);
+  if (legacy === provider) return undefined;
+  const matches = getAvailableProviders().filter((id) => sanitizeProviderName(id) === legacy);
+  return matches.length === 1 && matches[0] === provider ? legacy : undefined;
+}
+
+async function getOAuthSetting(prefix: string, provider: string): Promise<string | undefined> {
+  const canonical = await settingsRepo.get<string>(`${prefix}${provider}`);
+  if (canonical != null) return canonical;
+  const legacy = legacyOAuthProviderId(provider);
+  return legacy ? ((await settingsRepo.get<string>(`${prefix}${legacy}`)) ?? undefined) : undefined;
+}
+
+async function deleteOAuthSetting(prefix: string, provider: string): Promise<void> {
+  await settingsRepo.delete(`${prefix}${provider}`);
+  const legacy = legacyOAuthProviderId(provider);
+  if (legacy && (await settingsRepo.get(`${prefix}${legacy}`)) != null) {
+    await settingsRepo.delete(`${prefix}${legacy}`);
+  }
 }
 
 /**
@@ -172,7 +202,7 @@ interface ProviderOAuthConfigOverride {
 export async function getProviderOAuthOverride(
   provider: string
 ): Promise<ProviderOAuthConfigOverride | undefined> {
-  const blob = await settingsRepo.get<string>(`${PROVIDER_OAUTH_CONFIG_PREFIX}${provider}`);
+  const blob = await getOAuthSetting(PROVIDER_OAUTH_CONFIG_PREFIX, provider);
   if (!blob) return undefined;
   try {
     const parsed = JSON.parse(blob) as ProviderOAuthConfigOverride;
@@ -202,7 +232,7 @@ export async function setProviderOAuthOverride(
 
 /** Remove the OAuth override for a provider (catalog config is unchanged). */
 export async function deleteProviderOAuthOverride(provider: string): Promise<void> {
-  await settingsRepo.delete(`${PROVIDER_OAUTH_CONFIG_PREFIX}${provider}`);
+  await deleteOAuthSetting(PROVIDER_OAUTH_CONFIG_PREFIX, provider);
 }
 
 // ============================================
@@ -246,16 +276,28 @@ export async function setDefaultProvider(provider: string): Promise<void> {
 /**
  * Get the default model for a provider (database + config, no hardcoded fallback).
  * Returns null if no model can be determined.
+ *
+ * The saved global model is paired with the saved global provider (Settings
+ * writes them together), so it is only returned for that provider (or when no
+ * provider is given). Any other provider gets its own catalog default — never
+ * another provider's model (e.g. anthropic + gpt-4o).
  */
 export async function getDefaultModel(provider?: string): Promise<string | null> {
   const savedModel = await settingsRepo.get<string>(DEFAULT_MODEL_KEY);
-  if (savedModel) return savedModel;
+  if (savedModel && (!provider || provider === (await getSavedModelOwner()))) return savedModel;
 
   const actualProvider = provider ?? (await getDefaultProvider());
   if (!actualProvider) return null;
 
   const defaultModel = getDefaultModelForProvider(actualProvider);
-  return defaultModel?.id ?? null;
+  // A provider without a catalog entry (e.g. a local provider) keeps the
+  // legacy global-model fallback rather than resolving to nothing.
+  return defaultModel?.id ?? savedModel ?? null;
+}
+
+/** The provider the saved global default model belongs to. */
+async function getSavedModelOwner(): Promise<string | null> {
+  return (await settingsRepo.get<string>(DEFAULT_PROVIDER_KEY)) || (await getDefaultProvider());
 }
 
 /** Set the default AI model. */

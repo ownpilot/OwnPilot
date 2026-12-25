@@ -10,12 +10,11 @@
  */
 
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
-import { dirname, isAbsolute, normalize, resolve } from 'node:path';
+import { existsSync, lstatSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, normalize, resolve } from 'node:path';
 import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import type {
-  Client,
   ReadTextFileRequest,
   ReadTextFileResponse,
   WriteTextFileRequest,
@@ -39,8 +38,19 @@ import type { AcpPermissionRequestEvent, AcpPermissionResponse } from './types.j
 import { mapSessionNotification, type MappedAcpEvent } from './acp-event-mapper.js';
 import { getLog } from '../services/log.js';
 import { isWithinDirectory } from '../utils/file-safety.js';
+import { validateCwd } from '../services/binary-utils.js';
 
 const log = getLog('AcpHandlers');
+
+/** Like existsSync, but a dangling symlink/junction counts as existing. */
+function pathEntryExists(p: string): boolean {
+  try {
+    lstatSync(p);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function toPlainRecord(value: object): Record<string, unknown> {
   return Object.fromEntries(Object.entries(value));
@@ -190,9 +200,7 @@ class TerminalManager {
 // CLIENT HANDLER FACTORY
 // =============================================================================
 
-export function createAcpClientHandler(
-  options: AcpClientHandlerOptions
-): Client & { dispose: () => void } {
+export function createAcpClientHandler(options: AcpClientHandlerOptions) {
   const {
     ownerSessionId,
     cwd,
@@ -208,13 +216,31 @@ export function createAcpClientHandler(
     if (!isAbsolute(filePath)) filePath = resolve(cwd, filePath);
     const normalized = normalize(resolve(filePath));
     const allAllowed = [cwd, ...allowedDirs];
+    const outside = () =>
+      RequestError.invalidParams(undefined, `Path '${filePath}' is outside allowed directories`);
     if (!allAllowed.some((dir) => isWithinDirectory(dir, normalized))) {
-      throw RequestError.invalidParams(
-        undefined,
-        `Path '${filePath}' is outside allowed directories`
-      );
+      throw outside();
     }
-    return normalized;
+    // The check above is lexical: a symlink/junction inside cwd that points
+    // outside passed it, letting the agent read/write anywhere through it.
+    // Re-check the REAL location of the deepest existing ancestor (the path
+    // itself when it exists) with validateCwd, which resolves links on both
+    // sides; a dangling link counts as existing and is rejected there.
+    let existing = normalized;
+    const missing: string[] = [];
+    while (!pathEntryExists(existing)) {
+      const parent = dirname(existing);
+      if (parent === existing) break;
+      missing.unshift(basename(existing));
+      existing = parent;
+    }
+    let real: string;
+    try {
+      real = validateCwd(existing, allAllowed);
+    } catch {
+      throw outside();
+    }
+    return missing.length > 0 ? join(real, ...missing) : real;
   }
 
   return {

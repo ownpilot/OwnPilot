@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { WidgetProps } from './widget-types';
 import { WidgetShell } from './WidgetShell';
 import { safeImageSrc } from './media-url';
+import { RemoteMediaGate } from './RemoteMediaGate';
 
 interface ImageItem {
   src: string;
@@ -119,33 +120,38 @@ function ImageItemRenderer({
 
   return (
     <figure className="space-y-1">
-      <div className="relative overflow-hidden rounded-md border border-border dark:border-dark-border bg-bg-secondary dark:bg-dark-bg-secondary">
-        {!show && !error && (
-          <div className="absolute inset-0 flex items-center justify-center">
-            <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-          </div>
-        )}
-        {error || !safeSrc ? (
-          <div className="flex h-32 items-center justify-center text-text-muted">
-            <ImageIcon className="h-8 w-8" />
-            <span className="ml-2 text-sm">{safeSrc ? 'Failed to load' : 'Blocked image URL'}</span>
-          </div>
-        ) : (
-          <img
-            src={safeSrc}
-            alt={alt || `Image ${index + 1}`}
-            width={width}
-            height={height}
-            loading={lazy ? 'lazy' : undefined}
-            onLoad={() => {
-              setShow(true);
-              onLoad();
-            }}
-            onError={onError}
-            className={`max-w-full transition-opacity duration-200 ${loaded ? 'opacity-100' : 'opacity-0 absolute'}`}
-          />
-        )}
-      </div>
+      <RemoteMediaGate srcs={[safeSrc]} kind="image" label={alt}>
+        <div className="relative overflow-hidden rounded-md border border-border dark:border-dark-border bg-bg-secondary dark:bg-dark-bg-secondary">
+          {!show && !error && (
+            <div className="absolute inset-0 flex items-center justify-center">
+              <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+            </div>
+          )}
+          {error || !safeSrc ? (
+            <div className="flex h-32 items-center justify-center text-text-muted">
+              <ImageIcon className="h-8 w-8" />
+              <span className="ml-2 text-sm">
+                {safeSrc ? 'Failed to load' : 'Blocked image URL'}
+              </span>
+            </div>
+          ) : (
+            <img
+              src={safeSrc}
+              alt={alt || `Image ${index + 1}`}
+              width={width}
+              height={height}
+              loading={lazy ? 'lazy' : undefined}
+              onLoad={() => {
+                setShow(true);
+                onLoad();
+              }}
+              onError={onError}
+              className={`max-w-full transition-opacity duration-200 ${loaded ? 'opacity-100' : 'opacity-0 absolute'}`}
+              referrerPolicy="no-referrer"
+            />
+          )}
+        </div>
+      </RemoteMediaGate>
       {caption && (
         <figcaption className="text-xs text-text-muted text-center">{caption}</figcaption>
       )}

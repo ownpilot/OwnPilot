@@ -12,12 +12,13 @@
   },
   "models": [
     {
-      "id": "Qwen/Qwen3-235B-A22B-Thinking-2507",
-      "name": "Qwen 3 235B Thinking",
-      "contextWindow": 262144,
+      "id": "moonshotai/Kimi-K2-Thinking",
+      "name": "Kimi K2 Thinking",
+      "contextWindow": 32768,
       "maxOutput": 4096,
-      "inputPrice": 0.11,
-      "outputPrice": 0.6,
+      "inputPrice": 0.6,
+      "outputPrice": 2.5,
+      "cacheReadPrice": 0.3,
       "capabilities": [
         "chat",
         "function_calling",
@@ -25,45 +26,16 @@
         "streaming"
       ],
       "default": true,
-      "releaseDate": "2025-07-01"
+      "releaseDate": "2025-11-06"
     },
     {
-      "id": "mistralai/Magistral-Small-2506",
-      "name": "Magistral Small 2506",
-      "contextWindow": 128000,
+      "id": "zai-org/GLM-4.6",
+      "name": "GLM 4.6",
+      "contextWindow": 200000,
       "maxOutput": 4096,
-      "inputPrice": 0.5,
-      "outputPrice": 1.5,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-06-01"
-    },
-    {
-      "id": "mistralai/Devstral-Small-2505",
-      "name": "Devstral Small 2505",
-      "contextWindow": 128000,
-      "maxOutput": 4096,
-      "inputPrice": 0.05,
-      "outputPrice": 0.22,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-05-01"
-    },
-    {
-      "id": "deepseek-ai/DeepSeek-R1-0528",
-      "name": "DeepSeek R1",
-      "contextWindow": 128000,
-      "maxOutput": 4096,
-      "inputPrice": 2,
-      "outputPrice": 8.75,
+      "inputPrice": 0.52,
+      "outputPrice": 2.0375,
+      "cacheReadPrice": 0.26,
       "capabilities": [
         "chat",
         "function_calling",
@@ -71,15 +43,115 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2025-01-20"
+      "releaseDate": "2025-09-30"
+    },
+    {
+      "id": "moonshotai/Kimi-K2-Instruct-0905",
+      "name": "Kimi K2 Instruct",
+      "contextWindow": 32768,
+      "maxOutput": 4096,
+      "inputPrice": 0.57,
+      "outputPrice": 2.3,
+      "cacheReadPrice": 0.285,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-09-05"
+    },
+    {
+      "id": "Qwen/Qwen3-Next-80B-A3B-Instruct",
+      "name": "Qwen 3 Next 80B Instruct",
+      "contextWindow": 262144,
+      "maxOutput": 4096,
+      "inputPrice": 0.11875,
+      "outputPrice": 1.2625,
+      "cacheReadPrice": 0.059375,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-09"
+    },
+    {
+      "id": "openai/gpt-oss-20b",
+      "name": "GPT-OSS 20B",
+      "contextWindow": 64000,
+      "maxOutput": 4096,
+      "inputPrice": 0.055,
+      "outputPrice": 0.194,
+      "cacheReadPrice": 0.0275,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-08-05"
+    },
+    {
+      "id": "openai/gpt-oss-120b",
+      "name": "GPT-OSS 120B",
+      "contextWindow": 131072,
+      "maxOutput": 4096,
+      "inputPrice": 0.188,
+      "outputPrice": 0.7,
+      "cacheReadPrice": 0.094,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-08-05"
+    },
+    {
+      "id": "Intel/Qwen3-Coder-480B-A35B-Instruct-int4-mixed-ar",
+      "name": "Qwen 3 Coder 480B",
+      "contextWindow": 106000,
+      "maxOutput": 4096,
+      "inputPrice": 0.46125,
+      "outputPrice": 2.29375,
+      "cacheReadPrice": 0.230625,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-07-22"
+    },
+    {
+      "id": "deepseek-ai/DeepSeek-R1-0528",
+      "name": "DeepSeek R1",
+      "contextWindow": 128000,
+      "maxOutput": 4096,
+      "inputPrice": 0.523667,
+      "outputPrice": 2.205333,
+      "cacheReadPrice": 0.261834,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-05-28"
     },
     {
       "id": "meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8",
       "name": "Llama 4 Maverick 17B 128E Instruct",
       "contextWindow": 430000,
       "maxOutput": 4096,
-      "inputPrice": 0.15,
-      "outputPrice": 0.6,
+      "inputPrice": 0.26875,
+      "outputPrice": 0.82625,
+      "cacheReadPrice": 0.134375,
       "capabilities": [
         "chat",
         "vision",
@@ -87,45 +159,16 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2025-01-15"
-    },
-    {
-      "id": "Intel/Qwen3-Coder-480B-A35B-Instruct-int4-mixed-ar",
-      "name": "Qwen 3 Coder 480B",
-      "contextWindow": 106000,
-      "maxOutput": 4096,
-      "inputPrice": 0.22,
-      "outputPrice": 0.95,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-01-15"
-    },
-    {
-      "id": "Qwen/Qwen3-Next-80B-A3B-Instruct",
-      "name": "Qwen 3 Next 80B Instruct",
-      "contextWindow": 262144,
-      "maxOutput": 4096,
-      "inputPrice": 0.1,
-      "outputPrice": 0.8,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-01-10"
+      "releaseDate": "2025-04-05"
     },
     {
       "id": "meta-llama/Llama-3.3-70B-Instruct",
       "name": "Llama 3.3 70B Instruct",
       "contextWindow": 128000,
-      "maxOutput": 4096,
-      "inputPrice": 0.13,
-      "outputPrice": 0.38,
+      "maxOutput": 128000,
+      "inputPrice": 0.5466,
+      "outputPrice": 1.0226,
+      "cacheReadPrice": 0.2733,
       "capabilities": [
         "chat",
         "function_calling",
@@ -135,143 +178,20 @@
       "releaseDate": "2024-12-06"
     },
     {
-      "id": "openai/gpt-oss-120b",
-      "name": "GPT-OSS 120B",
-      "contextWindow": 131072,
-      "maxOutput": 4096,
-      "inputPrice": 0.04,
-      "outputPrice": 0.4,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2024-12-01"
-    },
-    {
-      "id": "openai/gpt-oss-20b",
-      "name": "GPT-OSS 20B",
-      "contextWindow": 64000,
-      "maxOutput": 4096,
-      "inputPrice": 0.03,
-      "outputPrice": 0.14,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2024-12-01"
-    },
-    {
-      "id": "zai-org/GLM-4.6",
-      "name": "GLM 4.6",
-      "contextWindow": 200000,
-      "maxOutput": 4096,
-      "inputPrice": 0.4,
-      "outputPrice": 1.75,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2024-11-15"
-    },
-    {
-      "id": "moonshotai/Kimi-K2-Thinking",
-      "name": "Kimi K2 Thinking",
-      "contextWindow": 32768,
-      "maxOutput": 4096,
-      "inputPrice": 0.55,
-      "outputPrice": 2.25,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2024-11-01"
-    },
-    {
-      "id": "Qwen/Qwen2.5-VL-32B-Instruct",
-      "name": "Qwen 2.5 VL 32B Instruct",
-      "contextWindow": 32000,
-      "maxOutput": 4096,
-      "inputPrice": 0.05,
-      "outputPrice": 0.22,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2024-11-01"
-    },
-    {
-      "id": "mistralai/Mistral-Large-Instruct-2411",
-      "name": "Mistral Large Instruct 2411",
-      "contextWindow": 128000,
-      "maxOutput": 4096,
-      "inputPrice": 2,
-      "outputPrice": 6,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2024-11-01"
-    },
-    {
-      "id": "meta-llama/Llama-3.2-90B-Vision-Instruct",
-      "name": "Llama 3.2 90B Vision Instruct",
-      "contextWindow": 16000,
-      "maxOutput": 4096,
-      "inputPrice": 0.35,
-      "outputPrice": 0.4,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2024-09-25"
-    },
-    {
-      "id": "moonshotai/Kimi-K2-Instruct-0905",
-      "name": "Kimi K2 Instruct",
-      "contextWindow": 32768,
-      "maxOutput": 4096,
-      "inputPrice": 0.39,
-      "outputPrice": 1.9,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2024-09-05"
-    },
-    {
       "id": "mistralai/Mistral-Nemo-Instruct-2407",
       "name": "Mistral Nemo Instruct 2407",
       "contextWindow": 128000,
       "maxOutput": 4096,
-      "inputPrice": 0.02,
-      "outputPrice": 0.04,
+      "inputPrice": 0.0514,
+      "outputPrice": 0.082,
+      "cacheReadPrice": 0.0257,
       "capabilities": [
         "chat",
         "function_calling",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2024-07-01"
+      "releaseDate": "2024-07-18"
     }
   ],
   "baseUrl": "https://api.intelligence.io.solutions/api/v1",

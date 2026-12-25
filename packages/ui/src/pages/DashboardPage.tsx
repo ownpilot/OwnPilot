@@ -132,7 +132,10 @@ export function DashboardPage() {
   if (error && !summary) {
     return (
       <div className="p-6">
-        <div className="p-4 bg-red-500/5 border border-red-500/20 rounded-lg text-center">
+        <div
+          role="alert"
+          className="p-4 bg-red-500/5 border border-red-500/20 rounded-lg text-center"
+        >
           <AlertTriangle className="w-6 h-6 text-red-500 mx-auto mb-2" />
           <p className="text-sm text-red-500">{error}</p>
           <button
@@ -263,7 +266,7 @@ export function DashboardPage() {
           "Welcome" tile pointing to changelog. */}
       <Link
         to="/mission-control"
-        className="block p-4 rounded-xl border border-primary/30 bg-gradient-to-r from-primary/10 to-purple-500/10 hover:border-primary/60 transition-colors group"
+        className="block p-4 rounded-xl border border-border dark:border-dark-border border-l-2 border-l-primary bg-bg-secondary dark:bg-dark-bg-secondary hover:border-primary/60 transition-colors group"
       >
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-lg bg-primary/20 flex items-center justify-center shrink-0">
@@ -271,10 +274,7 @@ export function DashboardPage() {
           </div>
           <div className="flex-1 min-w-0">
             <p className="text-sm font-semibold text-text-primary dark:text-dark-text-primary">
-              Mission Control{' '}
-              <span className="ml-1 text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-primary/20 text-primary font-bold">
-                NEW
-              </span>
+              Mission Control
             </p>
             <p className="text-xs text-text-muted dark:text-dark-text-muted">
               Single-pane operator view of every autonomous Claw — live state, escalation queue,
@@ -290,8 +290,8 @@ export function DashboardPage() {
       {/* AI Briefing Card */}
       <AIBriefingCard />
 
-      {/* Stats Grid — 5 cards, responsive */}
-      <div className="grid gap-3 grid-cols-2 lg:grid-cols-5">
+      {/* Keep cards readable as optional habits and expenses join the grid. */}
+      <div className="grid gap-3 grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-7">
         {stats.map((stat) => (
           <Link
             key={stat.label}
@@ -523,46 +523,96 @@ export function DashboardPage() {
   };
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex flex-col h-full min-w-0">
       {/* Header */}
-      <header className="flex items-center justify-between px-6 py-4 border-b border-border dark:border-dark-border">
-        <div>
-          <h2 className="text-lg font-semibold text-text-primary dark:text-dark-text-primary">
+      <header className="flex flex-wrap items-center justify-between gap-4 px-4 sm:px-6 lg:px-8 py-6 border-b border-border dark:border-dark-border">
+        <div className="min-w-0">
+          <p className="mb-1 text-xs font-medium tracking-widest uppercase text-text-muted dark:text-dark-text-muted">
+            Workspace overview
+          </p>
+          <h1 className="text-2xl font-semibold tracking-tight text-text-primary dark:text-dark-text-primary">
             Dashboard
-          </h2>
-          <p className="text-sm text-text-muted dark:text-dark-text-muted">
-            Your personal assistant overview
+          </h1>
+          <p className="mt-1 text-sm text-text-secondary dark:text-dark-text-secondary">
+            Your day, agents, and automations at a glance.
           </p>
         </div>
-        {lastUpdated && (
-          <div className="flex items-center gap-3">
-            <button
-              onClick={handleRefresh}
-              disabled={isRefreshing}
-              className="p-1.5 rounded-lg hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary transition-colors disabled:opacity-50"
-              title="Refresh"
-            >
-              <RefreshCw
-                className={`w-4 h-4 text-text-muted dark:text-dark-text-muted ${isRefreshing ? 'animate-spin' : ''}`}
-              />
-            </button>
-            <span className="text-xs text-text-muted dark:text-dark-text-muted">
-              {lastUpdated.toLocaleTimeString()}
+        <div className="flex items-center gap-4">
+          {lastUpdated && (
+            <div className="flex items-center gap-2">
+              <button
+                onClick={handleRefresh}
+                disabled={isRefreshing}
+                className="p-1.5 rounded-lg hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary transition-colors disabled:opacity-50"
+                title="Refresh"
+                aria-label="Refresh dashboard"
+                aria-busy={isRefreshing}
+              >
+                <RefreshCw
+                  className={`w-4 h-4 text-text-muted dark:text-dark-text-muted ${isRefreshing ? 'animate-spin' : ''}`}
+                />
+              </button>
+              <time
+                dateTime={lastUpdated.toISOString()}
+                className="hidden sm:block text-xs tabular-nums text-text-muted dark:text-dark-text-muted"
+              >
+                Updated {lastUpdated.toLocaleTimeString()}
+              </time>
+            </div>
+          )}
+          <Link
+            to="/"
+            className="inline-flex items-center rounded-lg border border-border dark:border-dark-border bg-bg-secondary dark:bg-dark-bg-secondary px-4 py-2 text-sm font-medium text-text-primary dark:text-dark-text-primary hover:border-primary transition-colors"
+          >
+            Open chat{' '}
+            <span aria-hidden="true" className="ml-2">
+              ↗
             </span>
-          </div>
-        )}
+          </Link>
+        </div>
       </header>
 
       {/* Tabs */}
-      <div className="px-6 pt-4 border-b border-border dark:border-dark-border">
-        <div className="flex gap-1">
+      <div className="px-4 sm:px-6 lg:px-8 pt-4 border-b border-border dark:border-dark-border overflow-x-auto shrink-0">
+        <div role="tablist" aria-label="Dashboard sections" className="flex gap-1 w-max min-w-full">
           {TABS.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
             return (
               <button
                 key={tab.id}
+                role="tab"
+                id={`dashboard-tab-${tab.id}`}
+                aria-selected={isActive}
+                aria-controls={`dashboard-panel-${tab.id}`}
+                tabIndex={isActive ? 0 : -1}
                 onClick={() => setActiveTab(tab.id)}
+                onKeyDown={(event) => {
+                  if (event.altKey || event.ctrlKey || event.metaKey) return;
+                  const index = TABS.findIndex((item) => item.id === tab.id);
+                  let next: number;
+                  switch (event.key) {
+                    case 'ArrowRight':
+                      next = (index + 1) % TABS.length;
+                      break;
+                    case 'ArrowLeft':
+                      next = (index + TABS.length - 1) % TABS.length;
+                      break;
+                    case 'Home':
+                      next = 0;
+                      break;
+                    case 'End':
+                      next = TABS.length - 1;
+                      break;
+                    default:
+                      return;
+                  }
+                  event.preventDefault();
+                  setActiveTab(TABS[next]!.id);
+                  event.currentTarget.parentElement
+                    ?.querySelectorAll<HTMLElement>('[role="tab"]')
+                    [next]?.focus();
+                }}
                 className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-t-lg transition-colors ${
                   isActive
                     ? 'bg-bg-secondary dark:bg-dark-bg-secondary text-text-primary dark:text-dark-text-primary border-t border-l border-r border-border dark:border-dark-border'
@@ -578,7 +628,30 @@ export function DashboardPage() {
       </div>
 
       {/* Content */}
-      <div className="flex-1 overflow-y-auto p-6 space-y-6">{renderTabContent()}</div>
+      <div
+        role="tabpanel"
+        id={`dashboard-panel-${activeTab}`}
+        aria-labelledby={`dashboard-tab-${activeTab}`}
+        tabIndex={0}
+        className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 lg:p-8 space-y-6"
+      >
+        {error && summary && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-error/30 bg-error/5 px-4 py-3 text-sm text-text-primary dark:text-dark-text-primary"
+          >
+            <span>{error}. Showing the last loaded data.</span>
+            <button
+              onClick={handleRefresh}
+              disabled={isRefreshing}
+              className="font-medium underline underline-offset-4 disabled:opacity-50"
+            >
+              Retry
+            </button>
+          </div>
+        )}
+        <div className="max-w-screen-2xl mx-auto space-y-6">{renderTabContent()}</div>
+      </div>
 
       {/* Quick Add Modal */}
       {quickAddType && (

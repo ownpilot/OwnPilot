@@ -209,13 +209,31 @@ uiAuthRoutes.post('/password', async (c) => {
       );
     }
 
+    // The current password is the same secret /login guards, so it shares the
+    // login throttle: a session holder must not get unlimited guesses here.
+    const changeIp = getClientIpHttp(c);
+    const changeThrottle = loginThrottle.check(changeIp);
+    if (!changeThrottle.allowed) {
+      c.header('Retry-After', String(Math.ceil(changeThrottle.retryAfterMs / 1000)));
+      return apiError(
+        c,
+        {
+          code: ERROR_CODES.ACCESS_DENIED,
+          message: 'Too many password attempts. Please try again later.',
+        },
+        429
+      );
+    }
+
     if (!verifyPassword(currentPassword, existingHash)) {
+      loginThrottle.recordFailure(changeIp);
       return apiError(
         c,
         { code: ERROR_CODES.ACCESS_DENIED, message: 'Current password is incorrect' },
         403
       );
     }
+    loginThrottle.recordSuccess(changeIp);
   } else {
     // First-time setup — require bootstrap token to prevent race condition (PRIVESC-001)
     const bootstrapToken = process.env.BOOTSTRAP_TOKEN;

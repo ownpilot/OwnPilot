@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
   validateDataTool,
   validateDataExecutor,
@@ -162,7 +162,10 @@ describe('validateDataExecutor', () => {
     });
 
     it('should reject an invalid card number', async () => {
-      const result = await validateDataExecutor({ value: '1234567890', type: 'credit_card' });
+      const result = await validateDataExecutor({
+        value: '4111 1111 1111 1112',
+        type: 'credit_card',
+      });
       const data = parse(result);
       expect(data.valid).toBe(false);
       expect(data.reason).toContain('Luhn');
@@ -1106,5 +1109,98 @@ describe('getSystemInfoExecutor', () => {
     expect(data.timestamp).toBeDefined();
     // Should be a valid ISO string
     expect(new Date(data.timestamp).toISOString()).toBe(data.timestamp);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Round regression tests (F1244-F1248)
+// ---------------------------------------------------------------------------
+import * as dataTools from './utility-data-tools.js';
+
+describe('data tools regressions', () => {
+  const ctxStub = {} as never;
+  const json = (r: { content: unknown }) => JSON.parse(r.content as string) as any;
+  const valid = async (type: string, value: string): Promise<boolean> =>
+    json(await dataTools.validateDataExecutor({ type, value }, ctxStub)).valid;
+
+  it('F1244: credit_card / iban / email reject malformed values', async () => {
+    for (const v of ['', '0', '0000 0000']) expect(await valid('credit_card', v), v).toBe(false);
+    expect(await valid('credit_card', '4111 1111 1111 1111')).toBe(true);
+    expect(await valid('iban', '123456789010024')).toBe(false);
+    expect(await valid('iban', 'GB82 WEST 1234 5698 7654 32')).toBe(true);
+    for (const v of ['a..b@example.com', '.a@example.com', 'a.@example.com', 'a@exa..mple.com'])
+      expect(await valid('email', v), v).toBe(false);
+    expect(await valid('email', 'first.last+tag@example.co.uk')).toBe(true);
+  });
+
+  it('F1245: ip accepts compressed IPv6 and uuid accepts versions 6-8', async () => {
+    for (const v of ['::1', 'fe80::1', '2001:db8::8a2e:370:7334', '::ffff:192.0.2.1'])
+      expect(await valid('ip', v), v).toBe(true);
+    expect(await valid('ip', '999.1.1.1')).toBe(false);
+    for (const v of [
+      '018f3c6e-5c1a-7d2b-8e4f-0123456789ab',
+      '1ef21d2f-1207-6660-8c4f-419efbd44d48',
+    ])
+      expect(await valid('uuid', v), v).toBe(true);
+    expect(await valid('uuid', 'not-a-uuid')).toBe(false);
+  });
+
+  it('F1246: parse_csv keeps quoted fields with line breaks in one record', async () => {
+    const result = json(
+      await dataTools.parseCsvExecutor(
+        { csv: 'name,note\nann,"line one\nline two"\nbob,ok\n' },
+        ctxStub
+      )
+    );
+    expect(result.data).toEqual([
+      { name: 'ann', note: 'line one\nline two' },
+      { name: 'bob', note: 'ok' },
+    ]);
+    const crlf = json(
+      await dataTools.parseCsvExecutor({ csv: 'a,b\r\n 1 , 2 \r\n', trimValues: false }, ctxStub)
+    );
+    expect(crlf.data).toEqual([{ a: ' 1 ', b: ' 2 ' }]);
+  });
+
+  it('F1247: generate_csv keeps keys that first appear in later rows and serialises nested values', async () => {
+    const gen = async (data: unknown) =>
+      json(await dataTools.generateCsvExecutor({ data: JSON.stringify(data) }, ctxStub)).csv;
+    expect(await gen([{ id: 1 }, { id: 2, note: 'late' }])).toBe('id,note\n1,\n2,late');
+    expect(await gen([{ id: 1, meta: { k: 'v' } }])).toBe('id,meta\n1,"{""k"":""v""}"');
+  });
+
+  it('F1248: array_operations falls back to defaults for negative sizes (no endless chunk loop)', async () => {
+    // A guarded array makes a runaway loop fail fast instead of hanging the test run.
+    const guarded = [1, 2, 3, 4, 5];
+    let slices = 0;
+    guarded.slice = ((...a: [number?, number?]) => {
+      if (++slices > 100) throw new Error('runaway chunk loop');
+      return Array.prototype.slice.apply(guarded, a);
+    }) as typeof guarded.slice;
+    const parseSpy = vi.spyOn(JSON, 'parse').mockReturnValueOnce(guarded);
+    const chunked = json(
+      await dataTools.arrayOperationsExecutor(
+        { array: '[1,2,3,4,5]', operation: 'chunk', options: { chunkSize: -1 } },
+        ctxStub
+      )
+    );
+    parseSpy.mockRestore();
+    expect(chunked.error).toBeUndefined();
+    expect(chunked.result).toEqual([[1, 2], [3, 4], [5]]);
+
+    const op = async (operation: string, options: Record<string, unknown>) =>
+      json(
+        await dataTools.arrayOperationsExecutor(
+          { array: '[1,2,3,4,5]', operation, options },
+          ctxStub
+        )
+      ).result;
+    expect((await op('sample', { sampleSize: -1 })).length).toBe(1);
+    expect(await op('first', { count: -2 })).toEqual([1]);
+    expect(await op('last', { count: -2 })).toEqual([5]);
+    expect(await op('chunk', { chunkSize: 3 })).toEqual([
+      [1, 2, 3],
+      [4, 5],
+    ]);
   });
 });

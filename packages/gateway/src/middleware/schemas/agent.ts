@@ -142,7 +142,7 @@ export const autonomyApprovalRequestSchema = z.object({
 // ─── Agent Command Center ────────────────────────────────────────
 
 const commandTargetSchema = z.object({
-  type: z.enum(['soul', 'background', 'crew']),
+  type: z.enum(['soul', 'crew']),
   id: z.string().min(1).max(200),
 });
 
@@ -162,9 +162,16 @@ export const agentMissionSchema = z.object({
 });
 
 const executeTargetSchema = z.object({
-  type: z.enum(['soul', 'background']),
+  type: z.enum(['soul']),
   id: z.string().min(1).max(200),
-  task: z.string().max(5000).optional(),
+  task: z
+    .string()
+    .max(5000)
+    .optional()
+    .refine((task) => task === undefined, {
+      message:
+        'Task overrides are not supported for scheduled profiles. Use /agentic/execute for a one-shot task.',
+    }),
 });
 
 export const agentExecuteSchema = z.object({

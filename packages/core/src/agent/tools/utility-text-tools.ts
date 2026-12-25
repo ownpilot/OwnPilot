@@ -10,6 +10,18 @@
 
 import type { ToolDefinition, ToolExecutor, ToolExecutionResult } from '../types.js';
 import { getErrorMessage } from '../../services/error-utils.js';
+import { isSafeRegexPattern } from '../../channels/ucp/bridge.js';
+
+/**
+ * Split text into words for the naming-convention transforms: separators are dropped, and
+ * camelCase / PascalCase / acronym boundaries ("XMLHttpRequest" -> XML, Http, Request) and
+ * Unicode letters are respected.
+ */
+function splitWords(text: string): string[] {
+  return text.match(/\p{Lu}+(?=\p{Lu}\p{Ll})|\p{Lu}?\p{Ll}+\p{N}*|\p{Lu}+\p{N}*|\p{N}+/gu) ?? [];
+}
+
+const capitalizeWord = (w: string): string => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
 
 // =============================================================================
 // TEXT COUNTING
@@ -210,8 +222,9 @@ export const transformTextExecutor: ToolExecutor = async (args): Promise<ToolExe
         result = text.charAt(0).toUpperCase() + text.slice(1).toLowerCase();
         break;
       case 'title_case':
+        // \p{L}/\p{N}, not \w: \w is ASCII-only and skips a leading é/ç/Ö, capitalising the wrong letter.
         result = text.replace(
-          /\w\S*/g,
+          /[\p{L}\p{N}_]\S*/gu,
           (txt) => txt.charAt(0).toUpperCase() + txt.slice(1).toLowerCase()
         );
         break;
@@ -235,24 +248,22 @@ export const transformTextExecutor: ToolExecutor = async (args): Promise<ToolExe
           .replace(/^-|-$/g, '');
         break;
       case 'camel_case':
-        result = text.toLowerCase().replace(/[^a-zA-Z0-9]+(.)/g, (_, chr) => chr.toUpperCase());
+        result = splitWords(text)
+          .map((w, i) => (i === 0 ? w.toLowerCase() : capitalizeWord(w)))
+          .join('');
         break;
       case 'snake_case':
-        result = text
-          .replace(/([a-z])([A-Z])/g, '$1_$2')
-          .replace(/[\s-]+/g, '_')
-          .toLowerCase();
+        result = splitWords(text)
+          .map((w) => w.toLowerCase())
+          .join('_');
         break;
       case 'kebab_case':
-        result = text
-          .replace(/([a-z])([A-Z])/g, '$1-$2')
-          .replace(/[\s_]+/g, '-')
-          .toLowerCase();
+        result = splitWords(text)
+          .map((w) => w.toLowerCase())
+          .join('-');
         break;
       case 'pascal_case':
-        result = text
-          .toLowerCase()
-          .replace(/(^|[^a-zA-Z0-9])([a-z])/g, (_, __, chr) => chr.toUpperCase());
+        result = splitWords(text).map(capitalizeWord).join('');
         break;
       case 'reverse':
         result = [...text].reverse().join('');
@@ -267,9 +278,18 @@ export const transformTextExecutor: ToolExecutor = async (args): Promise<ToolExe
         result = text.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
         break;
       case 'truncate':
-        const maxLength = (options.maxLength as number) || 100;
+        const requestedMax = Number(options.maxLength);
+        const maxLength =
+          Number.isFinite(requestedMax) && requestedMax > 0 ? Math.floor(requestedMax) : 100;
         const suffix = (options.suffix as string) ?? '...';
-        result = text.length > maxLength ? text.slice(0, maxLength - suffix.length) + suffix : text;
+        if (text.length <= maxLength) {
+          result = text;
+        } else if (suffix.length >= maxLength) {
+          // No room for any text plus the suffix: slice(0, <=0) would KEEP most of the text.
+          result = suffix.slice(0, maxLength);
+        } else {
+          result = text.slice(0, maxLength - suffix.length) + suffix;
+        }
         break;
       default:
         return {
@@ -464,6 +484,17 @@ export const runRegexExecutor: ToolExecutor = async (args): Promise<ToolExecutio
       };
     }
 
+    // Same backtracking guard as search_files / the UCP bridge: also covers alternation forms
+    // such as (a|aa)+$ that the nested-quantifier test above does not see (checked after compiling so syntax errors keep their own message).
+    if (!isSafeRegexPattern(pattern)) {
+      return {
+        content: JSON.stringify({
+          error: 'Regex pattern rejected (catastrophic backtracking risk)',
+        }),
+        isError: true,
+      };
+    }
+
     let result: unknown;
 
     switch (operation) {
@@ -471,7 +502,11 @@ export const runRegexExecutor: ToolExecutor = async (args): Promise<ToolExecutio
         result = regex.test(text);
         break;
       case 'match': {
-        const match = text.match(regex);
+        // With the g flag String.match returns every match (no groups, no index); "match" is the first one.
+        const firstOnly = flags.includes('g')
+          ? new RegExp(pattern, flags.replace(/g/g, ''))
+          : regex;
+        const match = text.match(firstOnly);
         result = match ? { match: match[0], groups: match.slice(1), index: match.index } : null;
         break;
       }

@@ -18,11 +18,14 @@ import type {
   ToolDefinition,
   ToolCall,
   ModelConfig,
+  TokenUsage,
 } from './types.js';
 import { type IProvider, createProvider } from './provider.js';
 import { ToolRegistry, registerCoreTools } from './tools.js';
 import type { ConversationMemory } from './memory.js';
 import { createMemory } from './memory.js';
+import { getDefaultModelForProvider } from './providers/configs/index.js';
+import { addTokenUsage } from './providers/shared.js';
 import { getErrorMessage } from '../services/error-utils.js';
 
 /**
@@ -32,6 +35,17 @@ const DEFAULT_CONFIG: Partial<AgentConfig> = {
   maxTurns: 50,
   maxToolCalls: 200, // Allow many tool calls for complex multi-step tasks
 };
+
+/** Share of the memory budget above which old tool results are shortened. */
+const PRUNE_THRESHOLD = 0.6;
+/** Below this share, history is too small to be what fills the context. */
+const MIN_HISTORY_SHARE = 0.25;
+/**
+ * Growth since the last compaction, as a share of the budget, before the next
+ * one. Without it, recent messages that alone exceed the threshold would be
+ * summarized again on every turn.
+ */
+const RECOMPACT_GROWTH = 0.2;
 
 /**
  * Agent class - the main AI interaction orchestrator
@@ -44,12 +58,19 @@ export class Agent {
   private readonly memory: ConversationMemory;
   private state: AgentState;
   /**
-   * Per-turn AbortController. Created in processConversation, aborted by
-   * cancel(). The signal is passed to tool calls so a tool that is
-   * currently running (or about to start) can short-circuit when the
-   * user cancels. Reset to null when the turn ends.
+   * Per-request AbortController of the run that currently owns the agent.
+   * Created in chat(), aborted and released by cancel(). The signal is
+   * checked between turns and passed to tool calls so a running tool can
+   * short-circuit and no new tool starts after a cancel. Reset to null when
+   * the owning run ends.
    */
   private abortController: AbortController | null = null;
+  /** Usage summed over every model call of the current or last chat() run. */
+  private runUsage: TokenUsage | undefined;
+  /** Provider-reported size of the last request, and the history it covered. */
+  private lastPrompt?: { conversationId: string; tokens: number; messageCount: number };
+  /** Size of the conversation right after its last compaction */
+  private compactedTo?: { conversationId: string; tokens: number };
   /** Additional tool names exposed to the LLM (for direct tool calls from picker) */
   private additionalToolNames: string[] = [];
   /** Per-request override for max tool calls (0 = unlimited, undefined = use config) */
@@ -115,10 +136,19 @@ export class Agent {
   }
 
   /**
+   * Usage of the current or last chat() run, summed over all its model calls.
+   * Lets callers bill a run that failed or was cancelled part-way.
+   */
+  getRunUsage(): TokenUsage | undefined {
+    return this.runUsage;
+  }
+
+  /**
    * Get current conversation
    */
   getConversation(): Conversation {
-    return this.state.conversation;
+    // Memory replaces the object on every change; the one in state goes stale.
+    return this.memory.get(this.state.conversation.id) ?? this.state.conversation;
   }
 
   /**
@@ -221,7 +251,14 @@ export class Agent {
       return err(new ValidationError('Agent provider is not configured'));
     }
 
-    this.state = { ...this.state, isProcessing: true, lastError: undefined };
+    // Per-request AbortController, doubling as this run's ownership token:
+    // cancel() aborts and releases it so a new chat() can start while this
+    // run unwinds, and only the owning run may clear shared state afterwards.
+    const controller = new AbortController();
+    this.abortController = controller;
+    // maxToolCalls is a per-request budget; the agent is reused across requests.
+    this.state = { ...this.state, isProcessing: true, lastError: undefined, toolCallCount: 0 };
+    this.runUsage = undefined;
 
     try {
       // Auto-recover if the conversation was evicted from memory (e.g. server restart,
@@ -235,8 +272,9 @@ export class Agent {
       // Add user message
       this.memory.addUserMessage(this.state.conversation.id, message);
 
-      // Process with potential tool calls
-      return await this.processConversation({
+      // Process with potential tool calls. The signal is plumbed into every
+      // tool call and checked between turns, so cancel() stops the loop.
+      return await this.runConversationLoop(controller.signal, {
         stream: options?.stream,
         onChunk: options?.onChunk,
         onBeforeToolCall: options?.onBeforeToolCall,
@@ -247,36 +285,16 @@ export class Agent {
       });
     } catch (error) {
       const errorMessage = getErrorMessage(error);
-      this.state = { ...this.state, lastError: errorMessage };
+      if (this.abortController === controller) {
+        this.state = { ...this.state, lastError: errorMessage };
+      }
       return err(new InternalError(errorMessage));
     } finally {
-      this.state = { ...this.state, isProcessing: false };
-    }
-  }
-
-  /**
-   * Process conversation with tool call loop
-   */
-  private async processConversation(options?: {
-    stream?: boolean;
-    onChunk?: (chunk: StreamChunk) => void;
-    onBeforeToolCall?: (toolCall: ToolCall) => Promise<{ approved: boolean; reason?: string }>;
-    onToolStart?: (toolCall: ToolCall) => void;
-    onToolEnd?: (
-      toolCall: ToolCall,
-      result: { content: string; isError: boolean; durationMs: number }
-    ) => void;
-    onProgress?: (message: string, data?: Record<string, unknown>) => void;
-    thinking?: CompletionRequest['thinking'];
-  }): Promise<Result<CompletionResponse, InternalError | ValidationError | TimeoutError>> {
-    // Per-turn AbortController: cancel() aborts it; the signal is plumbed
-    // into every tool call so a tool that is currently running (or about to
-    // start) can short-circuit when the user cancels mid-turn.
-    this.abortController = new AbortController();
-    try {
-      return await this.runConversationLoop(this.abortController.signal, options);
-    } finally {
-      this.abortController = null;
+      // A cancelled run must not clear the state of a run started after it.
+      if (this.abortController === controller) {
+        this.abortController = null;
+        this.state = { ...this.state, isProcessing: false };
+      }
     }
   }
 
@@ -299,16 +317,26 @@ export class Agent {
     const maxTurns = this.config.maxTurns ?? 10;
     const maxToolCalls = this.maxToolCallsOverride ?? this.config.maxToolCalls ?? 200;
     const isUnlimited = maxToolCalls === 0;
+    const cancelled = () => err(new InternalError('Agent request cancelled'));
 
     while (turnCount < maxTurns) {
+      // cancel() only aborts the in-flight provider request and tool signal;
+      // without this check the loop would keep calling the model until maxTurns.
+      if (signal.aborted) return cancelled();
       turnCount++;
       this.state = { ...this.state, turnCount: this.state.turnCount + 1 };
 
-      // Preflight compaction: only at the start of a fresh turn (turn 1), never
-      // mid tool-call roundtrip, so we don't split assistant.toolCalls from
-      // their tool results. No-op unless a compactor was installed.
+      // Relieve context pressure before it reaches the memory window, which
+      // drops history without a summary. Shortening old tool results is free
+      // and safe at any point; summarizing runs only at the start of a fresh
+      // turn, so it never lands inside a tool-call roundtrip.
+      const convId = this.state.conversation.id;
+      if (this.contextPressure() > PRUNE_THRESHOLD && this.memory.pruneOldToolResults(convId)) {
+        this.lastPrompt = undefined;
+      }
       if (turnCount === 1) {
         await this.maybePreflightCompact(options);
+        if (signal.aborted) return cancelled();
       }
 
       // Get context messages
@@ -369,6 +397,14 @@ export class Agent {
         response = result.value;
       }
 
+      // A cancelled run must not add to the total of a run started after it.
+      if (response.usage && !signal.aborted)
+        this.runUsage = addTokenUsage(this.runUsage, response.usage);
+
+      // Cancelled while the model was answering: drop the response before it
+      // is stored, so no unanswered tool calls land in the conversation.
+      if (signal.aborted) return cancelled();
+
       // Store bridge conversation ID for session resume across bridge restarts
       if (response.responseMetadata?.bridgeConversationId) {
         this.state = {
@@ -385,12 +421,38 @@ export class Agent {
         response.thinkingBlocks ? { thinkingBlocks: response.thinkingBlocks } : undefined
       );
 
+      if (response.usage) {
+        this.lastPrompt = {
+          conversationId: convId,
+          // Only the conversation: the budget already excludes the fixed parts.
+          tokens: Math.max(
+            0,
+            response.usage.promptTokens +
+              response.usage.completionTokens -
+              this.fixedPromptTokens(request.tools)
+          ),
+          messageCount: this.memory.get(convId)?.messages.length ?? 0,
+        };
+      }
+
       // Check for tool calls - execute if present regardless of finishReason
       // (Some providers like Google may return 'stop' even with tool calls)
       if (response.toolCalls && response.toolCalls.length > 0) {
         // Check tool call limit (0 = unlimited)
         if (!isUnlimited && this.state.toolCallCount + response.toolCalls.length > maxToolCalls) {
-          return err(new ValidationError(`Tool call limit exceeded (max ${maxToolCalls})`));
+          // Answer every stored tool call: providers reject a history whose
+          // assistant tool calls have no matching results, which would break
+          // every later message in this conversation.
+          const message = `Tool call limit exceeded (max ${maxToolCalls})`;
+          this.memory.addToolResults(
+            this.state.conversation.id,
+            response.toolCalls.map((tc) => ({
+              toolCallId: tc.id,
+              content: `Tool call not executed: ${message}`,
+              isError: true,
+            }))
+          );
+          return err(new ValidationError(message));
         }
 
         // Filter tool calls through approval callback if provided
@@ -496,6 +558,8 @@ export class Agent {
         // Add tool results to conversation
         this.memory.addToolResults(this.state.conversation.id, results);
 
+        if (signal.aborted) return cancelled();
+
         this.state = {
           ...this.state,
           toolCallCount: this.state.toolCallCount + response.toolCalls.length,
@@ -506,7 +570,7 @@ export class Agent {
       }
 
       // No tool calls, return final response
-      return ok(response);
+      return ok(this.runUsage ? { ...response, usage: this.runUsage } : response);
     }
 
     return err(new ValidationError(`Maximum turns exceeded (${maxTurns})`));
@@ -755,6 +819,38 @@ export class Agent {
     }
   }
 
+  /** Count tokens spent on this run outside the agent loop, such as a summary. */
+  addRunUsage(usage: TokenUsage): void {
+    this.runUsage = addTokenUsage(this.runUsage, usage);
+  }
+
+  /** Estimated size of the system prompt and tool schemas. */
+  private fixedPromptTokens(tools: readonly ToolDefinition[] | undefined): number {
+    const systemPrompt = this.getConversation().systemPrompt ?? '';
+    const schemas = tools?.length ? JSON.stringify(tools) : '';
+    return Math.ceil((systemPrompt.length + schemas.length) / 4);
+  }
+
+  /**
+   * How full the memory token budget is (1 = full, 0 = unlimited budget).
+   *
+   * Uses the provider's own count of the last request where there is one: the
+   * chars/4 estimate runs far low for non-English text. A small history never
+   * counts as pressure, since shrinking it would not help.
+   */
+  private contextPressure(): number {
+    const maxTokens = this.memory.getMaxTokens();
+    if (maxTokens <= 0) return 0;
+    const convId = this.state.conversation.id;
+    const estimated = this.memory.estimateContextTokens(convId);
+    const last = this.lastPrompt;
+    if (last?.conversationId !== convId || estimated < MIN_HISTORY_SHARE * maxTokens) {
+      return estimated / maxTokens;
+    }
+    const measured = last.tokens + this.memory.estimateContextTokens(convId, last.messageCount);
+    return Math.max(estimated, measured) / maxTokens;
+  }
+
   /**
    * Run preflight compaction if a compactor is installed and the conversation
    * exceeds the threshold. Fails open: any error leaves the conversation
@@ -766,30 +862,37 @@ export class Agent {
     const compactor = this.preflightCompactor;
     if (!compactor) return;
 
-    const maxTokens = this.memory.getMaxTokens();
-    if (maxTokens <= 0) return; // unlimited budget — nothing to relieve
+    const pressure = this.contextPressure();
+    if (pressure <= this.preflightThreshold) return;
+
+    const compacted = this.compactedTo;
+    if (compacted?.conversationId === this.state.conversation.id) {
+      const growth = this.memory.estimateContextTokens(compacted.conversationId) - compacted.tokens;
+      if (growth < RECOMPACT_GROWTH * this.memory.getMaxTokens()) return;
+    }
 
     const convId = this.state.conversation.id;
-    const used = this.memory.estimateContextTokens(convId);
-    if (used <= this.preflightThreshold * maxTokens) return;
-
+    const maxTokens = this.memory.getMaxTokens();
     try {
-      const conv = this.memory.get(convId);
-      if (!conv) return;
       const keep = this.preflightKeepRecent;
-      if (conv.messages.length <= keep) return;
-
-      const older = conv.messages.slice(0, conv.messages.length - keep);
-      if (older.length === 0) return;
+      const older = this.memory
+        .get(convId)
+        ?.messages.slice(0, this.memory.getCompactionCut(convId, keep));
+      if (!older?.length) return;
 
       options?.onProgress?.('Compacting earlier context...', {
-        usedTokens: used,
+        usedTokens: Math.round(pressure * maxTokens),
         maxTokens,
       });
 
       const summary = await compactor(older);
       if (summary && summary.trim()) {
         this.memory.compactOlderIntoSummary(convId, keep, summary.trim());
+        this.lastPrompt = undefined;
+        this.compactedTo = {
+          conversationId: convId,
+          tokens: this.memory.estimateContextTokens(convId),
+        };
       }
     } catch {
       // Fail open — proceed with the existing (window-truncated) context.
@@ -815,6 +918,9 @@ export class Agent {
     // executeToolCall() and forwarded to the executor's ToolContext;
     // tools that take a long time should check it and unwind.
     this.abortController?.abort();
+    // Release ownership: the cancelled run unwinds without touching state
+    // that a subsequent chat() now owns.
+    this.abortController = null;
     this.state = { ...this.state, isProcessing: false };
   }
 }
@@ -853,10 +959,12 @@ export function createSimpleAgent(
       apiKey,
     },
     model: {
-      model: options?.model ?? (provider === 'openai' ? 'gpt-4o' : 'claude-3-5-sonnet-20241022'),
+      model: options?.model ?? getDefaultModelForProvider(provider)?.id ?? 'default',
       maxTokens: 4096,
       temperature: 0.7,
     },
+    // No compactor here, so the size of the history needs its own limit.
+    memory: { maxMessages: 100, maxTokens: 60_000 },
   };
 
   return createAgent(config);

@@ -1,6 +1,6 @@
 {
   "id": "privatemode-ai",
-  "name": "Privatemode AI",
+  "name": "Privatemode",
   "type": "openai-compatible",
   "apiKeyEnv": "PRIVATEMODE_API_KEY",
   "features": {
@@ -12,30 +12,13 @@
   },
   "models": [
     {
-      "id": "kimi-latest",
-      "name": "Kimi (latest)",
-      "contextWindow": 256000,
-      "maxOutput": 262144,
-      "inputPrice": 1.791,
-      "outputPrice": 8.9436,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": true,
-      "releaseDate": "2026-04-21"
-    },
-    {
-      "id": "kimi-k2.6",
-      "name": "Kimi K2.6",
-      "contextWindow": 256000,
-      "maxOutput": 262144,
-      "inputPrice": 1.791,
-      "outputPrice": 8.9436,
+      "id": "deepseek-v4.1-flash",
+      "name": "DeepSeek V4.1 Flash",
+      "contextWindow": 1000000,
+      "maxOutput": 384000,
+      "inputPrice": 0.2311,
+      "outputPrice": 0.9244,
+      "cacheReadPrice": 0.0116,
       "capabilities": [
         "chat",
         "vision",
@@ -45,7 +28,81 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-04-21"
+      "releaseDate": "2026-12-14"
+    },
+    {
+      "id": "glm-flash-latest",
+      "name": "GLM Flash (latest)",
+      "contextWindow": 1000000,
+      "maxOutput": 131072,
+      "inputPrice": 0.2311,
+      "outputPrice": 0.7511,
+      "cacheReadPrice": 0.0578,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-26"
+    },
+    {
+      "id": "glm-5.3-flash",
+      "name": "GLM-5.3-Flash",
+      "contextWindow": 1000000,
+      "maxOutput": 131072,
+      "inputPrice": 0.2311,
+      "outputPrice": 0.7511,
+      "cacheReadPrice": 0.0578,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-08-26"
+    },
+    {
+      "id": "glm-5.3",
+      "name": "GLM-5.3",
+      "contextWindow": 1000000,
+      "maxOutput": 131072,
+      "inputPrice": 1.791,
+      "outputPrice": 6.6326,
+      "cacheReadPrice": 0.1733,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-14"
+    },
+    {
+      "id": "glm-latest",
+      "name": "GLM (latest)",
+      "contextWindow": 1000000,
+      "maxOutput": 131072,
+      "inputPrice": 1.791,
+      "outputPrice": 6.6326,
+      "cacheReadPrice": 0.1733,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-14"
     },
     {
       "id": "deepseek-ocr-2",
@@ -54,6 +111,7 @@
       "maxOutput": 8192,
       "inputPrice": 0.8897,
       "outputPrice": 1.4675,
+      "cacheReadPrice": 0.0924,
       "capabilities": [
         "chat",
         "vision",
@@ -66,9 +124,10 @@
       "id": "gpt-oss-120b",
       "name": "gpt-oss-120b",
       "contextWindow": 128000,
-      "maxOutput": 32768,
-      "inputPrice": 0.4969,
-      "outputPrice": 1.9644,
+      "maxOutput": 128000,
+      "inputPrice": 0.2311,
+      "outputPrice": 0.7511,
+      "cacheReadPrice": 0.0462,
       "capabilities": [
         "chat",
         "function_calling",
@@ -84,7 +143,7 @@
       "name": "Voxtral Mini 3B",
       "contextWindow": 32000,
       "maxOutput": 32000,
-      "inputPrice": 0.00462,
+      "inputPrice": 0,
       "outputPrice": 0,
       "capabilities": [
         "chat",
@@ -92,7 +151,7 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2025-07"
+      "releaseDate": "2025-07-15"
     },
     {
       "id": "qwen3-embedding-4b",
@@ -101,19 +160,20 @@
       "maxOutput": 2560,
       "inputPrice": 0.1502,
       "outputPrice": 0,
+      "temperature": false,
       "capabilities": [
         "chat",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2025-06-06"
+      "releaseDate": "2025-06-05"
     },
     {
       "id": "whisper-large-v3",
       "name": "Whisper large-v3",
       "contextWindow": 448,
-      "maxOutput": 4096,
-      "inputPrice": 0.01618,
+      "maxOutput": 448,
+      "inputPrice": 0,
       "outputPrice": 0,
       "capabilities": [
         "chat",
@@ -121,9 +181,9 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2024-10-01"
+      "releaseDate": "2023-11-06"
     }
   ],
   "baseUrl": "http://localhost:8080/v1",
-  "docsUrl": "https://docs.privatemode.ai/api/overview"
+  "docsUrl": "https://docs.privatemode.ai/models/overview/"
 }

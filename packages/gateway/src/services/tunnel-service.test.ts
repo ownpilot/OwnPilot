@@ -122,5 +122,69 @@ describe('TunnelService', () => {
         error: 'cloudflared exited unexpectedly (code 42)',
       });
     });
+
+    // F441: a superseded start used to leave its 30s startup timer armed; when it
+    // fired it killed the NEWER tunnel's child and overwrote the state with 'error'.
+    it.each(['double start', 'stop then start'] as const)(
+      '%s: the superseded start settles at once and never touches the new tunnel',
+      async (scenario) => {
+        vi.useFakeTimers();
+        try {
+          const first = makeMockChild();
+          const second = makeMockChild();
+          spawnMock.mockReturnValueOnce(first).mockReturnValueOnce(second);
+
+          const firstStart = service.start().catch((err: Error) => err);
+          await waitForSpawnListeners();
+          if (scenario === 'stop then start') await service.stop();
+          const secondStart = service.start();
+
+          expect(((await firstStart) as Error).message).toMatch(/superseded/);
+          expect(first.kill).toHaveBeenCalledWith('SIGTERM');
+
+          await waitForSpawnListeners();
+          await waitForSpawnListeners();
+          second.stderr.emit('data', Buffer.from('https://second.trycloudflare.com'));
+          await secondStart;
+
+          vi.advanceTimersByTime(60_000);
+          await waitForSpawnListeners();
+
+          expect(service.getStatus()).toMatchObject({
+            status: 'running',
+            url: 'https://second.trycloudflare.com',
+          });
+          expect(second.kill).not.toHaveBeenCalled();
+        } finally {
+          vi.useRealTimers();
+        }
+      }
+    );
+
+    // F442: the replaced child's late exit (cloudflared drains after SIGTERM)
+    // used to flip the new, still-running tunnel to 'error' with url=null.
+    it('ignores the exit of a replaced cloudflared child', async () => {
+      const first = makeMockChild();
+      const second = makeMockChild();
+      spawnMock.mockReturnValueOnce(first).mockReturnValueOnce(second);
+
+      const firstStart = service.start();
+      await waitForSpawnListeners();
+      first.stderr.emit('data', Buffer.from('https://old.trycloudflare.com'));
+      await firstStart;
+
+      await service.stop();
+      const secondStart = service.start();
+      await waitForSpawnListeners();
+      second.stderr.emit('data', Buffer.from('https://new.trycloudflare.com'));
+      await secondStart;
+
+      first.emit('exit', 0);
+
+      expect(service.getStatus()).toMatchObject({
+        status: 'running',
+        url: 'https://new.trycloudflare.com',
+      });
+    });
   });
 });

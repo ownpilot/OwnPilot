@@ -400,4 +400,29 @@ describe('getPersonalMemoryStore', () => {
     const store = await getPersonalMemoryStore('new-user-' + Date.now());
     expect(store).toBeInstanceOf(PersonalMemoryStore);
   });
+
+  // Regression (round 58, F581): concurrent first calls each built their own
+  // store over the same personal.json; writes to the orphaned one were lost.
+  it('shares one instance across concurrent first calls', async () => {
+    const stores = await Promise.all([
+      getPersonalMemoryStore('concurrent-user'),
+      getPersonalMemoryStore('concurrent-user'),
+      getPersonalMemoryStore('concurrent-user'),
+    ]);
+    expect(stores[1]).toBe(stores[0]);
+    expect(stores[2]).toBe(stores[0]);
+
+    await stores[0].set('identity', 'name', 'Alice');
+    const later = await getPersonalMemoryStore('concurrent-user');
+    expect(later).toBe(stores[0]);
+    expect((await later.get('identity', 'name'))?.value).toBe('Alice');
+  });
+
+  it('does not cache a failed initialization', async () => {
+    const fsp = await import('node:fs/promises');
+    vi.mocked(fsp.mkdir).mockRejectedValueOnce(new Error('EACCES'));
+    await expect(getPersonalMemoryStore('flaky-user')).rejects.toThrow('EACCES');
+    const store = await getPersonalMemoryStore('flaky-user');
+    expect(store).toBeInstanceOf(PersonalMemoryStore);
+  });
 });

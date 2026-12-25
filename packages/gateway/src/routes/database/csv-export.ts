@@ -9,7 +9,14 @@
 import { Hono } from 'hono';
 import { apiResponse, apiError, ERROR_CODES, getErrorMessage } from '../helpers.js';
 import { getAdapter } from '../../db/adapters/index.js';
-import { quoteIdentifier, validateColumnName, getUserFilter } from './shared.js';
+import { LOCAL_OWNER_ID } from '../../config/defaults.js';
+import {
+  quoteIdentifier,
+  validateColumnName,
+  getUserFilter,
+  getTableColumnInfo,
+  toJsonParam,
+} from './shared.js';
 
 export const csvExportRoutes = new Hono();
 
@@ -226,10 +233,10 @@ csvExportRoutes.get('/export/csv/:table', async (c) => {
     // Plan 11 Step 3 (CSV-002): reuse the shared user filter so the
     // hardcoded list of "8 per-user tables" stops drifting from the
     // real allowlist. getUserFilter handles per-user, child, and
-    // system scopes; for CSV export we always pass a userId from
-    // auth context (falls back to undefined → no filter for system
-    // tables, but the CSV_TABLES list is curated to user-owned ones).
-    const userId = c.get('userId') as string | undefined;
+    // system scopes. The owner is LOCAL_OWNER_ID (what every writer route
+    // stores), never the auth principal — api-key auth sets userId to
+    // "apikey:<prefix>...", which owns no rows (empty export).
+    const userId = LOCAL_OWNER_ID;
     const { where, params } = getUserFilter(tableName, userId);
 
     let query = `SELECT ${quotedCols} FROM ${quoteIdentifier(tableName)}${where}`;
@@ -270,7 +277,8 @@ csvExportRoutes.get('/export/csv', async (c) => {
       throw new Error('Database not connected');
     }
 
-    const userId = c.get('userId') as string | undefined;
+    // Same owner as the single-table export (see above).
+    const userId = LOCAL_OWNER_ID;
     const allCsvData: Record<string, { columns: string[]; rows: string[] }> = {};
 
     for (const [tableName, columns] of Object.entries(CSV_TABLES)) {
@@ -396,6 +404,12 @@ csvExportRoutes.post('/import/csv/:table', async (c) => {
     const headerIndex = new Map<string, number>();
     headers.forEach((name, index) => headerIndex.set(name, index));
     const columns = tableColumns ? tableColumns.filter((col) => headerIndex.has(col)) : headers;
+    // Cells are decoded by the column's SQL type: only json/jsonb columns
+    // carry the exporter's array (a;b) / JSON-text encoding. Decoding every
+    // column blindly split TEXT like "milk; eggs" into an array (stored as
+    // the ARRAY literal {"milk"," eggs"}) and bound tags as an array or bare
+    // string, which JSONB rejects — every tagged row failed to import.
+    const { jsonColumns } = await getTableColumnInfo(adapter, tableName);
 
     // Parse rows
     const rows: Record<string, unknown>[] = [];
@@ -406,18 +420,8 @@ csvExportRoutes.post('/import/csv/:table', async (c) => {
         const index = headerIndex.get(col);
         if (index === undefined) continue;
         let val: unknown = values[index];
-        // Try to parse JSON if looks like array/object
-        if (typeof val === 'string') {
-          if (val.startsWith('[') || val.startsWith('{')) {
-            try {
-              val = JSON.parse(val);
-            } catch {
-              // Keep as string
-            }
-          } else if (val.includes(';') && !val.includes(',') && !val.includes('{')) {
-            // Semicolon-separated array
-            val = val.split(';').filter(Boolean);
-          }
+        if (typeof val === 'string' && val !== '' && jsonColumns.has(col)) {
+          val = toJsonParam(decodeJsonCell(val));
         }
         row[col] = val;
       }
@@ -474,6 +478,22 @@ csvExportRoutes.post('/import/csv/:table', async (c) => {
     );
   }
 });
+
+/**
+ * Decode a CSV cell of a json/jsonb column back to its value, mirroring the
+ * exporter: objects/arrays of objects are written as JSON text, plain arrays
+ * as a semicolon list ("a;b", a single element as just "a").
+ */
+function decodeJsonCell(cell: string): unknown {
+  if (cell.startsWith('[') || cell.startsWith('{')) {
+    try {
+      return JSON.parse(cell);
+    } catch {
+      // Not JSON text — fall through to the list encoding
+    }
+  }
+  return cell.split(';').filter(Boolean);
+}
 
 /**
  * Parse CSV content into rows, handling quoted values AND quoted newlines:

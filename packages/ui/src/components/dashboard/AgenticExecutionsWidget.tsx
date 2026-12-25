@@ -184,9 +184,7 @@ export function AgenticExecutionsWidget() {
                     {e.taskName}
                   </div>
                   <div className="flex items-center gap-2 text-[10px] text-text-muted dark:text-dark-text-muted">
-                    <span>
-                      {e.completedSteps}/{e.stepCount} steps
-                    </span>
+                    <span>{e.stepCount} steps</span>
                     <span>·</span>
                     <span>${e.totalCostUsd.toFixed(4)}</span>
                     <span>·</span>

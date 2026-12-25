@@ -1,0 +1,68 @@
+{
+  "id": "joingonka",
+  "name": "JoinGonka",
+  "type": "openai-compatible",
+  "apiKeyEnv": "JOINGONKA_API_KEY",
+  "features": {
+    "streaming": true,
+    "toolUse": true,
+    "vision": false,
+    "jsonMode": true,
+    "systemMessage": true
+  },
+  "models": [
+    {
+      "id": "zai-org/GLM-5.3-Flash",
+      "name": "GLM-5.3-Flash",
+      "contextWindow": 390000,
+      "maxOutput": 8192,
+      "inputPrice": 0.006171,
+      "outputPrice": 0.018513,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-08-26"
+    },
+    {
+      "id": "deepseek-ai/DeepSeek-V4-Flash-0731",
+      "name": "DeepSeek V4 Flash 0731",
+      "contextWindow": 380000,
+      "maxOutput": 32768,
+      "inputPrice": 0.006171,
+      "outputPrice": 0.018513,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07-31"
+    },
+    {
+      "id": "MiniMaxAI/MiniMax-M2.7",
+      "name": "MiniMax-M2.7",
+      "contextWindow": 180000,
+      "maxOutput": 8192,
+      "inputPrice": 0.006171,
+      "outputPrice": 0.018513,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-03-18"
+    }
+  ],
+  "baseUrl": "https://gate.joingonka.ai/v1",
+  "docsUrl": "https://gate.joingonka.ai/docs/models"
+}

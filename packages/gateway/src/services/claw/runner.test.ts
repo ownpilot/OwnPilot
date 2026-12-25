@@ -828,11 +828,41 @@ describe('ClawRunner autonomy guardrail', () => {
     filesystemScopes: [],
   };
 
+  type Guard = (tc: {
+    id: string;
+    name: string;
+    arguments: string;
+  }) => Promise<{ approved: boolean; reason?: string }>;
+
   function makeRuntime(checkImpl: ReturnType<typeof vi.fn>) {
     return {
       llm: mockLLMRouter,
       permissions: { check: checkImpl },
     } as never;
+  }
+
+  /**
+   * Run one cycle and push each probe through the guardrail WHILE the cycle's
+   * chat is in flight (the guardrail only approves calls of its own cycle).
+   */
+  async function probeGuard(
+    config: ClawConfig,
+    check: ReturnType<typeof vi.fn>,
+    probes: Array<{ name: string; arguments: string }>
+  ) {
+    const decisions: Array<{ approved: boolean; reason?: string }> = [];
+    let guard: Guard | undefined;
+    mockChat.mockImplementationOnce(async (_m: string, opts?: { onBeforeToolCall?: Guard }) => {
+      guard = opts?.onBeforeToolCall;
+      for (const [i, p] of probes.entries()) {
+        decisions.push(await guard!({ id: `t${i}`, ...p }));
+      }
+      return { ok: true, value: { content: 'done' } };
+    });
+    const runner = new ClawRunner(config, makeRuntime(check));
+    await runner.runCycle(makeSession({ config }));
+    expect(guard).toBeTypeOf('function');
+    return { decisions, guard: guard! };
   }
 
   beforeEach(() => {
@@ -844,23 +874,9 @@ describe('ClawRunner autonomy guardrail', () => {
     // (onBeforeToolCall undefined). The guardrail is now always installed and
     // threads DEFAULT_CLAW_AUTONOMY_POLICY (block destructive + self-modify).
     const check = vi.fn().mockResolvedValue({ type: 'allow' });
-    let captured:
-      | ((tc: { id: string; name: string; arguments: string }) => Promise<{
-          approved: boolean;
-          reason?: string;
-        }>)
-      | undefined;
-    mockChat.mockImplementationOnce((_m: string, opts?: { onBeforeToolCall?: typeof captured }) => {
-      captured = opts?.onBeforeToolCall;
-      return Promise.resolve({ ok: true, value: { content: 'done' } });
-    });
-
     const config = makeConfig(); // no autonomyPolicy
-    const runner = new ClawRunner(config, makeRuntime(check));
-    await runner.runCycle(makeSession({ config }));
+    await probeGuard(config, check, [{ name: 'core.delete_file', arguments: '{"path":"/x"}' }]);
 
-    expect(captured).toBeTypeOf('function');
-    await captured!({ id: 't1', name: 'core.delete_file', arguments: '{"path":"/x"}' });
     expect(check).toHaveBeenCalledWith(
       expect.objectContaining({
         tool: 'core.delete_file',
@@ -881,41 +897,12 @@ describe('ClawRunner autonomy guardrail', () => {
       reason: 'Destructive action "delete_file" blocked by autonomy policy',
     });
 
-    let captured:
-      | ((tc: {
-          id: string;
-          name: string;
-          arguments: string;
-        }) => Promise<{ approved: boolean; reason?: string }>)
-      | undefined;
-    mockChat.mockImplementationOnce(
-      (
-        _m: string,
-        opts?: {
-          onBeforeToolCall?: (tc: {
-            id: string;
-            name: string;
-            arguments: string;
-          }) => Promise<{ approved: boolean; reason?: string }>;
-        }
-      ) => {
-        captured = opts?.onBeforeToolCall;
-        return Promise.resolve({ ok: true, value: { content: 'done' } });
-      }
-    );
-
     const config = makeConfig({ autonomyPolicy: fullPolicy, workspaceId: 'ws-1' });
-    const runner = new ClawRunner(config, makeRuntime(check));
-    await runner.runCycle(makeSession({ config }));
+    const { decisions } = await probeGuard(config, check, [
+      { name: 'core.delete_file', arguments: '{"path":"/etc/passwd"}' },
+    ]);
 
-    expect(captured).toBeTypeOf('function');
-    const decision = await captured!({
-      id: 't1',
-      name: 'core.delete_file',
-      arguments: '{"path":"/etc/passwd"}',
-    });
-
-    expect(decision.approved).toBe(false);
+    expect(decisions[0]!.approved).toBe(false);
     expect(check).toHaveBeenCalledWith(
       expect.objectContaining({
         tool: 'core.delete_file',
@@ -936,33 +923,148 @@ describe('ClawRunner autonomy guardrail', () => {
 
   it('passes a guardrail that approves when the gate allows', async () => {
     const check = vi.fn().mockResolvedValue({ type: 'allow' });
-    let captured:
-      | ((tc: { id: string; name: string; arguments: string }) => Promise<{ approved: boolean }>)
-      | undefined;
-    mockChat.mockImplementationOnce(
-      (
-        _m: string,
-        opts?: {
-          onBeforeToolCall?: (tc: {
-            id: string;
-            name: string;
-            arguments: string;
-          }) => Promise<{ approved: boolean }>;
-        }
-      ) => {
-        captured = opts?.onBeforeToolCall;
-        return Promise.resolve({ ok: true, value: { content: 'done' } });
-      }
-    );
-
     const config = makeConfig({
       autonomyPolicy: { ...fullPolicy, destructiveActionPolicy: 'allow' },
     });
-    const runner = new ClawRunner(config, makeRuntime(check));
-    await runner.runCycle(makeSession({ config }));
+    const { decisions } = await probeGuard(config, check, [
+      { name: 'core.read_file', arguments: '{}' },
+    ]);
 
-    const decision = await captured!({ id: 't2', name: 'core.read_file', arguments: '{}' });
-    expect(decision.approved).toBe(true);
+    expect(decisions[0]!.approved).toBe(true);
     expect(mockSaveAuditEntry).not.toHaveBeenCalled();
+  });
+
+  // F300: claws run in direct tool mode (every tool advertised), so the claw's
+  // allowedTools / skills restriction only binds if the guardrail hands it to
+  // the gate. It used to pass neither, so the allowlist was never enforced.
+  it('threads the claw allowedTools (plus skill tools) and skills into the gate', async () => {
+    const check = vi.fn().mockResolvedValue({ type: 'allow' });
+    const config = makeConfig({ allowedTools: ['search_web'], skills: ['ext-a'] });
+    await probeGuard(config, check, [{ name: 'core.create_memory', arguments: '{}' }]);
+
+    expect(check).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tool: 'core.create_memory',
+        context: expect.objectContaining({
+          allowedTools: ['search_web'],
+          skillAccessAllowed: ['ext-a'],
+        }),
+      })
+    );
+  });
+
+  it('leaves allowedTools / skillAccessAllowed unset for an unrestricted claw', async () => {
+    const check = vi.fn().mockResolvedValue({ type: 'allow' });
+    await probeGuard(makeConfig(), check, [{ name: 'core.create_memory', arguments: '{}' }]);
+
+    const ctx = check.mock.calls[0]![0].context;
+    expect(ctx.allowedTools).toBeUndefined();
+    expect(ctx.skillAccessAllowed).toBeUndefined();
+  });
+
+  it('enforces the allowlist end-to-end with the real DefaultPermissionGate', async () => {
+    const { DefaultPermissionGate } = await import('../permission/gate.js');
+    const gate = new DefaultPermissionGate();
+    const check = vi.fn((req) => gate.check(req));
+    const config = makeConfig({ allowedTools: ['search_web'] });
+    const { decisions } = await probeGuard(config, check, [
+      { name: 'core.search_web', arguments: '{"query":"x"}' },
+      { name: 'core.create_memory', arguments: '{"content":"x"}' },
+    ]);
+
+    expect(decisions.map((d) => d.approved)).toEqual([true, false]);
+    expect(decisions[1]!.reason).toMatch(/not in actor's allowed tools/);
+  });
+
+  // F301: on timeout / stop the pipeline returns while agent.chat() keeps
+  // running. A call from such an orphaned run must not execute, and the next
+  // cycle must not reuse (and reset()) the still-busy Agent.
+  it('refuses tool calls that arrive after the cycle has ended', async () => {
+    const check = vi.fn().mockResolvedValue({ type: 'allow' });
+    const { decisions, guard } = await probeGuard(makeConfig(), check, [
+      { name: 'core.read_file', arguments: '{}' },
+    ]);
+    expect(decisions[0]!.approved).toBe(true);
+
+    const late = await guard({ id: 'late', name: 'core.read_file', arguments: '{}' });
+    expect(late.approved).toBe(false);
+    expect(late.reason).toMatch(/cycle has already ended/);
+    expect(check).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancels and discards the agent after a failed cycle, rebuilding it for the next one', async () => {
+    // The Agent is the MockAgent from this file's vi.mock; give it a cancel().
+    const { Agent } = await import('@ownpilot/core/agent');
+    const proto = Agent.prototype as unknown as { cancel?: () => void };
+    const cancelSpy = vi.fn();
+    proto.cancel = cancelSpy;
+    try {
+      const runner = new ClawRunner(makeConfig(), makeRuntime(vi.fn()));
+      mockChat.mockRejectedValueOnce(new Error('Claw cycle timed out after 300000ms'));
+      const r1 = await runner.runCycle(makeSession());
+      expect(r1.success).toBe(false);
+      expect(cancelSpy).toHaveBeenCalledTimes(1);
+
+      const r2 = await runner.runCycle(makeSession());
+      expect(r2.success).toBe(true);
+      // A fresh agent was built for cycle 2 (createAgent builds the prompt once per agent).
+      expect(mockBuildEnhancedSystemPrompt).toHaveBeenCalledTimes(2);
+
+      // Successful cycles keep reusing the cached agent.
+      await runner.runCycle(makeSession());
+      expect(mockBuildEnhancedSystemPrompt).toHaveBeenCalledTimes(2);
+      expect(cancelSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      delete proto.cancel;
+    }
+  });
+});
+
+// F302: .claw/ directive files are re-read every cycle and appended to by the
+// claw itself; unbounded, a grown MEMORY.md exceeds the context window and
+// bricks the claw (every cycle fails before it can shrink the file).
+describe('ClawRunner .claw/ directive size cap', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('caps an oversized directive file and tells the agent to condense it', async () => {
+    const fw = await import('../../workspace/file-workspace.js');
+    const memory = '# Memory\n' + '- appended finding from an earlier cycle\n'.repeat(60_000);
+    vi.mocked(fw.readSessionWorkspaceFile).mockImplementation((_id: string, p: string) =>
+      p === '.claw/MEMORY.md' ? Buffer.from(memory) : null
+    );
+    try {
+      const config = makeConfig({ workspaceId: 'ws-1' });
+      await new ClawRunner(config).runCycle(makeSession({ config }));
+
+      const chatArg = mockChat.mock.calls[0]![0] as string;
+      expect(memory.length).toBeGreaterThan(2_000_000);
+      expect(chatArg.length).toBeLessThan(40_000);
+      expect(chatArg).toContain(
+        `[... truncated: .claw/MEMORY.md is ${memory.length} characters; only the first 32000 are shown.`
+      );
+    } finally {
+      vi.mocked(fw.readSessionWorkspaceFile).mockImplementation(() => null);
+    }
+  });
+
+  it('injects a directive file at the cap verbatim', async () => {
+    const fw = await import('../../workspace/file-workspace.js');
+    const instructions = 'x'.repeat(31_990) + 'TAIL_MARK!';
+    vi.mocked(fw.readSessionWorkspaceFile).mockImplementation((_id: string, p: string) =>
+      p === '.claw/INSTRUCTIONS.md' ? Buffer.from(instructions) : null
+    );
+    try {
+      const config = makeConfig({ workspaceId: 'ws-1' });
+      await new ClawRunner(config).runCycle(makeSession({ config }));
+
+      const chatArg = mockChat.mock.calls[0]![0] as string;
+      expect(instructions.length).toBe(32_000);
+      expect(chatArg).toContain('TAIL_MARK!');
+      expect(chatArg).not.toContain('truncated');
+    } finally {
+      vi.mocked(fw.readSessionWorkspaceFile).mockImplementation(() => null);
+    }
   });
 });

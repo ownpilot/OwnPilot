@@ -1,0 +1,581 @@
+{
+  "id": "infer",
+  "name": "Infer by Flow7",
+  "type": "openai-compatible",
+  "apiKeyEnv": "INFER_API_KEY",
+  "features": {
+    "streaming": true,
+    "toolUse": true,
+    "vision": true,
+    "jsonMode": true,
+    "systemMessage": true
+  },
+  "models": [
+    {
+      "id": "infer/claude-opus-5-6:low-cost",
+      "name": "Claude Opus 5.6 (Low cost)",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 1.97,
+      "outputPrice": 9.81,
+      "cacheReadPrice": 0.1,
+      "cacheWritePrice": 2.46,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-12-21"
+    },
+    {
+      "id": "infer/claude-sonnet-5-6:low-cost",
+      "name": "Claude Sonnet 5.6 (Low cost)",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 0.99,
+      "outputPrice": 4.91,
+      "cacheReadPrice": 0.05,
+      "cacheWritePrice": 1.23,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-12-21"
+    },
+    {
+      "id": "infer/gpt-6.3-astra:low-cost",
+      "name": "GPT-6.3 Astra (Low cost)",
+      "contextWindow": 271999,
+      "maxOutput": 128000,
+      "inputPrice": 0.95,
+      "outputPrice": 3.54,
+      "cacheReadPrice": 0.05,
+      "cacheWritePrice": 1.18,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-12-11"
+    },
+    {
+      "id": "infer/gemini-4-neon:low-cost",
+      "name": "Gemini 4 Neon (Low cost)",
+      "contextWindow": 1048576,
+      "maxOutput": 65536,
+      "inputPrice": 0.89,
+      "outputPrice": 4.42,
+      "cacheReadPrice": 0.05,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-11-18"
+    },
+    {
+      "id": "infer/gpt-6.2-sol:low-cost",
+      "name": "GPT-6.2 Sol (Low cost)",
+      "contextWindow": 271999,
+      "maxOutput": 128000,
+      "inputPrice": 0.24,
+      "outputPrice": 0.89,
+      "cacheReadPrice": 0.02,
+      "cacheWritePrice": 0.3,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-11-17"
+    },
+    {
+      "id": "infer/gpt-6.2-astra:low-cost",
+      "name": "GPT-6.2 Astra (Low cost)",
+      "contextWindow": 271999,
+      "maxOutput": 128000,
+      "inputPrice": 0.95,
+      "outputPrice": 3.54,
+      "cacheReadPrice": 0.05,
+      "cacheWritePrice": 1.18,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-11-17"
+    },
+    {
+      "id": "infer/gemini-4-hydrogen:low-cost",
+      "name": "Gemini 4 Hydrogen (Low cost)",
+      "contextWindow": 1048576,
+      "maxOutput": 65536,
+      "inputPrice": 0.45,
+      "outputPrice": 2.21,
+      "cacheReadPrice": 0.03,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-11-12"
+    },
+    {
+      "id": "infer/gemini-4-carbon:low-cost",
+      "name": "Gemini 4 Carbon (Low cost)",
+      "contextWindow": 1048576,
+      "maxOutput": 65536,
+      "inputPrice": 1.18,
+      "outputPrice": 5.89,
+      "cacheReadPrice": 0.06,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-11-10"
+    },
+    {
+      "id": "infer/claude-fable-5-2:low-cost",
+      "name": "Claude Fable 5.2 (Low cost)",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 3.93,
+      "outputPrice": 19.62,
+      "cacheReadPrice": 0.1,
+      "cacheWritePrice": 4.91,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-11-09"
+    },
+    {
+      "id": "infer/gpt-6.1-terra:low-cost",
+      "name": "GPT-6.1 Terra (Low cost)",
+      "contextWindow": 271999,
+      "maxOutput": 128000,
+      "inputPrice": 0.12,
+      "outputPrice": 0.45,
+      "cacheReadPrice": 0.01,
+      "cacheWritePrice": 0.15,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-26"
+    },
+    {
+      "id": "infer/gpt-6.1-sol:low-cost",
+      "name": "GPT-6.1 Sol (Low cost)",
+      "contextWindow": 271999,
+      "maxOutput": 128000,
+      "inputPrice": 0.24,
+      "outputPrice": 0.89,
+      "cacheReadPrice": 0.02,
+      "cacheWritePrice": 0.3,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-29"
+    },
+    {
+      "id": "infer/claude-sonnet-5-5:low-cost",
+      "name": "Claude Sonnet 5.5 (Low cost)",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 0.99,
+      "outputPrice": 4.91,
+      "cacheReadPrice": 0.1,
+      "cacheWritePrice": 1.23,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-28"
+    },
+    {
+      "id": "infer/gpt-6-sol:low-cost",
+      "name": "GPT-6 Sol (Low cost)",
+      "contextWindow": 271999,
+      "maxOutput": 128000,
+      "inputPrice": 0.24,
+      "outputPrice": 0.89,
+      "cacheReadPrice": 0.03,
+      "cacheWritePrice": 0.3,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-22"
+    },
+    {
+      "id": "infer/claude-opus-5-5:low-cost",
+      "name": "Claude Opus 5.5 (Low cost)",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 1.97,
+      "outputPrice": 9.81,
+      "cacheReadPrice": 0.1,
+      "cacheWritePrice": 2.46,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-22"
+    },
+    {
+      "id": "infer/gpt-6-luna:low-cost",
+      "name": "GPT-6 Luna (Low cost)",
+      "contextWindow": 271999,
+      "maxOutput": 128000,
+      "inputPrice": 0.03,
+      "outputPrice": 0.12,
+      "cacheReadPrice": 0.01,
+      "cacheWritePrice": 0.04,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-22"
+    },
+    {
+      "id": "infer/grok-4.7:low-cost",
+      "name": "Grok 4.7 (Low cost)",
+      "contextWindow": 199999,
+      "maxOutput": 199999,
+      "inputPrice": 0.48,
+      "outputPrice": 1.42,
+      "cacheReadPrice": 0.12,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-21"
+    },
+    {
+      "id": "infer/gpt-6-astra:official",
+      "name": "GPT-6 Astra (Official API)",
+      "contextWindow": 271999,
+      "maxOutput": 128000,
+      "inputPrice": 12.5,
+      "outputPrice": 62.5,
+      "cacheReadPrice": 1.25,
+      "cacheWritePrice": 15.625,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-04"
+    },
+    {
+      "id": "infer/gpt-6-astra:low-cost",
+      "name": "GPT-6 Astra (Low cost)",
+      "contextWindow": 271999,
+      "maxOutput": 128000,
+      "inputPrice": 1.18,
+      "outputPrice": 4.42,
+      "cacheReadPrice": 0.12,
+      "cacheWritePrice": 1.48,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-04"
+    },
+    {
+      "id": "infer/gemini-3.8-flash:low-cost",
+      "name": "Gemini 3.8 Flash (Low cost)",
+      "contextWindow": 1048576,
+      "maxOutput": 65536,
+      "inputPrice": 0.45,
+      "outputPrice": 2.21,
+      "cacheReadPrice": 0.05,
+      "cacheWritePrice": 0.3,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-02"
+    },
+    {
+      "id": "infer/claude-fable-5-1:low-cost",
+      "name": "Claude Fable 5.1 (Low cost)",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 4.91,
+      "outputPrice": 24.53,
+      "cacheReadPrice": 0.13,
+      "cacheWritePrice": 6.14,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-01"
+    },
+    {
+      "id": "infer/grok-4.6:low-cost",
+      "name": "Grok 4.6 (Low cost)",
+      "contextWindow": 199999,
+      "maxOutput": 199999,
+      "inputPrice": 0.48,
+      "outputPrice": 1.42,
+      "cacheReadPrice": 0.12,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-12"
+    },
+    {
+      "id": "infer/gemini-3.5-flash-lite:low-cost",
+      "name": "Gemini 3.5 Flash Lite (Low cost)",
+      "contextWindow": 1048576,
+      "maxOutput": 65536,
+      "inputPrice": 0.09,
+      "outputPrice": 0.74,
+      "cacheReadPrice": 0.01,
+      "cacheWritePrice": 0.3,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07-21"
+    },
+    {
+      "id": "infer/gpt-5.6-sol:official",
+      "name": "GPT-5.6 Sol (Official API)",
+      "contextWindow": 271999,
+      "maxOutput": 128000,
+      "inputPrice": 6.25,
+      "outputPrice": 37.5,
+      "cacheReadPrice": 0.625,
+      "cacheWritePrice": 7.8125,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07-09"
+    },
+    {
+      "id": "infer/gpt-5.6-terra:low-cost",
+      "name": "GPT-5.6 Terra (Low cost)",
+      "contextWindow": 271999,
+      "maxOutput": 128000,
+      "inputPrice": 0.24,
+      "outputPrice": 1.06,
+      "cacheReadPrice": 0.03,
+      "cacheWritePrice": 0.3,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07-09"
+    },
+    {
+      "id": "infer/gpt-5.6-sol:low-cost",
+      "name": "GPT-5.6 Sol (Low cost)",
+      "contextWindow": 271999,
+      "maxOutput": 128000,
+      "inputPrice": 0.59,
+      "outputPrice": 2.65,
+      "cacheReadPrice": 0.06,
+      "cacheWritePrice": 0.74,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07-09"
+    },
+    {
+      "id": "infer/grok-4.5:low-cost",
+      "name": "Grok 4.5 (Low cost)",
+      "contextWindow": 199999,
+      "maxOutput": 199999,
+      "inputPrice": 0.48,
+      "outputPrice": 1.42,
+      "cacheReadPrice": 0.12,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07-08"
+    },
+    {
+      "id": "infer/claude-fable-5:low-cost",
+      "name": "Claude Fable 5 (Low cost)",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 4.91,
+      "outputPrice": 24.53,
+      "cacheReadPrice": 0.5,
+      "cacheWritePrice": 6.14,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-06-09"
+    },
+    {
+      "id": "infer/gpt-5.5:low-cost",
+      "name": "GPT-5.5 (Low cost)",
+      "contextWindow": 271999,
+      "maxOutput": 128000,
+      "inputPrice": 0.3,
+      "outputPrice": 1.77,
+      "cacheReadPrice": 0.03,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-04-23"
+    },
+    {
+      "id": "infer/gemini-3.1-pro-preview:official",
+      "name": "Gemini 3.1 Pro Preview (Official API)",
+      "contextWindow": 199999,
+      "maxOutput": 65536,
+      "inputPrice": 2.5,
+      "outputPrice": 15,
+      "cacheReadPrice": 0.25,
+      "cacheWritePrice": 0.46875,
+      "capabilities": [
+        "chat",
+        "vision",
+        "audio",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-02-19"
+    }
+  ],
+  "baseUrl": "https://infer.flow7.org/v1",
+  "docsUrl": "https://infer.flow7.org/opencode"
+}

@@ -855,13 +855,75 @@ workflowRoutes.get('/approvals/all', pagination(), async (c) => {
   });
 });
 
+/** True once an approval gate's window (approval node `timeoutMinutes`) has closed. */
+function isApprovalExpired(approval: { expiresAt: Date | null }): boolean {
+  return !!approval.expiresAt && approval.expiresAt.getTime() <= Date.now();
+}
+
+/** Fail a run that is still paused on its approval gate. */
+async function failPausedRun(userId: string, logId: string, error: string): Promise<void> {
+  const wfRepo = createWorkflowsRepository(userId);
+  const log = await wfRepo.getLog(logId);
+  if (log && log.status === 'awaiting_approval') {
+    await wfRepo.updateLog(logId, {
+      status: 'failed',
+      error,
+      completedAt: new Date().toISOString(),
+    });
+  }
+}
+
 workflowRoutes.post('/approvals/:id/approve', async (c) => {
   const userId = LOCAL_OWNER_ID;
   const id = sanitizeId(c.req.param('id'));
 
   const repo = createWorkflowApprovalsRepository(userId);
+
+  // An expired gate can never be approved: settle it as rejected (no sweeper
+  // times gates out) and fail the paused run instead of resuming it.
+  const expire = async () => {
+    const expired = await repo.decide(id, 'rejected');
+    if (!expired) {
+      return apiError(
+        c,
+        { code: ERROR_CODES.NOT_FOUND, message: 'Approval not found or already decided' },
+        404
+      );
+    }
+    await failPausedRun(userId, expired.workflowLogId, 'Approval expired');
+    wsGateway.broadcast('approval:decided', { approvalId: id, status: 'rejected' });
+    return apiError(
+      c,
+      {
+        code: ERROR_CODES.APPROVAL_ERROR,
+        message: 'Approval has expired and can no longer be approved',
+      },
+      410
+    );
+  };
+
+  // Resume needs the per-workflow execution lock. While another run of the
+  // same workflow holds it, resuming would throw and the paused run would be
+  // failed with the approval already consumed — refuse before deciding.
+  const pending = await repo.get(id);
+  if (pending?.status === 'pending' && isApprovalExpired(pending)) return expire();
+  if (pending?.status === 'pending' && getWorkflowService().isRunning(pending.workflowId)) {
+    return apiError(
+      c,
+      {
+        code: ERROR_CODES.WORKFLOW_ALREADY_RUNNING,
+        message: 'Workflow is already running; approve again once the current run finishes',
+      },
+      409
+    );
+  }
+
   const approval = await repo.decide(id, 'approved');
   if (!approval || approval.status !== 'approved') {
+    // decide() refuses an expired gate atomically; the window may have closed
+    // after the read above.
+    const current = await repo.get(id);
+    if (current?.status === 'pending' && isApprovalExpired(current)) return expire();
     return apiError(
       c,
       { code: ERROR_CODES.NOT_FOUND, message: 'Approval not found or already decided' },
@@ -916,15 +978,7 @@ workflowRoutes.post('/approvals/:id/reject', async (c) => {
   }
 
   // Mark the workflow log as failed
-  const wfRepo = createWorkflowsRepository(userId);
-  const log = await wfRepo.getLog(approval.workflowLogId);
-  if (log && log.status === 'awaiting_approval') {
-    await wfRepo.updateLog(approval.workflowLogId, {
-      status: 'failed',
-      error: 'Approval rejected',
-      completedAt: new Date().toISOString(),
-    });
-  }
+  await failPausedRun(userId, approval.workflowLogId, 'Approval rejected');
 
   wsGateway.broadcast('approval:decided', { approvalId: id, status: 'rejected' });
   return apiResponse(c, approval);

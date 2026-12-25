@@ -33,6 +33,16 @@ vi.mock('../db/repositories/config-services.js', () => ({
   },
 }));
 
+// Keep the real sync SSRF check (isBlockedUrl) but make the DNS-resolving check
+// (isPrivateUrlAsync) deterministic + offline-safe: default to "public" so
+// public-host tests pass without a real DNS lookup; tests that exercise the
+// DNS-rebind gate override it per-case.
+const mockIsPrivateUrlAsync = vi.fn(async () => false);
+vi.mock('../utils/ssrf.js', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  isPrivateUrlAsync: (...args: unknown[]) => mockIsPrivateUrlAsync(...args),
+}));
+
 import { CONFIG_TOOLS, executeConfigTool } from './config-tools.js';
 
 // Type helpers for accessing dynamic result shapes in tests
@@ -62,6 +72,7 @@ describe('Config Tools', () => {
     mockConfigServicesRepo.getEntries.mockReturnValue([]);
     mockConfigServicesRepo.getDefaultEntry.mockReturnValue(null);
     mockConfigServicesRepo.getEntryByLabel.mockReturnValue(null);
+    mockIsPrivateUrlAsync.mockResolvedValue(false);
   });
 
   // ========================================================================
@@ -326,6 +337,29 @@ describe('Config Tools', () => {
       });
 
       expect(result.success).toBe(true);
+    });
+
+    it('blocks a URL field whose hostname resolves to a private address (DNS rebind)', async () => {
+      // Regression for F530: the sync isBlockedUrl() check never resolves DNS,
+      // so a public-looking hostname that resolves to an internal IP must still
+      // be rejected via the DNS-aware isPrivateUrlAsync() check.
+      mockConfigServicesRepo.getByName.mockReturnValue({
+        name: 'image_generation',
+        configSchema: [{ name: 'base_url', label: 'Base URL', type: 'url', required: false }],
+      });
+      mockConfigServicesRepo.getDefaultEntry.mockReturnValue(null);
+      mockConfigServicesRepo.createEntry.mockResolvedValue({ id: 'e', label: 'Default' });
+      // Host is not a literal private IP (passes isBlockedUrl) but resolves private.
+      mockIsPrivateUrlAsync.mockResolvedValue(true);
+
+      const result = await executeConfigTool('config_set_entry', {
+        service: 'image_generation',
+        data: { base_url: 'http://rebind-private.example/v1' },
+      });
+
+      expect(result.success).toBe(false);
+      expect(String(result.error)).toContain('private/internal address');
+      expect(mockConfigServicesRepo.createEntry).not.toHaveBeenCalled();
     });
 
     it('creates new entry when none exists', async () => {

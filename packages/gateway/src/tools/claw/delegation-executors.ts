@@ -99,9 +99,22 @@ export async function executeSpawnSubclaw(
     missionContract: inheritedMissionContract,
   });
 
+  // The child row is already persisted (autoStart:true for cyclic modes). If
+  // the start is rejected before the manager registered a session (e.g. the
+  // concurrency cap), remove it — otherwise boot recovery would start a
+  // subclaw this call reported as failed.
+  let session: Awaited<ReturnType<typeof manager.startClaw>>;
+  try {
+    session = await manager.startClaw(config.id, userId);
+  } catch (err) {
+    if (!manager.getSession(config.id)) {
+      await repo.delete(config.id, userId).catch(() => undefined);
+    }
+    return { success: false, error: `Failed to start subclaw: ${getErrorMessage(err)}` };
+  }
+
   if (mode === 'single-shot') {
     // startClaw awaits the cycle for single-shot mode, so session reflects final state
-    const session = await manager.startClaw(config.id, userId);
     return {
       success: !session.lastCycleError,
       result: {
@@ -120,8 +133,7 @@ export async function executeSpawnSubclaw(
     };
   }
 
-  // Cyclic mode — start and return ID
-  await manager.startClaw(config.id, userId);
+  // Cyclic mode — already started above, return ID
   return {
     success: true,
     result: {

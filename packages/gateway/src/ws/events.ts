@@ -62,6 +62,16 @@ export class GatewayEventEmitter {
 }
 
 /**
+ * Hook-context key carrying the client's original payload. The hook data keeps
+ * its documented flat shape (`{ ...payload, sessionId: <WS session id> }`), but
+ * that spread overwrites any payload field named `sessionId` — which several
+ * client events use for a DIFFERENT id (coding-agent:* carry the coding-agent
+ * session id). Handlers read the untouched payload from here instead. A symbol
+ * cannot be produced by JSON, so a client can never forge or clobber it.
+ */
+const CLIENT_PAYLOAD = Symbol('clientPayload');
+
+/**
  * Client event handler registry backed by HookBus.
  * Each client event is registered as a hook (client:chat.send, client:channel.connect, etc.)
  */
@@ -84,7 +94,12 @@ export class ClientEventHandler {
     const hookName = `client:${toDot(event)}`;
     this.registeredEvents.add(event);
     const unsub = this.hookBus.tapAny(hookName, async (ctx) => {
-      const { sessionId, ...data } = ctx.data as Record<string, unknown>;
+      const {
+        sessionId,
+        [CLIENT_PAYLOAD]: clientPayload,
+        ...rest
+      } = ctx.data as Record<PropertyKey, unknown>;
+      const data = clientPayload && typeof clientPayload === 'object' ? clientPayload : rest;
       await handler(data as ClientEvents[K], sessionId as string | undefined);
     });
     this.unsubs.push(unsub);
@@ -99,7 +114,7 @@ export class ClientEventHandler {
     sessionId?: string
   ): Promise<void> {
     const hookName = `client:${toDot(event)}`;
-    const payload = { ...data, sessionId } as Record<string, unknown>;
+    const payload = { ...data, sessionId, [CLIENT_PAYLOAD]: data } as Record<PropertyKey, unknown>;
     await this.hookBus.callAny(hookName, payload);
   }
 

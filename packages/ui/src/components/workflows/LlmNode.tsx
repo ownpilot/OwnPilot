@@ -14,7 +14,7 @@ export interface LlmNodeData extends Record<string, unknown> {
   label: string;
   /** AI provider id: 'openai', 'anthropic', 'google', etc. */
   provider: string;
-  /** Model name, e.g. 'gpt-4o', 'claude-sonnet-4-5-20250514' */
+  /** Model name, e.g. 'gpt-6.2-sol', 'claude-sonnet-5-6' */
   model: string;
   /** System prompt / instruction */
   systemPrompt?: string;

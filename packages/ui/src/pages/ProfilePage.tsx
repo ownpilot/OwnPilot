@@ -18,7 +18,6 @@ import {
   Plus,
   Download,
   Upload,
-  Home,
   FileText,
   Settings2,
   User,
@@ -38,10 +37,8 @@ import {
   History,
   Star,
 } from '../components/icons';
-import { PageHomeTab } from '../components/PageHomeTab';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { useToast } from '../components/ToastProvider';
-import { useSkipHome } from '../hooks/useSkipHome';
 import { profileApi } from '../api';
 import { memoriesApi } from '../api/endpoints/personal-data';
 import { InferredFactsPanel } from './profile/InferredFactsPanel';
@@ -70,14 +67,7 @@ export function ProfilePage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<TabId>('home');
-
-  // Skip home preference (via useSkipHome hook)
-  const { skipHome, onSkipHomeChange } = useSkipHome({
-    pageName: 'profile',
-    defaultTab: 'overview',
-    onNavigate: (tab) => setActiveTab(tab as TabId),
-  });
+  const [activeTab, setActiveTab] = useState<TabId>('overview');
 
   // Form states
   const [quickSetup, setQuickSetup] = useState<QuickSetupData>(DEFAULT_QUICK_SETUP);
@@ -168,15 +158,15 @@ export function ProfilePage() {
       setIsSaving(true);
       // Save hobbies
       for (const hobby of editable.hobbies) {
-        await profileApi.setData('lifestyle', `hobby_${hobby}`, hobby);
+        await profileApi.setData('hobbies', `hobby_${hobby}`, hobby);
       }
       // Save skills
       for (const skill of editable.skills) {
-        await profileApi.setData('work', `skill_${skill}`, skill);
+        await profileApi.setData('skills', `skill_${skill}`, skill);
       }
       // Save goals
       for (const goal of editable.goals.short) {
-        await profileApi.setData('goals', `short_${goal}`, goal);
+        await profileApi.setData('goals_short', `short_${goal}`, goal);
       }
       toast.success('Advanced settings saved');
       loadAllData();
@@ -319,7 +309,6 @@ export function ProfilePage() {
       {/* Tabs */}
       <div className="flex border-b border-border dark:border-dark-border px-6 bg-bg-primary dark:bg-dark-bg-primary">
         {[
-          { id: 'home' as TabId, label: 'Home', icon: Home },
           { id: 'overview' as TabId, label: 'Overview', icon: UserCircle },
           { id: 'identity' as TabId, label: 'Identity', icon: User },
           { id: 'behavior' as TabId, label: 'AI Behavior', icon: Brain },
@@ -344,86 +333,6 @@ export function ProfilePage() {
       {/* Content */}
       <div className="flex-1 overflow-y-auto p-6">
         {/* ==================== HOME TAB ==================== */}
-        {activeTab === 'home' && (
-          <PageHomeTab
-            heroIcons={[
-              { icon: UserCircle, color: 'text-primary bg-primary/10' },
-              { icon: Sparkles, color: 'text-violet-500 bg-violet-500/10' },
-              { icon: Brain, color: 'text-emerald-500 bg-emerald-500/10' },
-            ]}
-            title="Personalize Your AI Experience"
-            subtitle="Configure your profile to help your AI understand you better. Set your preferences, manage memories, and customize AI behavior."
-            cta={{
-              label: 'View Overview',
-              icon: UserCircle,
-              onClick: () => setActiveTab('overview'),
-            }}
-            skipHomeChecked={skipHome}
-            onSkipHomeChange={onSkipHomeChange}
-            skipHomeLabel="Skip this screen and go directly to Overview"
-            features={[
-              {
-                icon: User,
-                color: 'text-primary bg-primary/10',
-                title: 'Identity & Profile',
-                description: 'Set your name, location, occupation, and personal details.',
-              },
-              {
-                icon: Brain,
-                color: 'text-violet-500 bg-violet-500/10',
-                title: 'AI Behavior',
-                description: 'Configure how the AI communicates and makes decisions.',
-              },
-              {
-                icon: History,
-                color: 'text-emerald-500 bg-emerald-500/10',
-                title: 'Memory Management',
-                description: 'Create and manage memories for your AI to remember.',
-              },
-              {
-                icon: Target,
-                color: 'text-amber-500 bg-amber-500/10',
-                title: 'Goals & Skills',
-                description: 'Track your goals and skills for personalized assistance.',
-              },
-            ]}
-            steps={[
-              { title: 'Set up your identity', detail: 'Add your name, location, and basic info.' },
-              {
-                title: 'Configure AI behavior',
-                detail: 'Choose communication style and autonomy level.',
-              },
-              { title: 'Add important memories', detail: 'Help your AI remember key information.' },
-              { title: 'Set goals and track progress', detail: 'Define what you want to achieve.' },
-            ]}
-            quickActions={[
-              {
-                icon: User,
-                label: 'Edit Identity',
-                description: 'Update your personal info',
-                onClick: () => setActiveTab('identity'),
-              },
-              {
-                icon: Brain,
-                label: 'AI Settings',
-                description: 'Configure AI behavior',
-                onClick: () => setActiveTab('behavior'),
-              },
-              {
-                icon: History,
-                label: 'Add Memory',
-                description: 'Create a new memory',
-                onClick: () => setActiveTab('memories'),
-              },
-              {
-                icon: Target,
-                label: 'Set Goals',
-                description: 'Define your objectives',
-                onClick: () => setActiveTab('advanced'),
-              },
-            ]}
-          />
-        )}
 
         {/* ==================== OVERVIEW TAB ==================== */}
         {activeTab === 'overview' && profile && (

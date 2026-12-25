@@ -515,12 +515,26 @@ export class AgenticRouter implements IAgenticRouter {
       scores.get('claw')!.score += 0.3;
     }
 
-    // Sort by score descending
-    const sorted = Array.from(scores.entries()).sort((a, b) => b[1].score - a[1].score);
+    // Natural-language input has no existing workflow, team, tool, or channel
+    // target. Resolve actions through the tool-enabled runtime; those features
+    // remain available through their own validated APIs and tools.
+    const needsAction = ['crew', 'workflow', 'channel', 'sandbox_code', 'tool_catalog'].some(
+      (kind) => (scores.get(kind as ExecutorKind)?.score ?? 0) > 0
+    );
+    const sorted = Array.from(scores.entries())
+      .filter(
+        ([kind]) =>
+          kind === 'claw' ||
+          (kind === 'coding_agent' &&
+            !task.providerPreference?.providerId &&
+            !task.providerPreference?.modelId) ||
+          (kind === 'direct_llm' && !needsAction)
+      )
+      .sort((a, b) => b[1].score - a[1].score);
 
     const topKinds = sorted
       .filter(([, s]) => s.score > 0)
-      .slice(0, 3)
+      .slice(0, 1)
       .map(([kind]) => kind);
 
     // If nothing matched, default to claw (most capable)
@@ -535,7 +549,7 @@ export class AgenticRouter implements IAgenticRouter {
       .slice(0, 5);
 
     // Determine if orchestration is needed (multiple steps with dependencies)
-    const requiresOrchestration = topKinds.length > 1 || hasTrigger || likelyNeedsCodeExecution;
+    const requiresOrchestration = hasTrigger;
 
     const confidence = sorted.length > 0 ? sorted[0]![1].score : 0.5;
     const reasoningParts = sorted
@@ -615,44 +629,6 @@ export class AgenticRouter implements IAgenticRouter {
         timeoutMs: task.constraints?.timeoutMs ?? defaults.timeoutMs,
         retryOnFailure: true,
       });
-    } else if (analysis.requiresOrchestration && kinds.length > 1) {
-      // Multi-step plan: first analyze, then execute
-      const primaryKind = kinds[0]!;
-      const supportKind = kinds.length > 1 ? kinds[1] : undefined;
-
-      const primaryCapability = capabilityFor(primaryKind);
-      steps.push({
-        index: 1,
-        executorKind: primaryKind,
-        capabilityId: primaryCapability.capabilityId,
-        providerId: primaryCapability.providerId,
-        params: {
-          task: task.description,
-          expectedOutput: task.expectedOutput,
-          constraints: task.constraints,
-          trigger: trigger ? { trigger } : undefined,
-          ...extraParams,
-        },
-        dependsOn: [],
-        timeoutMs: task.constraints?.timeoutMs ?? defaults.timeoutMs,
-        retryOnFailure: true,
-      });
-
-      if (supportKind && analysis.likelyNeedsCodeExecution) {
-        steps.push({
-          index: 2,
-          executorKind: supportKind,
-          capabilityId: 'coding-agent:claude-code',
-          providerId: 'ownpilot:coding-agent',
-          params: {
-            task: `Execute code/commands for: ${task.description}`,
-            context: { parentTaskId: task.id },
-          },
-          dependsOn: [1],
-          timeoutMs: defaults.timeoutMs,
-          retryOnFailure: true,
-        });
-      }
     } else {
       // Single-step plan
       const { capabilityId: capId, providerId } = capabilityFor(kinds[0]!);

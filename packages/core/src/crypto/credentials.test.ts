@@ -672,6 +672,23 @@ describe('CredentialStore', () => {
       expect(result.ok).toBe(false);
     });
 
+    it('should fail if the current password is wrong even when already unlocked', async () => {
+      const store = await initAndUnlock();
+      await store.setCredentials({ openaiApiKey: 'sk-owner' });
+      const fileBefore = fsStore[TEST_PATH];
+
+      const result = await store.changePassword('wrong-password-here', OTHER_PASSWORD);
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error.message).toMatch(/invalid password/i);
+      }
+      // Nothing rewritten: the owner's password still unlocks a fresh instance
+      expect(fsStore[TEST_PATH]).toBe(fileBefore);
+      const fresh = makeStore();
+      expect((await fresh.unlock(PASSWORD)).ok).toBe(true);
+      expect((await makeStore().unlock(OTHER_PASSWORD)).ok).toBe(false);
+    });
+
     it('should reject a new password shorter than 8 characters', async () => {
       const store = await initAndUnlock();
 

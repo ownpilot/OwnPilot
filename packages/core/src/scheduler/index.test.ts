@@ -542,6 +542,53 @@ describe('getNextRunTime', () => {
     // February 30 does not exist — must never match, at any horizon
     expect(getNextRunTime('0 9 30 2 *', new Date('2026-09-05T10:30:00'))).toBeNull();
   });
+
+  describe('DST transitions (America/New_York)', () => {
+    let savedTz: string | undefined;
+    beforeEach(() => {
+      savedTz = process.env.TZ;
+      process.env.TZ = 'America/New_York';
+    });
+    afterEach(() => {
+      if (savedTz === undefined) delete process.env.TZ;
+      else process.env.TZ = savedTz;
+    });
+
+    it('never returns a time at or before `from` inside the fall-back repeated hour', () => {
+      // 2026-11-01 01:10:30 EST is the SECOND 01:10. Local-field stepping
+      // re-resolved it to 01:10 EDT (an hour earlier) and returned a past
+      // time, so every poll re-fired the schedule until 01:30 EST.
+      const from = new Date('2026-11-01T06:10:30Z');
+      for (const cron of ['*/5 * * * *', '30 1 * * *', '* * * * *']) {
+        const next = getNextRunTime(cron, from);
+        expect(next).not.toBeNull();
+        expect(next!.getTime()).toBeGreaterThan(from.getTime());
+      }
+      expect(getNextRunTime('30 1 * * *', from)!.toISOString()).toBe('2026-11-02T06:30:00.000Z');
+    });
+
+    it('fires a fixed wall time once on the fall-back day (first occurrence)', () => {
+      const fires: string[] = [];
+      let next = getNextRunTime('30 1 * * *', new Date('2026-11-01T04:00:00Z'));
+      for (
+        let t = Date.parse('2026-11-01T04:00:00Z');
+        t < Date.parse('2026-11-01T08:00:00Z');
+        t += 60_000
+      ) {
+        if (next && next.getTime() <= t) {
+          fires.push(new Date(t).toISOString());
+          next = getNextRunTime('30 1 * * *', new Date(t));
+        }
+      }
+      expect(fires).toEqual(['2026-11-01T05:30:00.000Z']);
+    });
+
+    it('skips a wall time that does not exist on the spring-forward day', () => {
+      expect(getNextRunTime('30 2 * * *', new Date('2026-03-08T06:00:00Z'))!.toISOString()).toBe(
+        '2026-03-09T06:30:00.000Z'
+      );
+    });
+  });
 });
 
 // =============================================================================
@@ -1039,6 +1086,43 @@ describe('Scheduler.initialize()', () => {
     // nextRun should have been computed
     expect(loaded!.nextRun).toBeDefined();
     expect(new Date(loaded!.nextRun!).getTime()).toBeGreaterThan(Date.now());
+  });
+
+  it('keeps the runAt-based nextRun of enabled one-time tasks after a restart', async () => {
+    // Recomputing from cron fired a next-week one-time task within a minute of
+    // restart ("* * * * *"), or lost it entirely (empty cron -> undefined).
+    const runAt = new Date(Date.now() + 7 * 86_400_000).toISOString();
+    const missedRunAt = new Date(Date.now() - 3_600_000).toISOString();
+    const tasks = [
+      makeTask({ id: 'ot-star', cron: '* * * * *', runAt, oneTime: true, nextRun: runAt }),
+      makeTask({ id: 'ot-empty', cron: '', runAt, oneTime: true, nextRun: runAt }),
+      makeTask({
+        id: 'ot-missed',
+        cron: '',
+        runAt: missedRunAt,
+        oneTime: true,
+        nextRun: missedRunAt,
+      }),
+      makeTask({ id: 'recurring', cron: '* * * * *', nextRun: missedRunAt }),
+    ];
+    let readCallIndex = 0;
+    (fsMock.readFile as ReturnType<typeof vi.fn>).mockImplementation(() => {
+      readCallIndex++;
+      if (readCallIndex === 1) return Promise.resolve(JSON.stringify(tasks));
+      return Promise.reject(Object.assign(new Error('ENOENT'), { code: 'ENOENT' }));
+    });
+
+    const scheduler = makeScheduler();
+    await scheduler.initialize();
+
+    expect(scheduler.getTask('ot-star')!.nextRun).toBe(runAt);
+    expect(scheduler.getTask('ot-empty')!.nextRun).toBe(runAt);
+    // A runAt missed during downtime stays due, so it runs once on the next tick.
+    expect(scheduler.getTask('ot-missed')!.nextRun).toBe(missedRunAt);
+    // Recurring tasks are still recomputed from cron (missed runs are skipped).
+    expect(new Date(scheduler.getTask('recurring')!.nextRun!).getTime()).toBeGreaterThan(
+      Date.now()
+    );
   });
 });
 

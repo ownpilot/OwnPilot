@@ -354,9 +354,9 @@ describe('convertUnitsExecutor', () => {
     expect(data.to.value).toBeCloseTo(2.2046, 3);
   });
 
-  it('should convert 1 lb to approx 453.592 g', async () => {
+  it('should convert 1 lb to 453.59237 g (the exact definition)', async () => {
     const result = await convertUnitsExecutor({ value: 1, from: 'lb', to: 'g' });
-    expect(parse(result).to.value).toBe(453.592);
+    expect(parse(result).to.value).toBe(453.59237);
   });
 
   it('should convert 1 ton to 1000000 g', async () => {
@@ -661,5 +661,26 @@ describe('calculateStatisticsExecutor', () => {
     expect(data.mean).toBe(2.5);
     expect(data.median).toBe(2.5);
     expect(data.sum).toBe(7.5);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Round regression tests (F1234): unit factors are the exact definitions
+// ---------------------------------------------------------------------------
+describe('convert_units exact definitions (F1234)', () => {
+  const conv = async (value: number, from: string, to: string): Promise<number> =>
+    parse(await convertUnitsExecutor({ value, from, to }, {} as never)).to.value;
+
+  it.each([
+    [3.6, 'km/h', 'm/s', 1],
+    [36, 'kmh', 'mps', 10],
+    [1, 'knot', 'km/h', 1.852],
+    [16, 'oz', 'lb', 1],
+    [1, 'gal', 'l', 3.785412],
+    [4, 'qt', 'gal', 1],
+    [1, 'acre', 'sqft', 43560],
+    [1, 'sqmi', 'acre', 640],
+  ])('%s %s -> %s is exact', async (value, from, to, expected) => {
+    expect(await conv(value, from, to)).toBe(expected);
   });
 });

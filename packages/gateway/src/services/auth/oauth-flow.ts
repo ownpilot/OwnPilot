@@ -33,6 +33,7 @@ import {
   type ProviderOAuthConfig,
   type TokenResponse,
 } from '@ownpilot/core/agent';
+import { silentCatch } from '@ownpilot/core/utils';
 import { getLog } from '../log.js';
 import {
   getResolvedAuth,
@@ -54,14 +55,50 @@ interface PendingDeviceFlow {
 }
 
 const pendingDeviceFlows = new Map<string, PendingDeviceFlow>();
+/** Invocation identity, installed before config/HTTP awaits and retired on sign-out. */
+const pendingDeviceStarts = new Map<string, object>();
+
+/** Async storage must commit in provider-local order, including sign-out deletes. */
+const credentialWrites = new Map<string, Promise<void>>();
+
+function writeCredential(provider: string, write: () => Promise<void>): Promise<void> {
+  const previous = credentialWrites.get(provider) ?? Promise.resolve();
+  const next = previous.then(write);
+  // A failed write reaches its caller, but must not poison the next mutation.
+  const settled = next.catch(silentCatch('oauth.writeCredential'));
+  credentialWrites.set(provider, settled);
+  void settled.then(() => {
+    if (credentialWrites.get(provider) === settled) credentialWrites.delete(provider);
+  });
+  return next;
+}
 
 /**
  * In-flight token refreshes, keyed by provider. Concurrent callers share ONE
- * refresh: with rotating (single-use) refresh tokens — RFC 6749 §10.4 — a
+ * resolution, including auth/config reads: with rotating (single-use) refresh tokens — RFC 6749 §10.4 — a
  * second concurrent refresh would replay an already-consumed token, which
  * providers commonly treat as a replay signal and invalidate the whole grant.
  */
-const inflightRefreshes = new Map<string, Promise<ResolvedAuth>>();
+const inflightRefreshes = new Map<string, Promise<ResolvedAuth | undefined>>();
+
+/**
+ * Per-provider credential generation. Bumped whenever the stored credential is
+ * replaced or revoked by this module (sign-out, device-flow success). An async
+ * refresh captures it before reading the stored auth and only writes back if it
+ * is unchanged — otherwise a refresh in flight across a sign-out would
+ * resurrect the revoked credential, or overwrite a newer account's token.
+ */
+const authGenerations = new Map<string, number>();
+
+function currentAuthGeneration(provider: string): number {
+  return authGenerations.get(provider) ?? 0;
+}
+
+function bumpAuthGeneration(provider: string): void {
+  authGenerations.set(provider, currentAuthGeneration(provider) + 1);
+  // Later callers must not join a refresh of the superseded credential.
+  inflightRefreshes.delete(provider);
+}
 
 /**
  * Read OAuth config from the provider's catalog entry, with optional
@@ -112,31 +149,46 @@ export async function getProviderOAuthConfig(
  *   responds with an error.
  */
 export async function startDeviceFlow(provider: string): Promise<DeviceAuthorizationResponse> {
-  const oauth = await getProviderOAuthConfig(provider);
-  if (!oauth?.deviceCodeUrl || !oauth.tokenUrl || !oauth.clientId) {
-    throw new Error(
-      `Provider "${provider}" is not configured for OAuth device-code flow ` +
-        `(missing deviceCodeUrl / tokenUrl / clientId in provider config)`
-    );
+  const attempt = {};
+  pendingDeviceStarts.set(provider, attempt);
+  pendingDeviceFlows.delete(provider);
+  inflightDevicePolls.delete(provider);
+  const assertCurrent = () => {
+    if (pendingDeviceStarts.get(provider) !== attempt) {
+      throw new Error('Device flow was cancelled or superseded');
+    }
+  };
+  try {
+    const oauth = await getProviderOAuthConfig(provider);
+    assertCurrent();
+    if (!oauth?.deviceCodeUrl || !oauth.tokenUrl || !oauth.clientId) {
+      throw new Error(
+        `Provider "${provider}" is not configured for OAuth device-code flow ` +
+          `(missing deviceCodeUrl / tokenUrl / clientId in provider config)`
+      );
+    }
+
+    const response = await startDeviceAuthorization({
+      deviceCodeUrl: oauth.deviceCodeUrl,
+      clientId: oauth.clientId,
+      scope: oauth.scopes?.join(' '),
+    });
+    assertCurrent();
+
+    pendingDeviceFlows.set(provider, {
+      provider,
+      deviceCode: response.deviceCode,
+      expiresAtMs: Date.now() + response.expiresIn * 1000,
+      intervalSec: response.interval,
+      clientId: oauth.clientId,
+      tokenUrl: oauth.tokenUrl,
+    });
+
+    log.info(`Started device-code flow for provider=${provider}`);
+    return response;
+  } finally {
+    if (pendingDeviceStarts.get(provider) === attempt) pendingDeviceStarts.delete(provider);
   }
-
-  const response = await startDeviceAuthorization({
-    deviceCodeUrl: oauth.deviceCodeUrl,
-    clientId: oauth.clientId,
-    scope: oauth.scopes?.join(' '),
-  });
-
-  pendingDeviceFlows.set(provider, {
-    provider,
-    deviceCode: response.deviceCode,
-    expiresAtMs: Date.now() + response.expiresIn * 1000,
-    intervalSec: response.interval,
-    clientId: oauth.clientId,
-    tokenUrl: oauth.tokenUrl,
-  });
-
-  log.info(`Started device-code flow for provider=${provider}`);
-  return response;
 }
 
 type PollOutcome =
@@ -146,6 +198,9 @@ type PollOutcome =
   | { status: 'denied'; reason: string }
   | { status: 'error'; reason: string };
 
+/** A poll owns its HTTP request and credential write until both have settled. */
+const inflightDevicePolls = new Map<string, Promise<PollOutcome>>();
+
 /**
  * Poll the token endpoint once on behalf of a pending device flow. On
  * success, persists the {@link ResolvedAuth} via {@link setResolvedAuth}
@@ -153,20 +208,40 @@ type PollOutcome =
  * the call on the recommended interval — this function does not loop.
  */
 export async function pollPendingDeviceFlow(provider: string): Promise<PollOutcome> {
+  const inflight = inflightDevicePolls.get(provider);
+  if (inflight) return inflight;
   const pending = pendingDeviceFlows.get(provider);
   if (!pending) {
     return { status: 'error', reason: 'No pending device flow for provider' };
   }
-  if (Date.now() > pending.expiresAtMs) {
+  if (Date.now() >= pending.expiresAtMs) {
     pendingDeviceFlows.delete(provider);
     return { status: 'expired' };
   }
 
+  const operation = performDevicePoll(provider, pending).finally(() => {
+    if (inflightDevicePolls.get(provider) === operation) inflightDevicePolls.delete(provider);
+  });
+  inflightDevicePolls.set(provider, operation);
+  return operation;
+}
+
+async function performDevicePoll(
+  provider: string,
+  pending: PendingDeviceFlow
+): Promise<PollOutcome> {
   const result = await pollForToken({
     tokenUrl: pending.tokenUrl,
     clientId: pending.clientId,
     deviceCode: pending.deviceCode,
   });
+
+  // The flow may have been cancelled (sign-out) or replaced (flow restarted)
+  // while the token endpoint was answering. A stale result must neither persist
+  // a credential nor delete the newer pending flow.
+  if (pendingDeviceFlows.get(provider) !== pending) {
+    return { status: 'error', reason: 'Device flow was cancelled or superseded' };
+  }
 
   if (result.status === 'pending') {
     // RFC 8628 §3.5: slow_down means add 5 seconds to the polling interval.
@@ -187,7 +262,8 @@ export async function pollPendingDeviceFlow(provider: string): Promise<PollOutco
 
   pendingDeviceFlows.delete(provider);
   const auth = tokenToResolvedAuth(result.token, 'oauth2_device_code');
-  await setResolvedAuth(provider, auth);
+  bumpAuthGeneration(provider);
+  await writeCredential(provider, () => setResolvedAuth(provider, auth));
   log.info(`Device-code flow completed for provider=${provider}`);
   return { status: 'success', auth };
 }
@@ -202,6 +278,23 @@ export async function pollPendingDeviceFlow(provider: string): Promise<PollOutco
  * endpoint, and forcing a sign-out on every blip would be hostile.
  */
 export async function resolveAuthForRequest(provider: string): Promise<ResolvedAuth | undefined> {
+  const inflight = inflightRefreshes.get(provider);
+  if (inflight) return inflight;
+  // Captured BEFORE the read: a sign-out landing during any await below must
+  // stop this refresh from writing the revoked credential back.
+  const generation = currentAuthGeneration(provider);
+  const resolution = resolveAndRefreshAuth(provider, generation).finally(() => {
+    // A sign-out may have detached this resolution and installed a new owner.
+    if (inflightRefreshes.get(provider) === resolution) inflightRefreshes.delete(provider);
+  });
+  inflightRefreshes.set(provider, resolution);
+  return resolution;
+}
+
+async function resolveAndRefreshAuth(
+  provider: string,
+  generation: number
+): Promise<ResolvedAuth | undefined> {
   const auth = await getResolvedAuth(provider);
   if (!auth) return undefined;
 
@@ -220,16 +313,7 @@ export async function resolveAuthForRequest(provider: string): Promise<ResolvedA
     return auth;
   }
 
-  // Single-flight: join an in-flight refresh instead of starting a second
-  // one with the same (possibly already-consumed) refresh token.
-  const inflight = inflightRefreshes.get(provider);
-  if (inflight) return inflight;
-
-  const refresh = performRefresh(provider, auth, oauth).finally(() => {
-    inflightRefreshes.delete(provider);
-  });
-  inflightRefreshes.set(provider, refresh);
-  return refresh;
+  return performRefresh(provider, auth, oauth, generation);
 }
 
 /** The OAuth variants of {@link ResolvedAuth} (narrowed from the union). */
@@ -247,7 +331,8 @@ type OAuthResolvedAuth = Extract<ResolvedAuth, { method: 'oauth2_device_code' | 
 async function performRefresh(
   provider: string,
   auth: OAuthResolvedAuth,
-  oauth: ProviderOAuthConfig
+  oauth: ProviderOAuthConfig,
+  generation: number
 ): Promise<ResolvedAuth> {
   try {
     const refreshed = await refreshAccessToken({
@@ -266,8 +351,15 @@ async function performRefresh(
         : {}),
       ...(auth.scopes ? { scopes: auth.scopes } : {}),
     };
-    await setResolvedAuth(provider, next);
-    log.info(`Refreshed OAuth token for provider=${provider}`);
+    await writeCredential(provider, async () => {
+      if (currentAuthGeneration(provider) !== generation) {
+        // Serve the already-running request, without persisting a retired grant.
+        log.info(`Discarded refreshed OAuth token for provider=${provider} (credential changed)`);
+        return;
+      }
+      await setResolvedAuth(provider, next);
+      log.info(`Refreshed OAuth token for provider=${provider}`);
+    });
     return next;
   } catch (err) {
     log.warn(
@@ -277,10 +369,15 @@ async function performRefresh(
   }
 }
 
-/** Wipe both the OAuth blob and the legacy API-key entry for a provider. */
+/** Wipe the OAuth blob (NOT the legacy API-key entry) and any pending flow for a provider. */
 export async function signOutProvider(provider: string): Promise<void> {
-  await deleteResolvedAuth(provider);
+  // Invalidate in-flight polls/refreshes synchronously, before the first await,
+  // so none of them can persist a credential after the delete below.
+  bumpAuthGeneration(provider);
+  pendingDeviceStarts.delete(provider);
   pendingDeviceFlows.delete(provider);
+  inflightDevicePolls.delete(provider);
+  await writeCredential(provider, () => deleteResolvedAuth(provider));
   log.info(`Signed out provider=${provider}`);
 }
 
@@ -289,7 +386,10 @@ export async function signOutProvider(provider: string): Promise<void> {
  */
 export function _clearPendingDeviceFlowsForTest(): void {
   pendingDeviceFlows.clear();
+  pendingDeviceStarts.clear();
+  inflightDevicePolls.clear();
   inflightRefreshes.clear();
+  credentialWrites.clear();
 }
 
 function tokenToResolvedAuth(

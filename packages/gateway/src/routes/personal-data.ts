@@ -405,11 +405,60 @@ notesRoutes.delete('/:id', async (c) => {
 
 const calendarRoutes = new Hono();
 
+const CALENDAR_DAY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const CALENDAR_DATETIME_RE =
+  /^(\d{4})-(\d{2})-(\d{2})[T ]([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:?\d{2})?$/;
+
+function isRealDay(y: string, m: string, d: string): boolean {
+  const date = new Date(Date.UTC(Number(y), Number(m) - 1, Number(d)));
+  return (
+    date.getUTCFullYear() === Number(y) &&
+    date.getUTCMonth() === Number(m) - 1 &&
+    date.getUTCDate() === Number(d)
+  );
+}
+
+/**
+ * Normalise a GET /calendar range bound. Returns undefined when absent and
+ * null when malformed (the raw string used to reach the TIMESTAMP comparison,
+ * so an uncastable value was a Postgres error -> 500).
+ *
+ * A bare day is a whole calendar day: the CalendarPage sends the first and
+ * the LAST day of its view (both inclusive), but Postgres reads a bare date
+ * as midnight, so `start_time <= 'D'` dropped every event on day D after
+ * 00:00 — the day view showed only midnight events.
+ */
+function parseCalendarBound(
+  value: string | undefined,
+  edge: 'start' | 'end'
+): string | undefined | null {
+  if (!value) return undefined;
+  const day = CALENDAR_DAY_RE.exec(value);
+  if (day) {
+    if (!isRealDay(day[1]!, day[2]!, day[3]!)) return null;
+    return edge === 'end' ? `${value}T23:59:59.999999` : `${value}T00:00:00`;
+  }
+  const dateTime = CALENDAR_DATETIME_RE.exec(value);
+  return dateTime && isRealDay(dateTime[1]!, dateTime[2]!, dateTime[3]!) ? value : null;
+}
+
 calendarRoutes.get('/', async (c) => {
+  const startAfter = parseCalendarBound(c.req.query('startAfter'), 'start');
+  const startBefore = parseCalendarBound(c.req.query('startBefore'), 'end');
+  if (startAfter === null || startBefore === null) {
+    return apiError(
+      c,
+      {
+        code: ERROR_CODES.VALIDATION_ERROR,
+        message: 'startAfter/startBefore must be YYYY-MM-DD or an ISO date-time',
+      },
+      400
+    );
+  }
   const repo = new CalendarRepository(LOCAL_OWNER_ID);
   const query: EventQuery = {
-    startAfter: c.req.query('startAfter'),
-    startBefore: c.req.query('startBefore'),
+    startAfter,
+    startBefore,
     category: c.req.query('category'),
     search: c.req.query('search'),
     limit: getOptionalIntParam(c, 'limit', 1, 100),
@@ -652,6 +701,13 @@ personalDataRoutes.get('/summary', async (c) => {
   const habitsRepo = new HabitsRepository(userId);
   const expensesRepo = new ExpensesRepository(userId);
 
+  // `expenses.thisMonth` — same bounds as GET /expenses/summary?period=this_month
+  // (first of the local month through today), so both screens agree.
+  const now = new Date();
+  const monthPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const monthStart = `${monthPrefix}-01`;
+  const today = `${monthPrefix}-${String(now.getDate()).padStart(2, '0')}`;
+
   const [
     tasksTotal,
     tasksPending,
@@ -672,6 +728,7 @@ personalDataRoutes.get('/summary', async (c) => {
     habitsProgress,
     habitsList,
     expenseSummary,
+    expenseMonthSummary,
     expensesTotal,
   ] = await Promise.all([
     tasksRepo.count(),
@@ -694,6 +751,9 @@ personalDataRoutes.get('/summary', async (c) => {
     habitsRepo.list({ isArchived: false }),
     expensesRepo
       .getSummary()
+      .catch(() => ({ totalAmount: 0, count: 0, byCategory: {}, byCurrency: {} })),
+    expensesRepo
+      .getSummary(monthStart, today)
       .catch(() => ({ totalAmount: 0, count: 0, byCategory: {}, byCurrency: {} })),
     expensesRepo.count().catch(() => 0),
   ]);
@@ -734,7 +794,7 @@ personalDataRoutes.get('/summary', async (c) => {
     },
     expenses: {
       total: expensesTotal,
-      thisMonth: expenseSummary.totalAmount,
+      thisMonth: expenseMonthSummary.totalAmount,
       byCategory: expenseSummary.byCategory,
     },
   };

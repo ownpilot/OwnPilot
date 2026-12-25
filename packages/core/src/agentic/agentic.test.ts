@@ -220,6 +220,39 @@ describe('AgenticOrchestrator', () => {
     resetCapabilityRegistry();
   });
 
+  it('fails execution honestly when no runtime dispatcher is configured', async () => {
+    const orchestrator = new AgenticOrchestrator();
+    const report = await orchestrator.execute({
+      name: 'Unwired runtime',
+      description: 'Analyze this task',
+    });
+    expect(report.status).toBe('failed');
+    expect(report.stepResults.some((step) => step.status === 'completed')).toBe(false);
+    expect(report.stepResults.some((step) => /dispatcher/i.test(step.error ?? ''))).toBe(true);
+    expect(report.totalCostUsd).toBe(0);
+  });
+
+  it('does not replay an executor-owned failure and preserves its incurred cost', async () => {
+    let calls = 0;
+    const orchestrator = new AgenticOrchestrator(undefined, async () => {
+      calls++;
+      return {
+        success: false,
+        output: null,
+        error: 'Configured tasks failed',
+        costUsd: 0.25,
+        retryable: false,
+      };
+    });
+    const report = await orchestrator.execute({
+      name: 'Real failure',
+      description: 'Analyze this task',
+    });
+    expect(calls).toBe(1);
+    expect(report.totalCostUsd).toBe(0.25);
+    expect(report.stepResults.some((step) => step.status === 'completed')).toBe(false);
+  });
+
   it('executes a simple task and produces a report', async () => {
     const orchestrator = new AgenticOrchestrator();
     const report = await orchestrator.execute({
@@ -239,7 +272,11 @@ describe('AgenticOrchestrator', () => {
     // Regression: executeStepWithTimeout raced the dispatch against a plain
     // setTimeout and never cleared it — a dead 60s (direct-LLM) / 600s (claw)
     // timer stayed live in the event loop for every executed step.
-    const orchestrator = new AgenticOrchestrator();
+    const orchestrator = new AgenticOrchestrator(undefined, async () => ({
+      success: true,
+      output: 'Real test completion',
+      costUsd: 0,
+    }));
     const before = process.getActiveResourcesInfo().filter((r) => r === 'Timeout').length;
 
     const report = await orchestrator.execute({
@@ -279,7 +316,7 @@ describe('AgenticOrchestrator', () => {
     await new Promise((resolve) => setTimeout(resolve, 600));
 
     expect(['failed', 'escalated']).toContain(report.status);
-    expect(started).toBe(3); // retryOnFailure => 3 attempts
+    expect(started).toBe(1); // A timed-out runtime may still own partial work.
     expect(sideEffects).toEqual([]); // every abandoned attempt was aborted
   });
 
@@ -326,6 +363,69 @@ describe('AgenticOrchestrator', () => {
     // Regression: without the guard in execute(), the post-run status recompute
     // overwrote 'cancelled' with 'completed'/'partially_completed'.
     expect(report.status).toBe('cancelled');
+  });
+
+  it('keeps cancelled when the aborted step fails under an escalate plan', async () => {
+    // Regression: router plans always use fallbackStrategy 'escalate'. A step
+    // that honored cancel()'s abort and reported failure flipped the cancelled
+    // run to 'escalated'. Gated order: step entered → cancel → abort → failure.
+    let entered!: () => void;
+    const enteredGate = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    const orchestrator = new AgenticOrchestrator(
+      new CapabilityRegistry(false),
+      (_step, signal) =>
+        new Promise((resolve) => {
+          signal!.addEventListener(
+            'abort',
+            () => resolve({ success: false, output: null, error: 'aborted' }),
+            { once: true }
+          );
+          entered();
+        })
+    );
+    const plan: ExecutionPlan = {
+      task: { id: 't', name: 'T', description: 'T' },
+      steps: [
+        {
+          index: 0,
+          executorKind: 'claw',
+          capabilityId: 'c',
+          providerId: 'p',
+          params: {},
+          dependsOn: [],
+          retryOnFailure: false,
+        },
+      ],
+      requiresApproval: false,
+      fallbackStrategy: 'escalate',
+      createdAt: new Date(),
+    };
+    (
+      orchestrator as unknown as { router: { route: () => Promise<{ plan: ExecutionPlan }> } }
+    ).router = { route: async () => ({ plan }) };
+
+    const execPromise = orchestrator.execute({ name: 'T', description: 'T' });
+    await enteredGate;
+    const running = (await orchestrator.listExecutions(500)).find((e) => e.status === 'running');
+    expect(await orchestrator.cancel(running!.id)).toBe(true);
+
+    expect((await execPromise).status).toBe('cancelled');
+  });
+
+  it('bounds retention on a single long-lived orchestrator', async () => {
+    // Regression: the shared store was capped at 500 but the instance map was
+    // not, so the gateway's singleton orchestrator retained every execution.
+    const orchestrator = new AgenticOrchestrator(new CapabilityRegistry(false));
+    await orchestrator.clearExecutions();
+    const ids: string[] = [];
+    for (let i = 0; i < 510; i++) {
+      ids.push((await orchestrator.execute({ name: 'T', description: 'T' })).id);
+    }
+    expect((await orchestrator.getStats()).totalExecutions).toBe(500);
+    expect(await orchestrator.getReport(ids[0]!)).toBeNull();
+    expect(await orchestrator.getReport(ids[509]!)).not.toBeNull();
   });
 
   it('records the executor-reported cost, not the per-kind estimate', async () => {
@@ -437,6 +537,25 @@ describe('optimizePlan', () => {
     const suggestions = optimizePlan(plan);
     expect(suggestions.length).toBeGreaterThan(0);
     expect(suggestions.some((s) => s.type === 'parallelize')).toBe(true);
+  });
+
+  it('never suggests parallelizing transitively dependent steps', () => {
+    const step = (index: number, dependsOn: number[]) => ({
+      index,
+      executorKind: 'direct_llm' as const,
+      capabilityId: 'c',
+      providerId: 'p',
+      params: {},
+      dependsOn,
+    });
+    const plan: ExecutionPlan = {
+      task: { id: 'test', name: 'Test', description: 'Test' },
+      steps: [step(0, []), step(1, [0]), step(2, [1])],
+      requiresApproval: false,
+      fallbackStrategy: 'abort',
+      createdAt: new Date(),
+    };
+    expect(optimizePlan(plan).filter((s) => s.type === 'parallelize')).toEqual([]);
   });
 });
 

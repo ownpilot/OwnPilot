@@ -364,13 +364,13 @@ function convertMarkdownToText(markdown: string): string {
   // Headers
   text = text.replace(/^#{1,6}\s+(.+)$/gm, '\n$1\n');
 
-  // Bold
+  // Bold (an underscore pair only counts at a word boundary, so snake_case survives)
   text = text.replace(/\*\*(.+?)\*\*/g, '$1');
-  text = text.replace(/__(.+?)__/g, '$1');
+  text = text.replace(/(?<!\w)__(?=\S)(.+?)(?<=\S)__(?!\w)/g, '$1');
 
-  // Italic
-  text = text.replace(/\*(.+?)\*/g, '$1');
-  text = text.replace(/_(.+?)_/g, '$1');
+  // Italic (delimiters must hug the emphasized text: "2 * 3 * 4" is arithmetic, not emphasis)
+  text = text.replace(/\*(?=\S)(.+?)(?<=\S)\*/g, '$1');
+  text = text.replace(/(?<!\w)_(?=\S)(.+?)(?<=\S)_(?!\w)/g, '$1');
 
   // Links
   text = text.replace(/\[(.+?)\]\((.+?)\)/g, '$1 ($2)');

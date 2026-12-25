@@ -6,7 +6,7 @@
  * memory/lifecycle operations, and context guard.
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { ChatProvider, useChatStore } from './chat-provider';
@@ -37,6 +37,7 @@ vi.mock('../../utils/ignore-error', () => ({
 vi.stubGlobal('crypto', { randomUUID: () => 'mock-uuid-999' });
 
 import { memoriesApi, executionPermissionsApi } from '../../api/index';
+import { parseSSELine } from '../../utils/sse-parser';
 
 afterEach(() => {
   vi.clearAllMocks();
@@ -366,6 +367,185 @@ describe('ChatProvider', () => {
     // State should be clean after orphan
     expect(result.current.isLoading).toBe(false);
 
+    unmount();
+  });
+});
+
+// ── Streaming across tabs (real SSE parser, controllable stream) ──
+
+function makeSseStream() {
+  const enc = new TextEncoder();
+  const queue: Array<{ done: boolean; value?: Uint8Array }> = [];
+  let waiter: ((r: { done: boolean; value?: Uint8Array }) => void) | null = null;
+  const push = (r: { done: boolean; value?: Uint8Array }) => {
+    if (waiter) {
+      const w = waiter;
+      waiter = null;
+      w(r);
+    } else queue.push(r);
+  };
+  const reader = {
+    read: () =>
+      queue.length
+        ? Promise.resolve(queue.shift()!)
+        : new Promise<{ done: boolean; value?: Uint8Array }>((res) => (waiter = res)),
+    cancel: () => Promise.resolve(),
+  };
+  return {
+    response: {
+      ok: true,
+      status: 200,
+      headers: { get: (k: string) => (k === 'content-type' ? 'text/event-stream' : null) },
+      body: { getReader: () => reader },
+    },
+    send: (obj: unknown) =>
+      push({ done: false, value: enc.encode(`data: ${JSON.stringify(obj)}\n\n`) }),
+    end: () => push({ done: true }),
+  };
+}
+
+describe('ChatProvider streaming', () => {
+  let uuid = 0;
+  const settle = async () => {
+    for (let i = 0; i < 5; i++) await act(async () => {});
+  };
+
+  beforeEach(async () => {
+    const real =
+      await vi.importActual<typeof import('../../utils/sse-parser')>('../../utils/sse-parser');
+    vi.mocked(parseSSELine).mockImplementation(real.parseSSELine);
+    vi.stubGlobal('crypto', { randomUUID: () => `uuid-${++uuid}` });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.stubGlobal('crypto', { randomUUID: () => 'mock-uuid-999' });
+  });
+
+  async function send(store: { current: ReturnType<typeof useChatStore> }, text: string) {
+    let p!: Promise<void>;
+    act(() => {
+      p = store.current.sendMessage(text);
+    });
+    await settle();
+    // Wrapped: returning the bare promise from this async helper would adopt it,
+    // and the stream only finishes after the caller pushes more chunks.
+    return { p };
+  }
+
+  it('a reply that finishes after its tab was switched away lands in that tab', async () => {
+    const s = makeSseStream();
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(s.response));
+    const { result, unmount } = renderHook(() => useChatStore(), { wrapper });
+
+    const { p } = await send(result, 'hello');
+    s.send({ delta: 'Hel' });
+    await settle();
+    const tabA = result.current.activeSessionId;
+    act(() => {
+      result.current.createSession();
+    });
+    await settle();
+    s.send({ delta: 'lo' });
+    s.send({ done: true });
+    s.end();
+    await act(async () => {
+      await p;
+    });
+    await settle();
+    // The live (new) tab never sees tab A's reply.
+    expect(result.current.messages).toEqual([]);
+
+    act(() => result.current.switchSession(tabA));
+    await settle();
+    expect(result.current.isLoading).toBe(false);
+    expect(result.current.streamingContent).toBe('');
+    expect(result.current.messages.map((m) => `${m.role}:${m.content}`)).toEqual([
+      'user:hello',
+      'assistant:Hello',
+    ]);
+    unmount();
+  });
+
+  it('switching back mid-stream re-attaches the stream and Stop can abort it', async () => {
+    const s = makeSseStream();
+    const fetchMock = vi.fn().mockResolvedValue(s.response);
+    vi.stubGlobal('fetch', fetchMock);
+    const { result, unmount } = renderHook(() => useChatStore(), { wrapper });
+
+    const { p } = await send(result, 'hello');
+    s.send({ delta: 'A' });
+    await settle();
+    const tabA = result.current.activeSessionId;
+    act(() => {
+      result.current.createSession();
+    });
+    await settle();
+    s.send({ delta: 'B' });
+    await settle();
+    act(() => result.current.switchSession(tabA));
+    await settle();
+    s.send({ delta: 'C' });
+    await settle();
+    expect(result.current.isLoading).toBe(true);
+    expect(result.current.streamingContent).toBe('ABC');
+
+    act(() => result.current.cancelRequest());
+    await settle();
+    expect(result.current.isLoading).toBe(false);
+    expect((fetchMock.mock.calls[0]![1] as { signal: AbortSignal }).signal.aborted).toBe(true);
+    s.end();
+    await act(async () => {
+      await p;
+    });
+    unmount();
+  });
+
+  it('sends the real history length on follow-up messages', async () => {
+    const s1 = makeSseStream();
+    const s2 = makeSseStream();
+    const fetchMock = vi.fn().mockResolvedValueOnce(s1.response).mockResolvedValueOnce(s2.response);
+    vi.stubGlobal('fetch', fetchMock);
+    const { result, unmount } = renderHook(() => useChatStore(), { wrapper });
+
+    let { p } = await send(result, 'first');
+    s1.send({ delta: 'one' });
+    s1.send({ done: true });
+    s1.end();
+    await act(async () => {
+      await p;
+    });
+    await settle();
+    ({ p } = await send(result, 'second'));
+    const body = (call: number) =>
+      JSON.parse((fetchMock.mock.calls[call]![1] as { body: string }).body);
+    expect(body(0)).toMatchObject({ historyLength: 0, includeToolList: true });
+    expect(body(1).historyLength).toBe(2);
+    expect(body(1).includeToolList).toBeUndefined();
+    s2.end();
+    await act(async () => {
+      await p;
+    });
+    unmount();
+  });
+
+  it('clears isThinking once the answer starts streaming', async () => {
+    const s = makeSseStream();
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(s.response));
+    const { result, unmount } = renderHook(() => useChatStore(), { wrapper });
+
+    const { p } = await send(result, 'hi');
+    s.send({ thinkingDelta: 'pondering' });
+    await settle();
+    expect(result.current.isThinking).toBe(true);
+    s.send({ delta: 'The answer' });
+    await settle();
+    expect(result.current.isThinking).toBe(false);
+    expect(result.current.streamingContent).toBe('The answer');
+    s.end();
+    await act(async () => {
+      await p;
+    });
     unmount();
   });
 });

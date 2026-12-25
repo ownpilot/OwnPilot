@@ -25,6 +25,7 @@ const {
   mockConfigServicesRepoGetFieldValue,
   mockPuppeteerLaunch,
   mockBrowser,
+  mockCdpSession,
   mockPage,
   mockElement,
 } = vi.hoisted(() => {
@@ -77,12 +78,19 @@ const {
     },
   };
 
+  // Mock CDP session on the browser target (browser-wide SSRF guard, F280)
+  const mockCdpSession = {
+    on: vi.fn(),
+    send: vi.fn().mockResolvedValue(undefined),
+  };
+
   // Mock puppeteer Browser
   const mockBrowser = {
     connected: true,
     newPage: vi.fn().mockResolvedValue(mockPage),
     close: vi.fn().mockResolvedValue(undefined),
     on: vi.fn(),
+    target: vi.fn(() => ({ createCDPSession: vi.fn().mockResolvedValue(mockCdpSession) })),
   };
 
   const mockPuppeteerLaunch = vi.fn().mockResolvedValue(mockBrowser);
@@ -100,6 +108,7 @@ const {
     mockConfigServicesRepoGetFieldValue,
     mockPuppeteerLaunch,
     mockBrowser,
+    mockCdpSession,
     mockPage,
     mockElement,
   };
@@ -1533,6 +1542,7 @@ describe('BrowserService concurrent cold-start (round 71)', () => {
           browser.connected = false;
         }),
         on: vi.fn(),
+        target: () => ({ createCDPSession: async () => mockCdpSession }),
       };
       launched.push(browser);
       return browser;
@@ -1568,5 +1578,200 @@ describe('BrowserService concurrent cold-start (round 71)', () => {
     for (const [index, browser] of launched.entries()) {
       expect(browser.close, `browser #${index + 1} leaked (close never called)`).toHaveBeenCalled();
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Browser-wide SSRF guard + popup policy (F280) and per-user page single-flight
+// (F282). The per-page request interceptor never saw requests of other targets
+// (window.open / target=_blank popups, service workers), so a hostile page could
+// reach loopback/private/metadata addresses through a popup; and two
+// overlapping same-user navigations each opened a tab, orphaning the first.
+// ---------------------------------------------------------------------------
+describe('BrowserService browser-wide guard and page single-flight (F280/F282)', () => {
+  type PausedHandler = (event: { requestId: string; request: { url: string } }) => void;
+  type TargetHandler = (target: unknown) => void;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockIsBlockedUrl.mockReturnValue(false);
+    mockIsPrivateUrlAsync.mockResolvedValue(false);
+    mockConfigServicesRepoGetFieldValue.mockReturnValue(undefined);
+    mockGetLog.mockReturnValue({
+      info: mockLogInfo,
+      debug: mockLogDebug,
+      warn: mockLogWarn,
+      error: mockLogError,
+    });
+    mockPage.goto.mockResolvedValue(undefined);
+    mockPage.waitForNetworkIdle.mockResolvedValue(undefined);
+    mockPage.title.mockResolvedValue('Test Page');
+    mockPage.url.mockReturnValue('https://example.com');
+    mockPage.$eval.mockResolvedValue('page text content');
+    mockPage.close.mockResolvedValue(undefined);
+    mockPage.setViewport.mockResolvedValue(undefined);
+    mockPage.setRequestInterception.mockResolvedValue(undefined);
+    mockPage.on.mockReturnValue(undefined);
+    mockBrowser.connected = true;
+    mockBrowser.newPage.mockResolvedValue(mockPage);
+    mockBrowser.close.mockResolvedValue(undefined);
+    mockBrowser.on.mockReturnValue(undefined);
+    mockBrowser.target.mockImplementation(() => ({
+      createCDPSession: vi.fn().mockResolvedValue(mockCdpSession),
+    }));
+    mockCdpSession.on.mockReturnValue(undefined);
+    mockCdpSession.send.mockResolvedValue(undefined);
+    mockPuppeteerLaunch.mockResolvedValue(mockBrowser);
+    process.env.PUPPETEER_EXECUTABLE_PATH = '/usr/bin/chrome';
+  });
+
+  afterEach(() => {
+    delete process.env.PUPPETEER_EXECUTABLE_PATH;
+  });
+
+  const handlerOf = <T>(mock: ReturnType<typeof vi.fn>, event: string): T => {
+    const call = mock.mock.calls.find(([evt]) => evt === event);
+    expect(call, `no '${event}' handler registered`).toBeDefined();
+    return call![1] as T;
+  };
+
+  /** Resolves with the next CDP command the guard sends (gated, no sleeps). */
+  const nextSend = (): Promise<[string, Record<string, unknown>]> =>
+    new Promise((resolve) => {
+      mockCdpSession.send.mockImplementationOnce(async (method: string, params: never) => {
+        resolve([method, params]);
+      });
+    });
+
+  const tick = (): Promise<void> => new Promise((r) => setImmediate(r));
+
+  it('enables Fetch interception for ALL targets on the browser target at launch', async () => {
+    const service = new BrowserService();
+    await service.navigate('user-1', 'https://example.com');
+
+    expect(mockBrowser.target).toHaveBeenCalled();
+    expect(mockCdpSession.send).toHaveBeenCalledWith('Fetch.enable', {
+      patterns: [{ urlPattern: '*' }],
+    });
+    // Guard is installed before any session page exists.
+    const enableOrder = mockCdpSession.send.mock.invocationCallOrder[0]!;
+    expect(enableOrder).toBeLessThan(mockBrowser.newPage.mock.invocationCallOrder[0]!);
+  });
+
+  it('fails requests to blocked/private addresses from any target (popup, worker)', async () => {
+    const service = new BrowserService();
+    await service.navigate('user-1', 'https://example.com');
+    const onPaused = handlerOf<PausedHandler>(mockCdpSession.on, 'Fetch.requestPaused');
+
+    // A popup's navigation to the cloud metadata address.
+    mockIsBlockedUrl.mockImplementation((url: string) => url.includes('169.254.169.254'));
+    let sent = nextSend();
+    onPaused({ requestId: 'r1', request: { url: 'http://169.254.169.254/latest/meta-data/' } });
+    expect(await sent).toEqual([
+      'Fetch.failRequest',
+      { requestId: 'r1', errorReason: 'BlockedByClient' },
+    ]);
+
+    // DNS-resolved private address (rebinding-style hostname).
+    mockIsBlockedUrl.mockReturnValue(false);
+    mockIsPrivateUrlAsync.mockResolvedValueOnce(true);
+    sent = nextSend();
+    onPaused({ requestId: 'r2', request: { url: 'http://internal.example/' } });
+    expect((await sent)[0]).toBe('Fetch.failRequest');
+
+    // Public request: continued untouched.
+    sent = nextSend();
+    onPaused({ requestId: 'r3', request: { url: 'https://example.org/app.js' } });
+    expect(await sent).toEqual(['Fetch.continueRequest', { requestId: 'r3' }]);
+  });
+
+  it('closes popup tabs (page targets with an opener) but not its own pages', async () => {
+    const service = new BrowserService();
+    await service.navigate('user-1', 'https://example.com');
+    const onCreated = handlerOf<TargetHandler>(mockBrowser.on, 'targetcreated');
+
+    let closed!: () => void;
+    const popupClosed = new Promise<void>((r) => (closed = r));
+    const popupPage = { close: vi.fn(async () => closed()) };
+    onCreated({ type: () => 'page', opener: () => ({}), page: async () => popupPage });
+    await popupClosed;
+    expect(popupPage.close).toHaveBeenCalledTimes(1);
+
+    const ownPage = { close: vi.fn() };
+    const ownTarget = {
+      type: () => 'page',
+      opener: () => undefined,
+      page: vi.fn(async () => ownPage),
+    };
+    onCreated(ownTarget);
+    const worker = { type: () => 'service_worker', opener: () => ({}), page: vi.fn() };
+    onCreated(worker);
+    expect(ownTarget.page).not.toHaveBeenCalled();
+    expect(worker.page).not.toHaveBeenCalled();
+    expect(ownPage.close).not.toHaveBeenCalled();
+  });
+
+  it('fails closed when the guard cannot be installed (browser closed, no session)', async () => {
+    mockCdpSession.send.mockRejectedValueOnce(new Error('Fetch.enable failed'));
+    const service = new BrowserService();
+
+    await expect(service.navigate('user-1', 'https://example.com')).rejects.toThrow(
+      'Fetch.enable failed'
+    );
+    expect(mockBrowser.close).toHaveBeenCalled();
+    expect(mockBrowser.newPage).not.toHaveBeenCalled();
+    expect(service.getPageInfo('user-1')).toBeNull();
+  });
+
+  it('overlapping same-user navigations share ONE tab (no orphaned page)', async () => {
+    const service = new BrowserService();
+    await service.navigate('warm', 'https://example.com'); // browser launched
+    mockBrowser.newPage.mockClear();
+
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let entered = 0;
+    mockBrowser.newPage.mockImplementation(async () => {
+      entered += 1;
+      if (entered === 1) await gate;
+      return mockPage;
+    });
+
+    const navA = service.navigate('user-1', 'https://example.com/a');
+    for (let i = 0; i < 200 && entered === 0; i++) await tick();
+    expect(entered).toBe(1);
+    const navB = service.navigate('user-1', 'https://example.com/b');
+    for (let i = 0; i < 20; i++) await tick();
+    release();
+    await Promise.all([navA, navB]);
+
+    expect(mockBrowser.newPage).toHaveBeenCalledTimes(1);
+    expect(mockPage.goto).toHaveBeenCalledWith('https://example.com/b', expect.anything());
+  });
+
+  it('a failed page creation rejects every joiner and the next call retries fresh', async () => {
+    const service = new BrowserService();
+    await service.navigate('warm', 'https://example.com');
+    mockBrowser.newPage.mockClear();
+
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    mockBrowser.newPage.mockImplementationOnce(async () => {
+      await gate;
+      throw new Error('newPage failed');
+    });
+
+    const navA = service.navigate('user-1', 'https://example.com/a');
+    for (let i = 0; i < 200 && mockBrowser.newPage.mock.calls.length === 0; i++) await tick();
+    const navB = service.navigate('user-1', 'https://example.com/b');
+    for (let i = 0; i < 20; i++) await tick();
+    release();
+    const settled = await Promise.allSettled([navA, navB]);
+    expect(settled.map((s) => s.status)).toEqual(['rejected', 'rejected']);
+    expect(mockBrowser.newPage).toHaveBeenCalledTimes(1);
+
+    mockBrowser.newPage.mockResolvedValue(mockPage);
+    await expect(service.navigate('user-1', 'https://example.com/c')).resolves.toBeDefined();
+    expect(mockBrowser.newPage).toHaveBeenCalledTimes(2);
   });
 });

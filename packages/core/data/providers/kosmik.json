@@ -15,9 +15,10 @@
       "id": "qwen/qwen3.8-27b",
       "name": "Qwen3.8 27B",
       "contextWindow": 262144,
-      "maxOutput": 32768,
+      "maxOutput": 131072,
       "inputPrice": 0.35,
       "outputPrice": 2.2,
+      "cacheReadPrice": 0.09,
       "capabilities": [
         "chat",
         "vision",

@@ -115,7 +115,12 @@ export class EventBus implements IEventBus {
   }
 
   once<K extends EventType>(type: K, handler: EventHandler<EventPayload<K>>): Unsubscribe {
+    let fired = false;
     const wrappedHandler: EventHandler & { original?: EventHandler } = (event) => {
+      // A re-entrant emit of the same type can reach this wrapper again through
+      // an outer dispatch snapshot taken before unsub() ran — fire only once.
+      if (fired) return;
+      fired = true;
       unsub();
       return (handler as EventHandler)(event);
     };
@@ -251,32 +256,27 @@ export class EventBus implements IEventBus {
    * 3. Pattern match
    */
   private dispatch<T>(event: TypedEvent<T>): void {
-    // Snapshot handler sets before iteration to prevent concurrent modification
-    // when handlers unsubscribe themselves or others during dispatch.
+    // Snapshot ALL matching handlers (exact, category, pattern) before invoking
+    // any of them. Taking the category/pattern snapshots lazily let a handler
+    // subscribed by an earlier handler during this dispatch receive an event
+    // emitted before it subscribed.
+    const targets: EventHandler[] = [];
 
     // 1. Exact type match
     const typeHandlers = this.handlers.get(event.type);
-    if (typeHandlers) {
-      for (const handler of [...typeHandlers]) {
-        this.safeCall(handler, event);
-      }
-    }
+    if (typeHandlers) targets.push(...typeHandlers);
 
     // 2. Category match
     const catHandlers = this.categoryHandlers.get(event.category);
-    if (catHandlers) {
-      for (const handler of [...catHandlers]) {
-        this.safeCall(handler, event);
-      }
-    }
+    if (catHandlers) targets.push(...catHandlers);
 
     // 3. Pattern match
-    for (const [pattern, patHandlers] of [...this.patternHandlers]) {
-      if (this.matchPattern(pattern, event.type)) {
-        for (const handler of [...patHandlers]) {
-          this.safeCall(handler, event);
-        }
-      }
+    for (const [pattern, patHandlers] of this.patternHandlers) {
+      if (this.matchPattern(pattern, event.type)) targets.push(...patHandlers);
+    }
+
+    for (const handler of targets) {
+      this.safeCall(handler, event);
     }
   }
 

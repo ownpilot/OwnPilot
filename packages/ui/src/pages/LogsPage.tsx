@@ -4,18 +4,8 @@ import { useToast } from '../components/ToastProvider';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { debugApi } from '../api';
 import type { DebugInfo, DebugLogEntry, LogDetail, RequestLog, LogStats } from '../api';
-import {
-  Home,
-  FileText,
-  Activity,
-  Search,
-  Terminal,
-  RefreshCw,
-  AlertTriangle,
-} from '../components/icons';
-import { PageHomeTab } from '../components/PageHomeTab';
+import { FileText, RefreshCw, AlertTriangle } from '../components/icons';
 import { EmptyState } from '../components/EmptyState';
-import { useSkipHome } from '../hooks/useSkipHome';
 import { DebugLogsTab, type DebugFilterType } from './logs/DebugLogsTab';
 import {
   formatDuration,
@@ -27,19 +17,13 @@ import {
 
 type FilterType = 'all' | 'chat' | 'completion' | 'embedding' | 'tool' | 'agent' | 'other';
 type ErrorFilter = 'all' | 'errors' | 'success';
-type TabType = 'home' | 'requests' | 'debug';
+type TabType = 'requests' | 'debug';
 
 export function LogsPage() {
   const { confirm } = useDialog();
   const toast = useToast();
 
-  const [activeTab, setActiveTab] = useState<TabType>('home');
-
-  const { skipHome, onSkipHomeChange } = useSkipHome({
-    pageName: 'logs',
-    defaultTab: 'requests',
-    onNavigate: (tab) => setActiveTab(tab as TabType),
-  });
+  const [activeTab, setActiveTab] = useState<TabType>('requests');
 
   // Request logs state
   const [logs, setLogs] = useState<RequestLog[]>([]);
@@ -232,7 +216,7 @@ export function LogsPage() {
 
       {/* Tab bar */}
       <div className="flex border-b border-border dark:border-dark-border px-6">
-        {(['home', 'requests', 'debug'] as TabType[]).map((tab) => (
+        {(['requests', 'debug'] as TabType[]).map((tab) => (
           <button
             key={tab}
             onClick={() => setActiveTab(tab)}
@@ -242,8 +226,7 @@ export function LogsPage() {
                 : 'border-transparent text-text-muted dark:text-dark-text-muted hover:text-text-secondary dark:hover:text-dark-text-secondary hover:border-border dark:hover:border-dark-border'
             }`}
           >
-            {tab === 'home' && <Home className="w-3.5 h-3.5" />}
-            {tab === 'home' ? 'Home' : tab === 'requests' ? 'Request Logs' : 'Debug Logs'}
+            {tab === 'requests' ? 'Request Logs' : 'Debug Logs'}
             {tab === 'debug' && debugInfo && debugInfo.summary.toolCalls > 0 && (
               <span className="px-1.5 py-0.5 text-xs bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 rounded-full">
                 {debugInfo.summary.toolCalls}
@@ -252,90 +235,6 @@ export function LogsPage() {
           </button>
         ))}
       </div>
-
-      {activeTab === 'home' && (
-        <div className="flex-1 overflow-auto p-4">
-          <PageHomeTab
-            heroIcons={[
-              { icon: FileText, color: 'text-primary bg-primary/10' },
-              { icon: Activity, color: 'text-orange-500 bg-orange-500/10' },
-              { icon: Search, color: 'text-violet-500 bg-violet-500/10' },
-            ]}
-            title="Monitor Every Request"
-            subtitle="Full visibility into AI requests, responses, and system events — with search, filtering, and debug tools."
-            cta={{
-              label: 'View Request Logs',
-              icon: FileText,
-              onClick: () => setActiveTab('requests'),
-            }}
-            skipHomeChecked={skipHome}
-            onSkipHomeChange={onSkipHomeChange}
-            skipHomeLabel="Skip this screen and go directly to Logs"
-            features={[
-              {
-                icon: FileText,
-                color: 'text-primary bg-primary/10',
-                title: 'Request Logs',
-                description:
-                  'Browse every AI request with details on tokens, cost, latency, and response status.',
-              },
-              {
-                icon: Terminal,
-                color: 'text-emerald-500 bg-emerald-500/10',
-                title: 'Debug Console',
-                description:
-                  'Inspect tool calls, retries, and errors in a developer-friendly debug view.',
-              },
-              {
-                icon: Search,
-                color: 'text-orange-500 bg-orange-500/10',
-                title: 'Search & Filter',
-                description:
-                  'Filter logs by type, status, date range, and more to find exactly what you need.',
-              },
-              {
-                icon: Activity,
-                color: 'text-violet-500 bg-violet-500/10',
-                title: 'Real-time Stream',
-                description:
-                  'Watch requests flow through the system in real time as your agents work.',
-              },
-            ]}
-            steps={[
-              {
-                title: 'Browse recent requests',
-                detail: 'View the latest AI requests across all providers and agents.',
-              },
-              {
-                title: 'Filter by type or status',
-                detail: 'Narrow down logs to find specific request types or errors.',
-              },
-              {
-                title: 'Inspect request details',
-                detail: 'Click any request to see full token usage, cost, and response data.',
-              },
-              {
-                title: 'Debug with system logs',
-                detail: 'Switch to the debug console for tool calls and internal events.',
-              },
-            ]}
-            quickActions={[
-              {
-                icon: FileText,
-                label: 'Request Logs',
-                description: 'Browse all AI requests',
-                onClick: () => setActiveTab('requests'),
-              },
-              {
-                icon: Terminal,
-                label: 'Debug Console',
-                description: 'View tool calls and system events',
-                onClick: () => setActiveTab('debug'),
-              },
-            ]}
-          />
-        </div>
-      )}
 
       {activeTab === 'requests' ? (
         <>

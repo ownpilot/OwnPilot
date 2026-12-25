@@ -360,6 +360,7 @@ describe('POST /voice/synthesize', () => {
       voice: undefined,
       speed: undefined,
       format: undefined,
+      signal: expect.any(AbortSignal),
     });
   });
 
@@ -380,7 +381,39 @@ describe('POST /voice/synthesize', () => {
       voice: 'nova',
       speed: 1.5,
       format: 'wav',
+      signal: expect.any(AbortSignal),
     });
+  });
+
+  it('cancels the synthesis when the client aborts the request', async () => {
+    // Regression (F662): the request's abort signal must reach the service so a
+    // client disconnect cancels the upstream TTS call instead of letting it run
+    // to the provider timeout.
+    const client = new AbortController();
+    const started = Promise.withResolvers<AbortSignal>();
+    mockService.synthesize.mockImplementationOnce(
+      (_text: string, opts: { signal: AbortSignal }) =>
+        new Promise((_resolve, reject) => {
+          started.resolve(opts.signal);
+          opts.signal.addEventListener('abort', () => reject(opts.signal.reason), { once: true });
+        })
+    );
+
+    const pending = app
+      .request('/voice/synthesize', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: 'Long text' }),
+        signal: client.signal,
+      })
+      .catch(() => undefined);
+    const signal = await started.promise;
+    expect(signal.aborted).toBe(false);
+
+    client.abort();
+
+    expect(signal.aborted).toBe(true);
+    await pending;
   });
 
   it('returns 503 when voice service is not available', async () => {

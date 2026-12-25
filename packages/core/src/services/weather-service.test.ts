@@ -564,8 +564,24 @@ describe('OpenWeatherMap Current Weather', () => {
     mockFetch.mockResolvedValueOnce(mockResponse(owmCurrentResponse({ timezone: 34200 })));
 
     const result = await svc.getCurrentWeather('London');
-    // 34200 / 3600 = 9.5 -> Math.floor = 9
-    expect(result.location.timezone).toBe('UTC+9');
+    // 34200s = 9h30m (e.g. Adelaide) — the half hour must not be dropped
+    expect(result.location.timezone).toBe('UTC+9:30');
+  });
+
+  // F953: Math.floor(offset/3600) dropped minutes and floored negative
+  // fractional zones away from zero (Newfoundland -3:30 -> "UTC-4").
+  it.each([
+    [19800, 'UTC+5:30'],
+    [20700, 'UTC+5:45'],
+    [-12600, 'UTC-3:30'],
+    [-1800, 'UTC-0:30'],
+    [50400, 'UTC+14'],
+  ])('formats fractional / boundary offset %i as %s', async (offset, expected) => {
+    mockFetch.mockResolvedValueOnce(mockResponse(owmGeoResponse()));
+    mockFetch.mockResolvedValueOnce(mockResponse(owmCurrentResponse({ timezone: offset })));
+
+    const result = await svc.getCurrentWeather('London');
+    expect(result.location.timezone).toBe(expected);
   });
 
   it('isDay is true when icon contains "d"', async () => {
@@ -1593,20 +1609,22 @@ describe('Edge cases', () => {
     expect(mockFetch.mock.calls[1]![0] as string).toContain('q=Paris');
   });
 
-  it('OWM forecast does not check geocoding response.ok', async () => {
-    // The OWM forecast code calls geoResponse.json() without checking ok first
-    // It only checks if geoData[0] is undefined
+  // F952: a geocoding HTTP error (e.g. 401 invalid key) used to be reported
+  // as "Location not found" because the forecast path skipped the ok check.
+  it('OWM forecast surfaces a geocoding HTTP error instead of "Location not found"', async () => {
     const svc = new WeatherDataService({ provider: 'openweathermap', apiKey: 'key' });
-    // Return an error response for geo, but json returns an empty array
     mockFetch.mockResolvedValueOnce({
       ok: false,
       status: 401,
-      json: vi.fn().mockResolvedValue([]),
-      text: vi.fn().mockResolvedValue('Unauthorized'),
+      json: vi.fn().mockResolvedValue({ cod: 401, message: 'Invalid API key' }),
+      text: vi.fn().mockResolvedValue('{"cod":401,"message":"Invalid API key"}'),
     });
 
-    // Should throw "Location not found" since array is empty, not a geo error
-    await expect(svc.getForecast('London')).rejects.toThrow('Location not found: London');
+    await expect(svc.getForecast('London')).rejects.toThrow(
+      'OpenWeatherMap geocoding error: {"cod":401,"message":"Invalid API key"}'
+    );
+    // No forecast request is made after the geocoding failure
+    expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -1652,5 +1670,34 @@ describe('getWindDirection boundary precision', () => {
   it('large degree value 720 -> N (wraps via modulo)', async () => {
     // 720 / 22.5 = 32, 32 % 16 = 0 -> N
     expect(await getDirection(720)).toBe('N');
+  });
+});
+
+describe('WeatherAPI non-JSON error bodies (F1285)', () => {
+  const respond = (body: string, status: number) =>
+    new Response(body, { status, statusText: status === 502 ? 'Bad Gateway' : '' });
+
+  it('reports the HTTP status when the error body is not JSON (current)', async () => {
+    mockFetch.mockResolvedValueOnce(respond('<html>Bad gateway</html>', 502));
+    const svc = createWeatherDataService({ provider: 'weatherapi', apiKey: 'k' });
+    await expect(svc.getCurrentWeather('Berlin')).rejects.toThrow(
+      'WeatherAPI error: HTTP 502 Bad Gateway'
+    );
+  });
+
+  it('reports the HTTP status when the error body is not JSON (forecast)', async () => {
+    mockFetch.mockResolvedValueOnce(respond('Too Many Requests', 429));
+    const svc = createWeatherDataService({ provider: 'weatherapi', apiKey: 'k' });
+    await expect(svc.getForecast('Berlin', 2)).rejects.toThrow('WeatherAPI error: HTTP 429');
+  });
+
+  it('still surfaces the provider message for JSON error bodies', async () => {
+    mockFetch.mockResolvedValueOnce(
+      respond(JSON.stringify({ error: { message: 'API key is invalid.' } }), 401)
+    );
+    const svc = createWeatherDataService({ provider: 'weatherapi', apiKey: 'k' });
+    await expect(svc.getCurrentWeather('Berlin')).rejects.toThrow(
+      'WeatherAPI error: API key is invalid.'
+    );
   });
 });

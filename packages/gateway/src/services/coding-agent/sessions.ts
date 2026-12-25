@@ -501,6 +501,9 @@ export class CodingAgentSessionManager {
     try {
       managed.session.state = 'running';
       const result = await managed.acpClient.prompt(prompt);
+      // Terminated (or otherwise finalized) while the prompt was in flight:
+      // keep that terminal state instead of overwriting it.
+      if (this.isTerminalState(managed.session.state)) return;
 
       managed.acpToolCalls = result.toolCalls;
       managed.acpPlan = result.plan;
@@ -537,6 +540,9 @@ export class CodingAgentSessionManager {
         log.warn(`Failed to persist ACP result for session ${sessionId}`, { error: String(err) });
       });
     } catch (err) {
+      // terminate() closes the ACP connection, which rejects the in-flight
+      // prompt ("ACP connection closed") — that is not a failure.
+      if (this.isTerminalState(managed.session.state)) return;
       managed.session.state = 'failed';
       managed.session.completedAt = new Date().toISOString();
 

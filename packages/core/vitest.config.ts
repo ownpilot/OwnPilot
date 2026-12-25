@@ -1,7 +1,18 @@
 import { defineConfig } from 'vitest/config';
+import { availableParallelism } from 'node:os';
+import { resolve } from 'node:path';
 
 export default defineConfig({
   test: {
+    // Separate Vitest CLI processes must not clean each other's module cache.
+    fsModuleCachePath: resolve(import.meta.dirname, 'node_modules/.vitest-cache'),
+    // Turbo runs package suites together; unbounded CPU-based pools can exhaust
+    // Windows commit memory before a worker even starts evaluating a test.
+    maxWorkers: Math.min(4, availableParallelism()),
+    // Credential and memory encryption derive keys with 600k PBKDF2 rounds, up to
+    // a second each on a shared CI runner. Same limit as the gateway package.
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
     globals: true,
     environment: 'node',
     include: ['src/**/*.test.ts', 'test/**/*.test.ts'],

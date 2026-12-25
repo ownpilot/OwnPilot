@@ -81,3 +81,27 @@ describe('POST /auth/login with the real throttle', () => {
     }
   }, 30_000);
 });
+
+describe('POST /auth/password (change) with the real throttle', () => {
+  it('caps current-password guesses by a session holder like /login (round 25)', async () => {
+    const route = await freshRoute();
+    const session = await import('../services/ui-session.js');
+    vi.mocked(session.validateSession).mockResolvedValue(true);
+    vi.mocked(session.verifyPassword).mockClear();
+
+    const statuses: number[] = [];
+    for (let i = 0; i < MAX_ATTEMPTS + 3; i++) {
+      const res = await route.request('/password', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie: 'ownpilot_ui_session=s' },
+        body: JSON.stringify({ password: 'new-password-123', currentPassword: `guess-${i}` }),
+      });
+      statuses.push(res.status);
+    }
+
+    expect(statuses.filter((s) => s === 403)).toHaveLength(MAX_ATTEMPTS);
+    expect(statuses.at(-1)).toBe(429);
+    // Locked-out requests never reach the scrypt verification.
+    expect(vi.mocked(session.verifyPassword)).toHaveBeenCalledTimes(MAX_ATTEMPTS);
+  }, 30_000);
+});
