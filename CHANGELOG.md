@@ -67,6 +67,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- The old task scheduler, about 1,600 lines. Nothing could add a task to it, and only the broken `ownpilot server` started it. Scheduled work runs on triggers.
 - The second chat path that ran without the message pipeline, and the request tracing that only it used. The pipeline is always present, so nothing reached them.
 - Code that nothing used, about 15,000 lines without its tests: the plugin marketplace and plugin isolation, the vault, keychain and credential stores (`@ownpilot/core/crypto`, `/credentials`), the encrypted memory store, a second permission system, the unused channel pipeline and adapters, the PII redactor, a second rate limiter and the old CLI tunnel command. `@ownpilot/core` no longer has the `./crypto`, `./credentials`, `./assistant`, `./plugin` and `./gateway` sub-paths. The README, the security page and the guides described some of it as if it were active; they now say what really runs.
 - Letting other people use your channels: join codes, verification tokens, approval codes and approve/deny. None of it worked, since only the owner ever gets an answer. API routes removed: `/channels/dm-pairing/*`, and under `/channels/auth`: `generate-token`, `status`, `users/:id/approve`, `users/:id/unverify`, and block/unblock by platform (use `users/:id/block` and `users/:id/unblock`). The tables `dm_pairing_requests` and `channel_verification_tokens` stay, unused.

@@ -97,13 +97,6 @@ const RESETTERS: ServiceEntry[] = [
     },
   },
   {
-    label: 'Scheduler',
-    getResetter: async () => {
-      const { stopScheduler } = await import('../scheduler/index.js');
-      return stopScheduler;
-    },
-  },
-  {
     label: 'Workflow Node Job Worker',
     getResetter: async () => {
       const { stopWorkflowNodeWorker } = await import('./workflow/workflow-node-job-handler.js');

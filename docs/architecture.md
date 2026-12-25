@@ -461,7 +461,7 @@ packages/core/src/
 │   └── tokens.ts            # Service tokens (interface markers)
 │
 ├── scheduler/
-│   └── index.ts             # TaskScheduler
+│   └── index.ts             # Cron expressions
 │
 ├── memory/
 │   ├── personal.ts          # PersonalMemoryStore (file-based profile)

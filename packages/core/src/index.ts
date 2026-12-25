@@ -22,7 +22,7 @@ export * from './sandbox/index.js';
 // Agent
 export * from './agent/index.js';
 
-// Scheduler
+// Cron expressions
 export * from './scheduler/index.js';
 
 // Memory
