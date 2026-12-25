@@ -7,7 +7,13 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { calculateCost, checkModelCall, estimateCost, recordModelCall } from '@ownpilot/core/costs';
+import {
+  calculateCost,
+  checkModelCall,
+  estimateCost,
+  recordModelCall,
+  setModelPriceOverrideResolver,
+} from '@ownpilot/core/costs';
 
 const localProviders = vi.hoisted(() => new Set<string>());
 vi.mock('../db/repositories/local-providers.js', () => ({
@@ -114,6 +120,12 @@ describe('usage-tracking', () => {
     expect((await budgetManager.getStatus()).daily.spent).toBeCloseTo(before + 1, 6);
     expect((await call('openai'))?.message).toContain('Daily budget exceeded');
     expect(await call('my-ollama')).toBeUndefined();
+    // A local endpoint with a price of its own does cost money.
+    setModelPriceOverrideResolver((p) =>
+      p === 'my-ollama' ? { inputPricePerMillion: 1 } : undefined
+    );
+    expect(await call('my-ollama')).toBeDefined();
+    setModelPriceOverrideResolver(null);
     expect(await call('groq')).toBeUndefined();
 
     await saveBudget({ dailyLimit: undefined, limitAction: 'warn' });

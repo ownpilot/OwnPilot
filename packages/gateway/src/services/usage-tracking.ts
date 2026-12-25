@@ -105,7 +105,20 @@ async function wireUsageRepository(): Promise<void> {
 
 void wireUsageRepository();
 
-/** Models on your own machine, and providers marked free or subscription, cost nothing per call. */
+/** Would this call go over a limit? Calls that cost nothing are always allowed. */
+export async function checkBudget(
+  provider: string,
+  model: string,
+  inputTokens: number,
+  outputTokens = 1000
+): ReturnType<BudgetManager['canSpend']> {
+  const cost = calculateCost(provider as AIProvider, model, inputTokens, outputTokens);
+  // No cost can also mean an unknown price: that call may well cost money.
+  if (cost === 0 && isFree(provider)) return { allowed: true };
+  return budgetManager.canSpend(cost);
+}
+
+/** Runs on your own machine, or is marked free or subscription. */
 function isFree(provider: string): boolean {
   const billing = resolveProviderBillingType(provider);
   if (billing) return billing !== 'pay-per-use';
@@ -114,19 +127,6 @@ function isFree(provider: string): boolean {
   } catch {
     return false;
   }
-}
-
-/** Would this call go over a limit? Calls that cost nothing are always allowed. */
-export async function checkBudget(
-  provider: string,
-  model: string,
-  inputTokens: number,
-  outputTokens = 1000
-): ReturnType<BudgetManager['canSpend']> {
-  if (isFree(provider)) return { allowed: true };
-  return budgetManager.canSpend(
-    calculateCost(provider as AIProvider, model, inputTokens, outputTokens)
-  );
 }
 
 // Every model call of the app goes through this, whoever makes it.
