@@ -181,6 +181,26 @@ describe('normalizeChatWidgets', () => {
     expect(result).not.toContain('Invalid widget data');
   });
 
+  it('keeps every card of a cards widget that also has a title', () => {
+    const result = normalizeChatWidgets(
+      `<cards data='{"title":"Options","items":[{"title":"A"},{"title":"B"}]}' />`
+    ).replace(/&quot;/g, '"');
+
+    expect(result).toBe(
+      `<widget name="cards" data="{"title":"Options","items":[{"title":"A"},{"title":"B"}]}" />`
+    );
+  });
+
+  it('keeps the rows of a key-value widget that also has another field', () => {
+    const result = normalizeChatWidgets(
+      `<key_value data='{"subtitle":"today","items":[{"key":"Owner","value":"Ada"}]}' />`
+    ).replace(/&quot;/g, '"');
+
+    expect(result).toBe(
+      `<widget name="key_value" data="{"subtitle":"today","items":[{"key":"Owner","value":"Ada"}]}" />`
+    );
+  });
+
   it('normalizes valid table data with row and column aliases', () => {
     const result = normalizeChatWidgets(
       `<table data='{"columns":["Company","Risk"],"items":[{"Company":"AMD","Risk":"High"}]}' />`

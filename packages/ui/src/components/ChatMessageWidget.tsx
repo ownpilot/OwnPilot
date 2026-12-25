@@ -75,9 +75,8 @@ function normalizeRenderableData(name: string, data: unknown): unknown {
     name === 'details' ||
     name === 'properties'
   ) {
-    const items =
-      parsed.items ?? parsed.entries ?? parsed.facts ?? parsed.properties ?? parsed.details;
-    if (Array.isArray(items) && !Array.isArray(parsed.items)) return { ...parsed, items };
+    const items = firstArrayValue(parsed, ['items', 'entries', 'facts', 'properties', 'details']);
+    if (items) return Array.isArray(parsed.items) ? parsed : { ...parsed, items };
 
     const singleLabel = parsed.key ?? parsed.label ?? parsed.name;
     const singleValue = parsed.value ?? parsed.text ?? parsed.detail ?? parsed.description;

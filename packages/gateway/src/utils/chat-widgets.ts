@@ -686,7 +686,7 @@ function normalizeWidgetDataShape(name: string, data: unknown): unknown {
     name === 'properties'
   ) {
     const items = firstArrayValue(data, ['items', 'entries', 'facts', 'properties', 'details']);
-    if (items && !Array.isArray(data.items)) return { ...data, items };
+    if (items) return Array.isArray(data.items) ? data : { ...data, items };
 
     const singleLabel = data.key ?? data.label ?? data.name;
     const singleValue = data.value ?? data.text ?? data.detail ?? data.description;
@@ -725,7 +725,7 @@ function normalizeWidgetDataShape(name: string, data: unknown): unknown {
 
   if (name === 'card' || name === 'cards' || name === 'card_grid') {
     const items = firstArrayValue(data, ['items', 'cards', 'entries']);
-    if (items && !Array.isArray(data.items)) return { ...data, items };
+    if (items) return Array.isArray(data.items) ? data : { ...data, items };
 
     const hasCardFields = ['title', 'label', 'name', 'detail', 'description', 'body', 'text'].some(
       (key) => data[key] !== undefined

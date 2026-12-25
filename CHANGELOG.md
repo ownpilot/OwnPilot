@@ -49,6 +49,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A `cards` widget with a title lost its cards, and a `key_value` widget with an extra field lost its rows.
 - Workflows run much faster: a step starts at once instead of waiting up to a second for the queue. A workflow of five short steps took 5.2 seconds and now takes 0.2.
 - The retries and the timeout of a workflow node work. They were ignored for most nodes.
 - A dry run of a workflow shows a result for every node and changes nothing. It showed most nodes not at all.

@@ -425,6 +425,18 @@ describe('ChatMessageWidget', () => {
     expect(html).toContain('Task 2');
   });
 
+  it('keeps the rows of a key-value widget that also has another field', () => {
+    const html = renderToStaticMarkup(
+      <ChatMessageWidget
+        name="key_value"
+        data={{ subtitle: 'today', items: [{ key: 'Owner', value: 'Ada' }] }}
+      />
+    );
+
+    expect(html).toContain('Owner');
+    expect(html).toContain('Ada');
+  });
+
   it('normalizes metric_grid with array data', () => {
     const html = renderToStaticMarkup(
       <ChatMessageWidget
