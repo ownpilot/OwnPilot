@@ -18,6 +18,14 @@ import {
 } from './types.js';
 import { assessRisk } from './risk.js';
 import { MS_PER_DAY, SCHEDULER_DEFAULT_TIMEOUT_MS } from '../config/defaults.js';
+import { settingsRepo } from '../db/repositories/settings/index.js';
+
+/** The part of the config the user chooses; spend and timestamps are runtime state. */
+type StoredAutonomyConfig = Partial<
+  Omit<AutonomyConfig, 'userId' | 'dailySpend' | 'budgetResetAt' | 'updatedAt'>
+>;
+
+const configKey = (userId: string): string => `autonomy.config.${userId}`;
 
 // ============================================================================
 // Approval Manager
@@ -56,16 +64,38 @@ export class ApprovalManager extends EventEmitter {
    * Set autonomy config for a user
    */
   setUserConfig(userId: string, config: Partial<AutonomyConfig>): void {
-    const existing = this.userConfigs.get(userId);
-    const now = new Date();
+    const existing = this.getUserConfig(userId);
 
     this.userConfigs.set(userId, {
-      ...DEFAULT_AUTONOMY_CONFIG,
       ...existing,
       ...config,
       userId,
-      budgetResetAt: existing?.budgetResetAt ?? now,
-      updatedAt: now,
+      budgetResetAt: existing.budgetResetAt,
+      updatedAt: new Date(),
+    });
+  }
+
+  /** Save the user's choices, so that limits and blocked tools survive a restart. */
+  async saveUserConfig(userId: string): Promise<void> {
+    const {
+      userId: _userId,
+      dailySpend: _dailySpend,
+      budgetResetAt: _budgetResetAt,
+      updatedAt: _updatedAt,
+      ...stored
+    } = this.getUserConfig(userId);
+    await settingsRepo.set<StoredAutonomyConfig>(configKey(userId), stored);
+  }
+
+  /** Back to the defaults. Today's spend is kept, so a reset does not refill the budget. */
+  resetUserConfig(userId: string): void {
+    const { dailySpend, budgetResetAt } = this.getUserConfig(userId);
+    this.userConfigs.set(userId, {
+      ...structuredClone(DEFAULT_AUTONOMY_CONFIG),
+      userId,
+      dailySpend,
+      budgetResetAt,
+      updatedAt: new Date(),
     });
   }
 
@@ -85,9 +115,10 @@ export class ApprovalManager extends EventEmitter {
       return existing;
     }
 
-    // Create default config
+    // Cloned: callers edit the tool lists in place.
     const config: AutonomyConfig = {
-      ...DEFAULT_AUTONOMY_CONFIG,
+      ...structuredClone(DEFAULT_AUTONOMY_CONFIG),
+      ...structuredClone(settingsRepo.get<StoredAutonomyConfig>(configKey(userId)) ?? {}),
       userId,
       budgetResetAt: now,
       updatedAt: now,

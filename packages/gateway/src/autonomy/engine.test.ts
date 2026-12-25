@@ -4,6 +4,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { AutonomyEngine, stopAutonomyEngine } from './engine.js';
+import { settingsRepo } from '../db/repositories/settings/index.js';
 
 // ============================================================================
 // Mocks
@@ -267,13 +268,78 @@ describe('AutonomyEngine', () => {
     it('a partial updateSettings without `enabled` keeps the run state', () => {
       // The Autonomy page saves quiet hours / intervals one field at a time.
       engine.start();
-      engine.updateSettings({ quietHoursStart: 22, minIntervalMs: 2000 });
+      engine.updateSettings({ quietHoursStart: 22, minIntervalMs: 120_000 });
       expect(engine.isRunning()).toBe(true);
-      expect(engine.getStatus().config.minIntervalMs).toBe(2000);
+      expect(engine.getStatus().config.minIntervalMs).toBe(120_000);
       engine.stop();
 
       engine.updateSettings({ maxActions: 4 });
       expect(engine.isRunning()).toBe(false);
+    });
+
+    it('saves settings when they change', async () => {
+      await engine.updateSettings({ enabled: false, quietHoursStart: 20 });
+      expect(settingsRepo.set).toHaveBeenCalledWith(
+        'pulse.settings',
+        expect.objectContaining({ enabled: false, quietHoursStart: 20 })
+      );
+    });
+
+    it('stays off after a restart when the user turned it off', async () => {
+      vi.mocked(settingsRepo.get).mockReturnValueOnce({ enabled: false, quietHoursStart: 20 });
+      await engine.restoreSettings();
+      engine.start();
+      expect(engine.isRunning()).toBe(false);
+      expect(engine.getStatus().config).toMatchObject({ quietHoursStart: 20, minIntervalMs: 1000 });
+    });
+
+    it.each([
+      { minIntervalMs: 6 },
+      { maxIntervalMs: Number.NaN },
+      { maxActions: 1000 },
+      { quietHoursEnd: 24 },
+      { enabled: 'yes' as unknown as boolean },
+    ])('refuses out-of-range settings: %o', async (changes) => {
+      const before = engine.getStatus().config;
+      await expect(engine.updateSettings(changes)).rejects.toThrow('Validation failed');
+      expect(engine.getStatus().config).toEqual(before);
+      expect(settingsRepo.set).not.toHaveBeenCalled();
+    });
+
+    it('ignores saved values that are out of range and keeps the rest', async () => {
+      vi.mocked(settingsRepo.get).mockReturnValueOnce({
+        enabled: 'yes',
+        minIntervalMs: 6,
+        quietHoursStart: 20,
+      });
+      await engine.restoreSettings();
+      expect(engine.getStatus().config).toMatchObject({
+        enabled: false,
+        minIntervalMs: 1000,
+        quietHoursStart: 20,
+      });
+    });
+
+    it('is off on a new installation, and remembers that', async () => {
+      await engine.restoreSettings();
+      engine.start();
+      expect(engine.isRunning()).toBe(false);
+      expect(settingsRepo.set).toHaveBeenCalledWith(
+        'pulse.settings',
+        expect.objectContaining({ enabled: false })
+      );
+    });
+
+    it('stays on for an installation where it was already running', async () => {
+      mockAutonomyLogRepo.getStats.mockResolvedValueOnce({
+        totalPulses: 12,
+        llmCallRate: 0,
+        avgDurationMs: 0,
+        actionsExecuted: 0,
+      });
+      await engine.restoreSettings();
+      engine.start();
+      expect(engine.isRunning()).toBe(true);
     });
 
     it('emits pulse events via EventBus during runPulse', async () => {

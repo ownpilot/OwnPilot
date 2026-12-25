@@ -666,8 +666,8 @@ async function main() {
     registry.register(Services.Pulse, pulse);
     const { setPulseService } = await import('@ownpilot/core');
     setPulseService(pulse);
+    await pulseEngine.restoreSettings();
     pulseEngine.start();
-    log.info('Autonomy Engine started.');
   } catch (error) {
     log.warn('Autonomy Engine failed to start', { error: String(error) });
   }

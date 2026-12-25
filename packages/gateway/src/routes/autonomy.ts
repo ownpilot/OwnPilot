@@ -72,6 +72,7 @@ autonomyRoutes.patch('/config', async (c) => {
 
   const manager = getApprovalManager();
   manager.setUserConfig(userId, body);
+  await manager.saveUserConfig(userId);
   const config = manager.getUserConfig(userId);
 
   return apiResponse(c, {
@@ -83,12 +84,12 @@ autonomyRoutes.patch('/config', async (c) => {
 /**
  * POST /autonomy/config/reset - Reset to default configuration
  */
-autonomyRoutes.post('/config/reset', (c) => {
+autonomyRoutes.post('/config/reset', async (c) => {
   const userId = LOCAL_OWNER_ID;
   const manager = getApprovalManager();
 
-  // Reset by setting empty config (will use defaults)
-  manager.setUserConfig(userId, {});
+  manager.resetUserConfig(userId);
+  await manager.saveUserConfig(userId);
   const config = manager.getUserConfig(userId);
 
   return apiResponse(c, {
@@ -133,6 +134,7 @@ autonomyRoutes.post('/level', async (c) => {
 
   const manager = getApprovalManager();
   manager.setUserConfig(userId, { level: body.level });
+  await manager.saveUserConfig(userId);
   const config = manager.getUserConfig(userId);
 
   return apiResponse(c, {
@@ -430,6 +432,7 @@ autonomyRoutes.post('/tools/allow', async (c) => {
   config.blockedTools = config.blockedTools.filter((t) => t !== body.tool);
 
   manager.setUserConfig(userId, config);
+  await manager.saveUserConfig(userId);
 
   return apiResponse(c, {
     allowedTools: config.allowedTools,
@@ -461,6 +464,7 @@ autonomyRoutes.post('/tools/block', async (c) => {
   config.allowedTools = config.allowedTools.filter((t) => t !== body.tool);
 
   manager.setUserConfig(userId, config);
+  await manager.saveUserConfig(userId);
 
   return apiResponse(c, {
     blockedTools: config.blockedTools,
@@ -471,7 +475,7 @@ autonomyRoutes.post('/tools/block', async (c) => {
 /**
  * DELETE /autonomy/tools/:tool - Remove tool from allowed/blocked lists
  */
-autonomyRoutes.delete('/tools/:tool', (c) => {
+autonomyRoutes.delete('/tools/:tool', async (c) => {
   const userId = LOCAL_OWNER_ID;
   const tool = c.req.param('tool');
 
@@ -482,6 +486,7 @@ autonomyRoutes.delete('/tools/:tool', (c) => {
   config.blockedTools = config.blockedTools.filter((t) => t !== tool);
 
   manager.setUserConfig(userId, config);
+  await manager.saveUserConfig(userId);
 
   return apiResponse(c, {
     message: `Tool "${sanitizeId(tool)}" removed from allowed/blocked lists.`,
@@ -549,6 +554,7 @@ autonomyRoutes.patch('/budget', async (c) => {
   }
 
   manager.setUserConfig(userId, updates);
+  await manager.saveUserConfig(userId);
   const config = manager.getUserConfig(userId);
 
   return apiResponse(c, {
@@ -581,10 +587,10 @@ autonomyRoutes.get('/pulse/status', (c) => {
 /**
  * POST /autonomy/pulse/start - Start the pulse engine
  */
-autonomyRoutes.post('/pulse/start', (c) => {
+autonomyRoutes.post('/pulse/start', async (c) => {
   try {
     const engine = getAutonomyEngine();
-    engine.start();
+    await engine.updateSettings({ enabled: true });
     return apiResponse(c, { running: engine.isRunning(), message: 'Pulse engine started.' });
   } catch {
     return apiError(
@@ -598,10 +604,10 @@ autonomyRoutes.post('/pulse/start', (c) => {
 /**
  * POST /autonomy/pulse/stop - Stop the pulse engine
  */
-autonomyRoutes.post('/pulse/stop', (c) => {
+autonomyRoutes.post('/pulse/stop', async (c) => {
   try {
     const engine = getAutonomyEngine();
-    engine.stop();
+    await engine.updateSettings({ enabled: false });
     return apiResponse(c, { running: engine.isRunning(), message: 'Pulse engine stopped.' });
   } catch {
     return apiError(
@@ -654,7 +660,7 @@ autonomyRoutes.patch('/pulse/settings', async (c) => {
     const body = validateBody(pulseSettingsSchema, rawBody);
 
     const engine = getAutonomyEngine();
-    engine.updateSettings(body);
+    await engine.updateSettings(body);
 
     return apiResponse(c, {
       config: engine.getStatus().config,

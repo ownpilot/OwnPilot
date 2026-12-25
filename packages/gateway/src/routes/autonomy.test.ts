@@ -37,6 +37,8 @@ const mockPendingAction = {
 const mockApprovalManager = {
   getUserConfig: vi.fn((_userId: string) => ({ ...mockConfig })),
   setUserConfig: vi.fn(),
+  saveUserConfig: vi.fn().mockResolvedValue(undefined),
+  resetUserConfig: vi.fn(),
   getPendingActions: vi.fn((_userId: string) => [mockPendingAction]),
   getPendingAction: vi.fn((id: string) => (id === 'action-1' ? mockPendingAction : null)),
   requestApproval: vi.fn(),
@@ -247,6 +249,7 @@ describe('Autonomy Routes', () => {
       const json = await res.json();
       expect(json.data.message).toContain('updated');
       expect(mockApprovalManager.setUserConfig).toHaveBeenCalled();
+      expect(mockApprovalManager.saveUserConfig).toHaveBeenCalled();
     });
   });
 
@@ -261,7 +264,8 @@ describe('Autonomy Routes', () => {
       expect(res.status).toBe(200);
       const json = await res.json();
       expect(json.data.message).toContain('reset');
-      expect(mockApprovalManager.setUserConfig).toHaveBeenCalledWith('default', {});
+      expect(mockApprovalManager.resetUserConfig).toHaveBeenCalledWith('default');
+      expect(mockApprovalManager.saveUserConfig).toHaveBeenCalled();
     });
   });
 
@@ -296,6 +300,7 @@ describe('Autonomy Routes', () => {
       const json = await res.json();
       expect(json.data.levelName).toBe('Balanced');
       expect(mockApprovalManager.setUserConfig).toHaveBeenCalledWith('default', { level: 3 });
+      expect(mockApprovalManager.saveUserConfig).toHaveBeenCalled();
     });
 
     it('returns 400 for invalid level', async () => {
@@ -662,6 +667,7 @@ describe('Autonomy Routes', () => {
       const json = await res.json();
       expect(json.data.message).toContain('web_search');
       expect(mockApprovalManager.setUserConfig).toHaveBeenCalled();
+      expect(mockApprovalManager.saveUserConfig).toHaveBeenCalled();
     });
 
     it('returns 400 when tool missing', async () => {
@@ -1043,7 +1049,7 @@ describe('Autonomy Routes', () => {
 
     it('starts the engine and returns running status', async () => {
       const mockEngine = {
-        start: vi.fn(),
+        updateSettings: vi.fn().mockResolvedValue(undefined),
         isRunning: vi.fn().mockReturnValue(true),
       };
       mockGetAutonomyEngine.mockReturnValueOnce(mockEngine);
@@ -1053,7 +1059,7 @@ describe('Autonomy Routes', () => {
       const json = await res.json();
       expect(json.data.running).toBe(true);
       expect(json.data.message).toContain('started');
-      expect(mockEngine.start).toHaveBeenCalled();
+      expect(mockEngine.updateSettings).toHaveBeenCalledWith({ enabled: true });
     });
   });
 
@@ -1071,7 +1077,7 @@ describe('Autonomy Routes', () => {
 
     it('stops the engine and returns running status', async () => {
       const mockEngine = {
-        stop: vi.fn(),
+        updateSettings: vi.fn().mockResolvedValue(undefined),
         isRunning: vi.fn().mockReturnValue(false),
       };
       mockGetAutonomyEngine.mockReturnValueOnce(mockEngine);
@@ -1081,7 +1087,7 @@ describe('Autonomy Routes', () => {
       const json = await res.json();
       expect(json.data.running).toBe(false);
       expect(json.data.message).toContain('stopped');
-      expect(mockEngine.stop).toHaveBeenCalled();
+      expect(mockEngine.updateSettings).toHaveBeenCalledWith({ enabled: false });
     });
   });
 

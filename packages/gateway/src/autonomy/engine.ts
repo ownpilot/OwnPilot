@@ -41,6 +41,7 @@ import {
   PULSE_LOG_RETENTION_DAYS,
   MS_PER_DAY,
 } from '../config/defaults.js';
+import { validateBody, pulseSettingsSchema } from '../middleware/validation.js';
 import { getLog } from '../services/log.js';
 
 const log = getLog('AutonomyEngine');
@@ -151,6 +152,9 @@ interface AutonomyEngineConfig {
 // ============================================================================
 
 const HANDLED_SIGNALS_KEY = 'pulse.handledSignals';
+const ENGINE_SETTINGS_KEY = 'pulse.settings';
+
+type StoredEngineSettings = Omit<Required<AutonomyEngineConfig>, 'userId'>;
 
 interface HandledSignals {
   date: string;
@@ -513,7 +517,38 @@ export class AutonomyEngine implements IPulseService {
     }
   }
 
-  updateSettings(settings: Partial<AutonomyEngineConfig>): void {
+  /**
+   * Load the saved settings. Pulse is off until the user turns it on; an
+   * installation from before settings were saved keeps it on if it has been running.
+   */
+  async restoreSettings(): Promise<void> {
+    const stored = settingsRepo.get<Partial<StoredEngineSettings>>(ENGINE_SETTINGS_KEY);
+    if (stored) {
+      // Field by field: one bad value must not discard the others, and an
+      // unreadable `enabled` means off.
+      const valid = Object.entries(pulseSettingsSchema.shape).flatMap(([key, field]) => {
+        const parsed = field.safeParse(stored[key as keyof StoredEngineSettings]);
+        return parsed.success && parsed.data !== undefined ? [[key, parsed.data]] : [];
+      });
+      this.config = { ...this.config, enabled: false, ...Object.fromEntries(valid) };
+      return;
+    }
+    const { totalPulses } = await createAutonomyLogRepo(this.config.userId).getStats();
+    this.config.enabled = totalPulses > 0;
+    await this.saveSettings();
+  }
+
+  private async saveSettings(): Promise<void> {
+    const { userId: _userId, ...settings } = this.config;
+    await settingsRepo.set<StoredEngineSettings>(ENGINE_SETTINGS_KEY, settings);
+  }
+
+  /**
+   * Apply settings at once and save them for the next start. Validated here
+   * because the settings also come from a tool the model calls.
+   */
+  async updateSettings(changes: Partial<AutonomyEngineConfig>): Promise<void> {
+    const settings = validateBody(pulseSettingsSchema, changes);
     if (settings.enabled !== undefined) this.config.enabled = settings.enabled;
     if (settings.minIntervalMs !== undefined) this.config.minIntervalMs = settings.minIntervalMs;
     if (settings.maxIntervalMs !== undefined) this.config.maxIntervalMs = settings.maxIntervalMs;
@@ -529,6 +564,8 @@ export class AutonomyEngine implements IPulseService {
     } else if (settings.enabled === true && !this.running) {
       this.start();
     }
+
+    await this.saveSettings();
   }
 
   getStatus(): {
