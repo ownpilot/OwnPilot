@@ -48,7 +48,7 @@ export function CTA() {
           {/* Features list */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 max-w-2xl mx-auto">
             {[
-              { icon: '🔒', title: 'Zero telemetry', desc: 'Your data never leaves your server' },
+              { icon: '🔒', title: 'Zero telemetry', desc: 'Your data is stored on your server' },
               { icon: '⚡', title: 'One command', desc: "docker compose up and you're live" },
               { icon: '🔧', title: 'Fully extensible', desc: 'Skills, plugins, custom tools, MCP' },
             ].map((item) => (

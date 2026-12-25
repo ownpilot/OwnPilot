@@ -166,9 +166,11 @@ export function PersonalDataPage() {
         locally in your PostgreSQL database and accessible via REST API and 50+ LLM tools.
       </p>
 
-      <Callout type="tip" title="Privacy guarantee">
-        All personal data lives exclusively in your self-hosted PostgreSQL instance. No personal
-        data is ever sent to third-party services. Sensitive fields use AES-256-GCM encryption.
+      <Callout type="tip" title="Where your data lives">
+        All personal data is stored in your self-hosted PostgreSQL instance, as plain text; use disk
+        or database encryption if you need it encrypted at rest. The parts the assistant uses to
+        answer are sent to the AI provider you choose. Use a local model to keep everything on your
+        machine.
       </Callout>
 
       <h2>Data types overview</h2>

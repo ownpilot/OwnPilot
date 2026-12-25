@@ -84,7 +84,7 @@ describe('shouldStop', () => {
         toolCalls: [
           {
             id: 'tc1',
-            tool: 'claw_complete_report',
+            tool: 'core.claw_complete_report',
             success: true,
             args: {},
             result: 'ok',

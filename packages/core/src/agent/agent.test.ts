@@ -250,41 +250,6 @@ describe('Agent', () => {
     });
   });
 
-  describe('setDirectToolMode', () => {
-    it('enables direct tool mode', () => {
-      const agent = new Agent(createTestConfig());
-
-      expect(agent.isDirectToolMode()).toBe(false);
-
-      agent.setDirectToolMode(true);
-
-      expect(agent.isDirectToolMode()).toBe(true);
-    });
-
-    it('disables direct tool mode', () => {
-      const agent = new Agent(createTestConfig());
-
-      agent.setDirectToolMode(true);
-      expect(agent.isDirectToolMode()).toBe(true);
-
-      agent.setDirectToolMode(false);
-      expect(agent.isDirectToolMode()).toBe(false);
-    });
-
-    it('excludes use_tool and batch_use_tool in direct mode', () => {
-      const agent = new Agent(createTestConfig());
-
-      agent.setDirectToolMode(true);
-
-      const tools = agent.getTools();
-      const useTool = tools.find((t) => t.name === 'use_tool');
-      const batchUseTool = tools.find((t) => t.name === 'batch_use_tool');
-
-      expect(useTool).toBeUndefined();
-      expect(batchUseTool).toBeUndefined();
-    });
-  });
-
   describe('reset', () => {
     it('creates new conversation', () => {
       const agent = new Agent(createTestConfig());

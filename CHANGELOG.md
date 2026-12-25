@@ -33,6 +33,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Channels** — conversations continue after a restart, and agents get everyday tools directly and the rest through search.
 - **Model catalog** resynced from models.dev; the default model changes for 168 providers.
 
+- **Autonomous agents** declare about 60 tools per request instead of all of them, and one-shot helpers none.
+
+### Fixed
+
+- The claw stop condition `on_report` never fired.
+- A chat reloaded into a new agent lost its workspace and code execution instructions.
+- `MEMORY_SALT` is no longer required in production; nothing used it.
+- Documentation claimed encrypted memories, PII redaction and plugin isolation. Only credentials in the Config Center are encrypted, redaction and isolation are not wired in, and prompts go to the AI provider you choose.
+
 ### Removed
 
 - `@ownpilot/core` exports that nothing used: `AgentOrchestrator`, `AgentBuilder`, `MultiAgentOrchestrator`, `CodeGenerator`, `ProviderRouter`, `PROVIDER_PRESETS`, `CrewManager`, the memory oversight tools and the `@ownpilot/core/data-gateway` entry point.

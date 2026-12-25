@@ -5,6 +5,7 @@
  * should terminate based on its cycle result and configuration.
  */
 
+import { getBaseName } from '@ownpilot/core/tools';
 import type { ClawCycleResult } from '@ownpilot/core/services/claw';
 import type { ManagedClaw } from './manager-types.js';
 
@@ -44,7 +45,7 @@ export function shouldStop(managed: ManagedClaw, result: ClawCycleResult): boole
   // on_report — stop when claw_complete_report was called this cycle
   if (stopCondition === 'on_report') {
     const calledReport = result.toolCalls.some(
-      (tc) => tc.tool === 'claw_complete_report' && tc.success
+      (tc) => getBaseName(tc.tool) === 'claw_complete_report' && tc.success
     );
     if (calledReport) return true;
   }

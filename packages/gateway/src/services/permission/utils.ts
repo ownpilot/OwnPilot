@@ -40,6 +40,11 @@ export interface ToolExecContext {
   skillAllowedTools?: string[];
   /** Specific CLI tool name (for run_cli_tool policy check) */
   cliToolName?: string;
+  /**
+   * Skip the enabled-tool-groups check, for actors whose reach is set elsewhere:
+   * a claw by its own allowlist and autonomy policy.
+   */
+  ignoreToolGroups?: boolean;
 }
 
 /** Whether the context is non-interactive (no UI to prompt the user) */

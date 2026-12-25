@@ -77,7 +77,7 @@ export function ArchitecturePage() {
           <code>agent/tools/</code> — 250+ built-in tool definitions across 32 tool files
         </li>
         <li>
-          <code>plugins/</code> — Plugin system with isolation, marketplace, signing, runtime
+          <code>plugins/</code> — Plugin registry, plugin builder and built-in core plugin
         </li>
         <li>
           <code>events/</code> — EventBus, HookBus, ScopedBus
@@ -89,7 +89,7 @@ export function ArchitecturePage() {
           <code>crypto/</code> — PBKDF2, AES-256-GCM, RSA, SHA256 — zero dependency
         </li>
         <li>
-          <code>privacy/</code> — PII detection (15+ categories) and redaction
+          <code>privacy/</code> — PII detection (15+ categories)
         </li>
         <li>
           <code>security/</code> — Critical pattern blocking (100+ patterns), permission matrix
@@ -199,7 +199,7 @@ export function ArchitecturePage() {
       <ul>
         <li>45+ repositories using a typed adapter abstraction</li>
         <li>pgvector for memory similarity search</li>
-        <li>AES-256-GCM encrypted columns for sensitive data</li>
+        <li>AES-256-GCM encryption for stored API keys and service settings</li>
         <li>Tamper-evident hash chain for audit logs</li>
       </ul>
 

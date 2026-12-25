@@ -135,7 +135,7 @@ packages/
 │   ├── edge/           # IoT/edge device delegation
 │   ├── events/         # EventSystem, EventBus, HookBus, ScopedBus
 │   ├── memory/         # Secure memory
-│   ├── plugins/        # PluginRegistry, runtime, isolation, marketplace
+│   ├── plugins/        # PluginRegistry, core plugin (isolation and marketplace code is not wired in)
 │   ├── privacy/        # PII detection/redaction
 │   ├── sandbox/        # Secure code execution
 │   ├── scheduler/      # Task scheduling
@@ -433,9 +433,8 @@ packages/core/src/
 ├── plugins/
 │   ├── index.ts              # PluginRegistry, createPlugin, PluginBuilder
 │   ├── registry.ts          # PluginRegistry singleton
-│   ├── runtime.ts           # SecurePluginRuntime (worker thread isolation)
-│   ├── isolation.ts         # PluginIsolationManager, capability-based access
-│   ├── marketplace.ts       # MarketplaceRegistry, PluginVerifier
+│   ├── isolation.ts         # PluginIsolationManager (not wired in)
+│   ├── marketplace.ts       # MarketplaceRegistry, PluginVerifier (not wired in)
 │   ├── api-boundary.ts      # CAPABILITY_API_MAP
 │   └── core-plugin.ts       # Built-in CorePlugin
 │
@@ -1064,8 +1063,7 @@ PluginRegistry
 Plugin
   ├── manifest: { id, name, version, category, capabilities }
   ├── tools: Map<name, Tool>
-  ├── status: 'unloaded' | 'loaded' | 'enabled' | 'disabled'
-  └── runtime: SecurePluginRuntime (worker thread)
+  └── status: 'unloaded' | 'loaded' | 'enabled' | 'disabled'
 ```
 
 ### Plugin Categories
@@ -1077,22 +1075,7 @@ Plugin
 
 ### Plugin Security
 
-```
-┌─────────────────────────────────────────────────────┐
-│              SecurePluginRuntime                     │
-│                                                       │
-│  Worker Thread Isolation                              │
-│    ├── Memory barrier (cannot access process memory)  │
-│    ├── Credential barrier (cannot access keychain)   │
-│    ├── Resource limits (CPU, memory, time)            │
-│    └── Capability-based API access                   │
-│                                                       │
-│  PluginIsolationManager                              │
-│    ├── allowedPaths: string[]                        │
-│    ├── blockedPatterns: string[]                     │
-│    └── CAPABILITY_API_MAP                            │
-└─────────────────────────────────────────────────────┘
-```
+Plugins run in the gateway process with its privileges. `PluginIsolationManager` and the marketplace signature checks exist in core but nothing calls them, so install only plugins you trust.
 
 ### Plugin Trust Levels
 
@@ -2113,14 +2096,12 @@ Each channel needs validation middleware. Mis-signed requests must be rejected, 
 
 ```typescript
 // Zod schema validates all env vars at startup
-// MEMORY_SALT: must not equal "change-this-in-production"
 // JWT_SECRET: required when AUTH_TYPE=jwt, min 32 chars
 // ENCRYPTION_KEY: 32-byte hex
 // DATABASE_URL or individual POSTGRES_*: all required
 
 if (invalid) {
   console.error(`[FATAL] Configuration validation failed:
-  - MEMORY_SALT: must not be the default value "change-this-in-production"
   - JWT_SECRET: required when AUTH_TYPE=jwt, must be at least 32 characters
   Refer to https://ownpilot.dev/docs/configuration for guidance.`);
   process.exit(1);
@@ -2129,7 +2110,7 @@ if (invalid) {
 
 **Discipline:** Fail-fast — running with wrong config is worse than not running at all.
 
-**NODE_ENV-aware:** In dev, `MEMORY_SALT=dev-default-not-secure` works. In production (`NODE_ENV=production`), same value causes a fail-fast. Boot checks `NODE_ENV` and branches accordingly.
+**NODE_ENV-aware:** In dev, a placeholder `JWT_SECRET` only warns. In production (`NODE_ENV=production`) it stops the boot. Boot checks `NODE_ENV` and branches accordingly.
 
 ---
 
@@ -2219,7 +2200,6 @@ import { fc } from 'fast-check';
 **P0 — 24.8 Boot-Time Config Validation:**
 
 - `packages/gateway/src/config/validation.ts` — `validateBootConfig()` + `assertBootConfig()`
-- Checks `MEMORY_SALT` is not the insecure default placeholder
 - Requires `JWT_SECRET` when `AUTH_TYPE=jwt` (min 32 chars)
 - Validates database configuration
 - Production: exits with clear error on failure
