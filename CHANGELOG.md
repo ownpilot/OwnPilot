@@ -45,9 +45,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Two messages sent to the same web conversation at the same time are now answered one after the other. The second one failed with "Agent is already processing a request".
+- A message sent to a web conversation while an answer is still running now waits for its turn. It failed with "Agent is already processing a request", or the answers were saved in the wrong order and the first question twice.
 - Decision steps of plans no longer run inside the last channel conversation; they use an agent of their own.
-- `POST /chat` without streaming returns the `arguments` of tool calls as an object again, as documented.
 - Channels are for the owner only, everywhere. `ownpilot bot` answered anyone on Telegram when started without `--users`, in one shared conversation; it now answers the paired owner, or refuses to start. The Telegram channel no longer reacts to other people's commands, stores their files, or lets them press an approval button in a group.
 - `ownpilot bot` ignored the spending limits.
 - The claw stop condition `on_report` never fired.
