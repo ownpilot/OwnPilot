@@ -115,6 +115,7 @@ export async function checkBudget(
   const cost = calculateCost(provider as AIProvider, model, inputTokens, outputTokens);
   // No cost can also mean an unknown price: that call may well cost money.
   if (cost === 0 && isFree(provider)) return { allowed: true };
+  await restoreBudget();
   return budgetManager.canSpend(cost);
 }
 
@@ -157,12 +158,27 @@ const RESTORE_DAYS = 366;
 
 /** Change the budget and keep it for the next start. `undefined` removes a limit. */
 export async function saveBudget(changes: Partial<BudgetConfig>): Promise<void> {
+  await restoreBudget();
   budgetManager.configure(changes);
   await settingsRepo.set<Partial<BudgetConfig>>(BUDGET_KEY, budgetManager.getConfig());
 }
 
-/** At startup: apply the saved budget and count what was spent before the restart. */
-export async function restoreBudget(): Promise<void> {
+let restored: Promise<void> | undefined;
+
+/**
+ * Apply the saved budget and count what was spent before the restart. Runs once;
+ * every budget check waits for it, so no way of starting the app can skip it.
+ */
+export function restoreBudget(): Promise<void> {
+  restored ??= loadBudget().catch((error: unknown) => {
+    restored = undefined; // try again with the next call
+    throw error;
+  });
+  return restored;
+}
+
+async function loadBudget(): Promise<void> {
+  await settingsRepo.initialize();
   const saved = settingsRepo.get<Partial<BudgetConfig>>(BUDGET_KEY);
   if (saved) budgetManager.configure(saved);
 
@@ -170,7 +186,14 @@ export async function restoreBudget(): Promise<void> {
   const repo = getUsageRepository();
   budgetManager.setSpendSource((since) => repo.getSpendSince(since));
 
-  const now = new Date();
-  const from = new Date(now.getTime() - RESTORE_DAYS * MS_PER_DAY);
-  usageTracker.restore((await repo.getUsage(from, now)).reverse());
+  // Only for the overview; the limits read the stored spend.
+  try {
+    const now = new Date();
+    const from = new Date(now.getTime() - RESTORE_DAYS * MS_PER_DAY);
+    usageTracker.restore((await repo.getUsage(from, now)).reverse());
+  } catch (error) {
+    log.warn('Past usage is missing from the overview until the next start', {
+      error: String(error),
+    });
+  }
 }

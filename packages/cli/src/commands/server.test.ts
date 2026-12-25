@@ -20,7 +20,6 @@ const mockInitializeScheduler = vi.hoisted(() => vi.fn().mockResolvedValue(undef
 const mockServe = vi.hoisted(() => vi.fn());
 const mockServerClose = vi.hoisted(() => vi.fn());
 
-const mockRestoreBudget = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 const mockCreateApp = vi.hoisted(() =>
   vi.fn().mockReturnValue({
     fetch: vi.fn(),
@@ -37,7 +36,6 @@ vi.mock('@hono/node-server', () => ({
 
 vi.mock('@ownpilot/gateway/app', () => ({
   createApp: mockCreateApp,
-  restoreBudget: mockRestoreBudget,
 }));
 
 vi.mock('@ownpilot/gateway/config', () => ({
@@ -203,15 +201,6 @@ describe('Server CLI Command', () => {
 
       process.env.API_KEYS = originalApiKeys;
       process.env.JWT_SECRET = originalJwtSecret;
-    });
-
-    it('restores the budget, and starts without it when that fails', async () => {
-      mockRestoreBudget.mockRejectedValue(new Error('no database'));
-
-      await startServer({ port: '3000', host: '0.0.0.0' });
-
-      expect(mockRestoreBudget).toHaveBeenCalledTimes(1);
-      expect(mockServe).toHaveBeenCalled();
     });
 
     it('continues even when plugin initialization fails', async () => {

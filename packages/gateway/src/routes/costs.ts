@@ -10,7 +10,12 @@ import { getLog } from '../services/log.js';
 import { estimateCost, MODEL_PRICING, formatCost } from '@ownpilot/core/costs';
 import type { AIProvider } from '@ownpilot/core/costs';
 import type { BudgetConfig } from '@ownpilot/core/costs';
-import { usageTracker, budgetManager, saveBudget } from '../services/usage-tracking.js';
+import {
+  usageTracker,
+  budgetManager,
+  restoreBudget,
+  saveBudget,
+} from '../services/usage-tracking.js';
 import { getUsageRepository } from '../db/repositories/costs/usage.js';
 import {
   apiResponse,
@@ -30,6 +35,13 @@ import {
 
 export const costRoutes = new Hono();
 const log = getLog('Costs');
+
+costRoutes.use('*', async (_c, next) => {
+  await restoreBudget().catch((error: unknown) =>
+    log.warn('Saved budget not loaded', { error: String(error) })
+  );
+  await next();
+});
 
 /**
  * Helper to get period start date

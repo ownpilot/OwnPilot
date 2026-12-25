@@ -72,6 +72,7 @@ const mockUsageTracker = {
 const mockBudgetManager = {
   getStatus: vi.fn(async () => mockBudgetStatus),
   configure: vi.fn(),
+  setSpendSource: vi.fn(),
   getConfig: vi.fn(() => ({ monthlyLimit: 100 })),
   // BUDGET-002: usage-tracking.ts calls budgetManager.on('alert', ...) on
   // module load. The real BudgetManager extends EventEmitter; the mock just
@@ -82,7 +83,7 @@ const mockBudgetManager = {
 
 const mockSettingsSet = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 vi.mock('../db/repositories/settings/index.js', () => ({
-  settingsRepo: { get: vi.fn(() => null), set: mockSettingsSet },
+  settingsRepo: { initialize: vi.fn(), get: vi.fn(() => null), set: mockSettingsSet },
 }));
 
 // Default: DB unavailable (the route falls back to the in-memory tracker).

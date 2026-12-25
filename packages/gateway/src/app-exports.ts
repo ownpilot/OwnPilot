@@ -8,5 +8,4 @@
  * barrel.
  */
 export { createApp } from './app.js';
-export { restoreBudget } from './services/usage-tracking.js';
 export type { GatewayConfig } from './types/index.js';

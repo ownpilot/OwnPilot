@@ -37,6 +37,7 @@ const settings = vi.hoisted(() => new Map<string, string>());
 vi.mock('../db/repositories/settings/index.js', () => ({
   settingsRepo: {
     get: (key: string) => (settings.has(key) ? JSON.parse(settings.get(key)!) : null),
+    initialize: async () => {},
     set: async (key: string, value: unknown) => {
       settings.set(key, JSON.stringify(value));
     },
@@ -49,7 +50,6 @@ import {
   usageTracker,
   budgetManager,
   resolveProviderBillingType,
-  restoreBudget,
   saveBudget,
 } from './usage-tracking.js';
 
@@ -88,14 +88,15 @@ describe('usage-tracking', () => {
 
     await saveBudget({ dailyLimit: 5, monthlyLimit: 10, limitAction: 'block' });
     await saveBudget({ dailyLimit: undefined });
-    // What a new process starts with.
-    budgetManager.configure({ monthlyLimit: undefined, limitAction: 'warn' });
 
-    await restoreBudget();
+    // A new process, whose start script does not load the budget.
+    vi.resetModules();
+    const { budgetManager, checkBudget } = await import('./usage-tracking.js');
+    expect((await budgetManager.getStatus()).monthly.limit).toBeUndefined();
+    expect((await checkBudget('openai', 'gpt-4o', 100_000)).allowed).toBe(false);
     const status = await budgetManager.getStatus();
     expect(status).toMatchObject({ limitAction: 'block', monthly: { limit: 10, spent: 9.99 } });
     expect(status.daily.limit).toBeUndefined();
-    expect((await budgetManager.canSpend(0.05)).allowed).toBe(false);
 
     await saveBudget({ monthlyLimit: undefined, limitAction: 'warn' });
   });
