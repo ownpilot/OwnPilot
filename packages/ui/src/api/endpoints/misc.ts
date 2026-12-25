@@ -445,8 +445,6 @@ export const channelsApi = {
       status: string;
       botInfo?: { username?: string; firstName?: string };
     }>(`/channels/${channelId}/qr`),
-  approveUser: (userId: string) =>
-    apiClient.post<{ approved: boolean }>(`/channels/auth/users/${userId}/approve`),
   blockUser: (userId: string) =>
     apiClient.post<{ blocked: boolean }>(`/channels/auth/users/${userId}/block`),
   unblockUser: (userId: string) =>
@@ -469,26 +467,6 @@ export const channelsApi = {
     apiClient.post<{ pluginId: string; platform: string; newKey: string }>(
       `/channels/${channelId}/revoke-owner`
     ),
-  approvePairing: (platform: string, code: string) =>
-    apiClient.post<{ success: boolean; message?: string }>(`/channels/dm-pairing/approve`, {
-      platform,
-      code,
-    }),
-  denyPairing: (platform: string, platformUserId: string) =>
-    apiClient.post<{ success: boolean; message?: string }>(`/channels/dm-pairing/deny`, {
-      platform,
-      platformUserId,
-    }),
-  getPendingPairingSenders: (platform: string) =>
-    apiClient.get<{
-      pending: Array<{
-        platformUserId: string;
-        displayName?: string;
-        code: string;
-        expiresAt: string;
-      }>;
-      count: number;
-    }>(`/channels/dm-pairing/pending/${platform}`),
 };
 
 // ---- Expenses ----

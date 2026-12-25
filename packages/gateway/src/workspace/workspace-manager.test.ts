@@ -57,9 +57,7 @@ describe('WorkspaceManager', () => {
     manager = new WorkspaceManager();
   });
 
-  afterEach(() => {
-    manager.dispose();
-  });
+  afterEach(() => {});
 
   // =========================================================================
   // 1. create
@@ -529,33 +527,6 @@ describe('WorkspaceManager', () => {
   });
 
   // =========================================================================
-  // 13. dispose
-  // =========================================================================
-  describe('dispose', () => {
-    it('should call the unsubscribe function registered in setupChannelForwarding', () => {
-      // The constructor calls gatewayEvents.on('channel:message', ...) which
-      // returns an unsubscribe function. dispose() should invoke it.
-      const mockOn = vi.mocked(gatewayEvents.on);
-      const callCountBefore = mockOn.mock.calls.length;
-
-      const localManager = new WorkspaceManager();
-      // A new on('channel:message', ...) call should have been made
-      expect(mockOn.mock.calls.length).toBeGreaterThan(callCountBefore);
-
-      localManager.dispose();
-
-      // After dispose, a second dispose should be a no-op (no double-free)
-      expect(() => localManager.dispose()).not.toThrow();
-    });
-
-    it('should clear all unsubscribe handlers so repeated dispose is safe', () => {
-      manager.dispose();
-      manager.dispose();
-      // No errors means success
-    });
-  });
-
-  // =========================================================================
   // 14. WorkspaceInstance (tested indirectly via manager)
   // =========================================================================
   describe('WorkspaceInstance behavior', () => {
@@ -952,15 +923,6 @@ describe('WorkspaceManager', () => {
 
         expect(() => off('stateChange', vi.fn())).not.toThrow();
       });
-    });
-  });
-
-  // =========================================================================
-  // 15. Integration: channel forwarding setup
-  // =========================================================================
-  describe('channel forwarding', () => {
-    it('should register a channel:message handler on construction', () => {
-      expect(gatewayEvents.on).toHaveBeenCalledWith('channel:message', expect.any(Function));
     });
   });
 

@@ -10,13 +10,10 @@ TELEGRAM_BOT_TOKEN=7123456789:AAGxyz...
 TELEGRAM_CHAT_ID=123456789       # Your personal Telegram user ID (optional)`;
 
 const TELEGRAM_CLI = `# Start the Telegram bot
-ownpilot bot start
+ownpilot bot
 
-# Check bot status
-ownpilot bot status
-
-# Stop the bot
-ownpilot bot stop`;
+# Not paired yet? Say who may use it
+ownpilot bot --users 123456789`;
 
 const TELEGRAM_CONFIG_API = `POST /api/v1/config/services
 Content-Type: application/json
@@ -39,29 +36,21 @@ POST /api/v1/channels/whatsapp/connect
   "status": "waiting_scan"
 }`;
 
-const CHANNEL_APPROVAL = `# Check pending approval requests
-GET /api/v1/channels/telegram/approval-queue
+const BLOCK_SENDER = `# People seen on a channel
+GET /api/v1/channels/channel.telegram/users
 
-# Approve a user
-POST /api/v1/channels/telegram/users/:userId/approve
+# Block or unblock one of them
+POST /api/v1/channels/auth/users/:id/block
+POST /api/v1/channels/auth/users/:id/unblock`;
 
-# Block a user
-POST /api/v1/channels/telegram/users/:userId/block
+const PAIRING_KEY = `# Your pairing keys (also shown on the Channels page and at startup)
+GET /api/v1/channels/pairing
 
-# Unblock a user
-POST /api/v1/channels/telegram/users/:userId/unblock`;
+# Send this to your bot to become its owner
+/connect YOUR-KEY
 
-const PAIRING_KEY = `# Generate a pairing key for channel ownership verification
-POST /api/v1/channels/telegram/pairing-key
-
-# Response:
-{
-  "key": "PAIR-7X9K-2M4N",
-  "expiresAt": "2026-03-16T11:00:00Z"
-}
-
-# User sends this key to the bot to claim ownership
-# Keys rotate every 10 minutes`;
+# Give up ownership and get a new key
+POST /api/v1/channels/channel.telegram/revoke-owner`;
 
 const MESSAGE_FORMAT = `# Telegram supports Markdown formatting in bot replies:
 # *bold*, _italic_, \`code\`, [text](url)
@@ -104,7 +93,7 @@ export function ChannelsPage() {
       <p className="text-lg text-[var(--color-text-muted)] mb-8">
         OwnPilot connects to Telegram and WhatsApp via channel plugins, bringing the full assistant
         experience — 250+ tools, memory, workflows — directly into your messaging apps. Each channel
-        has approval flow, pairing keys, user management, and inbox persistence.
+        is paired with you, its owner, and keeps an inbox.
       </p>
 
       <h2>Supported channels</h2>
@@ -171,8 +160,8 @@ export function ChannelsPage() {
 
       <Callout type="tip" title="Telegram bot in Docker">
         When running in Docker, the Telegram bot starts automatically if{' '}
-        <code>TELEGRAM_BOT_TOKEN</code> is set. You don't need to run{' '}
-        <code>ownpilot bot start</code> manually.
+        <code>TELEGRAM_BOT_TOKEN</code> is set. You don't need to run <code>ownpilot bot</code>{' '}
+        manually.
       </Callout>
 
       <h3>Telegram features</h3>
@@ -204,11 +193,11 @@ export function ChannelsPage() {
           </tr>
           <tr>
             <td>Group chats</td>
-            <td>Bot responds when mentioned or in private conversations</td>
+            <td>Only your own messages are answered</td>
           </tr>
           <tr>
-            <td>User approval</td>
-            <td>Only approved users can interact with the bot</td>
+            <td>Owner only</td>
+            <td>Only you, the paired owner, get answers</td>
           </tr>
         </tbody>
       </table>
@@ -245,50 +234,21 @@ export function ChannelsPage() {
       <h3>WhatsApp safety filters</h3>
       <CodeBlock code={WHATSAPP_SAFETY} language="bash" />
 
-      <h2>User approval flow</h2>
+      <h2>Only you can use your channels</h2>
       <p>
-        Both Telegram and WhatsApp channels support a user approval system. When a new user messages
-        the bot, they are added to a pending queue. An admin must approve them before they can
-        interact with the assistant.
+        Your assistant knows your data and can use your tools, so it answers its owner and nobody
+        else. On Telegram and most other channels you become the owner by sending your pairing key
+        to the bot. On WhatsApp it happens with the first message you send to yourself. Everyone
+        else is ignored.
       </p>
-      <CodeBlock code={CHANNEL_APPROVAL} language="http" filename="channel-approval.http" />
+      <CodeBlock code={PAIRING_KEY} language="http" filename="pairing.http" />
 
-      <h3>Approval settings</h3>
-      <table>
-        <thead>
-          <tr>
-            <th>Mode</th>
-            <th>Description</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td>
-              <code>open</code>
-            </td>
-            <td>Anyone can use the bot (no approval required)</td>
-          </tr>
-          <tr>
-            <td>
-              <code>allowlist</code>
-            </td>
-            <td>Only pre-approved users can interact</td>
-          </tr>
-          <tr>
-            <td>
-              <code>request</code>
-            </td>
-            <td>Users request access; admin approves via web UI</td>
-          </tr>
-        </tbody>
-      </table>
-
-      <h2>Pairing keys</h2>
+      <h3>Blocking senders</h3>
       <p>
-        Pairing keys are rotating short codes used to verify channel ownership and link a
-        Telegram/WhatsApp user account to an OwnPilot user account.
+        WhatsApp group messages are stored in your inbox without a reply. Block a sender to stop
+        storing their messages.
       </p>
-      <CodeBlock code={PAIRING_KEY} language="http" filename="pairing-key.http" />
+      <CodeBlock code={BLOCK_SENDER} language="http" filename="block-sender.http" />
 
       <h2>Message formatting</h2>
       <CodeBlock code={MESSAGE_FORMAT} language="text" />

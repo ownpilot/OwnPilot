@@ -38,10 +38,6 @@ export const ChannelEvents = {
 
   // User identity & auth
   USER_FIRST_SEEN: 'channel.user.first_seen',
-  USER_VERIFIED: 'channel.user.verified',
-  USER_BLOCKED: 'channel.user.blocked',
-  USER_UNBLOCKED: 'channel.user.unblocked',
-  USER_PENDING: 'channel.user.pending',
 
   // Platform-specific interactions
   TYPING: 'channel.typing',
@@ -95,29 +91,6 @@ export interface ChannelMessageSendErrorData {
 export interface ChannelUserFirstSeenData {
   platform: ChannelPlatform;
   user: ChannelUser;
-  channelPluginId: string;
-}
-
-/** Data for channel.user.verified */
-export interface ChannelUserVerifiedData {
-  platform: ChannelPlatform;
-  platformUserId: string;
-  ownpilotUserId: string;
-  verificationMethod: 'pin' | 'oauth' | 'whitelist' | 'admin';
-}
-
-/** Data for channel.user.blocked / unblocked */
-export interface ChannelUserBlockedData {
-  platform: ChannelPlatform;
-  platformUserId: string;
-  reason?: string;
-}
-
-/** Data for channel.user.pending (awaiting admin approval) */
-export interface ChannelUserPendingData {
-  platform: ChannelPlatform;
-  platformUserId: string;
-  displayName?: string;
   channelPluginId: string;
 }
 

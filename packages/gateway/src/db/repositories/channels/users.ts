@@ -192,16 +192,6 @@ export class ChannelUsersRepository extends BaseRepository {
   }
 
   /**
-   * Revoke verification for a channel user.
-   */
-  async unverify(id: string): Promise<void> {
-    await this.execute(
-      `UPDATE channel_users SET is_verified = FALSE, verified_at = NULL, verification_method = NULL WHERE id = $1`,
-      [id]
-    );
-  }
-
-  /**
    * Block a channel user.
    */
   async block(id: string): Promise<void> {
@@ -213,13 +203,6 @@ export class ChannelUsersRepository extends BaseRepository {
    */
   async unblock(id: string): Promise<void> {
     await this.execute(`UPDATE channel_users SET is_blocked = FALSE WHERE id = $1`, [id]);
-  }
-
-  /**
-   * Update the status of a channel user (active | pending).
-   */
-  async updateStatus(id: string, status: 'active' | 'pending'): Promise<void> {
-    await this.execute(`UPDATE channel_users SET status = $1 WHERE id = $2`, [status, id]);
   }
 
   /**

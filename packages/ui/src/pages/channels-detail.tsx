@@ -50,12 +50,9 @@ export function ChannelDetail({
   onReconnect,
   onClearMessages,
   onSendTest,
-  onApproveUser,
   onBlockUser,
   onUnblockUser,
   onDeleteUser,
-  onDenyUser,
-  channelPlatform,
 }: {
   channel: Channel;
   users: ChannelUser[];
@@ -68,12 +65,9 @@ export function ChannelDetail({
   onReconnect: (id: string) => void;
   onClearMessages: (id: string) => void;
   onSendTest: (id: string, text: string, chatId?: string) => Promise<void>;
-  onApproveUser: (userId: string, pendingPairingCode?: string, platform?: string) => void;
   onBlockUser: (userId: string) => void;
   onUnblockUser: (userId: string) => void;
   onDeleteUser: (userId: string) => void;
-  onDenyUser: (userId: string, platformUserId: string) => void;
-  channelPlatform: string; // e.g. 'telegram', 'whatsapp' — used for DM pairing approval
 }) {
   const toast = useToast();
   const [showTestForm, setShowTestForm] = useState(false);
@@ -244,8 +238,11 @@ export function ChannelDetail({
                             Verified
                           </span>
                         ) : (
-                          <span className="px-1.5 py-0.5 bg-warning/10 text-warning rounded text-[10px] font-medium">
-                            Pending
+                          <span
+                            className="px-1.5 py-0.5 bg-bg-tertiary dark:bg-dark-bg-tertiary text-text-muted dark:text-dark-text-muted rounded text-[10px] font-medium"
+                            title="Only the owner can chat with the assistant"
+                          >
+                            No access
                           </span>
                         )}
                       </div>
@@ -255,38 +252,7 @@ export function ChannelDetail({
                     </td>
                     <td className="px-3 py-2">
                       <div className="flex items-center gap-1">
-                        {/* Pending: show pairing code badge + Approve (code-based) + Block + Delete */}
-                        {!user.isVerified && !user.isBlocked && (
-                          <>
-                            {user.pendingPairingCode ? (
-                              <span
-                                className="flex items-center gap-1 px-1.5 py-0.5 bg-warning/10 text-warning rounded text-[10px] font-medium mr-1"
-                                title={`Pairing code: ${user.pendingPairingCode}`}
-                              >
-                                <Key className="w-2.5 h-2.5" />
-                                {user.pendingPairingCode}
-                              </span>
-                            ) : null}
-                            <button
-                              onClick={() =>
-                                onApproveUser(user.id, user.pendingPairingCode, channelPlatform)
-                              }
-                              title="Approve"
-                              className="p-1 rounded hover:bg-success/10 text-success transition-colors"
-                            >
-                              <ShieldCheck className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              onClick={() => onDenyUser(user.id, user.platformUserId)}
-                              title="Deny"
-                              className="p-1 rounded hover:bg-error/10 text-error transition-colors"
-                            >
-                              <ShieldAlert className="w-3.5 h-3.5" />
-                            </button>
-                          </>
-                        )}
-                        {/* Verified: Block + Delete */}
-                        {!user.isBlocked && user.isVerified && (
+                        {!user.isBlocked && (
                           <button
                             onClick={() => onBlockUser(user.id)}
                             title="Block"

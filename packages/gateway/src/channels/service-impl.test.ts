@@ -30,6 +30,7 @@ const mockGetServiceRegistry = vi.hoisted(() => vi.fn());
 
 const mockUsersRepo = vi.hoisted(() => ({
   findOrCreate: vi.fn(),
+  markVerified: vi.fn(),
 }));
 
 const mockSessionsRepo = vi.hoisted(() => ({
@@ -52,27 +53,12 @@ const mockConfigServicesRepo = vi.hoisted(() => ({
   getFieldValue: vi.fn(),
 }));
 
-const mockVerificationService = vi.hoisted(() => ({
-  resolveUser: vi.fn(),
-  verifyToken: vi.fn(),
-  verifyViaWhitelist: vi.fn(),
-}));
-
 const mockWsGateway = vi.hoisted(() => ({
   broadcast: vi.fn(),
 }));
 
 const mockConversationsRepo = vi.hoisted(() => ({
   create: vi.fn().mockResolvedValue(undefined),
-}));
-
-const mockDmPairingRequests = vi.hoisted(() => ({
-  listPending: vi.fn().mockResolvedValue([]),
-  create: vi.fn(),
-  consumeByCode: vi.fn(),
-  findValidToken: vi.fn(),
-  consume: vi.fn(),
-  getById: vi.fn(),
 }));
 
 const mockGetOrCreateChatAgent = vi.hoisted(() => vi.fn());
@@ -209,17 +195,8 @@ vi.mock('../db/repositories/channels/messages.js', () => ({
   },
 }));
 
-vi.mock('../db/repositories/channels/dm-pairing.js', () => ({
-  dmPairingRequestsRepo: mockDmPairingRequests,
-  DmPairingRequestsRepository: vi.fn(),
-}));
-
 vi.mock('../db/repositories/config-services.js', () => ({
   configServicesRepo: mockConfigServicesRepo,
-}));
-
-vi.mock('./auth/verification.js', () => ({
-  getChannelVerificationService: () => mockVerificationService,
 }));
 
 vi.mock('../ws/server.js', () => ({
@@ -479,8 +456,6 @@ describe('ChannelServiceImpl', () => {
     service = new ChannelServiceImpl(registry as never, {
       usersRepo: mockUsersRepo as never,
       sessionsRepo: mockSessionsRepo as never,
-      verificationService: mockVerificationService as never,
-      dmPairingRequests: mockDmPairingRequests as never,
     });
   });
 
@@ -509,7 +484,6 @@ describe('ChannelServiceImpl', () => {
       const svc = new ChannelServiceImpl(registry as never, {
         usersRepo: mockUsersRepo as never,
         sessionsRepo: mockSessionsRepo as never,
-        verificationService: mockVerificationService as never,
       });
       expect(svc).toBeDefined();
       svc.dispose();
@@ -566,7 +540,6 @@ describe('ChannelServiceImpl', () => {
       const svc = new ChannelServiceImpl(reg as never, {
         usersRepo: mockUsersRepo as never,
         sessionsRepo: mockSessionsRepo as never,
-        verificationService: mockVerificationService as never,
       });
       expect(svc.getChannel('incomplete')).toBeUndefined();
       svc.dispose();
@@ -602,7 +575,6 @@ describe('ChannelServiceImpl', () => {
       const svc = new ChannelServiceImpl(reg as never, {
         usersRepo: mockUsersRepo as never,
         sessionsRepo: mockSessionsRepo as never,
-        verificationService: mockVerificationService as never,
       });
       const channels = svc.listChannels();
       expect(channels).toHaveLength(1);
@@ -632,7 +604,6 @@ describe('ChannelServiceImpl', () => {
       const svc = new ChannelServiceImpl(reg as never, {
         usersRepo: mockUsersRepo as never,
         sessionsRepo: mockSessionsRepo as never,
-        verificationService: mockVerificationService as never,
       });
       expect(svc.getByPlatform('telegram')).toHaveLength(2);
       svc.dispose();
@@ -699,7 +670,6 @@ describe('ChannelServiceImpl', () => {
       const svc = new ChannelServiceImpl(registry as never, {
         usersRepo: mockUsersRepo as never,
         sessionsRepo: mockSessionsRepo as never,
-        verificationService: mockVerificationService as never,
       });
 
       // Should still succeed (just skip event emit)
@@ -715,7 +685,6 @@ describe('ChannelServiceImpl', () => {
       const svc = new ChannelServiceImpl(registry as never, {
         usersRepo: mockUsersRepo as never,
         sessionsRepo: mockSessionsRepo as never,
-        verificationService: mockVerificationService as never,
       });
 
       channelPlugin.api.sendMessage.mockRejectedValueOnce(new Error('Fail'));
@@ -749,7 +718,6 @@ describe('ChannelServiceImpl', () => {
       const svc = new ChannelServiceImpl(reg as never, {
         usersRepo: mockUsersRepo as never,
         sessionsRepo: mockSessionsRepo as never,
-        verificationService: mockVerificationService as never,
       });
 
       const results = await svc.broadcast('telegram', outgoing);
@@ -796,7 +764,6 @@ describe('ChannelServiceImpl', () => {
       const svc = new ChannelServiceImpl(reg as never, {
         usersRepo: mockUsersRepo as never,
         sessionsRepo: mockSessionsRepo as never,
-        verificationService: mockVerificationService as never,
       });
 
       const results = await svc.broadcastAll(outgoing);
@@ -818,7 +785,6 @@ describe('ChannelServiceImpl', () => {
       const svc = new ChannelServiceImpl(reg as never, {
         usersRepo: mockUsersRepo as never,
         sessionsRepo: mockSessionsRepo as never,
-        verificationService: mockVerificationService as never,
       });
 
       const results = await svc.broadcastAll(outgoing);
@@ -874,7 +840,6 @@ describe('ChannelServiceImpl', () => {
       const svc = new ChannelServiceImpl(registry as never, {
         usersRepo: mockUsersRepo as never,
         sessionsRepo: mockSessionsRepo as never,
-        verificationService: mockVerificationService as never,
       });
 
       await svc.connect('test-plugin');
@@ -928,7 +893,6 @@ describe('ChannelServiceImpl', () => {
       const svc = new ChannelServiceImpl(registry as never, {
         usersRepo: mockUsersRepo as never,
         sessionsRepo: mockSessionsRepo as never,
-        verificationService: mockVerificationService as never,
       });
 
       await svc.disconnect('test-plugin');
@@ -991,21 +955,6 @@ describe('ChannelServiceImpl', () => {
   // resolveUser
   // ==========================================================================
 
-  describe('resolveUser()', () => {
-    it('should delegate to verificationService.resolveUser()', async () => {
-      mockVerificationService.resolveUser.mockResolvedValue('op-user-1');
-      const result = await service.resolveUser('telegram', 'user-456');
-      expect(result).toBe('op-user-1');
-      expect(mockVerificationService.resolveUser).toHaveBeenCalledWith('telegram', 'user-456');
-    });
-
-    it('should return null when user not resolved', async () => {
-      mockVerificationService.resolveUser.mockResolvedValue(null);
-      const result = await service.resolveUser('telegram', 'unknown');
-      expect(result).toBeNull();
-    });
-  });
-
   // ==========================================================================
   // autoConnectChannels
   // ==========================================================================
@@ -1023,7 +972,6 @@ describe('ChannelServiceImpl', () => {
       const svc = new ChannelServiceImpl(reg as never, {
         usersRepo: mockUsersRepo as never,
         sessionsRepo: mockSessionsRepo as never,
-        verificationService: mockVerificationService as never,
       });
 
       await svc.autoConnectChannels();
@@ -1164,7 +1112,6 @@ describe('ChannelServiceImpl', () => {
         const waService = new ChannelServiceImpl(waRegistry as never, {
           usersRepo: mockUsersRepo as never,
           sessionsRepo: mockSessionsRepo as never,
-          verificationService: mockVerificationService as never,
         });
         mockGetOrCreateChatAgent.mockResolvedValue(createMockAgent());
 
@@ -1191,7 +1138,6 @@ describe('ChannelServiceImpl', () => {
         const waService = new ChannelServiceImpl(waRegistry as never, {
           usersRepo: mockUsersRepo as never,
           sessionsRepo: mockSessionsRepo as never,
-          verificationService: mockVerificationService as never,
         });
 
         await waService.processIncomingMessage(waMessage);
@@ -1256,42 +1202,45 @@ describe('ChannelServiceImpl', () => {
       });
     });
 
-    describe('/connect command', () => {
-      it('should handle /connect TOKEN command', async () => {
-        const connectMsg = createIncomingMessage({ text: '/connect abc123' });
-        mockVerificationService.verifyToken.mockResolvedValue({ success: true });
+    describe('owner only', () => {
+      it.each([
+        ['someone else', 'the-owner'],
+        ['anyone while the channel has no owner', null],
+      ])('gives nothing to %s, even if they were approved before', async (_who, owner) => {
+        mockGetOwnerUserId.mockResolvedValueOnce(owner);
+        mockUsersRepo.findOrCreate.mockResolvedValue(createChannelUser({ isVerified: true }));
 
-        await service.processIncomingMessage(connectMsg);
+        await service.processIncomingMessage(createIncomingMessage());
 
-        expect(mockVerificationService.verifyToken).toHaveBeenCalledWith(
-          'abc123',
-          'telegram',
-          'user-456',
-          'Test User',
-          'testuser'
-        );
-        // Should send success message
-        expect(channelPlugin.api.sendMessage).toHaveBeenCalledWith(
-          expect.objectContaining({ text: expect.stringContaining('Verified!') })
-        );
+        expect(mockUsersRepo.markVerified).not.toHaveBeenCalled();
+        expect(mockMessagesRepo.create).not.toHaveBeenCalled();
+        expect(mockGetOrCreateChatAgent).not.toHaveBeenCalled();
       });
 
-      it('should send failure message for invalid token', async () => {
-        const connectMsg = createIncomingMessage({ text: '/connect badtoken' });
-        mockVerificationService.verifyToken.mockResolvedValue({ success: false });
+      it('lets the owner in without any approval', async () => {
+        mockUsersRepo.findOrCreate.mockResolvedValue(
+          createChannelUser({ id: 'cu-1', isVerified: false })
+        );
 
-        await service.processIncomingMessage(connectMsg);
+        await service.processIncomingMessage(createIncomingMessage());
+
+        expect(mockUsersRepo.markVerified).toHaveBeenCalledWith('cu-1', 'default', 'whitelist');
+        expect(mockMessagesRepo.create).toHaveBeenCalled();
+      });
+    });
+
+    describe('/connect command', () => {
+      it('does not let a second person take over the channel', async () => {
+        await service.processIncomingMessage(createIncomingMessage({ text: '/connect KEY' }));
 
         expect(channelPlugin.api.sendMessage).toHaveBeenCalledWith(
-          expect.objectContaining({
-            text: expect.stringContaining('Verification failed'),
-          })
+          expect.objectContaining({ text: 'This channel already has an owner.' })
         );
+        expect(mockUsersRepo.markVerified).not.toHaveBeenCalled();
       });
 
       it('should return early after handling /connect (no AI routing)', async () => {
         const connectMsg = createIncomingMessage({ text: '/connect abc123' });
-        mockVerificationService.verifyToken.mockResolvedValue({ success: true });
 
         await service.processIncomingMessage(connectMsg);
 
@@ -1340,163 +1289,6 @@ describe('ChannelServiceImpl', () => {
 
         // Should not proceed to session findActive for AI processing
         expect(mockSessionsRepo.create).not.toHaveBeenCalled();
-      });
-    });
-
-    describe('verification', () => {
-      it('should send pending approval message for unverified user not in whitelist', async () => {
-        mockUsersRepo.findOrCreate.mockResolvedValue(createChannelUser({ isVerified: false }));
-        // allowed_users has entries, but NOT our test user (user-456)
-        mockConfigServicesRepo.getDefaultEntry.mockReturnValue({
-          data: { allowed_users: 'other-user-999' },
-        });
-
-        await service.processIncomingMessage(message);
-
-        expect(channelPlugin.api.sendMessage).toHaveBeenCalledWith(
-          expect.objectContaining({
-            text: expect.stringContaining('admin needs to approve'),
-          })
-        );
-        // Should emit pending event via EventBus (legacy forwarder handles WS broadcast)
-        expect(mockEventBus.emit).toHaveBeenCalledWith(
-          expect.objectContaining({
-            type: 'channel.user.pending',
-            data: expect.objectContaining({
-              platform: 'telegram',
-              platformUserId: 'user-456',
-            }),
-          })
-        );
-        // Should NOT proceed to message processing
-        expect(mockSessionsRepo.findActive).not.toHaveBeenCalled();
-      });
-
-      it('should auto-verify user in whitelist and continue processing', async () => {
-        const unverifiedUser = createChannelUser({ isVerified: false });
-        mockUsersRepo.findOrCreate.mockResolvedValue(unverifiedUser);
-        mockConfigServicesRepo.getDefaultEntry.mockReturnValue({
-          data: { allowed_users: 'user-456,other-user' },
-        });
-
-        // Set up MessageBus for continued processing
-        const mockBus = {
-          process: vi.fn().mockResolvedValue({ response: { content: 'Verified response' } }),
-        };
-        mockHasServiceRegistry.mockReturnValue(true);
-        mockGetServiceRegistry.mockReturnValue({
-          get: vi.fn().mockImplementation((token: unknown) => {
-            const name = (token as { name: string }).name;
-            if (name === 'message') return mockBus;
-            if (name === 'session') return null;
-            throw new Error('Not found');
-          }),
-        });
-        mockGetOrCreateChatAgent.mockResolvedValue(createMockAgent());
-
-        await service.processIncomingMessage(message);
-
-        expect(mockVerificationService.verifyViaWhitelist).toHaveBeenCalledWith(
-          'telegram',
-          'user-456',
-          'Test User'
-        );
-        // Should proceed to message processing (save message)
-        expect(mockMessagesRepo.create).toHaveBeenCalled();
-      });
-
-      it('gives the owner access when nothing more is configured', async () => {
-        mockUsersRepo.findOrCreate.mockResolvedValue(createChannelUser({ isVerified: false }));
-        mockConfigServicesRepo.getDefaultEntry.mockReturnValue({ data: { allowed_users: '' } });
-
-        await service.processIncomingMessage(message);
-
-        expect(mockVerificationService.verifyViaWhitelist).toHaveBeenCalledWith(
-          'telegram',
-          'user-456',
-          'Test User'
-        );
-        expect(channelPlugin.api.sendMessage).not.toHaveBeenCalledWith(
-          expect.objectContaining({ text: expect.stringContaining('admin needs to approve') })
-        );
-        expect(mockMessagesRepo.create).toHaveBeenCalled();
-      });
-
-      it.each([
-        ['someone else', 'the-owner'],
-        ['anyone while the channel has no owner', null],
-      ])('never gives access to %s', async (_who, owner) => {
-        mockGetOwnerUserId.mockResolvedValueOnce(owner);
-        mockUsersRepo.findOrCreate.mockResolvedValue(createChannelUser({ isVerified: false }));
-        mockConfigServicesRepo.getDefaultEntry.mockReturnValue({ data: { allowed_users: '' } });
-
-        await service.processIncomingMessage(message);
-
-        expect(mockVerificationService.verifyViaWhitelist).not.toHaveBeenCalled();
-        expect(mockMessagesRepo.create).not.toHaveBeenCalled();
-      });
-
-      it('should auto-verify when user sends correct approval code', async () => {
-        const unverifiedUser = createChannelUser({ isVerified: false });
-        mockUsersRepo.findOrCreate.mockResolvedValue(unverifiedUser);
-        mockConfigServicesRepo.getDefaultEntry.mockReturnValue({
-          data: { allowed_users: '', approval_code: 'SECRET123' },
-        });
-
-        const codeMsg = createIncomingMessage({ text: 'SECRET123' });
-
-        // Set up MessageBus for continued processing
-        const mockBus = {
-          process: vi.fn().mockResolvedValue({ response: { content: 'Welcome!' } }),
-        };
-        mockHasServiceRegistry.mockReturnValue(true);
-        mockGetServiceRegistry.mockReturnValue({
-          get: vi.fn().mockImplementation((token: unknown) => {
-            const name = (token as { name: string }).name;
-            if (name === 'message') return mockBus;
-            if (name === 'session') return null;
-            throw new Error('Not found');
-          }),
-        });
-        mockGetOrCreateChatAgent.mockResolvedValue(createMockAgent());
-
-        await service.processIncomingMessage(codeMsg);
-
-        expect(mockVerificationService.verifyViaWhitelist).toHaveBeenCalledWith(
-          'telegram',
-          'user-456',
-          'Test User'
-        );
-        // Should send "Access granted" message
-        expect(channelPlugin.api.sendMessage).toHaveBeenCalledWith(
-          expect.objectContaining({
-            text: expect.stringContaining('Access granted'),
-          })
-        );
-      });
-
-      it('should reject when user sends wrong approval code', async () => {
-        const unverifiedUser = createChannelUser({ isVerified: false });
-        mockUsersRepo.findOrCreate.mockResolvedValue(unverifiedUser);
-        mockConfigServicesRepo.getDefaultEntry.mockReturnValue({
-          data: { allowed_users: '', approval_code: 'SECRET123' },
-        });
-
-        // Send wrong code
-        const wrongMsg = createIncomingMessage({ text: 'WRONG_CODE' });
-
-        await service.processIncomingMessage(wrongMsg);
-
-        // Should NOT auto-verify
-        expect(mockVerificationService.verifyViaWhitelist).not.toHaveBeenCalled();
-        // Should send "send the approval code" message
-        expect(channelPlugin.api.sendMessage).toHaveBeenCalledWith(
-          expect.objectContaining({
-            text: expect.stringContaining('approval code'),
-          })
-        );
-        // Should NOT proceed to message processing
-        expect(mockSessionsRepo.findActive).not.toHaveBeenCalled();
       });
     });
 
@@ -2217,7 +2009,6 @@ describe('ChannelServiceImpl', () => {
       const svc = new ChannelServiceImpl(registry as never, {
         usersRepo: mockUsersRepo as never,
         sessionsRepo: mockSessionsRepo as never,
-        verificationService: mockVerificationService as never,
       });
 
       svc.dispose();
@@ -2248,7 +2039,6 @@ describe('ChannelServiceImpl', () => {
       const svc = new ChannelServiceImpl(reg as never, {
         usersRepo: mockUsersRepo as never,
         sessionsRepo: mockSessionsRepo as never,
-        verificationService: mockVerificationService as never,
       });
 
       expect(svc.getChannel('empty-api')).toBeUndefined();
@@ -2288,7 +2078,6 @@ describe('ChannelServiceImpl', () => {
       });
       const channelUser = createChannelUser();
       mockUsersRepo.findOrCreate.mockResolvedValue(channelUser);
-      mockVerificationService.verifyToken.mockResolvedValue({ success: true });
 
       // Plugin not found
       registry.get.mockReturnValue(undefined);
@@ -2304,7 +2093,6 @@ describe('ChannelServiceImpl', () => {
       const svc = new ChannelServiceImpl(reg as never, {
         usersRepo: mockUsersRepo as never,
         sessionsRepo: mockSessionsRepo as never,
-        verificationService: mockVerificationService as never,
       });
 
       const results = await svc.broadcast('telegram', { platformChatId: 'c-1', text: 'hi' });

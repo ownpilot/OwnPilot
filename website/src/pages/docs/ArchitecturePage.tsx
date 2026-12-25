@@ -150,7 +150,7 @@ export function ArchitecturePage() {
           <code>ownpilot config set &lt;key&gt; &lt;value&gt;</code> — Configure settings
         </li>
         <li>
-          <code>ownpilot bot start</code> — Start Telegram bot
+          <code>ownpilot bot</code> — Start Telegram bot
         </li>
         <li>
           <code>ownpilot skill install &lt;file&gt;</code> — Install a skill

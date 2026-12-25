@@ -1,13 +1,12 @@
 /**
- * Channel Authentication Routes
+ * Channel User Routes
  *
- * REST API endpoints for managing channel user verification.
- * Users generate tokens here, then use /connect on channel platforms.
+ * List, block, unblock and delete the people seen on a channel. Only the owner
+ * can chat; the others are senders of stored group messages.
  */
 
 import { LOCAL_OWNER_ID } from '../../config/defaults.js';
 import { Hono } from 'hono';
-import { getChannelVerificationService } from '../../channels/auth/verification.js';
 import { channelUsersRepo } from '../../db/repositories/channels/users.js';
 import { getPaginationParams, apiResponse, apiError, ERROR_CODES } from '../helpers.js';
 import { wsGateway } from '../../ws/server.js';
@@ -26,103 +25,6 @@ async function getOwnedChannelUserById(id: string, ownerUserId: string) {
   if (!user || user.ownpilotUserId !== ownerUserId) return null;
   return user;
 }
-
-/**
- * POST /channels/auth/generate-token
- * Generate a verification PIN/token for linking a channel account.
- * Uses the authenticated user's ID from context (security: prevents generating tokens for other users).
- */
-channelAuthRoutes.post('/generate-token', async (c) => {
-  const userId = LOCAL_OWNER_ID;
-  const body = await c.req.json<{
-    platform?: string;
-    ttlMinutes?: number;
-    type?: 'pin' | 'token';
-  }>();
-
-  const service = getChannelVerificationService();
-  const result = await service.generateToken(userId, {
-    platform: body.platform,
-    ttlMinutes: body.ttlMinutes,
-    type: body.type,
-  });
-
-  return apiResponse(c, {
-    token: result.token,
-    expiresAt: result.expiresAt.toISOString(),
-    instructions: `Send "/connect ${result.token}" to the bot on your messaging platform to verify your identity.`,
-  });
-});
-
-/**
- * GET /channels/auth/status/:platform/:platformUserId
- * Check verification status for a platform user.
- */
-channelAuthRoutes.get('/status/:platform/:platformUserId', async (c) => {
-  const userId = LOCAL_OWNER_ID;
-  const { platform, platformUserId } = c.req.param();
-  const service = getChannelVerificationService();
-
-  const user = await channelUsersRepo.findByPlatform(platform, platformUserId);
-
-  // Only return data for the authenticated user's own linked accounts
-  if (user && user.ownpilotUserId !== userId) {
-    return apiError(c, { code: ERROR_CODES.NOT_FOUND, message: 'Not found' }, 404);
-  }
-
-  const verified = await service.isVerified(platform, platformUserId);
-
-  return apiResponse(c, {
-    platform,
-    platformUserId,
-    isVerified: verified,
-    user: user
-      ? {
-          id: user.id,
-          displayName: user.displayName,
-          platformUsername: user.platformUsername,
-          verificationMethod: user.verificationMethod,
-          verifiedAt: user.verifiedAt?.toISOString(),
-          firstSeenAt: user.firstSeenAt.toISOString(),
-          lastSeenAt: user.lastSeenAt.toISOString(),
-        }
-      : null,
-  });
-});
-
-/**
- * POST /channels/auth/block/:platform/:platformUserId
- * Block a channel user.
- */
-channelAuthRoutes.post('/block/:platform/:platformUserId', async (c) => {
-  const userId = LOCAL_OWNER_ID;
-  const { platform, platformUserId } = c.req.param();
-  const target = await channelUsersRepo.findByPlatform(platform, platformUserId);
-  if (!target || target.ownpilotUserId !== userId) {
-    return apiError(c, { code: ERROR_CODES.NOT_FOUND, message: 'User not found' }, 404);
-  }
-  const service = getChannelVerificationService();
-  const blocked = await service.blockUser(platform, platformUserId);
-
-  return apiResponse(c, { blocked });
-});
-
-/**
- * POST /channels/auth/unblock/:platform/:platformUserId
- * Unblock a channel user.
- */
-channelAuthRoutes.post('/unblock/:platform/:platformUserId', async (c) => {
-  const userId = LOCAL_OWNER_ID;
-  const { platform, platformUserId } = c.req.param();
-  const target = await channelUsersRepo.findByPlatform(platform, platformUserId);
-  if (!target || target.ownpilotUserId !== userId) {
-    return apiError(c, { code: ERROR_CODES.NOT_FOUND, message: 'User not found' }, 404);
-  }
-  const service = getChannelVerificationService();
-  const unblocked = await service.unblockUser(platform, platformUserId);
-
-  return apiResponse(c, { unblocked });
-});
 
 /**
  * GET /channels/auth/users
@@ -168,38 +70,6 @@ channelAuthRoutes.get('/users', async (c) => {
 // ==========================================================================
 
 /**
- * POST /channels/auth/users/:id/approve
- * Approve a pending channel user.
- */
-channelAuthRoutes.post('/users/:id/approve', async (c) => {
-  const userId = LOCAL_OWNER_ID;
-  const id = c.req.param('id');
-  const owned = await getOwnedChannelUserById(id, userId);
-  if (!owned) {
-    return apiError(c, { code: ERROR_CODES.NOT_FOUND, message: 'User not found' }, 404);
-  }
-
-  const service = getChannelVerificationService();
-  const approved = await service.approveUser(id);
-
-  if (!approved) {
-    return apiError(c, { code: ERROR_CODES.NOT_FOUND, message: 'User not found' }, 404);
-  }
-
-  const user = await channelUsersRepo.getById(id);
-  wsGateway.broadcast('data:changed', { entity: 'channel', action: 'updated' });
-  wsGateway.broadcast('channel:user:approved', {
-    channelId: '',
-    platform: user?.platform ?? '',
-    userId: id,
-    platformUserId: user?.platformUserId ?? '',
-    displayName: user?.displayName,
-  });
-
-  return apiResponse(c, { approved: true });
-});
-
-/**
  * POST /channels/auth/users/:id/block
  * Block a channel user by ID.
  */
@@ -236,30 +106,6 @@ channelAuthRoutes.post('/users/:id/unblock', async (c) => {
 });
 
 /**
- * POST /channels/auth/users/:id/unverify
- * Revoke verification for a channel user by ID.
- */
-channelAuthRoutes.post('/users/:id/unverify', async (c) => {
-  const userId = LOCAL_OWNER_ID;
-  const id = c.req.param('id');
-  const owned = await getOwnedChannelUserById(id, userId);
-  if (!owned) {
-    return apiError(c, { code: ERROR_CODES.NOT_FOUND, message: 'User not found' }, 404);
-  }
-
-  const service = getChannelVerificationService();
-  const result = await service.unverifyUser(id);
-
-  if (!result) {
-    return apiError(c, { code: ERROR_CODES.NOT_FOUND, message: 'User not found' }, 404);
-  }
-
-  wsGateway.broadcast('data:changed', { entity: 'channel', action: 'updated' });
-
-  return apiResponse(c, { unverified: true });
-});
-
-/**
  * DELETE /channels/auth/users/:id
  * Delete a channel user by ID.
  */
@@ -271,8 +117,7 @@ channelAuthRoutes.delete('/users/:id', async (c) => {
     return apiError(c, { code: ERROR_CODES.NOT_FOUND, message: 'User not found' }, 404);
   }
 
-  const service = getChannelVerificationService();
-  const deleted = await service.deleteUser(id);
+  const deleted = await channelUsersRepo.delete(id);
 
   if (!deleted) {
     return apiError(c, { code: ERROR_CODES.NOT_FOUND, message: 'User not found' }, 404);

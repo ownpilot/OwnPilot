@@ -9,7 +9,6 @@
  */
 
 import { fallbackModel } from '../services/llm/fallback-model.js';
-import { timingSafeEqual } from 'node:crypto';
 import { InboundFloodGuard } from './flood-guard.js';
 import {
   type IChannelService,
@@ -20,8 +19,6 @@ import {
   type ChannelIncomingMessage,
   type ChannelPluginManifest,
   type ChannelMessageReceivedData,
-  type ChannelUserVerifiedData,
-  type ChannelUserPendingData,
   type ChannelUserFirstSeenData,
 } from '@ownpilot/core/channels';
 import { getEventBus, createEvent } from '@ownpilot/core/events';
@@ -47,19 +44,11 @@ import {
 } from '../db/repositories/channels/sessions.js';
 import { ChannelMessagesRepository } from '../db/repositories/channels/messages.js';
 import { channelsRepo } from '../db/repositories/channels/index.js';
-import {
-  getChannelVerificationService,
-  type ChannelVerificationService,
-} from './auth/verification.js';
-import {
-  dmPairingRequestsRepo,
-  type DmPairingRequestsRepository,
-} from '../db/repositories/channels/dm-pairing.js';
-import { DmPairingService } from './dm-pairing-service.js';
 import { emitConnectionEvent } from './connection-events.js';
 import { wsGateway } from '../ws/server.js';
 import { getErrorMessage } from '../utils/common.js';
 import { getLog } from '../services/log.js';
+import { LOCAL_OWNER_ID } from '../config/defaults.js';
 import { claimOwnership, getOwnerUserId, autoClaimOwnership } from '../services/pairing-service.js';
 import { clearChannelSession } from '../services/conversation-service.js';
 import {
@@ -127,14 +116,9 @@ export class ChannelServiceImpl implements IChannelService {
   private readonly usersRepo: ChannelUsersRepository;
   private readonly sessionsRepo: ChannelSessionsRepository;
   private readonly messagesRepo: ChannelMessagesRepository;
-  private readonly verificationService: ChannelVerificationService;
-  private readonly dmPairing: DmPairingService;
   private readonly pluginRegistry: PluginRegistry;
   private unsubscribes: Array<() => void> = [];
   private readonly sessionLocks = new Map<string, Promise<void>>();
-  /** Per-(platform,platformUserId) approval-code attempt counter — wiped on success. */
-  private readonly approvalAttemptCounts = new Map<string, number>();
-  private static readonly MAX_APPROVAL_ATTEMPTS = 3;
 
   /**
    * Inbound flood guard — drops over-limit senders BEFORE user lookup / AI
@@ -147,19 +131,12 @@ export class ChannelServiceImpl implements IChannelService {
     options?: {
       usersRepo?: ChannelUsersRepository;
       sessionsRepo?: ChannelSessionsRepository;
-      verificationService?: ChannelVerificationService;
-      dmPairing?: DmPairingService;
-      dmPairingRequests?: DmPairingRequestsRepository;
     }
   ) {
     this.pluginRegistry = pluginRegistry;
     this.usersRepo = options?.usersRepo ?? channelUsersRepo;
     this.sessionsRepo = options?.sessionsRepo ?? channelSessionsRepo;
     this.messagesRepo = new ChannelMessagesRepository();
-    this.verificationService = options?.verificationService ?? getChannelVerificationService();
-    this.dmPairing =
-      options?.dmPairing ??
-      new DmPairingService(options?.dmPairingRequests ?? dmPairingRequestsRepo, this.usersRepo);
 
     // Subscribe to incoming messages from channel plugins
     this.subscribeToEvents();
@@ -352,10 +329,6 @@ export class ChannelServiceImpl implements IChannelService {
     emitConnectionEvent(channelPluginId, api.getPlatform(), 'disconnected');
   }
 
-  async resolveUser(platform: ChannelPlatform, platformUserId: string): Promise<string | null> {
-    return this.verificationService.resolveUser(platform, platformUserId);
-  }
-
   /**
    * Auto-connect all channel plugins that have valid configuration.
    * Fire-and-forget — errors are logged but don't block boot.
@@ -530,33 +503,14 @@ export class ChannelServiceImpl implements IChannelService {
       }
 
       // 3b. Owner check — only the claimed owner gets AI responses.
-      //     Non-owners get the DM pairing flow: generate code, notify owner.
       const ownerUserId = await getOwnerUserId(message.platform);
       if (ownerUserId !== null) {
         // Owner IS claimed — check if sender is the owner
         if (message.sender.platformUserId !== ownerUserId) {
-          // Non-owner: check if pending approval
-          const pendingSenders = await this.dmPairing.getPendingSenders(message.platform);
-          if (pendingSenders.has(message.sender.platformUserId)) {
-            // Pending — generate code, notify owner, store as pending
-            const code = await this.dmPairing.generateDmPairingCode(
-              message.channelPluginId,
-              message.platform,
-              message.sender.platformUserId,
-              ownerUserId
-            );
-            log.info('DM pairing code sent to owner for pending sender', {
-              platform: message.platform,
-              sender: message.sender.platformUserId,
-              code,
-            });
-          } else {
-            // Not pending — drop silently
-            log.debug('Dropping message from non-owner, non-pending sender', {
-              platform: message.platform,
-              sender: message.sender.platformUserId,
-            });
-          }
+          log.debug('Dropping message from someone other than the owner', {
+            platform: message.platform,
+            sender: message.sender.platformUserId,
+          });
           return;
         }
       } else {
@@ -614,148 +568,9 @@ export class ChannelServiceImpl implements IChannelService {
         }
       }
 
-      // 4. Check verification — whitelist, approval code, or admin approval
+      // 4. Only the owner gets this far
       if (!channelUser.isVerified) {
-        if (message.platform === 'whatsapp') {
-          // Owner confirmed above — auto-verify
-          const verificationSvc = getChannelVerificationService();
-          await verificationSvc.verifyViaWhitelist(
-            message.platform,
-            message.sender.platformUserId,
-            message.sender.displayName
-          );
-          channelUser.isVerified = true;
-          log.info('Auto-verified WhatsApp owner', {
-            userId: message.sender.platformUserId,
-          });
-        } else {
-          const plugin = this.pluginRegistry.get(message.channelPluginId);
-          const allowedUsers = plugin ? this.getPluginAllowedUsers(plugin) : [];
-          const approvalCode = plugin ? this.getPluginApprovalCode(plugin) : null;
-
-          // (a) Whitelisted in Config Center, or the owner with nothing more
-          // configured → auto-verify. The owner would be waiting for themselves.
-          const isOwner = message.sender.platformUserId === ownerUserId;
-          const isWhitelisted =
-            allowedUsers.includes(message.sender.platformUserId) ||
-            (isOwner && allowedUsers.length === 0 && !approvalCode);
-
-          if (isWhitelisted) {
-            const verificationSvc = getChannelVerificationService();
-            await verificationSvc.verifyViaWhitelist(
-              message.platform,
-              message.sender.platformUserId,
-              message.sender.displayName
-            );
-            channelUser.isVerified = true;
-            log.info('Auto-verified user', {
-              platform: message.platform,
-              userId: message.sender.platformUserId,
-              reason: 'whitelisted',
-            });
-          } else if (approvalCode) {
-            // (b) Approval code configured — challenge-response verification
-            // AUTH-007: count failed attempts per sender; block after MAX_APPROVAL_ATTEMPTS
-            const attemptKey = `${message.platform}:${message.sender.platformUserId}`;
-            const attempts = this.approvalAttemptCounts.get(attemptKey) ?? 0;
-            if (attempts >= ChannelServiceImpl.MAX_APPROVAL_ATTEMPTS) {
-              // Block the sender after too many wrong guesses. Drop the counter
-              // entry too — block() is final state (the isBlocked check at the
-              // top of processIncomingMessage catches future attempts), so the
-              // counter for this attacker is dead weight that would otherwise
-              // grow the map unboundedly.
-              await this.usersRepo.block(channelUser.id);
-              this.approvalAttemptCounts.delete(attemptKey);
-              const api = this.getChannel(message.channelPluginId);
-              if (api) {
-                await api.sendMessage({
-                  platformChatId: message.platformChatId,
-                  text: 'Too many failed attempts. Please contact the admin.',
-                  replyToId: message.id,
-                });
-              }
-              log.warn('Blocked channel user after max approval attempts', {
-                platform: message.platform,
-                userId: message.sender.platformUserId,
-              });
-              return;
-            }
-            const submittedCode = Buffer.from(message.text.trim());
-            const expectedCode = Buffer.from(approvalCode);
-            const codeMatches =
-              submittedCode.length === expectedCode.length &&
-              timingSafeEqual(submittedCode, expectedCode);
-            if (codeMatches) {
-              // Correct code → approve
-              const verificationSvc = getChannelVerificationService();
-              await verificationSvc.verifyViaWhitelist(
-                message.platform,
-                message.sender.platformUserId,
-                message.sender.displayName
-              );
-              channelUser.isVerified = true;
-              // Clear failed-attempt counter on success
-              this.approvalAttemptCounts.delete(attemptKey);
-              log.info('Auto-verified user via approval code', {
-                platform: message.platform,
-                userId: message.sender.platformUserId,
-              });
-
-              const api = this.getChannel(message.channelPluginId);
-              if (api) {
-                await api.sendMessage({
-                  platformChatId: message.platformChatId,
-                  text: 'Access granted! You can now chat with the AI assistant.',
-                  replyToId: message.id,
-                });
-              }
-            } else {
-              // Wrong code → reject and count the failed attempt
-              this.approvalAttemptCounts.set(attemptKey, attempts + 1);
-              const api = this.getChannel(message.channelPluginId);
-              if (api) {
-                await api.sendMessage({
-                  platformChatId: message.platformChatId,
-                  text: 'Please send the approval code to get access to this bot.',
-                  replyToId: message.id,
-                });
-              }
-              return;
-            }
-          } else {
-            // (c) No code configured — require admin approval via UI
-            const api = this.getChannel(message.channelPluginId);
-            if (api) {
-              await api.sendMessage({
-                platformChatId: message.platformChatId,
-                text: 'Your message has been received. An admin needs to approve your access.',
-                replyToId: message.id,
-              });
-            }
-
-            // Emit pending user event via EventBus
-            try {
-              const eventBus = getEventBus();
-              eventBus.emit(
-                createEvent<ChannelUserPendingData>(
-                  ChannelEvents.USER_PENDING,
-                  'channel',
-                  'channel-service',
-                  {
-                    platform: message.platform,
-                    platformUserId: message.sender.platformUserId,
-                    displayName: message.sender.displayName,
-                    channelPluginId: message.channelPluginId,
-                  }
-                )
-              );
-            } catch {
-              // EventBus not initialized yet
-            }
-
-            return;
-          }
-        } // end else (non-whatsapp verification)
+        await this.usersRepo.markVerified(channelUser.id, LOCAL_OWNER_ID, 'whitelist');
       }
 
       // 5. Save incoming message (conversationId wired after session creation
@@ -1141,41 +956,6 @@ export class ChannelServiceImpl implements IChannelService {
     return this.pluginRegistry.getAll().filter((p) => p.status === 'enabled' && isChannelPlugin(p));
   }
 
-  /**
-   * Get allowed user IDs from a channel plugin's Config Center entry.
-   */
-  private getPluginAllowedUsers(plugin: Plugin): string[] {
-    const requiredServices = plugin.manifest.requiredServices as
-      Array<{ name: string }> | undefined;
-    if (!requiredServices || requiredServices.length === 0) return [];
-
-    const serviceName = requiredServices[0]!.name;
-    const entry = getConfigCenter().getConfigEntry(serviceName);
-    const raw = entry?.data?.allowed_users;
-    if (typeof raw !== 'string' || !raw.trim()) return [];
-
-    return raw
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
-  }
-
-  /**
-   * Get the approval code from a channel plugin's Config Center entry.
-   * Returns null if not configured.
-   */
-  private getPluginApprovalCode(plugin: Plugin): string | null {
-    const requiredServices = plugin.manifest.requiredServices as
-      Array<{ name: string }> | undefined;
-    if (!requiredServices || requiredServices.length === 0) return null;
-
-    const serviceName = requiredServices[0]!.name;
-    const entry = getConfigCenter().getConfigEntry(serviceName);
-    const raw = entry?.data?.approval_code;
-    if (typeof raw !== 'string' || !raw.trim()) return null;
-    return raw.trim();
-  }
-
   private async handleClearCommand(
     message: ChannelIncomingMessage,
     channelUserId: string
@@ -1232,21 +1012,10 @@ export class ChannelServiceImpl implements IChannelService {
     }
 
     if (claim.alreadyClaimed) {
-      // Platform already has an owner — try old token-based verification
-      // so users the owner shared access with can still connect
-      const tokenResult = await this.verificationService.verifyToken(
-        submittedKey,
-        message.platform,
-        message.sender.platformUserId,
-        message.sender.displayName,
-        message.sender.username
-      );
       if (api) {
         await api.sendMessage({
           platformChatId: message.platformChatId,
-          text: tokenResult.success
-            ? `Verified! You are now connected as an OwnPilot user.`
-            : `Verification failed. Please try again with a valid token.`,
+          text: 'This channel already has an owner.',
           replyToId: message.id,
         });
       }
@@ -1280,51 +1049,10 @@ export class ChannelServiceImpl implements IChannelService {
       );
       this.unsubscribes.push(unsub);
 
-      // Listen for admin-approved users — send welcome message via their channel
-      const unsubVerified = eventBus.on<ChannelUserVerifiedData>(
-        'channel.user.verified',
-        (event) => {
-          const data = event.data;
-          if (data.verificationMethod !== 'admin') return;
-
-          this.sendApprovalNotification(data.platform, data.platformUserId).catch((err) => {
-            log.warn('Failed to send approval notification', { error: err });
-          });
-        }
-      );
-      this.unsubscribes.push(unsubVerified);
-
       log.info('Subscribed to channel events');
     } catch {
       // EventBus not initialized yet - will be wired later
       log.info('EventBus not ready, events will be subscribed later');
-    }
-  }
-
-  /**
-   * Send a welcome message to a newly approved user via their channel.
-   */
-  private async sendApprovalNotification(platform: string, platformUserId: string): Promise<void> {
-    const channelPlugins = this.getChannelPlugins().filter(
-      (p) => getChannelPlatform(p) === platform
-    );
-
-    for (const plugin of channelPlugins) {
-      const api = getChannelApi(plugin);
-      if (api.getStatus() !== 'connected') continue;
-
-      try {
-        await api.sendMessage({
-          platformChatId: platformUserId,
-          text: 'You have been approved! You can now chat with the AI assistant.',
-        });
-        return; // Sent successfully — no need to try other plugins
-      } catch (err) {
-        log.debug('Failed to send approval notification via plugin', {
-          pluginId: plugin.manifest.id,
-          error: err,
-        });
-      }
     }
   }
 
@@ -1338,34 +1066,6 @@ export class ChannelServiceImpl implements IChannelService {
     this.unsubscribes = [];
     this.sessionLocks.clear();
     log.info('ChannelService disposed');
-  }
-  // ============================================================================
-  // DM Pairing Security — delegated to DmPairingService
-  // ============================================================================
-
-  async approvePendingSender(
-    platform: string,
-    code: string
-  ): Promise<{ success: boolean; error?: string }> {
-    return this.dmPairing.approvePendingSender(platform, code);
-  }
-
-  async denyPendingSender(
-    platform: string,
-    platformUserId: string
-  ): Promise<{ success: boolean; error?: string }> {
-    return this.dmPairing.denyPendingSender(platform, platformUserId);
-  }
-
-  async listPendingSenders(platform: string): Promise<
-    Array<{
-      platformUserId: string;
-      displayName?: string;
-      code: string;
-      expiresAt: Date;
-    }>
-  > {
-    return this.dmPairing.listPendingSenders(platform);
   }
 }
 
