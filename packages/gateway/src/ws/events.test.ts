@@ -23,15 +23,18 @@ describe('ClientEventHandler', () => {
     expect(input).toHaveBeenCalledWith(payload, 'ws-1');
   });
 
-  it.each([undefined, null])('gives the handler an empty payload for %s', async (payload) => {
-    const events = new ClientEventHandler();
-    const subscribe = vi.fn();
-    events.handle('event:subscribe', subscribe);
+  it.each([undefined, null, 'text', 5])(
+    'gives the handler an empty payload for %s',
+    async (payload) => {
+      const events = new ClientEventHandler();
+      const subscribe = vi.fn();
+      events.handle('event:subscribe', subscribe);
 
-    await events.process('event:subscribe', payload, 'ws-1');
+      await events.process('event:subscribe', payload, 'ws-1');
 
-    expect(subscribe).toHaveBeenCalledWith({}, 'ws-1');
-  });
+      expect(subscribe).toHaveBeenCalledWith({}, 'ws-1');
+    }
+  );
 
   it('waits for the handler and passes its error on', async () => {
     const events = new ClientEventHandler();

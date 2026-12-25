@@ -47,7 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `ownpilot claw watch` works. The gateway refused every connection because the command named no origin, and the command ended without a word. It now also says so when the gateway closes the connection.
-- With `ownpilot start --port`, the web UI could not open its live connection: the gateway took its own address from `PORT` only.
+- The web UI can open its live connection when the gateway serves it without `PORT` being set, for example after `ownpilot start --port`. The gateway knew its own address from `PORT` only; it now goes by the port the connection came in on.
 - A CLI command that fails prints its error in one line and exits with 1, instead of a stack trace.
 - `ownpilot start` starts the whole gateway. It had a startup of its own that left out most services, so chat, memories, goals, tools and channels answered with an error and there was no WebSocket. `ownpilot server` is now another name for it. Without authentication and without `--host` or `HOST` it listens on this computer only, and in production it refuses to open such a server to the network; before, it opened an unprotected port on every interface. The `--no-bot` option, which did nothing, is gone.
 - A message sent to a web conversation while an answer is still running now waits for its turn. It failed with "Agent is already processing a request", or the answers were saved in the wrong order and the first question twice.

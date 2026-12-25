@@ -613,27 +613,23 @@ describe('WSGateway', () => {
       expect(socket.close).not.toHaveBeenCalled();
     });
 
-    it('allows the gateway https self-origin over TLS (WS-001)', async () => {
-      const prevPort = process.env.PORT;
-      process.env.PORT = '9443'; // self-origin derives from PORT
-      try {
-        const gw = new WSGateway({ allowedOrigins: [] });
-        gw.start();
+    it.each([
+      ['https://localhost:9443', true], // WS-001: served over TLS on its own port
+      ['http://127.0.0.1:9443', true],
+      ['http://localhost:9444', false],
+    ])('on port 9443, %s is the origin of the gateway itself: %s', async (origin, own) => {
+      const gw = new WSGateway({ allowedOrigins: [] });
+      gw.start();
 
-        const handler = getConnectionHandler();
-        const socket = createMockSocket();
-        const request = createMockRequest('/', {
-          origin: 'https://localhost:9443',
-        });
+      const handler = getConnectionHandler();
+      const socket = createMockSocket();
+      const request = createMockRequest('/', { origin });
+      Object.assign(request.socket, { localPort: 9443 });
 
-        await handler(socket, request);
+      await handler(socket, request);
 
-        expect(mockSessionManager.create).toHaveBeenCalled();
-        expect(socket.close).not.toHaveBeenCalled();
-      } finally {
-        if (prevPort === undefined) delete process.env.PORT;
-        else process.env.PORT = prevPort;
-      }
+      expect(mockSessionManager.create).toHaveBeenCalledTimes(own ? 1 : 0);
+      expect(socket.close).toHaveBeenCalledTimes(own ? 0 : 1);
     });
 
     it('rejects when no origin header even with empty allowlist (CSWSH defense)', async () => {

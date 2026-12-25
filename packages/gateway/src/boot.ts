@@ -416,11 +416,8 @@ export async function startGateway(overrides: Partial<GatewayConfig> = {}): Prom
 
   const config = { ...loadConfig(), ...overrides };
   config.host = normalizeHost(config.host) ?? '127.0.0.1';
-  config.port ??= 8080;
-  // Rate limiting and the WebSocket origin check look here for the address the
-  // server listens on; the CLI passes it as an override.
+  // Rate limiting looks here for the address the server listens on.
   process.env.HOST = config.host;
-  process.env.PORT = String(config.port);
   const app = createApp(config);
 
   // WS-AUTH-SOURCE: hand the WebSocket layer the SAME resolved auth (DB-or-env
@@ -433,7 +430,7 @@ export async function startGateway(overrides: Partial<GatewayConfig> = {}): Prom
     localOnly: isLoopbackHost(config.host),
   });
 
-  const port = config.port;
+  const port = config.port ?? 8080;
   const host = config.host;
 
   // Security: warn if binding to all interfaces without authentication

@@ -21,8 +21,9 @@ export class ClientEventHandler {
     return this.handlers.has(event);
   }
 
-  /** The payload comes from the client: its shape is not checked here. */
+  /** The payload comes from the client: only that it is an object is made sure here. */
   async process(event: keyof ClientEvents, payload: unknown, sessionId: string): Promise<void> {
-    await this.handlers.get(event)?.((payload ?? {}) as ClientEvents[typeof event], sessionId);
+    const data = payload && typeof payload === 'object' ? payload : {};
+    await this.handlers.get(event)?.(data as ClientEvents[typeof event], sessionId);
   }
 }

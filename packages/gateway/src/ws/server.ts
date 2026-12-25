@@ -238,14 +238,13 @@ const DEFAULT_LOCALHOST_WS_ORIGINS = [
 ];
 
 /**
- * The gateway's own origin(s), derived from PORT. A WebSocket upgrade whose
+ * The gateway's own origin(s), on the port the connection came in. A WebSocket upgrade whose
  * Origin matches the server that served the page is same-origin and can never
  * be a cross-site hijack, so these are always allowed — including when the
  * gateway serves the built UI on its own port (e.g. http://127.0.0.1:8200).
  * Production deployments behind a domain still need WS_ALLOWED_ORIGINS.
  */
-function getGatewaySelfOrigins(): string[] {
-  const port = process.env.PORT ?? String(WS_PORT);
+function getGatewaySelfOrigins(port: number | undefined): string[] {
   // WS-001: include https:// variants so a gateway served over TLS on its own
   // port still recognises its same-origin (the http:// only list rejected it).
   return [
@@ -262,11 +261,15 @@ function getGatewaySelfOrigins(): string[] {
  * - Empty configured allowlist falls back to localhost-only, never allow-all.
  * - The gateway's own same-origin is always permitted (UI served by gateway).
  */
-function isOriginAllowed(origin: string | undefined, allowedOrigins: string[]): boolean {
+function isOriginAllowed(
+  origin: string | undefined,
+  allowedOrigins: string[],
+  port: number | undefined
+): boolean {
   const effective = allowedOrigins.length > 0 ? allowedOrigins : DEFAULT_LOCALHOST_WS_ORIGINS;
   // No origin header — reject. Browsers always send Origin on WS upgrades.
   if (!origin) return false;
-  return effective.includes(origin) || getGatewaySelfOrigins().includes(origin);
+  return effective.includes(origin) || getGatewaySelfOrigins(port).includes(origin);
 }
 
 /**
@@ -485,7 +488,7 @@ export class WSGateway {
 
     // Validate origin
     const origin = request.headers.origin;
-    if (!isOriginAllowed(origin, this.config.allowedOrigins)) {
+    if (!isOriginAllowed(origin, this.config.allowedOrigins, request.socket.localPort)) {
       log.warn('Connection rejected: origin not allowed', { origin });
       socket.close(1008, 'Origin not allowed');
       return;

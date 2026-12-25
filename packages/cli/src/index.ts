@@ -398,5 +398,6 @@ clawCmd
 // Parse arguments
 program.parseAsync().catch((err: unknown) => {
   console.error(`❌ ${err instanceof Error ? err.message : String(err)}`);
-  process.exitCode = 1;
+  // Not just the exit code: a gateway that failed to start keeps handles open.
+  process.exit(1);
 });
