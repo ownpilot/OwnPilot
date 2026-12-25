@@ -215,8 +215,8 @@ v0.8.3
 - **4-Layer Security** — Critical patterns -> permission matrix -> approval callback -> sandbox isolation
 - **Code Execution Approval** — Real-time SSE approval dialog for sensitive operations with 120s timeout
 - **Authentication** — None, API Key, or JWT modes
-- **Rate Limiting** — Sliding window with burst support
-- **Tamper-Evident Audit** — Hash chain verification for audit logs
+- **Rate Limiting** — Fixed window with burst support
+- **Tamper-Evident Audit** — Audit log entries are linked in a hash chain
 - **SSRF Protection** — DNS rebinding detection, private IP blocking, and async URL validation with 1-min cache across browser service, fetch-url, and web-fetch executors
 
 ---
@@ -260,7 +260,7 @@ v0.8.3
               ├─────────────────┤
               │     Core        │  AI Engine & Tool Framework
               │  250+ Tools     │  Multi-Provider Support
-              │  Sandbox, Crypto│  Privacy, Audit
+              │  Sandbox        │  Privacy, Audit
               └────────┬────────┘
                        │
               ┌────────▼────────┐  ┌─────────────┐
@@ -398,13 +398,11 @@ ownpilot/
 │   │   │   ├── services/        # Service registry (DI container)
 │   │   │   ├── memory/          # Personal memory, extraction, vector utilities
 │   │   │   ├── sandbox/         # Code execution isolation (VM, Docker, Worker)
-│   │   │   ├── crypto/          # Zero-dep encryption, vault, keychain
 │   │   │   ├── audit/           # Tamper-evident hash chain logging
 │   │   │   ├── privacy/         # PII detection
 │   │   │   ├── security/        # Critical pattern blocking, permissions
 │   │   │   ├── channels/        # Channel plugin architecture + UCP
 │   │   │   ├── edge/            # Edge device types and interfaces
-│   │   │   ├── assistant/       # Intent classifier, orchestrator
 │   │   │   ├── workspace/       # Per-user isolated environments
 │   │   │   └── types/           # Branded types, Result<T,E>, guards
 │   │   └── package.json
@@ -474,8 +472,7 @@ The foundational runtime library. Contains the AI engine, tool system, plugin ar
 | `services/`        | Service registry (DI container) with typed tokens                                                |
 | `memory/`          | Personal memory with vector search and deduplication                                             |
 | `sandbox/`         | 5 sandbox implementations: VM, Docker, Worker threads, Local, Scoped APIs                        |
-| `crypto/`          | PBKDF2, AES-256-GCM, RSA, SHA256 — zero dependency                                               |
-| `audit/`           | Tamper-evident logging with hash chain verification                                              |
+| `audit/`           | Tamper-evident logging: entries are linked in a hash chain                                       |
 | `privacy/`         | PII detection (15+ categories)                                                                   |
 | `security/`        | Critical pattern blocking (100+ patterns), permission matrix                                     |
 | `channels/`        | Channel plugin architecture, Universal Channel Protocol (UCP)                                    |
@@ -1245,7 +1242,7 @@ Regardless of permission settings, 100+ regex patterns are **unconditionally blo
 
 ### Rate Limiting
 
-Sliding window algorithm with configurable window (default 60s), max requests (default 500), and burst limit (default 750). Per-IP tracking with `X-RateLimit-*` response headers.
+Fixed window algorithm with configurable window (default 60s), max requests (default 500), and burst limit (default 750). Per-IP tracking with `X-RateLimit-*` response headers.
 
 ---
 

@@ -8,14 +8,13 @@ const packages = [
     color: 'border-purple-500/30 bg-purple-500/5',
     badge: 'bg-purple-500/10 text-purple-500',
     description:
-      'AI engine, tool framework, plugin architecture, security primitives, sandboxed code execution, AES-256-GCM encryption, tamper-evident audit, PII detection. Minimal dependencies.',
+      'AI engine, tool framework, plugin architecture, security primitives, sandboxed code execution, tamper-evident audit, PII detection. Minimal dependencies.',
     modules: [
       'agent/ — Multi-provider AI engine',
       'agent/orchestra/ — Fan-out, race, pipeline',
       'agent/tools/ — 250+ tool definitions',
       'plugins/ — Plugin registry',
       'sandbox/ — VM, Docker, Worker threads',
-      'crypto/ — Zero-dep AES-256-GCM',
       'privacy/ — PII detection (15+ types)',
     ],
   },

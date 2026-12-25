@@ -10,30 +10,10 @@ import {
   checkSandboxHealth,
   type SandboxHealthStatus,
 } from '../sandbox/docker.js';
-import { getExecutionMode, type ExecutionMode } from '../sandbox/execution-mode.js';
+import { getExecutionMode } from '../sandbox/execution-mode.js';
 import { getLog } from '../services/get-log.js';
 
 const log = getLog('Security');
-
-/**
- * Security configuration
- */
-export interface SecurityConfig {
-  /** Require Docker for code execution (default: true in production) */
-  requireDocker: boolean;
-  /** Allow file access to home directory (default: false) */
-  allowHomeAccess: boolean;
-  /** Workspace directory for file operations */
-  workspaceDir: string;
-  /** Allowed temp directories */
-  tempDirs: string[];
-  /** Block dangerous shell commands */
-  blockDangerousCommands: boolean;
-  /** Execution mode for code tools */
-  executionMode: ExecutionMode;
-  /** Require approval for local execution (default: true) */
-  requireLocalApproval: boolean;
-}
 
 /**
  * Security status report
@@ -207,61 +187,6 @@ export async function enforceSecurityConfig(): Promise<void> {
         'Please fix the errors above.'
     );
   }
-}
-
-/**
- * Check if code execution is allowed.
- * With execution mode support:
- * - 'docker': only if Docker available
- * - 'local'/'auto': always allowed (local fallback with approval)
- */
-export async function isCodeExecutionAllowed(): Promise<{
-  allowed: boolean;
-  sandboxed: boolean;
-  reason: string;
-}> {
-  const dockerAvailable = await isDockerAvailable();
-  const executionMode = getExecutionMode();
-
-  if (dockerAvailable) {
-    return {
-      allowed: true,
-      sandboxed: true,
-      reason: 'Docker sandbox available',
-    };
-  }
-
-  // Docker not available — check execution mode
-  if (executionMode === 'local' || executionMode === 'auto') {
-    return {
-      allowed: true,
-      sandboxed: false,
-      reason: `Local execution available (mode: ${executionMode}, requires user approval)`,
-    };
-  }
-
-  // Docker-only mode, Docker not available
-  return {
-    allowed: false,
-    sandboxed: false,
-    reason:
-      'Docker is required for code execution in docker mode. Install Docker or set EXECUTION_MODE=auto.',
-  };
-}
-
-/**
- * Get the default security configuration
- */
-export function getDefaultSecurityConfig(): SecurityConfig {
-  return {
-    requireDocker: isProduction(),
-    allowHomeAccess: process.env.ALLOW_HOME_DIR_ACCESS === 'true',
-    workspaceDir: process.env.WORKSPACE_DIR ?? process.cwd(),
-    tempDirs: ['/tmp', 'C:\\Temp', process.env.TEMP ?? ''].filter(Boolean),
-    blockDangerousCommands: true,
-    executionMode: getExecutionMode(),
-    requireLocalApproval: true,
-  };
 }
 
 /**

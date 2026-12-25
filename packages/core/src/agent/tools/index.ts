@@ -46,9 +46,6 @@ export {
 export {
   TOOL_GROUPS,
   DEFAULT_ENABLED_GROUPS,
-  FAMILIAR_TOOLS,
-  getEnabledTools,
-  getToolGroups,
   getGroupsForTool,
   type ToolGroupConfig,
 } from '../tool-config.js';
@@ -127,32 +124,7 @@ import { TOOL_MAX_LIMITS, applyToolLimits } from './tool-limits.js';
 import type { ToolLimit } from './tool-limits.js';
 
 import type { ToolDefinition, ToolExecutor, ToolRegistry as IToolRegistry } from '../tools.js';
-import { qualifyToolName, getBaseName } from '../tool-namespace.js';
-
-// =============================================================================
-// TOOL SETS
-// =============================================================================
-
-/**
- * All available tool sets
- */
-export const TOOL_SETS = {
-  // Core tools
-  fileSystem: FILE_SYSTEM_TOOLS,
-  codeExecution: CODE_EXECUTION_TOOLS,
-  webFetch: WEB_FETCH_TOOLS,
-  expenseTracker: EXPENSE_TRACKER_TOOLS,
-
-  // New tool sets
-  pdf: PDF_TOOLS,
-  image: IMAGE_TOOLS,
-  email: EMAIL_TOOLS,
-  git: GIT_TOOLS,
-  audio: AUDIO_TOOLS,
-  dataExtraction: DATA_EXTRACTION_TOOLS,
-  weather: WEATHER_TOOLS,
-  utility: UTILITY_TOOLS,
-} as const;
+import { qualifyToolName } from '../tool-namespace.js';
 
 // =============================================================================
 // TOOL NAME EXPORTS
@@ -294,11 +266,6 @@ export const ALL_TOOLS: Array<{ definition: ToolDefinition; executor: ToolExecut
   ...UTILITY_TOOLS,
 ];
 
-/**
- * All tool names for quick lookup
- */
-export const ALL_TOOL_NAMES: string[] = ALL_TOOLS.map((t) => t.definition.name);
-
 // =============================================================================
 // HELPER FUNCTIONS
 // =============================================================================
@@ -311,17 +278,6 @@ export function getToolDefinitions(): ToolDefinition[] {
 }
 
 /**
- * Get tool executors as a map
- */
-export function getToolExecutors(): Map<string, ToolExecutor> {
-  const map = new Map<string, ToolExecutor>();
-  for (const tool of ALL_TOOLS) {
-    map.set(tool.definition.name, tool.executor);
-  }
-  return map;
-}
-
-/**
  * Register all tools with a ToolRegistry
  */
 export function registerAllTools(registry: IToolRegistry): void {
@@ -329,254 +285,4 @@ export function registerAllTools(registry: IToolRegistry): void {
     const qName = qualifyToolName(tool.definition.name, 'core');
     registry.register({ ...tool.definition, name: qName }, tool.executor);
   }
-}
-
-/**
- * Register specific tool sets
- */
-export function registerToolSet(registry: IToolRegistry, setName: keyof typeof TOOL_SETS): void {
-  const toolSet = TOOL_SETS[setName];
-  for (const tool of toolSet) {
-    const qName = qualifyToolName(tool.definition.name, 'core');
-    registry.register({ ...tool.definition, name: qName }, tool.executor);
-  }
-}
-
-/**
- * Get a tool by name
- */
-export function getTool(
-  name: string
-): { definition: ToolDefinition; executor: ToolExecutor } | undefined {
-  const baseName = getBaseName(name);
-  return ALL_TOOLS.find((t) => t.definition.name === baseName);
-}
-
-// =============================================================================
-// TOOL CATEGORIES
-// =============================================================================
-
-/**
- * Tool categories for UI organization
- */
-export const TOOL_CATEGORIES = {
-  // Personal Data
-  Tasks: [
-    'add_task',
-    'batch_add_tasks',
-    'list_tasks',
-    'complete_task',
-    'update_task',
-    'delete_task',
-  ],
-  Bookmarks: [
-    'add_bookmark',
-    'batch_add_bookmarks',
-    'list_bookmarks',
-    'update_bookmark',
-    'delete_bookmark',
-  ],
-  Notes: ['add_note', 'batch_add_notes', 'list_notes', 'update_note', 'delete_note'],
-  Calendar: [
-    'add_calendar_event',
-    'batch_add_calendar_events',
-    'list_calendar_events',
-    'update_calendar_event',
-    'delete_calendar_event',
-  ],
-  Contacts: [
-    'add_contact',
-    'batch_add_contacts',
-    'list_contacts',
-    'update_contact',
-    'delete_contact',
-  ],
-  Habits: [
-    'create_habit',
-    'list_habits',
-    'update_habit',
-    'delete_habit',
-    'log_habit',
-    'get_today_habits',
-    'get_habit_stats',
-    'archive_habit',
-  ],
-  Finance: [
-    'add_expense',
-    'batch_add_expenses',
-    'query_expenses',
-    'expense_summary',
-    'export_expenses',
-    'parse_receipt',
-    'update_expense',
-    'delete_expense',
-  ],
-  'Custom Data': [
-    'list_custom_tables',
-    'describe_custom_table',
-    'create_custom_table',
-    'delete_custom_table',
-    'add_custom_record',
-    'batch_add_custom_records',
-    'list_custom_records',
-    'search_custom_records',
-    'get_custom_record',
-    'update_custom_record',
-    'delete_custom_record',
-  ],
-
-  // File & Documents
-  'File System': [
-    'read_file',
-    'write_file',
-    'list_directory',
-    'search_files',
-    'download_file',
-    'get_file_info',
-    'delete_file',
-    'copy_file',
-  ],
-  PDF: ['read_pdf', 'create_pdf', 'get_pdf_info'],
-
-  // Code & Development
-  'Code Execution (Sandbox Required)': [
-    'execute_javascript',
-    'execute_python',
-    'execute_shell',
-    'compile_code',
-    'package_manager',
-  ],
-  Git: ['git_status', 'git_diff', 'git_log', 'git_commit', 'git_add', 'git_branch', 'git_checkout'],
-
-  // Web & API
-  'Web & API': ['http_request', 'fetch_web_page', 'search_web', 'call_json_api'],
-
-  // Communication
-  Email: [
-    'send_email',
-    'list_emails',
-    'read_email',
-    'delete_email',
-    'search_emails',
-    'reply_email',
-  ],
-
-  // Media
-  Image: ['analyze_image', 'generate_image', 'resize_image'],
-  Audio: ['text_to_speech', 'speech_to_text', 'translate_audio', 'get_audio_info', 'split_audio'],
-
-  // AI & NLP
-  'Data Extraction': ['extract_entities', 'extract_table_data'],
-
-  // Weather
-  Weather: ['get_weather', 'get_weather_forecast'],
-
-  // Memory & Goals
-  Memory: [
-    'create_memory',
-    'batch_create_memories',
-    'search_memories',
-    'delete_memory',
-    'list_memories',
-    'update_memory_importance',
-    'get_memory_stats',
-  ],
-  Goals: [
-    'create_goal',
-    'list_goals',
-    'update_goal',
-    'decompose_goal',
-    'get_next_actions',
-    'complete_step',
-    'get_goal_details',
-    'get_goal_stats',
-  ],
-
-  // Meta - Dynamic Tool Management
-  'Dynamic Tools': ['create_tool', 'list_custom_tools', 'delete_custom_tool', 'toggle_custom_tool'],
-
-  // Utility Tools
-  Utilities: [
-    'get_current_datetime',
-    'date_diff',
-    'date_add',
-    'calculate',
-    'calculate_statistics',
-    'convert_units',
-    'generate_uuid',
-    'generate_password',
-    'random_number',
-    'hash_text',
-    'encode_decode',
-    'count_text',
-    'extract_from_text',
-    'transform_text',
-    'compare_text',
-    'run_regex',
-    'format_json',
-    'parse_csv',
-    'generate_csv',
-    'array_operations',
-    'validate_data',
-    'get_system_info',
-  ],
-} as const;
-
-/**
- * Get tools by category
- */
-export function getToolsByCategory(): Map<string, ToolDefinition[]> {
-  const result = new Map<string, ToolDefinition[]>();
-  const toolMap = new Map(ALL_TOOLS.map((t) => [t.definition.name, t.definition]));
-
-  for (const [category, toolNames] of Object.entries(TOOL_CATEGORIES)) {
-    const categoryTools: ToolDefinition[] = [];
-    for (const name of toolNames) {
-      const tool = toolMap.get(name);
-      if (tool) {
-        categoryTools.push(tool);
-      }
-    }
-    result.set(category, categoryTools);
-  }
-
-  return result;
-}
-
-/**
- * Get category for a tool name
- */
-export function getCategoryForTool(toolName: string): string | undefined {
-  const baseName = getBaseName(toolName);
-  for (const [category, tools] of Object.entries(TOOL_CATEGORIES)) {
-    if ((tools as readonly string[]).includes(baseName)) {
-      return category;
-    }
-  }
-  return undefined;
-}
-
-// =============================================================================
-// STATISTICS
-// =============================================================================
-
-/**
- * Get tool statistics
- */
-export function getToolStats(): {
-  totalTools: number;
-  categories: number;
-  toolsByCategory: Record<string, number>;
-} {
-  const toolsByCategory: Record<string, number> = {};
-
-  for (const [category, tools] of Object.entries(TOOL_CATEGORIES)) {
-    toolsByCategory[category] = tools.length;
-  }
-
-  return {
-    totalTools: ALL_TOOLS.length,
-    categories: Object.keys(TOOL_CATEGORIES).length,
-    toolsByCategory,
-  };
 }

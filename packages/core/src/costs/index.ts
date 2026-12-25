@@ -19,7 +19,6 @@
 export type {
   AIProvider,
   BillingType,
-  ProviderBillingConfig,
   ModelPricing,
   CacheTokenCounts,
   UsageRecord,
@@ -31,7 +30,6 @@ export type {
   BudgetStatus,
   BudgetAlert,
   CostEstimate,
-  CostRecommendation,
 } from './types.js';
 
 // Model Pricing
@@ -68,14 +66,8 @@ export {
   type ModelCallMeter,
 } from './model-call-meter.js';
 
-// Recommendations
-export { generateRecommendations } from './recommendations.js';
-
 // Helpers
 export { formatCost, formatTokens } from './helpers.js';
-
-// Tools
-export * from './tools.js';
 
 // =============================================================================
 // Factory & Singleton

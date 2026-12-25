@@ -415,34 +415,6 @@ export interface CrewMember {
   joinedAt: Date;
 }
 
-export interface CrewStatusReport {
-  crew: {
-    id: string;
-    name: string;
-    status: CrewStatus;
-    coordinationPattern: CrewCoordinationPattern;
-    createdAt: Date;
-  };
-  agents: CrewAgentStatus[];
-  messagesToday: number;
-  totalCostToday: number;
-  totalCostMonth: number;
-}
-
-export interface CrewAgentStatus {
-  agentId: string;
-  name: string;
-  emoji: string;
-  role: string;
-  status: string;
-  lastHeartbeat: Date | null;
-  lastHeartbeatStatus: 'healthy' | 'has_errors' | 'never_run';
-  errorCount: number;
-  costToday: number;
-  unreadMessages: number;
-  soulVersion: number;
-}
-
 // ============================================================
 // SOUL VERSION
 // ============================================================

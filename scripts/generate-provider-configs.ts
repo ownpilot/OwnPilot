@@ -412,40 +412,6 @@ async function main() {
   }
 
   console.log(`\nDone! Generated ${generated} configs, skipped ${skipped}`);
-
-  // Generate provider IDs file (separate from main index.ts to avoid overwriting)
-  const providerIds = Object.keys(data)
-    .filter((id) => {
-      const provider = data[id];
-      return provider.models && Object.keys(provider.models).length > 0;
-    })
-    .sort();
-
-  // Update PROVIDER_IDS in the existing index.ts (stays in src/, not in data/)
-  const indexPath = path.join(
-    __dirname,
-    '..',
-    'packages',
-    'core',
-    'src',
-    'agent',
-    'providers',
-    'configs',
-    'index.ts'
-  );
-  if (fs.existsSync(indexPath)) {
-    let indexContent = fs.readFileSync(indexPath, 'utf-8');
-    // Replace the PROVIDER_IDS array
-    const idsArrayStr = JSON.stringify(providerIds, null, 2);
-    indexContent = indexContent.replace(
-      /export const PROVIDER_IDS = \[[\s\S]*?\] as const;/,
-      `export const PROVIDER_IDS = ${idsArrayStr} as const;`
-    );
-    fs.writeFileSync(indexPath, indexContent);
-    console.log('Updated PROVIDER_IDS in index.ts');
-  } else {
-    console.log('Warning: index.ts not found, skipping PROVIDER_IDS update');
-  }
 }
 
 main().catch(console.error);

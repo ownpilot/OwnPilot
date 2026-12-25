@@ -53,13 +53,7 @@ export { SandboxExecutor, createSandbox, runInSandbox } from './executor.js';
 export { WorkerSandbox, createWorkerSandbox, runInWorkerSandbox } from './worker-sandbox.js';
 
 // Execution mode configuration
-export {
-  getExecutionMode,
-  getExecutionModeConfig,
-  isLanguageAllowed,
-  type ExecutionMode,
-  type ExecutionModeConfig,
-} from './execution-mode.js';
+export { getExecutionMode, type ExecutionMode } from './execution-mode.js';
 
 // Local executor (direct host execution with security constraints)
 export {

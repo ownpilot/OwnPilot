@@ -144,6 +144,12 @@ vi.mock('../autonomy/evaluator.js', () => ({
 }));
 
 vi.mock('../autonomy/engine.js', () => ({
+  DEFAULT_ACTION_COOLDOWNS: {
+    create_memory: 30,
+    update_goal_progress: 60,
+    send_notification: 15,
+    run_memory_cleanup: 360,
+  },
   DEFAULT_PULSE_DIRECTIVES: {
     disabledRules: [],
     blockedActions: [],
@@ -168,15 +174,6 @@ vi.mock('../autonomy/engine.js', () => ({
   getAutonomyEngine: vi.fn(() => {
     throw new Error('Engine not initialized');
   }),
-}));
-
-vi.mock('../autonomy/executor.js', () => ({
-  DEFAULT_ACTION_COOLDOWNS: {
-    create_memory: 30,
-    update_goal_progress: 60,
-    send_notification: 15,
-    run_memory_cleanup: 360,
-  },
 }));
 
 // Import after mocks

@@ -122,20 +122,15 @@ userBus.emit('created', data); // Emits 'user.created'
 
 ### Privacy & Security
 
-PII detection and redaction for sensitive data:
+PII detection for sensitive data:
 
 ```typescript
-import { PIIDetector, PIIRedactor, validateEmail, validateUrl } from '@ownpilot/core';
+import { PIIDetector, validateEmail, validateUrl } from '@ownpilot/core';
 
 // Detect PII
 const detector = new PIIDetector();
 const findings = detector.detect('My email is john@example.com');
 // findings: [{ type: 'email', value: 'john@example.com', ... }]
-
-// Redact PII
-const redactor = new PIIRedactor();
-const safe = redactor.redact('My SSN is 123-45-6789');
-// safe: 'My SSN is [REDACTED:SSN]'
 
 // Validate inputs
 validateEmail('user@example.com'); // throws if invalid
@@ -338,7 +333,7 @@ pnpm typecheck
 
 - **17 test files** covering core utilities
 - **367 tests** with 100% pass rate
-- **Key modules tested**: Agent tools, event system, privacy, types, crypto
+- **Key modules tested**: Agent tools, event system, privacy, types
 
 ## Development
 
@@ -362,7 +357,6 @@ core/
 │   │   └── memory.ts    # Agent memory system
 │   ├── events/          # Event bus system
 │   ├── privacy/         # PII detection/redaction
-│   ├── crypto/          # Cryptographic utilities
 │   ├── services/        # Service interfaces
 │   ├── types/           # TypeScript utilities
 │   └── index.ts         # Public API exports
@@ -447,18 +441,6 @@ try {
 } catch (err) {
   // Handle validation error
 }
-```
-
-### PII Protection
-
-Use redaction for logging sensitive data:
-
-```typescript
-import { PIIRedactor } from '@ownpilot/core';
-
-const redactor = new PIIRedactor();
-const safeLog = redactor.redact(userMessage);
-console.log(safeLog); // PII replaced with [REDACTED:type]
 ```
 
 ### Sandboxed Execution

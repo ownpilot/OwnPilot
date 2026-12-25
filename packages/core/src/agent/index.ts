@@ -67,11 +67,7 @@ export {
 export {
   TOOL_GROUPS,
   DEFAULT_ENABLED_GROUPS,
-  FAMILIAR_TOOLS,
-  getEnabledTools,
-  getToolGroups,
   getGroupsForTool,
-  getToolStats,
   type ToolGroupConfig,
 } from './tool-config.js';
 
@@ -108,14 +104,9 @@ export {
   CODE_EXECUTION_TOOLS,
   WEB_FETCH_TOOLS,
   ALL_TOOLS,
-  TOOL_SETS,
-  TOOL_CATEGORIES,
   // Tool helpers
   getToolDefinitions,
-  getToolExecutors,
   registerAllTools,
-  registerToolSet,
-  getToolsByCategory,
   // Definition-only tools (executors in gateway)
   CUSTOM_DATA_TOOLS,
   CUSTOM_DATA_TOOL_NAMES,
@@ -204,9 +195,6 @@ export {
   type ModelCapability,
   type ProviderFeatures,
   type ProviderType,
-  // Provider IDs
-  PROVIDER_IDS,
-  type ProviderId,
   // Config loaders
   loadProviderConfig,
   getProviderConfig,
@@ -214,12 +202,6 @@ export {
   getAvailableProviders,
   getAllProviderConfigs,
   resolveProviderConfig,
-  getConfiguredProviders,
-  findModels,
-  selectBestModel,
-  getCheapestModel,
-  getFastestModel,
-  getSmartestModel,
   clearConfigCache,
   // Auth abstraction (OAuth / session_token / api_key)
   getAuthHeader,
@@ -256,9 +238,6 @@ export {
   createOpenAICompatibleProvider,
 } from './providers/openai-compatible.js';
 
-// Zhipu Provider
-export { createZhipuProvider, type ZhipuProvider } from './providers/zhipu.js';
-
 // Google Provider
 export { GoogleProvider, createGoogleProvider } from './providers/google.js';
 
@@ -278,28 +257,9 @@ export {
 export {
   FallbackProvider,
   createFallbackProvider,
-  createProviderWithFallbacks,
   type FallbackProviderConfig,
+  createProviderWithFallbacks,
 } from './providers/fallback.js';
-
-// Permission System
-export {
-  // Types
-  type PermissionLevel,
-  type ToolCategory,
-  type ToolPermissionConfig,
-  type UserPermissions,
-  type PermissionCheckResult,
-  type PermissionPolicy,
-  // Constants
-  DEFAULT_TOOL_PERMISSIONS,
-  DEFAULT_PERMISSION_POLICY,
-  // Utilities
-  hasPermissionLevel,
-  getHighestPermissionLevel,
-  // Class
-  PermissionChecker,
-} from './permissions.js';
 
 // Retry mechanism for AI provider calls
 export {
@@ -361,8 +321,6 @@ export type {
   CrewCoordinationPattern,
   CrewStatus,
   CrewMember,
-  CrewStatusReport,
-  CrewAgentStatus,
   SoulVersion,
   AgentMessageType,
   MessagePriority,
@@ -411,12 +369,4 @@ export {
 } from './debug.js';
 
 // Agent Lifecycle Abstraction (unified interface for all 6 agent types)
-export type {
-  AgentType,
-  UnifiedAgentState,
-  ResourceMetrics,
-  AgentInput,
-  AgentResult,
-  IAgentLifecycle,
-} from './lifecycle.js';
-export { BaseAgentLifecycle } from './lifecycle.js';
+export type { AgentType, UnifiedAgentState, ResourceMetrics } from './lifecycle.js';

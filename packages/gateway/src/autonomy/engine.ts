@@ -27,7 +27,6 @@ import {
   type RuleThresholds,
 } from './evaluator.js';
 import type { Signal } from './evaluator.js';
-import { DEFAULT_ACTION_COOLDOWNS, type ActionCooldowns } from './executor.js';
 import { getPulseSystemPrompt, buildPulseUserMessage } from './prompt.js';
 import { reportPulseResult } from './reporter.js';
 import { createAutonomyLogRepo } from '../db/repositories/autonomy-log.js';
@@ -45,6 +44,21 @@ import { validateBody, pulseSettingsSchema } from '../middleware/validation.js';
 import { getLog } from '../services/log.js';
 
 const log = getLog('AutonomyEngine');
+
+/** Minutes to wait before the same kind of action runs again. */
+interface ActionCooldowns {
+  create_memory: number;
+  update_goal_progress: number;
+  send_notification: number;
+  run_memory_cleanup: number;
+}
+
+export const DEFAULT_ACTION_COOLDOWNS: ActionCooldowns = {
+  create_memory: 30,
+  update_goal_progress: 60,
+  send_notification: 15,
+  run_memory_cleanup: 360,
+};
 
 // ============================================================================
 // Pulse Directives

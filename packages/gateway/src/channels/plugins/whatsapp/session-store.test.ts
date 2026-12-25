@@ -38,7 +38,7 @@ vi.mock('../../../services/log.js', () => ({
   getLog: vi.fn(() => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() })),
 }));
 
-import { getSessionDir, loadAuthState, hasSession, clearSession } from './session-store.js';
+import { getSessionDir, clearSession } from './session-store.js';
 
 // ---------------------------------------------------------------------------
 // Tests
@@ -70,62 +70,6 @@ describe('getSessionDir', () => {
   it('allows alphanumeric and safe chars unchanged', () => {
     const dir = getSessionDir('plugin-1.2_3');
     expect(dir).toContain('plugin-1.2_3');
-  });
-});
-
-describe('loadAuthState', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockGetDataPath.mockReturnValue('/app-data');
-    mockMkdir.mockResolvedValue(undefined);
-    mockUseMultiFileAuthState.mockResolvedValue({
-      state: { creds: {}, keys: {} },
-      saveCreds: vi.fn(),
-    });
-  });
-
-  it('creates the session directory', async () => {
-    await loadAuthState('test-plugin');
-    expect(mockMkdir).toHaveBeenCalledWith(expect.stringContaining('test-plugin'), {
-      recursive: true,
-    });
-  });
-
-  it('calls useMultiFileAuthState with session dir', async () => {
-    await loadAuthState('test-plugin');
-    expect(mockUseMultiFileAuthState).toHaveBeenCalledWith(expect.stringContaining('test-plugin'));
-  });
-
-  it('returns state, saveCreds, and sessionDir', async () => {
-    const mockSaveCreds = vi.fn();
-    mockUseMultiFileAuthState.mockResolvedValue({
-      state: { creds: { me: { id: '123' } }, keys: {} },
-      saveCreds: mockSaveCreds,
-    });
-
-    const result = await loadAuthState('test-plugin');
-
-    expect(result.state).toBeDefined();
-    expect(result.saveCreds).toBe(mockSaveCreds);
-    expect(result.sessionDir).toContain('test-plugin');
-  });
-});
-
-describe('hasSession', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockGetDataPath.mockReturnValue('/app-data');
-  });
-
-  it('returns true when creds.json exists', () => {
-    mockExistsSync.mockReturnValue(true);
-    expect(hasSession('my-plugin')).toBe(true);
-    expect(mockExistsSync).toHaveBeenCalledWith(expect.stringContaining('creds.json'));
-  });
-
-  it('returns false when creds.json does not exist', () => {
-    mockExistsSync.mockReturnValue(false);
-    expect(hasSession('my-plugin')).toBe(false);
   });
 });
 

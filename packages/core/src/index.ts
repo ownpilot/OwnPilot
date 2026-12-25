@@ -2,16 +2,13 @@
  * @ownpilot/core
  *
  * Secure AI agent engine and tool framework.
- * Core crypto/sandbox use only Node.js built-ins.
+ * The sandbox uses only Node.js built-ins.
  *
  * @packageDocumentation
  */
 
 // Types
 export * from './types/index.js';
-
-// Crypto
-export * from './crypto/index.js';
 
 // Audit
 export * from './audit/index.js';
@@ -25,13 +22,10 @@ export * from './sandbox/index.js';
 // Agent
 export * from './agent/index.js';
 
-// Credentials
-export * from './credentials/index.js';
-
 // Scheduler
 export * from './scheduler/index.js';
 
-// Secure Memory
+// Memory
 export * from './memory/index.js';
 
 // Events
@@ -39,9 +33,6 @@ export * from './events/index.js';
 
 // Plugins
 export * from './plugins/index.js';
-
-// Assistant
-export * from './assistant/index.js';
 
 // Services (ServiceRegistry, interfaces, tokens, media, weather)
 export * from './services/index.js';

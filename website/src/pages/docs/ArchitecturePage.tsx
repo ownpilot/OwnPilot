@@ -86,9 +86,6 @@ export function ArchitecturePage() {
           <code>sandbox/</code> — 5 implementations: VM, Docker, Worker threads, Local, Scoped APIs
         </li>
         <li>
-          <code>crypto/</code> — PBKDF2, AES-256-GCM, RSA, SHA256 — zero dependency
-        </li>
-        <li>
           <code>privacy/</code> — PII detection (15+ categories)
         </li>
         <li>

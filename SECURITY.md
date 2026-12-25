@@ -35,18 +35,18 @@ OwnPilot implements multiple layers of security:
 
 ### Encryption & Privacy
 
-- **AES-256-GCM** encryption for personal memories with PBKDF2 key derivation
-- **PII detection** across 15+ categories (SSN, credit cards, emails, phone numbers, etc.)
-- Zero-dependency crypto implementation using only Node.js built-ins
+- API keys and service settings in the Config Center are stored **AES-256-GCM** encrypted, using only Node.js built-ins
+- Other data, including memories and conversations, is stored as plain text in your database
+- **PII detection** in the browser tool warns when a form is filled with personal data (SSN, credit cards, emails, phone numbers, etc.)
 
 ### Rate Limiting
 
-- Sliding window algorithm with configurable window, max requests, and burst limit
+- Fixed window algorithm with configurable window, max requests, and burst limit
 - Per-IP tracking with standard `X-RateLimit-*` response headers
 
 ### Audit
 
-- Tamper-evident hash chain logging for audit trail verification
+- Audit log entries are linked in a hash chain, so an edited entry can be detected. Nothing checks the chain automatically
 
 ## Deployment Hardening (exposed gateways)
 

@@ -27,8 +27,6 @@ import {
   boostMemorySchema,
   decayMemoriesSchema,
   cleanupMemoriesSchema,
-  createExpenseSchema,
-  updateExpenseSchema,
   createCustomTableSchema,
   updateCustomTableSchema,
   createCustomRecordSchema,
@@ -1179,105 +1177,6 @@ describe('cleanupMemoriesSchema', () => {
 
   it('rejects minImportance over 1', () => {
     expect(cleanupMemoriesSchema.safeParse({ minImportance: 1.1 }).success).toBe(false);
-  });
-});
-
-// ─── Expense Schemas ──────────────────────────────────────────────
-
-describe('createExpenseSchema', () => {
-  const validExpense = {
-    amount: 42.5,
-    category: 'food' as const,
-    description: 'Lunch',
-  };
-
-  it('accepts valid minimal expense', () => {
-    expect(createExpenseSchema.safeParse(validExpense).success).toBe(true);
-  });
-
-  it('accepts expense with all optional fields', () => {
-    const result = createExpenseSchema.safeParse({
-      ...validExpense,
-      date: '2025-01-15',
-      currency: 'USD',
-      paymentMethod: 'credit_card',
-      tags: ['meal', 'work'],
-      notes: 'Business lunch',
-    });
-    expect(result.success).toBe(true);
-  });
-
-  it('accepts all valid category values', () => {
-    const categories = [
-      'food',
-      'transport',
-      'utilities',
-      'entertainment',
-      'shopping',
-      'health',
-      'education',
-      'travel',
-      'subscription',
-      'housing',
-      'other',
-    ] as const;
-    for (const category of categories) {
-      expect(createExpenseSchema.safeParse({ ...validExpense, category }).success).toBe(true);
-    }
-  });
-
-  it('rejects invalid category', () => {
-    expect(createExpenseSchema.safeParse({ ...validExpense, category: 'groceries' }).success).toBe(
-      false
-    );
-    expect(createExpenseSchema.safeParse({ ...validExpense, category: 'misc' }).success).toBe(
-      false
-    );
-  });
-
-  it('rejects negative amount', () => {
-    expect(createExpenseSchema.safeParse({ ...validExpense, amount: -10 }).success).toBe(false);
-  });
-
-  it('rejects zero amount (positive required)', () => {
-    expect(createExpenseSchema.safeParse({ ...validExpense, amount: 0 }).success).toBe(false);
-  });
-
-  it('accepts very small positive amount', () => {
-    expect(createExpenseSchema.safeParse({ ...validExpense, amount: 0.01 }).success).toBe(true);
-  });
-
-  it('rejects empty description', () => {
-    expect(createExpenseSchema.safeParse({ ...validExpense, description: '' }).success).toBe(false);
-  });
-
-  it('rejects description over 1000 characters', () => {
-    expect(
-      createExpenseSchema.safeParse({ ...validExpense, description: 'd'.repeat(1001) }).success
-    ).toBe(false);
-  });
-
-  it('rejects tags over 20 items', () => {
-    const tags = Array.from({ length: 21 }, (_, i) => `tag${i}`);
-    expect(createExpenseSchema.safeParse({ ...validExpense, tags }).success).toBe(false);
-  });
-});
-
-describe('updateExpenseSchema', () => {
-  it('accepts empty object (all optional)', () => {
-    expect(updateExpenseSchema.safeParse({}).success).toBe(true);
-  });
-
-  it('accepts partial update', () => {
-    expect(updateExpenseSchema.safeParse({ amount: 99.99 }).success).toBe(true);
-  });
-
-  it('still rejects negative amount', () => {
-    expect(updateExpenseSchema.safeParse({ amount: -5 }).success).toBe(false);
-  });
-
-  it('still rejects invalid category', () => {
-    expect(updateExpenseSchema.safeParse({ category: 'invalid' }).success).toBe(false);
   });
 });
 

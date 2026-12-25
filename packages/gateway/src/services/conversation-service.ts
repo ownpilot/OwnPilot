@@ -316,49 +316,6 @@ export class ConversationService {
 }
 
 // ─────────────────────────────────────────────
-// Standalone helpers (backwards compat for callers that don't
-// want to instantiate ConversationService directly)
-// ─────────────────────────────────────────────
-
-/** Broadcast chat history update to WebSocket clients. */
-export function broadcastChatUpdate(conversation: {
-  id: string;
-  title: string | null;
-  messageCount: number;
-  messageDelta?: number;
-}): void {
-  wsGateway.broadcast('chat:history:updated', {
-    conversationId: conversation.id,
-    title: conversation.title ?? '',
-    source: 'web',
-    messageCount: conversation.messageCount + (conversation.messageDelta ?? 2),
-  });
-}
-
-/**
- * Save messages + log to DB.
- * Convenience wrapper for legacy call sites — userId is in params, not constructor.
- */
-export async function saveChatToDatabase(
-  params: SaveChatParams & { userId: string }
-): Promise<void> {
-  const { userId, ...rest } = params;
-  await new ConversationService(userId).saveChat(rest);
-}
-
-/**
- * Save streaming chat (messages + log) to DB.
- * Convenience wrapper for legacy call sites — userId is in params, not constructor.
- */
-export async function saveStreamingChat(
-  state: StreamState,
-  params: SaveStreamingParams & { userId: string }
-): Promise<void> {
-  const { userId, ...rest } = params;
-  await new ConversationService(userId).saveStreamingChat(state, rest);
-}
-
-// ─────────────────────────────────────────────
 // Channel session clear (not user-scoped)
 // ─────────────────────────────────────────────
 

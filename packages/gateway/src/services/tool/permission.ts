@@ -230,23 +230,6 @@ export async function checkToolPermission(
 }
 
 /**
- * Filter a list of tool names to only those allowed for the given user and context.
- */
-export async function filterAllowedTools(
-  userId: string,
-  toolNames: string[],
-  context: ToolExecContext
-): Promise<string[]> {
-  const results = await Promise.all(
-    toolNames.map(async (name) => {
-      const result = await checkToolPermission(userId, name, context);
-      return result.allowed ? name : null;
-    })
-  );
-  return results.filter((name): name is string => name !== null);
-}
-
-/**
  * Reset lazy-loaded dependencies (for testing).
  */
 export function resetToolPermissionService(): void {

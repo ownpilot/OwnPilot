@@ -148,36 +148,3 @@ export async function validateJWT(
 
   return payload as { sub: string; exp?: number; [key: string]: unknown };
 }
-
-/**
- * Optional auth - sets user if present but doesn't require it
- */
-export function createOptionalAuthMiddleware(config: AuthConfig) {
-  return createMiddleware(async (c, next) => {
-    if (config.type === 'none') {
-      return next();
-    }
-
-    const authHeader = c.req.header('Authorization');
-
-    if (config.type === 'api-key') {
-      const apiKey = authHeader?.startsWith('Bearer ')
-        ? authHeader.slice(7)
-        : c.req.header('X-API-Key');
-
-      if (apiKey && config.apiKeys?.length && apiKeyMatches(apiKey, config.apiKeys)) {
-        c.set('userId', `apikey:${apiKey.slice(0, 8)}...`);
-      }
-    } else if (config.type === 'jwt' && config.jwtSecret && authHeader?.startsWith('Bearer ')) {
-      try {
-        const payload = await validateJWT(authHeader.slice(7), config.jwtSecret);
-        c.set('userId', payload.sub);
-        c.set('jwtPayload', payload);
-      } catch {
-        // Ignore invalid tokens in optional auth
-      }
-    }
-
-    return next();
-  });
-}

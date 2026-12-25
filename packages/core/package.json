@@ -23,12 +23,6 @@
         "default": "./dist/types/index.js"
       }
     },
-    "./crypto": {
-      "import": {
-        "types": "./dist/crypto/index.d.ts",
-        "default": "./dist/crypto/index.js"
-      }
-    },
     "./audit": {
       "import": {
         "types": "./dist/audit/index.d.ts",
@@ -39,18 +33,6 @@
       "import": {
         "types": "./dist/privacy/index.d.ts",
         "default": "./dist/privacy/index.js"
-      }
-    },
-    "./plugin": {
-      "import": {
-        "types": "./dist/plugin/index.d.ts",
-        "default": "./dist/plugin/index.js"
-      }
-    },
-    "./gateway": {
-      "import": {
-        "types": "./dist/gateway/index.d.ts",
-        "default": "./dist/gateway/index.js"
       }
     },
     "./agent": {
@@ -119,12 +101,6 @@
         "default": "./dist/channels/index.js"
       }
     },
-    "./credentials": {
-      "import": {
-        "types": "./dist/credentials/index.d.ts",
-        "default": "./dist/credentials/index.js"
-      }
-    },
     "./scheduler": {
       "import": {
         "types": "./dist/scheduler/index.d.ts",
@@ -153,12 +129,6 @@
       "import": {
         "types": "./dist/costs/index.d.ts",
         "default": "./dist/costs/index.js"
-      }
-    },
-    "./assistant": {
-      "import": {
-        "types": "./dist/assistant/index.d.ts",
-        "default": "./dist/assistant/index.js"
       }
     },
     "./version": {

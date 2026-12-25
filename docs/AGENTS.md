@@ -24,9 +24,6 @@ This document provides a comprehensive reference for the OwnPilot agent system. 
    - [MemoryInjector](#memoryinjector)
    - [Memory Injection Flow](#memory-injection-flow)
 7. [Permission System](#permission-system)
-   - [Permission Levels and Categories](#permission-levels-and-categories)
-   - [PermissionChecker](#permissionchecker)
-   - [Rate Limiting](#rate-limiting)
 8. [Provider System](#provider-system)
    - [IProvider Interface](#iprovider-interface)
    - [Built-in Providers](#built-in-providers)
@@ -447,108 +444,14 @@ basePrompt + memoryContext + goalContext -> injectMemoryIntoPrompt() -> enriched
 
 ## Permission System
 
-**File:** `packages/core/src/agent/permissions.ts`
+Every tool call passes two checks:
 
-### Permission Levels and Categories
+| Check             | Where                                                                         | What it decides                                                                                                                                                                                                                                                   |
+| ----------------- | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Autonomy settings | `checkToolCallApproval()` in `packages/gateway/src/assistant/orchestrator.ts` | Blocked tools, tools that need confirmation and the risk level. It is the default of every chat agent (`checkOwnerApproval` in `services/agent/cache.ts`), so scheduled runs follow it too. Where nobody can be asked, a tool that needs confirmation is refused. |
+| Tool permissions  | `checkToolPermission()` in `packages/gateway/src/services/tool/permission.ts` | Enabled tool groups, code execution permissions, CLI tool policies and the tools a skill may use.                                                                                                                                                                 |
 
-**Permission hierarchy (ascending privilege):**
-
-```
-none -> read -> write -> execute -> admin
-```
-
-**Tool categories:**
-
-| Category        | Description                 | Example tools                                              |
-| --------------- | --------------------------- | ---------------------------------------------------------- |
-| `file_read`     | Read files and directories  | `read_file`, `list_directory`, `search_files`, `file_info` |
-| `file_write`    | Create or modify files      | `write_file`, `download_file`, `copy_file`                 |
-| `file_delete`   | Delete files or directories | `delete_file`                                              |
-| `code_execute`  | Run code in sandbox         | `execute_javascript`, `execute_python`, `compile_code`     |
-| `network_read`  | HTTP GET, fetch pages       | `http_request`, `fetch_web_page`, `search_web`, `json_api` |
-| `network_write` | HTTP POST/PUT/DELETE        | (network write operations)                                 |
-| `system`        | System commands             | `execute_shell`, `package_manager`                         |
-| `memory`        | Memory management           | `memory_store`, `memory_recall`                            |
-| `custom`        | Plugin and custom tools     | (user-defined tools)                                       |
-
-### PermissionChecker
-
-```typescript
-class PermissionChecker {
-  constructor(policy?: PermissionPolicy);
-
-  check(
-    toolName: string,
-    context: ToolContext,
-    args?: Record<string, unknown>
-  ): PermissionCheckResult;
-  recordUsage(
-    toolName: string,
-    context: ToolContext,
-    result: PermissionCheckResult,
-    args?: Record<string, unknown>
-  ): void;
-  getToolConfig(toolName: string): ToolPermissionConfig | undefined;
-  updatePolicy(updates: Partial<PermissionPolicy>): PermissionPolicy;
-  addUserPermissions(userId: string, permissions: Omit<UserPermissions, 'userId'>): void;
-}
-```
-
-**Permission check sequence:**
-
-1. Look up tool configuration in the policy.
-2. If tool is unknown, deny access.
-3. Get user permissions (user-specific or default).
-4. If tool is in `deniedTools`, deny.
-5. If tool is in `allowedTools`, skip level and category checks.
-6. Check permission level: user level must be >= tool required level.
-7. Check category: tool category must be in user's allowed categories.
-8. Check path restrictions (for file tools): file path must start with an allowed path.
-9. Check host restrictions (for network tools): hostname must match allowed hosts.
-10. Check rate limit: per-user, per-tool, 60-second sliding window.
-11. Determine if confirmation is required.
-
-**PermissionCheckResult:**
-
-```typescript
-interface PermissionCheckResult {
-  allowed: boolean;
-  reason?: string; // Reason for denial
-  requiresConfirmation?: boolean; // Whether user must confirm
-  context?: Record<string, unknown>;
-}
-```
-
-### Rate Limiting
-
-Rate limits are enforced per `userId:toolName` key with a 60-second sliding window. When a tool has a `rateLimit` configured, the checker tracks call counts and resets them after one minute. If the global `globalRateLimit` is set (default: 60 calls/minute), it applies to all tools.
-
-Tool-specific rate limits from the default configuration:
-
-| Tool                 | Rate Limit (calls/min) |
-| -------------------- | ---------------------- |
-| `execute_javascript` | 10                     |
-| `execute_python`     | 10                     |
-| `execute_shell`      | 5                      |
-| `compile_code`       | 5                      |
-| `package_manager`    | 3                      |
-| `search_web`         | 20                     |
-
-**Factory functions:**
-
-```typescript
-// Default policy (read-only by default)
-createPermissionChecker(policy?: Partial<PermissionPolicy>): PermissionChecker;
-
-// Read-only (file_read + memory only)
-createRestrictiveChecker(): PermissionChecker;
-
-// Full access (all categories, admin level)
-createPermissiveChecker(): PermissionChecker;
-
-// Wrap a tool executor with permission checking
-withPermissionCheck(toolName, executor, checker): WrappedExecutor;
-```
+Claws and soul agents run under their own policy instead of the autonomy settings: `DefaultPermissionGate` in `packages/gateway/src/services/permission/gate.ts`.
 
 ---
 
@@ -995,9 +898,8 @@ interface TokenUsage {
 | `packages/core/src/agent/prompt-composer.ts`             | `PromptComposer`, `WorkspaceContext`, `TimeContext`, `AgentCapabilities`                      |
 | `packages/core/src/agent/memory-injector.ts`             | `MemoryInjector`, `injectMemoryIntoPrompt()`, `createEnhancedAgentPrompt()`                   |
 | `packages/core/src/agent/memory.ts`                      | `ConversationMemory`, `createMemory()`                                                        |
-| `packages/core/src/agent/permissions.ts`                 | `PermissionChecker`, permission levels, categories, policies                                  |
 | `packages/core/src/agent/tools.ts`                       | `ToolRegistry`, `registerCoreTools()`                                                         |
-| `packages/core/src/agent/tools/index.ts`                 | All tool exports, `registerAllTools()`, `TOOL_CATEGORIES`, `TOOL_SETS`                        |
+| `packages/core/src/agent/tools/index.ts`                 | All tool exports, `registerAllTools()`                                                        |
 | `packages/core/src/agent/tools/dynamic-tools.ts`         | Meta-tools: `search_tools`, `get_tool_help`, `use_tool`, `create_tool`                        |
 | `packages/core/src/agent/tools/tool-tags.ts`             | Hidden search tags for tool discovery                                                         |
 | `packages/core/src/agent/tools/tool-limits.ts`           | Maximum parameter limits for list-returning tools                                             |

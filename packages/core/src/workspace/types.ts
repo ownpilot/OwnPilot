@@ -15,11 +15,6 @@ export type NetworkPolicy = 'none' | 'restricted' | 'egress' | 'full';
 export type ContainerStatus = 'stopped' | 'starting' | 'running' | 'stopping' | 'error';
 
 /**
- * Workspace status
- */
-export type WorkspaceStatus = 'active' | 'suspended' | 'deleted';
-
-/**
  * Execution status
  */
 export type ExecutionStatus =
@@ -64,36 +59,6 @@ export const DEFAULT_CONTAINER_CONFIG: ContainerConfig = {
 };
 
 /**
- * User workspace
- */
-export interface UserWorkspace {
-  /** Unique workspace ID */
-  id: string;
-  /** Owner user ID */
-  userId: string;
-  /** Workspace name */
-  name: string;
-  /** Optional description */
-  description?: string;
-  /** Workspace status */
-  status: WorkspaceStatus;
-  /** Path to workspace storage */
-  storagePath: string;
-  /** Container configuration */
-  containerConfig: ContainerConfig;
-  /** Current container ID (if running) */
-  containerId?: string;
-  /** Current container status */
-  containerStatus: ContainerStatus;
-  /** Creation timestamp */
-  createdAt: Date;
-  /** Last update timestamp */
-  updatedAt: Date;
-  /** Last activity timestamp */
-  lastActivityAt?: Date;
-}
-
-/**
  * Create workspace request
  */
 export interface CreateWorkspaceRequest {
@@ -120,34 +85,6 @@ export interface UpdateWorkspaceRequest {
 }
 
 /**
- * User container info
- */
-export interface UserContainer {
-  /** Internal ID */
-  id: string;
-  /** Associated workspace ID */
-  workspaceId: string;
-  /** Owner user ID */
-  userId: string;
-  /** Docker container ID */
-  containerId: string;
-  /** Docker image used */
-  image: string;
-  /** Container status */
-  status: ContainerStatus;
-  /** Resource allocation */
-  memoryMB: number;
-  cpuCores: number;
-  networkPolicy: NetworkPolicy;
-  /** Started timestamp */
-  startedAt: Date;
-  /** Last activity timestamp */
-  lastActivityAt?: Date;
-  /** Stopped timestamp (if stopped) */
-  stoppedAt?: Date;
-}
-
-/**
  * Code execution request
  */
 export interface ExecuteCodeRequest {
@@ -163,44 +100,6 @@ export interface ExecuteCodeRequest {
   workingDir?: string;
   /** Files to create before execution (optional) */
   files?: Array<{ path: string; content: string }>;
-}
-
-/**
- * Code execution record
- */
-export interface CodeExecution {
-  /** Execution ID */
-  id: string;
-  /** Workspace ID */
-  workspaceId: string;
-  /** User ID */
-  userId: string;
-  /** Container ID used (if any) */
-  containerId?: string;
-  /** Programming language */
-  language: ExecutionLanguage;
-  /** Code hash (SHA256) */
-  codeHash: string;
-  /** Execution status */
-  status: ExecutionStatus;
-  /** Standard output */
-  stdout?: string;
-  /** Standard error */
-  stderr?: string;
-  /** Exit code */
-  exitCode?: number;
-  /** Error message (if failed) */
-  error?: string;
-  /** Execution time in ms */
-  executionTimeMs?: number;
-  /** Memory used in MB */
-  memoryUsedMB?: number;
-  /** Created timestamp */
-  createdAt: Date;
-  /** Started timestamp */
-  startedAt?: Date;
-  /** Completed timestamp */
-  completedAt?: Date;
 }
 
 /**
@@ -270,34 +169,6 @@ export interface FileInfo {
   /** Last modified timestamp */
   modifiedAt: Date;
   /** Created timestamp */
-  createdAt: Date;
-}
-
-/**
- * Workspace audit log entry
- */
-export interface WorkspaceAuditEntry {
-  /** Entry ID */
-  id: string;
-  /** User ID */
-  userId: string;
-  /** Workspace ID (optional) */
-  workspaceId?: string;
-  /** Action performed */
-  action: 'create' | 'read' | 'write' | 'delete' | 'execute' | 'start' | 'stop';
-  /** Resource type */
-  resourceType: 'workspace' | 'file' | 'container' | 'execution';
-  /** Resource path or ID */
-  resource?: string;
-  /** Was successful */
-  success: boolean;
-  /** Error message (if failed) */
-  error?: string;
-  /** Client IP address */
-  ipAddress?: string;
-  /** User agent */
-  userAgent?: string;
-  /** Timestamp */
   createdAt: Date;
 }
 

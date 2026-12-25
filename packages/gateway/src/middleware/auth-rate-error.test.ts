@@ -1,7 +1,7 @@
 /**
  * Comprehensive tests for auth, rate-limit, and error-handler middleware.
  *
- * Covers: createAuthMiddleware, createOptionalAuthMiddleware,
+ * Covers: createAuthMiddleware,
  *         createRateLimitMiddleware, createSlidingWindowRateLimiter,
  *         stopAllRateLimiters, errorHandler, notFoundHandler
  */
@@ -22,19 +22,11 @@ vi.hoisted(() => {
 });
 
 // ---------------------------------------------------------------------------
-// Mocks
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
 // SUT imports (after mocks)
 // ---------------------------------------------------------------------------
 
-import { createAuthMiddleware, createOptionalAuthMiddleware } from './auth.js';
-import {
-  createRateLimitMiddleware,
-  createSlidingWindowRateLimiter,
-  stopAllRateLimiters,
-} from './rate-limit.js';
+import { createAuthMiddleware } from './auth.js';
+import { createRateLimitMiddleware, stopAllRateLimiters } from './rate-limit.js';
 import { errorHandler, notFoundHandler } from './error-handler.js';
 
 // ---------------------------------------------------------------------------
@@ -306,104 +298,6 @@ describe('createAuthMiddleware', () => {
 });
 
 // ==========================================================================
-// OPTIONAL AUTH MIDDLEWARE
-// ==========================================================================
-
-describe('createOptionalAuthMiddleware', () => {
-  it('should pass through when no auth is provided (api-key mode)', async () => {
-    const app = new Hono();
-    app.use('*', createOptionalAuthMiddleware({ type: 'api-key', apiKeys: ['key-123456789'] }));
-    app.get('/test', (c) => c.json({ userId: c.get('userId') ?? null }));
-
-    const res = await app.request('/test');
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.userId).toBeNull();
-  });
-
-  it('should set userId when a valid api-key is provided', async () => {
-    const key = 'key-123456789';
-    const app = new Hono();
-    app.use('*', createOptionalAuthMiddleware({ type: 'api-key', apiKeys: [key] }));
-    app.get('/test', (c) => c.json({ userId: c.get('userId') ?? null }));
-
-    const res = await app.request('/test', {
-      headers: { 'X-API-Key': key },
-    });
-
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.userId).toBe(`apikey:${key.slice(0, 8)}...`);
-  });
-
-  it('should not set userId for an invalid api-key', async () => {
-    const app = new Hono();
-    app.use('*', createOptionalAuthMiddleware({ type: 'api-key', apiKeys: ['real-key-long'] }));
-    app.get('/test', (c) => c.json({ userId: c.get('userId') ?? null }));
-
-    const res = await app.request('/test', {
-      headers: { 'X-API-Key': 'fake-key-long' },
-    });
-
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.userId).toBeNull();
-  });
-
-  it('should pass through with type none', async () => {
-    const app = new Hono();
-    app.use('*', createOptionalAuthMiddleware({ type: 'none' }));
-    app.get('/test', (c) => c.json({ ok: true }));
-
-    const res = await app.request('/test');
-    expect(res.status).toBe(200);
-  });
-
-  it('should set userId and jwtPayload with a valid JWT', async () => {
-    const app = new Hono();
-    app.use('*', createOptionalAuthMiddleware({ type: 'jwt', jwtSecret: JWT_SECRET }));
-    app.get('/test', (c) =>
-      c.json({ userId: c.get('userId') ?? null, payload: c.get('jwtPayload') ?? null })
-    );
-
-    const token = await signToken({ sub: 'user-opt-1' });
-    const res = await app.request('/test', {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.userId).toBe('user-opt-1');
-    expect(body.payload).not.toBeNull();
-  });
-
-  it('should pass through with an invalid JWT without blocking', async () => {
-    const app = new Hono();
-    app.use('*', createOptionalAuthMiddleware({ type: 'jwt', jwtSecret: JWT_SECRET }));
-    app.get('/test', (c) => c.json({ userId: c.get('userId') ?? null }));
-
-    const res = await app.request('/test', {
-      headers: { Authorization: 'Bearer invalid.token.here' },
-    });
-
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.userId).toBeNull();
-  });
-
-  it('should pass through without auth header in JWT mode', async () => {
-    const app = new Hono();
-    app.use('*', createOptionalAuthMiddleware({ type: 'jwt', jwtSecret: JWT_SECRET }));
-    app.get('/test', (c) => c.json({ userId: c.get('userId') ?? null }));
-
-    const res = await app.request('/test');
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.userId).toBeNull();
-  });
-});
-
-// ==========================================================================
 // FIXED WINDOW RATE LIMITER
 // ==========================================================================
 
@@ -576,119 +470,6 @@ describe('createRateLimitMiddleware', () => {
 });
 
 // ==========================================================================
-// SLIDING WINDOW RATE LIMITER
-// ==========================================================================
-
-describe('createSlidingWindowRateLimiter', () => {
-  function createApp(config: Parameters<typeof createSlidingWindowRateLimiter>[0]) {
-    const app = new Hono();
-    app.use('*', createSlidingWindowRateLimiter(config));
-    app.get('/test', (c) => c.json({ ok: true }));
-    app.get('/health', (c) => c.json({ status: 'ok' }));
-    return app;
-  }
-
-  it('should pass through when disabled', async () => {
-    const app = createApp({ windowMs: 1000, maxRequests: 1, disabled: true });
-
-    const r1 = await app.request('/test');
-    const r2 = await app.request('/test');
-
-    expect(r1.status).toBe(200);
-    expect(r2.status).toBe(200);
-    expect(r1.headers.get('X-RateLimit-Limit')).toBeNull();
-  });
-
-  it('should allow requests under the limit with headers', async () => {
-    const app = createApp({ windowMs: 60_000, maxRequests: 5 });
-
-    // Sliding window computes remaining BEFORE recording the current request,
-    // so on the first call timestamps.length is 0 and remaining = maxRequests.
-    const res = await app.request('/test');
-    expect(res.status).toBe(200);
-    expect(res.headers.get('X-RateLimit-Limit')).toBe('5');
-    expect(res.headers.get('X-RateLimit-Remaining')).toBe('5');
-  });
-
-  it('should return 429 when exceeding burst limit', async () => {
-    // maxRequests=2, burstLimit=3
-    const app = createApp({ windowMs: 60_000, maxRequests: 2, burstLimit: 3 });
-
-    await app.request('/test'); // 1
-    await app.request('/test'); // 2
-    await app.request('/test'); // 3 -- fills burst
-
-    const blocked = await app.request('/test'); // 4 -- over burst
-    expect(blocked.status).toBe(429);
-    expect(blocked.headers.get('Retry-After')).toBeDefined();
-    const body = await blocked.json();
-    expect(body.error.code).toBe('RATE_LIMITED');
-  });
-
-  it('should allow soft-limit mode when over burst', async () => {
-    const app = createApp({
-      windowMs: 60_000,
-      maxRequests: 1,
-      burstLimit: 2,
-      softLimit: true,
-    });
-
-    await app.request('/test'); // 1
-    await app.request('/test'); // 2 -- fills burst
-
-    const soft = await app.request('/test'); // 3 -- over burst but soft
-    expect(soft.status).toBe(200);
-    expect(soft.headers.get('X-RateLimit-SoftLimit')).toBe('true');
-  });
-
-  it('should exclude configured paths from limiting', async () => {
-    const app = createApp({ windowMs: 60_000, maxRequests: 1, burstLimit: 1 });
-
-    await app.request('/test'); // uses up limit
-
-    const healthRes = await app.request('/health');
-    expect(healthRes.status).toBe(200);
-    expect(healthRes.headers.get('X-RateLimit-Limit')).toBeNull();
-  });
-
-  it('should decrement remaining as requests come in', async () => {
-    const app = createApp({ windowMs: 60_000, maxRequests: 3 });
-
-    // Sliding window sets remaining = maxRequests - timestamps.length
-    // computed BEFORE the current timestamp is pushed.
-    const r1 = await app.request('/test'); // 0 in store => remaining 3
-    expect(r1.headers.get('X-RateLimit-Remaining')).toBe('3');
-
-    const r2 = await app.request('/test'); // 1 in store => remaining 2
-    expect(r2.headers.get('X-RateLimit-Remaining')).toBe('2');
-
-    const r3 = await app.request('/test'); // 2 in store => remaining 1
-    expect(r3.headers.get('X-RateLimit-Remaining')).toBe('1');
-  });
-
-  it('should use X-Forwarded-For to separate clients', async () => {
-    const app = createApp({ windowMs: 60_000, maxRequests: 1, burstLimit: 1 });
-
-    const r1 = await app.request('/test', {
-      headers: { 'X-Forwarded-For': '10.0.0.1' },
-    });
-    expect(r1.status).toBe(200);
-
-    // same client -- blocked
-    const r2 = await app.request('/test', {
-      headers: { 'X-Forwarded-For': '10.0.0.1' },
-    });
-    expect(r2.status).toBe(429);
-
-    // different client -- allowed
-    const r3 = await app.request('/test', {
-      headers: { 'X-Forwarded-For': '10.0.0.2' },
-    });
-    expect(r3.status).toBe(200);
-  });
-});
-
-// ==========================================================================
 // stopAllRateLimiters
 // ==========================================================================
 
@@ -698,18 +479,6 @@ describe('stopAllRateLimiters', () => {
 
     // Create a limiter which registers an interval
     createRateLimitMiddleware({ windowMs: 10_000, maxRequests: 100 });
-
-    const countBefore = clearIntervalSpy.mock.calls.length;
-    stopAllRateLimiters();
-    expect(clearIntervalSpy.mock.calls.length).toBeGreaterThan(countBefore);
-
-    clearIntervalSpy.mockRestore();
-  });
-
-  it('should clear intervals created by sliding-window limiter', () => {
-    const clearIntervalSpy = vi.spyOn(global, 'clearInterval');
-
-    createSlidingWindowRateLimiter({ windowMs: 10_000, maxRequests: 100 });
 
     const countBefore = clearIntervalSpy.mock.calls.length;
     stopAllRateLimiters();

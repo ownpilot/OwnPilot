@@ -151,9 +151,6 @@ vi.mock('../assistant/index.js', () => ({
 
 import {
   ConversationService,
-  broadcastChatUpdate,
-  saveChatToDatabase,
-  saveStreamingChat,
   clearChannelSession,
   runPostChatProcessing,
   waitForPendingProcessing,
@@ -761,123 +758,6 @@ describe('ConversationService', () => {
         })
       );
     });
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Standalone helpers
-// ---------------------------------------------------------------------------
-
-describe('broadcastChatUpdate', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  it('broadcasts chat:history:updated to WebSocket clients', () => {
-    broadcastChatUpdate({ id: 'conv-99', title: 'My Conversation', messageCount: 10 });
-
-    expect(mockWsBroadcast).toHaveBeenCalledWith('chat:history:updated', {
-      conversationId: 'conv-99',
-      title: 'My Conversation',
-      source: 'web',
-      messageCount: 12, // 10 + 2
-    });
-  });
-
-  it('uses empty string for null title', () => {
-    broadcastChatUpdate({ id: 'conv-100', title: null, messageCount: 0 });
-
-    expect(mockWsBroadcast).toHaveBeenCalledWith('chat:history:updated', {
-      conversationId: 'conv-100',
-      title: '',
-      source: 'web',
-      messageCount: 2,
-    });
-  });
-
-  it('accepts a custom message delta', () => {
-    broadcastChatUpdate({
-      id: 'conv-101',
-      title: 'One new reply',
-      messageCount: 3,
-      messageDelta: 1,
-    });
-
-    expect(mockWsBroadcast).toHaveBeenCalledWith('chat:history:updated', {
-      conversationId: 'conv-101',
-      title: 'One new reply',
-      source: 'web',
-      messageCount: 4,
-    });
-  });
-});
-
-describe('saveChatToDatabase', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockDebugLog.getRecent.mockReturnValue([]);
-    mockChatRepo.getMessages.mockResolvedValue([]);
-  });
-
-  it('instantiates ConversationService with userId and calls saveChat', async () => {
-    const conv = makeConversation();
-    mockChatRepo.getOrCreateConversation.mockResolvedValue(conv);
-    mockChatRepo.addMessage.mockResolvedValue({ id: 'msg-1' });
-
-    await saveChatToDatabase({
-      userId: 'user-xyz',
-      conversationId: 'conv-1',
-      provider: 'openai',
-      model: 'gpt-4o',
-      userMessage: 'Hello',
-      assistantContent: 'World',
-    });
-
-    expect(MockChatRepository).toHaveBeenCalledWith('user-xyz');
-    expect(mockChatRepo.addMessage).toHaveBeenCalledTimes(2);
-  });
-
-  it('does not throw when underlying save fails', async () => {
-    mockChatRepo.getOrCreateConversation.mockRejectedValue(new Error('DB down'));
-
-    await expect(
-      saveChatToDatabase({
-        userId: 'user-1',
-        conversationId: 'conv-1',
-        provider: 'openai',
-        model: 'gpt-4o',
-        userMessage: 'Hi',
-        assistantContent: 'Hey',
-      })
-    ).resolves.toBeUndefined();
-  });
-});
-
-describe('saveStreamingChat (standalone)', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockDebugLog.getRecent.mockReturnValue([]);
-    mockChatRepo.getMessages.mockResolvedValue([]);
-  });
-
-  it('instantiates ConversationService with userId and calls saveStreamingChat', async () => {
-    const conv = makeConversation();
-    mockChatRepo.getOrCreateConversation.mockResolvedValue(conv);
-    mockChatRepo.addMessage.mockResolvedValue({ id: 'msg-1' });
-
-    const state = makeStreamState();
-
-    await saveStreamingChat(state, {
-      userId: 'user-stream',
-      conversationId: 'conv-1',
-      provider: 'openai',
-      model: 'gpt-4o',
-      userMessage: 'Stream me',
-      assistantContent: 'Streamed!',
-    });
-
-    expect(MockChatRepository).toHaveBeenCalledWith('user-stream');
-    expect(mockChatRepo.addMessage).toHaveBeenCalledTimes(2);
   });
 });
 

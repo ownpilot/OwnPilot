@@ -6,8 +6,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Hono } from 'hono';
 import {
   createCircuitBreakerMiddleware,
-  createServiceCircuitBreaker,
-  CircuitBreakerError,
   getCircuitBreakerStats,
   resetAllCircuits,
   stopAllCircuitBreakers,
@@ -265,116 +263,10 @@ describe('Circuit Breaker Middleware', () => {
     });
   });
 
-  describe('createServiceCircuitBreaker', () => {
-    it('should execute function when circuit is CLOSED', async () => {
-      const cb = createServiceCircuitBreaker('test-service');
-      const fn = vi.fn().mockResolvedValue('success');
-
-      const result = await cb.execute(fn);
-
-      expect(result).toBe('success');
-      expect(fn).toHaveBeenCalledTimes(1);
-    });
-
-    it('should throw CircuitBreakerError when circuit is OPEN', async () => {
-      const cb = createServiceCircuitBreaker('failing-service', {
-        failureThreshold: 1,
-        resetTimeoutMs: 10000,
-      });
-
-      // Open the circuit
-      await expect(cb.execute(() => Promise.reject(new Error('fail')))).rejects.toThrow();
-
-      // Next call should throw CircuitBreakerError
-      await expect(cb.execute(() => Promise.resolve('success'))).rejects.toThrow(
-        CircuitBreakerError
-      );
-    });
-
-    it('should provide retry after in error', async () => {
-      const cb = createServiceCircuitBreaker('failing-service', {
-        failureThreshold: 1,
-        resetTimeoutMs: 30000,
-      });
-
-      // Open the circuit
-      await expect(cb.execute(() => Promise.reject(new Error('fail')))).rejects.toThrow();
-
-      try {
-        await cb.execute(() => Promise.resolve('success'));
-      } catch (error) {
-        expect(error).toBeInstanceOf(CircuitBreakerError);
-        expect((error as CircuitBreakerError).retryAfter).toBeGreaterThan(0);
-      }
-    });
-
-    it('should expose state and stats', async () => {
-      const cb = createServiceCircuitBreaker('test-service', {
-        failureThreshold: 3,
-      });
-
-      expect(cb.getState()).toBe('CLOSED');
-      expect(cb.getStats()).toEqual({
-        state: 'CLOSED',
-        failures: 0,
-        successes: 0,
-      });
-    });
-
-    it('should allow manual reset', async () => {
-      const cb = createServiceCircuitBreaker('test-service', {
-        failureThreshold: 1,
-        resetTimeoutMs: 10000,
-      });
-
-      // Open the circuit
-      await expect(cb.execute(() => Promise.reject(new Error('fail')))).rejects.toThrow();
-
-      expect(cb.getState()).toBe('OPEN');
-
-      // Reset
-      cb.reset();
-      expect(cb.getState()).toBe('CLOSED');
-    });
-  });
-
   describe('getCircuitBreakerStats', () => {
     it('should return empty array when no circuits', () => {
       const stats = getCircuitBreakerStats();
       expect(stats).toEqual([]);
-    });
-
-    it('should return stats for all circuits', async () => {
-      const cb1 = createServiceCircuitBreaker('service-1');
-      const cb2 = createServiceCircuitBreaker('service-2');
-
-      await cb1.execute(() => Promise.resolve('ok'));
-      await cb2.execute(() => Promise.resolve('ok'));
-
-      const stats = getCircuitBreakerStats();
-      expect(stats).toHaveLength(2);
-      expect(stats.map((s) => s.key)).toContain('service-1');
-      expect(stats.map((s) => s.key)).toContain('service-2');
-    });
-  });
-
-  describe('resetAllCircuits', () => {
-    it('should reset all circuits to CLOSED', async () => {
-      const cb1 = createServiceCircuitBreaker('service-1', { failureThreshold: 1 });
-      const cb2 = createServiceCircuitBreaker('service-2', { failureThreshold: 1 });
-
-      // Open both circuits
-      await expect(cb1.execute(() => Promise.reject(new Error('fail')))).rejects.toThrow();
-      await expect(cb2.execute(() => Promise.reject(new Error('fail')))).rejects.toThrow();
-
-      expect(cb1.getState()).toBe('OPEN');
-      expect(cb2.getState()).toBe('OPEN');
-
-      // Reset all
-      resetAllCircuits();
-
-      expect(cb1.getState()).toBe('CLOSED');
-      expect(cb2.getState()).toBe('CLOSED');
     });
   });
 });

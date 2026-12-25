@@ -6,13 +6,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import {
-  createEvent,
-  getEventBus,
-  resetEventBus,
-  EventTypes,
-  type ILegacyEventBus,
-} from './index.js';
+import { createEvent, getEventBus, resetEventBus, type ILegacyEventBus } from './index.js';
 
 describe('Legacy EventBus API', () => {
   let bus: ILegacyEventBus;
@@ -325,25 +319,6 @@ describe('createEvent', () => {
     const event = createEvent('test', 'system', 'test', {});
     const parsed = new Date(event.timestamp);
     expect(parsed.getTime()).not.toBeNaN();
-  });
-});
-
-// ============================================================================
-// EventTypes constants
-// ============================================================================
-
-describe('EventTypes', () => {
-  it('has all expected event type constants', () => {
-    expect(EventTypes.AGENT_COMPLETE).toBe('agent.complete');
-    expect(EventTypes.AGENT_ERROR).toBe('agent.error');
-    expect(EventTypes.TOOL_REGISTERED).toBe('tool.registered');
-    expect(EventTypes.TOOL_EXECUTED).toBe('tool.executed');
-    expect(EventTypes.RESOURCE_CREATED).toBe('resource.created');
-    expect(EventTypes.RESOURCE_UPDATED).toBe('resource.updated');
-    expect(EventTypes.RESOURCE_DELETED).toBe('resource.deleted');
-    expect(EventTypes.PLUGIN_STATUS).toBe('plugin.status');
-    expect(EventTypes.SYSTEM_STARTUP).toBe('system.startup');
-    expect(EventTypes.SYSTEM_SHUTDOWN).toBe('system.shutdown');
   });
 });
 

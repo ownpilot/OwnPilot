@@ -166,42 +166,6 @@ export const cleanupMemoriesSchema = z.object({
 
 // ─── Expenses ────────────────────────────────────────────────────
 
-const expenseCategoryEnum = z.enum([
-  'food',
-  'transport',
-  'utilities',
-  'entertainment',
-  'shopping',
-  'health',
-  'education',
-  'travel',
-  'subscription',
-  'housing',
-  'other',
-]);
-
-export const createExpenseSchema = z.object({
-  date: z.string().max(100).optional(),
-  amount: z.number().positive(),
-  currency: z.string().max(10).optional(),
-  category: expenseCategoryEnum,
-  description: z.string().min(1).max(1000),
-  paymentMethod: z.string().max(100).optional(),
-  tags: z.array(z.string().max(100)).max(20).optional(),
-  notes: z.string().max(5000).optional(),
-});
-
-export const updateExpenseSchema = z.object({
-  date: z.string().max(100).optional(),
-  amount: z.number().positive().optional(),
-  currency: z.string().max(10).optional(),
-  category: expenseCategoryEnum.optional(),
-  description: z.string().min(1).max(1000).optional(),
-  paymentMethod: z.string().max(100).optional(),
-  tags: z.array(z.string().max(100)).max(20).optional(),
-  notes: z.string().max(5000).optional(),
-});
-
 // ─── Productivity (pomodoro, habit, capture) ─────────────────────
 
 export const startPomodoroSchema = z.object({

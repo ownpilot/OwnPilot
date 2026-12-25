@@ -142,14 +142,6 @@ export function getDataPath(type: DataDirType): string {
 }
 
 /**
- * Get workspace subdirectory path
- */
-export function getWorkspacePath(subdir: WorkspaceSubdir): string {
-  const paths = getDataPaths();
-  return paths[subdir];
-}
-
-/**
  * Get database file path
  */
 export function getDatabasePath(): string {
@@ -201,17 +193,6 @@ export function initializeDataDirectories(): DataPaths {
 }
 
 /**
- * Check if data directories are properly initialized
- */
-export function areDataDirectoriesInitialized(): boolean {
-  const paths = getDataPaths();
-
-  const requiredDirs = [paths.root, paths.config, paths.data, paths.workspace];
-
-  return requiredDirs.every((dir) => existsSync(dir));
-}
-
-/**
  * Get the legacy data directory path (for migration)
  */
 export function getLegacyDataPath(): string {
@@ -249,21 +230,4 @@ export function getDataDirectoryInfo(): {
     isDefaultLocation,
     platform: platform(),
   };
-}
-
-/**
- * Environment variables for data paths
- */
-export function setDataPathEnvironment(): void {
-  const paths = getDataPaths();
-
-  // Set environment variables for other modules
-  process.env.DATA_DIR = paths.root;
-  process.env.WORKSPACE_DIR = paths.workspace;
-  process.env.DATABASE_PATH = paths.database;
-
-  log.info(`[DataPaths] Environment configured:`);
-  log.info(`  DATA_DIR=${paths.root}`);
-  log.info(`  WORKSPACE_DIR=${paths.workspace}`);
-  log.info(`  DATABASE_PATH=${paths.database}`);
 }
