@@ -633,8 +633,12 @@ export class ChannelServiceImpl implements IChannelService {
           const allowedUsers = plugin ? this.getPluginAllowedUsers(plugin) : [];
           const approvalCode = plugin ? this.getPluginApprovalCode(plugin) : null;
 
-          // (a) Explicitly whitelisted in Config Center → auto-verify
-          const isWhitelisted = allowedUsers.includes(message.sender.platformUserId);
+          // (a) Whitelisted in Config Center, or nothing more configured → auto-verify.
+          // The sender is the owner (checked above): waiting for an admin's approval
+          // would be waiting for themselves.
+          const isWhitelisted =
+            allowedUsers.includes(message.sender.platformUserId) ||
+            (allowedUsers.length === 0 && !approvalCode);
 
           if (isWhitelisted) {
             const verificationSvc = getChannelVerificationService();

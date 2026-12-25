@@ -1405,35 +1405,21 @@ describe('ChannelServiceImpl', () => {
         expect(mockMessagesRepo.create).toHaveBeenCalled();
       });
 
-      it('should send pending approval message when no allowed_users restriction is set', async () => {
-        const unverifiedUser = createChannelUser({ isVerified: false });
-        mockUsersRepo.findOrCreate.mockResolvedValue(unverifiedUser);
-        mockConfigServicesRepo.getDefaultEntry.mockReturnValue({
-          data: { allowed_users: '' },
-        });
+      it('gives the owner access when nothing more is configured', async () => {
+        mockUsersRepo.findOrCreate.mockResolvedValue(createChannelUser({ isVerified: false }));
+        mockConfigServicesRepo.getDefaultEntry.mockReturnValue({ data: { allowed_users: '' } });
 
         await service.processIncomingMessage(message);
 
-        // Should NOT auto-verify — approval mode requires admin action
-        expect(mockVerificationService.verifyViaWhitelist).not.toHaveBeenCalled();
-        // Should send pending message
-        expect(channelPlugin.api.sendMessage).toHaveBeenCalledWith(
-          expect.objectContaining({
-            text: expect.stringContaining('admin needs to approve'),
-          })
+        expect(mockVerificationService.verifyViaWhitelist).toHaveBeenCalledWith(
+          'telegram',
+          'user-456',
+          'Test User'
         );
-        // Should emit pending event via EventBus (legacy forwarder handles WS broadcast)
-        expect(mockEventBus.emit).toHaveBeenCalledWith(
-          expect.objectContaining({
-            type: 'channel.user.pending',
-            data: expect.objectContaining({
-              platform: 'telegram',
-              platformUserId: 'user-456',
-            }),
-          })
+        expect(channelPlugin.api.sendMessage).not.toHaveBeenCalledWith(
+          expect.objectContaining({ text: expect.stringContaining('admin needs to approve') })
         );
-        // Should NOT proceed to message processing
-        expect(mockSessionsRepo.findActive).not.toHaveBeenCalled();
+        expect(mockMessagesRepo.create).toHaveBeenCalled();
       });
 
       it('should auto-verify when user sends correct approval code', async () => {
