@@ -3,9 +3,9 @@
  * OwnPilot CLI
  */
 
+import './load-env.js';
 import { Command } from 'commander';
 import { VERSION } from '@ownpilot/core/version';
-import { config as loadEnv } from 'dotenv';
 import { startServer } from './commands/server.js';
 import { startBot } from './commands/bot.js';
 import {
@@ -96,9 +96,6 @@ import {
   clawHistory,
   clawWatch,
 } from './commands/claw.js';
-
-// Load environment variables from .env (fallback)
-loadEnv({ quiet: true });
 
 const program = new Command();
 

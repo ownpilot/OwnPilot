@@ -66,6 +66,7 @@ const spies = vi.hoisted(() => {
     resetTriggerService: make(),
     resetResourceRegistry: make(),
     invalidateMcpServer: make(),
+    disposeSessions: make(),
   };
 });
 
@@ -133,6 +134,11 @@ vi.mock('./custom/data-service.js', () => ({
 }));
 vi.mock('./trigger-service.js', () => ({ resetTriggerService: spies.resetTriggerService }));
 vi.mock('./resource/registry.js', () => ({ resetResourceRegistry: spies.resetResourceRegistry }));
+vi.mock('@ownpilot/core/services', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  hasSessionService: () => true,
+  getSessionService: () => ({ dispose: spies.disposeSessions }),
+}));
 vi.mock('./mcp/server.js', () => ({ invalidateMcpServer: spies.invalidateMcpServer }));
 
 const { shutdownAllServices } = await import('./shutdown-cleanup.js');

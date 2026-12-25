@@ -1,16 +1,9 @@
 /**
- * Server Shutdown Cleanup
+ * Stops every service. A new service that holds timers, connections or
+ * processes needs one entry in RESETTERS.
  *
- * Centralizes all service reset calls that previously lived as 13 individual
- * try/catch blocks in server.ts. Adding a new service now requires only one
- * entry in the RESETTERS array — no copy/paste boilerplate.
- *
- * Each entry is lazily imported so modules that aren't loaded yet don't trigger
- * their initialization side-effects during shutdown.
- *
- * Usage in server.ts gracefulShutdown():
- *   const { shutdownAllServices } = await import('./shutdown-cleanup.js');
- *   await shutdownAllServices(log);
+ * Each entry is imported lazily, so that a module that is not loaded yet does
+ * not start its work during shutdown.
  */
 
 import type { getLog } from './log.js';
@@ -208,8 +201,7 @@ const RESETTERS: ServiceEntry[] = [
     getResetter: async () => {
       const { getClawManager, resetClawManager } = await import('./claw/manager.js');
       // Await stop() so in-flight cycles abort and every session is persisted
-      // in its current state BEFORE the DB pool closes (step 9 in
-      // gracefulShutdown) — resetClawManager alone fires stop() and forgets,
+      // in its current state BEFORE the DB pool closes — resetClawManager alone fires stop() and forgets,
       // racing the persist against pool teardown. The follow-up reset nulls
       // the singleton (stop() is idempotent once running=false).
       return async () => {
@@ -295,11 +287,20 @@ const RESETTERS: ServiceEntry[] = [
       return invalidateMcpServer;
     },
   },
+  {
+    label: 'Session service',
+    getResetter: async () => {
+      const { hasSessionService, getSessionService } = await import('@ownpilot/core/services');
+      return async () => {
+        if (hasSessionService()) await getSessionService().dispose?.();
+      };
+    },
+  },
 ];
 
 /**
  * Invoke all registered service reset functions, logging any errors.
- * Called at the end of server.ts gracefulShutdown().
+ * Called by boot/shutdown.ts, which closes the database afterwards.
  *
  * Errors are non-fatal — we continue resetting the remaining services even if
  * one throws. Only the DB close failure at the very end is fatal.
