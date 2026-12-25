@@ -29,7 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- Pulse and the decision steps of plans now follow your autonomy settings. They ran tools without looking at blocked tools, the confirmation list or the risk level; chat, channels and triggers already did. The check is now the default of every chat agent, so other callers cannot miss it either. Where nobody can be asked, a tool that needs confirmation is refused. With the default settings Pulse can therefore no longer send email: to permit it, add `core.send_email` and `send_email` to the allowed tools on the Autonomy page.
+- Pulse, the decision steps of plans and chat over WebSocket now follow your autonomy settings. They ran tools without looking at blocked tools, the confirmation list or the risk level; chat, channels and triggers already did. The check is now the default of every chat agent, so other callers cannot miss it either. Where nobody can be asked, a tool that needs confirmation is refused. With the default settings Pulse can therefore no longer send email: to permit it, add `core.send_email` and `send_email` to the allowed tools on the Autonomy page.
 
 ### Changed
 

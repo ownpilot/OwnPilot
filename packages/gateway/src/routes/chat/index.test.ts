@@ -106,10 +106,6 @@ vi.mock('../../services/usage-tracking.js', () => ({
 // gets the mocked object, not the real one.
 import { checkBudget as mockCheckBudget } from '../../services/usage-tracking.js';
 
-vi.mock('../../audit/index.js', () => ({
-  logChatEvent: vi.fn(async () => {}),
-}));
-
 vi.mock('../../workspace/file-workspace.js', () => ({
   getOrCreateSessionWorkspacePath: vi.fn(() => '/tmp/ws/session-1'),
   getOrCreateSessionWorkspace: vi.fn(() => ({ id: 'session-1', path: '/tmp/ws/session-1' })),
@@ -264,7 +260,12 @@ async function runAgentLikeTheBus(
 ) {
   const result = (await options.context.agent.chat(message.content)) as {
     ok: boolean;
-    value?: { id: string; content: string; toolCalls: unknown[]; usage?: Record<string, number> };
+    value?: {
+      id: string;
+      content: string;
+      toolCalls: Array<{ id: string; name: string; arguments: string }>;
+      usage?: Record<string, number>;
+    };
     error?: { message: string };
   };
   const usage = result.value?.usage;
@@ -273,7 +274,10 @@ async function runAgentLikeTheBus(
       id: result.value?.id ?? 'failed',
       content: result.value?.content ?? '',
       metadata: {
-        toolCalls: result.value?.toolCalls,
+        toolCalls: result.value?.toolCalls.map((call) => ({
+          ...call,
+          arguments: JSON.parse(call.arguments),
+        })),
         tokens: usage && { input: usage.promptTokens, output: usage.completionTokens },
         error: result.error?.message,
       },
@@ -428,7 +432,6 @@ vi.mock('../../assistant/index.js', () => ({
 }));
 
 const mockSaveStreamingChat = vi.fn(async () => {});
-const mockRunPostChatProcessing = vi.fn();
 
 vi.mock('../../services/conversation-service.js', () => ({
   ConversationService: vi.fn(function () {
@@ -438,7 +441,6 @@ vi.mock('../../services/conversation-service.js', () => ({
       saveStreamingLog: vi.fn(async () => {}),
     };
   }),
-  runPostChatProcessing: (...args: unknown[]) => mockRunPostChatProcessing(...args),
   toAttachmentMeta: (attachments: Array<Record<string, unknown>> | undefined) =>
     attachments?.map((a) => ({
       type: a.type,
@@ -1565,18 +1567,6 @@ describe('Chat Routes', () => {
       expect(data.error.message).toContain('Model overloaded');
     });
 
-    it('leaves goal progress and triggers to the pipeline, which already ran them', async () => {
-      const res = await app.request('/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: 'Hello' }),
-      });
-
-      expect(res.status).toBe(200);
-      expect(mockBus.process).toHaveBeenCalledOnce();
-      expect(mockRunPostChatProcessing).not.toHaveBeenCalled();
-    });
-
     it('runs two messages of one conversation one after the other', async () => {
       const log: string[] = [];
       mockBus.process.mockImplementation(async (message, options) => {
@@ -1656,30 +1646,6 @@ describe('Chat Routes', () => {
       expect(data.data.toolCalls).toHaveLength(1);
       expect(data.data.toolCalls[0].name).toBe('search');
       expect(data.data.toolCalls[0].arguments).toEqual({ q: 'test' });
-    });
-
-    it('should handle tool calls with malformed JSON arguments', async () => {
-      mockAgent.chat.mockResolvedValue({
-        ok: true,
-        value: {
-          id: 'msg-1',
-          content: 'Used a tool',
-          toolCalls: [{ id: 'tc-1', name: 'search', arguments: 'not-json' }],
-          usage: { promptTokens: 10, completionTokens: 20, totalTokens: 30 },
-          finishReason: 'stop',
-        },
-      });
-
-      const res = await app.request('/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: 'Hello' }),
-      });
-
-      expect(res.status).toBe(200);
-      const data = await res.json();
-      // Malformed JSON falls back to empty object
-      expect(data.data.toolCalls[0].arguments).toEqual({});
     });
 
     it('should handle response without usage data', async () => {

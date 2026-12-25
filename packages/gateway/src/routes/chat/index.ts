@@ -16,7 +16,7 @@ import { stripTurnContext } from '../../services/agent/turn-context.js';
 import { LOCAL_OWNER_ID } from '../../config/defaults.js';
 import { Hono, type Context } from 'hono';
 import { streamSSE } from 'hono/streaming';
-import type { ChatRequest } from '../../types/index.js';
+import type { ChatRequest, ToolCallResponse } from '../../types/index.js';
 import {
   apiResponse,
   apiError,
@@ -43,11 +43,7 @@ import { ChatRepository } from '../../db/repositories/index.js';
 import { modelConfigsRepo } from '../../db/repositories/model-configs.js';
 import { validateBody, chatMessageSchema } from '../../middleware/validation.js';
 import type { NormalizedMessage, MessageProcessingResult } from '@ownpilot/core/services';
-import {
-  DEFAULT_EXECUTION_PERMISSIONS,
-  type ExecutionPermissions,
-  type ToolCall,
-} from '@ownpilot/core/tools';
+import { DEFAULT_EXECUTION_PERMISSIONS, type ExecutionPermissions } from '@ownpilot/core/tools';
 import { getOrCreateSessionWorkspacePath } from '../../workspace/file-workspace.js';
 import { executionPermissionsRepo } from '../../db/repositories/execution-permissions.js';
 import {
@@ -115,15 +111,6 @@ function toMcpTraceEvent(event: McpToolEvent): {
     result: event.result,
     timestamp: event.timestamp,
   };
-}
-
-/** Models send tool arguments as JSON text; clients get the object. */
-function parseToolArguments(text: string): Record<string, unknown> {
-  try {
-    return JSON.parse(text) as Record<string, unknown>;
-  } catch {
-    return {};
-  }
 }
 
 // =============================================================================
@@ -769,7 +756,7 @@ async function runChatTurn(params: {
     extractSuggestions(busMemStripped);
   const busCleanContent = normalizeChatWidgets(busSuggestionsStripped);
 
-  const busToolCalls = busResult.response.metadata.toolCalls as ToolCall[] | undefined;
+  const busToolCalls = busResult.response.metadata.toolCalls as ToolCallResponse[] | undefined;
   const busTrace = {
     duration: processingTime,
     toolCalls: [],
@@ -827,10 +814,7 @@ async function runChatTurn(params: {
     message: busCleanContent,
     response: busCleanContent,
     model,
-    toolCalls: busToolCalls?.map((call) => ({
-      ...call,
-      arguments: parseToolArguments(call.arguments),
-    })),
+    toolCalls: busToolCalls,
     usage: busUsage
       ? {
           promptTokens: busUsage.input,

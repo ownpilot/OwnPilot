@@ -30,9 +30,6 @@ import { getLog } from '../services/log.js';
 
 const log = getLog('PlanExecutor');
 
-/** Decisions get an agent of their own; the default one holds the channel chats. */
-const PLAN_DECISION_AGENT_KEY = 'plan-decision';
-
 // ============================================================================
 // Types
 // ============================================================================
@@ -880,7 +877,8 @@ export class PlanExecutor extends EventEmitter {
           resolved.model ?? fallbackModel(resolved.provider ?? undefined),
           undefined,
           null,
-          PLAN_DECISION_AGENT_KEY
+          // Its own agent: the default one holds the channel chats.
+          `plan-decision-${context.plan.id}`
         );
 
         // Build the prompt with choices if provided

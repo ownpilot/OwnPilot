@@ -12,7 +12,6 @@ const mockExtractMemoriesFromResponse = vi.fn((content: string) => ({ content, m
 const mockGenerateApprovalId = vi.fn(() => 'test-approval-id');
 const mockCreateApprovalRequest = vi.fn(() => Promise.resolve(true));
 const mockSaveStreamingChat = vi.fn();
-const mockRunPostChatProcessing = vi.fn();
 
 // ---------------------------------------------------------------------------
 // vi.mock — modules the SUT imports
@@ -48,7 +47,6 @@ vi.mock('../conversation-service.js', () => ({
       saveStreamingChat: (...args: unknown[]) => mockSaveStreamingChat(...args),
     };
   }),
-  runPostChatProcessing: (...args: unknown[]) => mockRunPostChatProcessing(...args),
   toAttachmentMeta: (attachments: Array<Record<string, unknown>> | undefined) =>
     attachments?.map((a) => ({
       type: a.type,
@@ -1679,17 +1677,6 @@ describe('processStreamingViaBus', () => {
     const sseStream = makeSSEStream();
     await processStreamingViaBus(bus as never, sseStream, makeParams() as never);
     expect(mockSaveStreamingChat).not.toHaveBeenCalled();
-    expect(mockRunPostChatProcessing).not.toHaveBeenCalled();
-  });
-
-  it('does NOT re-run post-chat processing on success (bus middleware owns it) — F332', async () => {
-    const bus = makeBus();
-    const sseStream = makeSSEStream();
-    await processStreamingViaBus(bus as never, sseStream, makeParams() as never);
-    expect(mockSaveStreamingChat).toHaveBeenCalledOnce();
-    // Regression: goal progress + trigger evaluation ran in the post-processing
-    // middleware AND here, so condition triggers fired twice per web turn.
-    expect(mockRunPostChatProcessing).not.toHaveBeenCalled();
   });
 
   it('failed run: writes one SSE error event and does NOT persist or post-process', async () => {
@@ -1707,7 +1694,6 @@ describe('processStreamingViaBus', () => {
     const sseStream = makeSSEStream();
     await processStreamingViaBus(bus as never, sseStream, makeParams() as never);
     expect(mockSaveStreamingChat).not.toHaveBeenCalled();
-    expect(mockRunPostChatProcessing).not.toHaveBeenCalled();
     const errorEvents = sseStream.writeSSE.mock.calls.filter(([e]) => e.event === 'error');
     expect(errorEvents).toHaveLength(1);
     expect(JSON.parse(errorEvents[0]![0].data)).toEqual({ error: 'model_overloaded' });
@@ -1907,7 +1893,6 @@ describe('processStreamingViaBus failed-run handling (F330 regression)', () => {
     const { createAgentExecutionMiddleware } = await import('../middleware/agent-execution.js');
     mockGetSessionInfo.mockReturnValue({});
     mockSaveStreamingChat.mockClear();
-    mockRunPostChatProcessing.mockClear();
     const agent = {
       getConversation: () => ({ id: 'c1', systemPrompt: 'sys' }),
       updateSystemPrompt: () => {},
@@ -1946,7 +1931,6 @@ describe('processStreamingViaBus failed-run handling (F330 regression)', () => {
     // saved as the assistant message and fed to memory/goal/trigger extraction,
     // while the client got no error event (UI rendered an empty bubble).
     expect(mockSaveStreamingChat).not.toHaveBeenCalled();
-    expect(mockRunPostChatProcessing).not.toHaveBeenCalled();
     expect(errors).toEqual(['Request was aborted']);
   });
 
