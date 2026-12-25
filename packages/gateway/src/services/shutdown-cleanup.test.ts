@@ -38,7 +38,6 @@ const spies = vi.hoisted(() => {
     stopCleanup: make(),
     approvalStop: make(),
     stopAutonomyEngine: make(),
-    stopScheduler: make(),
     stopWorkflowNodeWorker: make(),
     resetEmbeddingQueue: make(),
     resetHeartbeatRunner: make(),
@@ -89,7 +88,6 @@ vi.mock('../autonomy/approvals.js', () => ({
   getApprovalManager: () => ({ stop: spies.approvalStop }),
 }));
 vi.mock('../autonomy/engine.js', () => ({ stopAutonomyEngine: spies.stopAutonomyEngine }));
-vi.mock('../scheduler/index.js', () => ({ stopScheduler: spies.stopScheduler }));
 vi.mock('./workflow/workflow-node-job-handler.js', () => ({
   stopWorkflowNodeWorker: spies.stopWorkflowNodeWorker,
 }));
@@ -159,15 +157,15 @@ describe('shutdown-cleanup', () => {
   });
 
   it('logs and continues when a resetter throws', async () => {
-    spies.stopScheduler.mockImplementation(() => {
-      throw new Error('scheduler exploded');
+    spies.stopTriggerEngine.mockImplementation(() => {
+      throw new Error('trigger engine exploded');
     });
 
     await expect(shutdownAllServices(mockLog)).resolves.toBeUndefined();
 
     expect(mockLog.warn).toHaveBeenCalledWith(
-      'Scheduler shutdown error',
-      expect.objectContaining({ error: expect.stringContaining('scheduler exploded') })
+      'Trigger engine shutdown error',
+      expect.objectContaining({ error: expect.stringContaining('trigger engine exploded') })
     );
     // Everything after the failure must still run — a single bad resetter
     // cannot strand the remaining services.
@@ -206,11 +204,11 @@ describe('shutdown-cleanup', () => {
   it('shuts network and timer services down before service singletons', async () => {
     const order: string[] = [];
     spies.disconnectAll.mockImplementation(() => void order.push('mcp-client'));
-    spies.stopScheduler.mockImplementation(() => void order.push('scheduler'));
+    spies.stopTriggerEngine.mockImplementation(() => void order.push('triggers'));
     spies.resetMemoryService.mockImplementation(() => void order.push('memory'));
 
     await shutdownAllServices(mockLog);
 
-    expect(order).toEqual(['mcp-client', 'scheduler', 'memory']);
+    expect(order).toEqual(['mcp-client', 'triggers', 'memory']);
   });
 });

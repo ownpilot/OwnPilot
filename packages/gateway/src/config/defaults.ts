@@ -110,14 +110,8 @@ export const WS_READY_STATE_OPEN = 1;
 // Scheduler
 // ============================================================================
 
-/** How often the scheduler checks for pending tasks (ms) */
-export const SCHEDULER_CHECK_INTERVAL_MS = 60_000;
-
 /** Default task execution timeout (ms) */
 export const SCHEDULER_DEFAULT_TIMEOUT_MS = 300_000;
-
-/** Maximum history entries retained per task */
-export const SCHEDULER_MAX_HISTORY_PER_TASK = 100;
 
 // ============================================================================
 // Triggers

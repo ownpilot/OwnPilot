@@ -864,14 +864,6 @@ export async function startGateway(overrides: Partial<GatewayConfig> = {}): Prom
       log.warn('Autonomy engine stop error', { error: String(e) });
     }
 
-    // 5.2. Stop scheduler
-    try {
-      const { stopScheduler } = await import('./scheduler/index.js');
-      stopScheduler();
-    } catch (e) {
-      log.warn('Scheduler stop error', { error: String(e) });
-    }
-
     // 5.2.1. Stop Job Queue Service (gap 24.1 Phase 2)
     try {
       const { JobQueueService } = await import('./services/job-queue-service.js');
