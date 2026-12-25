@@ -38,6 +38,7 @@ const spies = vi.hoisted(() => {
     stopCleanup: make(),
     approvalStop: make(),
     stopAutonomyEngine: make(),
+    stopMemoryRetention: make(),
     stopWorkflowNodeWorker: make(),
     resetEmbeddingQueue: make(),
     resetHeartbeatRunner: make(),
@@ -89,6 +90,7 @@ vi.mock('../autonomy/approvals.js', () => ({
   getApprovalManager: () => ({ stop: spies.approvalStop }),
 }));
 vi.mock('../autonomy/engine.js', () => ({ stopAutonomyEngine: spies.stopAutonomyEngine }));
+vi.mock('./memory/retention.js', () => ({ stopMemoryRetention: spies.stopMemoryRetention }));
 vi.mock('./workflow/workflow-node-job-handler.js', () => ({
   stopWorkflowNodeWorker: spies.stopWorkflowNodeWorker,
 }));

@@ -5,7 +5,7 @@
  * a service comes before those that use it.
  */
 
-import './boot/load-env.js'; // first: see there
+import { loadedEnvFiles } from './boot/load-env.js'; // first: see there
 
 import { serve } from '@hono/node-server';
 import type { Server } from 'node:http';
@@ -146,6 +146,8 @@ export async function startGateway(overrides: Partial<GatewayConfig> = {}): Prom
   });
   registry.register(Services.Log, log);
   registry.register(Services.Event, getEventSystem());
+
+  for (const file of loadedEnvFiles) log.info(`Loaded .env from: ${file}`);
 
   const optional: Optional = async (what, start) => {
     try {

@@ -90,6 +90,13 @@ const RESETTERS: ServiceEntry[] = [
     },
   },
   {
+    label: 'Memory retention',
+    getResetter: async () => {
+      const { stopMemoryRetention } = await import('./memory/retention.js');
+      return stopMemoryRetention;
+    },
+  },
+  {
     label: 'Workflow Node Job Worker',
     getResetter: async () => {
       const { stopWorkflowNodeWorker } = await import('./workflow/workflow-node-job-handler.js');

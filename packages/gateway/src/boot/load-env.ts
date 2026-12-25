@@ -1,6 +1,7 @@
 /**
  * Loads the .env files. Import this before anything else: other modules read
  * process.env while they load, and imports run before the importer's own code.
+ * There must be no `await` here, or the other imports go on meanwhile.
  *
  * A variable that is already set stays: the environment wins over the files,
  * and an earlier file over a later one.
@@ -12,15 +13,12 @@ import { resolve } from 'node:path';
 
 const gatewayRoot = resolve(import.meta.dirname, '../..');
 
-const envPaths = new Set([
+const candidates = new Set([
   resolve(gatewayRoot, '../../.env'), // monorepo root
   resolve(gatewayRoot, '.env'),
   resolve(process.cwd(), '.env'),
 ]);
 
-for (const path of envPaths) {
-  if (!existsSync(path)) continue;
-  config({ path, quiet: true });
-  const { getLog } = await import('../services/log.js');
-  getLog('Config').info(`Loaded .env from: ${path}`);
-}
+export const loadedEnvFiles = [...candidates].filter(existsSync);
+
+for (const path of loadedEnvFiles) config({ path, quiet: true });
