@@ -18,7 +18,7 @@ import { act, createElement, type ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToolConfigPanel } from './ToolConfigPanel';
 import { toolsApi } from '../../../api';
-import type { NodeConfigPanelProps } from '../NodeConfigPanel';
+import type { NodeConfigPanelProps } from '../NodePanel';
 
 // ── mock toolsApi ──
 

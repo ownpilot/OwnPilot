@@ -1,14 +1,10 @@
-/**
- * Trigger Config Panel — configuration for trigger-type workflow nodes.
- * Supports manual, schedule (cron), event, condition, and webhook trigger types.
- */
+/** When the workflow starts. */
 
-import { useState, useCallback, useEffect } from 'react';
-import { X, Trash2, Play } from '../../icons';
-import type { TriggerNodeData } from '../TriggerNode';
-import type { NodeConfigPanelProps } from '../NodeConfigPanel';
+import { Play } from '../../icons';
+import { NodePanel, nodeForm, type NodeConfigPanelProps } from '../NodePanel';
+import { NumberField, SelectField, TextField } from '../panel-fields';
 import { CronBuilder } from '../CronBuilder';
-import { INPUT_CLS } from '../NodeConfigPanel';
+import type { TriggerNodeData } from '../TriggerNode';
 
 const TRIGGER_TYPES = [
   { value: 'manual', label: 'Manual (click to run)' },
@@ -18,7 +14,8 @@ const TRIGGER_TYPES = [
   { value: 'webhook', label: 'Webhook' },
 ] as const;
 
-const CONDITION_OPTIONS = [
+const CONDITIONS = [
+  { value: '', label: 'Select condition...' },
   { value: 'stale_goals', label: 'Stale Goals' },
   { value: 'upcoming_deadline', label: 'Upcoming Deadline' },
   { value: 'memory_threshold', label: 'Memory Threshold' },
@@ -26,207 +23,68 @@ const CONDITION_OPTIONS = [
   { value: 'no_activity', label: 'No Activity' },
 ];
 
-export function TriggerConfigPanel({
-  node,
-  onUpdate,
-  onDelete,
-  onClose,
-  className = '',
-}: NodeConfigPanelProps) {
-  const data = node.data as TriggerNodeData;
+export function TriggerConfigPanel(props: NodeConfigPanelProps) {
+  const { data, set } = nodeForm<TriggerNodeData>(props);
 
-  const [label, setLabel] = useState(data.label ?? 'Trigger');
-  const [triggerType, setTriggerType] = useState(data.triggerType ?? 'manual');
-  const [cron, setCron] = useState(data.cron ?? '0 8 * * *');
-  const [eventType, setEventType] = useState(data.eventType ?? '');
-  const [condition, setCondition] = useState(data.condition ?? '');
-  const [threshold, setThreshold] = useState(data.threshold ?? 0);
-  const [webhookPath, setWebhookPath] = useState(data.webhookPath ?? '');
-
-  // Reset on node change
-  useEffect(() => {
-    setLabel(data.label ?? 'Trigger');
-    setTriggerType(data.triggerType ?? 'manual');
-    setCron(data.cron ?? '0 8 * * *');
-    setEventType(data.eventType ?? '');
-    setCondition(data.condition ?? '');
-    setThreshold(data.threshold ?? 0);
-    setWebhookPath(data.webhookPath ?? '');
-  }, [node.id]);
-
-  // Push updates to parent
-  const pushUpdate = useCallback(
-    (partial: Partial<TriggerNodeData>) => {
-      onUpdate(node.id, { ...data, ...partial });
-    },
-    [node.id, data, onUpdate]
-  );
+  const { triggerType = 'manual' } = data;
 
   return (
-    <div
-      className={`flex flex-col border-l border-border dark:border-dark-border bg-bg-secondary dark:bg-dark-bg-secondary ${className}`}
+    <NodePanel
+      {...props}
+      title="Trigger"
+      icon={Play}
+      color="violet"
+      descriptionPlaceholder={null}
+      hasOutput={false}
+      runs={false}
+      deleteLabel="Delete Trigger"
     >
-      {/* Header */}
-      <div className="flex items-center gap-2 p-3 border-b border-border dark:border-dark-border">
-        <div className="w-5 h-5 rounded-full bg-violet-500/20 flex items-center justify-center shrink-0">
-          <Play className="w-3 h-3 text-violet-600 dark:text-violet-400" />
-        </div>
-        <h3 className="text-sm font-semibold text-text-primary dark:text-dark-text-primary flex-1 truncate">
-          {data.label ?? 'Trigger'}
-        </h3>
-        <button
-          onClick={onClose}
-          aria-label="Close"
-          className="p-1 text-text-muted hover:text-text-primary dark:hover:text-dark-text-primary transition-colors shrink-0"
-        >
-          <X className="w-4 h-4" />
-        </button>
-      </div>
-
-      {/* Config */}
-      <div className="flex-1 overflow-y-auto p-3 space-y-4">
-        {/* Label */}
-        <div>
-          <label className="block text-xs font-medium text-text-muted dark:text-dark-text-muted mb-1">
-            Label
-          </label>
-          <input
-            type="text"
-            value={label}
-            onChange={(e) => setLabel(e.target.value)}
-            onBlur={() => {
-              if (label !== data.label) pushUpdate({ label });
-            }}
-            className={INPUT_CLS}
+      <SelectField
+        label="When to run"
+        value={triggerType}
+        onChange={(next) => set({ triggerType: next })}
+        options={TRIGGER_TYPES}
+      />
+      {triggerType === 'schedule' && (
+        <CronBuilder value={data.cron ?? '0 8 * * *'} onChange={(cron) => set({ cron })} />
+      )}
+      {triggerType === 'event' && (
+        <TextField
+          label="Event Type"
+          value={data.eventType}
+          onChange={(eventType) => set({ eventType })}
+          placeholder="e.g., file_created, goal_completed"
+        />
+      )}
+      {triggerType === 'condition' && (
+        <>
+          <SelectField
+            label="Condition"
+            value={data.condition ?? ''}
+            onChange={(condition) => set({ condition })}
+            options={CONDITIONS}
           />
-        </div>
-
-        {/* Trigger Type */}
-        <div>
-          <label className="block text-xs font-medium text-text-muted dark:text-dark-text-muted mb-1">
-            When to run
-          </label>
-          <select
-            value={triggerType}
-            onChange={(e) => {
-              const tt = e.target.value as TriggerNodeData['triggerType'];
-              setTriggerType(tt);
-              pushUpdate({ triggerType: tt });
-            }}
-            className={INPUT_CLS}
-          >
-            {TRIGGER_TYPES.map((t) => (
-              <option key={t.value} value={t.value}>
-                {t.label}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {/* Schedule config — Visual Cron Builder */}
-        {triggerType === 'schedule' && (
-          <CronBuilder
-            value={cron}
-            onChange={(newCron) => {
-              setCron(newCron);
-              pushUpdate({ cron: newCron });
-            }}
+          <NumberField
+            label="Threshold"
+            value={data.threshold ?? 0}
+            onChange={(threshold) => set({ threshold: threshold ?? 0 })}
+            min={0}
           />
-        )}
-
-        {/* Event config */}
-        {triggerType === 'event' && (
-          <div>
-            <label className="block text-xs font-medium text-text-muted dark:text-dark-text-muted mb-1">
-              Event Type
-            </label>
-            <input
-              type="text"
-              value={eventType}
-              onChange={(e) => setEventType(e.target.value)}
-              onBlur={() => pushUpdate({ eventType })}
-              placeholder="e.g., file_created, goal_completed"
-              className={INPUT_CLS}
-            />
-          </div>
-        )}
-
-        {/* Condition config */}
-        {triggerType === 'condition' && (
-          <div className="space-y-3">
-            <div>
-              <label className="block text-xs font-medium text-text-muted dark:text-dark-text-muted mb-1">
-                Condition
-              </label>
-              <select
-                value={condition}
-                onChange={(e) => {
-                  setCondition(e.target.value);
-                  pushUpdate({ condition: e.target.value });
-                }}
-                className={INPUT_CLS}
-              >
-                <option value="">Select condition...</option>
-                {CONDITION_OPTIONS.map((c) => (
-                  <option key={c.value} value={c.value}>
-                    {c.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-text-muted dark:text-dark-text-muted mb-1">
-                Threshold
-              </label>
-              <input
-                type="number"
-                value={threshold}
-                onChange={(e) => setThreshold(Number(e.target.value))}
-                onBlur={() => pushUpdate({ threshold })}
-                min={0}
-                className={INPUT_CLS}
-              />
-            </div>
-          </div>
-        )}
-
-        {/* Webhook config */}
-        {triggerType === 'webhook' && (
-          <div>
-            <label className="block text-xs font-medium text-text-muted dark:text-dark-text-muted mb-1">
-              Webhook Path
-            </label>
-            <input
-              type="text"
-              value={webhookPath}
-              onChange={(e) => setWebhookPath(e.target.value)}
-              onBlur={() => pushUpdate({ webhookPath })}
-              placeholder="/hooks/my-trigger"
-              className={INPUT_CLS}
-            />
-          </div>
-        )}
-
-        {/* Linked trigger info */}
-        {data.triggerId && (
-          <div className="pt-2 border-t border-border dark:border-dark-border">
-            <span className="text-[10px] text-text-muted dark:text-dark-text-muted">
-              Linked trigger: {data.triggerId}
-            </span>
-          </div>
-        )}
-      </div>
-
-      {/* Delete */}
-      <div className="p-3 border-t border-border dark:border-dark-border">
-        <button
-          onClick={() => onDelete(node.id)}
-          className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-error bg-error/10 hover:bg-error/20 rounded-md transition-colors"
-        >
-          <Trash2 className="w-3.5 h-3.5" />
-          Delete Trigger
-        </button>
-      </div>
-    </div>
+        </>
+      )}
+      {triggerType === 'webhook' && (
+        <TextField
+          label="Webhook Path"
+          value={data.webhookPath}
+          onChange={(webhookPath) => set({ webhookPath })}
+          placeholder="/hooks/my-trigger"
+        />
+      )}
+      {data.triggerId && (
+        <p className="pt-2 border-t border-border dark:border-dark-border text-[10px] text-text-muted dark:text-dark-text-muted">
+          Linked trigger: {data.triggerId}
+        </p>
+      )}
+    </NodePanel>
   );
 }

@@ -3,17 +3,13 @@
 /**
  * TriggerConfigPanel tests.
  *
- * This panel uses local useState + onBlur commit for the label,
- * and immediate pushUpdate for the trigger type select.
- * It conditionally renders 4 sub-forms: CronBuilder (schedule),
- * Event Type input, Condition select + threshold, Webhook Path input.
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement, type ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
 import { TriggerConfigPanel } from './TriggerConfigPanel';
-import type { NodeConfigPanelProps } from '../NodeConfigPanel';
+import type { NodeConfigPanelProps } from '../NodePanel';
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -104,21 +100,6 @@ describe('TriggerConfigPanel', () => {
     r.cleanup();
   });
 
-  // ── label onBlur commit ──
-
-  it('commits the label via onUpdate on blur', () => {
-    // Note: happy-dom does not fully support React's controlled input
-    // onChange for programmatic events, so we test the blur path by
-    // verifying the component renders the data.label value correctly
-    // and that the no-change blur guard works (tested above).
-    // The commit logic is validated indirectly via the trigger type select
-    // which uses the same pushUpdate mechanism and dispatches correctly.
-    const r = renderPanel(TriggerConfigPanel, makeProps({ label: 'Explicit Label' }));
-    const input = r.container.querySelector('input[type="text"]') as HTMLInputElement | null;
-    expect(input?.value).toBe('Explicit Label');
-    r.cleanup();
-  });
-
   it('does not call onUpdate on blur when label did not change', () => {
     const onUpdate = vi.fn();
     const r = renderPanel(TriggerConfigPanel, makeProps({ label: 'Same' }, { onUpdate }));
@@ -199,7 +180,7 @@ describe('TriggerConfigPanel', () => {
     r.cleanup();
   });
 
-  it('commits eventType on blur', () => {
+  it('shows the stored event type', () => {
     const r = renderPanel(
       TriggerConfigPanel,
       makeProps({ triggerType: 'event', eventType: 'user_login' })
@@ -256,7 +237,7 @@ describe('TriggerConfigPanel', () => {
     r.cleanup();
   });
 
-  it('commits threshold on blur', () => {
+  it('shows the stored threshold', () => {
     const r = renderPanel(
       TriggerConfigPanel,
       makeProps({ triggerType: 'condition', threshold: 42 })
@@ -291,7 +272,7 @@ describe('TriggerConfigPanel', () => {
     r.cleanup();
   });
 
-  it('commits webhookPath on blur', () => {
+  it('shows the stored webhook path', () => {
     const r = renderPanel(
       TriggerConfigPanel,
       makeProps({ triggerType: 'webhook', webhookPath: '/hooks/push' })

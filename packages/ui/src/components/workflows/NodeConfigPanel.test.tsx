@@ -2,20 +2,14 @@
 
 /**
  * Tests for NodeConfigPanel — the router that selects the right config
- * panel component for each node type. Also tests the exported shared
- * sub-components: OutputAliasField, RetryTimeoutFields, RetryAttemptsDisplay.
+ * panel component for each node type. The frame is tested in NodePanel.test.tsx.
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { act } from 'react';
-import {
-  NodeConfigPanel,
-  OutputAliasField,
-  RetryTimeoutFields,
-  RetryAttemptsDisplay,
-} from './NodeConfigPanel';
+import { NodeConfigPanel } from './NodeConfigPanel';
 
 function makeNode(type: string, data: Record<string, unknown> = {}) {
   return {
@@ -49,23 +43,6 @@ function renderPanel(panelType: string, data: Record<string, unknown> = {}) {
     onUpdate,
     onDelete,
     onClose,
-    cleanup: () => {
-      act(() => root.unmount());
-      container.remove();
-    },
-    text: () => container.textContent ?? '',
-  };
-}
-
-function renderComponent(Component: React.ComponentType<any>, props: Record<string, unknown>) {
-  const container = document.createElement('div');
-  document.body.appendChild(container);
-  const root = createRoot(container);
-  act(() => {
-    root.render(createElement(Component, props));
-  });
-  return {
-    container,
     cleanup: () => {
       act(() => root.unmount());
       container.remove();
@@ -168,14 +145,14 @@ describe('NodeConfigPanel routing', () => {
 
   it('renders parallelNode with ParallelConfigPanel', () => {
     const r = renderPanel('parallelNode', { branchCount: 3, label: 'Fan' });
-    expect(r.text()).toContain('Parallel Branches');
+    expect(r.text()).toContain('Parallel');
     expect(r.text()).toContain('Branch Count');
     r.cleanup();
   });
 
   it('renders mergeNode with MergeConfigPanel', () => {
     const r = renderPanel('mergeNode', { label: 'Join' });
-    expect(r.text()).toContain('Merge / Wait');
+    expect(r.text()).toContain('Merge');
     expect(r.text()).toContain('Merge Mode');
     r.cleanup();
   });
@@ -261,155 +238,8 @@ describe('NodeConfigPanel routing', () => {
 
   it('calls onClose when the close button is clicked', () => {
     const r = renderPanel('llmNode', { label: 'LLM' });
-    // The panel renders without crashing
-    expect(r.text()).toContain('LLM');
+    act(() => r.container.querySelector<HTMLElement>('[aria-label="Close"]')!.click());
+    expect(r.onClose).toHaveBeenCalledOnce();
     r.cleanup();
-  });
-});
-
-// ── OutputAliasField ──
-
-describe('OutputAliasField', () => {
-  it('renders with default empty value', () => {
-    const onUpdate = vi.fn();
-    const r = renderComponent(OutputAliasField, {
-      data: {},
-      nodeId: 'n1',
-      onUpdate,
-    });
-    expect(r.text()).toContain('Output Alias');
-    r.cleanup();
-  });
-
-  it('renders with an existing alias', () => {
-    const r = renderComponent(OutputAliasField, {
-      data: { outputAlias: 'myAlias' },
-      nodeId: 'n1',
-      onUpdate: vi.fn(),
-    });
-    const input = r.container.querySelector('input') as HTMLInputElement;
-    expect(input?.value).toBe('myAlias');
-    r.cleanup();
-  });
-
-  it('calls onUpdate when alias is changed', () => {
-    const onUpdate = vi.fn();
-    const r = renderComponent(OutputAliasField, {
-      data: {},
-      nodeId: 'n1',
-      onUpdate,
-    });
-    const input = r.container.querySelector('input') as HTMLInputElement;
-    act(() => {
-      const setter = Object.getOwnPropertyDescriptor(
-        window.HTMLInputElement.prototype,
-        'value'
-      )?.set;
-      setter?.call(input, 'newAlias');
-      input.dispatchEvent(new window.Event('change', { bubbles: true }));
-    });
-    expect(onUpdate).toHaveBeenCalledWith('n1', { outputAlias: 'newAlias' });
-    r.cleanup();
-  });
-});
-
-// ── RetryTimeoutFields ──
-
-describe('RetryTimeoutFields', () => {
-  it('renders both retry and timeout selects', () => {
-    const r = renderComponent(RetryTimeoutFields, {
-      data: {},
-      nodeId: 'n1',
-      onUpdate: vi.fn(),
-    });
-    expect(r.text()).toContain('Retry on failure');
-    expect(r.text()).toContain('No retry');
-    expect(r.text()).toContain('No limit');
-    const selects = r.container.querySelectorAll('select');
-    expect(selects.length).toBe(2);
-    r.cleanup();
-  });
-
-  it('renders with existing retryCount and timeoutMs values', () => {
-    const r = renderComponent(RetryTimeoutFields, {
-      data: { retryCount: 2, timeoutMs: 30000 },
-      nodeId: 'n1',
-      onUpdate: vi.fn(),
-    });
-    const selects = r.container.querySelectorAll('select');
-    expect((selects[0] as HTMLSelectElement).value).toBe('2');
-    expect((selects[1] as HTMLSelectElement).value).toBe('30000');
-    r.cleanup();
-  });
-});
-
-// ── RetryAttemptsDisplay ──
-
-describe('RetryAttemptsDisplay', () => {
-  it('shows success message with correct pluralization', () => {
-    const r = renderComponent(RetryAttemptsDisplay, {
-      retryAttempts: 3,
-      status: 'success',
-    });
-    expect(r.text()).toContain('Succeeded after 3 retries');
-    r.cleanup();
-  });
-
-  it('shows failed message with singular "retry"', () => {
-    const r = renderComponent(RetryAttemptsDisplay, {
-      retryAttempts: 1,
-      status: 'error',
-    });
-    expect(r.text()).toContain('Failed after 1 retry');
-    r.cleanup();
-  });
-
-  it('uses success color when status is success', () => {
-    const r = renderComponent(RetryAttemptsDisplay, {
-      retryAttempts: 2,
-      status: 'success',
-    });
-    const span = r.container.querySelector('span');
-    expect(span?.className).toContain('bg-warning');
-    r.cleanup();
-  });
-
-  it('uses error color when status is not success', () => {
-    const r = renderComponent(RetryAttemptsDisplay, {
-      retryAttempts: 2,
-      status: 'error',
-    });
-    const span = r.container.querySelector('span');
-    expect(span?.className).toContain('bg-error');
-    r.cleanup();
-  });
-});
-
-// ── Shared exports ──
-
-describe('statusBadgeStyles and statusIcons exports', () => {
-  it('exports statusBadgeStyles with entries for each status', async () => {
-    const mod = await import('./NodeConfigPanel');
-    expect(mod.statusBadgeStyles).toBeDefined();
-    expect(mod.statusBadgeStyles.pending).toContain('text-muted');
-    expect(mod.statusBadgeStyles.running).toContain('text-warning');
-    expect(mod.statusBadgeStyles.success).toContain('text-success');
-    expect(mod.statusBadgeStyles.error).toContain('text-error');
-    expect(mod.statusBadgeStyles.skipped).toContain('text-muted');
-  });
-
-  it('exports statusIcons with entries for running/success/error/skipped', async () => {
-    const mod = await import('./NodeConfigPanel');
-    expect(mod.statusIcons).toBeDefined();
-    expect(mod.statusIcons.running).toBeDefined();
-    expect(mod.statusIcons.success).toBeDefined();
-    expect(mod.statusIcons.error).toBeDefined();
-    expect(mod.statusIcons.skipped).toBeDefined();
-  });
-
-  it('exports INPUT_CLS as a non-empty string', async () => {
-    const mod = await import('./NodeConfigPanel');
-    expect(typeof mod.INPUT_CLS).toBe('string');
-    expect(mod.INPUT_CLS.length).toBeGreaterThan(10);
   });
 });

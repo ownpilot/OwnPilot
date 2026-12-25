@@ -74,7 +74,7 @@ function makeNodeConfigProps(
 describe('MergeConfigPanel', () => {
   it('renders the title, default placeholder, and default mode select', () => {
     const r = renderNode(MergeConfigPanel, makeNodeConfigProps({}));
-    expect(r.container.textContent).toContain('Merge / Wait');
+    expect(r.container.textContent).toContain('Merge');
     expect(r.container.querySelector('input[placeholder="Merge"]')).not.toBeNull();
     const select = r.container.querySelector('select') as HTMLSelectElement;
     expect(select).not.toBeNull();
@@ -91,7 +91,7 @@ describe('MergeConfigPanel', () => {
   it('renders the description as empty when the description is undefined', () => {
     const r = renderNode(MergeConfigPanel, makeNodeConfigProps({ description: undefined }));
     const descInput = r.container.querySelector(
-      'input[placeholder="Optional description..."]'
+      'textarea[placeholder="Optional description..."]'
     ) as HTMLInputElement;
     expect(descInput?.value).toBe('');
     r.cleanup();

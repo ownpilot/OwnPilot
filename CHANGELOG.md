@@ -37,6 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Workflow editor: all config panels look and work the same. Every node that runs shows its result, duration and error; filter, map, merge, approval, claw and seven others showed little or nothing.
 - **Cheaper long conversations** — requests now keep a stable prefix, so providers can serve most of the history from their cache. History is capped at 60K tokens and older messages are summarized automatically, in web chat, channels and autonomous agents.
 - **Channels** — conversations continue after a restart, and agents get everyday tools directly and the rest through search.
 - **Web search** and page reading are on by default. They are a tool group of their own now; sending HTTP requests and API calls stays off until you enable **Web & API**. Installations with saved tool groups keep their settings.
@@ -49,6 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Workflow editor: a tool test run or a late list of models no longer overwrites what was typed in the meantime.
 - Workflow editor: selecting another approval, claw or sub-workflow node kept the values of the previous one, and typing wrote them into the new node.
 - Workflow editor: undo takes back a whole edit of a field instead of one letter.
 - A widget with an apostrophe in cut off data, or with other attributes after its data, is drawn, and sent to channels as text, instead of showing up as a raw tag.

@@ -13,7 +13,7 @@ import { createRoot } from 'react-dom/client';
 import { NotificationConfigPanel } from './NotificationConfigPanel';
 import { StickyNoteConfigPanel } from './StickyNoteConfigPanel';
 import { ApprovalConfigPanel } from './ApprovalConfigPanel';
-import type { NodeConfigPanelProps } from '../NodeConfigPanel';
+import type { NodeConfigPanelProps } from '../NodePanel';
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -190,7 +190,7 @@ describe('StickyNoteConfigPanel', () => {
   it('renders the title, default placeholders, and 4 color swatches', () => {
     const r = renderPanel(StickyNoteConfigPanel, makeProps('stickyNoteNode', {}));
     expect(r.container.textContent).toContain('Sticky Note');
-    expect(r.container.querySelector('input[placeholder="Note title..."]')).not.toBeNull();
+    expect(r.container.querySelector('input[placeholder="Sticky Note"]')).not.toBeNull();
     expect(r.container.querySelector('textarea[placeholder="Write a note..."]')).not.toBeNull();
     // 4 color swatches as buttons with title=Yellow/Blue/Green/Pink
     expect(r.container.querySelector('button[title="Yellow"]')).not.toBeNull();
@@ -252,15 +252,10 @@ describe('ApprovalConfigPanel', () => {
     r.cleanup();
   });
 
-  it('fires the ESC close button when clicked', () => {
+  it('fires onClose when the close button is clicked', () => {
     const onClose = vi.fn();
     const r = renderPanel(ApprovalConfigPanel, makeProps('approvalNode', {}, { onClose }));
-    const escBtn = Array.from(r.container.querySelectorAll('button')).find(
-      (b) => b.textContent?.trim() === 'ESC'
-    ) as HTMLButtonElement | null;
-    act(() => {
-      escBtn?.click();
-    });
+    act(() => r.container.querySelector<HTMLElement>('[aria-label="Close"]')?.click());
     expect(onClose).toHaveBeenCalledTimes(1);
     r.cleanup();
   });
@@ -331,7 +326,7 @@ describe('ApprovalConfigPanel', () => {
       ApprovalConfigPanel,
       makeProps('approvalNode', { executionStatus: 'success' })
     );
-    expect(r.container.textContent).toContain('SUCCESS');
+    expect(r.container.textContent).toContain('success');
     r.cleanup();
   });
 

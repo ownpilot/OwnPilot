@@ -14,7 +14,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement, type ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
 import { SwitchConfigPanel } from './SwitchConfigPanel';
-import type { NodeConfigPanelProps } from '../NodeConfigPanel';
+import type { NodeConfigPanelProps } from '../NodePanel';
 
 afterEach(() => {
   document.body.replaceChildren();

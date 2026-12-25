@@ -18,7 +18,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement, type ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
 import { LlmConfigPanel } from './LlmConfigPanel';
-import type { NodeConfigPanelProps } from '../NodeConfigPanel';
+import type { NodeConfigPanelProps } from '../NodePanel';
 import { providersApi } from '../../../api';
 
 // ── mock providersApi ──

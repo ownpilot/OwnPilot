@@ -14,7 +14,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement, type ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
-import type { NodeConfigPanelProps } from '../NodeConfigPanel';
+import type { NodeConfigPanelProps } from '../NodePanel';
 
 // Group A
 import { FilterConfigPanel } from './FilterConfigPanel';
@@ -181,11 +181,11 @@ describe('FilterConfigPanel', () => {
     const onUpdate = vi.fn();
     const r = renderPanel(FilterConfigPanel, makeProps({}, { onUpdate }));
     const descInput = r.container.querySelector(
-      'input[placeholder="Optional description..."]'
-    ) as HTMLInputElement;
+      'textarea[placeholder="Optional description..."]'
+    ) as HTMLTextAreaElement;
     act(() => {
       const setter = Object.getOwnPropertyDescriptor(
-        window.HTMLInputElement.prototype,
+        window.HTMLTextAreaElement.prototype,
         'value'
       )?.set;
       setter?.call(descInput, 'My filter description');
@@ -202,11 +202,11 @@ describe('FilterConfigPanel', () => {
     const onUpdate = vi.fn();
     const r = renderPanel(FilterConfigPanel, makeProps({ description: 'old' }, { onUpdate }));
     const descInput = r.container.querySelector(
-      'input[placeholder="Optional description..."]'
-    ) as HTMLInputElement;
+      'textarea[placeholder="Optional description..."]'
+    ) as HTMLTextAreaElement;
     act(() => {
       const setter = Object.getOwnPropertyDescriptor(
-        window.HTMLInputElement.prototype,
+        window.HTMLTextAreaElement.prototype,
         'value'
       )?.set;
       setter?.call(descInput, '');
@@ -337,11 +337,11 @@ describe('WebhookResponseConfigPanel', () => {
       makeProps({ description: 'old' }, { onUpdate })
     );
     const descInput = r.container.querySelector(
-      'input[placeholder="Optional description..."]'
-    ) as HTMLInputElement;
+      'textarea[placeholder="Optional description..."]'
+    ) as HTMLTextAreaElement;
     act(() => {
       const setter = Object.getOwnPropertyDescriptor(
-        window.HTMLInputElement.prototype,
+        window.HTMLTextAreaElement.prototype,
         'value'
       )?.set;
       setter?.call(descInput, '');
@@ -360,13 +360,13 @@ describe('WebhookResponseConfigPanel', () => {
 describe('ParallelConfigPanel', () => {
   it('renders the title, default branch count, and branch label inputs', () => {
     const r = renderPanel(ParallelConfigPanel, makeProps());
-    expect(r.container.textContent).toContain('Parallel Branches');
+    expect(r.container.textContent).toContain('Parallel');
     expect((r.container.querySelector('input[type="number"]') as HTMLInputElement)?.value).toBe(
       '2'
     );
     // 2 branch label inputs
-    const labelInputs = r.container.querySelectorAll('.flex.items-center.gap-2 input[type="text"]');
-    expect(labelInputs.length).toBeGreaterThanOrEqual(2);
+    const values = [...r.container.querySelectorAll('input')].map((input) => input.value);
+    expect(values).toEqual(expect.arrayContaining(['Branch 0', 'Branch 1']));
     r.cleanup();
   });
 
@@ -427,9 +427,11 @@ describe('SchemaValidatorConfigPanel', () => {
       setter?.call(textarea, '{ invalid }');
       textarea.dispatchEvent(new window.Event('input', { bubbles: true }));
     });
-    expect(r.container.textContent).toContain('Invalid JSON');
-    expect(onUpdate).toHaveBeenCalled();
+    expect(onUpdate).toHaveBeenCalledWith('n1', { schema: '{ invalid }' });
     r.cleanup();
+    const stored = renderPanel(SchemaValidatorConfigPanel, makeProps({ schema: '{ invalid }' }));
+    expect(stored.container.textContent).toContain('Invalid JSON');
+    stored.cleanup();
   });
 
   it('clears parse error when valid JSON is typed', () => {
@@ -444,8 +446,14 @@ describe('SchemaValidatorConfigPanel', () => {
       setter?.call(textarea, '{"type": "object"}');
       textarea.dispatchEvent(new window.Event('input', { bubbles: true }));
     });
-    expect(r.container.textContent).not.toContain('Invalid JSON');
+    expect(onUpdate).toHaveBeenCalledWith('n1', { schema: '{"type": "object"}' });
     r.cleanup();
+    const stored = renderPanel(
+      SchemaValidatorConfigPanel,
+      makeProps({ schema: '{"type": "object"}' })
+    );
+    expect(stored.container.textContent).not.toContain('Invalid JSON');
+    stored.cleanup();
   });
 
   it('renders OutputAliasField and RetryTimeoutFields', () => {
@@ -662,10 +670,7 @@ describe('SubWorkflowConfigPanel', () => {
     const onClose = vi.fn();
     const onDelete = vi.fn();
     const r = renderPanel(SubWorkflowConfigPanel, makeProps({}, { onClose, onDelete }));
-    const escBtn = Array.from(r.container.querySelectorAll('button')).find(
-      (b) => b.textContent?.trim() === 'ESC'
-    );
-    act(() => escBtn?.click());
+    act(() => r.container.querySelector<HTMLElement>('[aria-label="Close"]')?.click());
     expect(onClose).toHaveBeenCalledTimes(1);
     act(() => findButton(r.container, 'Delete Node')?.click());
     expect(onDelete).toHaveBeenCalledWith('n1');
@@ -716,7 +721,7 @@ describe('SubWorkflowConfigPanel', () => {
       SubWorkflowConfigPanel,
       makeProps({ executionStatus: 'success', executionDuration: 1500 })
     );
-    expect(r.container.textContent).toContain('SUCCESS');
+    expect(r.container.textContent).toContain('success');
     expect(r.container.textContent).toContain('1.5s');
     r.cleanup();
   });

@@ -12,7 +12,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement, type ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
-import type { NodeConfigPanelProps } from '../NodeConfigPanel';
+import type { NodeConfigPanelProps } from '../NodePanel';
 
 import { DataStoreConfigPanel } from './DataStoreConfigPanel';
 import { AggregateConfigPanel } from './AggregateConfigPanel';
@@ -486,10 +486,10 @@ describe('HttpRequestConfigPanel', () => {
       authSelect.dispatchEvent(new window.Event('change', { bubbles: true }));
     });
     expect(onUpdate).toHaveBeenCalledWith('n1', expect.objectContaining({ authType: 'bearer' }));
-    // Should show Token field
-    const tokenInput = r.container.querySelector('input[placeholder*="token"]') as HTMLInputElement;
-    expect(tokenInput).not.toBeNull();
     r.cleanup();
+    const bearer = renderPanel(HttpRequestConfigPanel, makeProps({ authType: 'bearer' }));
+    expect(bearer.container.querySelector('input[placeholder*="token"]')).not.toBeNull();
+    bearer.cleanup();
   });
   it('switches to basic auth and shows username/password', () => {
     const r = renderPanel(HttpRequestConfigPanel, makeProps({ authType: 'basic' }));
