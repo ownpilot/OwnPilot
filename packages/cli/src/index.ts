@@ -396,4 +396,7 @@ clawCmd
   .action((id, opts) => clawWatch(id, opts));
 
 // Parse arguments
-program.parse();
+program.parseAsync().catch((err: unknown) => {
+  console.error(`❌ ${err instanceof Error ? err.message : String(err)}`);
+  process.exitCode = 1;
+});

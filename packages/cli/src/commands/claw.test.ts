@@ -354,53 +354,44 @@ describe('Claw CLI Commands', () => {
    * events imperatively. Tracks `send` payloads so we can assert
    * subscriptions were dispatched.
    */
+  type FakeEvent = { data?: unknown; code?: number; reason?: string; message?: string };
   function makeFakeWs(): {
     socket: WebSocketLike;
-    open: () => void;
     deliver: (data: string) => void;
-    close: () => void;
+    close: (code?: number, reason?: string) => void;
     err: (msg: string) => void;
-    sent: string[];
   } {
-    const handlers: Record<string, Array<(evt: { data?: unknown; message?: string }) => void>> = {
-      open: [],
+    const handlers: Record<string, Array<(evt: FakeEvent) => void>> = {
       message: [],
       close: [],
       error: [],
     };
-    const sent: string[] = [];
     const socket: WebSocketLike = {
-      send: (s) => sent.push(s),
       close: () => {
         for (const h of handlers.close) h({});
       },
       addEventListener: (type, handler) => {
-        handlers[type].push(handler as (evt: { data?: unknown; message?: string }) => void);
+        handlers[type].push(handler as (evt: FakeEvent) => void);
       },
     };
     return {
       socket,
-      sent,
-      open: () => handlers.open.forEach((h) => h({})),
       deliver: (data) => handlers.message.forEach((h) => h({ data })),
-      close: () => handlers.close.forEach((h) => h({})),
+      close: (code, reason) => handlers.close.forEach((h) => h({ code, reason })),
       err: (msg) => handlers.error.forEach((h) => h({ message: msg })),
     };
   }
 
   describe('clawWatch', () => {
-    it('subscribes to all claw topics on open then prints matching events', async () => {
+    it('says when it is connected and prints the events', async () => {
       const fake = makeFakeWs();
       const promise = clawWatch(undefined, {
         openWebSocket: () => fake.socket,
         limit: 2,
       });
-      fake.open();
-      // Should have subscribed to ≥10 claw topics.
-      expect(fake.sent.length).toBeGreaterThanOrEqual(10);
-      const parsed = fake.sent.map((s) => JSON.parse(s) as { type: string; event: string });
-      expect(parsed.every((p) => p.type === 'event:subscribe')).toBe(true);
-      expect(parsed.some((p) => p.event === 'claw:cycle:complete')).toBe(true);
+      expect(logSpy).not.toHaveBeenCalled();
+      fake.deliver(JSON.stringify({ type: 'connection:ready', payload: { sessionId: 's' } }));
+      expect(logSpy.mock.calls[0]?.[0]).toMatch(/^Connected to ws:.* all claws/);
 
       fake.deliver(JSON.stringify({ event: 'claw:started', payload: { clawId: 'c1', name: 'X' } }));
       fake.deliver(
@@ -419,7 +410,6 @@ describe('Claw CLI Commands', () => {
         openWebSocket: () => fake.socket,
         limit: 1,
       });
-      fake.open();
       // Different claw — should be filtered out.
       fake.deliver(JSON.stringify({ event: 'claw:started', payload: { clawId: 'other' } }));
       // Matching claw — counts toward limit.
@@ -436,7 +426,6 @@ describe('Claw CLI Commands', () => {
         openWebSocket: () => fake.socket,
         limit: 1,
       });
-      fake.open();
       fake.deliver(JSON.stringify({ event: 'soul:heartbeat', payload: { agentId: 'a' } }));
       fake.deliver(
         JSON.stringify({ event: 'claw:progress', payload: { clawId: 'c1', message: 'hi' } })
@@ -455,7 +444,6 @@ describe('Claw CLI Commands', () => {
         limit: 1,
         verbose: true,
       });
-      fake.open();
       fake.deliver(
         JSON.stringify({ event: 'claw:error', payload: { clawId: 'c1', error: 'boom' } })
       );
@@ -478,7 +466,6 @@ describe('Claw CLI Commands', () => {
           return fake.socket;
         },
       });
-      fake.open();
       fake.deliver(JSON.stringify({ event: 'claw:started', payload: { clawId: 'c1' } }));
       await promise;
 
@@ -503,7 +490,6 @@ describe('Claw CLI Commands', () => {
             return fake.socket;
           },
         });
-        fake.open();
         fake.deliver(JSON.stringify({ event: 'claw:started', payload: { clawId: 'c1' } }));
         await promise;
 
@@ -511,6 +497,43 @@ describe('Claw CLI Commands', () => {
       } finally {
         if (savedKey !== undefined) process.env.OWNPILOT_API_KEY = savedKey;
       }
+    });
+
+    it('fails when the gateway closes the connection', async () => {
+      const fake = makeFakeWs();
+      const promise = clawWatch(undefined, { openWebSocket: () => fake.socket });
+      fake.close(1008, 'Origin not allowed');
+      await expect(promise).rejects.toThrow(
+        'The gateway closed the connection (Origin not allowed, code 1008)'
+      );
+    });
+
+    it('names an origin, which the gateway asks for', async () => {
+      const fake = makeFakeWs();
+      const opened: unknown[][] = [];
+      vi.stubEnv('OWNPILOT_WS_URL', 'wss://pilot.example:8443/ws');
+      const original = globalThis.WebSocket;
+      globalThis.WebSocket = function (...args: unknown[]) {
+        opened.push(args);
+        return fake.socket;
+      } as unknown as typeof WebSocket;
+      try {
+        const promise = clawWatch(undefined, { limit: 1, token: 'k' });
+        fake.deliver(JSON.stringify({ type: 'claw:started', payload: { clawId: 'c1' } }));
+        await promise;
+      } finally {
+        globalThis.WebSocket = original;
+        vi.unstubAllEnvs();
+      }
+      expect(opened).toEqual([
+        [
+          'wss://pilot.example:8443/ws',
+          {
+            protocols: ['ownpilot', 'ownpilot.auth.aw'],
+            headers: { origin: 'https://pilot.example:8443' },
+          },
+        ],
+      ]);
     });
 
     it('rejects when the underlying socket fires error', async () => {

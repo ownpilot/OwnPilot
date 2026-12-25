@@ -266,11 +266,10 @@ interface WatchOptions {
  * pulling in DOM lib types.
  */
 export interface WebSocketLike {
-  send(data: string): void;
   close(code?: number): void;
   addEventListener(
-    type: 'open' | 'message' | 'close' | 'error',
-    handler: (evt: { data?: unknown; code?: number; message?: string }) => void
+    type: 'message' | 'close' | 'error',
+    handler: (evt: { data?: unknown; code?: number; reason?: string; message?: string }) => void
   ): void;
 }
 
@@ -329,22 +328,6 @@ export function formatClawEvent(type: string, payload: Record<string, unknown>):
   }
 }
 
-const CLAW_WS_TOPICS = [
-  'claw:started',
-  'claw:stopped',
-  'claw:paused',
-  'claw:resumed',
-  'claw:update',
-  'claw:cycle:start',
-  'claw:cycle:complete',
-  'claw:cycle:skipped',
-  'claw:progress',
-  'claw:escalation',
-  'claw:error',
-  'claw:plan:updated',
-  'claw:output',
-];
-
 /**
  * Live-tail claw events from the gateway. Designed for `wait until something
  * interesting happens` workflows from a terminal — operator runs `ownpilot
@@ -358,8 +341,7 @@ export async function clawWatch(idOrAll?: string, options: WatchOptions = {}): P
   const id = idOrAll && idOrAll !== 'all' ? idOrAll : undefined;
   const token = options.token ?? process.env.OWNPILOT_API_KEY;
   const baseUrl = deriveWsUrl();
-  // Auth travels via the ownpilot.auth.* subprotocol (the standard WebSocket
-  // constructor can't set headers) instead of a `?token=` query param, which
+  // Auth travels via the ownpilot.auth.* subprotocol instead of a `?token=` query param, which
   // would leak the API key into access logs, proxies, and shell history.
   // The companion 'ownpilot' protocol is what the server selects in the
   // handshake response, so the token is never echoed back.
@@ -370,14 +352,20 @@ export async function clawWatch(idOrAll?: string, options: WatchOptions = {}): P
   const openWebSocket =
     options.openWebSocket ??
     ((u: string, p?: string[]): WebSocketLike => {
-      // Node 22+ exposes WebSocket as a global. We treat it as a WebSocketLike
-      // shape to avoid pulling DOM lib types into this package.
-      const Ctor = (globalThis as { WebSocket?: new (u: string, p?: string[]) => WebSocketLike })
-        .WebSocket;
+      // Not the DOM signature: Node's WebSocket also takes headers.
+      const Ctor = globalThis.WebSocket as unknown as
+        | (new (
+            u: string,
+            init: { protocols?: string[]; headers: Record<string, string> }
+          ) => WebSocketLike)
+        | undefined;
       if (!Ctor) {
         throw new Error('Global WebSocket not available — requires Node 22+');
       }
-      return new Ctor(u, p);
+      // The gateway refuses a WebSocket without an Origin; only browsers send one
+      // by themselves.
+      const origin = new URL(u.replace(/^ws/, 'http')).origin;
+      return new Ctor(u, { protocols: p, headers: { origin } });
     });
 
   const ws = openWebSocket(baseUrl, protocols);
@@ -397,19 +385,6 @@ export async function clawWatch(idOrAll?: string, options: WatchOptions = {}): P
       else resolve();
     };
 
-    ws.addEventListener('open', () => {
-      console.log(
-        `Connected to ${baseUrl} — watching ${id ? `claw ${id}` : 'all claws'}` +
-          ` (${CLAW_WS_TOPICS.length} topics).`
-      );
-      console.log('Press Ctrl-C to stop.\n');
-      // Subscribe to every claw topic — gateway honors event:subscribe
-      // per-topic, so we send one message per topic.
-      for (const topic of CLAW_WS_TOPICS) {
-        ws.send(JSON.stringify({ type: 'event:subscribe', event: topic }));
-      }
-    });
-
     ws.addEventListener('message', (evt) => {
       if (resolved) return;
       let msg: { type?: string; event?: string; data?: unknown; payload?: unknown };
@@ -419,6 +394,12 @@ export async function clawWatch(idOrAll?: string, options: WatchOptions = {}): P
         return;
       }
       const type = (msg.event ?? msg.type) as string | undefined;
+      // The gateway accepts first and checks afterwards, so 'open' says nothing.
+      if (type === 'connection:ready') {
+        console.log(`Connected to ${baseUrl} — watching ${id ? `claw ${id}` : 'all claws'}.`);
+        console.log('Press Ctrl-C to stop.\n');
+        return;
+      }
       if (!type || !type.startsWith('claw:')) return;
       const payload = (msg.payload ?? msg.data ?? {}) as Record<string, unknown>;
       // Filter by id when requested.
@@ -436,9 +417,12 @@ export async function clawWatch(idOrAll?: string, options: WatchOptions = {}): P
       }
     });
 
-    ws.addEventListener('close', () => finish());
+    ws.addEventListener('close', (evt) => {
+      const why = [evt.reason, evt.code && `code ${evt.code}`].filter(Boolean).join(', ');
+      finish(new Error(`The gateway closed the connection${why && ` (${why})`}`));
+    });
     ws.addEventListener('error', (evt) => {
-      finish(new Error(`WebSocket error: ${String(evt.message ?? 'unknown')}`));
+      finish(new Error(`WebSocket error: ${evt.message || `cannot reach ${baseUrl}`}`));
     });
   });
 }
