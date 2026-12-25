@@ -158,7 +158,7 @@ describe('createAuditMiddleware', () => {
       const ctx = createContext({
         store: {
           userId: 'user-1',
-          provider: 'openai',
+          provider: 'cli-claude',
           model: 'gpt-4',
           conversationId: 'conv-1',
           agentResult: { ok: true },
@@ -176,7 +176,7 @@ describe('createAuditMiddleware', () => {
       expect(mockUsageTracker.record).toHaveBeenCalledWith({
         userId: 'user-1',
         sessionId: 'conv-1',
-        provider: 'openai',
+        provider: 'cli-claude',
         model: 'gpt-4',
         inputTokens: 100,
         outputTokens: 200,
@@ -190,6 +190,7 @@ describe('createAuditMiddleware', () => {
       const usage = { promptTokens: 10, completionTokens: 20, totalTokens: 30 };
       const ctx = createContext({
         store: {
+          provider: 'cli-claude',
           agentResult: { ok: true },
           usage,
         },
@@ -215,7 +216,7 @@ describe('createAuditMiddleware', () => {
       const ctx = createContext({
         store: {
           userId: 'user-2',
-          provider: 'anthropic',
+          provider: 'cli-claude',
           model: 'claude-3',
           agentResult: { ok: false, error: { message: 'Rate limit' } },
           durationMs: 500,
@@ -230,7 +231,7 @@ describe('createAuditMiddleware', () => {
       expect(mockUsageTracker.record).toHaveBeenCalledOnce();
       expect(mockUsageTracker.record).toHaveBeenCalledWith({
         userId: 'user-2',
-        provider: 'anthropic',
+        provider: 'cli-claude',
         model: 'claude-3',
         inputTokens: 0,
         outputTokens: 0,
@@ -244,6 +245,7 @@ describe('createAuditMiddleware', () => {
     it('should record error usage with undefined error message when error object is missing', async () => {
       const ctx = createContext({
         store: {
+          provider: 'cli-claude',
           agentResult: { ok: false },
           durationMs: 100,
         },
@@ -267,6 +269,7 @@ describe('createAuditMiddleware', () => {
     it('should record error usage when agentResult is absent (undefined?.ok is falsy)', async () => {
       const ctx = createContext({
         store: {
+          provider: 'cli-claude',
           userId: 'user-1',
           usage: { promptTokens: 10, completionTokens: 20, totalTokens: 30 },
         },
@@ -322,7 +325,7 @@ describe('createAuditMiddleware', () => {
         store: {
           agentId: 'agent-42',
           conversationId: 'conv-99',
-          provider: 'openai',
+          provider: 'cli-claude',
           model: 'gpt-4',
           agentResult: { ok: true },
           usage,
@@ -350,7 +353,7 @@ describe('createAuditMiddleware', () => {
         type: 'complete',
         agentId: 'agent-42',
         sessionId: 'conv-99',
-        provider: 'openai',
+        provider: 'cli-claude',
         model: 'gpt-4',
         inputTokens: 50,
         outputTokens: 150,
@@ -438,7 +441,7 @@ describe('createAuditMiddleware', () => {
       const ctx = createContext({
         store: {
           userId: 'user-5',
-          provider: 'anthropic',
+          provider: 'cli-claude',
           model: 'claude-3',
           conversationId: 'conv-7',
           agentResult: { ok: true },
@@ -466,7 +469,7 @@ describe('createAuditMiddleware', () => {
       expect(mockLogsRepoLog).toHaveBeenCalledWith({
         conversationId: 'conv-7',
         type: 'chat',
-        provider: 'anthropic',
+        provider: 'cli-claude',
         model: 'claude-3',
         endpoint: 'chat/completions',
         method: 'POST',
@@ -638,6 +641,7 @@ describe('createAuditMiddleware', () => {
     it('should use defaults for all optional context values', async () => {
       const ctx = createContext({
         store: {
+          provider: 'cli-claude',
           agentResult: { ok: true },
           usage: { promptTokens: 5, completionTokens: 10, totalTokens: 15 },
         },
@@ -651,11 +655,10 @@ describe('createAuditMiddleware', () => {
       // userId defaults to 'default'
       expect(LogsRepository).toHaveBeenCalledWith('default');
 
-      // provider/model default to 'unknown'
+      // model defaults to 'unknown'
       expect(mockUsageTracker.record).toHaveBeenCalledWith(
         expect.objectContaining({
           userId: 'default',
-          provider: 'unknown',
           model: 'unknown',
         })
       );
@@ -680,6 +683,7 @@ describe('createAuditMiddleware', () => {
     it('should round durationMs to integer', async () => {
       const ctx = createContext({
         store: {
+          provider: 'cli-claude',
           agentResult: { ok: true },
           usage: { promptTokens: 1, completionTokens: 2, totalTokens: 3 },
           durationMs: 123.789,

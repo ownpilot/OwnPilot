@@ -15,6 +15,7 @@ import { OpenAIProvider } from './providers/openai-provider.js';
 import { AnthropicProvider } from './providers/anthropic-provider.js';
 import { GoogleProvider } from './providers/google.js';
 import { OpenAICompatibleProvider } from './providers/openai-compatible.js';
+import { meterProvider } from './providers/metered.js';
 import {
   loadProviderConfig,
   resolveProviderConfig,
@@ -112,9 +113,15 @@ function openAICompatibleConfig(config: ProviderConfig): ResolvedProviderConfig 
 }
 
 /**
- * Create a provider instance based on configuration
+ * Create a provider instance based on configuration. Its calls count toward
+ * the budget under `config.id`, so set it when `config.provider` only names the
+ * client type.
  */
 export function createProvider(config: ProviderConfig): IProvider {
+  return meterProvider(createClient(config), config);
+}
+
+function createClient(config: ProviderConfig): IProvider {
   switch (config.provider) {
     case 'openai':
       return new OpenAIProvider(config);

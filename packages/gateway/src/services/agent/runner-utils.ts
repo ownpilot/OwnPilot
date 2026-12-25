@@ -35,8 +35,7 @@ import { resolveForProcess, getDefaultModelForRoutedProvider } from '../llm/mode
 import { getProviderApiKey, loadProviderConfig, NATIVE_PROVIDERS } from './cache.js';
 import { resolveAuthForRequest } from '../auth/oauth-flow.js';
 import { getLLMRouter, getConfigCenter } from '@ownpilot/core/services';
-import { estimateCost } from '@ownpilot/core/costs';
-import { budgetManager } from '../usage-tracking.js';
+import { checkBudget } from '../usage-tracking.js';
 import {
   registerGatewayTools,
   registerDynamicTools,
@@ -633,8 +632,7 @@ export async function executeAgentPipeline(
   if (provider && model && !provider.startsWith('cli-')) {
     try {
       const messageText = typeof opts.message === 'string' ? opts.message : '';
-      const estimate = estimateCost(provider as AIProvider, model, messageText, 1000);
-      const decision = await budgetManager.canSpend(estimate.estimatedCost);
+      const decision = await checkBudget(provider, model, Math.ceil(messageText.length / 4));
       if (!decision.allowed) {
         log.warn(
           `[AgentPipeline] Blocked by budget for ${

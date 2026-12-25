@@ -5,6 +5,7 @@
  * Uses EmbeddingCacheRepository for LRU caching to avoid redundant API calls.
  */
 
+import { checkModelCall, recordModelCall } from '@ownpilot/core/costs';
 import type { IEmbeddingService } from '@ownpilot/core/services';
 import { getConfigCenter } from '@ownpilot/core/services';
 import { getLog } from '../log.js';
@@ -188,6 +189,18 @@ export class EmbeddingService implements IEmbeddingService {
       s.length > MAX_EMBEDDING_INPUT_CHARS ? s.slice(0, MAX_EMBEDDING_INPUT_CHARS) : s
     );
 
+    // A local embedding model costs nothing.
+    if (!allowLocal) {
+      const inputTokens = Math.ceil(cappedInputs.reduce((sum, s) => sum + s.length, 0) / 4);
+      const blocked = await checkModelCall({
+        provider: 'openai',
+        model: this.modelName,
+        inputTokens,
+      });
+      if (blocked) throw blocked;
+    }
+    const startedAt = performance.now();
+
     const url = `${baseUrl}/embeddings`;
     const init: RequestInit = {
       method: 'POST',
@@ -237,7 +250,18 @@ export class EmbeddingService implements IEmbeddingService {
 
     const data = (await response.json()) as {
       data: Array<{ embedding: number[]; index: number }>;
+      usage?: { prompt_tokens?: number };
     };
+    const usedTokens = data?.usage?.prompt_tokens;
+    if (!allowLocal && usedTokens) {
+      await recordModelCall({
+        provider: 'openai',
+        model: this.modelName,
+        usage: { inputTokens: usedTokens, outputTokens: 0, totalTokens: usedTokens },
+        latencyMs: Math.round(performance.now() - startedAt),
+        requestType: 'embedding',
+      });
+    }
 
     if (!Array.isArray(data?.data)) {
       throw new Error(

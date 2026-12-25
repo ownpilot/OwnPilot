@@ -186,19 +186,23 @@ export async function handleLegacySend(params: LegacySendParams): Promise<Respon
 
   const processingTime = performance.now() - startTime;
 
+  // Model calls are metered where they are made; a CLI tool makes its own.
+  const recordUsage = provider.startsWith('cli-');
+
   if (!result.ok) {
     try {
-      await usageTracker.record({
-        userId,
-        provider: provider as AIProvider,
-        model,
-        inputTokens: 0,
-        outputTokens: 0,
-        totalTokens: 0,
-        latencyMs: Math.round(processingTime),
-        requestType: 'chat',
-        error: result.error.message,
-      });
+      if (recordUsage)
+        await usageTracker.record({
+          userId,
+          provider: provider as AIProvider,
+          model,
+          inputTokens: 0,
+          outputTokens: 0,
+          totalTokens: 0,
+          latencyMs: Math.round(processingTime),
+          requestType: 'chat',
+          error: result.error.message,
+        });
     } catch {
       /* Ignore tracking errors */
     }
@@ -241,7 +245,7 @@ export async function handleLegacySend(params: LegacySendParams): Promise<Respon
   const conversation = agent.getConversation();
 
   // Record successful usage
-  if (result.value.usage) {
+  if (recordUsage && result.value.usage) {
     try {
       await usageTracker.record({
         userId,

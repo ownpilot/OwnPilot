@@ -96,6 +96,30 @@ export class UsageRepository extends BaseRepository {
   }
 
   /**
+   * Total cost since each of the given times.
+   */
+  async getSpendSince(since: {
+    daily: Date;
+    weekly: Date;
+    monthly: Date;
+  }): Promise<{ daily: number; weekly: number; monthly: number }> {
+    // A week can start in the previous month, so scan from the earliest start.
+    const row = await this.queryOne<{ daily: string; weekly: string; monthly: string }>(
+      `SELECT COALESCE(SUM(cost) FILTER (WHERE timestamp >= $1), 0)::text AS daily,
+              COALESCE(SUM(cost) FILTER (WHERE timestamp >= $2), 0)::text AS weekly,
+              COALESCE(SUM(cost) FILTER (WHERE timestamp >= $3), 0)::text AS monthly
+       FROM usage_records
+       WHERE timestamp >= LEAST($1::timestamptz, $2::timestamptz, $3::timestamptz)`,
+      [since.daily.toISOString(), since.weekly.toISOString(), since.monthly.toISOString()]
+    );
+    return {
+      daily: parseFloat(row?.daily ?? '0'),
+      weekly: parseFloat(row?.weekly ?? '0'),
+      monthly: parseFloat(row?.monthly ?? '0'),
+    };
+  }
+
+  /**
    * Get aggregate summary for a time range.
    */
   async getSummary(
@@ -302,7 +326,7 @@ function rowToRecord(row: UsageRecordRow): UsageRecord {
     requestType: row.request_type as UsageRecord['requestType'],
     error: row.error ?? undefined,
     sessionId: row.session_id ?? undefined,
-    timestamp: row.timestamp,
+    timestamp: new Date(row.timestamp).toISOString(),
   };
 }
 

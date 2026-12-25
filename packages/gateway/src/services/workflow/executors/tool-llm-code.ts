@@ -180,6 +180,7 @@ export async function executeLlmNode(
     const providerType = NATIVE_PROVIDERS.has(effectiveProvider) ? effectiveProvider : 'openai';
 
     const provider = createProvider({
+      id: effectiveProvider,
       provider: providerType as ProviderConfig['provider'],
       apiKey,
       baseUrl,

@@ -234,6 +234,8 @@ export interface BudgetStatus {
   };
   /** Active alerts */
   alerts: BudgetAlert[];
+  /** What happens when a limit is reached */
+  limitAction: BudgetConfig['limitAction'];
 }
 
 /**

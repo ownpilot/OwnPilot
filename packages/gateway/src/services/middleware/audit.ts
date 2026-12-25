@@ -37,9 +37,11 @@ export function createAuditMiddleware(): MessageMiddleware {
     const usage = ctx.get<TokenUsage>('usage');
     const agentResult = ctx.get<{ ok: boolean; error?: { message: string } }>('agentResult');
 
-    // Usage tracking
+    // Model calls are metered where they are made; a CLI tool makes its own.
     try {
-      if (agentResult?.ok && usage) {
+      if (!provider.startsWith('cli-')) {
+        // already recorded
+      } else if (agentResult?.ok && usage) {
         await usageTracker.record({
           userId,
           sessionId: conversationId,

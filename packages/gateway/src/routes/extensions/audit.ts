@@ -165,6 +165,7 @@ async function runLlmAudit(
     const providerType = NATIVE_PROVIDERS.has(resolved.provider) ? resolved.provider : 'openai';
 
     const providerInstance = createProvider({
+      id: resolved.provider,
       provider: providerType as AIProvider,
       apiKey,
       baseUrl: providerConfig?.baseUrl,
