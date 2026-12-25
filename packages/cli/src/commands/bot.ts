@@ -12,6 +12,8 @@ import {
   getDefaultProvider,
   getApiKey,
   getDefaultModel,
+  getOwnerUserId,
+  restoreBudget,
 } from '@ownpilot/gateway/config';
 import { settingsRepo } from '@ownpilot/gateway/db';
 import { replaceShutdownSignalHandlers } from './shutdown-signals.js';
@@ -105,8 +107,26 @@ export async function startBot(options: BotOptions): Promise<void> {
     }
     return ids;
   };
-  const allowedUserIds = parseAllowList(options.users, 'users', (n) => n > 0);
+  let allowedUserIds = parseAllowList(options.users, 'users', (n) => n > 0);
   const allowedChatIds = parseAllowList(options.chats, 'chats', (n) => n !== 0);
+
+  // Anyone on Telegram can write to a bot, and all of them would share one
+  // conversation. Without a list, only the paired owner may use it.
+  if (allowedUserIds === undefined && allowedChatIds === undefined) {
+    const owner = Number(await getOwnerUserId('telegram'));
+    if (!owner) {
+      console.error('❌ Error: the bot does not know who may use it');
+      console.error('   Pass your Telegram user ID: ownpilot bot --users 123456789');
+      console.error('   Or pair the Telegram channel in the web UI first');
+      process.exit(1);
+    }
+    allowedUserIds = [owner];
+  }
+
+  // The budget covers this process too.
+  await restoreBudget().catch((error: unknown) =>
+    console.warn('⚠️  Spending limits not loaded yet:', error)
+  );
   // An empty list is fail-closed (refuse everyone), not "all".
   const describeAllowList = (ids: number[] | undefined): string =>
     ids === undefined ? 'all' : ids.join(', ') || 'none (all messages refused)';

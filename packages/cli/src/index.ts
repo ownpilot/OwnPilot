@@ -132,7 +132,7 @@ program
   .description('Start the Telegram bot')
   .option('-t, --token <token>', 'Telegram bot token (or use TELEGRAM_BOT_TOKEN env)')
   .option('-w, --webhook <url>', 'Webhook URL (uses long polling if not set)')
-  .option('--users <ids>', 'Comma-separated allowed user IDs')
+  .option('--users <ids>', 'Comma-separated allowed user IDs (default: the paired owner)')
   .option('--chats <ids>', 'Comma-separated allowed chat IDs')
   .action(async (options) => {
     await initializeAll();

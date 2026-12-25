@@ -41,6 +41,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Channels are for the owner only, everywhere. `ownpilot bot` answered anyone on Telegram when started without `--users`, in one shared conversation; it now answers the paired owner, or refuses to start. The Telegram channel no longer reacts to other people's commands, stores their files, or lets them press an approval button in a group.
+- `ownpilot bot` ignored the spending limits.
 - The claw stop condition `on_report` never fired.
 - Autonomy settings (level, allowed and blocked tools, budget) were lost at every restart, so a blocked tool became allowed again. "Reset to defaults" reset nothing.
 - The owner of a channel such as Telegram was told to wait for an admin's approval, although they had paired it with `/connect`.

@@ -574,7 +574,7 @@ Command-line interface built with Commander.js and @inquirer/prompts.
 ownpilot setup                    # Initialize database
 ownpilot start                    # Start server + bot
 ownpilot server                   # Start HTTP API server only
-ownpilot bot                      # Start Telegram bot only
+ownpilot bot                      # Start Telegram bot only (answers the paired owner; or --users <ids>)
 
 # Configuration (stored in PostgreSQL)
 ownpilot config set <key> [value] # Set credential or setting

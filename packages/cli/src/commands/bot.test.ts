@@ -20,6 +20,9 @@ const mockGetDefaultProvider = vi.hoisted(() => vi.fn().mockResolvedValue('opena
 const mockGetApiKey = vi.hoisted(() => vi.fn().mockResolvedValue('test-api-key'));
 const mockGetDefaultModel = vi.hoisted(() => vi.fn().mockResolvedValue('gpt-4'));
 
+const mockGetOwnerUserId = vi.hoisted(() => vi.fn().mockResolvedValue('4242'));
+const mockRestoreBudget = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+
 const mockCreateSimpleAgent = vi.hoisted(() =>
   vi.fn().mockReturnValue({
     chat: vi.fn().mockResolvedValue({
@@ -63,6 +66,8 @@ vi.mock('@ownpilot/gateway/config', () => ({
   getDefaultProvider: mockGetDefaultProvider,
   getApiKey: mockGetApiKey,
   getDefaultModel: mockGetDefaultModel,
+  getOwnerUserId: mockGetOwnerUserId,
+  restoreBudget: mockRestoreBudget,
 }));
 
 vi.mock('@ownpilot/gateway/db', () => ({
@@ -185,6 +190,28 @@ describe('Bot CLI Command', () => {
 
       expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('Webhook URL must use HTTPS'));
       expect(exitSpy).toHaveBeenCalledWith(1);
+    });
+
+    it('answers only the paired owner when no list is given', async () => {
+      await startBot({ token: 'test-token' });
+
+      expect(mockCreateTelegramBot).toHaveBeenCalledWith(
+        expect.objectContaining({ allowedUserIds: [4242], allowedChatIds: undefined })
+      );
+      expect(mockRestoreBudget).toHaveBeenCalled();
+    });
+
+    it('does not start without a list or an owner', async () => {
+      mockGetOwnerUserId.mockResolvedValueOnce(null);
+      exitSpy.mockImplementationOnce(() => {
+        throw new Error('exit');
+      });
+
+      await expect(startBot({ token: 'test-token' })).rejects.toThrow('exit');
+
+      expect(exitSpy).toHaveBeenCalledWith(1);
+      expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('--users'));
+      expect(mockCreateTelegramBot).not.toHaveBeenCalled();
     });
 
     it('parses allowed users and chats from options', async () => {
