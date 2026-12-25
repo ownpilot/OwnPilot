@@ -356,6 +356,12 @@ describe('validateDataExecutor', () => {
       expect(data.valid).toBe(true);
     });
 
+    it('should validate a TC Kimlik number when the digit-10 checksum is negative before wraparound', async () => {
+      const result = await validateDataExecutor({ value: '19191909122', type: 'tc_kimlik' });
+      const data = parse(result);
+      expect(data.valid).toBe(true);
+    });
+
     it('should reject TC Kimlik starting with 0', async () => {
       const result = await validateDataExecutor({ value: '00000000000', type: 'tc_kimlik' });
       const data = parse(result);
