@@ -1398,6 +1398,28 @@ describe('approvalNode', () => {
     expect(mockApprovalsRepo.create).not.toHaveBeenCalled();
   });
 
+  it('runs nothing after an approval that could not be asked for', async () => {
+    mockRepo.get.mockResolvedValue(
+      makeWorkflow(
+        [
+          makeNode('ap1', 'approvalNode', {}),
+          makeNode('n1', 'toolNode', { toolName: 't', toolArgs: {} }),
+          makeNode('h', 'errorHandlerNode', { continueOnSuccess: true }),
+        ],
+        [makeEdge('ap1', 'n1')]
+      )
+    );
+    mockApprovalsRepo.create.mockRejectedValueOnce(new Error('DB down'));
+
+    await service.executeWorkflow('wf-1', 'user1');
+
+    expect(mockExecuteNode).not.toHaveBeenCalled();
+    expect(mockRepo.updateLog).toHaveBeenLastCalledWith(
+      'log-1',
+      expect.objectContaining({ status: 'failed' })
+    );
+  });
+
   it('still asks when the alias of another node is the id of the approval', async () => {
     mockRepo.get.mockResolvedValue(
       makeWorkflow(

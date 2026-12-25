@@ -322,7 +322,8 @@ export class WorkflowService implements IWorkflowService {
       onProgress?.({ type: 'node_complete', nodeId: node.id, status: 'skipped' });
     };
     const skipAfter = (node: WorkflowNode) => {
-      const recovers = continueAfterError && node !== errorHandler;
+      // Without an approval nothing after it runs, whatever the error handler says.
+      const recovers = continueAfterError && node !== errorHandler && node.type !== 'approvalNode';
       for (const id of nodesSkippedBy(node, outputs[node.id]!, edges, recovers)) {
         const next = nodeMap.get(id);
         if (next && !outputs[id]) skip(next);

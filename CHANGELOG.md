@@ -30,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 
 - A workflow node whose output alias was the id of an approval node made the workflow skip that approval.
+- When an approval could not be asked for, a workflow with an error handler that continues ran the nodes after it. They are skipped now.
 - minimatch 11.0.12 and glob 14.0.9 close four reports of moderate severity about file patterns.
 - The WebSocket no longer accepts everybody when the authentication type is `api-key` but no key is set and the server listens on the network. The HTTP API already refused. An empty `HOST`, which opens every interface, no longer counts as local.
 - Pulse and the decision steps of plans now follow your autonomy settings. They ran tools without looking at blocked tools, the confirmation list or the risk level; chat, channels and triggers already did. The check is now the default of every chat agent, so other callers cannot miss it either. Where nobody can be asked, a tool that needs confirmation is refused. With the default settings Pulse can therefore no longer send email: to permit it, add `core.send_email` and `send_email` to the allowed tools on the Autonomy page.
