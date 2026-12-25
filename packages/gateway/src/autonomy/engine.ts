@@ -151,6 +151,9 @@ interface AutonomyEngineConfig {
 // ============================================================================
 
 const HANDLED_SIGNALS_KEY = 'pulse.handledSignals';
+const ENGINE_SETTINGS_KEY = 'pulse.settings';
+
+type StoredEngineSettings = Omit<Required<AutonomyEngineConfig>, 'userId'>;
 
 interface HandledSignals {
   date: string;
@@ -513,7 +516,28 @@ export class AutonomyEngine implements IPulseService {
     }
   }
 
-  updateSettings(settings: Partial<AutonomyEngineConfig>): void {
+  /**
+   * Load the saved settings. Pulse is off until the user turns it on; an
+   * installation from before settings were saved keeps it on if it has been running.
+   */
+  async restoreSettings(): Promise<void> {
+    const stored = settingsRepo.get<Partial<StoredEngineSettings>>(ENGINE_SETTINGS_KEY);
+    if (stored) {
+      this.config = { ...this.config, ...stored };
+      return;
+    }
+    const { totalPulses } = await createAutonomyLogRepo(this.config.userId).getStats();
+    this.config.enabled = totalPulses > 0;
+    await this.saveSettings();
+  }
+
+  private async saveSettings(): Promise<void> {
+    const { userId: _userId, ...settings } = this.config;
+    await settingsRepo.set<StoredEngineSettings>(ENGINE_SETTINGS_KEY, settings);
+  }
+
+  /** Apply settings at once and save them for the next start. */
+  async updateSettings(settings: Partial<AutonomyEngineConfig>): Promise<void> {
     if (settings.enabled !== undefined) this.config.enabled = settings.enabled;
     if (settings.minIntervalMs !== undefined) this.config.minIntervalMs = settings.minIntervalMs;
     if (settings.maxIntervalMs !== undefined) this.config.maxIntervalMs = settings.maxIntervalMs;
@@ -529,6 +553,8 @@ export class AutonomyEngine implements IPulseService {
     } else if (settings.enabled === true && !this.running) {
       this.start();
     }
+
+    await this.saveSettings();
   }
 
   getStatus(): {

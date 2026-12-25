@@ -4,6 +4,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { AutonomyEngine, stopAutonomyEngine } from './engine.js';
+import { settingsRepo } from '../db/repositories/settings/index.js';
 
 // ============================================================================
 // Mocks
@@ -274,6 +275,44 @@ describe('AutonomyEngine', () => {
 
       engine.updateSettings({ maxActions: 4 });
       expect(engine.isRunning()).toBe(false);
+    });
+
+    it('saves settings when they change', async () => {
+      await engine.updateSettings({ enabled: false, quietHoursStart: 20 });
+      expect(settingsRepo.set).toHaveBeenCalledWith(
+        'pulse.settings',
+        expect.objectContaining({ enabled: false, quietHoursStart: 20 })
+      );
+    });
+
+    it('stays off after a restart when the user turned it off', async () => {
+      vi.mocked(settingsRepo.get).mockReturnValueOnce({ enabled: false, quietHoursStart: 20 });
+      await engine.restoreSettings();
+      engine.start();
+      expect(engine.isRunning()).toBe(false);
+      expect(engine.getStatus().config).toMatchObject({ quietHoursStart: 20, minIntervalMs: 1000 });
+    });
+
+    it('is off on a new installation, and remembers that', async () => {
+      await engine.restoreSettings();
+      engine.start();
+      expect(engine.isRunning()).toBe(false);
+      expect(settingsRepo.set).toHaveBeenCalledWith(
+        'pulse.settings',
+        expect.objectContaining({ enabled: false })
+      );
+    });
+
+    it('stays on for an installation where it was already running', async () => {
+      mockAutonomyLogRepo.getStats.mockResolvedValueOnce({
+        totalPulses: 12,
+        llmCallRate: 0,
+        avgDurationMs: 0,
+        actionsExecuted: 0,
+      });
+      await engine.restoreSettings();
+      engine.start();
+      expect(engine.isRunning()).toBe(true);
     });
 
     it('emits pulse events via EventBus during runPulse', async () => {

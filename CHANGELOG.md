@@ -35,12 +35,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Model catalog** resynced from models.dev; the default model changes for 168 providers.
 
 - **Autonomous agents** declare about 60 tools per request instead of all of them, and one-shot helpers none.
+- **Pulse** is off on new installations until you turn it on. Installations where it has been running keep it on.
 - **Tasks page** (Agents > Tasks) runs a one-off task as a single-shot claw. Results, costs and errors are stored, so they survive a restart.
 - `POST /claws/:id/start` and `ownpilot claw start` return as soon as a single-shot claw is running instead of waiting for it to finish.
 
 ### Fixed
 
 - The claw stop condition `on_report` never fired.
+- Autonomy settings (level, allowed and blocked tools, budget) were lost at every restart, so a blocked tool became allowed again. "Reset to defaults" reset nothing.
+- Pulse settings were not saved either, and Pulse switched itself back on at every start.
 - A chat reloaded into a new agent lost its workspace and code execution instructions.
 - Pulse called the model on every run while a signal such as a stale goal lasted. It now does so once a day for the same signals.
 - Without a configured model, requests fall back to the provider's catalog default instead of GPT-4o.

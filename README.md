@@ -188,7 +188,7 @@ v0.8.3
 ### Autonomy & Automation
 
 - **5 Autonomy Levels** — Manual, Assisted, Supervised, Autonomous, Full
-- **Pulse System** — Proactive AI engine that gathers context, evaluates signals, and executes actions on an adaptive 5-15 min timer with configurable directives and 4 preset templates
+- **Pulse System** — Proactive AI engine that gathers context, evaluates signals, and executes actions on an adaptive 5-15 min timer with configurable directives and 4 preset templates. Off until you turn it on under Autonomy
 - **Triggers** — Schedule-based (cron), event-driven, condition-based, webhook
 - **Heartbeats** — Natural language to cron conversion for periodic tasks ("every weekday at 9am")
 - **Plans** — Multi-step autonomous execution with checkpoints, retry logic, and timeout handling

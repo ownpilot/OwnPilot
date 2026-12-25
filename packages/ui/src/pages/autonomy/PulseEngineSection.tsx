@@ -92,10 +92,10 @@ export function PulseEngineSection({
         <div className="flex items-center gap-3">
           <span className="flex items-center gap-2 text-sm">
             <span
-              className={`w-2 h-2 rounded-full ${pulseStatus.running ? 'bg-success animate-pulse' : 'bg-error'}`}
+              className={`w-2 h-2 rounded-full ${pulseStatus.running ? 'bg-success animate-pulse' : 'bg-text-muted'}`}
             />
             <span className="text-text-secondary dark:text-dark-text-secondary">
-              {pulseStatus.running ? 'Running' : 'Stopped'}
+              {pulseStatus.running ? 'Running' : 'Off'}
             </span>
           </span>
           <button
@@ -106,12 +106,20 @@ export function PulseEngineSection({
                 ? 'text-error hover:bg-error/10'
                 : 'text-success hover:bg-success/10'
             }`}
-            title={pulseStatus.running ? 'Stop engine' : 'Start engine'}
+            title={pulseStatus.running ? 'Turn Pulse off' : 'Turn Pulse on'}
+            aria-label={pulseStatus.running ? 'Turn Pulse off' : 'Turn Pulse on'}
           >
             <Power className="w-5 h-5" />
           </button>
         </div>
       </div>
+
+      {!pulseStatus.running && (
+        <p className="mb-4 text-sm text-text-muted dark:text-dark-text-muted">
+          When on, Pulse checks your goals, tasks and calendar every few minutes and may send you a
+          message. It calls your model when it finds something new.
+        </p>
+      )}
 
       {/* Active pulse banner */}
       {pulseActivity && (

@@ -1,6 +1,6 @@
 # Proposal: fewer ways to run work
 
-Status: proposal, 2026-12-24. Steps 0 and 1 are implemented.
+Status: proposal, 2026-12-24. Steps 0, 1 and 2 are implemented.
 
 ## The problem
 
@@ -33,6 +33,8 @@ About 6,200 lines of code and 2,100 of tests.
 **Check first:** `POST /agentic/execute` is the documented replacement for custom profile task overrides; point it at claws before removing it.
 
 ## 2. Pulse: turn into a trigger that is off by default
+
+_Decided on 2026-12-25: Pulse stays, but is off for new installations, and its settings are now saved. Its rules, blocked actions, cooldowns and history are features people can use, and a plain trigger would lose them. The text below is the original proposal._
 
 About 4,700 lines of code and 8,700 of tests, of which the risk assessment (`autonomy/risk.ts`) and the settings stay, because approvals use them.
 
@@ -69,11 +71,11 @@ Two gaps have to be closed in workflows first: asking the user for text, and loo
 | ---- | --------------------------------------- | ------ | --------------- |
 | 0    | Limit repeated Pulse calls              | Low    | No              |
 | 1    | Agentic tasks to claws                  | Low    | No              |
-| 2    | Pulse to a trigger                      | Medium | Settings only   |
+| 2    | Pulse off by default (kept as is)       | Low    | No              |
 | 3    | Workflow gaps: text input, loop "until" | Medium | No              |
 | 4    | Plans to workflows                      | High   | Yes             |
 
-Steps 1, 2 and 4 together remove up to roughly 15,000 lines of code, minus what the replacements add.
+Steps 1 and 4 remove code; step 2 no longer does.
 
 ## Not proposed
 
@@ -82,5 +84,4 @@ Steps 1, 2 and 4 together remove up to roughly 15,000 lines of code, minus what 
 
 ## Decisions needed
 
-1. May Pulse be off by default for new installations?
-2. Are plan checkpoints and rollback used?
+1. Are plan checkpoints and rollback used?

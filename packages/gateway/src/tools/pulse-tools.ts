@@ -153,7 +153,7 @@ export async function executePulseTool(
 
     case 'update_pulse_settings': {
       try {
-        engine.updateSettings({
+        await engine.updateSettings({
           enabled: args.enabled as boolean | undefined,
           minIntervalMs: args.min_interval_minutes
             ? (args.min_interval_minutes as number) * 60_000

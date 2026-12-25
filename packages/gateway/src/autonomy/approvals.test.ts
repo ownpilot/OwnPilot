@@ -30,6 +30,16 @@ vi.mock('../config/defaults.js', () => ({
   SCHEDULER_DEFAULT_TIMEOUT_MS: 120_000,
 }));
 
+const savedSettings = vi.hoisted(() => new Map<string, string>());
+vi.mock('../db/repositories/settings/index.js', () => ({
+  settingsRepo: {
+    get: (key: string) => (savedSettings.has(key) ? JSON.parse(savedSettings.get(key)!) : null),
+    set: async (key: string, value: unknown) => {
+      savedSettings.set(key, JSON.stringify(value));
+    },
+  },
+}));
+
 // ---------------------------------------------------------------------------
 // Imports (after mocks)
 // ---------------------------------------------------------------------------
@@ -92,6 +102,7 @@ describe('ApprovalManager', () => {
     idCounter = 0;
     mockedAssessRisk.mockReset();
     mockedGenerateId.mockClear();
+    savedSettings.clear();
     manager = new ApprovalManager();
   });
 
@@ -227,6 +238,64 @@ describe('ApprovalManager', () => {
   // ==========================================================================
   // getUserConfig
   // ==========================================================================
+
+  describe('saved config', () => {
+    it('keeps limits and blocked tools after a restart, but not the spend', async () => {
+      manager.setUserConfig('u1', {
+        level: AutonomyLevel.MANUAL,
+        blockedTools: ['send_email'],
+        dailyBudget: 5,
+      });
+      manager.getUserConfig('u1').dailySpend = 3;
+      await manager.saveUserConfig('u1');
+      manager.stop();
+
+      manager = new ApprovalManager();
+      expect(manager.getUserConfig('u1')).toMatchObject({
+        level: AutonomyLevel.MANUAL,
+        blockedTools: ['send_email'],
+        dailyBudget: 5,
+        dailySpend: 0,
+        userId: 'u1',
+      });
+      expect(manager.getUserConfig('other').blockedTools).toEqual([]);
+    });
+
+    it('keeps saved values when the first call after a restart is a partial update', async () => {
+      manager.setUserConfig('u1', { blockedTools: ['send_email'] });
+      await manager.saveUserConfig('u1');
+      manager.stop();
+
+      manager = new ApprovalManager();
+      manager.setUserConfig('u1', { level: AutonomyLevel.MANUAL });
+      expect(manager.getUserConfig('u1').blockedTools).toEqual(['send_email']);
+    });
+
+    it('keeps them after the 30-day cleanup', async () => {
+      manager.setUserConfig('u1', { blockedTools: ['send_email'] });
+      await manager.saveUserConfig('u1');
+      manager.getUserConfig('u1').updatedAt = new Date(Date.now() - 31 * 86_400_000);
+      vi.advanceTimersByTime(60_000);
+      expect(manager.getUserConfig('u1').blockedTools).toEqual(['send_email']);
+    });
+
+    it('resets to the defaults without refilling the budget', () => {
+      manager.setUserConfig('u1', { level: AutonomyLevel.FULL, allowedTools: ['x'] });
+      manager.getUserConfig('u1').dailySpend = 9;
+      manager.resetUserConfig('u1');
+      expect(manager.getUserConfig('u1')).toMatchObject({
+        level: DEFAULT_AUTONOMY_CONFIG.level,
+        allowedTools: [],
+        dailySpend: 9,
+      });
+    });
+
+    it('does not change the shared defaults when a tool list is edited in place', () => {
+      manager.getUserConfig('u1').allowedTools.push('x');
+      expect(DEFAULT_AUTONOMY_CONFIG.allowedTools).toEqual([]);
+      expect(manager.getUserConfig('u2').allowedTools).toEqual([]);
+    });
+  });
 
   describe('getUserConfig', () => {
     it('should create default config for unknown user', () => {
