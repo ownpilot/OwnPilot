@@ -34,7 +34,9 @@ vi.mock('../services/log.js', () => ({
 // ============================================================================
 
 const mockEventEmit = vi.fn();
-const mockEventEmitRaw = vi.fn();
+const notifyDataChanged = vi.hoisted(() => vi.fn());
+
+vi.mock('../ws/data-changed.js', () => ({ notifyDataChanged }));
 
 vi.mock('@ownpilot/core/events', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
@@ -42,7 +44,6 @@ vi.mock('@ownpilot/core/events', async (importOriginal) => {
     ...actual,
     getEventSystem: vi.fn(() => ({
       emit: mockEventEmit,
-      emitRaw: mockEventEmitRaw,
     })),
   };
 });
@@ -156,165 +157,39 @@ describe('reportPulseResult', () => {
     await reportPulseResult(result);
 
     expect(mockEventEmit).not.toHaveBeenCalled();
-    expect(mockEventEmitRaw).not.toHaveBeenCalled();
+    expect(notifyDataChanged).not.toHaveBeenCalled();
   });
 
-  // --------------------------------------------------------------------------
-  // data:changed events — entity type mapping via emitRaw
-  // --------------------------------------------------------------------------
-
-  it('emits data:changed for memories on create_memory action', async () => {
-    const result = makeResult({
-      reportMessage: 'done',
-      actionsExecuted: [{ type: 'create_memory', success: true, output: {} }],
-    });
-
-    await reportPulseResult(result);
-
-    expect(mockEventEmitRaw).toHaveBeenCalledWith(
-      expect.objectContaining({
-        type: 'gateway.data.changed',
-        data: { type: 'memories' },
+  it.each([
+    ['a new memory', ['create_memory'], ['memory']],
+    ['a memory cleanup', ['run_memory_cleanup'], ['memory']],
+    ['goal progress', ['update_goal_progress'], ['goal']],
+    ['two memory actions', ['create_memory', 'run_memory_cleanup'], ['memory']],
+    ['both kinds', ['create_memory', 'update_goal_progress'], ['memory', 'goal']],
+    ['any other action', ['send_user_notification'], []],
+  ])('after %s, UIs load again what changed', async (_what, types, entities) => {
+    await reportPulseResult(
+      makeResult({
+        reportMessage: 'done',
+        actionsExecuted: types.map((type) => ({ type, success: true, output: {} })),
       })
     );
+
+    expect(notifyDataChanged.mock.calls).toEqual(entities.map((e) => [e, 'updated']));
   });
 
-  it('emits data:changed for memories on run_memory_cleanup action', async () => {
-    const result = makeResult({
-      reportMessage: 'done',
-      actionsExecuted: [{ type: 'run_memory_cleanup', success: true, output: {} }],
-    });
-
-    await reportPulseResult(result);
-
-    expect(mockEventEmitRaw).toHaveBeenCalledWith(
-      expect.objectContaining({
-        type: 'gateway.data.changed',
-        data: { type: 'memories' },
+  it('reports no change for a skipped or failed action', async () => {
+    await reportPulseResult(
+      makeResult({
+        reportMessage: 'done',
+        actionsExecuted: [
+          { type: 'create_memory', success: true, skipped: true, output: {} },
+          { type: 'update_goal_progress', success: false, output: {}, error: 'boom' },
+        ],
       })
     );
-  });
 
-  it('emits data:changed for goals on update_goal_progress action', async () => {
-    const result = makeResult({
-      reportMessage: 'done',
-      actionsExecuted: [{ type: 'update_goal_progress', success: true, output: {} }],
-    });
-
-    await reportPulseResult(result);
-
-    expect(mockEventEmitRaw).toHaveBeenCalledWith(
-      expect.objectContaining({
-        type: 'gateway.data.changed',
-        data: { type: 'goals' },
-      })
-    );
-  });
-
-  it('emits data:changed for notifications on send_user_notification action', async () => {
-    const result = makeResult({
-      reportMessage: 'done',
-      actionsExecuted: [{ type: 'send_user_notification', success: true, output: {} }],
-    });
-
-    await reportPulseResult(result);
-
-    expect(mockEventEmitRaw).toHaveBeenCalledWith(
-      expect.objectContaining({
-        type: 'gateway.data.changed',
-        data: { type: 'notifications' },
-      })
-    );
-  });
-
-  it('deduplicates data:changed events for the same entity type', async () => {
-    const result = makeResult({
-      reportMessage: 'done',
-      actionsExecuted: [
-        { type: 'create_memory', success: true, output: {} },
-        { type: 'run_memory_cleanup', success: true, output: {} },
-      ],
-    });
-
-    await reportPulseResult(result);
-
-    // Should only get ONE data:changed for 'memories', not two
-    const memoriesEmits = mockEventEmitRaw.mock.calls.filter(
-      ([event]: [{ type: string; data: { type: string } }]) =>
-        event.type === 'gateway.data.changed' && event.data.type === 'memories'
-    );
-    expect(memoriesEmits).toHaveLength(1);
-  });
-
-  it('emits multiple data:changed events for different entity types', async () => {
-    const result = makeResult({
-      reportMessage: 'done',
-      actionsExecuted: [
-        { type: 'create_memory', success: true, output: {} },
-        { type: 'update_goal_progress', success: true, output: {} },
-        { type: 'send_user_notification', success: true, output: {} },
-      ],
-    });
-
-    await reportPulseResult(result);
-
-    expect(mockEventEmitRaw).toHaveBeenCalledWith(
-      expect.objectContaining({ data: { type: 'memories' } })
-    );
-    expect(mockEventEmitRaw).toHaveBeenCalledWith(
-      expect.objectContaining({ data: { type: 'goals' } })
-    );
-    expect(mockEventEmitRaw).toHaveBeenCalledWith(
-      expect.objectContaining({ data: { type: 'notifications' } })
-    );
-  });
-
-  // --------------------------------------------------------------------------
-  // Skipped / failed actions excluded from data:changed
-  // --------------------------------------------------------------------------
-
-  it('does not emit data:changed for skipped actions', async () => {
-    const result = makeResult({
-      reportMessage: 'done',
-      actionsExecuted: [{ type: 'create_memory', success: true, skipped: true, output: {} }],
-    });
-
-    await reportPulseResult(result);
-
-    const dataChangedCalls = mockEventEmitRaw.mock.calls.filter(
-      ([event]: [{ type: string }]) => event.type === 'gateway.data.changed'
-    );
-    expect(dataChangedCalls).toHaveLength(0);
-  });
-
-  it('does not emit data:changed for failed actions', async () => {
-    const result = makeResult({
-      reportMessage: 'done',
-      actionsExecuted: [
-        { type: 'update_goal_progress', success: false, output: {}, error: 'boom' },
-      ],
-    });
-
-    await reportPulseResult(result);
-
-    const dataChangedCalls = mockEventEmitRaw.mock.calls.filter(
-      ([event]: [{ type: string }]) => event.type === 'gateway.data.changed'
-    );
-    expect(dataChangedCalls).toHaveLength(0);
-  });
-
-  it('does not emit data:changed for unrecognized action types', async () => {
-    const result = makeResult({
-      reportMessage: 'done',
-      actionsExecuted: [{ type: 'some_unknown_action', success: true, output: {} }],
-    });
-
-    await reportPulseResult(result);
-
-    const dataChangedCalls = mockEventEmitRaw.mock.calls.filter(
-      ([event]: [{ type: string }]) => event.type === 'gateway.data.changed'
-    );
-    expect(dataChangedCalls).toHaveLength(0);
+    expect(notifyDataChanged).not.toHaveBeenCalled();
   });
 
   // --------------------------------------------------------------------------

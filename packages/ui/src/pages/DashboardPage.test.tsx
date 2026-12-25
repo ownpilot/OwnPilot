@@ -99,6 +99,21 @@ describe('DashboardPage navigation and refresh', () => {
     expect(refresh.disabled).toBe(false);
   });
 
+  it('loads the summary again after a tool has run', async () => {
+    await mount();
+    const calls = subscribe.mock.calls as unknown as [string, () => void][];
+    const toolRan = calls.find(([event]) => event === 'tool:executed')![1];
+    vi.useFakeTimers();
+    try {
+      toolRan();
+      toolRan();
+      await act(() => vi.advanceTimersByTimeAsync(2000));
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(getSummary).toHaveBeenCalledTimes(2);
+  });
+
   it('renders a retry action when the initial request fails', async () => {
     getSummary.mockRejectedValueOnce(new Error('offline'));
     const container = await mount();

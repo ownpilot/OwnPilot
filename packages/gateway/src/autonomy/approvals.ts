@@ -19,6 +19,7 @@ import {
 import { assessRisk } from './risk.js';
 import { MS_PER_DAY, SCHEDULER_DEFAULT_TIMEOUT_MS } from '../config/defaults.js';
 import { settingsRepo } from '../db/repositories/settings/index.js';
+import { notifyDataChanged } from '../ws/data-changed.js';
 
 /** The part of the config the user chooses; spend and timestamps are runtime state. */
 type StoredAutonomyConfig = Partial<
@@ -205,6 +206,7 @@ export class ApprovalManager extends EventEmitter {
     // Store pending action
     this.pendingActions.set(action.id, action);
     this.emit('action:pending', action);
+    notifyDataChanged('approval', 'pending', action.id);
 
     // Send notification
     this.sendNotification(
@@ -272,6 +274,7 @@ export class ApprovalManager extends EventEmitter {
 
     // Remove from pending
     this.pendingActions.delete(decision.actionId);
+    notifyDataChanged('approval', action.status === 'rejected' ? 'denied' : 'approved', action.id);
 
     return action;
   }
@@ -309,6 +312,7 @@ export class ApprovalManager extends EventEmitter {
     action.reason = 'Cancelled by user';
     this.pendingActions.delete(actionId);
     this.emit('action:expired', action);
+    notifyDataChanged('approval', 'deleted', actionId);
     return true;
   }
 
@@ -493,6 +497,7 @@ export class ApprovalManager extends EventEmitter {
           action.reason = 'Timed out';
           this.pendingActions.delete(id);
           this.emit('action:expired', action);
+          notifyDataChanged('approval', 'deleted', id);
         }
       }
 

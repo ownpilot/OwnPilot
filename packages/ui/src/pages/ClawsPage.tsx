@@ -213,13 +213,13 @@ export function ClawsPage() {
           return next.slice(-100); // keep last 100 events
         });
       }),
-      subscribe<{ max: number; active: number; queued: number }>('llm.slot.update', (p) => {
+      subscribe<{ max: number; active: number; queued: number }>('llm:slots', (p) => {
         // Refetch stats to get updated slot labels — stats endpoint resolves agentIds to claw names
         ignoreError(
           clawsApi.stats().then((s) => {
             if (s.llmConcurrency) setLlmConcurrency(s.llmConcurrency);
           }),
-          'llm.slot.update'
+          'llm:slots'
         );
         // Apply lightweight count update immediately for responsiveness
         setLlmConcurrency((prev) =>

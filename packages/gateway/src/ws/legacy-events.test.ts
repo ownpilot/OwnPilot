@@ -64,7 +64,7 @@ describe('legacy-events', () => {
   it('registers all legacy forwarders and returns their unsubscribe callbacks', () => {
     const unsubs = setupLegacyEventForwarding(broadcast);
 
-    expect(unsubs).toHaveLength(12);
+    expect(unsubs).toHaveLength(14);
     expect(mockEventSystem.onPattern).toHaveBeenCalledWith('trigger.*', expect.any(Function));
     expect(mockEventSystem.onPattern).toHaveBeenCalledWith('pulse.*', expect.any(Function));
     expect(mockEventSystem.onPattern).toHaveBeenCalledWith('claw.*', expect.any(Function));
@@ -149,6 +149,34 @@ describe('legacy-events', () => {
     pattern('claw.*')({ type: 'claw.plan.updated', data: planPayload });
 
     expect(broadcast).toHaveBeenCalledWith('claw:plan:updated', planPayload);
+  });
+
+  it('passes a claw report on with its title and summary', () => {
+    setupLegacyEventForwarding(broadcast);
+    const report = { clawId: 'c', type: 'report', title: 'Prices', summary: 'Up', timestamp: 't' };
+
+    any('claw.output')({ type: 'claw.output', data: report });
+
+    expect(broadcasts).toEqual([{ event: 'claw:output', payload: report }]);
+  });
+
+  it('reports a tool run without its arguments, result or error text', () => {
+    setupLegacyEventForwarding(broadcast);
+    const run = { name: 'core.read_file', success: false, duration: 12, error: 'C:/secret.txt' };
+
+    directHandlers
+      .find((h) => h.type === 'tool.executed')!
+      .handler({
+        type: 'tool.executed',
+        data: run,
+      });
+
+    expect(broadcasts).toEqual([
+      {
+        event: 'tool:executed',
+        payload: { name: 'core.read_file', success: false, durationMs: 12 },
+      },
+    ]);
   });
 
   it('maps claw output and channel first-seen events for legacy UI consumers', () => {

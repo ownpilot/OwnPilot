@@ -46,6 +46,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Pages that waited for events the gateway never sent now refresh by themselves: the dashboard, the statistics panel and a running plan after a tool has run, pending approvals when one is added or decided, the Teams page after a heartbeat, the list of claws when one is created or removed, the count of busy model slots, and memories and goals after Pulse changed them. The live output of a claw's panel stayed empty, and its reports arrived without title and summary.
 - `ownpilot claw watch` works. The gateway refused every connection because the command named no origin, and the command ended without a word. It now also says so when the gateway closes the connection.
 - The web UI can open its live connection when the gateway serves it without `PORT` being set, for example after `ownpilot start --port`. The gateway knew its own address from `PORT` only; it now goes by the port the connection came in on.
 - A CLI command that fails prints its error in one line and exits with 1, instead of a stack trace.

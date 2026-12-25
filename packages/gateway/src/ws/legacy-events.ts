@@ -56,14 +56,6 @@ interface ClawEventData {
   state: string;
 }
 
-/** claw.output (services/claw/manager.ts) */
-interface ClawOutputData {
-  clawId: string;
-  message: string;
-  urgency: string;
-  timestamp: string;
-}
-
 /** crew.task.* (tools/crew-tools.ts) */
 interface CrewTaskData {
   crewId: string;
@@ -116,6 +108,21 @@ export function setupLegacyEventForwarding(broadcast: Broadcast): Unsubscribe[] 
           error: d.error,
         } as ServerEvents['trigger:executed']);
       }
+    })
+  );
+
+  // tool.executed → tool:executed. Arguments, results and error texts stay here.
+  unsubs.push(
+    eventSystem.on('tool.executed', (event) => {
+      const { name, success, duration } = event.data;
+      broadcast('tool:executed', { name, success, durationMs: duration });
+    })
+  );
+
+  // llm.slot.update → llm:slots
+  unsubs.push(
+    eventSystem.on('llm.slot.update', (event) => {
+      broadcast('llm:slots', event.data);
     })
   );
 
@@ -225,13 +232,7 @@ export function setupLegacyEventForwarding(broadcast: Broadcast): Unsubscribe[] 
   // claw.output → claw:output (live output feed for UI)
   unsubs.push(
     eventSystem.onAny('claw.output', (event) => {
-      const d = eventPayload<ClawOutputData>(event);
-      broadcast('claw:output', {
-        clawId: d.clawId,
-        message: d.message,
-        urgency: d.urgency,
-        timestamp: d.timestamp,
-      });
+      broadcast('claw:output', eventPayload<ServerEvents['claw:output']>(event));
     })
   );
 

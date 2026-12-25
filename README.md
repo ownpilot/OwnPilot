@@ -1411,6 +1411,7 @@ Real-time broadcasts via WebSocket at `ws://localhost:8080/ws` (attached to the 
 | Event                    | Description                                       |
 | ------------------------ | ------------------------------------------------- |
 | `data:changed`           | CRUD mutation on any entity (tasks, notes, etc.)  |
+| `tool:executed`          | A tool has run (name, success, duration)          |
 | `channel:message`        | Incoming channel message (Telegram, WhatsApp)     |
 | `channel:status`         | Channel connection/disconnection status change    |
 | `channel:user:*`         | User events (first_seen, pending, blocked, etc.)  |

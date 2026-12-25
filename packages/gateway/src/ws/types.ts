@@ -58,6 +58,12 @@ export interface ServerEvents {
     messageCount: number;
   };
 
+  // Tool events
+  'tool:executed': { name: string; success: boolean; durationMs: number };
+
+  // LLM concurrency
+  'llm:slots': { max: number; active: number; queued: number };
+
   // Trigger events
   'trigger:executed': {
     triggerId: string;
@@ -102,7 +108,9 @@ export interface ServerEvents {
       | 'workflow'
       | 'artifact'
       | 'edge-device'
-      | 'dm-pairing';
+      | 'dm-pairing'
+      | 'approval'
+      | 'claw';
     action: 'created' | 'updated' | 'deleted' | 'pending' | 'approved' | 'denied';
     id?: string;
     count?: number;
@@ -305,7 +313,17 @@ export interface ServerEvents {
   'claw:error': { clawId: string; error: string };
   'claw:stopped': { clawId: string; reason: string };
   'claw:update': { clawId: string; state: string };
-  'claw:output': { clawId: string; message: string; urgency: string; timestamp: string };
+  'claw:output': {
+    clawId: string;
+    message?: string;
+    urgency?: string;
+    /** A report has a title and a summary in place of a message */
+    type?: 'report';
+    title?: string;
+    summary?: string;
+    artifactId?: string;
+    timestamp: string;
+  };
   /**
    * Structured plan changed (operator or agent edit). Carries the full
    * task snapshot + counts so subscribers can update their views without

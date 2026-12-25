@@ -21,6 +21,9 @@ vi.mock('@ownpilot/core/services', () => ({
   generateId: vi.fn((prefix: string) => `${prefix}_${String(++idCounter).padStart(4, '0')}`),
 }));
 
+const notifyDataChanged = vi.hoisted(() => vi.fn());
+vi.mock('../ws/data-changed.js', () => ({ notifyDataChanged }));
+
 vi.mock('./risk.js', () => ({
   assessRisk: vi.fn(),
 }));
@@ -1258,6 +1261,24 @@ describe('ApprovalManager', () => {
   // ==========================================================================
   // cancelPending
   // ==========================================================================
+
+  it('reports an approval that was added, decided, withdrawn or timed out', async () => {
+    notifyDataChanged.mockClear();
+    const ids: string[] = [];
+    for (let i = 0; i < 4; i++) ids.push((await createPendingAction(manager)).action.id);
+    manager.processDecision({ actionId: ids[0]!, decision: 'approve' });
+    manager.processDecision({ actionId: ids[1]!, decision: 'reject' });
+    manager.cancelPending(ids[2]!);
+    vi.advanceTimersByTime(10 * 60_000);
+
+    expect(notifyDataChanged.mock.calls).toEqual([
+      ...ids.map((id) => ['approval', 'pending', id]),
+      ['approval', 'approved', ids[0]],
+      ['approval', 'denied', ids[1]],
+      ['approval', 'deleted', ids[2]],
+      ['approval', 'deleted', ids[3]],
+    ]);
+  });
 
   describe('cancelPending', () => {
     it('should cancel a pending action and return true', async () => {

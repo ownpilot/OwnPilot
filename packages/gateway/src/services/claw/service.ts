@@ -18,6 +18,7 @@ import { generateId } from '@ownpilot/core/services';
 import { DEFAULT_CLAW_LIMITS, MAX_CLAW_DEPTH } from '@ownpilot/core/services/claw';
 import { getClawManager } from './manager.js';
 import { getClawsRepository } from '../../db/repositories/claws.js';
+import { notifyDataChanged } from '../../ws/data-changed.js';
 
 /**
  * Validate user-provided claw limits/intervals before they reach the runtime.
@@ -92,7 +93,7 @@ export class ClawServiceImpl implements IClawService {
         throw new Error(`Maximum claw depth (${MAX_CLAW_DEPTH}) exceeded`);
     }
 
-    return repo.create({
+    const claw = await repo.create({
       id: generateId('claw'),
       userId: input.userId,
       name: input.name,
@@ -118,6 +119,8 @@ export class ClawServiceImpl implements IClawService {
       learnSkills: input.learnSkills,
       createdBy: input.createdBy ?? 'user',
     });
+    notifyDataChanged('claw', 'created', claw.id);
+    return claw;
   }
 
   async getClaw(clawId: string, userId: string): Promise<ClawConfig | null> {
@@ -145,7 +148,9 @@ export class ClawServiceImpl implements IClawService {
       throw new Error('Mission exceeds 10,000 character limit');
     }
     validateClawLimitsAndMode(updates);
-    return getClawsRepository().update(clawId, userId, updates);
+    const claw = await getClawsRepository().update(clawId, userId, updates);
+    if (claw) notifyDataChanged('claw', 'updated', clawId);
+    return claw;
   }
 
   async deleteClaw(clawId: string, userId: string): Promise<boolean> {
@@ -165,6 +170,7 @@ export class ClawServiceImpl implements IClawService {
 
     const deleted = await repo.delete(clawId, userId);
     if (!deleted) return false;
+    notifyDataChanged('claw', 'deleted', clawId);
 
     if (workspaceId) {
       try {

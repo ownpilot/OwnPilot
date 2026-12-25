@@ -101,6 +101,18 @@ describe('AutonomyPage', () => {
     expect(pulse.stop).toHaveBeenCalledTimes(1);
   });
 
+  it('loads the approvals again when one is added or decided', async () => {
+    render(<AutonomyPage />);
+    await flushAsyncUpdates();
+    const changed = subscribe.mock.calls.find(([event]) => event === 'data:changed')![1];
+    const loaded = autonomy.getApprovals.mock.calls.length;
+
+    await act(async () => changed({ entity: 'note', action: 'created' }));
+    expect(autonomy.getApprovals).toHaveBeenCalledTimes(loaded);
+    await act(async () => changed({ entity: 'approval', action: 'pending' }));
+    expect(autonomy.getApprovals).toHaveBeenCalledTimes(loaded + 1);
+  });
+
   it('survives a failing Pulse API and unsubscribes on unmount', async () => {
     pulse.status.mockRejectedValue(new Error('down'));
     pulse.stats.mockRejectedValue(new Error('down'));

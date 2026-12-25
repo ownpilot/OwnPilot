@@ -64,6 +64,8 @@ export type {
   GatewayChannelMessageData,
   GatewaySystemNotificationData,
   GatewaySystemStatusData,
+  GatewayDataChangedData,
+  LlmSlotUpdateData,
   MemoryCreatedData,
   MemoryUpdatedData,
   MemoryDeletedData,

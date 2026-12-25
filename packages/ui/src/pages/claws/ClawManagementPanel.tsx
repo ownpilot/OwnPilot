@@ -337,7 +337,7 @@ export function ClawManagementPanel({
 
   // WS output feed
   useEffect(() => {
-    const unsub = subscribe<ClawOutputEvent>('claw.output', (p) => {
+    const unsub = subscribe<ClawOutputEvent>('claw:output', (p) => {
       if (p.clawId === claw.id) setOutputFeed((prev) => [p, ...prev].slice(0, 200));
     });
     return () => unsub();

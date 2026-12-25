@@ -16,6 +16,9 @@ const mockCreate = vi.fn();
 const mockUpdate = vi.fn();
 const mockGetByIdAnyUser = vi.fn();
 
+const notifyDataChanged = vi.hoisted(() => vi.fn());
+vi.mock('../../ws/data-changed.js', () => ({ notifyDataChanged }));
+
 vi.mock('../../db/repositories/claws.js', () => ({
   getClawsRepository: () => ({
     getById: mockGetById,
@@ -338,6 +341,7 @@ describe('ClawService authorization', () => {
       expect(result).toBe(true);
       expect(mockDelete).toHaveBeenCalledWith('claw-1', 'user-1');
       expect(mockDeleteSessionWorkspace).toHaveBeenCalledWith('ws-7');
+      expect(notifyDataChanged).toHaveBeenCalledWith('claw', 'deleted', 'claw-1');
     });
 
     it('does not touch workspace when claw row delete fails', async () => {

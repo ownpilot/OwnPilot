@@ -595,7 +595,7 @@ export function StatsPanel({ isCollapsed, onToggle }: StatsPanelProps) {
     const unsubs = [
       subscribe('system:notification', debouncedRefresh),
       subscribe('channel:message', debouncedRefresh),
-      subscribe('tool:end', debouncedRefresh),
+      subscribe('tool:executed', debouncedRefresh),
       subscribe('data:changed', debouncedRefresh),
       subscribe('trigger:executed', debouncedRefresh),
     ];

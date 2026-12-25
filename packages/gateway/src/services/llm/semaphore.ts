@@ -133,12 +133,11 @@ class LlmSemaphore {
 
   private emitUpdate(): void {
     try {
-      const es = getEventSystem();
-      es.emit('llm.slot.update' as never, 'llm-semaphore', {
+      getEventSystem().emit('llm.slot.update', 'llm-semaphore', {
         max: this.maxSlots,
         active: this.activeCount,
         queued: this.queuedCount,
-      } as never);
+      });
     } catch {
       // Event system may not be initialized in tests
     }

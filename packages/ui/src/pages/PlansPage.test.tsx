@@ -312,10 +312,10 @@ describe.each([
       expect(hasText(container, 'Failed to load plans')).toBe(true);
     });
 
-    it('subscribes to tool:end only while a plan runs and unsubscribes on unmount', async () => {
+    it('subscribes to tool:executed only while a plan runs and unsubscribes on unmount', async () => {
       serverPlan = { ...basePlan, status: 'running' };
       await mountOnPlansTab();
-      expect(mockSubscribe).toHaveBeenCalledWith('tool:end', expect.any(Function));
+      expect(mockSubscribe).toHaveBeenCalledWith('tool:executed', expect.any(Function));
       cleanup();
       expect(unsubscribe).toHaveBeenCalled();
     });
@@ -337,7 +337,7 @@ describe.each([
       expect(byLabel(container, 'Start plan')).toBeNull();
       expect(mockAction.mock.calls.filter((c) => c[1] === 'execute')).toHaveLength(1);
       // A running plan arms the live refresh.
-      expect(mockSubscribe).toHaveBeenCalledWith('tool:end', expect.any(Function));
+      expect(mockSubscribe).toHaveBeenCalledWith('tool:executed', expect.any(Function));
 
       serverPlan = { ...serverPlan, status: 'completed', progress: 100 };
       await act(async () => finish(serverPlan));

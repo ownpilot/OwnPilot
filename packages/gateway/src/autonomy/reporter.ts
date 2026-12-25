@@ -8,6 +8,7 @@
 
 import { getEventSystem } from '@ownpilot/core/events';
 import { getLog } from '../services/log.js';
+import { notifyDataChanged } from '../ws/data-changed.js';
 import type { PulseResult } from '@ownpilot/core/services';
 
 const log = getLog('PulseReporter');
@@ -46,34 +47,14 @@ export async function reportPulseResult(result: PulseResult): Promise<void> {
       });
     }
 
-    // Emit data:changed events for modified entities via raw events
-    const modifiedTypes = new Set<string>();
-    for (const action of result.actionsExecuted) {
-      if (!action.success || action.skipped) continue;
+    const changed = new Set<'memory' | 'goal'>();
+    for (const action of successActions) {
       if (action.type === 'create_memory' || action.type === 'run_memory_cleanup') {
-        modifiedTypes.add('memories');
+        changed.add('memory');
       }
-      if (action.type === 'update_goal_progress') {
-        modifiedTypes.add('goals');
-      }
-      if (action.type === 'send_user_notification') {
-        modifiedTypes.add('notifications');
-      }
+      if (action.type === 'update_goal_progress') changed.add('goal');
     }
-
-    if (modifiedTypes.size > 0) {
-      log.info(`[PulseReport] Data changed: ${[...modifiedTypes].join(', ')}`);
-    }
-
-    for (const entityType of modifiedTypes) {
-      eventSystem.emitRaw({
-        type: 'gateway.data.changed',
-        category: 'gateway',
-        source: 'pulse-reporter',
-        data: { type: entityType },
-        timestamp: new Date().toISOString(),
-      });
-    }
+    for (const entity of changed) notifyDataChanged(entity, 'updated');
   } catch (error) {
     log.warn('EventBus emission failed', { error: String(error) });
   }

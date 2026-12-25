@@ -1514,6 +1514,8 @@ server → client (ServerEvents):
   │
   ├── chat:history:updated    — Conversation list changed
   │
+  ├── tool:executed           — A tool has run ({name, success, durationMs})
+  ├── llm:slots               — Busy and queued model slots
   ├── trigger:executed        — Trigger fired (success/failure/skipped)
   ├── data:changed            — Personal-data CRUD ({entity, action, id})
   ├── pulse:activity          — Pulse engine stage updates

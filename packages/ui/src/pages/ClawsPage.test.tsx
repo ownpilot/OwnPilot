@@ -8,6 +8,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act } from 'react';
 import { cleanup, flushAsyncUpdates, hasText, render } from '../test-harness';
 import { ClawsPage } from './ClawsPage';
 
@@ -139,6 +140,20 @@ describe('ClawsPage', () => {
     await flushAsyncUpdates();
 
     expect(container.querySelectorAll('*').length).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ['data:changed', { entity: 'claw', action: 'created' }, mockList],
+    ['llm:slots', { max: 2, active: 1, queued: 0 }, mockStats],
+  ])('loads again on %s', async (event, payload, request) => {
+    render(<ClawsPage />);
+    await flushAsyncUpdates();
+    const before = request.mock.calls.length;
+
+    const handler = mockSubscribe.mock.calls.find(([name]) => name === event)![1];
+    await act(async () => handler(payload));
+
+    expect(request.mock.calls.length).toBeGreaterThan(before);
   });
 
   it('unsubscribes from gateway events on unmount', async () => {

@@ -149,7 +149,7 @@ export function AutonomyPage() {
     }
   }, [pulsePage]);
 
-  // WS-triggered refresh when tools complete or system notifications arrive
+  // WS-triggered refresh when approvals change or system notifications arrive
   useEffect(() => {
     const debouncedPulseRefresh = () => {
       if (pulseRefreshTimer.current) clearTimeout(pulseRefreshTimer.current);
@@ -161,7 +161,9 @@ export function AutonomyPage() {
     };
 
     const unsubs = [
-      subscribe('tool:end', () => fetchPendingApprovals()),
+      subscribe<{ entity: string }>('data:changed', (data) => {
+        if (data.entity === 'approval') fetchPendingApprovals();
+      }),
       subscribe('system:notification', (data: Record<string, unknown>) => {
         fetchPendingApprovals();
         if (data?.action === 'pulse') {

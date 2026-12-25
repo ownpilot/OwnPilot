@@ -197,6 +197,18 @@ export interface GatewaySystemNotificationData {
   action?: string;
 }
 
+export interface GatewayDataChangedData {
+  entity: string;
+  action: string;
+  id?: string;
+}
+
+export interface LlmSlotUpdateData {
+  max: number;
+  active: number;
+  queued: number;
+}
+
 export interface GatewaySystemStatusData {
   online: boolean;
   version: string;
@@ -647,6 +659,10 @@ export interface EventMap {
   'gateway.channel.message': GatewayChannelMessageData;
   'gateway.system.notification': GatewaySystemNotificationData;
   'gateway.system.status': GatewaySystemStatusData;
+  'gateway.data.changed': GatewayDataChangedData;
+
+  // --- LLM Events ---
+  'llm.slot.update': LlmSlotUpdateData;
 
   // --- Trigger Events ---
   'trigger.fired': TriggerFiredData;

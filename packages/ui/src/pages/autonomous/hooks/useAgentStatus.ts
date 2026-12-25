@@ -1,33 +1,16 @@
 /**
- * useAgentStatus — WebSocket-based live status tracking for autonomous agents
+ * Calls back when a scheduled agent has finished a heartbeat.
  */
 
 import { useEffect, useRef } from 'react';
 import { useGateway } from '../../../hooks/useWebSocket';
 
-interface AgentUpdatePayload {
-  agentId: string;
-  state: string;
-  cyclesCompleted: number;
-  totalToolCalls: number;
-  lastCycleAt: string | null;
-  lastCycleDurationMs: number | null;
-  lastCycleError: string | null;
-}
-
-export function useAgentStatus(onUpdate: (payload: AgentUpdatePayload) => void): {
-  isConnected: boolean;
-} {
+export function useAgentStatus(onUpdate: () => void): { isConnected: boolean } {
   const { subscribe, status } = useGateway();
   const onUpdateRef = useRef(onUpdate);
   onUpdateRef.current = onUpdate;
 
-  useEffect(() => {
-    const unsubs = [
-      subscribe<AgentUpdatePayload>('soul:heartbeat', (payload) => onUpdateRef.current(payload)),
-    ];
-    return () => unsubs.forEach((fn) => fn());
-  }, [subscribe]);
+  useEffect(() => subscribe('soul:heartbeat:completed', () => onUpdateRef.current()), [subscribe]);
 
   return { isConnected: status === 'connected' };
 }

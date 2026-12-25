@@ -109,7 +109,7 @@ export function DashboardPage() {
     const unsubs = [
       subscribe('system:notification', debouncedRefresh),
       subscribe('channel:message', debouncedRefresh),
-      subscribe('tool:end', debouncedRefresh),
+      subscribe('tool:executed', debouncedRefresh),
       subscribe<{ entity: string }>('data:changed', (data) => {
         debouncedRefresh();
         if (data.entity === 'artifact') fetchPinnedArtifacts();

@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useGateway } from '../../hooks/useWebSocket';
+import { useDebouncedCallback } from '../../hooks/useDebouncedCallback';
 import { plansApi } from '../../api';
 import { silentCatch, ignoreError } from '../../utils/ignore-error';
 import type { Plan, PlanStep, PlanHistoryEntry } from '../../api';
@@ -108,12 +109,12 @@ export function PlanManager({ embedded = false }: { embedded?: boolean }) {
     fetchPlans();
   }, [fetchPlans]);
 
-  // WS-triggered refresh when tools complete (indicates plan step progress)
+  // A finished tool is plan step progress; a plan can run many in a row.
+  const refreshSoon = useDebouncedCallback(() => fetchPlans(), 1000);
   useEffect(() => {
     if (!hasRunningPlans) return;
-    const unsub = subscribe('tool:end', () => fetchPlans());
-    return unsub;
-  }, [subscribe, hasRunningPlans, fetchPlans]);
+    return subscribe('tool:executed', refreshSoon);
+  }, [subscribe, hasRunningPlans, refreshSoon]);
 
   const handleDelete = useCallback(
     async (planId: string) => {
