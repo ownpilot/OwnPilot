@@ -460,6 +460,8 @@ These groups are active out of the box for a personal assistant setup:
 | `listOps`     | sort_list, deduplicate, create_table                                     | List processing       |
 | `mathStats`   | calculate_percentage, calculate_statistics, count_words                  | Math/stats            |
 
+`webSearch` (`search_web`, `fetch_web_page`) is on by default. Both tools are also part of `webFetch`; a tool is available when any group containing it is enabled.
+
 ### Disabled-by-Default Groups
 
 These require additional infrastructure (Docker, API keys, SMTP config) and must be explicitly enabled:
@@ -467,7 +469,7 @@ These require additional infrastructure (Docker, API keys, SMTP config) and must
 | Group            | Reason Disabled                       |
 | ---------------- | ------------------------------------- |
 | `codeExecution`  | Requires Docker sandbox               |
-| `webFetch`       | External HTTP access                  |
+| `webFetch`       | Sends HTTP requests to any site       |
 | `email`          | Requires SMTP/IMAP configuration      |
 | `weather`        | Requires weather API key              |
 | `git`            | Version control operations            |

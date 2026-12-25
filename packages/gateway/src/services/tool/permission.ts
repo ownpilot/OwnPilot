@@ -14,7 +14,7 @@
  */
 
 import type { ExecutionPermissions } from '@ownpilot/core/tools';
-import { getGroupForTool, getBaseName as coreGetBaseName } from '@ownpilot/core/tools';
+import { getGroupsForTool, getBaseName as coreGetBaseName } from '@ownpilot/core/tools';
 import { getLog } from '../log.js';
 import type { ToolExecContext } from '../permission/utils.js';
 import { isNonInteractiveContext, downgradePromptToBlocked } from '../permission/utils.js';
@@ -116,10 +116,11 @@ export async function checkToolPermission(
   // =========================================================================
   // 1. Tool group check
   // =========================================================================
-  const group = getGroupForTool(baseName);
-  if (group && !context.ignoreToolGroups) {
+  const groups = getGroupsForTool(baseName);
+  if (groups.length > 0 && !context.ignoreToolGroups) {
     const enabledGroupIds = await loadEnabledToolGroupIds();
-    if (!enabledGroupIds.includes(group.id)) {
+    if (!groups.some((group) => enabledGroupIds.includes(group.id))) {
+      const group = groups[0]!;
       log.info('Tool blocked by disabled group', {
         toolName,
         group: group.id,

@@ -407,6 +407,24 @@ describe('tool-permission-service', () => {
       expect(result).toHaveLength(3);
     });
 
+    it('lets the web be read by default, but not written to', async () => {
+      const { DEFAULT_ENABLED_GROUPS } = await import('@ownpilot/core/tools');
+      const check = async (groups: string[]) => {
+        mockGetEnabledToolGroupIds.mockReturnValue(groups);
+        const allowed: boolean[] = [];
+        // One at a time: parallel first calls bypass the mock of the lazy import
+        for (const tool of ['search_web', 'fetch_web_page', 'http_request', 'call_json_api']) {
+          allowed.push((await checkToolPermission('user1', tool, { source: 'chat' })).allowed);
+        }
+        return allowed;
+      };
+
+      expect(await check(DEFAULT_ENABLED_GROUPS)).toEqual([true, true, false, false]);
+      // Settings saved before the web search group existed
+      expect(await check(['core', 'webFetch'])).toEqual([true, true, true, true]);
+      expect(await check(['core'])).toEqual([false, false, false, false]);
+    });
+
     it('passes toggleable groups when enabled', async () => {
       mockGetEnabledToolGroupIds.mockReturnValue([
         'core',

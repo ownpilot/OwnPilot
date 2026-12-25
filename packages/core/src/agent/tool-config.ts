@@ -203,10 +203,20 @@ export const TOOL_GROUPS: Record<string, ToolGroupConfig> = {
     ],
   },
 
+  // Part of webFetch as well: whoever enabled that group keeps both tools, and
+  // search can be on without the tools that send requests of any kind.
+  webSearch: {
+    id: 'webSearch',
+    name: 'Web Search',
+    description: 'Search the web and read pages',
+    defaultEnabled: true,
+    tools: ['search_web', 'fetch_web_page'],
+  },
+
   webFetch: {
     id: 'webFetch',
     name: 'Web & API',
-    description: 'HTTP requests, web scraping, web search',
+    description: 'Everything in Web Search, plus HTTP requests and API calls to any site',
     defaultEnabled: false,
     tools: ['http_request', 'fetch_web_page', 'search_web', 'call_json_api'],
   },
@@ -298,6 +308,7 @@ export const DEFAULT_ENABLED_GROUPS: string[] = [
   'goals',
   'utilities',
   'customTools',
+  'webSearch',
 ];
 
 /**
@@ -330,16 +341,11 @@ export function getToolGroups(): ToolGroupConfig[] {
 }
 
 /**
- * Get tool group by tool name
+ * Groups that contain a tool. It is available when any of them is enabled.
  */
-export function getGroupForTool(toolName: string): ToolGroupConfig | undefined {
+export function getGroupsForTool(toolName: string): ToolGroupConfig[] {
   const baseName = getBaseName(toolName);
-  for (const group of Object.values(TOOL_GROUPS)) {
-    if (group.tools.includes(baseName)) {
-      return group;
-    }
-  }
-  return undefined;
+  return Object.values(TOOL_GROUPS).filter((group) => group.tools.includes(baseName));
 }
 
 // =============================================================================

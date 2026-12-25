@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Cheaper long conversations** — requests now keep a stable prefix, so providers can serve most of the history from their cache. History is capped at 60K tokens and older messages are summarized automatically, in web chat, channels and autonomous agents.
 - **Channels** — conversations continue after a restart, and agents get everyday tools directly and the rest through search.
+- **Web search** and page reading are on by default. They are a tool group of their own now; sending HTTP requests and API calls stays off until you enable **Web & API**. Installations with saved tool groups keep their settings.
 - **Model catalog** resynced from models.dev; the default model changes for 168 providers.
 
 - **Autonomous agents** declare about 60 tools per request instead of all of them, and one-shot helpers none.

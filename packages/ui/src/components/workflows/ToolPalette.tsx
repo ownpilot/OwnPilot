@@ -368,6 +368,7 @@ const CATEGORY_NAMES: Record<string, string> = {
   listOps: 'List Operations',
   mathStats: 'Math & Stats',
   codeExecution: 'Code Execution',
+  webSearch: 'Web Search',
   webFetch: 'Web',
   email: 'Email',
   weather: 'Weather',
