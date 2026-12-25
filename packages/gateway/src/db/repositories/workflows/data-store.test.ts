@@ -20,7 +20,7 @@ describe('WorkflowDataStoreRepository', () => {
   it('stores a value as JSON and returns the previous one', async () => {
     adapter.queryOne.mockResolvedValueOnce({ previous: { a: 1 } });
     expect(await repo.set('ns', 'k', { a: 2 })).toEqual({ a: 1 });
-    expect(adapter.queryOne.mock.calls[0]![1]).toEqual(['ns', 'k', '{"a":2}', 10_000]);
+    expect(adapter.queryOne.mock.calls[0]![1]).toEqual(['ns', 'k', '{"a":2}', 10_000, 100_000]);
   });
 
   it('stores a missing value as null', async () => {
@@ -32,6 +32,13 @@ describe('WorkflowDataStoreRepository', () => {
   it('refuses a new key when the store is full', async () => {
     adapter.queryOne.mockResolvedValueOnce(null);
     await expect(repo.set('ns', 'k', 1)).rejects.toThrow('full');
+  });
+
+  it('refuses oversized values and names', async () => {
+    await expect(repo.set('ns', 'k', 'x'.repeat(1_000_000))).rejects.toThrow('too large');
+    await expect(repo.set('ns', 'k'.repeat(513), 1)).rejects.toThrow('at most');
+    await expect(repo.set('n'.repeat(513), 'k', 1)).rejects.toThrow('at most');
+    expect(adapter.queryOne).not.toHaveBeenCalled();
   });
 
   it('reads, lists and deletes within a namespace', async () => {

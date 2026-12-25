@@ -44,7 +44,7 @@ export async function executeDataStoreNode(
       nodeOutputs,
       variables
     );
-    const ns = resolved._ns as string;
+    const ns = String(resolved._ns);
     const key = typeof resolved._key === 'string' ? resolved._key : undefined;
 
     if (data.operation !== 'list' && !key) {
