@@ -612,6 +612,8 @@ export async function recordStreamUsage(
     error?: string;
   }
 ): Promise<void> {
+  // Model calls are metered where they are made; a CLI tool makes its own.
+  if (!params.provider.startsWith('cli-')) return;
   const latencyMs = Math.round(performance.now() - state.startTime);
   const usage = params.usage ?? state.lastUsage;
   if (usage) {

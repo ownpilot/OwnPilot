@@ -14,10 +14,15 @@ import {
   UsageTracker,
   BudgetManager,
   setProviderBillingTypeResolver,
+  setModelCallMeter,
+  calculateCost,
+  type AIProvider,
   type BillingType,
   type BudgetConfig,
 } from '@ownpilot/core/costs';
 import { modelConfigsRepo } from '../db/repositories/model-configs.js';
+import { localProvidersRepo } from '../db/repositories/local-providers.js';
+import { LOCAL_OWNER_ID } from '../config/defaults.js';
 import { settingsRepo } from '../db/repositories/settings/index.js';
 import { MS_PER_DAY } from '../config/defaults.js';
 import { getLog } from './log.js';
@@ -99,6 +104,52 @@ async function wireUsageRepository(): Promise<void> {
 }
 
 void wireUsageRepository();
+
+/** Models on your own machine, and providers marked free or subscription, cost nothing per call. */
+function isFree(provider: string): boolean {
+  const billing = resolveProviderBillingType(provider);
+  if (billing) return billing !== 'pay-per-use';
+  try {
+    return localProvidersRepo.getProviderSync(provider) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/** Would this call go over a limit? Calls that cost nothing are always allowed. */
+export async function checkBudget(
+  provider: string,
+  model: string,
+  inputTokens: number,
+  outputTokens = 1000
+): ReturnType<BudgetManager['canSpend']> {
+  if (isFree(provider)) return { allowed: true };
+  return budgetManager.canSpend(
+    calculateCost(provider as AIProvider, model, inputTokens, outputTokens)
+  );
+}
+
+// Every model call of the app goes through this, whoever makes it.
+setModelCallMeter({
+  async check({ provider, model, inputTokens }) {
+    const decision = await checkBudget(provider, model, inputTokens);
+    return decision.allowed ? undefined : (decision.reason ?? 'Stopped by the spending limit');
+  },
+  async record({ provider, model, usage, latencyMs, error, requestType = 'chat' }) {
+    await usageTracker.record({
+      userId: LOCAL_OWNER_ID,
+      provider: provider as AIProvider,
+      model,
+      inputTokens: 0,
+      outputTokens: 0,
+      totalTokens: 0,
+      ...usage,
+      latencyMs,
+      requestType,
+      error,
+    });
+  },
+});
 
 const BUDGET_KEY = 'costs.budget';
 /** How far back the usage pages look at most. */

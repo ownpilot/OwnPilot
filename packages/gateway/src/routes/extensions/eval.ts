@@ -74,6 +74,7 @@ async function buildProvider(providerOverride?: string, modelOverride?: string) 
   const providerConfig = loadProviderConfig(resolved.provider);
   const providerType = NATIVE_PROVIDERS.has(resolved.provider) ? resolved.provider : 'openai';
   const instance = createProvider({
+    id: resolved.provider,
     provider: providerType as AIProvider,
     apiKey,
     baseUrl: providerConfig?.baseUrl,

@@ -1584,13 +1584,13 @@ describe('recordStreamUsage', () => {
     await recordStreamUsage(state, {
       userId: 'u1',
       conversationId: 'c1',
-      provider: 'openai',
+      provider: 'cli-claude',
       model: 'gpt-4',
     });
     expect(mockUsageRecord).toHaveBeenCalledWith({
       userId: 'u1',
       sessionId: 'c1',
-      provider: 'openai',
+      provider: 'cli-claude',
       model: 'gpt-4',
       inputTokens: 200,
       outputTokens: 100,
@@ -1608,7 +1608,7 @@ describe('recordStreamUsage', () => {
     await recordStreamUsage(state, {
       userId: 'u1',
       conversationId: 'c1',
-      provider: 'anthropic',
+      provider: 'cli-claude',
       model: 'claude-3',
     });
     // cachedTokens is in lastUsage but the record call only passes explicit fields
@@ -1622,13 +1622,13 @@ describe('recordStreamUsage', () => {
     await recordStreamUsage(state, {
       userId: 'u1',
       conversationId: 'c1',
-      provider: 'openai',
+      provider: 'cli-claude',
       model: 'gpt-4',
       error: 'Rate limit exceeded',
     });
     expect(mockUsageRecord).toHaveBeenCalledWith({
       userId: 'u1',
-      provider: 'openai',
+      provider: 'cli-claude',
       model: 'gpt-4',
       inputTokens: 0,
       outputTokens: 0,
@@ -1644,7 +1644,7 @@ describe('recordStreamUsage', () => {
     await recordStreamUsage(state, {
       userId: 'u1',
       conversationId: 'c1',
-      provider: 'openai',
+      provider: 'cli-claude',
       model: 'gpt-4',
       error: 'fail',
     });
@@ -1657,7 +1657,7 @@ describe('recordStreamUsage', () => {
     await recordStreamUsage(state, {
       userId: 'u1',
       conversationId: 'c1',
-      provider: 'openai',
+      provider: 'cli-claude',
       model: 'gpt-4',
     });
     expect(mockUsageRecord).not.toHaveBeenCalled();
@@ -1674,7 +1674,7 @@ describe('recordStreamUsage', () => {
       recordStreamUsage(state, {
         userId: 'u1',
         conversationId: 'c1',
-        provider: 'openai',
+        provider: 'cli-claude',
         model: 'gpt-4',
       })
     ).resolves.toBeUndefined();
@@ -1687,7 +1687,7 @@ describe('recordStreamUsage', () => {
       recordStreamUsage(state, {
         userId: 'u1',
         conversationId: 'c1',
-        provider: 'openai',
+        provider: 'cli-claude',
         model: 'gpt-4',
         error: 'some error',
       })
@@ -1703,7 +1703,7 @@ describe('recordStreamUsage', () => {
     await recordStreamUsage(state, {
       userId: 'u1',
       conversationId: 'c1',
-      provider: 'openai',
+      provider: 'cli-claude',
       model: 'gpt-4',
     });
     const recorded = mockUsageRecord.mock.calls[0]![0] as Record<string, unknown>;
@@ -1719,7 +1719,7 @@ describe('recordStreamUsage', () => {
     await recordStreamUsage(state, {
       userId: 'u1',
       conversationId: 'c1',
-      provider: 'openai',
+      provider: 'cli-claude',
       model: 'gpt-4',
     });
     const recorded = mockUsageRecord.mock.calls[0]![0] as Record<string, unknown>;
@@ -1734,7 +1734,7 @@ describe('recordStreamUsage', () => {
     await recordStreamUsage(state, {
       userId: 'u1',
       conversationId: 'c1',
-      provider: 'openai',
+      provider: 'cli-claude',
       model: 'gpt-4',
       error: 'also has an error',
     });
@@ -2047,7 +2047,7 @@ describe('processStreamingViaBus', () => {
 // ---------------------------------------------------------------------------
 
 describe('processStreamingViaBus usage recording (round 33 regression)', () => {
-  it('records usage EXACTLY ONCE per successful bus-path chat (no double-count)', async () => {
+  it('counts a chat only once', async () => {
     const { createMessageBus } = await import('../message-bus.js');
     const { createAuditMiddleware } = await import('../middleware/audit.js');
     const { createAgentExecutionMiddleware } = await import('../middleware/agent-execution.js');
@@ -2073,24 +2073,29 @@ describe('processStreamingViaBus usage recording (round 33 regression)', () => {
     bus.useNamed('audit', createAuditMiddleware());
     bus.useNamed('agent-execution', createAgentExecutionMiddleware());
 
-    await processStreamingViaBus(
-      bus,
-      makeSSEStream() as never,
-      {
-        agent,
-        chatMessage: 'hi',
-        body: {},
-        provider: 'anthropic',
-        model: 'claude-4-5-sonnet',
-        userId: 'u1',
-        agentId: 'a1',
-        conversationId: 'c1',
-      } as never
-    );
+    const run = (provider: string) =>
+      processStreamingViaBus(
+        bus,
+        makeSSEStream() as never,
+        {
+          agent,
+          chatMessage: 'hi',
+          body: {},
+          provider,
+          model: 'claude-4-5-sonnet',
+          userId: 'u1',
+          agentId: 'a1',
+          conversationId: 'c1',
+        } as never
+      );
 
-    // Regression: the audit middleware's exit phase AND the (now removed)
-    // recordStreamUsage call both recorded this same request — every bus-path
-    // chat's tokens/cost were double-counted into budgets and /costs.
+    // The provider client records API calls itself; a second record here would
+    // count the chat twice toward the budget.
+    await run('anthropic');
+    expect(mockUsageRecord).not.toHaveBeenCalled();
+
+    // A CLI tool makes its own calls, so the audit middleware records the run.
+    await run('cli-claude');
     expect(mockUsageRecord.mock.calls.length).toBe(1);
     expect(mockUsageRecord.mock.calls[0]![0]).toMatchObject({
       inputTokens: 100,

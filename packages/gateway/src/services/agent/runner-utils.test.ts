@@ -149,7 +149,7 @@ vi.mock('../log.js', () => ({
 // BIZ-001: budget pre-spend check in executeAgentPipeline.
 const mockCanSpend = vi.hoisted(() => vi.fn());
 vi.mock('../usage-tracking.js', () => ({
-  budgetManager: { canSpend: mockCanSpend },
+  checkBudget: mockCanSpend,
 }));
 
 // ============================================================================

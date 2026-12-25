@@ -5,7 +5,7 @@
  */
 
 import { serve } from '@hono/node-server';
-import { createApp, type GatewayConfig } from '@ownpilot/gateway/app';
+import { createApp, restoreBudget, type GatewayConfig } from '@ownpilot/gateway/app';
 import { initializeScheduler } from '@ownpilot/gateway/scheduler';
 import { initializePlugins } from '@ownpilot/gateway/plugins';
 import {
@@ -66,6 +66,10 @@ export async function startServer(options: ServerOptions): Promise<void> {
         Number.isFinite(maxRequests) && maxRequests > 0 ? maxRequests : RATE_LIMIT_MAX_REQUESTS,
     };
   }
+
+  await restoreBudget().catch((error: unknown) =>
+    console.warn('⚠️ Past usage is not counted toward the budget:', error)
+  );
 
   const app = createApp(config);
 

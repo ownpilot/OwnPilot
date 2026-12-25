@@ -21,6 +21,7 @@ import type {
 } from '../types.js';
 import { type IProvider, createProvider, type ProviderHealthResult } from '../provider.js';
 import { logError, logRetry } from '../debug.js';
+import { ModelCallBlockedError } from '../../costs/model-call-meter.js';
 
 /**
  * Circuit breaker states
@@ -221,6 +222,9 @@ export class FallbackProvider implements IProvider {
           return result;
         }
 
+        // Refused by the budget: the provider is fine and no other may be tried.
+        if (result.error instanceof ModelCallBlockedError) return result;
+
         // Request failed
         lastError = result.error;
         const errorMessage = result.error.message;
@@ -329,6 +333,10 @@ export class FallbackProvider implements IProvider {
 
         // If error occurred, try next provider
         if (hasError && lastError) {
+          if (lastError instanceof ModelCallBlockedError) {
+            yield err(lastError);
+            return;
+          }
           log.warn(`Stream: Provider ${provider.type} failed: ${lastError.message}`);
           this.recordFailure(provider);
 

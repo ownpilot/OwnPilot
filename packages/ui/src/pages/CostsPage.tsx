@@ -568,8 +568,10 @@ export function CostsPage() {
               <h4 className="font-medium text-warning mb-2">About Budget Alerts</h4>
               <p className="text-sm text-warning">
                 Budget alerts are triggered at 50%, 75%, 90%, and 100% of your configured limits.
-                With &quot;Stop calling models&quot;, chats and agents are refused until the period
-                ends or you raise the limit.
+                &quot;Stop calling models&quot; covers chats, channels, agents, triggers and
+                workflows until the period ends or you raise the limit. Local models keep working.
+                Coding tools such as Claude Code bill you themselves and are not limited, and the
+                cost of images and speech is not counted.
               </p>
             </div>
           </div>

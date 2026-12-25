@@ -7,7 +7,12 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { calculateCost, estimateCost } from '@ownpilot/core/costs';
+import { calculateCost, checkModelCall, estimateCost, recordModelCall } from '@ownpilot/core/costs';
+
+const localProviders = vi.hoisted(() => new Set<string>());
+vi.mock('../db/repositories/local-providers.js', () => ({
+  localProvidersRepo: { getProviderSync: (id: string) => (localProviders.has(id) ? { id } : null) },
+}));
 
 // Stored provider billing (sync snapshot) — none unless a test sets it.
 const billing = vi.hoisted(() => ({
@@ -87,6 +92,31 @@ describe('usage-tracking', () => {
     expect((await budgetManager.canSpend(0.05)).allowed).toBe(false);
 
     await saveBudget({ monthlyLimit: undefined, limitAction: 'warn' });
+  });
+
+  it('limits and counts every metered model call, but not free ones', async () => {
+    billing.getSync.mockImplementation((p: string) => (p === 'groq' ? 'free' : undefined));
+    billing.ensure.mockResolvedValue(undefined);
+    localProviders.add('my-ollama');
+    const call = (provider: string) =>
+      checkModelCall({ provider, model: 'gpt-4o', inputTokens: 100 });
+
+    const before = (await budgetManager.getStatus()).daily.spent;
+    await saveBudget({ dailyLimit: before + 1, limitAction: 'block' });
+    expect(await call('openai')).toBeUndefined();
+
+    await recordModelCall({
+      provider: 'openai',
+      model: 'gpt-4o',
+      usage: { inputTokens: 400_000, outputTokens: 0, totalTokens: 400_000 },
+      latencyMs: 1,
+    });
+    expect((await budgetManager.getStatus()).daily.spent).toBeCloseTo(before + 1, 6);
+    expect((await call('openai'))?.message).toContain('Daily budget exceeded');
+    expect(await call('my-ollama')).toBeUndefined();
+    expect(await call('groq')).toBeUndefined();
+
+    await saveBudget({ dailyLimit: undefined, limitAction: 'warn' });
   });
 
   describe('provider billing type', () => {

@@ -236,6 +236,7 @@ const analyzeImageOverride: ToolExecutor = async (
     const config = loadProviderConfig(resolvedProvider);
     const providerType = NATIVE_PROVIDERS.has(resolvedProvider) ? resolvedProvider : 'openai';
     const provider = createProvider({
+      id: resolvedProvider,
       provider: providerType as ProviderConfig['provider'],
       apiKey,
       baseUrl: config?.baseUrl,

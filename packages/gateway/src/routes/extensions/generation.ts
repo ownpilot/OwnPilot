@@ -460,6 +460,7 @@ generationRoutes.post('/generate', async (c) => {
   const providerType = NATIVE_PROVIDERS.has(provider) ? provider : 'openai';
 
   const providerInstance = createProvider({
+    id: provider,
     provider: providerType as AIProvider,
     apiKey,
     baseUrl: providerConfig?.baseUrl,
@@ -591,6 +592,7 @@ generationRoutes.post('/generate-skill', async (c) => {
   const providerType = NATIVE_PROVIDERS.has(provider) ? provider : 'openai';
 
   const providerInstance = createProvider({
+    id: provider,
     provider: providerType as AIProvider,
     apiKey,
     baseUrl: providerConfig?.baseUrl,
