@@ -19,9 +19,6 @@ import type {
   ChannelMessageSentData,
   ChannelMessageSendErrorData,
   ChannelUserFirstSeenData,
-  ChannelUserVerifiedData,
-  ChannelUserBlockedData,
-  ChannelUserPendingData,
   ChannelTypingData,
 } from '../channels/events.js';
 
@@ -706,10 +703,6 @@ export interface EventMap {
   'channel.message.edited': ChannelMessageEditedData;
   'channel.message.deleted': ChannelMessageDeletedData;
   'channel.user.first_seen': ChannelUserFirstSeenData;
-  'channel.user.verified': ChannelUserVerifiedData;
-  'channel.user.blocked': ChannelUserBlockedData;
-  'channel.user.unblocked': ChannelUserBlockedData;
-  'channel.user.pending': ChannelUserPendingData;
   'channel.typing': ChannelTypingData;
   'channel.reaction.added': ChannelReactionData;
 

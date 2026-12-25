@@ -2,19 +2,17 @@
  * Comprehensive tests for WorkspaceManager (manager.ts).
  *
  * Covers: WorkspaceManager CRUD, WorkspaceInstance state/message/event
- * system, processIncomingMessage, generateResponse (success and error
- * paths), channel forwarding via gatewayEvents, dispose, count, and
+ * system, generateResponse (success and error
+ * paths), count, and
  * all edge cases.
  *
  * Each test creates its own WorkspaceManager via `new WorkspaceManager()`
- * to avoid cross-test leakage from the module-level singleton and its
- * `channel:message` subscription.
+ * to avoid cross-test leakage from the module-level singleton.
  */
 
 import { fallbackModel } from '../services/llm/fallback-model.js';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { WorkspaceMessage, WorkspaceState, Workspace } from './types.js';
-import type { IncomingMessage } from '../ws/types.js';
 
 // ---------------------------------------------------------------------------
 // Hoisted mock state shared across all vi.mock factories
@@ -108,31 +106,6 @@ function makeMessage(overrides: Partial<WorkspaceMessage> = {}): WorkspaceMessag
   };
 }
 
-/** Build a minimal IncomingMessage simulating a channel event payload. */
-function makeIncoming(overrides: Partial<IncomingMessage> = {}): IncomingMessage {
-  return {
-    id: `inc-${Math.random().toString(36).slice(2, 8)}`,
-    channelId: 'test-channel',
-    channelType: 'telegram',
-    senderId: 'user-1',
-    senderName: 'Alice',
-    content: 'Hello bot',
-    timestamp: new Date(),
-    direction: 'incoming',
-    ...overrides,
-  };
-}
-
-/** Fire the channel:message event on the gatewayEvents mock. */
-async function fireChannelMessage(data: Record<string, unknown>): Promise<void> {
-  const handlers = channelMessageHandlers.get('channel:message');
-  if (handlers) {
-    for (const handler of handlers) {
-      await handler(data);
-    }
-  }
-}
-
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
@@ -142,7 +115,6 @@ describe('WorkspaceManager', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    channelMessageHandlers.clear();
     mockGetChannel.mockReturnValue(null);
     mockChannelSend.mockResolvedValue(undefined);
     mockAgentChat.mockReturnValue({ ok: true, value: { content: 'AI response' } });
@@ -151,9 +123,7 @@ describe('WorkspaceManager', () => {
     manager = new WorkspaceManager();
   });
 
-  afterEach(() => {
-    manager.dispose();
-  });
+  afterEach(() => {});
 
   // =========================================================================
   // 1. create
@@ -732,39 +702,6 @@ describe('WorkspaceManager', () => {
   });
 
   // =========================================================================
-  // 13. dispose
-  // =========================================================================
-  describe('dispose', () => {
-    it('unregisters the channel:message handler set up in the constructor', () => {
-      const localManager = new WorkspaceManager();
-      // There should now be handlers registered
-      const handlersBefore = channelMessageHandlers.get('channel:message')?.size ?? 0;
-      expect(handlersBefore).toBeGreaterThan(0);
-
-      localManager.dispose();
-
-      const handlersAfter = channelMessageHandlers.get('channel:message')?.size ?? 0;
-      expect(handlersAfter).toBe(handlersBefore - 1);
-    });
-
-    it('is safe to call multiple times (idempotent)', () => {
-      manager.dispose();
-      expect(() => manager.dispose()).not.toThrow();
-    });
-
-    it('clears the unsubscribes array so a second dispose is a no-op', () => {
-      const localManager = new WorkspaceManager();
-      localManager.dispose();
-      // Record the state of subscriptions before second dispose
-      const sizeBefore = channelMessageHandlers.get('channel:message')?.size ?? 0;
-      localManager.dispose();
-      const sizeAfter = channelMessageHandlers.get('channel:message')?.size ?? 0;
-      // No change because the array is already empty
-      expect(sizeAfter).toBe(sizeBefore);
-    });
-  });
-
-  // =========================================================================
   // 14. WorkspaceInstance — setState
   // =========================================================================
   describe('WorkspaceInstance.setState', () => {
@@ -1154,126 +1091,6 @@ describe('WorkspaceManager', () => {
   });
 
   // =========================================================================
-  // 19. WorkspaceInstance — processIncomingMessage
-  // =========================================================================
-  describe('WorkspaceInstance.processIncomingMessage', () => {
-    it('converts an IncomingMessage into a WorkspaceMessage and adds it', async () => {
-      const ws = manager.create({ name: 'WS', settings: { autoReply: false } });
-      const process = bindMethod<(m: IncomingMessage) => Promise<void>>(
-        ws,
-        'processIncomingMessage'
-      );
-      const getMessages = bindMethod<() => WorkspaceMessage[]>(ws, 'getMessages');
-
-      const incoming = makeIncoming({
-        content: 'Test content',
-        senderId: 'user-99',
-        senderName: 'Bob',
-      });
-      await process(incoming);
-
-      const msgs = getMessages();
-      expect(msgs).toHaveLength(1);
-      const msg = msgs[0];
-      expect(msg.role).toBe('user');
-      expect(msg.content).toBe('Test content');
-      expect(msg.channelId).toBe(incoming.channelId);
-      expect(msg.channelType).toBe(incoming.channelType);
-      expect(msg.sender?.id).toBe('user-99');
-      expect(msg.sender?.name).toBe('Bob');
-    });
-
-    it('converts a string timestamp into a Date object', async () => {
-      const ws = manager.create({ name: 'WS', settings: { autoReply: false } });
-      const process = bindMethod<(m: IncomingMessage) => Promise<void>>(
-        ws,
-        'processIncomingMessage'
-      );
-      const getMessages = bindMethod<() => WorkspaceMessage[]>(ws, 'getMessages');
-
-      const incoming = makeIncoming({ timestamp: '2025-01-01T10:00:00.000Z' });
-      await process(incoming);
-
-      const msg = getMessages()[0];
-      expect(msg.timestamp).toBeInstanceOf(Date);
-    });
-
-    it('preserves a Date timestamp as-is', async () => {
-      const ts = new Date('2025-06-15T12:00:00.000Z');
-      const ws = manager.create({ name: 'WS', settings: { autoReply: false } });
-      const process = bindMethod<(m: IncomingMessage) => Promise<void>>(
-        ws,
-        'processIncomingMessage'
-      );
-      const getMessages = bindMethod<() => WorkspaceMessage[]>(ws, 'getMessages');
-
-      await process(makeIncoming({ timestamp: ts }));
-      const msg = getMessages()[0];
-      expect(msg.timestamp).toBeInstanceOf(Date);
-      expect(msg.timestamp.getTime()).toBe(ts.getTime());
-    });
-
-    it('maps attachments and assigns each a new UUID id', async () => {
-      const ws = manager.create({ name: 'WS', settings: { autoReply: false } });
-      const process = bindMethod<(m: IncomingMessage) => Promise<void>>(
-        ws,
-        'processIncomingMessage'
-      );
-      const getMessages = bindMethod<() => WorkspaceMessage[]>(ws, 'getMessages');
-
-      const incoming = makeIncoming({
-        attachments: [{ type: 'image', mimeType: 'image/jpeg', filename: 'pic.jpg', size: 1024 }],
-      });
-      await process(incoming);
-
-      const msg = getMessages()[0];
-      expect(msg.attachments).toHaveLength(1);
-      expect(msg.attachments![0].type).toBe('image');
-      expect(msg.attachments![0].mimeType).toBe('image/jpeg');
-      expect(msg.attachments![0].filename).toBe('pic.jpg');
-      expect(msg.attachments![0].size).toBe(1024);
-      expect(typeof msg.attachments![0].id).toBe('string');
-    });
-
-    it('produces no attachments array when incoming has no attachments', async () => {
-      const ws = manager.create({ name: 'WS', settings: { autoReply: false } });
-      const process = bindMethod<(m: IncomingMessage) => Promise<void>>(
-        ws,
-        'processIncomingMessage'
-      );
-      const getMessages = bindMethod<() => WorkspaceMessage[]>(ws, 'getMessages');
-
-      await process(makeIncoming({ attachments: undefined }));
-      const msg = getMessages()[0];
-      expect(msg.attachments).toBeUndefined();
-    });
-
-    it('calls generateResponse when autoReply is true (default)', async () => {
-      const ws = manager.create({ name: 'WS', settings: { autoReply: true } });
-      const process = bindMethod<(m: IncomingMessage) => Promise<void>>(
-        ws,
-        'processIncomingMessage'
-      );
-
-      await process(makeIncoming());
-
-      expect(mockAgentChat).toHaveBeenCalled();
-    });
-
-    it('does not call generateResponse when autoReply is false', async () => {
-      const ws = manager.create({ name: 'WS', settings: { autoReply: false } });
-      const process = bindMethod<(m: IncomingMessage) => Promise<void>>(
-        ws,
-        'processIncomingMessage'
-      );
-
-      await process(makeIncoming());
-
-      expect(mockAgentChat).not.toHaveBeenCalled();
-    });
-  });
-
-  // =========================================================================
   // 20. WorkspaceInstance — generateResponse (success path)
   // =========================================================================
   describe('WorkspaceInstance.generateResponse (success)', () => {
@@ -1608,141 +1425,6 @@ describe('WorkspaceManager', () => {
   });
 
   // =========================================================================
-  // 22. Channel forwarding (setupChannelForwarding)
-  // =========================================================================
-  describe('channel forwarding', () => {
-    it('registers a channel:message handler on construction', () => {
-      expect(gatewayEvents.on).toHaveBeenCalledWith('channel:message', expect.any(Function));
-    });
-
-    it('routes a channel:message to the workspace associated with that channel', async () => {
-      const ws = manager.create({ name: 'WS', channels: ['ch-1'], settings: { autoReply: false } });
-      const getMessages = bindMethod<() => WorkspaceMessage[]>(ws, 'getMessages');
-
-      await fireChannelMessage({
-        id: 'evt-1',
-        channelId: 'ch-1',
-        channelType: 'telegram',
-        sender: 'user-1',
-        content: 'Forwarded message',
-        timestamp: new Date().toISOString(),
-        direction: 'incoming',
-      });
-
-      const msgs = getMessages();
-      expect(msgs).toHaveLength(1);
-      expect(msgs[0].content).toBe('Forwarded message');
-    });
-
-    it('routes an unassociated channel:message to the default workspace', async () => {
-      const ws = manager.getOrCreateDefault();
-      // Disable autoReply on the created default
-      const getInstance = ws as unknown as Record<string, unknown>;
-      (getInstance.config as WorkspaceConfig).settings = {
-        ...(getInstance.config as WorkspaceConfig).settings,
-        autoReply: false,
-      };
-
-      const getMessages = bindMethod<() => WorkspaceMessage[]>(ws, 'getMessages');
-
-      await fireChannelMessage({
-        id: 'evt-2',
-        channelId: 'unknown-channel',
-        channelType: 'telegram',
-        sender: 'user-2',
-        content: 'To default',
-        timestamp: new Date().toISOString(),
-        direction: 'incoming',
-      });
-
-      expect(getMessages().some((m) => m.content === 'To default')).toBe(true);
-    });
-
-    it('creates a default workspace when one does not exist for an unknown channel', async () => {
-      expect(manager.count).toBe(0);
-
-      // We cannot easily disable autoReply for the auto-created workspace, so
-      // make agent.chat succeed to avoid an error state during the test.
-      mockAgentChat.mockReturnValue({ ok: true, value: { content: 'OK' } });
-
-      await fireChannelMessage({
-        id: 'evt-3',
-        channelId: 'brand-new-channel',
-        channelType: 'telegram',
-        sender: 'user-3',
-        content: 'Hello default',
-        timestamp: new Date().toISOString(),
-        direction: 'incoming',
-      });
-
-      // A default workspace was created
-      expect(manager.count).toBe(1);
-      expect(manager.getDefault()?.config.name).toBe('Default Workspace');
-    });
-
-    it('catches and does not propagate errors from processIncomingMessage during forwarding', async () => {
-      const ws = manager.create({ name: 'WS', channels: ['ch-err'] });
-      // Force the workspace into an error condition
-      mockAgentChat.mockRejectedValue(new Error('Processing error'));
-
-      // Should resolve without throwing
-      await expect(
-        fireChannelMessage({
-          id: 'evt-4',
-          channelId: 'ch-err',
-          channelType: 'telegram',
-          sender: 'user-err',
-          content: 'Cause error',
-          timestamp: new Date().toISOString(),
-          direction: 'incoming',
-        })
-      ).resolves.not.toThrow();
-
-      // Workspace should be in error state
-      expect(ws.state).toBe('error');
-    });
-
-    it('maps the sender field from the event to senderId and senderName', async () => {
-      const ws = manager.create({ name: 'WS', channels: ['ch-2'], settings: { autoReply: false } });
-      const getMessages = bindMethod<() => WorkspaceMessage[]>(ws, 'getMessages');
-
-      await fireChannelMessage({
-        id: 'evt-5',
-        channelId: 'ch-2',
-        channelType: 'telegram',
-        sender: 'Alice',
-        content: 'Hi',
-        timestamp: new Date().toISOString(),
-        direction: 'incoming',
-      });
-
-      const msgs = getMessages();
-      expect(msgs[0].sender?.id).toBe('Alice');
-      expect(msgs[0].sender?.name).toBe('Alice');
-    });
-
-    it('forwards the direction field from the event to the IncomingMessage', async () => {
-      const ws = manager.create({ name: 'WS', channels: ['ch-3'], settings: { autoReply: false } });
-      const getMessages = bindMethod<() => WorkspaceMessage[]>(ws, 'getMessages');
-
-      await fireChannelMessage({
-        id: 'evt-6',
-        channelId: 'ch-3',
-        channelType: 'telegram',
-        sender: 'user-x',
-        content: 'Hi',
-        timestamp: new Date().toISOString(),
-        direction: 'incoming',
-      });
-
-      // WorkspaceMessage does not carry direction, but processIncomingMessage
-      // reads direction from IncomingMessage. The user message is still stored.
-      const msgs = getMessages();
-      expect(msgs).toHaveLength(1);
-    });
-  });
-
-  // =========================================================================
   // 23. Edge cases & regression tests
   // =========================================================================
   describe('edge cases', () => {
@@ -1850,64 +1532,6 @@ describe('WorkspaceManager', () => {
 
       expect(() => manager.disassociateChannel('ch-extra')).not.toThrow();
       expect(manager.getByChannel('ch-extra')).toBeUndefined();
-    });
-  });
-
-  // =========================================================================
-  // 24. Integration: full processIncomingMessage with autoReply cycle
-  // =========================================================================
-  describe('full autoReply cycle integration', () => {
-    it('user message leads to assistant reply in getMessages', async () => {
-      mockAgentChat.mockReturnValue({ ok: true, value: { content: 'Bot reply here' } });
-
-      const ws = manager.create({ name: 'WS', settings: { autoReply: true } });
-      const getMessages = bindMethod<() => WorkspaceMessage[]>(ws, 'getMessages');
-      const process = bindMethod<(m: IncomingMessage) => Promise<void>>(
-        ws,
-        'processIncomingMessage'
-      );
-
-      await process(makeIncoming({ content: 'Hello bot' }));
-
-      const msgs = getMessages();
-      expect(msgs.some((m) => m.role === 'user' && m.content === 'Hello bot')).toBe(true);
-      expect(msgs.some((m) => m.role === 'assistant' && m.content === 'Bot reply here')).toBe(true);
-    });
-
-    it('final state is idle after successful processIncomingMessage with autoReply', async () => {
-      mockAgentChat.mockReturnValue({ ok: true, value: { content: 'Done' } });
-
-      const ws = manager.create({ name: 'WS', settings: { autoReply: true } });
-      const process = bindMethod<(m: IncomingMessage) => Promise<void>>(
-        ws,
-        'processIncomingMessage'
-      );
-
-      await process(makeIncoming());
-
-      expect(ws.state).toBe('idle');
-    });
-
-    it('multiple sequential messages each produce an assistant reply', async () => {
-      mockAgentChat
-        .mockReturnValueOnce({ ok: true, value: { content: 'Reply 1' } })
-        .mockReturnValueOnce({ ok: true, value: { content: 'Reply 2' } });
-
-      const ws = manager.create({ name: 'WS', settings: { autoReply: true } });
-      const getMessages = bindMethod<() => WorkspaceMessage[]>(ws, 'getMessages');
-      const process = bindMethod<(m: IncomingMessage) => Promise<void>>(
-        ws,
-        'processIncomingMessage'
-      );
-
-      await process(makeIncoming({ content: 'First' }));
-      await process(makeIncoming({ content: 'Second' }));
-
-      const msgs = getMessages();
-      const assistantMessages = msgs.filter((m) => m.role === 'assistant');
-      expect(assistantMessages).toHaveLength(2);
-      expect(assistantMessages[0].content).toBe('Reply 1');
-      expect(assistantMessages[1].content).toBe('Reply 2');
     });
   });
 });

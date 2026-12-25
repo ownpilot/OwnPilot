@@ -7,7 +7,7 @@
  * renders the empty state, survives a failing list request, tears down its WS
  * subscriptions, and never shows one channel's users under another channel's
  * header (a late detail response for the previously selected channel used to
- * overwrite the current one — and its Deny button then mixed the platforms).
+ * overwrite the current one).
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -21,6 +21,7 @@ import { ChannelsPage } from './ChannelsPage';
 const mockList = vi.fn();
 const mockGetUsers = vi.fn();
 const mockGetStats = vi.fn();
+const mockBlockUser = vi.fn();
 
 vi.mock('../api/endpoints/misc', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../api/endpoints/misc')>()),
@@ -29,7 +30,7 @@ vi.mock('../api/endpoints/misc', async (importOriginal) => ({
     getUsers: (...a: unknown[]) => mockGetUsers(...a),
     getStats: (...a: unknown[]) => mockGetStats(...a),
     getPairing: vi.fn().mockResolvedValue({ channels: [] }),
-    denyPairing: vi.fn().mockResolvedValue({ success: true }),
+    blockUser: (...a: unknown[]) => mockBlockUser(...a),
   },
 }));
 
@@ -131,6 +132,24 @@ describe('ChannelsPage', () => {
     expect(mockGetUsers).toHaveBeenCalledWith('channel.telegram');
     expect(hasText(container, 'Alice TG')).toBe(true);
     expect(container.textContent).toContain('2 Connected');
+  });
+
+  it('offers no approval for other people, but can block them', async () => {
+    mockBlockUser.mockResolvedValue({ blocked: true });
+    mockGetUsers.mockResolvedValue({
+      users: [{ ...user('u-x', 'telegram', 'tg-9', 'Group Member'), isVerified: false }],
+      count: 1,
+    });
+    const container = mountChannelsTab();
+    await flushAsyncUpdates();
+    await flushAsyncUpdates();
+
+    expect(hasText(container, 'No access')).toBe(true);
+    expect(container.querySelector('button[title="Approve"]')).toBeNull();
+    expect(container.querySelector('button[title="Deny"]')).toBeNull();
+    await act(async () => container.querySelector<HTMLElement>('button[title="Block"]')!.click());
+    await flushAsyncUpdates();
+    expect(mockBlockUser).toHaveBeenCalledWith('u-x');
   });
 
   it('renders the empty state', async () => {

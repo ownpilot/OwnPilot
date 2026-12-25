@@ -59,6 +59,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- Letting other people use your channels: join codes, verification tokens, approval codes and approve/deny. None of it worked, since only the owner ever gets an answer. API routes removed: `/channels/dm-pairing/*`, and under `/channels/auth`: `generate-token`, `status`, `users/:id/approve`, `users/:id/unverify`, and block/unblock by platform (use `users/:id/block` and `users/:id/unblock`). The tables `dm_pairing_requests` and `channel_verification_tokens` stay, unused.
 - `@ownpilot/core` exports that nothing used: `AgentOrchestrator`, `AgentBuilder`, `MultiAgentOrchestrator`, `CodeGenerator`, `ProviderRouter`, `PROVIDER_PRESETS`, `CrewManager`, the memory oversight tools and the `@ownpilot/core/data-gateway` entry point.
 - **Breaking:** the `/agentic` API, the `ownpilot agentic` command and the `@ownpilot/core/agentic` entry point. Use a single-shot claw instead: `POST /claws` with `mode: "single-shot"`, then `POST /claws/:id/start`. The daily briefing no longer lists agentic executions.
 

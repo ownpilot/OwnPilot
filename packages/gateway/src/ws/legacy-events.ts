@@ -283,44 +283,12 @@ export function setupLegacyEventForwarding(broadcast: Broadcast): Unsubscribe[] 
     })
   );
 
-  // channel.user.* → channel:user:* (pending, blocked, unblocked, verified, first_seen)
+  // channel.user.* → channel:user:* (first_seen)
   unsubs.push(
     eventSystem.onPattern('channel.user.*', (event) => {
       const d = eventPayload<ChannelUserEventData>(event);
 
       switch (event.type) {
-        case 'channel.user.pending':
-          broadcast('channel:user:pending', {
-            channelId: d.channelPluginId ?? '',
-            platform: d.platform ?? '',
-            userId: '',
-            platformUserId: d.platformUserId ?? '',
-            displayName: d.displayName,
-          });
-          break;
-        case 'channel.user.blocked':
-          broadcast('channel:user:blocked', {
-            channelId: d.channelPluginId ?? '',
-            platform: d.platform ?? '',
-            platformUserId: d.platformUserId ?? '',
-          });
-          break;
-        case 'channel.user.unblocked':
-          broadcast('channel:user:unblocked', {
-            channelId: d.channelPluginId ?? '',
-            platform: d.platform ?? '',
-            platformUserId: d.platformUserId ?? '',
-          });
-          break;
-        case 'channel.user.verified':
-          broadcast('channel:user:verified', {
-            channelId: '',
-            platform: d.platform ?? '',
-            platformUserId: d.platformUserId ?? '',
-            ownpilotUserId: d.ownpilotUserId ?? '',
-            verificationMethod: d.verificationMethod,
-          });
-          break;
         case 'channel.user.first_seen':
           broadcast('channel:user:first_seen', {
             channelId: d.channelPluginId ?? '',

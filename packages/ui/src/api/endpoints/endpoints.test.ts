@@ -1680,8 +1680,6 @@ describe('channelsApi', () => {
     expect(mockGet).toHaveBeenLastCalledWith('/channels/telegram');
     await channelsApi.getQr('telegram');
     expect(mockGet).toHaveBeenLastCalledWith('/channels/telegram/qr');
-    await channelsApi.approveUser('user-1');
-    expect(mockPost).toHaveBeenLastCalledWith('/channels/auth/users/user-1/approve');
     await channelsApi.blockUser('user-1');
     expect(mockPost).toHaveBeenLastCalledWith('/channels/auth/users/user-1/block');
     await channelsApi.unblockUser('user-1');
@@ -1698,18 +1696,6 @@ describe('channelsApi', () => {
     expect(mockGet).toHaveBeenCalledWith('/channels/pairing');
     await channelsApi.revokeOwner('telegram');
     expect(mockPost).toHaveBeenCalledWith('/channels/telegram/revoke-owner');
-    await channelsApi.approvePairing('telegram', '123456');
-    expect(mockPost).toHaveBeenCalledWith('/channels/dm-pairing/approve', {
-      platform: 'telegram',
-      code: '123456',
-    });
-    await channelsApi.denyPairing('telegram', 'user-1');
-    expect(mockPost).toHaveBeenCalledWith('/channels/dm-pairing/deny', {
-      platform: 'telegram',
-      platformUserId: 'user-1',
-    });
-    await channelsApi.getPendingPairingSenders('telegram');
-    expect(mockGet).toHaveBeenLastCalledWith('/channels/dm-pairing/pending/telegram');
   });
 });
 

@@ -10,15 +10,16 @@ WhatsApp Cloud (Baileys WebSocket)
   → messages.upsert event (Baileys 7.x)
   → whatsapp-api.ts: handleIncomingMessage()
     → [FILTER 1] JID type filter (@s.whatsapp.net only)
-    → [FILTER 2] allowed_users phone whitelist
+    → [FILTER 2] only your own self-chat; other direct messages are skipped
     → [FILTER 3] fromMe + self-chat loop prevention
     → [FILTER 4] deduplication (processedMsgIds)
   → EventBus emit (channel.message.received)
   → ChannelServiceImpl.processIncomingMessage()  [service-impl.ts:453]
     → channel_users DB: find/create user
     → isBlocked? → silent drop
-    → isVerified? → no: send "admin approval needed", return
-    → yes: save message → find/create session
+    → group message? → stored without a reply, return
+    → not the owner? → silent drop
+    → save message → find/create session
     → processViaBus() [service-impl.ts:858]
       → AI Agent (190+ tools, conversation context)
       → Generate response
@@ -46,26 +47,11 @@ sendMessage(ChannelOutgoingMessage)
 | `@broadcast`      | `status@broadcast`                 | Broadcast list / Status                    | SKIPPED                                         |
 | `@newsletter`     | `123456@newsletter`                | WhatsApp Channel (public)                  | SKIPPED                                         |
 
-## Access Control (allowed_users)
+## Access Control
 
-- **Config location:** DB table `config_entries`, service `whatsapp_baileys`, field `allowed_users`
-- **Format:** Comma-separated phone numbers: `"YOUR_PHONE_NUMBER, OTHER_PHONE_NUMBER"`
-- **Empty = allow all** (DANGEROUS — every incoming DM triggers AI response)
-- **Current value:** `"YOUR_PHONE_NUMBER"` (self-chat only)
-
-### How to change allowed_users
-
-```sql
--- Add Selin to allowed users
-UPDATE config_entries
-SET data = jsonb_set(data::jsonb, '{allowed_users}', '"YOUR_PHONE_NUMBER, OTHER_PHONE_NUMBER"')::text
-WHERE service_name = 'whatsapp_baileys' AND is_default = true;
-
--- Then restart container to reload config
-docker restart ownpilot
-```
-
-Or via OwnPilot UI: Settings → Config Center → WhatsApp → Allowed Phone Numbers
+Only the owner can talk to the assistant, by messaging their own number (self-chat). The owner is
+set automatically by the first self-chat message. Everyone else's direct messages are ignored, and
+there is no way to let other people in.
 
 ## Anti-Ban Protections (P0 — All Active)
 
@@ -96,7 +82,6 @@ WhatsApp's Linked ID system (2024+): some messages arrive as `@lid` instead of `
 | -------- | --------------------------------------------------------------- | ----------------------- |
 | A        | Auto-reply opened to other users, their messages come as `@lid` | Activate LID resolution |
 | B        | Group messages enabled, participant JIDs are `@lid`             | Activate LID resolution |
-| C        | LID-only contacts can't match `allowed_users`                   | Activate LID resolution |
 
 ### How it works
 
@@ -144,8 +129,8 @@ AND remoteJidAlt proves unreliable.
 ```
 1. Find/create channel_user in DB (by phone + platform)
 2. Check isBlocked → silent drop
-3. Handle /connect verification command
-4. Check isVerified → if false: send "admin approval needed", return
+3. Handle /connect (pairing key)
+4. Not the owner → silent drop
 5. Save message to DB
 6. Find/create channel_session
 7. processViaBus() → AI Agent → response
@@ -154,68 +139,17 @@ AND remoteJidAlt proves unreliable.
 
 ### Disabling auto-reply (ranked by speed)
 
-| Method                                                                     | Speed                   | Scope                             | Reversible |
-| -------------------------------------------------------------------------- | ----------------------- | --------------------------------- | ---------- |
-| Disconnect WhatsApp (UI/API)                                               | Instant                 | All                               | Yes        |
-| Set `allowed_users` to fake number                                         | Instant (after restart) | All except self                   | Yes        |
-| `UPDATE channel_users SET is_blocked = TRUE WHERE platform = 'whatsapp'`   | Instant                 | Specific users                    | Yes        |
-| `UPDATE channel_users SET is_verified = FALSE WHERE platform = 'whatsapp'` | Instant                 | All (sends "approval needed" msg) | Yes        |
-| Add `auto_reply` toggle to config schema                                   | Code change             | Configurable                      | Yes        |
+| Method                                                                   | Speed       | Scope          | Reversible |
+| ------------------------------------------------------------------------ | ----------- | -------------- | ---------- |
+| Disconnect WhatsApp (UI/API)                                             | Instant     | All            | Yes        |
+| `UPDATE channel_users SET is_blocked = TRUE WHERE platform = 'whatsapp'` | Instant     | Specific users | Yes        |
+| Add `auto_reply` toggle to config schema                                 | Code change | Configurable   | Yes        |
 
 ### TriggerEngine (secondary path)
 
 `TriggerEngine` at `triggers/engine.ts` subscribes to ALL EventBus events via `onPattern('**')`.
 If a user-defined trigger matches `channel.message.received`, it fires ADDITIONALLY to the main
 AI pipeline. Check `triggers` DB table for unexpected auto-responses.
-
-### WorkspaceManager (DEAD path)
-
-`WorkspaceManager` subscribes to `gateway.channel.message` — this event is NEVER emitted.
-Not a concern.
-
-## Scenarios & Configuration Recipes
-
-### Scenario 1: Self-chat only (CURRENT)
-
-```
-allowed_users: "YOUR_PHONE_NUMBER"
-Groups: SKIP
-LID: SKIP
-```
-
-AI responds only when you message yourself.
-
-### Scenario 2: Personal assistant for specific people
-
-```
-allowed_users: "YOUR_PHONE_NUMBER, OTHER_PHONE_NUMBER, 905551234567"
-Groups: SKIP
-LID: Activate resolution (so LID contacts are recognized)
-```
-
-AI responds to you + listed contacts. Everyone else ignored.
-
-### Scenario 3: Group bot (e.g., "Sor Euronet")
-
-```
-allowed_users: "" (empty = all)
-Groups: Enable @g.us processing (modify JID filter)
-  + Add mention/keyword trigger (only respond when mentioned or keyword detected)
-LID: Activate resolution
-```
-
-Requires code change in handleIncomingMessage to allow specific group JIDs.
-
-### Scenario 4: Full chatbot (all DMs)
-
-```
-allowed_users: "" (empty = all)
-Groups: SKIP (safer)
-LID: Activate resolution
-Anti-ban: CRITICAL — rate limits, typing simulation, verification gate
-```
-
-WARNING: High ban risk + API cost. Use channel_users.isVerified as gate.
 
 ## Connection & Session
 

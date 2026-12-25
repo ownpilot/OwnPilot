@@ -1531,7 +1531,7 @@ server → client (ServerEvents):
   ├── channel:message         — Incoming/outgoing channel message
   ├── channel:message:sent    — Outbound delivery ack
   ├── channel:message:error   — Outbound delivery failure
-  ├── channel:user:pending|approved|blocked|unblocked|verified|first_seen
+  ├── channel:user:first_seen
   │
   ├── chat:message            — Final assistant message
   ├── chat:stream:start       — Streaming begins
@@ -1837,8 +1837,8 @@ CLI                           — tunnel command + tunnel-wizard interactive set
 ### Pairing (Device Linking)
 
 ```
-pairing-service.ts            — Pairing-code flow for channel + edge devices
-channel_verification_tokens   — Backing table
+pairing-service.ts            — Pairing keys: who owns a channel
+system_settings               — Backing table
 ```
 
 ### Notification Router

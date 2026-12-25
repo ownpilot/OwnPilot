@@ -16,7 +16,6 @@ import type {
 } from './types.js';
 import { gatewayEvents } from '../ws/events.js';
 import { getChannelService } from '@ownpilot/core/channels';
-import type { IncomingMessage } from '../ws/types.js';
 import { getErrorMessage } from '../utils/common.js';
 import { getLog } from '../services/log.js';
 
@@ -109,41 +108,6 @@ class WorkspaceInstance implements Workspace {
   clearMessages(): void {
     this.messages = [];
     this._conversationId = randomUUID();
-  }
-
-  /**
-   * Process incoming message from a channel
-   */
-  async processIncomingMessage(message: IncomingMessage): Promise<void> {
-    // Add to history
-    const workspaceMessage: WorkspaceMessage = {
-      id: message.id,
-      role: 'user',
-      content: message.content,
-      channelId: message.channelId,
-      channelType: message.channelType,
-      sender: {
-        id: message.senderId,
-        name: message.senderName,
-      },
-      timestamp:
-        message.timestamp instanceof Date ? message.timestamp : new Date(message.timestamp),
-      attachments: message.attachments?.map((a) => ({
-        id: randomUUID(),
-        type: a.type,
-        filename: a.filename,
-        mimeType: a.mimeType,
-        size: a.size,
-        url: a.url,
-      })),
-    };
-
-    this.addMessage(workspaceMessage);
-
-    // Check if auto-reply is enabled
-    if (this.config.settings?.autoReply !== false) {
-      await this.generateResponse(message.channelId);
-    }
   }
 
   /**
@@ -264,11 +228,9 @@ export class WorkspaceManager {
   private workspaces = new Map<string, WorkspaceInstance>();
   private channelToWorkspace = new Map<string, string>();
   private defaultWorkspaceId: string | null = null;
-  private unsubscribes: Array<() => void> = [];
 
   constructor() {
     // Setup channel message forwarding
-    this.setupChannelForwarding();
   }
 
   /**
@@ -466,52 +428,6 @@ export class WorkspaceManager {
       maxTokens: 4096,
       tools: [],
     };
-  }
-
-  /**
-   * Setup forwarding of channel messages to workspaces
-   */
-  private setupChannelForwarding(): void {
-    const unsub = gatewayEvents.on('channel:message', async (data) => {
-      try {
-        // Find workspace for this channel
-        const workspace = this.getByChannel(data.channelId) as WorkspaceInstance | undefined;
-
-        // Adapt flat WS shape to IncomingMessage for workspace processing
-        const message: IncomingMessage = {
-          id: data.id,
-          channelId: data.channelId,
-          channelType: data.channelType,
-          senderId: data.sender,
-          senderName: data.sender,
-          content: data.content,
-          timestamp: data.timestamp,
-          direction: data.direction,
-        };
-
-        if (workspace) {
-          await workspace.processIncomingMessage(message);
-        } else {
-          // If no workspace, use default
-          const defaultWorkspace = this.getOrCreateDefault() as WorkspaceInstance;
-          await defaultWorkspace.processIncomingMessage(message);
-        }
-      } catch (error) {
-        log.error('[WorkspaceManager] Error processing channel message:', getErrorMessage(error));
-      }
-    });
-    this.unsubscribes.push(unsub);
-  }
-
-  /**
-   * Dispose event listeners. Call during shutdown to prevent leaks.
-   */
-  dispose(): void {
-    for (const unsub of this.unsubscribes) {
-      unsub();
-    }
-    this.unsubscribes = [];
-    log.info('WorkspaceManager disposed');
   }
 
   /**

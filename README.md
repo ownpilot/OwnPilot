@@ -201,7 +201,7 @@ v0.8.3
 - **Web UI** — React 19 + Vite 8 + Tailwind CSS 4 with dark mode, 69 pages, 175+ components, code-split
 - **Telegram Bot** — Full bot integration with user/chat filtering, message splitting, HTML/Markdown formatting
 - **WhatsApp (Baileys)** — QR code authentication (no Meta Business account needed), self-chat mode with loop prevention, session persistence, group message support with passive history sync
-- **Channel User Approval** — Multi-step verification: approval code flow, manual admin approval, user blocking/unblocking with real-time notifications
+- **Owner-Only Channels** — A pairing key links each channel to you; nobody else gets an answer. Senders of stored group messages can be blocked
 - **Channel Pairing Keys** — Per-channel rotating pairing keys for ownership verification with revoke support
 - **EventBus** — Unified event backbone with EventBusBridge translating dot-notation events to WebSocket colon-notation; Event Monitor UI for live debugging
 - **WebSocket** — Real-time broadcasts for all data mutations, event subscriptions, session management
@@ -547,7 +547,7 @@ Modern web interface built with React 19, Vite 8, and Tailwind CSS 4. Minimal de
 | **Model Routing**                                   | Per-process model selection with fallback chains                                           |
 | **Autonomous Hub**                                  | Unified command center for soul agents, claw agents, crews, messaging, and activity        |
 | **Event Monitor**                                   | Live EventBus event stream viewer for real-time debugging                                  |
-| **Channels**                                        | Channel management with connect/disconnect/logout, user approval, QR code display          |
+| **Channels**                                        | Channel management with connect/disconnect/logout, blocking senders, QR code display       |
 | **Plugins / Workspaces / Wizards**                  | Extension management, workspace management, guided setup wizards                           |
 | **Artifacts**                                       | Versioned document viewer with ArtifactCard grid and ArtifactRenderer                      |
 | **Edge Devices**                                    | IoT device management with sensor readings, actuator control, MQTT status                  |

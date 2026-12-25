@@ -146,29 +146,6 @@ export interface ServerEvents {
   };
   'channel:message:sent': { channelId: string; messageId: string };
   'channel:message:error': { channelId: string; error: string };
-  'channel:user:pending': {
-    channelId: string;
-    platform: string;
-    userId: string;
-    platformUserId: string;
-    displayName?: string;
-  };
-  'channel:user:approved': {
-    channelId: string;
-    platform: string;
-    userId: string;
-    platformUserId: string;
-    displayName?: string;
-  };
-  'channel:user:blocked': { channelId: string; platform: string; platformUserId: string };
-  'channel:user:unblocked': { channelId: string; platform: string; platformUserId: string };
-  'channel:user:verified': {
-    channelId: string;
-    platform: string;
-    platformUserId: string;
-    ownpilotUserId: string;
-    verificationMethod?: string;
-  };
   'channel:user:first_seen': {
     channelId: string;
     platform: string;

@@ -12,7 +12,7 @@
  */
 
 import { Hono } from 'hono';
-import { getChannelService, hasChannelService } from '@ownpilot/core/channels';
+import { getChannelService } from '@ownpilot/core/channels';
 import { getDefaultPluginRegistry } from '@ownpilot/core/plugins';
 import { ChannelMessagesRepository } from '../../db/repositories/channels/messages.js';
 import { channelUsersRepo } from '../../db/repositories/channels/users.js';
@@ -126,113 +126,6 @@ channelRoutes.get('/pairing', async (c) => {
 
   const hasAnyOwner = channelPairings.some((ch) => ch.claimed);
   return apiResponse(c, { channels: channelPairings, hasAnyOwner });
-});
-
-/**
- * POST /dm-pairing/approve - Approve a pending DM sender by code
- */
-channelRoutes.post('/dm-pairing/approve', async (c) => {
-  const body = await c.req.json<{ code: string; platform: string }>();
-
-  if (!body.code || typeof body.code !== 'string') {
-    return apiError(c, { code: ERROR_CODES.VALIDATION_ERROR, message: 'code is required' }, 400);
-  }
-  if (!body.platform || typeof body.platform !== 'string') {
-    return apiError(
-      c,
-      { code: ERROR_CODES.VALIDATION_ERROR, message: 'platform is required' },
-      400
-    );
-  }
-
-  if (!hasChannelService()) {
-    return apiError(
-      c,
-      { code: ERROR_CODES.SERVICE_UNAVAILABLE, message: 'Channel service not initialized' },
-      503
-    );
-  }
-  const service = getChannelService();
-
-  const result = await service.approvePendingSender(body.platform, body.code);
-  if (!result.success) {
-    return apiError(
-      c,
-      { code: ERROR_CODES.INVALID_REQUEST, message: result.error ?? 'Approval failed' },
-      400
-    );
-  }
-
-  wsGateway.broadcast('data:changed', {
-    entity: 'dm-pairing' as const,
-    action: 'approved' as const,
-  });
-
-  return apiResponse(c, { success: true, message: 'Sender approved.' });
-});
-
-/**
- * POST /dm-pairing/deny - Deny a pending DM sender
- */
-channelRoutes.post('/dm-pairing/deny', async (c) => {
-  const body = await c.req.json<{ platform: string; platformUserId: string }>();
-
-  if (!body.platform || typeof body.platform !== 'string') {
-    return apiError(
-      c,
-      { code: ERROR_CODES.VALIDATION_ERROR, message: 'platform is required' },
-      400
-    );
-  }
-  if (!body.platformUserId || typeof body.platformUserId !== 'string') {
-    return apiError(
-      c,
-      { code: ERROR_CODES.VALIDATION_ERROR, message: 'platformUserId is required' },
-      400
-    );
-  }
-
-  if (!hasChannelService()) {
-    return apiError(
-      c,
-      { code: ERROR_CODES.SERVICE_UNAVAILABLE, message: 'Channel service not initialized' },
-      503
-    );
-  }
-  const service = getChannelService();
-
-  const result = await service.denyPendingSender(body.platform, body.platformUserId);
-  if (!result.success) {
-    return apiError(
-      c,
-      { code: ERROR_CODES.INVALID_REQUEST, message: result.error ?? 'Deny failed' },
-      400
-    );
-  }
-
-  wsGateway.broadcast('data:changed', { entity: 'dm-pairing' as const, action: 'denied' as const });
-
-  return apiResponse(c, { success: true, message: 'Sender denied.' });
-});
-
-/**
- * GET /dm-pairing/pending/:platform - List pending DM senders
- */
-channelRoutes.get('/dm-pairing/pending/:platform', async (c) => {
-  const platform = c.req.param('platform');
-
-  if (!hasChannelService()) {
-    return apiError(
-      c,
-      { code: ERROR_CODES.SERVICE_UNAVAILABLE, message: 'Channel service not initialized' },
-      503
-    );
-  }
-  const service = getChannelService();
-
-  const pending = await service.listPendingSenders(platform);
-
-  return apiResponse(c, { pending, count: pending.length });
 });
 
 /**
@@ -571,24 +464,6 @@ channelRoutes.get('/:id/users', async (c) => {
   try {
     const channelUsers = await channelUsersRepo.list({ platform, limit: 100, offset: 0 });
 
-    // Get DM pairing pending codes for these users
-    const pendingMap = new Map<string, { code: string; expiresAt: Date }>();
-    if (channelUsers.length > 0) {
-      try {
-        if (hasChannelService()) {
-          const pendingSenders = await getChannelService().listPendingSenders(platform);
-          for (const sender of pendingSenders) {
-            pendingMap.set(sender.platformUserId, {
-              code: sender.code,
-              expiresAt: sender.expiresAt,
-            });
-          }
-        }
-      } catch {
-        // Pairing service not available — skip pending codes
-      }
-    }
-
     return apiResponse(c, {
       users: channelUsers.map((u) => ({
         id: u.id,
@@ -599,12 +474,6 @@ channelRoutes.get('/:id/users', async (c) => {
         isVerified: u.isVerified,
         isBlocked: u.isBlocked,
         lastSeenAt: u.lastSeenAt.toISOString(),
-        ...(pendingMap.has(u.platformUserId) && !u.isVerified
-          ? {
-              pendingPairingCode: pendingMap.get(u.platformUserId)!.code,
-              pendingPairingExpiry: pendingMap.get(u.platformUserId)!.expiresAt.toISOString(),
-            }
-          : {}),
       })),
       count: channelUsers.length,
     });
