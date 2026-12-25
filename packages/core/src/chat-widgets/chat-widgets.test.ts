@@ -53,6 +53,38 @@ describe('splitChatWidgets', () => {
     ]);
   });
 
+  it('keeps what follows data that is cut off after a backslash', () => {
+    const tag = `<table data='{\\"headers\\":[\\"A\\"],\\"rows\\":[[\\"1\\' />`;
+    const parts = splitChatWidgets(`${tag} tail <callout data='{"body":"B"}' />`);
+    expect(parts.map((part) => part.text)).toEqual([
+      tag,
+      ' tail ',
+      `<callout data='{"body":"B"}' />`,
+    ]);
+  });
+
+  it('reads a cut off table whose headers look like a regular expression', () => {
+    const data = `{"headers":["Price (USD","(a+)+$"],"rows":[{"Price (USD":"5","(a+)+$":"x"},{"Price (USD":`;
+    expect(widgets(`<table data='${data}' />`)).toEqual([
+      {
+        name: 'table',
+        data: {
+          headers: ['Price (USD', '(a+)+$'],
+          rows: [
+            { 'Price (USD': '5', '(a+)+$': 'x' },
+            { 'Price (USD': '', '(a+)+$': '' },
+          ],
+        },
+      },
+    ]);
+  });
+
+  it('reports a list without readable items as broken', () => {
+    expect(widgets(`<cards data='{"title":"Options","items":[{"' />`)).toEqual([
+      { name: 'cards', data: null, invalidSource: '{"title":"Options","items":[{"' },
+    ]);
+  });
+
   it('reads data that is closed twice', () => {
     expect(widgets(`<callout data='{"title":"T","body":"B"}'' /> it's`)).toEqual([
       { name: 'callout', data: { title: 'T', body: 'B', tone: 'info' } },

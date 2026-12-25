@@ -46,7 +46,7 @@ export const CHAT_WIDGET_TAG_NAMES = [
   'raw',
 ] as const;
 
-export type ChatWidgetTag = (typeof CHAT_WIDGET_TAG_NAMES)[number];
+type ChatWidgetTag = (typeof CHAT_WIDGET_TAG_NAMES)[number];
 export type ChatWidgetName = Exclude<ChatWidgetTag, 'widget'>;
 
 const WIDGET_KINDS = {

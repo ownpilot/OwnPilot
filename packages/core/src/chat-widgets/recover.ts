@@ -4,7 +4,7 @@
  * JSON value, `recoverWidgetData` collects the readable fields of the rest.
  */
 
-import { chatWidgetKind } from './names.js';
+import { chatWidgetKind, type ChatWidgetKind } from './names.js';
 
 type RecoveredData = Record<string, unknown>;
 
@@ -92,8 +92,10 @@ function decodeJsonString(value: string): string {
   }
 }
 
+/** `keys` can be the headers of a table, so they are any text the model wrote. */
 function recoverStringField(source: string, keys: string[]): string | undefined {
-  for (const key of keys) {
+  for (const name of keys) {
+    const key = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const closed = source.match(
       new RegExp(`"${key}"\\s*:\\s*"([^"\\\\]*(?:\\\\.[^"\\\\]*)*)"`)
     )?.[1];
@@ -407,8 +409,8 @@ function recoverCalloutData(source: string): RecoveredData | null {
   };
 }
 
-function recoverByKind(name: string, source: string): RecoveredData | null {
-  switch (chatWidgetKind(name)) {
+function recoverByKind(kind: ChatWidgetKind | undefined, source: string): RecoveredData | null {
+  switch (kind) {
     case 'table':
       return recoverTableData(source);
     case 'metric_grid':
@@ -430,20 +432,24 @@ function recoverByKind(name: string, source: string): RecoveredData | null {
   }
 }
 
+/** Data that is mostly its rows: without a readable row, nothing useful is left. */
+const ROWS_ONLY = new Set<ChatWidgetKind>(['table', 'list', 'key_value', 'cards', 'steps']);
+
 /**
  * Collect the readable fields of data that is not JSON. What does not have the
- * shape of its widget any more becomes a callout; null when nothing is readable.
+ * shape of its widget any more becomes a callout; null when it cannot be read.
  */
 export function recoverWidgetData(
   name: string,
   value: string
 ): { name: string; data: RecoveredData } | null {
   const source = unescapeQuotes(value);
-  const data = recoverByKind(name, source);
+  const kind = chatWidgetKind(name);
+  const data = recoverByKind(kind, source);
   if (data) return { name, data };
+  if (kind && ROWS_ONLY.has(kind)) return null;
 
   const callout =
-    (chatWidgetKind(name) === 'callout' ? recoverCalloutData(source) : null) ??
-    recoverGenericCalloutData(source);
+    (kind === 'callout' ? recoverCalloutData(source) : null) ?? recoverGenericCalloutData(source);
   return callout && { name: 'callout', data: callout };
 }

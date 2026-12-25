@@ -185,9 +185,9 @@ function readOpeningTag(source: string, index: number): OpeningTag | null {
   for (; index < source.length; index += 1) {
     const char = source[index]!;
     if (quote) {
-      if (char === '\\') index += 1;
-      // JSON cut off by the model can hold quotes and apostrophes of its own.
-      else if (char === quote && (!quotedJson || endsAttribute(source, index + 1))) quote = null;
+      // JSON cut off by the model can hold quotes of its own, or end in a backslash.
+      if (char === quote && (!quotedJson || endsAttribute(source, index + 1))) quote = null;
+      else if (char === '\\' && !quotedJson) index += 1;
       continue;
     }
 
