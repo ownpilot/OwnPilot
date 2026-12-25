@@ -54,6 +54,18 @@ describe('UI Session Middleware', () => {
     mockIsPasswordConfigured.mockReturnValue(false);
   });
 
+  it.each([
+    ['a local server', true, false, false],
+    ['a server on the network', false, false, true],
+    ['a server on the network with a password', false, true, false],
+  ])('%s: tells /auth/status if a first password is needed', async (_name, local, set, needed) => {
+    mockIsPasswordConfigured.mockReturnValue(set);
+    const app = new Hono();
+    app.use('/api/*', createUiSessionMiddleware({ allowImplicitOwnerWithoutPassword: local }));
+    app.get('/api/v1/auth/status', (c) => c.json({ needed: c.get('setupRequired') }));
+    expect(await (await app.request('/api/v1/auth/status')).json()).toEqual({ needed });
+  });
+
   // ── Auth-own paths (bypass API auth) ────────────────────────────
 
   describe('auth paths', () => {

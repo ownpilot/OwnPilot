@@ -38,6 +38,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- A new server on the network asks for its first password when you open the web UI. The setup code for it is in the server log; `BOOTSTRAP_TOKEN` still works. `JWT_SECRET` is only needed for `AUTH_TYPE=jwt`.
+- `docker-compose.yml` reads settings for OwnPilot from `.env` only, no longer from the variables of your shell.
 - Workflow editor: all config panels look and work the same. Every node that runs shows its result, duration and error; filter, map, merge, approval, claw and seven others showed little or nothing.
 - **Cheaper long conversations** — requests now keep a stable prefix, so providers can serve most of the history from their cache. History is capped at 60K tokens and older messages are summarized automatically, in web chat, channels and autonomous agents.
 - **Channels** — conversations continue after a restart, and agents get everyday tools directly and the rest through search.
@@ -51,6 +53,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Live updates work when you open a server that asks for a login by its LAN address, its domain or another published port, without `WS_ALLOWED_ORIGINS`.
+- The first start with Docker works (#122). `docker-compose.yml` needs only a `POSTGRES_PASSWORD`, passes every setting of `.env` on, no longer turns authentication off, and no longer depends on the file permissions of the checkout.
 - Applying an answer of the workflow copilot no longer removes API keys, tokens and the maximum response size from the nodes. A node that now calls another host or provider, or a host that comes from a template, does not get the old secret; the editor names the HTTP nodes that need theirs again, and the copilot cannot replace a token or password that it cannot see; change those in the panel. Applying, importing or using a template can be undone, and a template asks before it replaces your nodes.
 - Workflow editor: a tool test run or a late list of models no longer overwrites what was typed in the meantime.
 - Workflow editor: selecting another approval, claw or sub-workflow node kept the values of the previous one, and typing wrote them into the new node.

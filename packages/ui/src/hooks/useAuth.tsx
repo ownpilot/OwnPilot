@@ -13,6 +13,8 @@ import { dispatchSessionChanged, onSessionChanged } from '../utils/session-event
 interface AuthState {
   isAuthenticated: boolean;
   passwordConfigured: boolean;
+  /** Nobody has set the first password, and the server needs one. */
+  setupRequired: boolean;
   isLoading: boolean;
 }
 
@@ -28,6 +30,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AuthState>({
     isAuthenticated: false,
     passwordConfigured: false,
+    setupRequired: false,
     isLoading: true,
   });
 
@@ -36,10 +39,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const status = await authApi.status();
 
       if (!status.passwordConfigured) {
-        // No password configured — everyone is authenticated
+        // No password configured — everyone is authenticated, unless the server needs one
+        const setupRequired = status.setupRequired ?? false;
         setState({
-          isAuthenticated: true,
+          isAuthenticated: !setupRequired,
           passwordConfigured: false,
+          setupRequired,
           isLoading: false,
         });
       } else {
@@ -47,6 +52,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setState({
           isAuthenticated: status.authenticated,
           passwordConfigured: true,
+          setupRequired: false,
           isLoading: false,
         });
       }
@@ -60,6 +66,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setState({
         isAuthenticated: false,
         passwordConfigured: true,
+        setupRequired: false,
         isLoading: false,
       });
     }

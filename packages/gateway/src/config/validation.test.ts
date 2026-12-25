@@ -72,6 +72,35 @@ describe('validateBootConfig', () => {
     });
   });
 
+  describe('first start with Docker', () => {
+    beforeEach(() => {
+      process.env.HOST = '0.0.0.0';
+      for (const key of ['AUTH_TYPE', 'API_KEYS', 'JWT_SECRET', 'DATABASE_URL'])
+        delete process.env[key];
+    });
+
+    it('needs no API key and no JWT secret', async () => {
+      const { assertBootConfig } = await getModule();
+      expect(assertBootConfig).not.toThrow();
+    });
+
+    it('needs no POSTGRES_PASSWORD next to DATABASE_URL', async () => {
+      delete process.env.POSTGRES_PASSWORD;
+      const { assertBootConfig } = await getModule();
+      expect(() => assertBootConfig()).toThrow('process.exit');
+      process.env.DATABASE_URL = 'postgresql://u:p@db:5432/ownpilot';
+      expect(assertBootConfig).not.toThrow();
+      delete process.env.DATABASE_URL;
+    });
+
+    it('still needs a JWT secret for AUTH_TYPE=jwt', async () => {
+      process.env.AUTH_TYPE = 'jwt';
+      const { assertBootConfig } = await getModule();
+      expect(() => assertBootConfig()).toThrow('process.exit');
+      delete process.env.AUTH_TYPE;
+    });
+  });
+
   describe('non-production', () => {
     it('allows AUTH_TYPE=none on exposed host in dev', async () => {
       process.env.HOST = '0.0.0.0';

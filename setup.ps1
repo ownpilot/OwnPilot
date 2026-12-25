@@ -187,7 +187,7 @@ switch ($authType) {
         $apiKeys = Ask -Prompt "API keys (comma-separated)" -Default $defaultKey
     }
     "jwt" {
-        $jwtSecret = Generate-RandomHex 32
+        $jwtSecret = Generate-RandomHex 64
         Write-Ok "Generated JWT secret: $($jwtSecret.Substring(0, 8))..."
     }
 }

@@ -212,15 +212,15 @@ function page(children: ReactNode) {
   );
 }
 
-/** Redirects to /login if password is configured but user is not authenticated */
+/** Redirects to /login when a password is needed: to enter it, or to set the first one */
 function AuthGuard({ children }: { children: ReactNode }) {
-  const { isAuthenticated, passwordConfigured, isLoading } = useAuth();
+  const { isAuthenticated, isLoading } = useAuth();
 
   if (isLoading) {
     return <PageLoader />;
   }
 
-  if (passwordConfigured && !isAuthenticated) {
+  if (!isAuthenticated) {
     return <Navigate to="/login" replace />;
   }
 

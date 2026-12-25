@@ -24,7 +24,7 @@ export function SecurityPage() {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  // First-time setup only: the gateway requires the operator's BOOTSTRAP_TOKEN.
+  // First-time setup only: the setup code of the server.
   const [bootstrapToken, setBootstrapToken] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -75,7 +75,7 @@ export function SecurityPage() {
     }
 
     if (!passwordConfigured && !bootstrapToken) {
-      setFormError('Bootstrap token is required for first-time setup');
+      setFormError('Setup code is required for first-time setup');
       return;
     }
 
@@ -177,7 +177,7 @@ export function SecurityPage() {
                   htmlFor="security-bootstrap-token"
                   className="block text-xs text-text-muted dark:text-dark-text-muted mb-1"
                 >
-                  Bootstrap Token
+                  Setup Code
                 </label>
                 <input
                   id="security-bootstrap-token"
@@ -185,7 +185,7 @@ export function SecurityPage() {
                   value={bootstrapToken}
                   onChange={(e) => setBootstrapToken(e.target.value)}
                   autoComplete="off"
-                  placeholder="BOOTSTRAP_TOKEN from the server environment"
+                  placeholder="From the server log, or your BOOTSTRAP_TOKEN"
                   className="w-full px-3 py-2 text-sm rounded-lg border border-border dark:border-dark-border bg-bg-primary dark:bg-dark-bg-primary text-text-primary dark:text-dark-text-primary focus:outline-none focus:ring-2 focus:ring-primary/50"
                 />
               </div>

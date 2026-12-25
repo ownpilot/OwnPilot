@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /**
  * SecurityPage smoke test — mount, status/session load, first-time setup with
- * the bootstrap token (F500), change-password path, and API failure handling.
+ * the setup code (F500), change-password path, and API failure handling.
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -122,23 +122,23 @@ describe('SecurityPage', () => {
     expect(hasText(container, 'Enabled')).toBe(true);
     expect(hasText(container, 'Active Sessions')).toBe(true);
     expect(hasText(container, '2')).toBe(true);
-    expect(inputByLabel(container, 'Bootstrap Token')).toBeNull();
+    expect(inputByLabel(container, 'Setup Code')).toBeNull();
   });
 
-  it('shows the unprotected state with a bootstrap token field and no session call', async () => {
+  it('shows the unprotected state with a setup code field and no session call', async () => {
     const container = renderSecurityTab();
     await flushAsyncUpdates();
 
     expect(mockSessions).not.toHaveBeenCalled();
     expect(hasText(container, 'Disabled')).toBe(true);
-    expect(inputByLabel(container, 'Bootstrap Token')).not.toBeNull();
+    expect(inputByLabel(container, 'Setup Code')).not.toBeNull();
   });
 
-  it('sends the bootstrap token with first-time password setup (F500)', async () => {
+  it('sends the setup code with first-time password setup (F500)', async () => {
     const container = renderSecurityTab();
     await flushAsyncUpdates();
 
-    typeInto(inputByLabel(container, 'Bootstrap Token')!, 'operator-boot-token');
+    typeInto(inputByLabel(container, 'Setup Code')!, 'operator-boot-token');
     typeInto(inputByLabel(container, 'Password')!, 'new-password-1');
     typeInto(inputByLabel(container, 'Confirm Password')!, 'new-password-1');
     await submit(container);
@@ -151,7 +151,7 @@ describe('SecurityPage', () => {
     expect(mockToast.success).toHaveBeenCalledWith('Password set');
   });
 
-  it('refuses first-time setup without a bootstrap token', async () => {
+  it('refuses first-time setup without a setup code', async () => {
     const container = renderSecurityTab();
     await flushAsyncUpdates();
 
@@ -160,10 +160,10 @@ describe('SecurityPage', () => {
     await submit(container);
 
     expect(mockSetPassword).not.toHaveBeenCalled();
-    expect(hasText(container, 'Bootstrap token is required')).toBe(true);
+    expect(hasText(container, 'Setup code is required')).toBe(true);
   });
 
-  it('changes an existing password without a bootstrap token', async () => {
+  it('changes an existing password without a setup code', async () => {
     authState.passwordConfigured = true;
     const container = renderSecurityTab();
     await flushAsyncUpdates();

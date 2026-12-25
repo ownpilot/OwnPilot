@@ -125,7 +125,7 @@ pnpm install
 cp .env.example .env
 ```
 
-Edit `.env` with your settings. The defaults work with Docker Compose PostgreSQL:
+Edit `.env` with your settings. The defaults work with the PostgreSQL of `docker-compose.db.yml`:
 
 ```env
 # Server
@@ -141,9 +141,6 @@ POSTGRES_USER=ownpilot
 POSTGRES_PASSWORD=ownpilot_secret
 POSTGRES_DB=ownpilot
 
-# Authentication
-AUTH_TYPE=none
-
 # Logging
 LOG_LEVEL=info
 ```
@@ -153,7 +150,7 @@ LOG_LEVEL=info
 #### Option A: Docker Compose (Recommended)
 
 ```bash
-docker compose --profile postgres up -d
+docker compose -f docker-compose.db.yml up -d
 ```
 
 #### Option B: Manual Docker
@@ -280,20 +277,16 @@ Supported providers:
 
 ---
 
-## Docker Compose Profiles
+## Docker Compose Files
 
-| Profile    | Services   | Usage         |
-| ---------- | ---------- | ------------- |
-| `postgres` | PostgreSQL | Database only |
-| (default)  | All        | Full stack    |
+| Command                                         | Starts                                       |
+| ----------------------------------------------- | -------------------------------------------- |
+| `docker compose -f docker-compose.db.yml up -d` | PostgreSQL only, to run OwnPilot from source |
+| `docker compose --profile postgres up -d`       | OwnPilot and PostgreSQL                      |
+| `docker compose up -d`                          | OwnPilot only; set `DATABASE_URL` in `.env`  |
 
-```bash
-# Database only
-docker compose --profile postgres up -d
-
-# Full stack
-docker compose up -d
-```
+`docker-compose.yml` needs a `POSTGRES_PASSWORD` in `.env`. It is written into the database on the
+first start, so set it before that.
 
 ---
 

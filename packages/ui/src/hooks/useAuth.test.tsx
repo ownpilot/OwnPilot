@@ -93,6 +93,21 @@ describe('AuthProvider', () => {
     t.cleanup();
   });
 
+  it('sends the owner of a new server to the login page to set a password', async () => {
+    vi.mocked(authApi.status).mockResolvedValue({
+      passwordConfigured: false,
+      authenticated: false,
+      setupRequired: true,
+    });
+    const t = mountAuth();
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(t.resultRef.current!.isAuthenticated).toBe(false);
+    expect(t.resultRef.current!.setupRequired).toBe(true);
+    t.cleanup();
+  });
+
   it('sets authenticated from server when password is configured', async () => {
     vi.mocked(authApi.status).mockResolvedValue({
       passwordConfigured: true,

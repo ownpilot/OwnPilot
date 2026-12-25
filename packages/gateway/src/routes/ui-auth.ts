@@ -28,6 +28,10 @@ import {
 } from '../utils/ui-session-cookie.js';
 import { getEventSystem } from '@ownpilot/core/events';
 import { MS_PER_MINUTE } from '../config/defaults.js';
+import { getLog } from '../services/log.js';
+import { announceSetupCode, discardSetupCode, getSetupCode } from '../services/setup-code.js';
+
+const log = getLog('UIAuth');
 
 const MIN_PASSWORD_LENGTH = 8;
 // H-S13: minimum entropy for BOOTSTRAP_TOKEN. Plan 02 / Plan 15 raise the
@@ -77,6 +81,7 @@ uiAuthRoutes.get('/status', async (c) => {
   return apiResponse(c, {
     passwordConfigured,
     authenticated,
+    setupRequired: c.get('setupRequired') ?? false,
   });
 });
 
@@ -159,9 +164,8 @@ uiAuthRoutes.post('/logout', async (c) => {
  * POST /auth/password — Conditional auth
  * Set (first time) or change (requires current password) the UI password.
  *
- * SECURITY: First-time setup requires BOOTSTRAP_TOKEN env var to prevent
- * unauthenticated race condition (PRIVESC-001). The bootstrap token must
- * be supplied in the X-Bootstrap-Token header.
+ * SECURITY: First-time setup requires the setup code (BOOTSTRAP_TOKEN, or the one in the
+ * server log) in the X-Bootstrap-Token header, so nobody else can be first (PRIVESC-001).
  */
 uiAuthRoutes.post('/password', async (c) => {
   const body = ((await parseJsonBody(c)) ?? {}) as {
@@ -236,22 +240,7 @@ uiAuthRoutes.post('/password', async (c) => {
     loginThrottle.recordSuccess(changeIp);
   } else {
     // First-time setup — require bootstrap token to prevent race condition (PRIVESC-001)
-    const bootstrapToken = process.env.BOOTSTRAP_TOKEN;
-    if (!bootstrapToken) {
-      getEventSystem().emit('audit.security.privesc_blocked', 'ui-auth', {
-        reason: 'first_password_setup_no_bootstrap_token',
-        ip: getClientIpHttp(c),
-      });
-      return apiError(
-        c,
-        {
-          code: ERROR_CODES.SERVICE_UNAVAILABLE,
-          message:
-            'Initial password setup is disabled. Set BOOTSTRAP_TOKEN environment variable to enable first-time setup.',
-        },
-        503
-      );
-    }
+    const bootstrapToken = getSetupCode();
 
     // H-S13: refuse weak bootstrap tokens. The operator's token is unauthenticated
     // input from the network — a short/predictable one is brute-forceable, and
@@ -295,11 +284,7 @@ uiAuthRoutes.post('/password', async (c) => {
         reason: 'first_password_setup_invalid_token',
         ip: setupIp,
       });
-      return apiError(
-        c,
-        { code: ERROR_CODES.ACCESS_DENIED, message: 'Invalid bootstrap token' },
-        403
-      );
+      return apiError(c, { code: ERROR_CODES.ACCESS_DENIED, message: 'Invalid setup code' }, 403);
     }
     loginThrottle.recordSuccess(setupIp);
   }
@@ -307,6 +292,7 @@ uiAuthRoutes.post('/password', async (c) => {
   // Hash and store the new password
   const hash = hashPassword(password);
   await setPasswordHash(hash);
+  discardSetupCode();
 
   // Invalidate all existing sessions
   await invalidateAllSessions();
@@ -349,6 +335,7 @@ uiAuthRoutes.delete('/password', async (c) => {
   }
 
   await removePassword();
+  announceSetupCode(log);
   clearUiSessionCookie(c);
   // Audit password removal — disabling UI auth is a privilege-relevant
   // change that should be visible in incident response.

@@ -226,7 +226,6 @@ const DEFAULT_CONFIG: Required<WSGatewayConfig> = {
 /**
  * Default WS origin allowlist used when neither WS_ALLOWED_ORIGINS nor
  * CORS_ORIGINS is configured. Restricts CSWSH to local development origins.
- * Production deployments MUST set WS_ALLOWED_ORIGINS explicitly.
  */
 const DEFAULT_LOCALHOST_WS_ORIGINS = [
   'http://localhost:8199',
@@ -242,7 +241,7 @@ const DEFAULT_LOCALHOST_WS_ORIGINS = [
  * Origin matches the server that served the page is same-origin and can never
  * be a cross-site hijack, so these are always allowed — including when the
  * gateway serves the built UI on its own port (e.g. http://127.0.0.1:8200).
- * Production deployments behind a domain still need WS_ALLOWED_ORIGINS.
+ * See isOwnPage() for a server behind another address.
  */
 function getGatewaySelfOrigins(port: number | undefined): string[] {
   // WS-001: include https:// variants so a gateway served over TLS on its own
@@ -270,6 +269,20 @@ function isOriginAllowed(
   // No origin header — reject. Browsers always send Origin on WS upgrades.
   if (!origin) return false;
   return effective.includes(origin) || getGatewaySelfOrigins(port).includes(origin);
+}
+
+/**
+ * The page came from the address that the socket goes to: a LAN address, a domain, or another port
+ * that Docker publishes. Enough only where everybody has to log in. On a local server without a
+ * login, a site could point its own name at 127.0.0.1 and would pass this too.
+ */
+function isOwnPage({ headers }: IncomingMessage): boolean {
+  if (!resolvedWsAuth || resolvedWsAuth.type === 'none' || resolvedWsAuth.localOnly) return false;
+  try {
+    return !!headers.host && new URL(headers.origin ?? '').host === headers.host.toLowerCase();
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -488,7 +501,10 @@ export class WSGateway {
 
     // Validate origin
     const origin = request.headers.origin;
-    if (!isOriginAllowed(origin, this.config.allowedOrigins, request.socket.localPort)) {
+    if (
+      !isOriginAllowed(origin, this.config.allowedOrigins, request.socket.localPort) &&
+      !isOwnPage(request)
+    ) {
       log.warn('Connection rejected: origin not allowed', { origin });
       socket.close(1008, 'Origin not allowed');
       return;
@@ -797,13 +813,4 @@ if (_rawWsOrigins && _rawWsOrigins.includes('*')) {
     '[WARN] WS: origins env contains "*" — stripped. WS connections will use the configured non-wildcard origins (or localhost defaults).'
   );
 }
-// WS-001: in production with no explicit allowlist, the gateway falls back to
-// localhost-only origins, so WS upgrades from a real domain are rejected. Warn
-// loudly rather than failing silently.
-if (process.env.NODE_ENV === 'production' && _wsAllowedOrigins.length === 0) {
-  log.warn(
-    '[WARN] WS: no WS_ALLOWED_ORIGINS/CORS_ORIGINS set in production — WebSocket connections from your domain will be rejected (localhost-only fallback). Set WS_ALLOWED_ORIGINS to your site origin(s).'
-  );
-}
-
 export const wsGateway = new WSGateway({ allowedOrigins: _wsAllowedOrigins });

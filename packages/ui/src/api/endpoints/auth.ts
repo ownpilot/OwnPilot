@@ -9,6 +9,8 @@ import { apiClient } from '../client';
 export interface AuthStatus {
   passwordConfigured: boolean;
   authenticated: boolean;
+  /** The server is on the network and nobody has set its first password. */
+  setupRequired?: boolean;
 }
 
 export interface LoginResponse {
@@ -36,7 +38,7 @@ export const authApi = {
 
   /**
    * Set or change password. First-time setup (no password configured yet) must
-   * carry the operator's BOOTSTRAP_TOKEN; the gateway rejects it otherwise.
+   * carry the setup code of the server (its log shows it); the gateway rejects it otherwise.
    */
   setPassword: (data: { password: string; currentPassword?: string }, bootstrapToken?: string) =>
     apiClient.post<PasswordResponse>(

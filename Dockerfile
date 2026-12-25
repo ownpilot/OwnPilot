@@ -29,8 +29,11 @@ COPY packages/gateway/ ./packages/gateway/
 COPY packages/cli/ ./packages/cli/
 COPY packages/ui/ ./packages/ui/
 
-# Build all packages (Turbo builds dependencies in order, including UI)
-RUN pnpm build
+# Build all packages (Turbo builds dependencies in order, including UI).
+# COPY keeps the file modes of the host: a checkout with umask 077 must stay readable for the
+# user the server runs as.
+RUN pnpm build \
+  && chmod -R a+rX packages/*/dist packages/core/data packages/gateway/data
 
 # ============================================
 # Stage 2: Production
@@ -53,6 +56,8 @@ COPY packages/cli/package.json ./packages/cli/
 COPY packages/ui/package.json ./packages/ui/
 
 # Install production dependencies only
+RUN chmod a+r package.json pnpm-lock.yaml pnpm-workspace.yaml packages/*/package.json \
+  && chmod a+rx packages packages/*
 RUN apk add --no-cache --virtual .native-build-deps python3 make g++ \
   && pnpm install --frozen-lockfile --prod \
   && apk del .native-build-deps

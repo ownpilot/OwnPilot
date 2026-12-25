@@ -98,6 +98,8 @@ function validateBootConfig(): ValidationResult {
   for (const { key, envKey } of REQUIRED_NON_DEFAULT) {
     const value = process.env[envKey];
     if (value === undefined || value === '') {
+      // JWT_SECRET is only for AUTH_TYPE=jwt (checked below), and DATABASE_URL has its own password.
+      if (key === 'JWT_SECRET' || process.env.DATABASE_URL) continue;
       if (isProduction) {
         errors.push(`[FATAL] ${key}: environment variable ${envKey} is required but not set`);
       } else {
@@ -197,7 +199,7 @@ function validateBootConfig(): ValidationResult {
     if (authType === 'none') {
       errors.push(
         `[FATAL] AUTH_TYPE=none with HOST=${host} — the server is exposed on the network without authentication.\n` +
-          `         Set AUTH_TYPE=api-key and API_KEYS, or restrict HOST to 127.0.0.1.`
+          `         Remove AUTH_TYPE=none (the web UI then asks for a password), or restrict HOST to 127.0.0.1.`
       );
     }
 
@@ -207,8 +209,7 @@ function validateBootConfig(): ValidationResult {
     const hasNoCredentials = !apiKeys && !jwtSecret;
     if (hasNoCredentials && authType !== 'jwt') {
       warnings.push(
-        `[WARN] HOST=${host} is exposed on the network but no API_KEYS or JWT_SECRET are configured.\n` +
-          `         In production this will prevent secure remote access — set API_KEYS or JWT_SECRET.`
+        `[WARN] No API_KEYS are set: only the web UI can be used, after a login. Programs that call the API need a key.`
       );
     }
   }

@@ -155,7 +155,7 @@ case "$AUTH_TYPE" in
     ask "API keys (comma-separated)" "change-me-$(openssl rand -hex 8 2>/dev/null || echo "random-key")" API_KEYS
     ;;
   jwt)
-    JWT_SECRET=$(openssl rand -hex 16 2>/dev/null || head -c 32 /dev/urandom | xxd -p | tr -d '\n' | head -c 32)
+    JWT_SECRET=$(openssl rand -hex 32 2>/dev/null || head -c 32 /dev/urandom | xxd -p | tr -d '\n')
     ok "Generated JWT secret: ${JWT_SECRET:0:8}..."
     ;;
 esac

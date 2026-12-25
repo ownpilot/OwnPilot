@@ -632,6 +632,29 @@ describe('WSGateway', () => {
       expect(socket.close).toHaveBeenCalledTimes(own ? 0 : 1);
     });
 
+    it.each([
+      ['http://192.168.1.5:9000', '192.168.1.5:9000', 'api-key', false, true],
+      ['https://pilot.example.com', 'Pilot.example.com', 'jwt', false, true],
+      ['http://evil.example.com', '192.168.1.5:9000', 'api-key', false, false],
+      ['http://192.168.1.5:9001', '192.168.1.5:9000', 'api-key', false, false],
+      ['null', '192.168.1.5:9000', 'api-key', false, false],
+      // No login needed: a site that points its name at this computer must not get in.
+      ['http://rebound.example.com', 'rebound.example.com', 'api-key', true, false],
+      ['http://rebound.example.com', 'rebound.example.com', 'none', false, false],
+    ] as const)(
+      'a page of %s on host %s with auth %s, local only %s: %s',
+      async (origin, host, type, localOnly, allowed) => {
+        const mod = await import('./server.js');
+        mod.setWsAuthConfig({ type, localOnly });
+        const gw = new WSGateway({ allowedOrigins: [] });
+        gw.start();
+        const socket = createMockSocket();
+        await getConnectionHandler()(socket, createMockRequest('/', { origin, host }));
+        const refused = socket.close.mock.calls.some((call) => call[1] === 'Origin not allowed');
+        expect(refused).toBe(!allowed);
+      }
+    );
+
     it('rejects when no origin header even with empty allowlist (CSWSH defense)', async () => {
       const gw = new WSGateway({ allowedOrigins: [] });
       gw.start();

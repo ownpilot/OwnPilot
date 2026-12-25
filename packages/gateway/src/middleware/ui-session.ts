@@ -102,6 +102,7 @@ export function createUiSessionMiddleware(options: UiSessionMiddlewareOptions = 
       }
       c.set('sessionAuthenticated', true);
       c.set('userId', 'default');
+      c.set('setupRequired', !allowImplicitOwnerWithoutPassword && !isPasswordConfigured());
       return next();
     }
 

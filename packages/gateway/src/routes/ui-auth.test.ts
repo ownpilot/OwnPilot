@@ -60,6 +60,7 @@ vi.mock('@ownpilot/core/events', async (importOriginal) => {
 process.env.BOOTSTRAP_TOKEN =
   'test-bootstrap-token-min64chars-padding-padding-padding-padding-extra-padding-padding';
 
+import { announceSetupCode } from '../services/setup-code.js';
 import { isPasswordConfigured, getPasswordHash, validateSession } from '../services/ui-session.js';
 
 const mockIsPasswordConfigured = vi.mocked(isPasswordConfigured);
@@ -334,6 +335,36 @@ describe('UI Auth Routes', () => {
       expect(res.status).toBe(400);
       const json = await res.json();
       expect(json.error.message).toContain('at least 8');
+    });
+
+    it('without BOOTSTRAP_TOKEN takes the code from the log, once', async () => {
+      const previousEnv = process.env.BOOTSTRAP_TOKEN;
+      delete process.env.BOOTSTRAP_TOKEN;
+      try {
+        const set = (code: string) =>
+          app.request('/auth/password', {
+            method: 'POST',
+            body: JSON.stringify({ password: 'new-password-123' }),
+            headers: { 'Content-Type': 'application/json', 'X-Bootstrap-Token': code },
+          });
+        const warn = vi.fn();
+        announceSetupCode({ warn });
+        const code = String(warn.mock.calls.at(-1)![0]).split(' ').at(-1)!;
+        expect(code).toMatch(/^[0-9a-f]{64}$/);
+
+        expect((await set('')).status).toBe(403);
+        expect((await set('0'.repeat(64))).status).toBe(403);
+        expect((await set(code)).status).toBe(200);
+        expect((await set(code)).status).toBe(403);
+      } finally {
+        process.env.BOOTSTRAP_TOKEN = previousEnv;
+      }
+    });
+
+    it('keeps a BOOTSTRAP_TOKEN out of the log', () => {
+      const warn = vi.fn();
+      announceSetupCode({ warn });
+      expect(warn.mock.calls.join()).not.toContain(process.env.BOOTSTRAP_TOKEN);
     });
 
     // Plan 02 / Plan 15: BOOTSTRAP_TOKEN minimum raised from 32 to 64 chars.

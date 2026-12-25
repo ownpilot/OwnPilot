@@ -18,7 +18,6 @@ services:
     volumes:
       # PostgreSQL 18 stores its versioned PGDATA under this parent directory.
       - ownpilot-postgres18-data:/var/lib/postgresql
-      - ./packages/gateway/src/db/migrations/postgres:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-ownpilot} -d ${POSTGRES_DB:-ownpilot}']
       interval: 5s

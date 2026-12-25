@@ -288,19 +288,19 @@ All messages (web UI chat, Telegram, trigger-initiated chats) flow through the s
 git clone https://github.com/ownpilot/ownpilot.git
 cd ownpilot
 
-# Start OwnPilot + PostgreSQL (uses defaults, no .env needed)
+# The one setting that is needed: a password for the database
+cp .env.example .env
+echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" >> .env
+
+# Start OwnPilot + PostgreSQL
 docker compose --profile postgres up -d
 
 # UI + API: http://localhost:8080
+# The first visit asks for a new password and for the setup code from the log:
+docker logs ownpilot 2>&1 | grep "setup code"
 ```
 
-To customize settings (auth, Telegram, etc.), copy and edit `.env` before starting:
-
-```bash
-cp .env.example .env
-# Edit .env — docker-compose.yml defaults match .env.example
-docker compose --profile postgres up -d
-```
+Every other setting is optional; see the comments in `.env`. Restart with the same command after a change.
 
 ### From Source
 
@@ -353,10 +353,10 @@ pnpm install
 
 # Configure
 cp .env.example .env
-# Edit .env if needed (defaults work with docker compose PostgreSQL)
+# Edit .env if needed (the defaults work with the PostgreSQL below)
 
 # Start PostgreSQL (if you don't have one already)
-docker compose --profile postgres up -d
+docker compose -f docker-compose.db.yml up -d
 
 # Start development (gateway on :8080 + Vite UI on :8199)
 pnpm dev
@@ -1467,9 +1467,9 @@ POSTGRES_DB=ownpilot
 # DB_VERBOSE=false
 
 # ─── Authentication (DB primary, ENV fallback) ─────
-# AUTH_TYPE=none                 # none | api-key | jwt
+# AUTH_TYPE=api-key              # api-key | jwt | none (none does not start in Docker)
 # API_KEYS=                     # Comma-separated keys for api-key auth
-# JWT_SECRET=                   # For jwt auth (min 32 chars)
+# JWT_SECRET=                   # For jwt auth (min 64 chars)
 
 # ─── Rate Limiting (DB primary, ENV fallback) ──────
 # RATE_LIMIT_DISABLED=false
@@ -1525,7 +1525,7 @@ LOG_LEVEL=info
 
 ```bash
 cp .env.example .env
-# Edit .env with your settings
+# Set POSTGRES_PASSWORD in .env, and any other setting you want to change
 
 # Start OwnPilot + PostgreSQL
 docker compose --profile postgres up -d
@@ -1548,10 +1548,12 @@ docker pull ghcr.io/ownpilot/ownpilot:latest
 docker run -d \
   --name ownpilot \
   -p 8080:8080 \
+  -v ownpilot-data:/app/data \
   -e DATABASE_URL=postgresql://user:pass@host:5432/ownpilot \
-  -e NODE_ENV=production \
   ghcr.io/ownpilot/ownpilot:latest
 ```
+
+The database needs the `vector` extension (pgvector). The first visit asks for a new password and for the setup code from `docker logs ownpilot`.
 
 Health check: `GET http://localhost:8080/health`
 

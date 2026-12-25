@@ -31,8 +31,6 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-ownpilot}
     volumes:
       - ownpilot-postgres-data:/var/lib/postgresql/data
-      # Auto-run initial schema on first start
-      - ./packages/gateway/src/db/migrations/postgres:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-ownpilot} -d ${POSTGRES_DB:-ownpilot}']
       interval: 10s

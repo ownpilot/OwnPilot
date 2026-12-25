@@ -531,6 +531,8 @@ export function createApp(config: Partial<GatewayConfig> = {}): Hono {
  */
 declare module 'hono' {
   interface ContextVariableMap {
+    /** The UI cannot be used until somebody sets its first password. */
+    setupRequired?: boolean;
     requestId: string;
     startTime: number;
     userId?: string;

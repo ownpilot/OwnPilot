@@ -26,6 +26,11 @@ describe('warnAboutExposure', () => {
     expect(warn.mock.calls.flat().join('\n')).toContain(text);
   });
 
+  it('shows the setup code while there is no password', () => {
+    warnAboutExposure({ host: '0.0.0.0', auth: key }, { warn });
+    expect(warn.mock.calls.flat().join('\n')).toMatch(/setup code: [0-9a-f]{64}$/);
+  });
+
   it('says nothing when a key and a password are set', () => {
     isPasswordConfigured.mockReturnValue(true);
     warnAboutExposure({ host: '0.0.0.0', auth: key }, { warn });

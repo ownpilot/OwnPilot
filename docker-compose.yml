@@ -10,11 +10,11 @@ services:
       - '127.0.0.1:${POSTGRES_PORT:-25432}:5432'
     environment:
       - POSTGRES_USER=${POSTGRES_USER:-ownpilot}
-      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env to a random text}
       - POSTGRES_DB=${POSTGRES_DB:-ownpilot}
+    # The gateway creates the tables when it starts.
     volumes:
       - postgres-data:/var/lib/postgresql/data
-      - ./packages/gateway/src/db/migrations/postgres:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-ownpilot} -d ${POSTGRES_DB:-ownpilot}']
       interval: 10s
@@ -37,36 +37,21 @@ services:
     restart: unless-stopped
     ports:
       - '${PORT:-8080}:8080'
+    # Every setting of .env.example works here; the values below win over .env.
+    env_file:
+      - path: .env
+        required: false
     environment:
       - NODE_ENV=production
       - PORT=8080
       - HOST=0.0.0.0
       - OWNPILOT_DATA_DIR=/app/data
-      # Database (always connects to the postgres service inside Docker network)
-      - DATABASE_URL=${DATABASE_URL:-}
+      # The postgres service above, unless DATABASE_URL is set
       - POSTGRES_HOST=postgres
       - POSTGRES_PORT=5432
       - POSTGRES_USER=${POSTGRES_USER:-ownpilot}
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
       - POSTGRES_DB=${POSTGRES_DB:-ownpilot}
-      # Telegram
-      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
-      # Auth & Security
-      - AUTH_TYPE=${AUTH_TYPE:-none}
-      - API_KEYS=${API_KEYS:-}
-      - JWT_SECRET=${JWT_SECRET:-}
-      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:8199}
-      - ENCRYPTION_KEY=${ENCRYPTION_KEY:-}
-      # Rate Limiting
-      - RATE_LIMIT_DISABLED=${RATE_LIMIT_DISABLED:-false}
-      - RATE_LIMIT_WINDOW_MS=${RATE_LIMIT_WINDOW_MS:-60000}
-      - RATE_LIMIT_MAX=${RATE_LIMIT_MAX:-500}
-      # MQTT (Edge Delegation)
-      - MQTT_BROKER_URL=${MQTT_BROKER_URL:-}
-      - MQTT_USERNAME=${MQTT_USERNAME:-}
-      - MQTT_PASSWORD=${MQTT_PASSWORD:-}
-      # Logging
-      - LOG_LEVEL=${LOG_LEVEL:-info}
     volumes:
       - gateway-data:/app/data
     healthcheck:
