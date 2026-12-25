@@ -245,3 +245,26 @@ describe('JobQueueService error resilience', () => {
     }
   });
 });
+
+describe('JobQueueService enqueue', () => {
+  it('starts a job at once, also when a poll just found the queue empty', async () => {
+    mockRepo.create.mockImplementation(async (_name: string, _payload: unknown) => {
+      available++;
+      return { id: 'job-1', queue: 'workflow_nodes' };
+    });
+    const service = new JobQueueService();
+    const handler = vi.fn(async () => ({}));
+    const other = vi.fn(async () => ({}));
+    service.startWorker(other, { queue: 'other' });
+    service.startWorker(handler, { queue: 'workflow_nodes' });
+
+    // The poll that startWorker made is still running here.
+    await service.enqueue('workflow_node', {}, { queue: 'workflow_nodes' });
+    await vi.waitFor(() => expect(handler).toHaveBeenCalledTimes(1), { timeout: 500 });
+
+    await service.enqueue('workflow_node', {}, { queue: 'workflow_nodes' });
+    await vi.waitFor(() => expect(handler).toHaveBeenCalledTimes(2), { timeout: 500 });
+    expect(other).not.toHaveBeenCalled();
+    await service.shutdown();
+  });
+});

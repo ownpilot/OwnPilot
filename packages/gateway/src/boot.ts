@@ -109,8 +109,8 @@ import { startCleanup as startUiSessionCleanup } from './services/ui-session.js'
 import { restoreBudget } from './services/usage-tracking.js';
 import { getWorkflowService } from './services/workflow/index.js';
 import {
+  cancelQueuedNodeJobs,
   registerWorkflowNodeWorker,
-  resumeWorkflowFromRecovery,
 } from './services/workflow/workflow-node-job-handler.js';
 import { registerTriggerActionHandlers } from './triggers/action-handlers.js';
 import { initializeDefaultTriggers, startTriggerEngine } from './triggers/index.js';
@@ -210,7 +210,7 @@ export async function startGateway(overrides: Partial<GatewayConfig> = {}): Prom
   });
 
   await startChannels(optional);
-  await startServices(optional, log);
+  await startServices(optional);
   await startAutomation(optional, log);
 
   warnAboutExposure(config, log);
@@ -311,7 +311,7 @@ async function startChannels(optional: Optional): Promise<void> {
   });
 }
 
-async function startServices(optional: Optional, log: ILogService): Promise<void> {
+async function startServices(optional: Optional): Promise<void> {
   setPluginService(await createPluginService());
   setMemoryService(getMemoryService());
   setGoalService(getGoalService());
@@ -334,11 +334,13 @@ async function startServices(optional: Optional, log: ILogService): Promise<void
     // Before the worker starts: recovery queues the interrupted jobs again, and
     // a worker that is already polling could run one of the old ones as well.
     await optional('Workflow recovery', async () => {
-      const interrupted = await createWorkflowsRepository(OWNER).listRunningLogs();
-      if (interrupted.length > 0) {
-        log.info(`Recovering ${interrupted.length} interrupted workflow runs...`);
+      for (const run of await createWorkflowsRepository(OWNER).listRunningLogs()) {
+        await cancelQueuedNodeJobs(run.id);
+        // Not awaited: the run needs the worker below.
+        void optional('Taking up a workflow run', () =>
+          getWorkflowService().resumeInterrupted(run.id, run.userId)
+        );
       }
-      for (const run of interrupted) await resumeWorkflowFromRecovery(run.id, run.userId);
     });
     registerWorkflowNodeWorker();
   });

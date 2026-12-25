@@ -1,61 +1,47 @@
 /**
- * Workflow Execution Context — shared types for dispatching workflow nodes.
- *
- * Bundles all per-execution state into a single interface so that dispatchNode
- * receives one context object instead of 12+ scattered parameters.
- *
- * Extracted as part of the WorkflowService Phase 2 split.
+ * Everything a node needs to run, whoever runs it: the level loop, a queued
+ * job or a ForEach loop.
  */
 
-import type {
-  WorkflowNode,
-  NodeResult,
-  WorkflowLog,
-} from '../../db/repositories/workflows/index.js';
 import type { IToolService } from '@ownpilot/core/services';
+import type {
+  createWorkflowsRepository,
+  NodeResult,
+  WorkflowEdge,
+  WorkflowLog,
+  WorkflowNode,
+} from '../../db/repositories/workflows/index.js';
 import type { WorkflowProgressEvent } from './types.js';
-import type { createWorkflowsRepository } from '../../db/repositories/workflows/index.js';
-
-// ---------------------------------------------------------------------------
-// Dispatch context
-// ---------------------------------------------------------------------------
 
 export interface DispatchNodeContext {
   node: WorkflowNode;
-  nodeId: string;
   nodeOutputs: Record<string, NodeResult>;
-  workflow: {
-    variables: Record<string, unknown>;
-    edges: { source: string; target: string; sourceHandle?: string }[];
-  };
+  workflow: { variables: Record<string, unknown>; edges: WorkflowEdge[] };
   nodeMap: Map<string, WorkflowNode>;
   userId: string;
   toolService: IToolService;
   abortSignal: AbortSignal;
   onProgress?: (event: WorkflowProgressEvent) => void;
   dryRun: boolean;
-  repo: ReturnType<typeof createWorkflowsRepository>;
+  repo: Pick<ReturnType<typeof createWorkflowsRepository>, 'updateLog'>;
   logId: string;
   workflowId: string;
+  /** How many workflows this one is nested in */
   depth: number;
+  subWorkflows?: SubWorkflowRunner;
 }
 
-// ---------------------------------------------------------------------------
-// Dispatch callbacks
-// ---------------------------------------------------------------------------
-
-export interface DispatchCallbacks {
-  retryFn: (
-    node: WorkflowNode,
-    executeFn: () => Promise<NodeResult>,
-    abortSignal: AbortSignal,
-    onProgress?: (event: WorkflowProgressEvent) => void
-  ) => Promise<NodeResult>;
-  subWorkflowExecutor: (
+export interface SubWorkflowRunner {
+  execute(
     workflowId: string,
     userId: string,
-    onProgress?: (event: WorkflowProgressEvent) => void,
-    options?: { dryRun?: boolean; depth?: number; inputs?: Record<string, unknown> }
-  ) => Promise<WorkflowLog>;
-  subWorkflowCancel: (workflowId: string) => void;
+    options: { variables: Record<string, unknown>; depth: number }
+  ): Promise<WorkflowLog>;
+  cancel(workflowId: string): void;
 }
+
+/**
+ * The runs that this process is working on, by log id. A queued node job finds
+ * the cancel signal and the progress listener of its run here.
+ */
+export const liveRuns = new Map<string, Pick<DispatchNodeContext, 'abortSignal' | 'onProgress'>>();

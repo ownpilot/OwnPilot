@@ -1,1015 +1,447 @@
 /**
- * Workflow Service — DAG Execution Engine
- *
- * Executes visual workflows as Directed Acyclic Graphs.
- * Uses topological sort for execution order, parallel execution within levels,
- * and template resolution for data passing between nodes.
+ * Workflow engine. Sorts the nodes of a workflow into levels and runs one level
+ * after the other. A run that was paused or interrupted goes on with the same
+ * loop, which leaves out the nodes that already have a result.
  */
 
+import { getToolService, type IWorkflowService } from '@ownpilot/core/services';
 import {
   createWorkflowsRepository,
-  type WorkflowNode,
-  type SwitchNodeData,
   type NodeResult,
+  type Workflow,
   type WorkflowLog,
   type WorkflowLogStatus,
+  type WorkflowNode,
+  type WorkflowRunOptions,
 } from '../../db/repositories/workflows/index.js';
-import {
-  getToolService as getCoreToolService,
-  type IWorkflowService,
-  type IToolService,
-} from '@ownpilot/core/services';
 import { getErrorMessage } from '../../utils/common.js';
-import {
-  topologicalSort,
-  getDownstreamNodes,
-  computeSkippedNodes,
-  getForEachBodyNodes,
-} from './dag-utils.js';
-import { runJobifiedLevel } from './jobified-level-runner.js';
-import { SYNC_ONLY_NODE_TYPES } from './node-types.js';
-import { executeForEachNode } from './foreach-executor.js';
-import type { WorkflowProgressEvent } from './types.js';
-import {
-  dispatchNode as dispatchNodeImpl,
-  executeWithRetryAndTimeout,
-  nodeDataField,
-  ApprovalPauseError,
-  type DispatchCallbacks,
-} from './workflow-dispatch.js';
+import { getLog } from '../log.js';
+import { topologicalSort } from './dag-utils.js';
 import { WorkflowExecutionLocks } from './execution-locks.js';
+import { nodeDataField } from './node-data.js';
+import {
+  errorResult,
+  isSettled,
+  loopBodyNodes,
+  nodesSkippedBy,
+  skippedResult,
+} from './node-outcome.js';
+import { SYNC_ONLY_NODE_TYPES } from './node-types.js';
+import { runQueuedNodes, type QueuedNodesOptions } from './queued-nodes.js';
+import type { WorkflowProgressEvent } from './types.js';
+import { liveRuns } from './workflow-context.js';
+import { ApprovalPauseError, dispatchNode } from './workflow-dispatch.js';
+
+const log = getLog('WorkflowService');
 
 interface WorkflowServiceOptions {
-  /** Poll interval for the jobified-level wait loop (ms). */
+  /** Longest pause between two looks for the results of queued nodes (ms). */
   jobifiedPollIntervalMs?: number;
-  /**
-   * Max time to wait for all nodes in a jobified level to complete before
-   * failing the workflow (ms). Prevents an infinite hang if the job worker
-   * is unavailable.
-   */
+  /** How long a level may take before the run fails, in case no worker runs (ms). */
   jobifiedMaxWaitMs?: number;
   /**
-   * If true, every node executes inline via dispatchNode — the persistent job
-   * queue is bypassed entirely. Intended for tests and deployments without a
-   * running job worker. Production defaults to false so workflows get crash
-   * recovery via the job queue. Controlled via WORKFLOW_INLINE_EXECUTION env.
+   * Runs every node in this process instead of through the job queue, which
+   * gives up crash recovery. Env: WORKFLOW_INLINE_EXECUTION.
    */
   inlineExecution?: boolean;
 }
 
+type OnProgress = (event: WorkflowProgressEvent) => void;
+
+interface ExecuteOptions extends WorkflowRunOptions {
+  /** Input parameters, for {{inputs.name}} */
+  inputs?: Record<string, unknown>;
+}
+
+interface Run {
+  /** With the variables of this run */
+  workflow: Workflow;
+  userId: string;
+  log: WorkflowLog;
+  outputs: Record<string, NodeResult>;
+  signal: AbortSignal;
+  onProgress?: OnProgress;
+  dryRun: boolean;
+  depth: number;
+}
+
+/** An older run that is still marked as running is not taken up at startup. */
+const MAX_RESUME_AGE_MS = 24 * 60 * 60 * 1000;
+
+const CANCELLED = 'Workflow execution cancelled';
+
 export class WorkflowService implements IWorkflowService {
   private readonly locks = new WorkflowExecutionLocks();
-
-  private readonly jobifiedPollIntervalMs: number;
-  private readonly jobifiedMaxWaitMs: number;
+  private readonly queue: QueuedNodesOptions;
   private readonly inlineExecution: boolean;
 
   constructor(options: WorkflowServiceOptions = {}) {
-    this.jobifiedPollIntervalMs =
-      options.jobifiedPollIntervalMs ??
-      parseInt(process.env.WORKFLOW_JOBIFIED_POLL_INTERVAL_MS ?? '500', 10);
-    this.jobifiedMaxWaitMs =
-      options.jobifiedMaxWaitMs ??
-      parseInt(process.env.WORKFLOW_JOBIFIED_MAX_WAIT_MS ?? String(10 * 60 * 1000), 10);
+    this.queue = {
+      pollIntervalMs:
+        options.jobifiedPollIntervalMs ??
+        parseInt(process.env.WORKFLOW_JOBIFIED_POLL_INTERVAL_MS ?? '500', 10),
+      maxWaitMs:
+        options.jobifiedMaxWaitMs ??
+        parseInt(process.env.WORKFLOW_JOBIFIED_MAX_WAIT_MS ?? String(10 * 60 * 1000), 10),
+    };
     this.inlineExecution =
       options.inlineExecution ?? process.env.WORKFLOW_INLINE_EXECUTION === 'true';
-
-    // Wire dispatch callbacks for the extracted dispatchNode function.
-    // These are set here (not in the field initializer) because they reference
-    // instance methods that don't exist as standalone functions yet.
-    this.dispatchCallbacks = {
-      retryFn: (node, fn, abortSignal, onProgress) =>
-        executeWithRetryAndTimeout(node, fn, abortSignal, onProgress),
-      subWorkflowExecutor: (wfId, uid, onProg, opts) =>
-        this.executeWorkflow(wfId, uid, onProg, opts),
-      subWorkflowCancel: (wfId) => this.cancelExecution(wfId),
-    };
   }
 
-  private dispatchCallbacks: DispatchCallbacks;
-
-  private getToolService(): IToolService {
-    return getCoreToolService();
-  }
-
-  /**
-   * Atomically check and set the active execution lock.
-   * Returns an AbortController if lock acquired, null if workflow is already running.
-   * Must call releaseExecutionLock(workflowId) when done.
-   */
-  private tryAcquireExecutionLock(workflowId: string): AbortController | null {
-    return this.locks.tryAcquire(workflowId);
-  }
-
-  /**
-   * Execute a workflow by ID. Calls onProgress for each node start/complete.
-   */
   async executeWorkflow(
     workflowId: string,
     userId: string,
-    onProgress?: (event: WorkflowProgressEvent) => void,
-    options?: { dryRun?: boolean; depth?: number; inputs?: Record<string, unknown> }
+    onProgress?: OnProgress,
+    options: ExecuteOptions = {}
   ): Promise<WorkflowLog> {
-    const dryRun = options?.dryRun ?? false;
-    const depth = options?.depth ?? 0;
     const repo = createWorkflowsRepository(userId);
     const workflow = await repo.get(workflowId);
     if (!workflow) throw new Error('Workflow not found');
     if (workflow.nodes.length === 0) throw new Error('Workflow has no nodes');
 
-    // Merge input parameters into variables under __inputs namespace
-    if (options?.inputs) {
-      workflow.variables = { ...workflow.variables, __inputs: options.inputs };
-    }
-
-    // Atomically acquire execution lock to prevent race conditions
-    const abortController = this.tryAcquireExecutionLock(workflowId);
-    if (!abortController) {
-      throw new Error('Workflow is already running');
-    }
-
-    const startTime = Date.now();
-
-    // The execution lock is already held (tryAcquireExecutionLock above). Log
-    // creation and the 'started' callback run before the main try/finally, so a
-    // throw here — a DB error in createLog, or a throwing onProgress consumer —
-    // would leak the lock and wedge the workflow as permanently "running"
-    // ("Workflow is already running" on every later run until the gateway
-    // restarts). Release the lock explicitly on that setup path.
-    let wfLog: WorkflowLog;
-    try {
-      wfLog = await repo.createLog(workflowId, workflow.name);
-      // Emit started event so consumers (e.g. API endpoint) can capture the logId
-      onProgress?.({ type: 'started', logId: wfLog.id });
-    } catch (setupError) {
-      this.locks.release(workflowId);
-      throw setupError;
-    }
-
-    try {
-      // Filter out trigger nodes (they define when the workflow starts, not what it does)
-      const executableNodes = workflow.nodes.filter((n) => n.type !== 'triggerNode');
-
-      // Topological sort
-      const levels = topologicalSort(executableNodes, workflow.edges);
-      const nodeMap = new Map(executableNodes.map((n) => [n.id, n]));
-      const nodeOutputs: Record<string, NodeResult> = {};
-      // Trigger nodes ride along in each node job's snapshot so the job gate can
-      // tell a trigger predecessor (never executed) from one that has not run.
-      const triggerNodes = workflow.nodes.filter((n) => n.type === 'triggerNode');
-
-      // Pre-compute ForEach body nodes — these are handled internally by executeForEachNode
-      const forEachBodyNodeSet = new Set<string>();
-      for (const node of executableNodes) {
-        if (node.type === 'forEachNode') {
-          const { bodyNodes } = getForEachBodyNodes(node.id, workflow.edges);
-          for (const id of bodyNodes) forEachBodyNodeSet.add(id);
-        }
-      }
-
-      // Build alias map: nodeId → alias name (from outputAlias field on any node)
-      const aliasToNodeId = new Map<string, string>();
-      for (const node of executableNodes) {
-        const alias = nodeDataField(node, 'outputAlias') as string | undefined;
-        if (alias && typeof alias === 'string' && alias.trim()) {
-          aliasToNodeId.set(alias.trim(), node.id);
-        }
-      }
-
-      // Find global error handler node (max 1, validated at save time)
-      const errorHandlerNode = executableNodes.find((n) => n.type === 'errorHandlerNode');
-      const errorHandlerContinueOnSuccess =
-        errorHandlerNode && nodeDataField(errorHandlerNode, 'continueOnSuccess') === true;
-
-      const toolService = this.getToolService();
-
-      // Node types that must stay synchronous (not yet jobified).
-      // Defined in node-types.ts so its parity with executeNodeInline's switch
-      // is enforced by node-types.test.ts — a type in neither falls through to
-      // the jobified handler's default branch.
-      const SYNC_ONLY_TYPES = SYNC_ONLY_NODE_TYPES;
-
-      // Execute level by level
-      for (const level of levels) {
-        if (abortController.signal.aborted) {
-          throw new Error('Workflow execution cancelled');
-        }
-
-        // Separate jobified nodes from sync-only nodes. When inlineExecution
-        // is on, everything runs sync (skips the job queue entirely).
-        const syncNodeIds: string[] = [];
-        const jobifiedNodeIds: string[] = [];
-        for (const nodeId of level) {
-          const node = nodeMap.get(nodeId);
-          if (!node) throw new Error(`Node ${nodeId} not found`);
-          if (
-            this.inlineExecution ||
-            nodeOutputs[nodeId]?.status === 'skipped' ||
-            forEachBodyNodeSet.has(nodeId) ||
-            SYNC_ONLY_TYPES.has(node.type)
-          ) {
-            syncNodeIds.push(nodeId);
-          } else {
-            jobifiedNodeIds.push(nodeId);
-          }
-        }
-
-        // Execute sync nodes in parallel
-        const syncResults = await Promise.allSettled(
-          syncNodeIds.map(async (nodeId) => {
-            const node = nodeMap.get(nodeId)!;
-
-            if (nodeOutputs[nodeId]?.status === 'skipped') {
-              return nodeOutputs[nodeId];
-            }
-
-            if (forEachBodyNodeSet.has(nodeId) && !nodeOutputs[nodeId]) {
-              const skipped: NodeResult = {
-                nodeId,
-                status: 'skipped',
-                completedAt: new Date().toISOString(),
-              };
-              nodeOutputs[nodeId] = skipped;
-              return skipped;
-            }
-
-            if (node.type === 'errorHandlerNode') {
-              if (!nodeOutputs[nodeId]) {
-                nodeOutputs[nodeId] = {
-                  nodeId,
-                  status: 'skipped',
-                  completedAt: new Date().toISOString(),
-                };
-              }
-              return nodeOutputs[nodeId];
-            }
-
-            if (node.type === 'forEachNode') {
-              onProgress?.({ type: 'node_start', nodeId, toolName: 'forEach' });
-              return await this.executeWithRetryAndTimeout(
-                node,
-                () =>
-                  executeForEachNode(
-                    node,
-                    nodeOutputs,
-                    workflow.variables,
-                    workflow.edges,
-                    nodeMap,
-                    userId,
-                    abortController.signal,
-                    toolService,
-                    onProgress,
-                    repo,
-                    wfLog.id
-                  ),
-                abortController.signal,
-                onProgress
-              );
-            }
-
-            return await this.dispatchNode({
-              node,
-              nodeId,
-              nodeOutputs,
-              workflow,
-              nodeMap,
-              userId,
-              toolService,
-              abortSignal: abortController.signal,
-              onProgress,
-              dryRun,
-              repo,
-              logId: wfLog.id,
-              workflowId,
-              depth,
-            });
-          })
-        );
-
-        // Execute jobified nodes via the persistent job queue
-        const jobifiedResults: Record<string, NodeResult> = {};
-        if (jobifiedNodeIds.length > 0 && !dryRun) {
-          // The global error handler rides along too: the job gate needs its
-          // continueOnSuccess to let a recovered failure's downstream run.
-          const levelNodeMap = new Map([
-            ...level.map((id) => [id, nodeMap.get(id)!] as const),
-            ...triggerNodes.map((n) => [n.id, n] as const),
-            ...(errorHandlerNode ? [[errorHandlerNode.id, errorHandlerNode] as const] : []),
-          ]);
-          await runJobifiedLevel(
-            workflowId,
-            jobifiedNodeIds,
-            levelNodeMap,
-            workflow,
-            userId,
-            abortController.signal,
-            wfLog.id,
-            nodeOutputs,
-            { repo },
-            { pollIntervalMs: this.jobifiedPollIntervalMs, maxWaitMs: this.jobifiedMaxWaitMs }
-          );
-          // Read back results from the log (persisted by job handler)
-          const updatedLog = await repo.getLog(wfLog.id);
-          for (const nodeId of jobifiedNodeIds) {
-            jobifiedResults[nodeId] = updatedLog?.nodeResults[nodeId] ?? {
-              nodeId,
-              status: 'error',
-              error: 'Job result not found in log after completion',
-              completedAt: new Date().toISOString(),
-            };
-          }
-        }
-
-        // Process results from both paths
-        let approvalPause: ApprovalPauseError | undefined;
-        for (let i = 0; i < syncNodeIds.length; i++) {
-          const nodeId = syncNodeIds[i]!;
-          const settled = syncResults[i]!;
-          if (settled.status === 'fulfilled') {
-            nodeOutputs[nodeId] = settled.value;
-          } else if (settled.reason instanceof ApprovalPauseError) {
-            // The approval node throws ApprovalPauseError to pause the workflow.
-            // Promise.allSettled captures it as a rejected result, so we must
-            // re-throw it (below, after the rest of the level is captured).
-            // Otherwise it is recorded as a failed node and the finalize step
-            // overwrites the 'awaiting_approval' status with 'failed' — leaving
-            // the workflow un-resumable. Keep the node's persisted 'running'
-            // state rather than marking it an error.
-            approvalPause = settled.reason;
-          } else {
-            nodeOutputs[nodeId] = {
-              nodeId,
-              status: 'error',
-              error: getErrorMessage(settled.reason, 'Unexpected error'),
-              completedAt: new Date().toISOString(),
-            };
-          }
-        }
-        // Merge jobified results into nodeOutputs
-        for (const [nodeId, result] of Object.entries(jobifiedResults)) {
-          nodeOutputs[nodeId] = result;
-        }
-        if (approvalPause) {
-          // Persist whatever completed this level, then propagate to the outer
-          // catch which returns the awaiting_approval log without finalizing.
-          await repo.updateLog(wfLog.id, { nodeResults: nodeOutputs });
-          throw approvalPause;
-        }
-
-        // Post-processing for all nodes in level
-        for (const nodeId of level) {
-          const nodeResult = nodeOutputs[nodeId];
-          if (!nodeResult) continue;
-
-          // Mirror result to alias key so {{alias.output}} works in downstream templates
-          for (const [alias, mappedNodeId] of aliasToNodeId) {
-            if (mappedNodeId === nodeId) {
-              nodeOutputs[alias] = nodeResult;
-              break;
-            }
-          }
-
-          // Emit progress
-          if (nodeResult.status === 'error') {
-            onProgress?.({
-              type: 'node_error',
-              nodeId,
-              error: nodeResult.error,
-            });
-
-            // Invoke global error handler if present
-            let handlerRecovered = false;
-            if (errorHandlerNode && errorHandlerNode.id !== nodeId) {
-              onProgress?.({
-                type: 'node_start',
-                nodeId: errorHandlerNode.id,
-                toolName: 'errorHandler',
-              });
-              const handlerStart = Date.now();
-              const handlerResult: NodeResult = {
-                nodeId: errorHandlerNode.id,
-                status: 'success',
-                output: {
-                  handled: true,
-                  failedNodeId: nodeId,
-                  error: nodeResult.error,
-                  continueOnSuccess: !!errorHandlerContinueOnSuccess,
-                },
-                startedAt: new Date(handlerStart).toISOString(),
-                completedAt: new Date().toISOString(),
-                durationMs: Date.now() - handlerStart,
-              };
-              nodeOutputs[errorHandlerNode.id] = handlerResult;
-
-              // Mirror to alias
-              for (const [alias, mappedNodeId] of aliasToNodeId) {
-                if (mappedNodeId === errorHandlerNode.id) {
-                  nodeOutputs[alias] = handlerResult;
-                  break;
-                }
-              }
-
-              onProgress?.({
-                type: 'node_complete',
-                nodeId: errorHandlerNode.id,
-                status: 'success',
-                output: handlerResult.output,
-                durationMs: handlerResult.durationMs,
-              });
-
-              if (errorHandlerContinueOnSuccess) {
-                handlerRecovered = true;
-              }
-            }
-
-            // Skip all downstream nodes (unless error handler recovered)
-            if (!handlerRecovered) {
-              const downstream = getDownstreamNodes(nodeId, workflow.edges);
-              for (const downId of downstream) {
-                if (!nodeOutputs[downId]) {
-                  nodeOutputs[downId] = {
-                    nodeId: downId,
-                    status: 'skipped',
-                    completedAt: new Date().toISOString(),
-                  };
-                }
-              }
-            }
-          } else {
-            onProgress?.({
-              type: 'node_complete',
-              nodeId,
-              status: nodeResult.status,
-              output: nodeResult.output,
-              resolvedArgs: nodeResult.resolvedArgs,
-              branchTaken: nodeResult.branchTaken,
-              durationMs: nodeResult.durationMs,
-              retryAttempts: nodeResult.retryAttempts,
-            });
-
-            // Condition branching: skip nodes on the not-taken branch
-            const node = nodeMap.get(nodeId);
-            if (node?.type === 'conditionNode' && nodeResult.branchTaken) {
-              const skippedHandle = nodeResult.branchTaken === 'true' ? 'false' : 'true';
-              // Seed only the not-taken edge as dead; computeSkippedNodes stops
-              // at join/rejoin points that still have a live incoming edge.
-              const deadSeed = workflow.edges.filter(
-                (e) => e.source === nodeId && (e.sourceHandle ?? '') === skippedHandle
-              );
-              const skippedNodes = computeSkippedNodes(deadSeed, workflow.edges);
-              for (const skipId of skippedNodes) {
-                if (!nodeOutputs[skipId]) {
-                  nodeOutputs[skipId] = {
-                    nodeId: skipId,
-                    status: 'skipped',
-                    completedAt: new Date().toISOString(),
-                  };
-                  onProgress?.({ type: 'node_complete', nodeId: skipId, status: 'skipped' });
-                }
-              }
-            }
-
-            // Switch branching: skip all handles except the matched branch.
-            // Seed every not-taken handle's edges together so a node fed only by
-            // not-taken handles is skipped, while a join with a live (taken or
-            // external) edge survives.
-            if (node?.type === 'switchNode' && nodeResult.branchTaken) {
-              const switchData = node.data as SwitchNodeData;
-              const allHandles = [...switchData.cases.map((c) => c.label), 'default'];
-              const notTaken = new Set(allHandles.filter((h) => h !== nodeResult.branchTaken));
-              const deadSeed = workflow.edges.filter(
-                (e) => e.source === nodeId && notTaken.has(e.sourceHandle ?? '')
-              );
-              const skippedNodes = computeSkippedNodes(deadSeed, workflow.edges);
-              for (const skipId of skippedNodes) {
-                if (!nodeOutputs[skipId]) {
-                  nodeOutputs[skipId] = {
-                    nodeId: skipId,
-                    status: 'skipped',
-                    completedAt: new Date().toISOString(),
-                  };
-                  onProgress?.({ type: 'node_complete', nodeId: skipId, status: 'skipped' });
-                }
-              }
-            }
-          }
-
-          // Update log incrementally
-          await repo.updateLog(wfLog.id, { nodeResults: nodeOutputs });
-        }
-      }
-
-      // The abort check above runs only at the START of a level, so a cancel
-      // that lands while the final level is in flight would otherwise finalize
-      // as 'completed' after cancelExecution() already reported success.
-      if (abortController.signal.aborted) {
-        throw new Error('Workflow execution cancelled');
-      }
-
-      // Finalize
-      const hasErrors = Object.values(nodeOutputs).some((r) => r.status === 'error');
-      const finalStatus: WorkflowLogStatus = hasErrors ? 'failed' : 'completed';
-      const totalDuration = Date.now() - startTime;
-
-      await repo.updateLog(wfLog.id, {
-        status: finalStatus,
-        nodeResults: nodeOutputs,
-        completedAt: new Date().toISOString(),
-        durationMs: totalDuration,
-      });
-      await repo.markRun(workflowId);
-
-      onProgress?.({
-        type: 'done',
-        logId: wfLog.id,
-        logStatus: finalStatus,
-        durationMs: totalDuration,
-      });
-
-      const finalLog = await repo.getLog(wfLog.id);
-      return finalLog ?? wfLog;
-    } catch (error) {
-      // Approval pause — not a failure, workflow is waiting for approval
-      if (error instanceof ApprovalPauseError) {
-        const finalLog = await repo.getLog(wfLog.id);
-        return finalLog ?? wfLog;
-      }
-
-      const totalDuration = Date.now() - startTime;
-      const errorMsg = getErrorMessage(error, 'Workflow execution failed');
-      const isCancelled =
-        abortController.signal.aborted ||
-        (error instanceof Error && error.message === 'Workflow execution cancelled');
-      const logStatus: WorkflowLogStatus = isCancelled ? 'cancelled' : 'failed';
-
-      await repo.updateLog(wfLog.id, {
-        status: logStatus,
-        error: errorMsg,
-        completedAt: new Date().toISOString(),
-        durationMs: totalDuration,
-      });
-
-      onProgress?.({ type: 'error', error: errorMsg });
-
-      const finalLog = await repo.getLog(wfLog.id);
-      return finalLog ?? wfLog;
-    } finally {
-      this.locks.release(workflowId);
-    }
+    const { inputs, dryRun, depth } = options;
+    const run: WorkflowRunOptions = {
+      variables: { ...options.variables, ...(inputs && { __inputs: inputs }) },
+      dryRun,
+      depth,
+    };
+    return this.run(workflow, userId, {
+      ...run,
+      onProgress,
+      outputs: {},
+      open: () => repo.createLog(workflowId, workflow.name, run),
+    });
   }
 
-  /**
-   * Resume a workflow that was paused for approval.
-   *
-   * Loads the paused log, restores node outputs, marks the approval node
-   * as completed with the decision, and re-executes the workflow continuing
-   * from where it left off (skipping already-completed nodes).
-   */
+  /** Goes on with a run after its approval was decided. */
   async resumeFromApproval(
     workflowId: string,
     userId: string,
     approvalNodeId: string,
-    approvalResult: 'approved' | 'rejected',
+    decision: 'approved' | 'rejected',
     logId: string,
-    onProgress?: (event: WorkflowProgressEvent) => void
+    onProgress?: OnProgress
   ): Promise<WorkflowLog> {
     const repo = createWorkflowsRepository(userId);
     const workflow = await repo.get(workflowId);
     if (!workflow) throw new Error('Workflow not found');
-
-    const pausedLog = await repo.getLog(logId);
-    if (!pausedLog) throw new Error('Workflow log not found');
-    if (pausedLog.status !== 'awaiting_approval') {
-      throw new Error(`Log is not awaiting approval (status: ${pausedLog.status})`);
+    const paused = await repo.getLog(logId);
+    if (!paused) throw new Error('Workflow log not found');
+    if (paused.status !== 'awaiting_approval') {
+      throw new Error(`Log is not awaiting approval (status: ${paused.status})`);
     }
 
-    // Restore node outputs from the paused log
-    const savedNodeOutputs = pausedLog.nodeResults ?? {};
-
-    // Mark the approval node as completed with the decision
-    savedNodeOutputs[approvalNodeId] = {
+    const outputs = { ...paused.nodeResults };
+    const now = new Date().toISOString();
+    outputs[approvalNodeId] = {
       nodeId: approvalNodeId,
       status: 'success',
-      output: { approved: approvalResult === 'approved', decision: approvalResult },
-      startedAt: savedNodeOutputs[approvalNodeId]?.startedAt ?? new Date().toISOString(),
-      completedAt: new Date().toISOString(),
+      output: { approved: decision === 'approved', decision },
+      startedAt: outputs[approvalNodeId]?.startedAt ?? now,
+      completedAt: now,
     };
 
-    // If rejected, mark the workflow as failed
-    if (approvalResult === 'rejected') {
+    if (decision === 'rejected') {
       await repo.updateLog(logId, {
         status: 'failed',
         error: 'Approval rejected',
-        nodeResults: savedNodeOutputs,
-        completedAt: new Date().toISOString(),
+        nodeResults: outputs,
+        completedAt: now,
       });
-      const finalLog = await repo.getLog(logId);
-      return finalLog ?? pausedLog;
+      return (await repo.getLog(logId)) ?? paused;
     }
 
-    // Atomically acquire execution lock to prevent race conditions
-    const abortController = this.tryAcquireExecutionLock(workflowId);
-    if (!abortController) {
-      throw new Error('Workflow is already running');
-    }
-    const startTime = Date.now();
-
-    // The execution lock is already held (tryAcquireExecutionLock above). The
-    // status update and 'started' callback run before the main try/finally, so
-    // a throw here would leak the lock and wedge the workflow as permanently
-    // "running" — and it would be stuck un-resumable. Release on the setup path.
-    try {
-      // Update log status to running for resume
-      await repo.updateLog(logId, { status: 'running', nodeResults: savedNodeOutputs });
-      onProgress?.({ type: 'started', logId });
-    } catch (setupError) {
-      this.locks.release(workflowId);
-      throw setupError;
-    }
-
-    try {
-      // Filter out trigger nodes
-      const executableNodes = workflow.nodes.filter((n) => n.type !== 'triggerNode');
-      const levels = topologicalSort(executableNodes, workflow.edges);
-      const nodeMap = new Map(executableNodes.map((n) => [n.id, n]));
-      const nodeOutputs: Record<string, NodeResult> = { ...savedNodeOutputs };
-
-      // Pre-compute ForEach body nodes
-      const forEachBodyNodeSet = new Set<string>();
-      for (const node of executableNodes) {
-        if (node.type === 'forEachNode') {
-          const { bodyNodes } = getForEachBodyNodes(node.id, workflow.edges);
-          for (const id of bodyNodes) forEachBodyNodeSet.add(id);
-        }
-      }
-
-      // Build alias map
-      const aliasToNodeId = new Map<string, string>();
-      for (const node of executableNodes) {
-        const alias = nodeDataField(node, 'outputAlias') as string | undefined;
-        if (alias && typeof alias === 'string' && alias.trim()) {
-          aliasToNodeId.set(alias.trim(), node.id);
-        }
-      }
-
-      // Find global error handler node
-      const errorHandlerNode = executableNodes.find((n) => n.type === 'errorHandlerNode');
-      const errorHandlerContinueOnSuccess =
-        errorHandlerNode && nodeDataField(errorHandlerNode, 'continueOnSuccess') === true;
-
-      const toolService = this.getToolService();
-
-      // Execute level by level, skipping nodes already completed in the saved state
-      for (const level of levels) {
-        if (abortController.signal.aborted) {
-          throw new Error('Workflow execution cancelled');
-        }
-
-        const results = await Promise.allSettled(
-          level.map(async (nodeId) => {
-            const node = nodeMap.get(nodeId);
-            if (!node) throw new Error(`Node ${nodeId} not found`);
-
-            // Skip nodes that were already completed in the saved state
-            if (
-              nodeOutputs[nodeId] &&
-              (nodeOutputs[nodeId].status === 'success' ||
-                nodeOutputs[nodeId].status === 'skipped' ||
-                nodeOutputs[nodeId].status === 'error')
-            ) {
-              return nodeOutputs[nodeId];
-            }
-
-            // Skip ForEach body nodes
-            if (forEachBodyNodeSet.has(nodeId) && !nodeOutputs[nodeId]) {
-              const skipped: NodeResult = {
-                nodeId,
-                status: 'skipped',
-                completedAt: new Date().toISOString(),
-              };
-              nodeOutputs[nodeId] = skipped;
-              return skipped;
-            }
-
-            // Skip error handler node during normal execution
-            if (node.type === 'errorHandlerNode') {
-              if (!nodeOutputs[nodeId]) {
-                nodeOutputs[nodeId] = {
-                  nodeId,
-                  status: 'skipped',
-                  completedAt: new Date().toISOString(),
-                };
-              }
-              return nodeOutputs[nodeId];
-            }
-
-            // For remaining node types, delegate to normal execution via executeWorkflow's
-            // existing node executor dispatching. We call the same executor functions inline.
-            if (node.type === 'forEachNode') {
-              onProgress?.({ type: 'node_start', nodeId, toolName: 'forEach' });
-              return await this.executeWithRetryAndTimeout(
-                node,
-                () =>
-                  executeForEachNode(
-                    node,
-                    nodeOutputs,
-                    workflow.variables,
-                    workflow.edges,
-                    nodeMap,
-                    userId,
-                    abortController.signal,
-                    toolService,
-                    onProgress,
-                    repo,
-                    logId
-                  ),
-                abortController.signal,
-                onProgress
-              );
-            }
-
-            return await this.dispatchNode({
-              node,
-              nodeId,
-              nodeOutputs,
-              workflow,
-              nodeMap,
-              userId,
-              toolService,
-              abortSignal: abortController.signal,
-              onProgress,
-              dryRun: false,
-              repo,
-              logId,
-              workflowId,
-              depth: 0,
-            });
-          })
-        );
-
-        // Process results (same logic as executeWorkflow)
-        let approvalPause: ApprovalPauseError | undefined;
-        for (let i = 0; i < level.length; i++) {
-          const nodeId = level[i]!;
-          const settled = results[i]!;
-
-          if (settled.status === 'fulfilled') {
-            nodeOutputs[nodeId] = settled.value;
-          } else if (settled.reason instanceof ApprovalPauseError) {
-            // A second approval node hit during resume — re-throw (after the
-            // level) so the workflow pauses again rather than being marked
-            // failed. See the matching note in executeWorkflow.
-            approvalPause = settled.reason;
-            continue;
-          } else {
-            nodeOutputs[nodeId] = {
-              nodeId,
-              status: 'error',
-              error: getErrorMessage(settled.reason, 'Unexpected error'),
-              completedAt: new Date().toISOString(),
-            };
-          }
-
-          const nodeResult = nodeOutputs[nodeId];
-
-          // Mirror result to alias key
-          for (const [alias, mappedNodeId] of aliasToNodeId) {
-            if (mappedNodeId === nodeId) {
-              nodeOutputs[alias] = nodeResult;
-              break;
-            }
-          }
-
-          if (nodeResult.status === 'error') {
-            onProgress?.({ type: 'node_error', nodeId, error: nodeResult.error });
-
-            let handlerRecovered = false;
-            if (errorHandlerNode && errorHandlerNode.id !== nodeId) {
-              onProgress?.({
-                type: 'node_start',
-                nodeId: errorHandlerNode.id,
-                toolName: 'errorHandler',
-              });
-              const handlerStart = Date.now();
-              const handlerResult: NodeResult = {
-                nodeId: errorHandlerNode.id,
-                status: 'success',
-                output: {
-                  handled: true,
-                  failedNodeId: nodeId,
-                  error: nodeResult.error,
-                  continueOnSuccess: !!errorHandlerContinueOnSuccess,
-                },
-                startedAt: new Date(handlerStart).toISOString(),
-                completedAt: new Date().toISOString(),
-                durationMs: Date.now() - handlerStart,
-              };
-              nodeOutputs[errorHandlerNode.id] = handlerResult;
-
-              for (const [alias, mappedNodeId] of aliasToNodeId) {
-                if (mappedNodeId === errorHandlerNode.id) {
-                  nodeOutputs[alias] = handlerResult;
-                  break;
-                }
-              }
-
-              onProgress?.({
-                type: 'node_complete',
-                nodeId: errorHandlerNode.id,
-                status: 'success',
-                output: handlerResult.output,
-                durationMs: handlerResult.durationMs,
-              });
-
-              if (errorHandlerContinueOnSuccess) {
-                handlerRecovered = true;
-              }
-            }
-
-            if (!handlerRecovered) {
-              const downstream = getDownstreamNodes(nodeId, workflow.edges);
-              for (const downId of downstream) {
-                if (!nodeOutputs[downId]) {
-                  nodeOutputs[downId] = {
-                    nodeId: downId,
-                    status: 'skipped',
-                    completedAt: new Date().toISOString(),
-                  };
-                }
-              }
-            }
-          } else {
-            onProgress?.({
-              type: 'node_complete',
-              nodeId,
-              status: nodeResult.status,
-              output: nodeResult.output,
-              resolvedArgs: nodeResult.resolvedArgs,
-              branchTaken: nodeResult.branchTaken,
-              durationMs: nodeResult.durationMs,
-              retryAttempts: nodeResult.retryAttempts,
-            });
-
-            const node = nodeMap.get(nodeId);
-            if (node?.type === 'conditionNode' && nodeResult.branchTaken) {
-              const skippedHandle = nodeResult.branchTaken === 'true' ? 'false' : 'true';
-              // Seed only the not-taken edge as dead; computeSkippedNodes stops
-              // at join/rejoin points that still have a live incoming edge.
-              const deadSeed = workflow.edges.filter(
-                (e) => e.source === nodeId && (e.sourceHandle ?? '') === skippedHandle
-              );
-              const skippedNodes = computeSkippedNodes(deadSeed, workflow.edges);
-              for (const skipId of skippedNodes) {
-                if (!nodeOutputs[skipId]) {
-                  nodeOutputs[skipId] = {
-                    nodeId: skipId,
-                    status: 'skipped',
-                    completedAt: new Date().toISOString(),
-                  };
-                  onProgress?.({ type: 'node_complete', nodeId: skipId, status: 'skipped' });
-                }
-              }
-            }
-
-            // Switch branching: skip every not-taken handle together (see the
-            // matching block in executeWorkflow for the join-survival rationale).
-            if (node?.type === 'switchNode' && nodeResult.branchTaken) {
-              const switchData = node.data as SwitchNodeData;
-              const allHandles = [...switchData.cases.map((c) => c.label), 'default'];
-              const notTaken = new Set(allHandles.filter((h) => h !== nodeResult.branchTaken));
-              const deadSeed = workflow.edges.filter(
-                (e) => e.source === nodeId && notTaken.has(e.sourceHandle ?? '')
-              );
-              const skippedNodes = computeSkippedNodes(deadSeed, workflow.edges);
-              for (const skipId of skippedNodes) {
-                if (!nodeOutputs[skipId]) {
-                  nodeOutputs[skipId] = {
-                    nodeId: skipId,
-                    status: 'skipped',
-                    completedAt: new Date().toISOString(),
-                  };
-                  onProgress?.({ type: 'node_complete', nodeId: skipId, status: 'skipped' });
-                }
-              }
-            }
-          }
-
-          await repo.updateLog(logId, { nodeResults: nodeOutputs });
-        }
-
-        if (approvalPause) {
-          // A node in this level paused for approval (its per-node persist was
-          // skipped via `continue`). Persist and propagate to the outer catch,
-          // which returns the awaiting_approval log without finalizing the
-          // workflow as completed/failed.
-          await repo.updateLog(logId, { nodeResults: nodeOutputs });
-          throw approvalPause;
-        }
-      }
-
-      // Same final-level cancel check as executeWorkflow.
-      if (abortController.signal.aborted) {
-        throw new Error('Workflow execution cancelled');
-      }
-
-      // Finalize
-      const hasErrors = Object.values(nodeOutputs).some((r) => r.status === 'error');
-      const finalStatus: WorkflowLogStatus = hasErrors ? 'failed' : 'completed';
-      const totalDuration = Date.now() - startTime + (pausedLog.durationMs ?? 0);
-
-      await repo.updateLog(logId, {
-        status: finalStatus,
-        nodeResults: nodeOutputs,
-        completedAt: new Date().toISOString(),
-        durationMs: totalDuration,
-      });
-      await repo.markRun(workflowId);
-
-      onProgress?.({
-        type: 'done',
-        logId,
-        logStatus: finalStatus,
-        durationMs: totalDuration,
-      });
-
-      const finalLog = await repo.getLog(logId);
-      return finalLog ?? pausedLog;
-    } catch (error) {
-      if (error instanceof ApprovalPauseError) {
-        const finalLog = await repo.getLog(logId);
-        return finalLog ?? pausedLog;
-      }
-
-      const totalDuration = Date.now() - startTime + (pausedLog.durationMs ?? 0);
-      const errorMsg = getErrorMessage(error, 'Workflow resume failed');
-      const isCancelled =
-        abortController.signal.aborted ||
-        (error instanceof Error && error.message === 'Workflow execution cancelled');
-      const logStatus: WorkflowLogStatus = isCancelled ? 'cancelled' : 'failed';
-
-      await repo.updateLog(logId, {
-        status: logStatus,
-        error: errorMsg,
-        completedAt: new Date().toISOString(),
-        durationMs: totalDuration,
-      });
-
-      onProgress?.({ type: 'error', error: errorMsg });
-
-      const finalLog = await repo.getLog(logId);
-      return finalLog ?? pausedLog;
-    } finally {
-      this.locks.release(workflowId);
-    }
+    return this.run(workflow, userId, {
+      ...(await repo.getRunOptions(logId)),
+      onProgress,
+      outputs,
+      open: async () => {
+        await repo.updateLog(logId, { status: 'running', nodeResults: outputs });
+        return paused;
+      },
+    });
   }
 
   /**
-   * Cancel a running workflow execution.
+   * Goes on with a run that a crash or a restart interrupted. The nodes that
+   * were running then run again. A run that must not or cannot go on fails.
    */
+  async resumeInterrupted(logId: string, userId: string): Promise<void> {
+    const repo = createWorkflowsRepository(userId);
+    const interrupted = await repo.getLog(logId);
+    if (interrupted?.status !== 'running') return;
+    const options = await repo.getRunOptions(logId);
+    const workflow = interrupted.workflowId ? await repo.get(interrupted.workflowId) : null;
+
+    let reason: string | undefined;
+    if (!workflow) reason = 'the workflow no longer exists';
+    else if (options.dryRun) reason = 'a dry run does not go on';
+    // Its node in the outer run starts a new one.
+    else if (options.depth) reason = 'the workflow around it runs it again';
+    else if (Date.now() - new Date(interrupted.startedAt).getTime() > MAX_RESUME_AGE_MS) {
+      reason = 'it is too long ago to go on';
+    } else {
+      log.info('Taking up an interrupted workflow run', { workflowId: workflow.id, logId });
+      try {
+        await this.run(workflow, userId, {
+          ...options,
+          outputs: { ...interrupted.nodeResults },
+          open: async () => interrupted,
+        });
+        return;
+      } catch (error) {
+        reason = getErrorMessage(error);
+      }
+    }
+    await repo.updateLog(logId, {
+      status: 'failed',
+      error: `Interrupted by a restart: ${reason}`,
+      completedAt: new Date().toISOString(),
+    });
+  }
+
   cancelExecution(workflowId: string): boolean {
     return this.locks.cancel(workflowId);
   }
 
-  /**
-   * Check if a workflow is currently executing.
-   */
   isRunning(workflowId: string): boolean {
     return this.locks.isRunning(workflowId);
   }
 
-  // ==========================================================================
-  // Centralized node dispatch — eliminates duplicate if/else chains
-  // ==========================================================================
+  /** Runs what has no result yet, and stores how the run ended. */
+  private async run(
+    workflow: Workflow,
+    userId: string,
+    start: WorkflowRunOptions & {
+      /** Opens the log, once the workflow is locked */
+      open: () => Promise<WorkflowLog>;
+      outputs: Record<string, NodeResult>;
+      onProgress?: OnProgress;
+    }
+  ): Promise<WorkflowLog> {
+    const controller = this.locks.tryAcquire(workflow.id);
+    if (!controller) throw new Error('Workflow is already running');
+    const { onProgress, outputs, dryRun = false, depth = 0 } = start;
+    const { signal } = controller;
+    const repo = createWorkflowsRepository(userId);
+    const startedAt = Date.now();
+    let logId: string | undefined;
 
-  /**
-   * Dispatch execution of a single node by type.
-   * Used by both executeWorkflow() and resumeFromApproval().
-   */
-  /** Dispatch node to its executor — delegates to workflow-dispatch.ts. */
-  private async dispatchNode(ctx: Parameters<typeof dispatchNodeImpl>[0]): Promise<NodeResult> {
-    return dispatchNodeImpl(ctx, this.dispatchCallbacks);
+    try {
+      const opened = await start.open();
+      logId = opened.id;
+      onProgress?.({ type: 'started', logId });
+      liveRuns.set(logId, { abortSignal: signal, onProgress });
+
+      const run: Run = {
+        workflow: { ...workflow, variables: { ...workflow.variables, ...start.variables } },
+        userId,
+        log: opened,
+        outputs,
+        signal,
+        onProgress,
+        dryRun,
+        depth,
+      };
+      let status: WorkflowLogStatus;
+      let error: string | undefined;
+      try {
+        status = await this.runLevels(run);
+      } catch (cause) {
+        // The log already says that the run waits.
+        if (cause instanceof ApprovalPauseError) return (await repo.getLog(logId)) ?? opened;
+        error = getErrorMessage(cause, 'Workflow execution failed');
+        status = signal.aborted ? 'cancelled' : 'failed';
+      }
+
+      const durationMs = Date.now() - startedAt + (opened.durationMs ?? 0);
+      await repo.updateLog(logId, {
+        status,
+        nodeResults: outputs,
+        ...(error !== undefined && { error }),
+        completedAt: new Date().toISOString(),
+        durationMs,
+      });
+      if (error === undefined) {
+        await repo.markRun(workflow.id);
+        onProgress?.({ type: 'done', logId, logStatus: status, durationMs });
+      } else {
+        onProgress?.({ type: 'error', error });
+      }
+      return (await repo.getLog(logId)) ?? opened;
+    } finally {
+      if (logId) liveRuns.delete(logId);
+      this.locks.release(workflow.id);
+    }
   }
 
-  /** Wrap node execution with retry/timeout — delegates to workflow-dispatch.ts. */
-  private async executeWithRetryAndTimeout(
-    node: WorkflowNode,
-    executeFn: () => Promise<NodeResult>,
-    abortSignal: AbortSignal,
-    onProgress?: (event: WorkflowProgressEvent) => void
-  ): Promise<NodeResult> {
-    return executeWithRetryAndTimeout(node, executeFn, abortSignal, onProgress);
+  private async runLevels(run: Run): Promise<WorkflowLogStatus> {
+    const { workflow, userId, outputs, signal, onProgress, dryRun } = run;
+    const { edges } = workflow;
+    // A trigger says when the workflow starts, it is not run.
+    const nodes = workflow.nodes.filter((n) => n.type !== 'triggerNode');
+    const nodeMap = new Map(nodes.map((n) => [n.id, n]));
+    const inLoop = loopBodyNodes(nodes, edges);
+    const errorHandler = nodes.find((n) => n.type === 'errorHandlerNode');
+    const continueAfterError =
+      !!errorHandler && nodeDataField(errorHandler, 'continueOnSuccess') === true;
+    const repo = createWorkflowsRepository(userId);
+
+    const context = {
+      nodeOutputs: outputs,
+      workflow,
+      nodeMap,
+      userId,
+      toolService: getToolService(),
+      abortSignal: signal,
+      onProgress,
+      dryRun,
+      repo,
+      logId: run.log.id,
+      workflowId: workflow.id,
+      depth: run.depth,
+      subWorkflows: {
+        execute: (id: string, owner: string, options: ExecuteOptions) =>
+          this.executeWorkflow(id, owner, undefined, options),
+        cancel: (id: string) => void this.cancelExecution(id),
+      },
+    };
+
+    /**
+     * Stores a result, also under the alias of the node. An alias that is the id
+     * of a node is ignored: that node, maybe an approval, would count as done.
+     */
+    const store = (node: WorkflowNode, result: NodeResult) => {
+      outputs[node.id] = result;
+      const alias = nodeDataField(node, 'outputAlias');
+      if (typeof alias !== 'string' || !alias.trim() || nodeMap.has(alias.trim())) return;
+      outputs[alias.trim()] = result;
+    };
+    const skip = (node: WorkflowNode) => {
+      store(node, skippedResult(node.id));
+      onProgress?.({ type: 'node_complete', nodeId: node.id, status: 'skipped' });
+    };
+    const skipAfter = (node: WorkflowNode) => {
+      const recovers = continueAfterError && node !== errorHandler;
+      for (const id of nodesSkippedBy(node, outputs[node.id]!, edges, recovers)) {
+        const next = nodeMap.get(id);
+        if (next && !outputs[id]) skip(next);
+      }
+    };
+
+    const dispatch = async (node: WorkflowNode): Promise<NodeResult> => {
+      try {
+        return await dispatchNode({ ...context, node });
+      } catch (error) {
+        if (error instanceof ApprovalPauseError) throw error;
+        return errorResult(node.id, getErrorMessage(error));
+      }
+    };
+    const finish = (node: WorkflowNode, result: NodeResult) => {
+      store(node, result);
+      if (result.status === 'error') {
+        onProgress?.({ type: 'node_error', nodeId: node.id, error: result.error });
+        if (errorHandler) this.handleError(run, errorHandler, node, continueAfterError, store);
+      } else {
+        onProgress?.({
+          type: 'node_complete',
+          nodeId: node.id,
+          status: result.status,
+          output: result.output,
+          resolvedArgs: result.resolvedArgs,
+          branchTaken: result.branchTaken,
+          durationMs: result.durationMs,
+          retryAttempts: result.retryAttempts,
+        });
+      }
+      skipAfter(node);
+    };
+
+    for (const level of topologicalSort(nodes, edges)) {
+      if (signal.aborted) throw new Error(CANCELLED);
+
+      const queued: WorkflowNode[] = [];
+      const direct: WorkflowNode[] = [];
+      const approvals: WorkflowNode[] = [];
+      for (const node of level.map((id) => nodeMap.get(id)!)) {
+        if (isSettled(outputs[node.id])) {
+          // From before the pause or the crash, which can come before the skips are stored.
+          if (!inLoop.has(node.id)) skipAfter(node);
+        } else if (inLoop.has(node.id) || node === errorHandler) {
+          // Run by their loop, and when a node fails.
+          skip(node);
+        } else if (node.type === 'approvalNode') {
+          approvals.push(node);
+        } else if (this.inlineExecution || dryRun || SYNC_ONLY_NODE_TYPES.has(node.type)) {
+          direct.push(node);
+        } else {
+          queued.push(node);
+        }
+      }
+
+      const results = await Promise.all(direct.map(dispatch));
+      if (queued.length > 0) {
+        const stored = await runQueuedNodes(
+          queued.map((n) => n.id),
+          context,
+          this.queue
+        );
+        for (const node of queued) results.push(stored[node.id]!);
+      }
+      [...direct, ...queued].forEach((node, i) => finish(node, results[i]!));
+      if (signal.aborted) throw new Error(CANCELLED);
+      await repo.updateLog(run.log.id, { nodeResults: outputs });
+
+      // Last and one at a time: an approval stops the run, and what was beside
+      // it must be done and stored by then. The next one waits for its turn.
+      for (const node of approvals) finish(node, await dispatch(node));
+    }
+
+    // A cancel during the last level.
+    if (signal.aborted) throw new Error(CANCELLED);
+    // A loop answers for the nodes in its body.
+    const failed = nodes.some((n) => !inLoop.has(n.id) && outputs[n.id]?.status === 'error');
+    return failed ? 'failed' : 'completed';
+  }
+
+  /** The error handler does nothing by itself: its output tells later nodes what failed. */
+  private handleError(
+    run: Run,
+    handler: WorkflowNode,
+    failed: WorkflowNode,
+    continueOnSuccess: boolean,
+    store: (node: WorkflowNode, result: NodeResult) => void
+  ): void {
+    const output = {
+      handled: true,
+      failedNodeId: failed.id,
+      error: run.outputs[failed.id]?.error,
+      continueOnSuccess,
+    };
+    const now = new Date().toISOString();
+    const result: NodeResult = {
+      nodeId: handler.id,
+      status: 'success',
+      output,
+      startedAt: now,
+      completedAt: now,
+      durationMs: 0,
+    };
+    run.onProgress?.({ type: 'node_start', nodeId: handler.id, toolName: 'errorHandler' });
+    store(handler, result);
+    run.onProgress?.({
+      type: 'node_complete',
+      nodeId: handler.id,
+      status: 'success',
+      output,
+      durationMs: 0,
+    });
   }
 }
-
-// ============================================================================
-// Singleton
-// ============================================================================
 
 let _workflowService: WorkflowService | null = null;
 
 export function getWorkflowService(): WorkflowService {
-  if (!_workflowService) {
-    _workflowService = new WorkflowService();
-  }
+  _workflowService ??= new WorkflowService();
   return _workflowService;
 }

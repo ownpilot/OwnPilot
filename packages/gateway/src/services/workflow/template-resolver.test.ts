@@ -431,3 +431,9 @@ describe('getNestedValue — JSON parse error', () => {
     expect(result).toBeUndefined();
   });
 });
+
+describe('text that starts and ends with a template', () => {
+  it('fills in each template', () => {
+    expect(resolveStringTemplates('{{a}} {{b}}', {}, { a: 'Ada', b: 7 })).toBe('Ada 7');
+  });
+});

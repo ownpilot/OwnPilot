@@ -4,9 +4,8 @@ import {
   ApprovalPauseError,
   dryRunResult,
   executeWithRetryAndTimeout,
-  nodeDataField,
-  nodeDataRecord,
 } from './workflow-dispatch.js';
+import { nodeDataField, nodeDataRecord } from './node-data.js';
 
 function makeNode(data: Record<string, unknown> = {}): WorkflowNode {
   return {

@@ -42,7 +42,8 @@ CREATE TABLE IF NOT EXISTS workflow_logs (
   error TEXT,
   duration_ms INTEGER,
   started_at TIMESTAMP NOT NULL DEFAULT NOW(),
-  completed_at TIMESTAMP
+  completed_at TIMESTAMP,
+  run_options JSONB
 );
 
 -- Values workflows keep between runs (Data Store node)
@@ -139,6 +140,9 @@ DO $$ BEGIN
     ALTER TABLE workflows ADD COLUMN input_schema JSONB NOT NULL DEFAULT '[]';
   END IF;
 END $$;
+
+-- How a run was started; a run that is taken up again needs it
+ALTER TABLE workflow_logs ADD COLUMN IF NOT EXISTS run_options JSONB;
 `;
 
 export const WORKFLOWS_INDEXES_SQL = `

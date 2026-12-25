@@ -83,6 +83,7 @@ vi.mock('../log.js', () => ({
 // ---------------------------------------------------------------------------
 
 const { topologicalSort, resolveTemplates, WorkflowService } = await import('./index.js');
+const { executeWithRetryAndTimeout } = await import('./workflow-dispatch.js');
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -606,7 +607,6 @@ describe('WorkflowService', () => {
 
   describe('executeWithRetryAndTimeout', () => {
     function callRetry(
-      svc: InstanceType<typeof WorkflowService>,
       node: ReturnType<typeof makeNode>,
       executeFn: () => Promise<{
         nodeId: string;
@@ -617,23 +617,19 @@ describe('WorkflowService', () => {
       onProgress?: (e: { type: string; nodeId?: string; retryAttempt?: number }) => void,
       abortSignal: AbortSignal = new AbortController().signal
     ) {
-      return (
-        svc as unknown as {
-          executeWithRetryAndTimeout: (
-            node: unknown,
-            fn: () => Promise<unknown>,
-            abortSignal: AbortSignal,
-            progress?: (e: unknown) => void
-          ) => Promise<{ nodeId: string; status: string; error?: string; retryAttempts?: number }>;
-        }
-      ).executeWithRetryAndTimeout(node, executeFn, abortSignal, onProgress);
+      return executeWithRetryAndTimeout(
+        node as never,
+        executeFn as never,
+        abortSignal,
+        onProgress as never
+      );
     }
 
     it('succeeds on first try with retryAttempts = 0', async () => {
       const node = makeNode('n1', 'toolNode', { retryCount: 2 });
       const executeFn = vi.fn().mockResolvedValue({ nodeId: 'n1', status: 'success', output: 42 });
 
-      const result = await callRetry(service, node, executeFn);
+      const result = await callRetry(node, executeFn);
 
       expect(result.status).toBe('success');
       expect(result.retryAttempts).toBe(0);
@@ -647,7 +643,7 @@ describe('WorkflowService', () => {
         .mockResolvedValueOnce({ nodeId: 'n1', status: 'error', error: 'fail' })
         .mockResolvedValueOnce({ nodeId: 'n1', status: 'success', output: 'ok' });
 
-      const result = await callRetry(service, node, executeFn);
+      const result = await callRetry(node, executeFn);
 
       expect(result.status).toBe('success');
       expect(result.retryAttempts).toBe(1);
@@ -660,7 +656,7 @@ describe('WorkflowService', () => {
         .fn()
         .mockResolvedValue({ nodeId: 'n1', status: 'error', error: 'persistent failure' });
 
-      const result = await callRetry(service, node, executeFn);
+      const result = await callRetry(node, executeFn);
 
       expect(result.status).toBe('error');
       expect(result.retryAttempts).toBe(2);
@@ -672,7 +668,7 @@ describe('WorkflowService', () => {
       const node = makeNode('n1', 'toolNode', {});
       const executeFn = vi.fn().mockResolvedValue({ nodeId: 'n1', status: 'error', error: 'oops' });
 
-      const result = await callRetry(service, node, executeFn);
+      const result = await callRetry(node, executeFn);
 
       expect(result.status).toBe('error');
       expect(result.retryAttempts).toBe(0);
@@ -688,7 +684,7 @@ describe('WorkflowService', () => {
         .mockResolvedValueOnce({ nodeId: 'n1', status: 'success', output: 'ok' });
 
       const progressEvents: Array<{ type: string; nodeId?: string; retryAttempt?: number }> = [];
-      await callRetry(service, node, executeFn, (e) => progressEvents.push(e));
+      await callRetry(node, executeFn, (e) => progressEvents.push(e));
 
       expect(progressEvents).toHaveLength(2);
       expect(progressEvents[0]).toEqual({ type: 'node_retry', nodeId: 'n1', retryAttempt: 1 });
@@ -702,7 +698,7 @@ describe('WorkflowService', () => {
         .mockRejectedValueOnce(new Error('Network error'))
         .mockResolvedValueOnce({ nodeId: 'n1', status: 'success', output: 'recovered' });
 
-      const result = await callRetry(service, node, executeFn);
+      const result = await callRetry(node, executeFn);
 
       expect(result.status).toBe('success');
       expect(result.retryAttempts).toBe(1);
@@ -719,7 +715,7 @@ describe('WorkflowService', () => {
             )
         );
 
-      const result = await callRetry(service, node, executeFn);
+      const result = await callRetry(node, executeFn);
 
       expect(result.status).toBe('error');
       expect(result.error).toContain('Timeout');
@@ -731,7 +727,7 @@ describe('WorkflowService', () => {
         .fn()
         .mockResolvedValue({ nodeId: 'n1', status: 'success', output: true });
 
-      const result = await callRetry(service, node, executeFn);
+      const result = await callRetry(node, executeFn);
 
       expect(result.status).toBe('success');
       expect(executeFn).toHaveBeenCalledTimes(1);
@@ -749,7 +745,7 @@ describe('WorkflowService', () => {
         )
         .mockResolvedValueOnce({ nodeId: 'n1', status: 'success', output: 'fast' });
 
-      const result = await callRetry(service, node, executeFn);
+      const result = await callRetry(node, executeFn);
 
       expect(result.status).toBe('success');
       expect(result.retryAttempts).toBe(1);

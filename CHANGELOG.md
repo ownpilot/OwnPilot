@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- A workflow node whose output alias was the id of an approval node made the workflow skip that approval.
 - minimatch 11.0.12 and glob 14.0.9 close four reports of moderate severity about file patterns.
 - The WebSocket no longer accepts everybody when the authentication type is `api-key` but no key is set and the server listens on the network. The HTTP API already refused. An empty `HOST`, which opens every interface, no longer counts as local.
 - Pulse and the decision steps of plans now follow your autonomy settings. They ran tools without looking at blocked tools, the confirmation list or the risk level; chat, channels and triggers already did. The check is now the default of every chat agent, so other callers cannot miss it either. Where nobody can be asked, a tool that needs confirmation is refused. With the default settings Pulse can therefore no longer send email: to permit it, add `core.send_email` and `send_email` to the allowed tools on the Autonomy page.
@@ -47,6 +48,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Workflows run much faster: a step starts at once instead of waiting up to a second for the queue. A workflow of five short steps took 5.2 seconds and now takes 0.2.
+- The retries and the timeout of a workflow node work. They were ignored for most nodes.
+- A dry run of a workflow shows a result for every node and changes nothing. It showed most nodes not at all.
+- A loop in a workflow runs its body only once per item. It ran the body once more after the loop, and the workflow ended as failed. Every node type works in a loop now, except an approval, which is refused with a clear error.
+- A workflow that waits for an approval, or that a restart interrupted, still has its inputs when it goes on. An approval is asked for after the nodes beside it are done.
+- After a restart, interrupted workflows go on with every node type; the node that was running runs again. Dry runs, nested runs and runs older than a day are marked as failed instead.
+- A sub-workflow gets the values of its input mapping.
+- Text that starts and ends with a template, such as `{{a}} {{b}}`, is filled in. It stayed empty.
 - These settings work from a `.env` file as well: `WS_ALLOWED_ORIGINS`, and `CORS_ORIGINS` for the WebSocket, `TRUSTED_PROXY`, `TRUSTED_PROXY_IPS`, `JWT_MAX_TOKEN_AGE`, `JWT_CLOCK_TOLERANCE_SEC`, `PUBLIC_BASE_URL`, `UI_PORT`, `DB_KEEPALIVE` and `DB_BACKUP_TIMEOUT_MS`. The file was read after they had been looked up, so only real environment variables counted, as Docker sets them. With `ownpilot start` this holds for the `.env` of the current folder. Check your `.env` for old values.
 - Outside production, the UI on `UI_PORT` of the same computer may call the HTTP API from its own address, as `.env.example` says, and with `CORS_ORIGINS` set it may still open the WebSocket. Before, no other origin than those in `CORS_ORIGINS` could.
 - The gateway ends within 15 seconds when a service hangs while it stops.

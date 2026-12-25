@@ -54,6 +54,8 @@ interface RunningWorker {
    * claim-loop may run per worker at a time.
    */
   polling: boolean;
+  /** A poll was asked for while one was running */
+  pollAgain?: boolean;
 }
 
 /**
@@ -103,6 +105,10 @@ export class JobQueueService {
     };
     const job = await this.repo.create(jobInput);
     log.debug('Job enqueued', { jobId: job.id, name, queue: job.queue });
+    // A worker in this process need not wait for its next poll.
+    for (const worker of this.workers.values()) {
+      if (worker.queue === job.queue) this.safePoll(worker);
+    }
     return job.id;
   }
 
@@ -182,7 +188,12 @@ export class JobQueueService {
   }
 
   private async pollWorker(worker: RunningWorker): Promise<void> {
-    if (worker.stopped || worker.polling) return;
+    if (worker.stopped) return;
+    if (worker.polling) {
+      // It may already have found the queue empty.
+      worker.pollAgain = true;
+      return;
+    }
     if (worker.activeJobs.size >= worker.concurrency) return;
 
     // Serialize claim-loops per worker so activeJobs.size is read consistently
@@ -206,6 +217,10 @@ export class JobQueueService {
       }
     } finally {
       worker.polling = false;
+      if (worker.pollAgain) {
+        worker.pollAgain = false;
+        this.safePoll(worker);
+      }
     }
   }
 

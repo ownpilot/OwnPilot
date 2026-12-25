@@ -72,6 +72,15 @@ import {
 // Repository
 // ============================================================================
 
+/** How a run was started. Kept with its log, so that it can go on after a pause or a restart. */
+export interface WorkflowRunOptions {
+  /** Replace or add to the variables of the workflow; the inputs are in `__inputs` */
+  variables?: Record<string, unknown>;
+  dryRun?: boolean;
+  /** How many workflows this one is nested in */
+  depth?: number;
+}
+
 export class WorkflowsRepository extends BaseRepository {
   private userId: string;
 
@@ -323,14 +332,18 @@ export class WorkflowsRepository extends BaseRepository {
   // Workflow Logs
   // ==========================================================================
 
-  async createLog(workflowId: string, workflowName: string): Promise<WorkflowLog> {
+  async createLog(
+    workflowId: string,
+    workflowName: string,
+    options: WorkflowRunOptions = {}
+  ): Promise<WorkflowLog> {
     const id = generateId('wflog');
     const now = new Date().toISOString();
 
     await this.execute(
-      `INSERT INTO workflow_logs (id, workflow_id, workflow_name, status, node_results, started_at)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
-      [id, workflowId, workflowName, 'running', '{}', now]
+      `INSERT INTO workflow_logs (id, workflow_id, workflow_name, status, node_results, started_at, run_options)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [id, workflowId, workflowName, 'running', '{}', now, JSON.stringify(options)]
     );
 
     const log = await this.getLog(id);
@@ -390,6 +403,17 @@ export class WorkflowsRepository extends BaseRepository {
       [id, this.userId]
     );
     return row ? mapWorkflowLogRow(row, parseJsonField) : null;
+  }
+
+  /** Not part of WorkflowLog, which the API returns: inputs can hold a whole webhook request. */
+  async getRunOptions(logId: string): Promise<WorkflowRunOptions> {
+    const row = await this.queryOne<{ run_options: string | null }>(
+      `SELECT wl.run_options FROM workflow_logs wl
+       JOIN workflows w ON wl.workflow_id = w.id
+       WHERE wl.id = $1 AND w.user_id = $2`,
+      [logId, this.userId]
+    );
+    return parseJsonField<WorkflowRunOptions>(row?.run_options ?? null, {});
   }
 
   async getLogsForWorkflow(workflowId: string, limit = 20, offset = 0): Promise<WorkflowLog[]> {
@@ -510,31 +534,6 @@ export class WorkflowsRepository extends BaseRepository {
    */
   async persistNodeOutputs(logId: string, nodeOutputs: Record<string, NodeResult>): Promise<void> {
     await this.updateLog(logId, { nodeResults: nodeOutputs });
-  }
-
-  /**
-   * Get workflow log with node outputs for crash recovery (gap 24.1 Phase 2).
-   * Returns null if log is not found or not in 'running' state.
-   */
-  async getLogForRecovery(logId: string): Promise<{
-    logId: string;
-    workflowId: string;
-    nodeResults: Record<string, NodeResult>;
-  } | null> {
-    const rows = await this.query<{
-      id: string;
-      workflow_id: string;
-      node_results: string;
-      status: WorkflowLogStatus;
-    }>(`SELECT id, workflow_id, node_results, status FROM workflow_logs WHERE id = $1`, [logId]);
-    if (rows.length === 0) return null;
-    const row = rows[0]!;
-    if (row.status !== 'running') return null;
-    return {
-      logId: row.id,
-      workflowId: row.workflow_id ?? '',
-      nodeResults: parseJsonField<Record<string, NodeResult>>(row.node_results, {}),
-    };
   }
 
   /**

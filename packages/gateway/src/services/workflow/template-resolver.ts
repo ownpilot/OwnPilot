@@ -48,7 +48,7 @@ export function resolveStringTemplates(
   aliasMap?: Map<string, string>
 ): unknown {
   // If the entire string is a single template, return the raw value (preserves types)
-  const fullMatch = /^\{\{(.+?)\}\}$/.exec(str);
+  const fullMatch = /^\{\{((?:(?!\}\}).)+)\}\}$/.exec(str);
   if (fullMatch?.[1]) {
     return resolveTemplatePathWithFallback(fullMatch[1].trim(), nodeOutputs, variables, aliasMap);
   }

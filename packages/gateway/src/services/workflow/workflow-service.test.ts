@@ -26,6 +26,7 @@ const mockRepo = vi.hoisted(() => ({
   updateLog: vi.fn(),
   markRun: vi.fn(),
   getLog: vi.fn(),
+  getRunOptions: vi.fn(async () => ({})),
 }));
 
 const mockToolService = vi.hoisted(() => ({
@@ -183,6 +184,7 @@ vi.mock('./template-resolver.js', () => ({
 // ---------------------------------------------------------------------------
 
 import { WorkflowService, getWorkflowService } from './workflow-service.js';
+import { executeWithRetryAndTimeout } from './workflow-dispatch.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -857,34 +859,29 @@ describe('executeWorkflow', () => {
 });
 
 // ============================================================================
-// executeWithRetryAndTimeout (private method — accessed via type cast)
+// executeWithRetryAndTimeout
 // ============================================================================
 
 describe('executeWithRetryAndTimeout', () => {
   function callRetry(
-    svc: WorkflowService,
     node: WorkflowNode,
     executeFn: () => Promise<NodeResult>,
     onProgress?: (event: Record<string, unknown>) => void,
     abortSignal: AbortSignal = new AbortController().signal
   ) {
-    return (
-      svc as unknown as {
-        executeWithRetryAndTimeout: (
-          node: WorkflowNode,
-          fn: () => Promise<NodeResult>,
-          abortSignal: AbortSignal,
-          progress?: (e: Record<string, unknown>) => void
-        ) => Promise<NodeResult>;
-      }
-    ).executeWithRetryAndTimeout(node, executeFn, abortSignal, onProgress);
+    return executeWithRetryAndTimeout(
+      node as never,
+      executeFn as never,
+      abortSignal,
+      onProgress as never
+    );
   }
 
   it('succeeds on first try with retryAttempts = 0', async () => {
     const node = makeNode('n1', 'toolNode', { retryCount: 2 });
     const executeFn = vi.fn().mockResolvedValue(makeNodeResult('n1', 42));
 
-    const result = await callRetry(service, node, executeFn);
+    const result = await callRetry(node, executeFn);
 
     expect(result.status).toBe('success');
     expect(result.retryAttempts).toBe(0);
@@ -898,7 +895,7 @@ describe('executeWithRetryAndTimeout', () => {
       .mockResolvedValueOnce({ nodeId: 'n1', status: 'error', error: 'fail' })
       .mockResolvedValueOnce(makeNodeResult('n1', 'ok'));
 
-    const result = await callRetry(service, node, executeFn);
+    const result = await callRetry(node, executeFn);
 
     expect(result.status).toBe('success');
     expect(result.retryAttempts).toBe(1);
@@ -911,7 +908,7 @@ describe('executeWithRetryAndTimeout', () => {
       .fn()
       .mockResolvedValue({ nodeId: 'n1', status: 'error', error: 'persistent' });
 
-    const result = await callRetry(service, node, executeFn);
+    const result = await callRetry(node, executeFn);
 
     expect(result.status).toBe('error');
     expect(result.retryAttempts).toBe(2);
@@ -922,7 +919,7 @@ describe('executeWithRetryAndTimeout', () => {
     const node = makeNode('n1', 'toolNode', {});
     const executeFn = vi.fn().mockResolvedValue({ nodeId: 'n1', status: 'error', error: 'oops' });
 
-    const result = await callRetry(service, node, executeFn);
+    const result = await callRetry(node, executeFn);
 
     expect(result.status).toBe('error');
     expect(result.retryAttempts).toBe(0);
@@ -937,7 +934,7 @@ describe('executeWithRetryAndTimeout', () => {
       .mockResolvedValueOnce(makeNodeResult('n1', 'ok'));
 
     const events: Array<Record<string, unknown>> = [];
-    await callRetry(service, node, executeFn, (e) => events.push(e));
+    await callRetry(node, executeFn, (e) => events.push(e));
 
     expect(events).toHaveLength(1);
     expect(events[0]).toEqual({
@@ -954,7 +951,7 @@ describe('executeWithRetryAndTimeout', () => {
       .mockRejectedValueOnce(new Error('Network error'))
       .mockResolvedValueOnce(makeNodeResult('n1', 'recovered'));
 
-    const result = await callRetry(service, node, executeFn);
+    const result = await callRetry(node, executeFn);
 
     expect(result.status).toBe('success');
     expect(result.retryAttempts).toBe(1);
@@ -964,7 +961,7 @@ describe('executeWithRetryAndTimeout', () => {
     const node = makeNode('n1', 'conditionNode', { timeoutMs: 50 });
     const executeFn = vi.fn().mockResolvedValue(makeNodeResult('n1', true));
 
-    const result = await callRetry(service, node, executeFn);
+    const result = await callRetry(node, executeFn);
 
     expect(result.status).toBe('success');
     // withTimeout should not have been called since conditionNode is a vm node
@@ -976,7 +973,7 @@ describe('executeWithRetryAndTimeout', () => {
     const node = makeNode('n1', 'transformerNode', { timeoutMs: 50 });
     const executeFn = vi.fn().mockResolvedValue(makeNodeResult('n1', 42));
 
-    const result = await callRetry(service, node, executeFn);
+    const result = await callRetry(node, executeFn);
 
     expect(result.status).toBe('success');
     const { withTimeout } = await import('@ownpilot/core');
@@ -987,7 +984,7 @@ describe('executeWithRetryAndTimeout', () => {
     const node = makeNode('n1', 'toolNode', { timeoutMs: 5000 });
     const executeFn = vi.fn().mockResolvedValue(makeNodeResult('n1', 'ok'));
 
-    await callRetry(service, node, executeFn);
+    await callRetry(node, executeFn);
 
     const { withTimeout } = await import('@ownpilot/core');
     expect(withTimeout).toHaveBeenCalled();
@@ -997,7 +994,7 @@ describe('executeWithRetryAndTimeout', () => {
     const node = makeNode('n1', 'toolNode', { timeoutMs: 0 });
     const executeFn = vi.fn().mockResolvedValue(makeNodeResult('n1', 'ok'));
 
-    await callRetry(service, node, executeFn);
+    await callRetry(node, executeFn);
 
     const { withTimeout } = await import('@ownpilot/core');
     expect(withTimeout).not.toHaveBeenCalled();
@@ -1007,7 +1004,7 @@ describe('executeWithRetryAndTimeout', () => {
     const node = makeNode('n1', 'switchNode', { timeoutMs: 50 });
     const executeFn = vi.fn().mockResolvedValue(makeNodeResult('n1', 'a'));
 
-    await callRetry(service, node, executeFn);
+    await callRetry(node, executeFn);
 
     const { withTimeout } = await import('@ownpilot/core');
     expect(withTimeout).not.toHaveBeenCalled();
@@ -1401,6 +1398,50 @@ describe('approvalNode', () => {
     expect(mockApprovalsRepo.create).not.toHaveBeenCalled();
   });
 
+  it('still asks when the alias of another node is the id of the approval', async () => {
+    mockRepo.get.mockResolvedValue(
+      makeWorkflow(
+        [
+          makeNode('n1', 'toolNode', { toolName: 't', toolArgs: {}, outputAlias: 'ap1' }),
+          makeNode('ap1', 'approvalNode', {}),
+        ],
+        [makeEdge('n1', 'ap1')]
+      )
+    );
+    mockExecuteNode.mockResolvedValue(makeNodeResult('n1', 'done'));
+    mockApprovalsRepo.create.mockResolvedValue({ id: 'approval-1' });
+
+    await service.executeWorkflow('wf-1', 'user1');
+
+    expect(mockApprovalsRepo.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('stores what runs beside an approval before it asks, and asks one at a time', async () => {
+    mockRepo.get.mockResolvedValue(
+      makeWorkflow([
+        makeNode('ap1', 'approvalNode', {}),
+        makeNode('ap2', 'approvalNode', {}),
+        makeNode('n1', 'toolNode', { toolName: 't', toolArgs: {} }),
+      ])
+    );
+    mockExecuteNode.mockResolvedValue(makeNodeResult('n1', 'done'));
+    mockApprovalsRepo.create.mockResolvedValue({ id: 'approval-1' });
+    const updates: Array<{ status?: string; done?: string }> = [];
+    mockRepo.updateLog.mockImplementation(
+      async (_id: string, patch: { status?: string; nodeResults?: Record<string, NodeResult> }) => {
+        updates.push({ status: patch.status, done: patch.nodeResults?.n1?.status });
+      }
+    );
+
+    await service.executeWorkflow('wf-1', 'user1');
+
+    expect(updates).toEqual([
+      { status: undefined, done: 'success' },
+      { status: 'awaiting_approval', done: 'success' },
+    ]);
+    expect(mockApprovalsRepo.create).toHaveBeenCalledTimes(1);
+  });
+
   it('releases the lock when the resume status update throws (no permanent wedge)', async () => {
     mockRepo.get.mockResolvedValue(makeWorkflow([makeNode('n1', 'toolNode')]));
     mockRepo.getLog.mockResolvedValue(makeLog({ status: 'awaiting_approval', nodeResults: {} }));
@@ -1488,6 +1529,47 @@ describe('subWorkflowNode', () => {
     const ne = progressEvents.find((e) => e.type === 'node_error' && e.nodeId === 'sw1');
     expect(ne).toBeDefined();
     expect(String(ne!.error)).toContain('not found');
+  });
+
+  it('passes the mapped inputs to the sub-workflow as its variables', async () => {
+    const sub = {
+      ...makeWorkflow([makeNode('sub-n1', 'toolNode', { toolName: 't', toolArgs: {} })]),
+      id: 'sub-wf',
+      variables: { city: 'default', kept: 1 },
+    };
+    mockRepo.get.mockImplementation(async (id: string) =>
+      id === 'sub-wf'
+        ? sub
+        : makeWorkflow([
+            makeNode('sw1', 'subWorkflowNode', {
+              subWorkflowId: 'sub-wf',
+              inputMapping: { city: 'mapped' },
+            }),
+          ])
+    );
+    mockExecuteNode.mockResolvedValue(makeNodeResult('sub-n1', 'ok'));
+    mockRepo.getLog.mockResolvedValue(makeLog({ status: 'completed' }));
+
+    await service.executeWorkflow('wf-1', 'user1');
+
+    expect(mockExecuteNode.mock.calls[0]![2]).toEqual({ city: 'mapped', kept: 1 });
+    mockRepo.get.mockReset();
+  });
+
+  it('fails when the sub-workflow waits for an approval', async () => {
+    mockRepo.get.mockResolvedValue(
+      makeWorkflow([makeNode('sw1', 'subWorkflowNode', { subWorkflowId: 'sub-wf' })])
+    );
+    const execute = vi
+      .spyOn(service, 'executeWorkflow')
+      .mockResolvedValue(makeLog({ status: 'awaiting_approval' }));
+    const run = WorkflowService.prototype.executeWorkflow.bind(service);
+    const events: Array<Record<string, unknown>> = [];
+
+    await run('wf-1', 'user1', (e) => events.push(e as never));
+
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(String(events.find((e) => e.type === 'node_error')?.error)).toContain('approval');
   });
 
   it('executes sub-workflow and returns combined result', async () => {
@@ -1893,7 +1975,13 @@ describe('integration: forEach with body nodes', () => {
 
     // forEachNode: mock to return the doubled results
     mockExecuteForEachNode.mockImplementation(
-      async (node: WorkflowNode, nodeOutputs: Record<string, NodeResult>) => {
+      async ({
+        node,
+        nodeOutputs,
+      }: {
+        node: WorkflowNode;
+        nodeOutputs: Record<string, NodeResult>;
+      }) => {
         // Verify it received the upstream array
         const upstreamOutput = nodeOutputs['node_1']?.output;
         expect(upstreamOutput).toEqual([1, 2, 3]);

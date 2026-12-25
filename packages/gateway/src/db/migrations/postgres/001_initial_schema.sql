@@ -968,7 +968,8 @@ CREATE TABLE IF NOT EXISTS workflow_logs (
   error TEXT,
   duration_ms INTEGER,
   started_at TIMESTAMP NOT NULL DEFAULT NOW(),
-  completed_at TIMESTAMP
+  completed_at TIMESTAMP,
+  run_options JSONB
 );
 
 -- Values workflows keep between runs (Data Store node)

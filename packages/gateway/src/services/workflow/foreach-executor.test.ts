@@ -69,7 +69,7 @@ vi.mock('./node-executors.js', () => ({
 // Import under test
 // ---------------------------------------------------------------------------
 
-import { executeForEachNode } from './foreach-executor.js';
+import { dispatchNode } from './workflow-dispatch.js';
 import { resolveTemplates } from './template-resolver.js';
 
 // ---------------------------------------------------------------------------
@@ -102,6 +102,37 @@ function makeNodeResult(
     startedAt: new Date().toISOString(),
     completedAt: new Date().toISOString(),
   };
+}
+
+/** Runs the loop the way the engine does, body nodes included */
+function runForEach(
+  node: WorkflowNode,
+  nodeOutputs: Record<string, NodeResult>,
+  variables: Record<string, unknown>,
+  edges: WorkflowEdge[],
+  nodeMap: Map<string, WorkflowNode>,
+  userId: string,
+  abortSignal: AbortSignal,
+  toolService: unknown,
+  onProgress?: (event: Record<string, unknown>) => void,
+  repo: unknown = { updateLog: vi.fn() },
+  logId = 'log-1'
+): Promise<NodeResult> {
+  return dispatchNode({
+    node,
+    nodeOutputs,
+    workflow: { variables, edges },
+    nodeMap,
+    userId,
+    abortSignal,
+    toolService: toolService as never,
+    onProgress: onProgress as never,
+    dryRun: false,
+    repo: repo as never,
+    logId,
+    workflowId: 'wf-1',
+    depth: 0,
+  });
 }
 
 /** Create a standalone toolService mock (avoids resolveTemplates side-effect of createForEachSetup) */
@@ -154,7 +185,7 @@ function createForEachSetup(
   const variables: Record<string, unknown> = {};
 
   // Mock resolveTemplates to return the array
-  vi.mocked(resolveTemplates).mockReturnValue({ _arr: items });
+  vi.mocked(resolveTemplates).mockReturnValue({ items: items });
 
   return {
     feNode,
@@ -193,9 +224,9 @@ describe('executeForEachNode', () => {
   it('returns error when expression does not resolve to an array', async () => {
     const setup = createForEachSetup([]);
     // Override to return a non-array
-    vi.mocked(resolveTemplates).mockReturnValue({ _arr: 'not an array' });
+    vi.mocked(resolveTemplates).mockReturnValue({ items: 'not an array' });
 
-    const result = await executeForEachNode(
+    const result = await runForEach(
       setup.feNode,
       setup.nodeOutputs,
       setup.variables,
@@ -215,7 +246,7 @@ describe('executeForEachNode', () => {
     const setup = createForEachSetup([]);
 
     const progressEvents: Array<Record<string, unknown>> = [];
-    const result = await executeForEachNode(
+    const result = await runForEach(
       setup.feNode,
       setup.nodeOutputs,
       setup.variables,
@@ -244,7 +275,7 @@ describe('executeForEachNode', () => {
       .mockResolvedValueOnce(makeNodeResult('body1', 'processed-b'))
       .mockResolvedValueOnce(makeNodeResult('body1', 'processed-c'));
 
-    const result = await executeForEachNode(
+    const result = await runForEach(
       setup.feNode,
       setup.nodeOutputs,
       setup.variables,
@@ -269,7 +300,7 @@ describe('executeForEachNode', () => {
 
     mockExecuteNode.mockResolvedValue(makeNodeResult('body1', 'done'));
 
-    const result = await executeForEachNode(
+    const result = await runForEach(
       setup.feNode,
       setup.nodeOutputs,
       setup.variables,
@@ -296,7 +327,7 @@ describe('executeForEachNode', () => {
       completedAt: new Date().toISOString(),
     });
 
-    const result = await executeForEachNode(
+    const result = await runForEach(
       setup.feNode,
       setup.nodeOutputs,
       setup.variables,
@@ -327,7 +358,7 @@ describe('executeForEachNode', () => {
       })
       .mockResolvedValueOnce(makeNodeResult('body1', 'also ok'));
 
-    const result = await executeForEachNode(
+    const result = await runForEach(
       setup.feNode,
       setup.nodeOutputs,
       setup.variables,
@@ -351,7 +382,7 @@ describe('executeForEachNode', () => {
     mockExecuteNode.mockResolvedValue(makeNodeResult('body1', 'done'));
 
     const events: Array<Record<string, unknown>> = [];
-    await executeForEachNode(
+    await runForEach(
       setup.feNode,
       setup.nodeOutputs,
       setup.variables,
@@ -386,7 +417,7 @@ describe('executeForEachNode', () => {
     mockExecuteNode.mockResolvedValue(makeNodeResult('body1', 'done'));
 
     const events: Array<Record<string, unknown>> = [];
-    await executeForEachNode(
+    await runForEach(
       setup.feNode,
       setup.nodeOutputs,
       setup.variables,
@@ -408,20 +439,19 @@ describe('executeForEachNode', () => {
     const abortController = new AbortController();
     abortController.abort();
 
-    const result = await executeForEachNode(
-      setup.feNode,
-      setup.nodeOutputs,
-      setup.variables,
-      setup.edges,
-      setup.nodeMap,
-      'user1',
-      abortController.signal,
-      setup.toolService
-    );
-
-    // The abort should be caught by the catch block
-    expect(result.status).toBe('error');
-    expect(result.error).toContain('cancelled');
+    await expect(
+      runForEach(
+        setup.feNode,
+        setup.nodeOutputs,
+        setup.variables,
+        setup.edges,
+        setup.nodeMap,
+        'user1',
+        abortController.signal,
+        setup.toolService
+      )
+    ).rejects.toThrow('cancelled');
+    expect(mockExecuteNode).not.toHaveBeenCalled();
   });
 
   it('persists intermediate progress when repo and logId are provided', async () => {
@@ -431,7 +461,7 @@ describe('executeForEachNode', () => {
     mockExecuteNode.mockResolvedValue(makeNodeResult('body1', 'done'));
 
     const mockRepo = { updateLog: vi.fn() };
-    await executeForEachNode(
+    await runForEach(
       setup.feNode,
       setup.nodeOutputs,
       setup.variables,
@@ -458,7 +488,7 @@ describe('executeForEachNode', () => {
     mockExecuteNode.mockResolvedValue(makeNodeResult('body1', 'done'));
 
     // No repo/logId
-    await executeForEachNode(
+    await runForEach(
       setup.feNode,
       setup.nodeOutputs,
       setup.variables,
@@ -484,7 +514,7 @@ describe('executeForEachNode', () => {
       }
     );
 
-    await executeForEachNode(
+    await runForEach(
       setup.feNode,
       setup.nodeOutputs,
       setup.variables,
@@ -520,7 +550,7 @@ describe('executeForEachNode', () => {
       }
     );
 
-    await executeForEachNode(
+    await runForEach(
       setup.feNode,
       setup.nodeOutputs,
       setup.variables,
@@ -549,7 +579,7 @@ describe('executeForEachNode', () => {
 
     mockExecuteLlmNode.mockResolvedValue(makeNodeResult('body1', 'AI response'));
 
-    const result = await executeForEachNode(
+    const result = await runForEach(
       setup.feNode,
       setup.nodeOutputs,
       setup.variables,
@@ -586,7 +616,7 @@ describe('executeForEachNode', () => {
       ['falseBody', falseNode],
     ]);
     const nodeOutputs: Record<string, NodeResult> = {};
-    vi.mocked(resolveTemplates).mockReturnValue({ _arr: items });
+    vi.mocked(resolveTemplates).mockReturnValue({ items: items });
 
     mockExecuteConditionNode.mockReturnValue({
       ...makeNodeResult('condBody', true),
@@ -595,7 +625,7 @@ describe('executeForEachNode', () => {
     mockExecuteNode.mockResolvedValue(makeNodeResult('trueBody', 'true path'));
 
     const events: Array<Record<string, unknown>> = [];
-    const result = await executeForEachNode(
+    const result = await runForEach(
       feNode,
       nodeOutputs,
       {},
@@ -622,7 +652,7 @@ describe('executeForEachNode', () => {
 
     mockExecuteCodeNode.mockResolvedValue(makeNodeResult('body1', 1));
 
-    const result = await executeForEachNode(
+    const result = await runForEach(
       setup.feNode,
       setup.nodeOutputs,
       setup.variables,
@@ -645,7 +675,7 @@ describe('executeForEachNode', () => {
 
     mockExecuteTransformerNode.mockReturnValue(makeNodeResult('body1', 'transformed'));
 
-    const result = await executeForEachNode(
+    const result = await runForEach(
       setup.feNode,
       setup.nodeOutputs,
       setup.variables,
@@ -667,9 +697,9 @@ describe('executeForEachNode', () => {
     // nodeMap does NOT contain 'missing_node'
     const nodeMap = new Map<string, WorkflowNode>([['fe1', feNode]]);
     const nodeOutputs: Record<string, NodeResult> = {};
-    vi.mocked(resolveTemplates).mockReturnValue({ _arr: items });
+    vi.mocked(resolveTemplates).mockReturnValue({ items: items });
 
-    const result = await executeForEachNode(
+    const result = await runForEach(
       feNode,
       nodeOutputs,
       {},
@@ -704,7 +734,7 @@ describe('executeForEachNode', () => {
       ['falseBody', falseNode],
     ]);
     const nodeOutputs: Record<string, NodeResult> = {};
-    vi.mocked(resolveTemplates).mockReturnValue({ _arr: items });
+    vi.mocked(resolveTemplates).mockReturnValue({ items: items });
 
     // First iteration: condition true, second iteration: condition false
     mockExecuteConditionNode
@@ -713,7 +743,7 @@ describe('executeForEachNode', () => {
 
     mockExecuteNode.mockResolvedValue(makeNodeResult('trueBody', 'result'));
 
-    const result = await executeForEachNode(
+    const result = await runForEach(
       feNode,
       nodeOutputs,
       {},
@@ -738,7 +768,7 @@ describe('executeForEachNode', () => {
       throw new Error('Template resolution failed');
     });
 
-    const result = await executeForEachNode(
+    const result = await runForEach(
       feNode,
       {},
       {},
@@ -759,7 +789,7 @@ describe('executeForEachNode', () => {
 
     mockExecuteNode.mockResolvedValue(makeNodeResult('body1', 'final-body-output'));
 
-    const result = await executeForEachNode(
+    const result = await runForEach(
       setup.feNode,
       setup.nodeOutputs,
       setup.variables,
@@ -786,11 +816,11 @@ describe('executeForEachNode', () => {
       ['body1', bodyNode],
     ]);
     const toolService = makeToolService();
-    vi.mocked(resolveTemplates).mockReturnValue({ _arr: items });
+    vi.mocked(resolveTemplates).mockReturnValue({ items: items });
 
     mockExecuteNode.mockResolvedValue(makeNodeResult('body1', 'done'));
 
-    const result = await executeForEachNode(
+    const result = await runForEach(
       feNode,
       {},
       {},
@@ -813,7 +843,7 @@ describe('executeForEachNode', () => {
     mockExecuteNode.mockRejectedValue(new Error('Unexpected body error'));
 
     const events: Array<Record<string, unknown>> = [];
-    const result = await executeForEachNode(
+    const result = await runForEach(
       setup.feNode,
       setup.nodeOutputs,
       setup.variables,
@@ -832,18 +862,19 @@ describe('executeForEachNode', () => {
     expect(events.some((e) => e.type === 'node_error')).toBe(true);
   });
 
-  it('skips body node execution when body node status is already skipped', async () => {
+  it('runs the body whatever its nodes had before the loop', async () => {
     const items = ['a'];
     const setup = createForEachSetup(items);
 
-    // Pre-set body1 as skipped
     setup.nodeOutputs['body1'] = {
       nodeId: 'body1',
       status: 'skipped',
       completedAt: new Date().toISOString(),
     };
 
-    const result = await executeForEachNode(
+    mockExecuteNode.mockResolvedValue(makeNodeResult('body1', 'ran'));
+
+    const result = await runForEach(
       setup.feNode,
       setup.nodeOutputs,
       setup.variables,
@@ -854,19 +885,15 @@ describe('executeForEachNode', () => {
       setup.toolService
     );
 
-    // body1 was skipped, so the iteration should return the item itself
     expect(result.status).toBe('success');
-    // executeNode should not have been called since body was already skipped
-    // Actually, the node was skipped before but the forEach should process it
-    // The skipped status gets reset between iterations, but for the first iteration,
-    // it's already skipped in nodeOutputs — the code checks this
+    expect(mockExecuteNode).toHaveBeenCalledTimes(1);
   });
 
   it('returns non-array error for number input', async () => {
     const setup = createForEachSetup([]);
-    vi.mocked(resolveTemplates).mockReturnValue({ _arr: 42 });
+    vi.mocked(resolveTemplates).mockReturnValue({ items: 42 });
 
-    const result = await executeForEachNode(
+    const result = await runForEach(
       setup.feNode,
       setup.nodeOutputs,
       setup.variables,
@@ -883,9 +910,9 @@ describe('executeForEachNode', () => {
 
   it('returns non-array error for object input', async () => {
     const setup = createForEachSetup([]);
-    vi.mocked(resolveTemplates).mockReturnValue({ _arr: { key: 'val' } });
+    vi.mocked(resolveTemplates).mockReturnValue({ items: { key: 'val' } });
 
-    const result = await executeForEachNode(
+    const result = await runForEach(
       setup.feNode,
       setup.nodeOutputs,
       setup.variables,
@@ -905,7 +932,7 @@ describe('executeForEachNode', () => {
     const setup = createForEachSetup(items);
     mockExecuteNode.mockResolvedValue(makeNodeResult('body1', 'done'));
 
-    const result = await executeForEachNode(
+    const result = await runForEach(
       setup.feNode,
       setup.nodeOutputs,
       setup.variables,
@@ -939,7 +966,7 @@ describe('executeForEachNode', () => {
         completedAt: new Date().toISOString(),
       });
 
-    const result = await executeForEachNode(
+    const result = await runForEach(
       setup.feNode,
       setup.nodeOutputs,
       setup.variables,
@@ -960,7 +987,7 @@ describe('executeForEachNode', () => {
     const setup = createForEachSetup(items);
     mockExecuteNode.mockResolvedValue(makeNodeResult('body1', 'ok'));
 
-    const result = await executeForEachNode(
+    const result = await runForEach(
       setup.feNode,
       setup.nodeOutputs,
       setup.variables,
@@ -994,7 +1021,7 @@ describe('executeForEachNode', () => {
       ['bodyB', bodyB],
     ]);
 
-    vi.mocked(resolveTemplates).mockReturnValue({ _arr: items });
+    vi.mocked(resolveTemplates).mockReturnValue({ items: items });
 
     // Abort the signal while executing bodyA (level-1)
     mockExecuteNode.mockImplementationOnce(async () => {
@@ -1002,7 +1029,7 @@ describe('executeForEachNode', () => {
       return makeNodeResult('bodyA', 'done');
     });
 
-    const result = await executeForEachNode(
+    const result = await runForEach(
       feNode,
       {},
       {},
@@ -1032,10 +1059,10 @@ describe('executeForEachNode', () => {
 
     // First call = outer forEach items; second call = inner forEach (empty → immediate success)
     vi.mocked(resolveTemplates)
-      .mockReturnValueOnce({ _arr: items })
-      .mockReturnValueOnce({ _arr: [] });
+      .mockReturnValueOnce({ items: items })
+      .mockReturnValueOnce({ items: [] });
 
-    const result = await executeForEachNode(
+    const result = await runForEach(
       feNode,
       {},
       {},
@@ -1070,7 +1097,7 @@ describe('executeForEachNode', () => {
       ['case2Node', case2Node],
     ]);
 
-    vi.mocked(resolveTemplates).mockReturnValue({ _arr: items });
+    vi.mocked(resolveTemplates).mockReturnValue({ items: items });
 
     mockExecuteSwitchNode.mockReturnValue({
       ...makeNodeResult('switchBody', 'case1'),
@@ -1079,7 +1106,7 @@ describe('executeForEachNode', () => {
     mockExecuteNode.mockResolvedValue(makeNodeResult('case1Node', 'done'));
 
     const events: Array<Record<string, unknown>> = [];
-    const result = await executeForEachNode(
+    const result = await runForEach(
       feNode,
       {},
       {},

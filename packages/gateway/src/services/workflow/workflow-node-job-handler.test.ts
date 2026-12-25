@@ -1,5 +1,5 @@
 /**
- * Tests for workflow-node-job-handler.ts — enqueueWorkflowLevel and registerWorkflowWorker.
+ * Tests for workflow-node-job-handler.ts — the queue's side of workflow nodes and crash recovery.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -17,23 +17,39 @@ const mockStartWorker = vi.hoisted(() => {
 });
 
 const mockRunLogs = vi.hoisted(
-  () => new Map<string, { status: string; nodeResults: Record<string, unknown> }>()
+  () =>
+    new Map<
+      string,
+      { status: string; nodeResults: Record<string, unknown>; startedAt?: Date; error?: string }
+    >()
 );
 const mockRunRepo = vi.hoisted(() => ({
   getLog: vi.fn(async (id: string) => {
     await Promise.resolve(); // a DB round-trip yields
     const r = mockRunLogs.get(id);
-    return r ? { id, status: r.status, nodeResults: structuredClone(r.nodeResults) } : null;
+    return r
+      ? {
+          id,
+          workflowId: 'wf-1',
+          status: r.status,
+          nodeResults: structuredClone(r.nodeResults),
+          startedAt: r.startedAt ?? new Date(),
+        }
+      : null;
   }),
   persistNodeOutputs: vi.fn(async (id: string, out: Record<string, unknown>) => {
     await Promise.resolve();
     mockRunLogs.get(id)!.nodeResults = structuredClone(out);
   }),
   updateLog: vi.fn(
-    async (id: string, update: { status?: string; nodeResults?: Record<string, unknown> }) => {
+    async (
+      id: string,
+      update: { status?: string; nodeResults?: Record<string, unknown>; error?: string }
+    ) => {
       await Promise.resolve();
       const r = mockRunLogs.get(id)!;
       if (update.status) r.status = update.status;
+      if (update.error) r.error = update.error;
       if (update.nodeResults) r.nodeResults = structuredClone(update.nodeResults);
     }
   ),
@@ -42,12 +58,7 @@ const mockRunRepo = vi.hoisted(() => ({
     mockRunLogs.set('run-1', { status: 'running', nodeResults: {} });
     return { id: 'run-1', status: 'running', nodeResults: {}, startedAt: new Date() };
   }),
-  getLogForRecovery: vi.fn(async (id: string) => {
-    const r = mockRunLogs.get(id);
-    return r && r.status === 'running'
-      ? { logId: id, workflowId: 'wf-1', nodeResults: structuredClone(r.nodeResults) }
-      : null;
-  }),
+  getRunOptions: vi.fn(async (): Promise<Record<string, unknown>> => ({})),
   get: vi.fn(async (): Promise<unknown> => null),
 }));
 const mockJobsRepo = vi.hoisted(() => ({
@@ -90,120 +101,71 @@ vi.mock('../job-queue-service.js', () => ({
 }));
 
 // ---------------------------------------------------------------------------
-// Helper
-// ---------------------------------------------------------------------------
-
-function makeNode(
-  id: string,
-  type = 'toolNode'
-): import('../../db/repositories/workflows/index.js').WorkflowNode {
-  return { id, type, data: {} } as any;
-}
-
-// ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
 
-describe('enqueueWorkflowLevel', () => {
-  beforeEach(() => {
-    mockEnqueue.mockReset().mockResolvedValue({ id: 'job-1' });
+const { WorkflowService } = await import('./workflow-service.js');
+const { WorkflowExecutionLocks } = await import('./execution-locks.js');
+
+async function getHandler() {
+  mockStartWorker.mockReset().mockReturnValue(() => {});
+  const { registerWorkflowNodeWorker } = await import('./workflow-node-job-handler.js');
+  registerWorkflowNodeWorker();
+  return (mockStartWorker.mock.calls[0] as unknown as [(job: unknown) => Promise<unknown>])[0];
+}
+
+interface RunResult {
+  status: string;
+  error?: string;
+  nodeResults: Record<string, Record<string, unknown>>;
+}
+
+/**
+ * Runs the real WorkflowService on the queue: each enqueued job goes to the
+ * real handler. Fake timers drive the polls and the 10-minute limit.
+ */
+async function onQueue(
+  start: (service: InstanceType<typeof WorkflowService>) => Promise<unknown>
+): Promise<RunResult> {
+  const handler = await getHandler();
+  mockEnqueue.mockReset().mockImplementation((async (
+    _name: string,
+    payload: Record<string, unknown>
+  ) => {
+    void handler({
+      id: `job-${String(payload.nodeId)}`,
+      payload: structuredClone(payload),
+    }).catch(() => {});
+    return { id: 'job' };
+  }) as never);
+  const service = new WorkflowService({
+    inlineExecution: false,
+    jobifiedPollIntervalMs: 500,
+    jobifiedMaxWaitMs: 600_000,
   });
+  vi.useFakeTimers();
+  try {
+    let settled = false;
+    const run = start(service).finally(() => (settled = true));
+    run.catch(() => {});
+    for (let i = 0; i < 150 && !settled; i++) await vi.advanceTimersByTimeAsync(5_000);
+    return (await run) as RunResult;
+  } finally {
+    vi.useRealTimers();
+  }
+}
 
-  it('enqueues each node not already in nodeOutputs', async () => {
-    const { enqueueWorkflowLevel } = await import('./workflow-node-job-handler.js');
+const recover = () => onQueue((service) => service.resumeInterrupted('run-1', 'user1'));
 
-    const nodeMap = new Map<string, any>([
-      ['n1', makeNode('n1')],
-      ['n2', makeNode('n2')],
-    ]);
-    const edges: any[] = [];
-    const nodeOutputs: Record<string, unknown> = {};
-
-    await enqueueWorkflowLevel(
-      'wf-1',
-      'log-1',
-      'user1',
-      ['n1', 'n2'],
-      nodeMap,
-      edges,
-      {},
-      nodeOutputs
-    );
-
-    expect(mockEnqueue).toHaveBeenCalledTimes(2);
-  });
-
-  it('skips nodes already present in nodeOutputs', async () => {
-    const { enqueueWorkflowLevel } = await import('./workflow-node-job-handler.js');
-
-    const nodeMap = new Map<string, any>([
-      ['n1', makeNode('n1')],
-      ['n2', makeNode('n2')],
-    ]);
-    const edges: any[] = [];
-    const nodeOutputs = { n1: { nodeId: 'n1', status: 'success', output: 42 } as any };
-
-    await enqueueWorkflowLevel(
-      'wf-1',
-      'log-1',
-      'user1',
-      ['n1', 'n2'],
-      nodeMap,
-      edges,
-      {},
-      nodeOutputs
-    );
-
-    // n1 is skipped (already executed), only n2 gets enqueued
-    expect(mockEnqueue).toHaveBeenCalledTimes(1);
-    const payload = mockEnqueue.mock.calls[0]![1] as any;
-    expect(payload.nodeId).toBe('n2');
-  });
-
-  it('passes correct payload shape to queue.enqueue', async () => {
-    const { enqueueWorkflowLevel } = await import('./workflow-node-job-handler.js');
-
-    const node = makeNode('n1');
-    const nodeMap = new Map<string, any>([['n1', node]]);
-    const edges: any[] = [{ id: 'e1', source: 'n1', target: 'n2' }];
-    const nodeOutputs: Record<string, unknown> = {};
-
-    await enqueueWorkflowLevel(
-      'wf-1',
-      'log-1',
-      'user1',
-      ['n1'],
-      nodeMap,
-      edges,
-      { var1: 'value1' },
-      nodeOutputs
-    );
-
-    expect(mockEnqueue).toHaveBeenCalledTimes(1);
-    const payload = mockEnqueue.mock.calls[0]![1] as any;
-    expect(payload.workflowId).toBe('wf-1');
-    expect(payload.nodeId).toBe('n1');
-    expect(payload.workflowRunId).toBe('log-1');
-    expect(payload.userId).toBe('user1');
-    expect(payload.workflowSnapshot.variables).toEqual({ var1: 'value1' });
-    expect(payload.orchestrateDownstream).toBe(false);
-  });
-
-  it('copies nodeOutputs snapshot per job to avoid concurrent mutations', async () => {
-    const { enqueueWorkflowLevel } = await import('./workflow-node-job-handler.js');
-
-    const nodeMap = new Map<string, any>([['n1', makeNode('n1')]]);
-    const edges: any[] = [];
-    const nodeOutputs: Record<string, unknown> = {};
-
-    await enqueueWorkflowLevel('wf-1', 'log-1', 'user1', ['n1'], nodeMap, edges, {}, nodeOutputs);
-
-    const payload = mockEnqueue.mock.calls[0]![1] as any;
-    // Snapshot is a copy, not the original reference
-    expect(payload.nodeOutputs).toEqual({});
-    expect(payload.nodeOutputs).not.toBe(nodeOutputs);
-  });
-});
+function runJobified(
+  nodes: unknown[],
+  edges: unknown[],
+  options?: Record<string, unknown>,
+  onProgress?: (event: unknown) => void
+) {
+  mockRunRepo.get.mockResolvedValue({ id: 'wf-1', name: 'wf', nodes, edges, variables: {} });
+  return onQueue((service) => service.executeWorkflow('wf-1', 'user1', onProgress, options));
+}
 
 describe('registerWorkflowNodeWorker', () => {
   it('registers a worker with the job queue', async () => {
@@ -235,16 +197,8 @@ describe('executeWorkflowNodeJob (via the registered worker handler)', () => {
       userId: 'user1',
       nodeOutputs: {},
       workflowSnapshot: { nodes, edges: [], variables: {} },
-      orchestrateDownstream: false,
     },
   });
-
-  async function getHandler() {
-    mockStartWorker.mockReset().mockReturnValue(() => {});
-    const { registerWorkflowNodeWorker } = await import('./workflow-node-job-handler.js');
-    registerWorkflowNodeWorker();
-    return (mockStartWorker.mock.calls[0] as unknown as [(job: unknown) => Promise<unknown>])[0];
-  }
 
   beforeEach(() => {
     mockRunLogs.clear();
@@ -295,7 +249,7 @@ describe('executeWorkflowNodeJob (via the registered worker handler)', () => {
   });
 });
 
-describe('resumeWorkflowFromRecovery (boot crash recovery)', () => {
+describe('resumeInterrupted (crash recovery at startup)', () => {
   const tool = (id: string) => ({
     id,
     type: 'toolNode',
@@ -326,27 +280,8 @@ describe('resumeWorkflowFromRecovery (boot crash recovery)', () => {
   function useWorkflow(nodes: unknown[], edges: unknown[]) {
     mockRunRepo.get.mockResolvedValue({ id: 'wf-1', nodes, edges, variables: {} });
   }
-  const enqueuedNodeIds = () =>
+  const jobIds = () =>
     mockEnqueue.mock.calls.map((c) => ((c as unknown[])[1] as { nodeId: string }).nodeId).sort();
-
-  async function getHandler() {
-    mockStartWorker.mockReset().mockReturnValue(() => {});
-    const { registerWorkflowNodeWorker } = await import('./workflow-node-job-handler.js');
-    registerWorkflowNodeWorker();
-    return (mockStartWorker.mock.calls[0] as unknown as [(job: unknown) => Promise<unknown>])[0];
-  }
-  const recoveryJob = (nodeId: string, nodes: unknown[], edges: unknown[]) => ({
-    id: `job-${nodeId}`,
-    payload: {
-      workflowId: 'wf-1',
-      nodeId,
-      workflowRunId: 'run-1',
-      userId: 'user1',
-      nodeOutputs: structuredClone(mockRunLogs.get('run-1')!.nodeResults),
-      workflowSnapshot: { nodes, edges, variables: {} },
-      orchestrateDownstream: true,
-    },
-  });
 
   beforeEach(() => {
     mockRunLogs.clear();
@@ -358,16 +293,16 @@ describe('resumeWorkflowFromRecovery (boot crash recovery)', () => {
     mockJobsRepo.cancel.mockClear();
   });
 
-  it("cancels the run's jobs queued before the crash before re-enqueueing its nodes", async () => {
+  it('cancels only the jobs of the interrupted run', async () => {
     mockRunLogs.set('run-1', { status: 'running', nodeResults: { a: ok('a') } });
     useWorkflow([tool('a'), tool('b')], [edge('a', 'b')]);
     mockJobsRepo.listByStatus.mockResolvedValue([
       { id: 'pre-crash-b', payload: { workflowRunId: 'run-1', nodeId: 'b' } },
       { id: 'other-run', payload: { workflowRunId: 'run-2', nodeId: 'x' } },
     ]);
-    const { resumeWorkflowFromRecovery } = await import('./workflow-node-job-handler.js');
 
-    await resumeWorkflowFromRecovery('run-1', 'user1');
+    const { cancelQueuedNodeJobs } = await import('./workflow-node-job-handler.js');
+    await cancelQueuedNodeJobs('run-1');
 
     expect(mockJobsRepo.listByStatus).toHaveBeenCalledWith(
       'available',
@@ -375,32 +310,46 @@ describe('resumeWorkflowFromRecovery (boot crash recovery)', () => {
       expect.any(Number)
     );
     expect(mockJobsRepo.cancel.mock.calls).toEqual([['pre-crash-b']]);
-    expect(enqueuedNodeIds()).toEqual(['b']);
+  });
+
+  it.each([
+    ['a dry run', { dryRun: true }, new Date(), 'dry run'],
+    ['a nested run, which its outer run starts again', { depth: 1 }, new Date(), 'around it'],
+    ['a run from days ago', {}, new Date(Date.now() - 3 * 86_400_000), 'too long ago'],
+  ])('fails %s without running anything', async (_name, options, startedAt, reason) => {
+    mockRunLogs.set('run-1', { status: 'running', nodeResults: {}, startedAt });
+    useWorkflow([tool('a')], []);
+    mockRunRepo.getRunOptions.mockResolvedValueOnce(options);
+
+    await recover();
+
+    expect(mockRunLogs.get('run-1')).toMatchObject({ status: 'failed' });
+    expect(mockRunLogs.get('run-1')!.error).toContain(reason);
+    expect(mockToolExecute).not.toHaveBeenCalled();
+    expect(mockEnqueue).not.toHaveBeenCalled();
+  });
+
+  it('fails a run that cannot start, instead of trying it at every startup', async () => {
+    mockRunLogs.set('run-1', { status: 'running', nodeResults: {} });
+    mockRunRepo.get.mockResolvedValue(null);
+    await recover();
+    expect(mockRunLogs.get('run-1')!.status).toBe('failed');
+
+    mockRunLogs.set('run-1', { status: 'running', nodeResults: {} });
+    useWorkflow([tool('a')], []);
+    vi.spyOn(WorkflowExecutionLocks.prototype, 'tryAcquire').mockReturnValueOnce(null);
+    await recover();
+    expect(mockRunLogs.get('run-1')!.error).toContain('already running');
   });
 
   it('finalizes a run whose every node persisted before the crash', async () => {
     mockRunLogs.set('run-1', { status: 'running', nodeResults: { a: ok('a'), b: ok('b') } });
     useWorkflow([tool('a'), tool('b')], [edge('a', 'b')]);
-    const { resumeWorkflowFromRecovery } = await import('./workflow-node-job-handler.js');
 
-    await resumeWorkflowFromRecovery('run-1', 'user1');
+    await recover();
 
     expect(mockRunLogs.get('run-1')!.status).toBe('completed');
     expect(mockRunRepo.markRun).toHaveBeenCalledWith('wf-1');
-    expect(mockEnqueue).not.toHaveBeenCalled();
-  });
-
-  it('finalizes the recovered run when its last node job persists', async () => {
-    const nodes = [tool('a'), tool('b')];
-    const edges = [edge('a', 'b')];
-    mockRunLogs.set('run-1', { status: 'running', nodeResults: { a: ok('a') } });
-    const handler = await getHandler();
-
-    await handler(recoveryJob('b', nodes, edges));
-
-    expect(mockRunLogs.get('run-1')!.status).toBe('completed');
-    expect(Object.keys(mockRunLogs.get('run-1')!.nodeResults).sort()).toEqual(['a', 'b']);
-    expect(mockRunRepo.markRun).toHaveBeenCalledTimes(1);
     expect(mockEnqueue).not.toHaveBeenCalled();
   });
 
@@ -410,9 +359,8 @@ describe('resumeWorkflowFromRecovery (boot crash recovery)', () => {
       nodeResults: { a: { nodeId: 'a', status: 'error', error: 'boom' } },
     });
     useWorkflow([tool('a'), tool('b')], [edge('a', 'b')]);
-    const { resumeWorkflowFromRecovery } = await import('./workflow-node-job-handler.js');
 
-    await resumeWorkflowFromRecovery('run-1', 'user1');
+    await recover();
 
     expect(mockRunLogs.get('run-1')!.status).toBe('failed');
     expect(mockRunLogs.get('run-1')!.nodeResults.b).toMatchObject({ status: 'skipped' });
@@ -425,27 +373,15 @@ describe('resumeWorkflowFromRecovery (boot crash recovery)', () => {
       nodeResults: { s: ok('s'), c: ok('c', { output: true, branchTaken: 'true' }) },
     });
     useWorkflow(branchNodes, branchEdges);
-    const { resumeWorkflowFromRecovery } = await import('./workflow-node-job-handler.js');
 
-    await resumeWorkflowFromRecovery('run-1', 'user1');
+    await recover();
 
-    expect(enqueuedNodeIds()).toEqual(['yes']);
+    expect(jobIds()).toEqual(['yes']);
     expect(mockRunLogs.get('run-1')!.nodeResults.no).toMatchObject({ status: 'skipped' });
-  });
-
-  it('skips the not-taken branch of a condition evaluated by a recovery job', async () => {
-    mockRunLogs.set('run-1', { status: 'running', nodeResults: { s: ok('s') } });
-    const handler = await getHandler();
-
-    await handler(recoveryJob('c', branchNodes, branchEdges));
-
-    expect(enqueuedNodeIds()).toEqual(['yes']);
-    expect(mockRunLogs.get('run-1')!.nodeResults.no).toMatchObject({ status: 'skipped' });
-    expect(mockRunLogs.get('run-1')!.status).toBe('running');
   });
 });
 
-describe('upstream gate: trigger and not-taken branch predecessors', () => {
+describe('workflow runs on the queue', () => {
   const tool = (id: string) => ({
     id,
     type: 'toolNode',
@@ -485,55 +421,6 @@ describe('upstream gate: trigger and not-taken branch predecessors', () => {
     edge('no', 'join'),
   ];
 
-  async function getHandler() {
-    mockStartWorker.mockReset().mockReturnValue(() => {});
-    const { registerWorkflowNodeWorker } = await import('./workflow-node-job-handler.js');
-    registerWorkflowNodeWorker();
-    return (mockStartWorker.mock.calls[0] as unknown as [(job: unknown) => Promise<unknown>])[0];
-  }
-
-  /**
-   * Run the workflow through the real WorkflowService on the jobified path:
-   * each enqueued node job goes to the real handler (3 attempts, like
-   * JobQueueService). Fake timers drive the level poll and its 10-min timeout.
-   */
-  async function runJobified(nodes: unknown[], edges: unknown[]) {
-    mockRunRepo.get.mockResolvedValue({ id: 'wf-1', name: 'wf', nodes, edges, variables: {} });
-    const handler = await getHandler();
-    mockEnqueue.mockReset().mockImplementation((async (
-      _name: string,
-      payload: Record<string, unknown>
-    ) => {
-      const job = { id: `job-${String(payload.nodeId)}`, payload: structuredClone(payload) };
-      void (async () => {
-        for (let attempt = 0; attempt < 3; attempt++) {
-          try {
-            await handler(job);
-            return;
-          } catch {
-            // retried, then dead-lettered (no result reaches the log)
-          }
-        }
-      })();
-      return { id: job.id };
-    }) as never);
-    const { WorkflowService } = await import('./workflow-service.js');
-    const service = new WorkflowService({
-      inlineExecution: false,
-      jobifiedPollIntervalMs: 500,
-      jobifiedMaxWaitMs: 600_000,
-    });
-    vi.useFakeTimers();
-    try {
-      let log: { status: string; nodeResults: Record<string, { status: string }> } | undefined;
-      const run = service.executeWorkflow('wf-1', 'user1').then((l) => (log = l as never));
-      for (let i = 0; i < 150 && !log; i++) await vi.advanceTimersByTimeAsync(5_000);
-      await run;
-      return log!;
-    } finally {
-      vi.useRealTimers();
-    }
-  }
   const executed = () => mockToolExecute.mock.calls.map((c) => (c[1] as { id: string }).id).sort();
 
   beforeEach(() => {
@@ -562,31 +449,6 @@ describe('upstream gate: trigger and not-taken branch predecessors', () => {
     expect(log.status).toBe('completed');
     expect(executed()).toEqual(['join', 's', 'yes']);
     expect(log.nodeResults.no).toMatchObject({ status: 'skipped' });
-  });
-
-  it('still refuses a node job whose predecessor failed', async () => {
-    const handler = await getHandler();
-    mockRunLogs.set('run-1', { status: 'running', nodeResults: {} });
-
-    await expect(
-      handler({
-        id: 'job-b',
-        payload: {
-          workflowId: 'wf-1',
-          nodeId: 'b',
-          workflowRunId: 'run-1',
-          userId: 'user1',
-          nodeOutputs: { a: { nodeId: 'a', status: 'error', error: 'boom' } },
-          workflowSnapshot: {
-            nodes: [trigger('t'), tool('a'), tool('b')],
-            edges: [edge('a', 'b'), edge('t', 'b')],
-            variables: {},
-          },
-          orchestrateDownstream: false,
-        },
-      })
-    ).rejects.toThrow('Upstream node a has not completed');
-    expect(mockToolExecute).not.toHaveBeenCalled();
   });
 
   it('runs the downstream of a failed node recovered by a continueOnSuccess error handler', async () => {
@@ -628,11 +490,10 @@ describe('upstream gate: trigger and not-taken branch predecessors', () => {
       edges: [edge('t', 'a')],
       variables: {},
     });
-    const { resumeWorkflowFromRecovery } = await import('./workflow-node-job-handler.js');
 
-    await resumeWorkflowFromRecovery('run-1', 'user1');
+    await recover();
 
-    expect(mockEnqueue.mock.calls.map((c) => (c as unknown[])[1])).toMatchObject([{ nodeId: 'a' }]);
+    expect(executed()).toEqual(['a']);
   });
 
   it('recovery enqueues the join after a not-taken branch once the live side persisted', async () => {
@@ -650,12 +511,147 @@ describe('upstream gate: trigger and not-taken branch predecessors', () => {
       edges: branchJoinEdges,
       variables: {},
     });
-    const { resumeWorkflowFromRecovery } = await import('./workflow-node-job-handler.js');
 
-    await resumeWorkflowFromRecovery('run-1', 'user1');
+    await recover();
 
-    expect(mockEnqueue.mock.calls.map((c) => (c as unknown[])[1])).toMatchObject([
-      { nodeId: 'join' },
-    ]);
+    expect(executed()).toEqual(['join']);
+  });
+
+  describe('gives a queued node what an inline node gets', () => {
+    const code = (id: string, value: string) => ({
+      id,
+      type: 'transformerNode',
+      position: { x: 0, y: 0 },
+      data: { label: id, expression: value },
+    });
+    const flaky = { ...tool('a'), data: { ...tool('a').data, retryCount: 2 } };
+
+    it('retries a failed node as often as it asks', async () => {
+      mockToolExecute.mockResolvedValueOnce({ content: 'boom', isError: true });
+      const events: Array<{ type: string }> = [];
+      const log = await runJobified([flaky], [], undefined, (e) =>
+        events.push(e as { type: string })
+      );
+
+      expect(log.status).toBe('completed');
+      expect(log.nodeResults.a).toMatchObject({ status: 'success', retryAttempts: 1 });
+      expect(events.map((e) => e.type)).toEqual([
+        'started',
+        'node_start',
+        'node_retry',
+        'node_complete',
+        'done',
+      ]);
+    });
+
+    it('stops a node after its timeout', async () => {
+      mockToolExecute.mockImplementationOnce(() => new Promise(() => {}));
+      const log = await runJobified(
+        [{ ...tool('a'), data: { ...tool('a').data, timeoutMs: 1000 } }],
+        []
+      );
+
+      expect(log.status).toBe('failed');
+      expect(log.nodeResults.a).toMatchObject({ status: 'error' });
+    });
+
+    it('stops the retries when the run is cancelled', async () => {
+      mockToolExecute.mockResolvedValue({ content: 'boom', isError: true });
+      mockRunRepo.get.mockResolvedValue({
+        id: 'wf-1',
+        name: 'wf',
+        nodes: [{ ...flaky, data: { ...flaky.data, retryCount: 5 } }],
+        edges: [],
+        variables: {},
+      });
+      const log = await onQueue((service) => {
+        setTimeout(() => service.cancelExecution('wf-1'), 1000);
+        return service.executeWorkflow('wf-1', 'user1');
+      });
+
+      expect(log.status).toBe('cancelled');
+      // At 0, 0.1, 0.3 and 0.7 s; the next would be at 1.5 s.
+      expect(mockToolExecute).toHaveBeenCalledTimes(4);
+    });
+
+    it('has no effects in a dry run, inside a loop neither', async () => {
+      const log = await runJobified(
+        [
+          code('list', '[1, 2]'),
+          {
+            id: 'loop',
+            type: 'forEachNode',
+            position: { x: 0, y: 0 },
+            data: { label: 'loop', arrayExpression: '{{list.output}}' },
+          },
+          tool('body'),
+          tool('after'),
+        ],
+        [edge('list', 'loop'), edge('loop', 'body', 'each'), edge('loop', 'after', 'done')],
+        { dryRun: true }
+      );
+
+      expect(log.status).toBe('completed');
+      expect(log.nodeResults.body).toMatchObject({ output: { dryRun: true } });
+      expect(log.nodeResults.after).toMatchObject({ output: { dryRun: true } });
+      expect(mockToolExecute).not.toHaveBeenCalled();
+      expect(mockEnqueue).not.toHaveBeenCalled();
+    });
+
+    it('runs a loop body once per item and never outside of the loop', async () => {
+      const log = await runJobified(
+        [
+          code('list', '[1, 2, 3]'),
+          {
+            id: 'loop',
+            type: 'forEachNode',
+            position: { x: 0, y: 0 },
+            data: { label: 'loop', arrayExpression: '{{list.output}}' },
+          },
+          tool('body'),
+          tool('after'),
+        ],
+        [edge('list', 'loop'), edge('loop', 'body', 'each'), edge('loop', 'after', 'done')]
+      );
+
+      expect(log.status).toBe('completed');
+      expect(executed()).toEqual(['after', 'body', 'body', 'body']);
+    });
+
+    it('refuses an approval inside a loop', async () => {
+      const log = await runJobified(
+        [
+          code('list', '[1]'),
+          {
+            id: 'loop',
+            type: 'forEachNode',
+            position: { x: 0, y: 0 },
+            data: { label: 'loop', arrayExpression: '{{list.output}}' },
+          },
+          { id: 'ok', type: 'approvalNode', position: { x: 0, y: 0 }, data: { label: 'ok' } },
+        ],
+        [edge('list', 'loop'), edge('loop', 'ok', 'each')]
+      );
+
+      expect(log.status).toBe('failed');
+      expect(log.nodeResults.ok).toMatchObject({ error: 'An approval cannot wait inside a loop' });
+    });
+
+    it('stores the inputs of the run and has them again after a restart', async () => {
+      const greet = {
+        ...tool('a'),
+        data: { ...tool('a').data, toolArgs: { id: '{{inputs.name}}' } },
+      };
+      await runJobified([greet], [], { inputs: { name: 'Ada' } });
+      expect(mockRunRepo.createLog).toHaveBeenLastCalledWith('wf-1', 'wf', {
+        variables: { __inputs: { name: 'Ada' } },
+      });
+
+      mockRunLogs.set('run-1', { status: 'running', nodeResults: {} });
+      mockRunRepo.getRunOptions.mockResolvedValueOnce({ variables: { __inputs: { name: 'Ada' } } });
+      mockToolExecute.mockClear();
+      await recover();
+      expect(executed()).toEqual(['Ada']);
+    });
   });
 });
