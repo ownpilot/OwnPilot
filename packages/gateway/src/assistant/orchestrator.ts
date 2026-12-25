@@ -336,8 +336,13 @@ async function checkSingleToolCall(
     return { approved: true, requiresApproval: false, risk };
   }
 
-  // Check if tool is explicitly allowed (exact match: an allow list fails closed)
-  if (config.allowedTools.includes(toolName)) {
+  // Check if tool is explicitly allowed. The full name must match, so the list
+  // cannot be widened by another tool with the same base name; models call
+  // `core.x` as `core__x`.
+  if (
+    config.allowedTools.includes(toolName) ||
+    config.allowedTools.includes(desanitizeToolName(toolName))
+  ) {
     return { approved: true, requiresApproval: false, risk };
   }
 

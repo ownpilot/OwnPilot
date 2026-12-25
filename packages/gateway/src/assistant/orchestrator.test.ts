@@ -1606,6 +1606,25 @@ describe('checkToolCallApproval enforces the dispatched tool and deny lists', ()
     } as never);
   });
 
+  it.each([
+    ['core__send_email', '{}', true],
+    ['use_tool', '{"tool_name":"core.send_email","arguments":{}}', true],
+    ['use_tool', '{"tool_name":"send_email","arguments":{}}', true],
+    ['plugin__other__send_email', '{}', false],
+  ])('an owner who allowed the email tool: %s %s → %s', async (name, args, approved) => {
+    mockGetUserConfig.mockReturnValue({
+      level: 2,
+      dailyBudget: 10,
+      dailySpend: 0,
+      allowedTools: ['core.send_email', 'send_email'],
+      blockedTools: [],
+      blockedCategories: [],
+      confirmationRequired: ['send_email'],
+    } as never);
+    const result = await checkToolCallApproval(USER_ID, { id: 't', name, arguments: args });
+    expect(result.approved).toBe(approved);
+  });
+
   const useTool = (toolName: string, args: Record<string, unknown> = {}) =>
     makeToolCall('use_tool', JSON.stringify({ tool_name: toolName, arguments: args }));
 

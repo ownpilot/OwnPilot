@@ -852,6 +852,16 @@ describe('AutonomyEngine pulse agent', () => {
     );
   });
 
+  it("follows the owner's autonomy settings: a tool that needs confirmation does not run", async () => {
+    plan = [useTool('core.send_email'), useTool('core.send_user_notification')];
+    const result = await runPulse();
+
+    expect(executed).toEqual(['core.send_user_notification']);
+    expect(summary(result).sort()).toEqual(
+      ['send_email:false:skipped', 'send_notification:true'].sort()
+    );
+  });
+
   it('enforces action cooldowns at tool-call time', async () => {
     settings.set('pulse.lastActionTimes', {
       create_memory: new Date(Date.now() - 60_000).toISOString(),

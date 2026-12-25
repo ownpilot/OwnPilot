@@ -27,6 +27,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- Scheduled tasks, plan steps, Pulse, live chat over WebSocket and the simple channel reply path now follow your autonomy settings. They ran tools without looking at blocked tools, the confirmation list or the risk level; only chat, channels and trigger chats did. Where nobody can be asked, a tool that needs confirmation is refused. With the default settings a scheduled task can therefore no longer send email: to permit it, add `core.send_email` and `send_email` to the allowed tools on the Autonomy page.
+
 ### Changed
 
 - **Cheaper long conversations** — requests now keep a stable prefix, so providers can serve most of the history from their cache. History is capped at 60K tokens and older messages are summarized automatically, in web chat, channels and autonomous agents.

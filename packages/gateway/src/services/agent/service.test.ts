@@ -255,6 +255,7 @@ vi.mock('./cache.js', () => ({
   lruGet: (...args: unknown[]) => mockLruGet(...(args as [Map<string, unknown>, string])),
   createApprovalCallback: (...args: unknown[]) => mockCreateApprovalCallback(...args),
   createSoulAwareApprovalCallback: vi.fn(() => vi.fn()),
+  checkOwnerApproval: vi.fn(async () => ({ approved: true })),
   getProviderApiKey: (...args: unknown[]) => mockGetProviderApiKey(...(args as [string])),
   loadProviderConfig: (...args: unknown[]) => mockLoadProviderConfig(...(args as [string])),
   resolveContextWindow: (...args: unknown[]) =>
@@ -2524,6 +2525,21 @@ describe('extended branch coverage', () => {
   });
 
   // ── Lines 160, 203: filter callbacks when tool definitions non-empty ──
+
+  it("gives both kinds of agent the owner's approval check as their default", async () => {
+    const { checkOwnerApproval } = await import('./cache.js');
+    mockCreateAgent.mockReturnValue(makeMockAgent().agent);
+    mockCreateAgent.mockClear();
+    mockLruGet.mockReturnValue(undefined);
+
+    await mod.getOrCreateAgentInstance(makeAgentRecord());
+    await mod.getOrCreateChatAgent('openai', 'gpt-test');
+
+    const hooks = mockCreateAgent.mock.calls.map(
+      (call) => (call[0] as { onBeforeToolCall?: unknown }).onBeforeToolCall
+    );
+    expect(hooks).toEqual([checkOwnerApproval, checkOwnerApproval]);
+  });
 
   it('runs tool filter callback for non-empty coreToolDefs in createAgentFromRecord', async () => {
     const agentTools = await import('../../tools/agent-tool-registry.js');

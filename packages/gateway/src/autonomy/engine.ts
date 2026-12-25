@@ -606,6 +606,7 @@ export class AutonomyEngine implements IPulseService {
     const toolCalls: PulseToolCallRecord[] = [];
     try {
       const { getOrCreateChatAgent } = await import('../services/agent/service.js');
+      const { checkOwnerApproval } = await import('../services/agent/cache.js');
       const resolved = await getLLMRouter().pick({ process: 'pulse' });
       if (!resolved.provider || !resolved.model) {
         throw new Error(
@@ -644,7 +645,8 @@ export class AutonomyEngine implements IPulseService {
 
       // Run agent — it uses tools freely (send_user_notification, memory, weather, etc.),
       // except actions the user's directives disable or that are cooling down: those
-      // are enforced here, not just described in the prompt.
+      // are enforced here, not just described in the prompt. The owner's autonomy
+      // settings apply as well.
       const blocked = new Set(directives.blockedActions);
       const result = await agent.chat(userMessage, {
         onBeforeToolCall: async (tc) => {
@@ -670,7 +672,17 @@ export class AutonomyEngine implements IPulseService {
               return { approved: false, reason };
             }
           }
-          return { approved: true };
+          const decision = await checkOwnerApproval(tc);
+          if (!decision.approved) {
+            toolCalls.push({
+              name: resolvePulseToolNames(tc).map(toPulseActionType).join(', '),
+              arguments: tc.arguments,
+              success: false,
+              skipped: true,
+              error: decision.reason ?? 'Not approved by your autonomy settings',
+            });
+          }
+          return decision;
         },
         onToolEnd: (tc, res) => {
           for (const name of resolvePulseToolNames(tc)) {

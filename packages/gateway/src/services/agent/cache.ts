@@ -30,6 +30,7 @@ import {
   AGENT_DEFAULT_TEMPERATURE,
   AGENT_DEFAULT_MAX_TURNS,
   AGENT_DEFAULT_MAX_TOOL_CALLS,
+  LOCAL_OWNER_ID,
 } from '../../config/defaults.js';
 import { getLog } from '../log.js';
 import { safeStringArray } from '../../tools/agent-tool-registry.js';
@@ -137,6 +138,20 @@ export function createApprovalCallback(): AgentConfig['requestApproval'] {
     return false;
   };
 }
+
+/**
+ * Check a tool call against the owner's autonomy settings (blocked tools,
+ * confirmation list, risk level). It is the default of every chat agent, so
+ * runs with nobody to ask (scheduled tasks, plan steps, Pulse) follow it too.
+ */
+export const checkOwnerApproval: NonNullable<AgentConfig['onBeforeToolCall']> = async (
+  toolCall
+) => {
+  // Imported on use: the orchestrator reaches back here through the trigger engine.
+  const { checkToolCallApproval } = await import('../../assistant/orchestrator.js');
+  const { approved, reason } = await checkToolCallApproval(LOCAL_OWNER_ID, toolCall);
+  return { approved, reason };
+};
 
 /**
  * Create a requestApproval callback that enforces SoulAutonomy rules.
