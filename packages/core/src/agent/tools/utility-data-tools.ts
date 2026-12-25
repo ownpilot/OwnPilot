@@ -160,7 +160,7 @@ function validateTcKimlik(tcNo: string): { valid: boolean; reason?: string } {
   // Check digit 10
   const oddSum = digits[0]! + digits[2]! + digits[4]! + digits[6]! + digits[8]!;
   const evenSum = digits[1]! + digits[3]! + digits[5]! + digits[7]!;
-  const check10 = (oddSum * 7 - evenSum) % 10;
+  const check10 = (((oddSum * 7 - evenSum) % 10) + 10) % 10;
 
   if (check10 !== digits[9]) {
     return { valid: false, reason: 'TC Kimlik checksum (digit 10) is invalid' };
