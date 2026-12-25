@@ -21,7 +21,6 @@ import {
   WS_CLOSE_SESSION_TIMEOUT,
   WS_RATE_LIMIT_MESSAGES_PER_SEC,
   WS_RATE_LIMIT_BURST,
-  WS_MAX_METADATA_VALUE_BYTES,
   // Scheduler
   SCHEDULER_DEFAULT_TIMEOUT_MS,
   // Triggers
@@ -128,10 +127,6 @@ describe('defaults — exact values', () => {
 
     it('WS_RATE_LIMIT_BURST equals 50', () => {
       expect(WS_RATE_LIMIT_BURST).toBe(50);
-    });
-
-    it('WS_MAX_METADATA_VALUE_BYTES equals 1_024', () => {
-      expect(WS_MAX_METADATA_VALUE_BYTES).toBe(1_024);
     });
   });
 
@@ -338,7 +333,6 @@ describe('defaults — types', () => {
       ['WS_CLOSE_SESSION_TIMEOUT', WS_CLOSE_SESSION_TIMEOUT],
       ['WS_RATE_LIMIT_MESSAGES_PER_SEC', WS_RATE_LIMIT_MESSAGES_PER_SEC],
       ['WS_RATE_LIMIT_BURST', WS_RATE_LIMIT_BURST],
-      ['WS_MAX_METADATA_VALUE_BYTES', WS_MAX_METADATA_VALUE_BYTES],
       ['SCHEDULER_DEFAULT_TIMEOUT_MS', SCHEDULER_DEFAULT_TIMEOUT_MS],
       ['TRIGGER_POLL_INTERVAL_MS', TRIGGER_POLL_INTERVAL_MS],
       ['TRIGGER_CONDITION_CHECK_MS', TRIGGER_CONDITION_CHECK_MS],
@@ -416,7 +410,6 @@ describe('defaults — types', () => {
       WS_CLOSE_SESSION_TIMEOUT,
       WS_RATE_LIMIT_MESSAGES_PER_SEC,
       WS_RATE_LIMIT_BURST,
-      WS_MAX_METADATA_VALUE_BYTES,
       SCHEDULER_DEFAULT_TIMEOUT_MS,
       TRIGGER_POLL_INTERVAL_MS,
       TRIGGER_CONDITION_CHECK_MS,
@@ -564,7 +557,6 @@ describe('defaults — sensible ranges', () => {
       ['DB_POOL_MAX', DB_POOL_MAX],
       ['WS_MAX_CONNECTIONS', WS_MAX_CONNECTIONS],
       ['WS_MAX_PAYLOAD_BYTES', WS_MAX_PAYLOAD_BYTES],
-      ['WS_MAX_METADATA_VALUE_BYTES', WS_MAX_METADATA_VALUE_BYTES],
       ['WS_RATE_LIMIT_MESSAGES_PER_SEC', WS_RATE_LIMIT_MESSAGES_PER_SEC],
       ['WS_RATE_LIMIT_BURST', WS_RATE_LIMIT_BURST],
       ['PLAN_MAX_STALL', PLAN_MAX_STALL],
@@ -796,10 +788,6 @@ describe('defaults — constraint relationships', () => {
     expect(AGENT_DEFAULT_MAX_TOOL_CALLS).toBeGreaterThan(AGENT_DEFAULT_MAX_TURNS);
   });
 
-  it('TOOL_ARGS_MAX_SIZE is larger than WS_MAX_METADATA_VALUE_BYTES', () => {
-    expect(TOOL_ARGS_MAX_SIZE).toBeGreaterThan(WS_MAX_METADATA_VALUE_BYTES);
-  });
-
   it('DB_CONNECT_TIMEOUT_MS is less than DB_IDLE_TIMEOUT_MS', () => {
     expect(DB_CONNECT_TIMEOUT_MS).toBeLessThan(DB_IDLE_TIMEOUT_MS);
   });
@@ -832,7 +820,6 @@ describe('defaults — export completeness', () => {
     ['WS_CLOSE_SESSION_TIMEOUT', WS_CLOSE_SESSION_TIMEOUT],
     ['WS_RATE_LIMIT_MESSAGES_PER_SEC', WS_RATE_LIMIT_MESSAGES_PER_SEC],
     ['WS_RATE_LIMIT_BURST', WS_RATE_LIMIT_BURST],
-    ['WS_MAX_METADATA_VALUE_BYTES', WS_MAX_METADATA_VALUE_BYTES],
     // Scheduler
     ['SCHEDULER_DEFAULT_TIMEOUT_MS', SCHEDULER_DEFAULT_TIMEOUT_MS],
     // Triggers
@@ -889,8 +876,8 @@ describe('defaults — export completeness', () => {
     ['EMBEDDING_QUEUE_MAX_SIZE', EMBEDDING_QUEUE_MAX_SIZE],
   ];
 
-  it('exports exactly 53 constants', () => {
-    expect(allExports).toHaveLength(53);
+  it('exports exactly 52 constants', () => {
+    expect(allExports).toHaveLength(52);
   });
 
   allExports.forEach(([name, value]) => {

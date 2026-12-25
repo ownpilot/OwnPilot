@@ -501,7 +501,7 @@ The API server built on [Hono](https://hono.dev/). Handles HTTP/WebSocket commun
 | **Configuration**      | `settings.ts`, `config-services.ts`, `ui-auth.ts`                                                                                                                                 |
 | **System**             | `health.ts`, `dashboard.ts`, `costs.ts`, `audit.ts`, `debug.ts`, `database.ts`, `profile.ts`, `workspaces.ts`, `file-workspaces.ts`, `execution-permissions.ts`, `error-codes.ts` |
 
-**Services (181 files; 15 registered via ServiceRegistry):** MessageBus, ConfigCenter, ToolExecutor, ProviderService, McpClientService, McpServerService, ExtensionService, ComposioService, EmbeddingService, HeartbeatService, AuditService, PluginService, MemoryService, GoalService, TriggerService, PlanService, WorkspaceService, DatabaseService, SessionService, LogService, ResourceService, LocalDiscovery, WorkflowService, AgentSkillsParser, CodingAgentService, CodingAgentSessions, CliToolService, CliToolsDiscovery, ModelRouting, ExecutionApproval, ClawManager, ClawRunner, ChannelVerificationService, ArtifactService, ArtifactDataResolver, VoiceService, BrowserService, EdgeService, EdgeMqttClient, SoulService, CrewService, AgentMessagesService, and more.
+**Services (181 files; 15 registered via ServiceRegistry):** MessageBus, ConfigCenter, ToolExecutor, ProviderService, McpClientService, McpServerService, ExtensionService, ComposioService, EmbeddingService, HeartbeatService, AuditService, PluginService, MemoryService, GoalService, TriggerService, PlanService, DatabaseService, SessionService, LogService, ResourceService, LocalDiscovery, WorkflowService, AgentSkillsParser, CodingAgentService, CodingAgentSessions, CliToolService, CliToolsDiscovery, ModelRouting, ExecutionApproval, ClawManager, ClawRunner, ChannelVerificationService, ArtifactService, ArtifactDataResolver, VoiceService, BrowserService, EdgeService, EdgeMqttClient, SoulService, CrewService, AgentMessagesService, and more.
 
 **Repositories (73):** a representative sample — agents, conversations, messages, tasks, notes, bookmarks, calendar, contacts, memories, goals, triggers, plans, expenses, custom-data, custom-tools, plugins, channels, channel-messages, channel-users, channel-sessions, channel-verification, costs, settings, config-services, pomodoro, habits, captures, workspaces, model-configs, execution-permissions, logs, mcp-servers, extensions, local-providers, heartbeats, embedding-cache, workflows, autonomy-log, coding-agent-results, cli-providers, cli-tool-policies, claws, artifacts, channel-bridges, browser-workflows, edge-devices, edge-commands, edge-telemetry, souls, crews, agent-messages, and more.
 
@@ -1408,18 +1408,16 @@ Fixed window algorithm with configurable window (default 60s), max requests (def
 
 Real-time broadcasts via WebSocket at `ws://localhost:8080/ws` (attached to the HTTP server, same port):
 
-| Event                     | Description                                       |
-| ------------------------- | ------------------------------------------------- |
-| `data:changed`            | CRUD mutation on any entity (tasks, notes, etc.)  |
-| `chat:stream:*`           | Streaming response chunks                         |
-| `tool:start/progress/end` | Tool execution lifecycle                          |
-| `channel:message`         | Incoming channel message (Telegram, WhatsApp)     |
-| `channel:status`          | Channel connection/disconnection status change    |
-| `channel:user:*`          | User events (first_seen, pending, blocked, etc.)  |
-| `trigger:executed`        | Trigger execution result                          |
-| `coding-agent:session:*`  | Coding agent session lifecycle and output         |
-| `pulse:activity`          | Pulse system proactive activity                   |
-| `claw:*`                  | Claw lifecycle, cycle results, output, escalation |
+| Event                    | Description                                       |
+| ------------------------ | ------------------------------------------------- |
+| `data:changed`           | CRUD mutation on any entity (tasks, notes, etc.)  |
+| `channel:message`        | Incoming channel message (Telegram, WhatsApp)     |
+| `channel:status`         | Channel connection/disconnection status change    |
+| `channel:user:*`         | User events (first_seen, pending, blocked, etc.)  |
+| `trigger:executed`       | Trigger execution result                          |
+| `coding-agent:session:*` | Coding agent session lifecycle and output         |
+| `pulse:activity`         | Pulse system proactive activity                   |
+| `claw:*`                 | Claw lifecycle, cycle results, output, escalation |
 
 ### Response Format
 

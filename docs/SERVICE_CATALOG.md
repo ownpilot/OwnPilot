@@ -195,23 +195,22 @@ Quality ratings:
 
 ## 15. Infrastructure
 
-| Service                  | Lines | Responsibility                                                                           |
-| ------------------------ | ----- | ---------------------------------------------------------------------------------------- |
-| `log`                    | 10    | Re-export of `getLog()` from @ownpilot/core.                                             |
-| `log-service-impl`       | 114   | LogService implementation. JSON (production) or colored text (dev) output.               |
-| `audit-service-impl`     | 106   | Audit trail logger implementation.                                                       |
-| `session-service-impl`   | 218   | Session lifecycle: CRUD, channel index, auto-cleanup interval.                           |
-| `ui-session`             | 206   | UI WebSocket session management. Chat state, typing indicators.                          |
-| `message-bus-impl`       | 227   | Middleware-based message processing pipeline. Named middleware chain.                    |
-| `resource-registry`      | 225   | Named resource registry (key-value store for services).                                  |
-| `resource-service-impl`  | 72    | Pass-through adapter for resource registry.                                              |
-| `plugin-service-impl`    | 94    | Plugin lifecycle management.                                                             |
-| `workspace-service-impl` | 125   | Workspace CRUD operations.                                                               |
-| `pairing-service`        | 213   | Channel ownership via rotating one-time pairing keys. Pretty-prints setup banner to CLI. |
-| `local-discovery`        | 378   | Discover local AI providers (Ollama, LM Studio, etc.) via network scanning.              |
-| `channel-asset-store`    | 145   | Media/file storage for channel messages.                                                 |
-| `service-helpers`        | 23    | Registry access helpers.                                                                 |
-| `model-routing`          | 296   | (Listed in AI Chat section above)                                                        |
+| Service                 | Lines | Responsibility                                                                           |
+| ----------------------- | ----- | ---------------------------------------------------------------------------------------- |
+| `log`                   | 10    | Re-export of `getLog()` from @ownpilot/core.                                             |
+| `log-service-impl`      | 114   | LogService implementation. JSON (production) or colored text (dev) output.               |
+| `audit-service-impl`    | 106   | Audit trail logger implementation.                                                       |
+| `session-service-impl`  | 218   | Session lifecycle: CRUD, channel index, auto-cleanup interval.                           |
+| `ui-session`            | 206   | UI WebSocket session management. Chat state, typing indicators.                          |
+| `message-bus-impl`      | 227   | Middleware-based message processing pipeline. Named middleware chain.                    |
+| `resource-registry`     | 225   | Named resource registry (key-value store for services).                                  |
+| `resource-service-impl` | 72    | Pass-through adapter for resource registry.                                              |
+| `plugin-service-impl`   | 94    | Plugin lifecycle management.                                                             |
+| `pairing-service`       | 213   | Channel ownership via rotating one-time pairing keys. Pretty-prints setup banner to CLI. |
+| `local-discovery`       | 378   | Discover local AI providers (Ollama, LM Studio, etc.) via network scanning.              |
+| `channel-asset-store`   | 145   | Media/file storage for channel messages.                                                 |
+| `service-helpers`       | 23    | Registry access helpers.                                                                 |
+| `model-routing`         | 296   | (Listed in AI Chat section above)                                                        |
 
 **Quality**: OK.
 

@@ -15,9 +15,6 @@ const mockSessionManager = {
   removeBySocket: vi.fn(),
   broadcast: vi.fn(() => 3),
   cleanup: vi.fn(() => 0),
-  subscribeToChannel: vi.fn(),
-  unsubscribeFromChannel: vi.fn(),
-  setMetadata: vi.fn(),
   get: vi.fn(),
 };
 
@@ -25,7 +22,6 @@ const mockClientHandler = {
   handle: vi.fn(),
   has: vi.fn(() => true),
   process: vi.fn(() => Promise.resolve()),
-  clear: vi.fn(),
 };
 
 const mockWss = {
@@ -34,17 +30,6 @@ const mockWss = {
   close: vi.fn((cb?: (err?: Error) => void) => cb?.()),
   handleUpgrade: vi.fn(),
   emit: vi.fn(),
-};
-
-/** Mock channel service instance */
-const mockChannelServiceInst = {
-  connect: vi.fn(async () => {}),
-  disconnect: vi.fn(async () => {}),
-  send: vi.fn(async () => 'msg-1'),
-  getChannel: vi.fn(() => ({ getPlatform: () => 'test-platform', getStatus: () => 'connected' })),
-  listChannels: vi.fn(
-    () => [] as Array<{ pluginId: string; platform: string; name: string; status: string }>
-  ),
 };
 
 /** Mock event system for setupLegacyEventForwarding */
@@ -97,17 +82,8 @@ vi.mock('./events.js', () => {
     handle = mockClientHandler.handle;
     has = mockClientHandler.has;
     process = mockClientHandler.process;
-    clear = mockClientHandler.clear;
   }
   return { ClientEventHandler: MockClientEventHandler };
-});
-
-vi.mock('@ownpilot/core/channels', async (importOriginal) => {
-  const actual = await importOriginal<Record<string, unknown>>();
-  return {
-    ...actual,
-    getChannelService: vi.fn(() => mockChannelServiceInst),
-  };
 });
 
 vi.mock('@ownpilot/core/events', async (importOriginal) => {
@@ -117,11 +93,6 @@ vi.mock('@ownpilot/core/events', async (importOriginal) => {
     getEventSystem: vi.fn(() => mockEventSystem),
   };
 });
-
-vi.mock('../services/agent/service.js', () => ({
-  getOrCreateDefaultAgent: vi.fn(),
-  isDemoMode: vi.fn(),
-}));
 
 vi.mock('../routes/helpers.js', () => ({
   getErrorMessage: vi.fn((e: unknown) => (e instanceof Error ? e.message : 'Unknown error')),
@@ -251,14 +222,6 @@ describe('WSGateway', () => {
     vi.mocked(validateSession).mockResolvedValue(false);
 
     // Restore channel service defaults
-    mockChannelServiceInst.connect.mockResolvedValue(undefined);
-    mockChannelServiceInst.disconnect.mockResolvedValue(undefined);
-    mockChannelServiceInst.send.mockResolvedValue('msg-1');
-    mockChannelServiceInst.getChannel.mockReturnValue({
-      getPlatform: () => 'test-platform',
-      getStatus: () => 'connected',
-    });
-    mockChannelServiceInst.listChannels.mockReturnValue([]);
 
     // Re-import to get a fresh module
     const mod = await import('./server.js');
@@ -847,7 +810,7 @@ describe('WSGateway', () => {
       const messageHandler = await setupAndGetMessageHandler();
 
       messageHandler(
-        Buffer.from(JSON.stringify({ type: 'chat:send', payload: { content: 'hi' } }))
+        Buffer.from(JSON.stringify({ type: 'session:pong', payload: { timestamp: 1 } }))
       );
 
       expect(mockSessionManager.send).toHaveBeenCalledWith('session-1', 'connection:error', {
@@ -889,7 +852,8 @@ describe('WSGateway', () => {
       });
     });
 
-    it('sends UNKNOWN_EVENT for invalid event types', async () => {
+    it('sends UNKNOWN_EVENT for a type without a handler', async () => {
+      mockClientHandler.has.mockReturnValue(false);
       const messageHandler = await setupAndGetMessageHandler();
 
       messageHandler(
@@ -910,11 +874,15 @@ describe('WSGateway', () => {
     it('processes valid events through clientHandler', async () => {
       const messageHandler = await setupAndGetMessageHandler();
 
-      const payload = { content: 'hello' };
-      messageHandler(Buffer.from(JSON.stringify({ type: 'chat:send', payload })));
+      const payload = { pattern: 'claw.*' };
+      messageHandler(Buffer.from(JSON.stringify({ type: 'event:subscribe', payload })));
 
-      expect(mockClientHandler.has).toHaveBeenCalledWith('chat:send');
-      expect(mockClientHandler.process).toHaveBeenCalledWith('chat:send', payload, 'session-1');
+      expect(mockClientHandler.has).toHaveBeenCalledWith('event:subscribe');
+      expect(mockClientHandler.process).toHaveBeenCalledWith(
+        'event:subscribe',
+        payload,
+        'session-1'
+      );
     });
 
     it('touches session on valid message', async () => {
@@ -924,21 +892,10 @@ describe('WSGateway', () => {
       mockSessionManager.touch.mockClear();
 
       messageHandler(
-        Buffer.from(JSON.stringify({ type: 'chat:send', payload: { content: 'hi' } }))
+        Buffer.from(JSON.stringify({ type: 'session:pong', payload: { timestamp: 1 } }))
       );
 
       expect(mockSessionManager.touch).toHaveBeenCalledWith('session-1');
-    });
-
-    it('does not process when clientHandler has no handler', async () => {
-      mockClientHandler.has.mockReturnValue(false);
-      const messageHandler = await setupAndGetMessageHandler();
-
-      messageHandler(
-        Buffer.from(JSON.stringify({ type: 'chat:send', payload: { content: 'hi' } }))
-      );
-
-      expect(mockClientHandler.process).not.toHaveBeenCalled();
     });
   });
 
@@ -1166,60 +1123,6 @@ describe('WSGateway', () => {
   });
 
   // =========================================================================
-  // VALID_CLIENT_EVENTS coverage
-  // =========================================================================
-  describe('VALID_CLIENT_EVENTS (via handleMessage)', () => {
-    async function setupAndGetMessageHandler(): Promise<(data: RawData) => void> {
-      const gw = new WSGateway();
-      gw.start();
-
-      const connectionHandler = getConnectionHandler();
-      const socket = createMockSocket();
-      const request = createMockRequest('/');
-      await connectionHandler(socket, request);
-
-      return getSocketHandler(socket, 'message') as (data: RawData) => void;
-    }
-
-    const validEvents = [
-      'chat:send',
-      'chat:stop',
-      'chat:retry',
-      'channel:connect',
-      'channel:disconnect',
-      'channel:subscribe',
-      'channel:unsubscribe',
-      'channel:send',
-      'channel:list',
-      'workspace:create',
-      'workspace:switch',
-      'workspace:delete',
-      'workspace:list',
-      'agent:configure',
-      'agent:stop',
-      'tool:cancel',
-      'session:ping',
-      'session:pong',
-    ];
-
-    it.each(validEvents)('accepts %s as a valid event type', async (eventType) => {
-      const messageHandler = await setupAndGetMessageHandler();
-
-      // Clear prior send calls from connection:ready
-      mockSessionManager.send.mockClear();
-
-      messageHandler(Buffer.from(JSON.stringify({ type: eventType, payload: {} })));
-
-      // Should not get an UNKNOWN_EVENT error
-      const errorCalls = mockSessionManager.send.mock.calls.filter(
-        (c: unknown[]) =>
-          c[1] === 'connection:error' && (c[2] as { code: string }).code === 'UNKNOWN_EVENT'
-      );
-      expect(errorCalls).toHaveLength(0);
-    });
-  });
-
-  // =========================================================================
   // setupClientHandlers (tested via handler registration and invocation)
   // =========================================================================
   describe('setupClientHandlers', () => {
@@ -1229,24 +1132,17 @@ describe('WSGateway', () => {
       // clientHandler.handle is called once per event type in the constructor
       const registeredTypes = mockClientHandler.handle.mock.calls.map((call: unknown[]) => call[0]);
 
-      expect(registeredTypes).toContain('chat:send');
-      expect(registeredTypes).toContain('chat:stop');
-      expect(registeredTypes).toContain('chat:retry');
-      expect(registeredTypes).toContain('channel:connect');
-      expect(registeredTypes).toContain('channel:disconnect');
-      expect(registeredTypes).toContain('channel:subscribe');
-      expect(registeredTypes).toContain('channel:unsubscribe');
-      expect(registeredTypes).toContain('channel:send');
-      expect(registeredTypes).toContain('channel:list');
-      expect(registeredTypes).toContain('workspace:create');
-      expect(registeredTypes).toContain('workspace:switch');
-      expect(registeredTypes).toContain('workspace:delete');
-      expect(registeredTypes).toContain('workspace:list');
-      expect(registeredTypes).toContain('agent:configure');
-      expect(registeredTypes).toContain('agent:stop');
-      expect(registeredTypes).toContain('tool:cancel');
-      expect(registeredTypes).toContain('session:ping');
-      expect(registeredTypes).toContain('session:pong');
+      expect(registeredTypes.sort()).toEqual([
+        'coding-agent:input',
+        'coding-agent:resize',
+        'coding-agent:subscribe',
+        'event:publish',
+        'event:subscribe',
+        'event:unsubscribe',
+        'session:ping',
+        'session:pong',
+        'webchat:message',
+      ]);
     });
 
     /**
@@ -1259,235 +1155,6 @@ describe('WSGateway', () => {
       if (!call) throw new Error(`No handler registered for ${eventType}`);
       return call[1] as (data: unknown, sessionId?: string) => Promise<void>;
     }
-
-    describe('chat:stop handler', () => {
-      it('sends system notification when sessionId is present', async () => {
-        const _gw = new WSGateway();
-        const handler = getRegisteredHandler('chat:stop');
-
-        await handler({}, 'session-1');
-
-        expect(mockSessionManager.send).toHaveBeenCalledWith('session-1', 'system:notification', {
-          type: 'info',
-          message: 'Chat stopped',
-        });
-      });
-
-      it('does nothing when sessionId is absent', async () => {
-        const _gw = new WSGateway();
-        const handler = getRegisteredHandler('chat:stop');
-
-        mockSessionManager.send.mockClear();
-        await handler({}, undefined);
-
-        expect(mockSessionManager.send).not.toHaveBeenCalled();
-      });
-    });
-
-    describe('chat:retry handler', () => {
-      it('sends retry notification', async () => {
-        const _gw = new WSGateway();
-        const handler = getRegisteredHandler('chat:retry');
-
-        await handler({}, 'session-1');
-
-        expect(mockSessionManager.send).toHaveBeenCalledWith('session-1', 'system:notification', {
-          type: 'info',
-          message: 'Retrying message...',
-        });
-      });
-    });
-
-    describe('channel:subscribe handler', () => {
-      it('subscribes session to channel and sends success notification', async () => {
-        const _gw = new WSGateway();
-        const handler = getRegisteredHandler('channel:subscribe');
-        mockSessionManager.subscribeToChannel.mockReturnValue(true);
-
-        await handler({ channelId: 'ch-1' }, 'session-1');
-
-        expect(mockSessionManager.subscribeToChannel).toHaveBeenCalledWith('session-1', 'ch-1');
-        expect(mockSessionManager.send).toHaveBeenCalledWith('session-1', 'system:notification', {
-          type: 'success',
-          message: 'Subscribed to channel ch-1',
-        });
-      });
-
-      it('sends error notification when subscribe fails', async () => {
-        const _gw = new WSGateway();
-        const handler = getRegisteredHandler('channel:subscribe');
-        mockSessionManager.subscribeToChannel.mockReturnValue(false);
-
-        await handler({ channelId: 'ch-1' }, 'session-1');
-
-        expect(mockSessionManager.send).toHaveBeenCalledWith('session-1', 'system:notification', {
-          type: 'error',
-          message: 'Failed to subscribe',
-        });
-      });
-    });
-
-    describe('channel:unsubscribe handler', () => {
-      it('unsubscribes session from channel', async () => {
-        const _gw = new WSGateway();
-        const handler = getRegisteredHandler('channel:unsubscribe');
-        mockSessionManager.unsubscribeFromChannel.mockReturnValue(true);
-
-        await handler({ channelId: 'ch-1' }, 'session-1');
-
-        expect(mockSessionManager.unsubscribeFromChannel).toHaveBeenCalledWith('session-1', 'ch-1');
-        expect(mockSessionManager.send).toHaveBeenCalledWith('session-1', 'system:notification', {
-          type: 'success',
-          message: 'Unsubscribed from channel ch-1',
-        });
-      });
-
-      it('sends error notification when unsubscribe fails', async () => {
-        const _gw = new WSGateway();
-        const handler = getRegisteredHandler('channel:unsubscribe');
-        mockSessionManager.unsubscribeFromChannel.mockReturnValue(false);
-
-        await handler({ channelId: 'ch-1' }, 'session-1');
-
-        expect(mockSessionManager.send).toHaveBeenCalledWith('session-1', 'system:notification', {
-          type: 'error',
-          message: 'Failed to unsubscribe',
-        });
-      });
-    });
-
-    describe('workspace:create handler', () => {
-      it('sends workspace:created event', async () => {
-        const _gw = new WSGateway();
-        const handler = getRegisteredHandler('workspace:create');
-
-        await handler({ name: 'My Workspace', channels: ['ch-1'] }, 'session-1');
-
-        expect(mockSessionManager.send).toHaveBeenCalledWith(
-          'session-1',
-          'workspace:created',
-          expect.objectContaining({
-            workspace: expect.objectContaining({
-              name: 'My Workspace',
-              channels: ['ch-1'],
-            }),
-          })
-        );
-      });
-
-      it('defaults channels to empty array', async () => {
-        const _gw = new WSGateway();
-        const handler = getRegisteredHandler('workspace:create');
-
-        await handler({ name: 'Bare Workspace' }, 'session-1');
-
-        expect(mockSessionManager.send).toHaveBeenCalledWith(
-          'session-1',
-          'workspace:created',
-          expect.objectContaining({
-            workspace: expect.objectContaining({
-              channels: [], // data.channels defaults to empty array
-            }),
-          })
-        );
-      });
-    });
-
-    describe('workspace:switch handler', () => {
-      it('sets metadata and sends notification', async () => {
-        const _gw = new WSGateway();
-        const handler = getRegisteredHandler('workspace:switch');
-
-        await handler({ workspaceId: 'ws-1' }, 'session-1');
-
-        expect(mockSessionManager.setMetadata).toHaveBeenCalledWith(
-          'session-1',
-          'currentWorkspace',
-          'ws-1'
-        );
-        expect(mockSessionManager.send).toHaveBeenCalledWith('session-1', 'system:notification', {
-          type: 'success',
-          message: 'Switched to workspace ws-1',
-        });
-      });
-    });
-
-    describe('workspace:delete handler', () => {
-      it('sends workspace:deleted event', async () => {
-        const _gw = new WSGateway();
-        const handler = getRegisteredHandler('workspace:delete');
-
-        await handler({ workspaceId: 'ws-1' }, 'session-1');
-
-        expect(mockSessionManager.send).toHaveBeenCalledWith('session-1', 'workspace:deleted', {
-          workspaceId: 'ws-1',
-        });
-      });
-    });
-
-    describe('workspace:list handler', () => {
-      it('sends notification with workspace list', async () => {
-        const _gw = new WSGateway();
-        const handler = getRegisteredHandler('workspace:list');
-
-        await handler({}, 'session-1');
-
-        expect(mockSessionManager.send).toHaveBeenCalledWith('session-1', 'system:notification', {
-          type: 'info',
-          message: 'Workspaces: []',
-        });
-      });
-    });
-
-    describe('agent:configure handler', () => {
-      it('sets metadata and sends agent state', async () => {
-        const _gw = new WSGateway();
-        const handler = getRegisteredHandler('agent:configure');
-        const config = { provider: 'openai', model: 'gpt-4o' };
-
-        await handler(config, 'session-1');
-
-        expect(mockSessionManager.setMetadata).toHaveBeenCalledWith(
-          'session-1',
-          'agentConfig',
-          config
-        );
-        expect(mockSessionManager.send).toHaveBeenCalledWith('session-1', 'agent:state', {
-          agentId: 'default',
-          state: 'idle',
-        });
-      });
-    });
-
-    describe('agent:stop handler', () => {
-      it('sends agent idle state', async () => {
-        const _gw = new WSGateway();
-        const handler = getRegisteredHandler('agent:stop');
-
-        await handler({}, 'session-1');
-
-        expect(mockSessionManager.send).toHaveBeenCalledWith('session-1', 'agent:state', {
-          agentId: 'default',
-          state: 'idle',
-        });
-      });
-    });
-
-    describe('tool:cancel handler', () => {
-      it('sends tool:end event with cancellation', async () => {
-        const _gw = new WSGateway();
-        const handler = getRegisteredHandler('tool:cancel');
-
-        await handler({ toolId: 'tool-abc' }, 'session-1');
-
-        expect(mockSessionManager.send).toHaveBeenCalledWith('session-1', 'tool:end', {
-          sessionId: 'session-1',
-          toolId: 'tool-abc',
-          result: null,
-          error: 'Cancelled by user',
-        });
-      });
-    });
 
     describe('session:ping handler', () => {
       it('sends connection:ping back', async () => {
@@ -1728,7 +1395,7 @@ describe('WSGateway', () => {
       mockSessionManager.send.mockClear();
 
       messageHandler(
-        Buffer.from(JSON.stringify({ type: 'chat:send', payload: { content: 'hi' } }))
+        Buffer.from(JSON.stringify({ type: 'session:pong', payload: { timestamp: 1 } }))
       );
 
       // The error is caught asynchronously, so we need to wait
@@ -2077,472 +1744,6 @@ describe('WSGateway', () => {
   });
 
   // =========================================================================
-  // chat:send handler
-  // =========================================================================
-  describe('chat:send handler', () => {
-    function getRegisteredHandler(
-      eventType: string
-    ): (data: unknown, sessionId?: string) => Promise<void> {
-      const call = mockClientHandler.handle.mock.calls.find((c: unknown[]) => c[0] === eventType);
-      if (!call) throw new Error(`No handler registered for ${eventType}`);
-      return call[1] as (data: unknown, sessionId?: string) => Promise<void>;
-    }
-
-    it('sends demo response chunks when isDemoMode returns true', async () => {
-      const agentsMod = await import('../routes/agents/index.js');
-      (agentsMod.getOrCreateDefaultAgent as ReturnType<typeof vi.fn>).mockResolvedValue({
-        chat: vi.fn(),
-      });
-      (agentsMod.isDemoMode as ReturnType<typeof vi.fn>).mockResolvedValue(true);
-
-      const _gw = new WSGateway();
-      const handler = getRegisteredHandler('chat:send');
-
-      const handlerPromise = handler({ content: 'hello' }, 'session-1');
-      await vi.advanceTimersByTimeAsync(10000);
-      await handlerPromise;
-
-      expect(mockSessionManager.send).toHaveBeenCalledWith(
-        'session-1',
-        'chat:stream:start',
-        expect.anything()
-      );
-      expect(mockSessionManager.send).toHaveBeenCalledWith(
-        'session-1',
-        'chat:stream:chunk',
-        expect.anything()
-      );
-      expect(mockSessionManager.send).toHaveBeenCalledWith(
-        'session-1',
-        'chat:stream:end',
-        expect.anything()
-      );
-      expect(mockSessionManager.send).toHaveBeenCalledWith(
-        'session-1',
-        'chat:message',
-        expect.anything()
-      );
-    });
-
-    it('escapes HTML in demo mode content (covers escapeHtml)', async () => {
-      const agentsMod = await import('../routes/agents/index.js');
-      (agentsMod.getOrCreateDefaultAgent as ReturnType<typeof vi.fn>).mockResolvedValue({
-        chat: vi.fn(),
-      });
-      (agentsMod.isDemoMode as ReturnType<typeof vi.fn>).mockResolvedValue(true);
-
-      const _gw = new WSGateway();
-      const handler = getRegisteredHandler('chat:send');
-
-      const handlerPromise = handler({ content: '<script>alert("xss")</script>' }, 'session-1');
-      await vi.advanceTimersByTimeAsync(10000);
-      await handlerPromise;
-
-      const streamEndCall = (mockSessionManager.send as ReturnType<typeof vi.fn>).mock.calls.find(
-        (c: unknown[]) => c[1] === 'chat:stream:end'
-      );
-      const fullContent = (streamEndCall![2] as { fullContent: string }).fullContent;
-      expect(fullContent).not.toContain('<script>');
-      expect(fullContent).toContain('&lt;script&gt;');
-    });
-
-    it('does nothing in demo mode when sessionId is undefined', async () => {
-      const agentsMod = await import('../routes/agents/index.js');
-      (agentsMod.getOrCreateDefaultAgent as ReturnType<typeof vi.fn>).mockResolvedValue({
-        chat: vi.fn(),
-      });
-      (agentsMod.isDemoMode as ReturnType<typeof vi.fn>).mockResolvedValue(true);
-
-      const _gw = new WSGateway();
-      const handler = getRegisteredHandler('chat:send');
-
-      const handlerPromise = handler({ content: 'test' }, undefined);
-      await vi.advanceTimersByTimeAsync(5000);
-      await handlerPromise;
-
-      const streamStartCalls = (
-        mockSessionManager.send as ReturnType<typeof vi.fn>
-      ).mock.calls.filter((c: unknown[]) => c[1] === 'chat:stream:start');
-      expect(streamStartCalls).toHaveLength(0);
-    });
-
-    it('processes with real agent and sends stream:end with final content', async () => {
-      const agentsMod = await import('../routes/agents/index.js');
-      const mockAgent = {
-        chat: vi.fn().mockResolvedValue({ ok: true, value: { content: 'AI response' } }),
-      };
-      (agentsMod.getOrCreateDefaultAgent as ReturnType<typeof vi.fn>).mockResolvedValue(mockAgent);
-      (agentsMod.isDemoMode as ReturnType<typeof vi.fn>).mockResolvedValue(false);
-
-      const _gw = new WSGateway();
-      const handler = getRegisteredHandler('chat:send');
-
-      await handler({ content: 'Hello AI' }, 'session-1');
-
-      expect(mockAgent.chat).toHaveBeenCalledWith(
-        'Hello AI',
-        expect.objectContaining({ stream: true })
-      );
-      expect(mockSessionManager.send).toHaveBeenCalledWith(
-        'session-1',
-        'chat:stream:end',
-        expect.objectContaining({ fullContent: 'AI response' })
-      );
-      expect(mockSessionManager.send).toHaveBeenCalledWith(
-        'session-1',
-        'chat:message',
-        expect.anything()
-      );
-    });
-
-    it('sends stream chunks via onChunk in real agent mode', async () => {
-      const agentsMod = await import('../routes/agents/index.js');
-      const mockAgent = {
-        chat: vi
-          .fn()
-          .mockImplementation(async (_c: string, opts: { onChunk: (c: unknown) => void }) => {
-            opts.onChunk({ content: 'chunk1' });
-            opts.onChunk({ content: 'chunk2' });
-            return { ok: false };
-          }),
-      };
-      (agentsMod.getOrCreateDefaultAgent as ReturnType<typeof vi.fn>).mockResolvedValue(mockAgent);
-      (agentsMod.isDemoMode as ReturnType<typeof vi.fn>).mockResolvedValue(false);
-
-      const _gw = new WSGateway();
-      const handler = getRegisteredHandler('chat:send');
-
-      await handler({ content: 'test' }, 'session-1');
-
-      const chunkCalls = (mockSessionManager.send as ReturnType<typeof vi.fn>).mock.calls.filter(
-        (c: unknown[]) => c[1] === 'chat:stream:chunk'
-      );
-      expect(chunkCalls.length).toBeGreaterThanOrEqual(2);
-    });
-
-    it('sends tool:start events when onChunk delivers toolCalls', async () => {
-      const agentsMod = await import('../routes/agents/index.js');
-      const mockAgent = {
-        chat: vi
-          .fn()
-          .mockImplementation(async (_c: string, opts: { onChunk: (c: unknown) => void }) => {
-            opts.onChunk({ toolCalls: [{ id: 'tc-1', name: 'search_files' }] });
-            return { ok: false };
-          }),
-      };
-      (agentsMod.getOrCreateDefaultAgent as ReturnType<typeof vi.fn>).mockResolvedValue(mockAgent);
-      (agentsMod.isDemoMode as ReturnType<typeof vi.fn>).mockResolvedValue(false);
-
-      const _gw = new WSGateway();
-      const handler = getRegisteredHandler('chat:send');
-
-      await handler({ content: 'find files' }, 'session-1');
-
-      expect(mockSessionManager.send).toHaveBeenCalledWith(
-        'session-1',
-        'tool:start',
-        expect.objectContaining({
-          tool: expect.objectContaining({ id: 'tc-1', name: 'search_files' }),
-        })
-      );
-    });
-
-    it('sends chat:error on exception', async () => {
-      const agentsMod = await import('../routes/agents/index.js');
-      (agentsMod.getOrCreateDefaultAgent as ReturnType<typeof vi.fn>).mockRejectedValue(
-        new Error('Agent failure')
-      );
-      (agentsMod.isDemoMode as ReturnType<typeof vi.fn>).mockResolvedValue(false);
-
-      const _gw = new WSGateway();
-      const handler = getRegisteredHandler('chat:send');
-
-      await handler({ content: 'test' }, 'session-1');
-
-      expect(mockSessionManager.send).toHaveBeenCalledWith(
-        'session-1',
-        'chat:error',
-        expect.objectContaining({ error: 'Agent failure' })
-      );
-    });
-
-    it('does not send chat:error when sessionId is missing on exception', async () => {
-      const agentsMod = await import('../routes/agents/index.js');
-      (agentsMod.getOrCreateDefaultAgent as ReturnType<typeof vi.fn>).mockRejectedValue(
-        new Error('boom')
-      );
-      (agentsMod.isDemoMode as ReturnType<typeof vi.fn>).mockResolvedValue(false);
-
-      const _gw = new WSGateway();
-      const handler = getRegisteredHandler('chat:send');
-
-      mockSessionManager.send.mockClear();
-      await handler({ content: 'test' }, undefined);
-
-      const errorCalls = (mockSessionManager.send as ReturnType<typeof vi.fn>).mock.calls.filter(
-        (c: unknown[]) => c[1] === 'chat:error'
-      );
-      expect(errorCalls).toHaveLength(0);
-    });
-  });
-
-  // =========================================================================
-  // channel:connect handler
-  // =========================================================================
-  describe('channel:connect handler', () => {
-    function getRegisteredHandler(
-      eventType: string
-    ): (data: unknown, sessionId?: string) => Promise<void> {
-      const call = mockClientHandler.handle.mock.calls.find((c: unknown[]) => c[0] === eventType);
-      if (!call) throw new Error(`No handler for ${eventType}`);
-      return call[1] as (data: unknown, sessionId?: string) => Promise<void>;
-    }
-
-    it('connects channel and sends channel:connected on success', async () => {
-      const _gw = new WSGateway();
-      const handler = getRegisteredHandler('channel:connect');
-
-      await handler({ type: 'telegram', config: { id: 'tg-1', name: 'My Telegram' } }, 'session-1');
-
-      expect(mockChannelServiceInst.connect).toHaveBeenCalledWith('tg-1');
-      expect(mockSessionManager.subscribeToChannel).toHaveBeenCalledWith('session-1', 'tg-1');
-      expect(mockSessionManager.send).toHaveBeenCalledWith(
-        'session-1',
-        'channel:connected',
-        expect.objectContaining({
-          channel: expect.objectContaining({ id: 'tg-1', type: 'test-platform' }),
-        })
-      );
-    });
-
-    it('generates channel ID when not provided in config', async () => {
-      const _gw = new WSGateway();
-      const handler = getRegisteredHandler('channel:connect');
-
-      await handler({ type: 'slack', config: {} }, 'session-1');
-
-      expect(mockChannelServiceInst.connect).toHaveBeenCalledWith(
-        expect.stringContaining('slack-')
-      );
-    });
-
-    it('sends channel:status error when getChannel returns null', async () => {
-      mockChannelServiceInst.getChannel.mockReturnValue(null);
-
-      const _gw = new WSGateway();
-      const handler = getRegisteredHandler('channel:connect');
-
-      await handler({ type: 'telegram', config: { id: 'tg-missing' } }, 'session-1');
-
-      expect(mockSessionManager.send).toHaveBeenCalledWith(
-        'session-1',
-        'channel:status',
-        expect.objectContaining({ status: 'error' })
-      );
-    });
-
-    it('sends channel:status error when connect() throws', async () => {
-      mockChannelServiceInst.connect.mockRejectedValue(new Error('Connection refused'));
-
-      const _gw = new WSGateway();
-      const handler = getRegisteredHandler('channel:connect');
-
-      await handler({ type: 'telegram', config: { id: 'tg-1' } }, 'session-1');
-
-      expect(mockSessionManager.send).toHaveBeenCalledWith(
-        'session-1',
-        'channel:status',
-        expect.objectContaining({ status: 'error' })
-      );
-    });
-
-    it('does not send channel:connected when sessionId is undefined', async () => {
-      const _gw = new WSGateway();
-      const handler = getRegisteredHandler('channel:connect');
-
-      mockSessionManager.send.mockClear();
-      await handler({ type: 'telegram', config: { id: 'tg-1' } }, undefined);
-
-      const connectedCalls = (
-        mockSessionManager.send as ReturnType<typeof vi.fn>
-      ).mock.calls.filter((c: unknown[]) => c[1] === 'channel:connected');
-      expect(connectedCalls).toHaveLength(0);
-    });
-  });
-
-  // =========================================================================
-  // channel:disconnect handler
-  // =========================================================================
-  describe('channel:disconnect handler', () => {
-    function getRegisteredHandler(
-      eventType: string
-    ): (data: unknown, sessionId?: string) => Promise<void> {
-      const call = mockClientHandler.handle.mock.calls.find((c: unknown[]) => c[0] === eventType);
-      if (!call) throw new Error(`No handler for ${eventType}`);
-      return call[1] as (data: unknown, sessionId?: string) => Promise<void>;
-    }
-
-    it('disconnects channel and sends channel:disconnected', async () => {
-      const _gw = new WSGateway();
-      const handler = getRegisteredHandler('channel:disconnect');
-
-      await handler({ channelId: 'tg-1' }, 'session-1');
-
-      expect(mockChannelServiceInst.disconnect).toHaveBeenCalledWith('tg-1');
-      expect(mockSessionManager.unsubscribeFromChannel).toHaveBeenCalledWith('session-1', 'tg-1');
-      expect(mockSessionManager.send).toHaveBeenCalledWith('session-1', 'channel:disconnected', {
-        channelId: 'tg-1',
-        reason: 'User requested disconnect',
-      });
-    });
-
-    it('sends system:notification error when disconnect() throws', async () => {
-      mockChannelServiceInst.disconnect.mockRejectedValue(new Error('Disconnect failed'));
-
-      const _gw = new WSGateway();
-      const handler = getRegisteredHandler('channel:disconnect');
-
-      await handler({ channelId: 'tg-1' }, 'session-1');
-
-      expect(mockSessionManager.send).toHaveBeenCalledWith(
-        'session-1',
-        'system:notification',
-        expect.objectContaining({ type: 'error' })
-      );
-    });
-
-    it('does not send when sessionId is undefined', async () => {
-      const _gw = new WSGateway();
-      const handler = getRegisteredHandler('channel:disconnect');
-
-      mockSessionManager.send.mockClear();
-      await handler({ channelId: 'tg-1' }, undefined);
-
-      expect(mockSessionManager.send).not.toHaveBeenCalled();
-    });
-  });
-
-  // =========================================================================
-  // channel:send handler
-  // =========================================================================
-  describe('channel:send handler', () => {
-    function getRegisteredHandler(
-      eventType: string
-    ): (data: unknown, sessionId?: string) => Promise<void> {
-      const call = mockClientHandler.handle.mock.calls.find((c: unknown[]) => c[0] === eventType);
-      if (!call) throw new Error(`No handler for ${eventType}`);
-      return call[1] as (data: unknown, sessionId?: string) => Promise<void>;
-    }
-
-    it('sends message and emits channel:message:sent', async () => {
-      const _gw = new WSGateway();
-      const handler = getRegisteredHandler('channel:send');
-
-      await handler(
-        { message: { channelId: 'tg-1', content: 'Hi there', replyToId: null } },
-        'session-1'
-      );
-
-      expect(mockChannelServiceInst.send).toHaveBeenCalledWith(
-        'tg-1',
-        expect.objectContaining({ text: 'Hi there' })
-      );
-      expect(mockSessionManager.send).toHaveBeenCalledWith(
-        'session-1',
-        'channel:message:sent',
-        expect.objectContaining({ channelId: 'tg-1', messageId: 'msg-1' })
-      );
-    });
-
-    it('parses legacy adapterId:chatId format (platformChatId = part after colon)', async () => {
-      const _gw = new WSGateway();
-      const handler = getRegisteredHandler('channel:send');
-
-      await handler({ message: { channelId: 'tg:chat123', content: 'Hello' } }, 'session-1');
-
-      expect(mockChannelServiceInst.send).toHaveBeenCalledWith(
-        'tg:chat123',
-        expect.objectContaining({ platformChatId: 'chat123' })
-      );
-    });
-
-    it('sends channel:message:error on service failure', async () => {
-      mockChannelServiceInst.send.mockRejectedValue(new Error('Send failed'));
-
-      const _gw = new WSGateway();
-      const handler = getRegisteredHandler('channel:send');
-
-      await handler({ message: { channelId: 'tg-1', content: 'test' } }, 'session-1');
-
-      expect(mockSessionManager.send).toHaveBeenCalledWith(
-        'session-1',
-        'channel:message:error',
-        expect.objectContaining({ channelId: 'tg-1' })
-      );
-    });
-  });
-
-  // =========================================================================
-  // channel:list handler
-  // =========================================================================
-  describe('channel:list handler', () => {
-    function getRegisteredHandler(
-      eventType: string
-    ): (data: unknown, sessionId?: string) => Promise<void> {
-      const call = mockClientHandler.handle.mock.calls.find((c: unknown[]) => c[0] === eventType);
-      if (!call) throw new Error(`No handler for ${eventType}`);
-      return call[1] as (data: unknown, sessionId?: string) => Promise<void>;
-    }
-
-    it('sends channel list via system:notification with summary', async () => {
-      mockChannelServiceInst.listChannels.mockReturnValue([
-        { pluginId: 'tg-1', platform: 'telegram', name: 'Telegram', status: 'connected' },
-      ]);
-
-      const _gw = new WSGateway();
-      const handler = getRegisteredHandler('channel:list');
-
-      await handler({}, 'session-1');
-
-      const notifCall = (mockSessionManager.send as ReturnType<typeof vi.fn>).mock.calls.find(
-        (c: unknown[]) => c[1] === 'system:notification'
-      );
-      expect(notifCall).toBeDefined();
-      const msg = JSON.parse((notifCall![2] as { message: string }).message);
-      expect(msg.channels).toHaveLength(1);
-      expect(msg.summary.total).toBe(1);
-      expect(msg.summary.connected).toBe(1);
-    });
-
-    it('sends channel:connected for each channel in the list', async () => {
-      mockChannelServiceInst.listChannels.mockReturnValue([
-        { pluginId: 'tg-1', platform: 'telegram', name: 'Telegram', status: 'connected' },
-        { pluginId: 'wa-1', platform: 'whatsapp', name: 'WhatsApp', status: 'disconnected' },
-      ]);
-
-      const _gw = new WSGateway();
-      const handler = getRegisteredHandler('channel:list');
-
-      await handler({}, 'session-1');
-
-      const connectedCalls = (
-        mockSessionManager.send as ReturnType<typeof vi.fn>
-      ).mock.calls.filter((c: unknown[]) => c[1] === 'channel:connected');
-      expect(connectedCalls).toHaveLength(2);
-    });
-
-    it('does nothing when sessionId is undefined', async () => {
-      const _gw = new WSGateway();
-      const handler = getRegisteredHandler('channel:list');
-
-      mockSessionManager.send.mockClear();
-      await handler({}, undefined);
-
-      expect(mockSessionManager.send).not.toHaveBeenCalled();
-    });
-  });
-
-  // =========================================================================
   // coding-agent handlers
   // =========================================================================
   describe('coding-agent handlers', () => {
@@ -2570,15 +1771,6 @@ describe('WSGateway', () => {
           'user-1',
           'ls -la\n'
         );
-      });
-
-      it('returns early when wsSessionId is undefined', async () => {
-        const _gw = new WSGateway();
-        const handler = getRegisteredHandler('coding-agent:input');
-
-        await handler({ sessionId: 'ca-1', data: 'ls' }, undefined);
-
-        expect(mockCodingAgentSessions.writeToSession).not.toHaveBeenCalled();
       });
 
       it('uses default userId when session not found', async () => {
@@ -2611,15 +1803,6 @@ describe('WSGateway', () => {
           30
         );
       });
-
-      it('returns early when wsSessionId is undefined', async () => {
-        const _gw = new WSGateway();
-        const handler = getRegisteredHandler('coding-agent:resize');
-
-        await handler({ sessionId: 'ca-1', cols: 80, rows: 24 }, undefined);
-
-        expect(mockCodingAgentSessions.resizeSession).not.toHaveBeenCalled();
-      });
     });
 
     describe('coding-agent:subscribe', () => {
@@ -2634,15 +1817,6 @@ describe('WSGateway', () => {
           'ws-session-1',
           'user-1'
         );
-      });
-
-      it('returns early when wsSessionId is undefined', async () => {
-        const _gw = new WSGateway();
-        const handler = getRegisteredHandler('coding-agent:subscribe');
-
-        await handler({ sessionId: 'ca-1' }, undefined);
-
-        expect(mockCodingAgentSessions.subscribe).not.toHaveBeenCalled();
       });
     });
   });
@@ -2675,16 +1849,6 @@ describe('WSGateway', () => {
         const handler = getRegisteredHandler('event:subscribe');
 
         await handler({ pattern: 'trigger.*' }, 'ws-session-1');
-
-        expect(mockEventBridgeInst.subscribe).not.toHaveBeenCalled();
-      });
-
-      it('returns early when wsSessionId is undefined', async () => {
-        const gw = new WSGateway();
-        gw.startEventBridge();
-        const handler = getRegisteredHandler('event:subscribe');
-
-        await handler({ pattern: 'trigger.*' }, undefined);
 
         expect(mockEventBridgeInst.subscribe).not.toHaveBeenCalled();
       });

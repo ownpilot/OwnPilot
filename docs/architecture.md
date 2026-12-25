@@ -601,7 +601,6 @@ runtime).
 | ProviderService    | `core/src/services/provider-service.ts`     | `gateway/src/services/provider-service-impl.ts`     |
 | SessionService     | `core/src/services/session-service.ts`      | `gateway/src/services/session-service-impl.ts`      |
 | ResourceService    | `core/src/services/resource-service.ts`     | `gateway/src/services/resource-service-impl.ts`     |
-| WorkspaceService   | `core/src/services/workspace-service.ts`    | `gateway/src/services/workspace-service-impl.ts`    |
 | ArtifactService    | `core/src/services/artifact-service.ts`     | `gateway/src/services/artifact-service.ts`          |
 | CodingAgentService | `core/src/services/coding-agent-service.ts` | `gateway/src/services/coding-agent-service.ts`      |
 | PulseService       | `core/src/services/pulse-service.ts`        | `gateway/src/autonomy/engine.ts`                    |
@@ -769,7 +768,6 @@ packages/gateway/src/
 │   ├── tool/               # Tool service
 │   ├── tool-executor.ts     # Shared ToolRegistry + executeTool()
 │   ├── voice-service.ts    # Voice service
-│   └── workspace-service.ts # Workspace service
 │
 ├── middleware/
 │   ├── index.ts            # All middleware exports
@@ -1492,45 +1490,30 @@ WebSocketServer
 
 ### WebSocket Message Types
 
-All events use **colon-namespaced** identifiers (e.g. `chat:stream:chunk`),
+All events use **colon-namespaced** identifiers (e.g. `chat:history:updated`),
 typed via `ServerEvents` / `ClientEvents` interfaces in
 `packages/gateway/src/ws/types.ts`. Selected events:
 
 ```
 client → server (ClientEvents):
   ├── session:ping            — Keepalive request
-  └── session:pong            — Keepalive ack (resets WS session TTL)
+  ├── session:pong            — Keepalive ack (resets WS session TTL)
+  ├── event:{subscribe,unsubscribe,publish} — EventBus bridge
+  ├── coding-agent:{input,resize,subscribe} — Coding agent terminal
+  └── webchat:message         — WebChat channel
 
 server → client (ServerEvents):
   ├── connection:ready        — Session established
   ├── connection:error        — Auth / protocol error
   ├── connection:ping         — Server-initiated heartbeat
   │
-  ├── channel:connected       — Channel adapter online
-  ├── channel:disconnected    — Channel adapter offline
   ├── channel:qr              — WhatsApp/Baileys QR code
   ├── channel:status          — Status change
   ├── channel:message         — Incoming/outgoing channel message
-  ├── channel:message:sent    — Outbound delivery ack
-  ├── channel:message:error   — Outbound delivery failure
   ├── channel:user:first_seen
   │
-  ├── chat:message            — Final assistant message
-  ├── chat:stream:start       — Streaming begins
-  ├── chat:stream:chunk       — Streaming token chunk
-  ├── chat:stream:end         — Streaming done
-  ├── chat:error              — Chat-level error
   ├── chat:history:updated    — Conversation list changed
   │
-  ├── agent:state             — Agent state change (idle/running/etc.)
-  ├── agent:thinking          — Thought trace
-  ├── agent:response          — Agent response message
-  │
-  ├── tool:start              — Tool invocation begin
-  ├── tool:progress           — Tool execution progress
-  ├── tool:end                — Tool execution complete
-  │
-  ├── workspace:created|updated|deleted
   ├── trigger:executed        — Trigger fired (success/failure/skipped)
   ├── data:changed            — Personal-data CRUD ({entity, action, id})
   ├── pulse:activity          — Pulse engine stage updates
@@ -1543,8 +1526,8 @@ server → client (ServerEvents):
 ```
 
 Chat invocation itself is delivered via `POST /api/v1/chat` (REST/SSE) or via
-the WebChat channel plugin, not via a client→server WS event. The WS layer is
-event broadcasting only; clients subscribe and the gateway pushes updates.
+the WebChat channel plugin, not via a client→server WS event. Any other
+message type is answered with `UNKNOWN_EVENT`.
 
 ---
 

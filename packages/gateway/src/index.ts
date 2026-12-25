@@ -127,9 +127,6 @@ export {
   // Database
   CustomDataService,
   getCustomDataService,
-  // Workspace
-  WorkspaceServiceImpl,
-  createWorkspaceServiceImpl,
   // Goal
   GoalService,
   getGoalService,

@@ -38,9 +38,6 @@ export { MemoryService, getMemoryService } from './memory-service.js';
 // Database Service
 export { CustomDataService, getCustomDataService } from './custom/data-service.js';
 
-// Workspace Service
-export { WorkspaceServiceImpl, createWorkspaceServiceImpl } from './workspace-service.js';
-
 // Goal Service
 export { GoalService, getGoalService } from './goal-service.js';
 

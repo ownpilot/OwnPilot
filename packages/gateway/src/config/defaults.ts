@@ -97,12 +97,6 @@ export const WS_RATE_LIMIT_MESSAGES_PER_SEC = 30;
 /** Maximum burst messages (token bucket capacity) */
 export const WS_RATE_LIMIT_BURST = 50;
 
-/** Maximum size (bytes) for a single metadata value */
-export const WS_MAX_METADATA_VALUE_BYTES = 1024;
-
-/** Max length for a WebSocket metadata key (chars). */
-export const WS_MAX_METADATA_KEY_LENGTH = 100;
-
 /** WebSocket ready state: OPEN (matches ws.OPEN / WebSocket.OPEN) */
 export const WS_READY_STATE_OPEN = 1;
 

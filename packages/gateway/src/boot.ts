@@ -75,7 +75,6 @@ import { createAuditService } from './services/audit-service.js';
 import { getCustomDataService } from './services/custom/data-service.js';
 import { createPluginService } from './services/plugin-service.js';
 import { getMemoryService } from './services/memory-service.js';
-import { createWorkspaceServiceImpl } from './services/workspace-service.js';
 import { getGoalService } from './services/goal-service.js';
 import { getTriggerService } from './services/trigger-service.js';
 import { getPlanService } from './services/plan-service.js';
@@ -196,7 +195,6 @@ export async function startGateway(overrides: Partial<GatewayConfig> = {}): Prom
     setToolService,
     setProviderService,
     setAuditService,
-    setWorkspaceService,
     setWorkflowService,
     setHeartbeatService,
     setCodingAgentService,
@@ -539,9 +537,6 @@ export async function startGateway(overrides: Partial<GatewayConfig> = {}): Prom
   // runtimes can consume it through `ctx.audit.*` (RuntimeContext bundle)
   // without going through the registry on every call.
   installService(Services.Audit, createAuditService(), setAuditService);
-
-  // 17. Workspace Service (wraps WorkspaceManager) — also installed on the core capability singleton
-  installService(Services.Workspace, createWorkspaceServiceImpl(), setWorkspaceService);
 
   // 18. Workflow Service — also installed on the core capability singleton
   {

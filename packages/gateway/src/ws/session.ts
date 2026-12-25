@@ -12,8 +12,6 @@ import { getLog } from '../services/log.js';
 import {
   WS_RATE_LIMIT_MESSAGES_PER_SEC,
   WS_RATE_LIMIT_BURST,
-  WS_MAX_METADATA_VALUE_BYTES,
-  WS_MAX_METADATA_KEY_LENGTH,
   WS_MAX_BUFFERED_BYTES,
   WS_READY_STATE_OPEN,
 } from '../config/defaults.js';
@@ -78,8 +76,6 @@ export class SessionManager {
       userId,
       connectedAt: now,
       lastActivityAt: now,
-      channels: new Set(),
-      metadata: {},
       socket,
       rateLimitBucket: { tokens: WS_RATE_LIMIT_BURST, lastRefill: Date.now() },
       eventSubscriptions: new Map(),
@@ -145,71 +141,6 @@ export class SessionManager {
 
     bucket.tokens -= 1;
     return true;
-  }
-
-  /**
-   * Subscribe session to a channel
-   */
-  /** Maximum channel subscriptions per session. */
-  private static readonly MAX_CHANNEL_SUBS = 50;
-
-  subscribeToChannel(sessionId: string, channelId: string): boolean {
-    const session = this.sessions.get(sessionId);
-    if (!session) return false;
-
-    // Prevent unbounded channel subscription growth
-    if (
-      session.channels.size >= SessionManager.MAX_CHANNEL_SUBS &&
-      !session.channels.has(channelId)
-    ) {
-      return false;
-    }
-
-    session.channels.add(channelId);
-    return true;
-  }
-
-  /**
-   * Unsubscribe session from a channel
-   */
-  unsubscribeFromChannel(sessionId: string, channelId: string): boolean {
-    const session = this.sessions.get(sessionId);
-    if (session) {
-      return session.channels.delete(channelId);
-    }
-    return false;
-  }
-
-  /**
-   * Set session metadata
-   */
-  /** Maximum metadata keys per session. */
-  private static readonly MAX_METADATA_KEYS = 50;
-
-  setMetadata(sessionId: string, key: string, value: unknown): void {
-    const session = this.sessions.get(sessionId);
-    if (!session) return;
-
-    // Enforce key length limit
-    if (key.length > WS_MAX_METADATA_KEY_LENGTH) return;
-
-    // Enforce value size limit
-    try {
-      const serialized = JSON.stringify(value);
-      if (serialized && serialized.length > WS_MAX_METADATA_VALUE_BYTES) return;
-    } catch {
-      // Non-serializable value — reject
-      return;
-    }
-
-    const meta = session.metadata as Record<string, unknown>;
-    // Prevent unbounded metadata key growth
-    if (Object.keys(meta).length >= SessionManager.MAX_METADATA_KEYS && !(key in meta)) {
-      return;
-    }
-
-    meta[key] = value;
-    tryGetSessionService()?.setMetadata(sessionId, key, value);
   }
 
   // ---------- EventBus subscription tracking ----------
@@ -369,48 +300,6 @@ export class SessionManager {
   }
 
   /**
-   * Broadcast to sessions subscribed to a channel
-   */
-  broadcastToChannel<K extends keyof ServerEvents>(
-    channelId: string,
-    event: K,
-    payload: ServerEvents[K]
-  ): number {
-    let count = 0;
-    const message: WSMessage<ServerEvents[K]> = {
-      type: event,
-      payload,
-      timestamp: new Date().toISOString(),
-    };
-    const data = JSON.stringify(message);
-
-    const stale: string[] = [];
-    let dropped = 0;
-    for (const session of this.sessions.values()) {
-      if (session.channels.has(channelId) && session.socket.readyState === WS_READY_STATE_OPEN) {
-        if (session.socket.bufferedAmount > WS_MAX_BUFFERED_BYTES) {
-          dropped++;
-          continue;
-        }
-        try {
-          session.socket.send(data);
-          count++;
-        } catch {
-          stale.push(session.id);
-        }
-      }
-    }
-    for (const id of stale) {
-      this.remove(id);
-    }
-    if (dropped > 0) {
-      log.warn(`Dropped channel ${channelId} ${event} for ${dropped} slow client(s)`);
-    }
-
-    return count;
-  }
-
-  /**
    * Get all active sessions
    */
   getAll(): Session[] {
@@ -422,15 +311,6 @@ export class SessionManager {
    */
   get count(): number {
     return this.sessions.size;
-  }
-
-  /**
-   * Get sessions subscribed to a channel
-   */
-  getChannelSubscribers(channelId: string): Session[] {
-    return Array.from(this.sessions.values())
-      .filter((s) => s.channels.has(channelId))
-      .map(this.toPublicSession);
   }
 
   /**
@@ -472,8 +352,6 @@ export class SessionManager {
       userId: session.userId,
       connectedAt: session.connectedAt,
       lastActivityAt: session.lastActivityAt,
-      channels: session.channels,
-      metadata: session.metadata,
     };
   }
 }

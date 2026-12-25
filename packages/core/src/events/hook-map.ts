@@ -5,7 +5,7 @@
  * Hooks are interceptable, sequential operations - unlike fire-and-forget events.
  *
  * Convention: category:action (colon-delimited, distinguishing from dot-delimited events)
- * e.g. 'tool:before-execute', 'plugin:before-load', 'client:chat:send'
+ * e.g. 'tool:before-execute', 'plugin:before-load'
  */
 
 import type { ToolSource, ToolTrustLevel } from '../agent/types.js';
@@ -101,69 +101,6 @@ export interface AgentAfterExecuteHookData {
 }
 
 // ============================================================================
-// Client Event Hooks (replaces ClientEventHandler)
-// ============================================================================
-
-export interface ClientChatSendHookData {
-  content: string;
-  channelId?: string;
-  replyToId?: string;
-  workspaceId?: string;
-  sessionId?: string;
-  response?: unknown;
-}
-
-export interface ClientChatStopHookData {
-  messageId?: string;
-  sessionId?: string;
-}
-
-export interface ClientChatRetryHookData {
-  messageId: string;
-  sessionId?: string;
-}
-
-export interface ClientChannelConnectHookData {
-  type: string;
-  config: Record<string, unknown>;
-  sessionId?: string;
-}
-
-export interface ClientChannelDisconnectHookData {
-  channelId: string;
-  sessionId?: string;
-}
-
-export interface ClientChannelSendHookData {
-  message: {
-    channelId: string;
-    content: string;
-    replyToId?: string;
-    metadata?: Record<string, unknown>;
-  };
-  sessionId?: string;
-}
-
-export interface ClientWorkspaceCreateHookData {
-  name: string;
-  channels?: string[];
-  sessionId?: string;
-  response?: unknown;
-}
-
-export interface ClientWorkspaceDeleteHookData {
-  workspaceId: string;
-  sessionId?: string;
-}
-
-export interface ClientAgentConfigureHookData {
-  provider: string;
-  model: string;
-  systemPrompt?: string;
-  sessionId?: string;
-}
-
-// ============================================================================
 // Master Hook Map
 // ============================================================================
 
@@ -190,17 +127,6 @@ export interface HookMap {
   // --- Agent Hooks ---
   'agent:before-execute': AgentBeforeExecuteHookData;
   'agent:after-execute': AgentAfterExecuteHookData;
-
-  // --- Client Event Hooks ---
-  'client:chat:send': ClientChatSendHookData;
-  'client:chat:stop': ClientChatStopHookData;
-  'client:chat:retry': ClientChatRetryHookData;
-  'client:channel:connect': ClientChannelConnectHookData;
-  'client:channel:disconnect': ClientChannelDisconnectHookData;
-  'client:channel:send': ClientChannelSendHookData;
-  'client:workspace:create': ClientWorkspaceCreateHookData;
-  'client:workspace:delete': ClientWorkspaceDeleteHookData;
-  'client:agent:configure': ClientAgentConfigureHookData;
 }
 
 // ============================================================================

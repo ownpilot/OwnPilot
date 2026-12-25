@@ -173,22 +173,6 @@ export interface GatewayConnectionErrorData {
   message: string;
 }
 
-export interface GatewayChannelConnectedData {
-  channel: {
-    id: string;
-    type: string;
-    name: string;
-    status: string;
-    connectedAt?: string;
-    config?: Record<string, unknown>;
-  };
-}
-
-export interface GatewayChannelDisconnectedData {
-  channelId: string;
-  reason?: string;
-}
-
 export interface GatewayChannelStatusData {
   channelId: string;
   status: string;
@@ -205,71 +189,6 @@ export interface GatewayChannelMessageData {
     content: string;
     timestamp: string;
   };
-}
-
-export interface GatewayChatMessageData {
-  sessionId: string;
-  message: {
-    id: string;
-    content: string;
-    model?: string;
-    provider?: string;
-    timestamp: string;
-  };
-}
-
-export interface GatewayChatStreamStartData {
-  sessionId: string;
-  messageId: string;
-}
-
-export interface GatewayChatStreamChunkData {
-  sessionId: string;
-  messageId: string;
-  chunk: string;
-}
-
-export interface GatewayChatStreamEndData {
-  sessionId: string;
-  messageId: string;
-  fullContent: string;
-}
-
-export interface GatewayChatErrorData {
-  sessionId: string;
-  error: string;
-}
-
-export interface GatewayToolStartData {
-  sessionId: string;
-  tool: {
-    id: string;
-    name: string;
-    arguments: Record<string, unknown>;
-    status: string;
-    startedAt: string;
-  };
-}
-
-export interface GatewayToolEndData {
-  sessionId: string;
-  toolId: string;
-  result: unknown;
-  error?: string;
-}
-
-export interface GatewayWorkspaceCreatedData {
-  workspace: {
-    id: string;
-    name: string;
-    channels: string[];
-    agentId?: string;
-    createdAt: string;
-  };
-}
-
-export interface GatewayWorkspaceDeletedData {
-  workspaceId: string;
 }
 
 export interface GatewaySystemNotificationData {
@@ -724,19 +643,8 @@ export interface EventMap {
   // --- Gateway Events ---
   'gateway.connection.ready': GatewayConnectionReadyData;
   'gateway.connection.error': GatewayConnectionErrorData;
-  'gateway.channel.connected': GatewayChannelConnectedData;
-  'gateway.channel.disconnected': GatewayChannelDisconnectedData;
   'gateway.channel.status': GatewayChannelStatusData;
   'gateway.channel.message': GatewayChannelMessageData;
-  'gateway.chat.message': GatewayChatMessageData;
-  'gateway.chat.stream.start': GatewayChatStreamStartData;
-  'gateway.chat.stream.chunk': GatewayChatStreamChunkData;
-  'gateway.chat.stream.end': GatewayChatStreamEndData;
-  'gateway.chat.error': GatewayChatErrorData;
-  'gateway.tool.start': GatewayToolStartData;
-  'gateway.tool.end': GatewayToolEndData;
-  'gateway.workspace.created': GatewayWorkspaceCreatedData;
-  'gateway.workspace.deleted': GatewayWorkspaceDeletedData;
   'gateway.system.notification': GatewaySystemNotificationData;
   'gateway.system.status': GatewaySystemStatusData;
 

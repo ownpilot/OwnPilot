@@ -25,7 +25,6 @@ import type { IPermissionGate } from './permission-gate.js';
 import type { IPluginService } from './plugin-service.js';
 import type { IMemoryService } from './memory-service.js';
 import type { IDatabaseService } from './database-service.js';
-import type { IWorkspaceService } from './workspace-service.js';
 import type { IGoalService } from './goal-service.js';
 import type { ITriggerService } from './trigger-service.js';
 import type { IPlanService } from './plan-service.js';
@@ -88,9 +87,6 @@ export const Services = {
 
   /** Custom database tables and records */
   Database: new ServiceToken<IDatabaseService>('database'),
-
-  /** Workspace management */
-  Workspace: new ServiceToken<IWorkspaceService>('workspace'),
 
   /** Goal tracking and decomposition */
   Goal: new ServiceToken<IGoalService>('goal'),

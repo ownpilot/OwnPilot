@@ -144,20 +144,6 @@ export {
   DatabaseToken,
 } from './database-service.js';
 
-// Workspace Service
-export type {
-  IWorkspaceService,
-  WorkspaceInfo,
-  CreateWorkspaceInput,
-  WorkspaceAgentInput,
-} from './workspace-service.js';
-export {
-  getWorkspaceService,
-  setWorkspaceService,
-  hasWorkspaceService,
-  WorkspaceToken,
-} from './workspace-service.js';
-
 // Goal Service
 export type {
   IGoalService,

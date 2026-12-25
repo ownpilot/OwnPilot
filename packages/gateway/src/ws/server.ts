@@ -14,10 +14,9 @@ import {
   validateSession as validateUiSession,
   isPasswordConfigured,
 } from '../services/ui-session.js';
-import type { ClientEvents, WSMessage, Channel } from './types.js';
+import type { WSMessage } from './types.js';
 import { sessionManager } from './session.js';
 import { ClientEventHandler } from './events.js';
-import { getChannelService } from '@ownpilot/core/channels';
 import { EventBusBridge, setEventBusBridge } from './event-bridge.js';
 import { setupLegacyEventForwarding } from './legacy-events.js';
 import {
@@ -31,16 +30,6 @@ import {
 import { createLoginThrottle } from '../utils/login-throttle.js';
 import { UI_SESSION_COOKIE } from '../utils/ui-session-cookie.js';
 import { sanitizeCorsOriginsFromEnv } from '../utils/cors-origin.js';
-
-// Simple HTML escape to prevent XSS in demo responses
-function escapeHtml(unsafe: string): string {
-  return unsafe
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
-}
 // Lazy-imported to break circular dependency: routes/agents.ts ↔ ws/server.ts
 import { getErrorMessage } from '../utils/common.js';
 import { handleWebChatMessage } from './webchat-handler.js';
@@ -206,35 +195,6 @@ function getWsAuth(request: IncomingMessage, url: URL): WsAuth {
     uiSessionToken: getCookieValue(request.headers.cookie, UI_SESSION_COOKIE),
   };
 }
-
-/** Whitelist of valid client event types (static set, avoid re-creating per message) */
-const VALID_CLIENT_EVENTS = new Set<string>([
-  'chat:send',
-  'chat:stop',
-  'chat:retry',
-  'channel:connect',
-  'channel:disconnect',
-  'channel:subscribe',
-  'channel:unsubscribe',
-  'channel:send',
-  'channel:list',
-  'workspace:create',
-  'workspace:switch',
-  'workspace:delete',
-  'workspace:list',
-  'agent:configure',
-  'agent:stop',
-  'tool:cancel',
-  'session:ping',
-  'session:pong',
-  'coding-agent:input',
-  'coding-agent:resize',
-  'coding-agent:subscribe',
-  'event:subscribe',
-  'event:unsubscribe',
-  'event:publish',
-  'webchat:message',
-]);
 
 interface WSGatewayConfig {
   /** Port for standalone WebSocket server (if not using HTTP upgrade) */
@@ -603,25 +563,16 @@ export class WSGateway {
         return;
       }
 
-      // Validate event type against known client events
-      if (!VALID_CLIENT_EVENTS.has(message.type)) {
+      const eventType = message.type;
+      if (!this.clientHandler.has(eventType)) {
         this.sendError(sessionId, 'UNKNOWN_EVENT', 'Unknown event type');
         return;
       }
 
-      // Process client event
-      const eventType = message.type as keyof ClientEvents;
-
-      if (this.clientHandler.has(eventType)) {
-        this.clientHandler
-          .process(eventType, message.payload as ClientEvents[typeof eventType], sessionId)
-          .catch((error) => {
-            log.error('Error processing event', { eventType, error, sessionId });
-            this.sendError(sessionId, 'HANDLER_ERROR', 'Failed to process event');
-          });
-      } else {
-        log.warn('Unknown client event', { type: message.type });
-      }
+      this.clientHandler.process(eventType, message.payload, sessionId).catch((error) => {
+        log.error('Error processing event', { eventType, error, sessionId });
+        this.sendError(sessionId, 'HANDLER_ERROR', 'Failed to process event');
+      });
     } catch (error) {
       log.error('Failed to parse message', { error });
       this.sendError(sessionId, 'PARSE_ERROR', 'Invalid JSON message');
@@ -632,449 +583,17 @@ export class WSGateway {
    * Setup handlers for client events
    */
   private setupClientHandlers(): void {
-    // Chat send - Integrate with agent system
-    this.clientHandler.handle('chat:send', async (data, sessionId) => {
-      log.info('Chat message received', { data });
-
-      try {
-        // Get or create default agent
-        const { getOrCreateDefaultAgent } = await import('../services/agent/service.js');
-        const agent = await getOrCreateDefaultAgent();
-
-        // Generate message ID
-        const messageId = crypto.randomUUID();
-
-        // Send stream start event
-        if (sessionId) {
-          sessionManager.send(sessionId, 'chat:stream:start', {
-            sessionId,
-            messageId,
-          });
-        }
-
-        // Check demo mode
-        const { isDemoMode } = await import('../services/agent/service.js');
-        if (await isDemoMode()) {
-          // Demo mode: send simulated response
-          const safeContent = escapeHtml(String(data.content ?? '').slice(0, 500));
-          const demoResponse = `This is a demo response. In production, configure an API key (OPENAI_API_KEY, ANTHROPIC_API_KEY, etc.) to get real AI responses.\n\nYour message: "${safeContent}"`;
-
-          if (sessionId) {
-            // Send chunks for demo
-            const chunks = demoResponse.split(' ');
-            for (const chunk of chunks) {
-              sessionManager.send(sessionId, 'chat:stream:chunk', {
-                sessionId,
-                messageId,
-                chunk: chunk + ' ',
-              });
-              await new Promise((r) => setTimeout(r, 50));
-            }
-
-            // Send stream end
-            sessionManager.send(sessionId, 'chat:stream:end', {
-              sessionId,
-              messageId,
-              fullContent: demoResponse,
-            });
-
-            // Send final message
-            sessionManager.send(sessionId, 'chat:message', {
-              sessionId,
-              message: {
-                id: messageId,
-                content: demoResponse,
-                timestamp: new Date(),
-                model: 'demo',
-                provider: 'demo',
-              },
-            });
-          }
-          return;
-        }
-
-        // Real mode: process with agent using streaming
-        let fullContent = '';
-
-        const result = await agent.chat(data.content, {
-          stream: true,
-          onChunk: (chunk) => {
-            if (chunk.content && sessionId) {
-              fullContent += chunk.content;
-              sessionManager.send(sessionId, 'chat:stream:chunk', {
-                sessionId,
-                messageId,
-                chunk: chunk.content,
-              });
-            }
-
-            // Handle tool calls in chunk
-            if (chunk.toolCalls && sessionId) {
-              for (const tc of chunk.toolCalls) {
-                if (tc.id) {
-                  sessionManager.send(sessionId, 'tool:start', {
-                    sessionId,
-                    tool: {
-                      id: tc.id,
-                      name: tc.name ?? 'unknown',
-                      arguments: {},
-                      status: 'running',
-                      startedAt: new Date(),
-                    },
-                  });
-                }
-              }
-            }
-          },
-        });
-
-        // Check result and use final content
-        if (result.ok) {
-          fullContent = result.value.content;
-        }
-
-        // Send stream end
-        if (sessionId) {
-          sessionManager.send(sessionId, 'chat:stream:end', {
-            sessionId,
-            messageId,
-            fullContent,
-          });
-
-          // Send final message
-          sessionManager.send(sessionId, 'chat:message', {
-            sessionId,
-            message: {
-              id: messageId,
-              content: fullContent,
-              timestamp: new Date(),
-            },
-          });
-        }
-      } catch (error) {
-        log.error('Error processing chat message', { error });
-        if (sessionId) {
-          sessionManager.send(sessionId, 'chat:error', {
-            sessionId,
-            error: getErrorMessage(error),
-          });
-        }
-      }
-    });
-
-    // Chat stop
-    this.clientHandler.handle('chat:stop', async (data, sessionId) => {
-      log.info('Chat stop requested', { data });
-      // Agent stop would be implemented here
-      if (sessionId) {
-        sessionManager.send(sessionId, 'system:notification', {
-          type: 'info',
-          message: 'Chat stopped',
-        });
-      }
-    });
-
-    // Chat retry
-    this.clientHandler.handle('chat:retry', async (data, sessionId) => {
-      log.info('Chat retry requested', { data });
-      if (sessionId) {
-        sessionManager.send(sessionId, 'system:notification', {
-          type: 'info',
-          message: 'Retrying message...',
-        });
-      }
-    });
-
-    // Channel connect - Initialize channel adapter based on type
-    this.clientHandler.handle('channel:connect', async (data, sessionId) => {
-      log.info('Channel connect', { data });
-
-      try {
-        // Generate channel ID if not provided
-        const config = data.config as Record<string, unknown>;
-        const channelId =
-          (config.id as string) || `${data.type}-${crypto.randomUUID().slice(0, 8)}`;
-        const channelName = (config.name as string) || `${data.type} Channel`;
-
-        // Build the full config based on channel type
-        const fullConfig = {
-          id: channelId,
-          type: data.type,
-          name: channelName,
-          ...config,
-        };
-
-        // Connect the channel using IChannelService
-        const service = getChannelService();
-        const pluginId = fullConfig.id ?? `channel.${fullConfig.type}`;
-        await service.connect(pluginId);
-
-        const channelApi = service.getChannel(pluginId);
-        if (!channelApi) {
-          throw new Error(`Channel plugin ${pluginId} not found`);
-        }
-
-        // Subscribe this session to the channel
-        if (sessionId) {
-          sessionManager.subscribeToChannel(sessionId, channelId);
-
-          // Send success response
-          sessionManager.send(sessionId, 'channel:connected', {
-            channel: {
-              id: pluginId,
-              type: channelApi.getPlatform(),
-              name: pluginId,
-              status: channelApi.getStatus(),
-              connectedAt: new Date(),
-              config: {},
-            },
-          });
-        }
-
-        log.info('Channel connected', { type: data.type, channelId });
-      } catch (error) {
-        log.error('Failed to connect channel', { error });
-        if (sessionId) {
-          sessionManager.send(sessionId, 'channel:status', {
-            channelId: 'unknown',
-            status: 'error',
-            error: getErrorMessage(error, 'Failed to connect channel'),
-          });
-        }
-      }
-    });
-
-    // Channel disconnect
-    this.clientHandler.handle('channel:disconnect', async (data, sessionId) => {
-      log.info('Channel disconnect', { data });
-
-      try {
-        await getChannelService().disconnect(data.channelId);
-
-        if (sessionId) {
-          sessionManager.unsubscribeFromChannel(sessionId, data.channelId);
-          sessionManager.send(sessionId, 'channel:disconnected', {
-            channelId: data.channelId,
-            reason: 'User requested disconnect',
-          });
-        }
-      } catch (error) {
-        log.error('Failed to disconnect channel', { error });
-        if (sessionId) {
-          sessionManager.send(sessionId, 'system:notification', {
-            type: 'error',
-            message: getErrorMessage(error, 'Failed to disconnect channel'),
-          });
-        }
-      }
-    });
-
-    // Channel subscribe
-    this.clientHandler.handle('channel:subscribe', async (data, sessionId) => {
-      log.info('Channel subscribe', { data });
-
-      if (sessionId) {
-        const success = sessionManager.subscribeToChannel(sessionId, data.channelId);
-        sessionManager.send(sessionId, 'system:notification', {
-          type: success ? 'success' : 'error',
-          message: success ? `Subscribed to channel ${data.channelId}` : 'Failed to subscribe',
-        });
-      }
-    });
-
-    // Channel unsubscribe
-    this.clientHandler.handle('channel:unsubscribe', async (data, sessionId) => {
-      log.info('Channel unsubscribe', { data });
-
-      if (sessionId) {
-        const success = sessionManager.unsubscribeFromChannel(sessionId, data.channelId);
-        sessionManager.send(sessionId, 'system:notification', {
-          type: success ? 'success' : 'error',
-          message: success
-            ? `Unsubscribed from channel ${data.channelId}`
-            : 'Failed to unsubscribe',
-        });
-      }
-    });
-
-    // Channel send - Send message to a channel
-    this.clientHandler.handle('channel:send', async (data, sessionId) => {
-      log.info('Channel send', { data });
-
-      try {
-        // Parse legacy "adapterId:chatId" format
-        const cid = data.message.channelId;
-        const parts = cid.split(':');
-        const chatId = parts.length > 1 ? parts.slice(1).join(':') : cid;
-        const messageId = await getChannelService().send(cid, {
-          platformChatId: chatId,
-          text: data.message.content,
-          replyToId: data.message.replyToId,
-        });
-
-        if (sessionId) {
-          sessionManager.send(sessionId, 'channel:message:sent', {
-            channelId: data.message.channelId,
-            messageId,
-          });
-        }
-      } catch (error) {
-        log.error('Failed to send channel message', { error });
-        if (sessionId) {
-          sessionManager.send(sessionId, 'channel:message:error', {
-            channelId: data.message.channelId,
-            error: getErrorMessage(error, 'Failed to send message'),
-          });
-        }
-      }
-    });
-
-    // Channel list - Return list of connected channels
-    this.clientHandler.handle('channel:list', async (_data, sessionId) => {
-      log.info('Channel list requested');
-
-      const service = getChannelService();
-      const channelInfos = service.listChannels();
-      const channels: Channel[] = channelInfos.map((ch) => ({
-        id: ch.pluginId,
-        type: ch.platform,
-        name: ch.name,
-        status: ch.status,
-        connectedAt: ch.status === 'connected' ? new Date() : undefined,
-        config: {},
-      }));
-
-      // Compute status summary
-      const byType: Record<string, number> = {};
-      for (const ch of channelInfos) {
-        byType[ch.platform] = (byType[ch.platform] ?? 0) + 1;
-      }
-      const summary = {
-        total: channelInfos.length,
-        connected: channelInfos.filter((c) => c.status === 'connected').length,
-        disconnected: channelInfos.filter((c) => c.status === 'disconnected').length,
-        error: channelInfos.filter((c) => c.status === 'error').length,
-        byType,
-      };
-
-      // Send channel list to requester
-      if (sessionId) {
-        // Use system notification to send list (could add dedicated event type)
-        sessionManager.send(sessionId, 'system:notification', {
-          type: 'info',
-          message: JSON.stringify({
-            channels,
-            summary,
-          }),
-        });
-
-        // Also emit each channel as connected event for UI to process
-        for (const channel of channels) {
-          sessionManager.send(sessionId, 'channel:connected', { channel });
-        }
-      }
-    });
-
-    // Workspace create
-    this.clientHandler.handle('workspace:create', async (data, sessionId) => {
-      log.info('Workspace create', { data });
-      if (sessionId) {
-        sessionManager.send(sessionId, 'workspace:created', {
-          workspace: {
-            id: crypto.randomUUID(),
-            name: data.name,
-            channels: data.channels ?? [],
-            createdAt: new Date(),
-          },
-        });
-      }
-    });
-
-    // Workspace switch
-    this.clientHandler.handle('workspace:switch', async (data, sessionId) => {
-      log.info('Workspace switch', { data });
-      if (sessionId) {
-        sessionManager.setMetadata(sessionId, 'currentWorkspace', data.workspaceId);
-        sessionManager.send(sessionId, 'system:notification', {
-          type: 'success',
-          message: `Switched to workspace ${data.workspaceId}`,
-        });
-      }
-    });
-
-    // Workspace delete
-    this.clientHandler.handle('workspace:delete', async (data, sessionId) => {
-      log.info('Workspace delete', { data });
-      if (sessionId) {
-        sessionManager.send(sessionId, 'workspace:deleted', {
-          workspaceId: data.workspaceId,
-        });
-      }
-    });
-
-    // Workspace list
-    this.clientHandler.handle('workspace:list', async (_data, sessionId) => {
-      log.info('Workspace list requested');
-      if (sessionId) {
-        sessionManager.send(sessionId, 'system:notification', {
-          type: 'info',
-          message: 'Workspaces: []', // Would return actual workspaces from storage
-        });
-      }
-    });
-
-    // Agent configure
-    this.clientHandler.handle('agent:configure', async (data, sessionId) => {
-      log.info('Agent configure', { data });
-      if (sessionId) {
-        sessionManager.setMetadata(sessionId, 'agentConfig', data);
-        sessionManager.send(sessionId, 'agent:state', {
-          agentId: 'default',
-          state: 'idle',
-        });
-      }
-    });
-
-    // Agent stop
-    this.clientHandler.handle('agent:stop', async (_data, sessionId) => {
-      log.info('Agent stop requested');
-      if (sessionId) {
-        sessionManager.send(sessionId, 'agent:state', {
-          agentId: 'default',
-          state: 'idle',
-        });
-      }
-    });
-
-    // Tool cancel
-    this.clientHandler.handle('tool:cancel', async (data, sessionId) => {
-      log.info('Tool cancel', { data });
-      if (sessionId) {
-        sessionManager.send(sessionId, 'tool:end', {
-          sessionId,
-          toolId: data.toolId,
-          result: null,
-          error: 'Cancelled by user',
-        });
-      }
-    });
-
     // Session ping
     this.clientHandler.handle('session:ping', async (_data, sessionId) => {
-      // Handled by touch() already, but send pong
-      if (sessionId) {
-        sessionManager.send(sessionId, 'connection:ping', {
-          timestamp: Date.now(),
-        });
-      }
+      sessionManager.send(sessionId, 'connection:ping', {
+        timestamp: Date.now(),
+      });
     });
 
     // Session pong (response to server ping)
     this.clientHandler.handle('session:pong', async (data, sessionId) => {
       log.debug('Session pong', { data });
-      if (sessionId) {
-        sessionManager.touch(sessionId);
-      }
+      sessionManager.touch(sessionId);
     });
 
     // =========================================================================
@@ -1082,7 +601,6 @@ export class WSGateway {
     // =========================================================================
 
     this.clientHandler.handle('coding-agent:input', async (data, wsSessionId) => {
-      if (!wsSessionId) return;
       const userId = sessionManager.get(wsSessionId)?.userId ?? 'default';
       try {
         const { getCodingAgentSessionManager } =
@@ -1094,7 +612,6 @@ export class WSGateway {
     });
 
     this.clientHandler.handle('coding-agent:resize', async (data, wsSessionId) => {
-      if (!wsSessionId) return;
       const userId = sessionManager.get(wsSessionId)?.userId ?? 'default';
       try {
         const { getCodingAgentSessionManager } =
@@ -1106,7 +623,6 @@ export class WSGateway {
     });
 
     this.clientHandler.handle('coding-agent:subscribe', async (data, wsSessionId) => {
-      if (!wsSessionId) return;
       const userId = sessionManager.get(wsSessionId)?.userId ?? 'default';
       try {
         const { getCodingAgentSessionManager } =
@@ -1122,17 +638,17 @@ export class WSGateway {
     // =========================================================================
 
     this.clientHandler.handle('event:subscribe', async (data, wsSessionId) => {
-      if (!wsSessionId || !this.eventBridge) return;
+      if (!this.eventBridge) return;
       this.eventBridge.subscribe(wsSessionId, data.pattern);
     });
 
     this.clientHandler.handle('event:unsubscribe', async (data, wsSessionId) => {
-      if (!wsSessionId || !this.eventBridge) return;
+      if (!this.eventBridge) return;
       this.eventBridge.unsubscribe(wsSessionId, data.pattern);
     });
 
     this.clientHandler.handle('event:publish', async (data, wsSessionId) => {
-      if (!wsSessionId || !this.eventBridge) return;
+      if (!this.eventBridge) return;
       this.eventBridge.publish(wsSessionId, data.type, data.data);
     });
 
@@ -1141,7 +657,6 @@ export class WSGateway {
     // =========================================================================
 
     this.clientHandler.handle('webchat:message', async (data, wsSessionId) => {
-      if (!wsSessionId) return;
       try {
         await handleWebChatMessage(data, wsSessionId);
       } catch (err) {

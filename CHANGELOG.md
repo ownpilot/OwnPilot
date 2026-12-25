@@ -30,7 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 
 - The WebSocket no longer accepts everybody when the authentication type is `api-key` but no key is set and the server listens on the network. The HTTP API already refused. An empty `HOST`, which opens every interface, no longer counts as local.
-- Pulse, the decision steps of plans and chat over WebSocket now follow your autonomy settings. They ran tools without looking at blocked tools, the confirmation list or the risk level; chat, channels and triggers already did. The check is now the default of every chat agent, so other callers cannot miss it either. Where nobody can be asked, a tool that needs confirmation is refused. With the default settings Pulse can therefore no longer send email: to permit it, add `core.send_email` and `send_email` to the allowed tools on the Autonomy page.
+- Pulse and the decision steps of plans now follow your autonomy settings. They ran tools without looking at blocked tools, the confirmation list or the risk level; chat, channels and triggers already did. The check is now the default of every chat agent, so other callers cannot miss it either. Where nobody can be asked, a tool that needs confirmation is refused. With the default settings Pulse can therefore no longer send email: to permit it, add `core.send_email` and `send_email` to the allowed tools on the Autonomy page.
 
 ### Changed
 
@@ -67,6 +67,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- The WebSocket messages `chat:*`, `channel:*`, `workspace:*`, `agent:*` and `tool:cancel` that a client could send. No client sent them, and most only pretended: `chat:stop` stopped nothing and `workspace:create` created nothing. They are answered with `UNKNOWN_EVENT` now. Chat goes through `POST /api/v1/chat`, channels through `/api/v1/channels`.
+- The in-memory workspace service (`getWorkspaceService` in core). Nothing used it; file and container workspaces are not affected.
 - The old task scheduler, about 1,600 lines. Nothing could add a task to it, and only the broken `ownpilot server` started it. Scheduled work runs on triggers.
 - The second chat path that ran without the message pipeline, and the request tracing that only it used. The pipeline is always present, so nothing reached them.
 - Code that nothing used, about 15,000 lines without its tests: the plugin marketplace and plugin isolation, the vault, keychain and credential stores (`@ownpilot/core/crypto`, `/credentials`), the encrypted memory store, a second permission system, the unused channel pipeline and adapters, the PII redactor, a second rate limiter and the old CLI tunnel command. `@ownpilot/core` no longer has the `./crypto`, `./credentials`, `./assistant`, `./plugin` and `./gateway` sub-paths. The README, the security page and the guides described some of it as if it were active; they now say what really runs.

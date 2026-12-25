@@ -103,7 +103,7 @@ const EVENT_CATEGORIES_INFO = {
   chat: ['chat.completed'],
   channel: ['channel.connected', 'channel.message.received', 'channel.message.sent'],
   extension: ['extension.installed', 'extension.enabled', 'extension.disabled'],
-  gateway: ['gateway.system.notification', 'gateway.chat.message'],
+  gateway: ['gateway.system.notification'],
   system: ['system.startup', 'system.shutdown'],
   mcp: ['mcp.server.connected', 'mcp.server.disconnected'],
 };
