@@ -298,6 +298,22 @@ clawRoutes.get('/', async (c) => {
   }
 });
 
+// GET /tasks - One-off tasks (single-shot claws) with their outcome
+clawRoutes.get('/tasks', async (c) => {
+  try {
+    const { limit, offset } = getPaginationParams(c);
+    const { getClawsRepository } = await import('../db/repositories/claws.js');
+    const { tasks, total } = await getClawsRepository().getTasksPaginated(
+      LOCAL_OWNER_ID,
+      limit,
+      offset
+    );
+    return apiResponse(c, { tasks, total, limit, offset });
+  } catch (err) {
+    return apiError(c, { code: ERROR_CODES.INTERNAL_ERROR, message: getErrorMessage(err) }, 500);
+  }
+});
+
 // GET /stats - Aggregate claw statistics
 clawRoutes.get('/stats', async (c) => {
   try {
@@ -555,7 +571,8 @@ clawRoutes.post('/:id/start', async (c) => {
     const { id } = c.req.param();
     const service = getClawService();
 
-    const session = await service.startClaw(id, userId);
+    // Do not hold the request open for the whole run of a single-shot claw.
+    const session = await service.startClaw(id, userId, { background: true });
     return apiResponse(c, { state: session.state, startedAt: session.startedAt });
   } catch (err) {
     return apiError(c, { code: ERROR_CODES.INTERNAL_ERROR, message: getErrorMessage(err) }, 500);

@@ -182,8 +182,12 @@ export class ClawServiceImpl implements IClawService {
 
   // ---- Lifecycle ----
 
-  async startClaw(clawId: string, userId: string): Promise<ClawSession> {
-    return getClawManager().startClaw(clawId, userId);
+  async startClaw(
+    clawId: string,
+    userId: string,
+    options?: { background?: boolean }
+  ): Promise<ClawSession> {
+    return getClawManager().startClaw(clawId, userId, options);
   }
 
   async pauseClaw(clawId: string, userId: string): Promise<boolean> {

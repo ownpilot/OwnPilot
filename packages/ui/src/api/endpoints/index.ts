@@ -76,7 +76,6 @@ export type { TunnelStatus } from './tunnel';
 export { soulsApi, crewsApi, agentMessagesApi, heartbeatLogsApi } from './souls';
 export type { AgentSoul, AgentCrew, HeartbeatLog, CrewStatusMetrics } from './souls';
 export { clawsApi } from './claws';
-export { agenticApi } from './agentic';
 
 export type { ClawConfig, ClawState, ClawTask, ClawPlanHistoryEntry } from './claws';
 export { edgeApi } from './edge';

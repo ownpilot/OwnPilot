@@ -170,7 +170,7 @@ const executeTargetSchema = z.object({
     .optional()
     .refine((task) => task === undefined, {
       message:
-        'Task overrides are not supported for scheduled profiles. Use /agentic/execute for a one-shot task.',
+        'Task overrides are not supported for scheduled profiles. For a one-shot task, create a single-shot claw with POST /claws.',
     }),
 });
 

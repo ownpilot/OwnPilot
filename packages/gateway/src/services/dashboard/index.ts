@@ -73,7 +73,6 @@ import type {
   CostSummaryData,
   CustomDataSummary,
   CustomTableSummaryItem,
-  AgenticSummary,
 } from './types.js';
 import { generateAIBriefing, generateAIBriefingStreaming, briefingCache } from './briefing.js';
 
@@ -274,53 +273,6 @@ export class DashboardService {
     const runningPlans = allPlans.filter((p) => p.status === 'running');
     const pendingApprovalPlans = allPlans.filter((p) => p.status === 'pending');
 
-    // Agentic Executions
-    let agenticSummary: AgenticSummary = {
-      totalExecutions: 0,
-      activeExecutions: 0,
-      todayExecutions: 0,
-      todayCostUsd: 0,
-      successRate: 0,
-      lastExecutionStatus: null,
-      lastExecutionSummary: null,
-    };
-    try {
-      const { AgenticOrchestrator } = await import('@ownpilot/core/agentic');
-      const orchestrator = new AgenticOrchestrator();
-      const [stats, executions] = await Promise.all([
-        orchestrator.getStats(),
-        orchestrator.listExecutions(5, 0),
-      ]);
-      const now = new Date();
-      const today =
-        String(now.getFullYear()).padStart(4, '0') +
-        '-' +
-        String(now.getMonth() + 1).padStart(2, '0') +
-        '-' +
-        String(now.getDate()).padStart(2, '0');
-      const todayExecs = executions.filter((e) => {
-        const d = e.startedAt;
-        const local =
-          String(d.getFullYear()).padStart(4, '0') +
-          '-' +
-          String(d.getMonth() + 1).padStart(2, '0') +
-          '-' +
-          String(d.getDate()).padStart(2, '0');
-        return local === today;
-      });
-      agenticSummary = {
-        totalExecutions: stats.totalExecutions,
-        activeExecutions: stats.activeExecutions,
-        todayExecutions: todayExecs.length,
-        todayCostUsd: todayExecs.reduce((sum, e) => sum + e.totalCostUsd, 0),
-        successRate: stats.successRate,
-        lastExecutionStatus: executions[0]?.status ?? null,
-        lastExecutionSummary: executions[0]?.summary ?? null,
-      };
-    } catch (err) {
-      log.error('[DashboardService] Failed to load agentic data:', err);
-    }
-
     return {
       tasks: {
         pending: pendingTasks.slice(0, 10),
@@ -354,7 +306,6 @@ export class DashboardService {
       costs: { daily: dailyCosts, monthly: monthlyCosts },
       customData: customDataSummary,
       plans: { running: runningPlans, pendingApproval: pendingApprovalPlans },
-      agentic: agenticSummary,
       generatedAt: new Date().toISOString(),
     };
   }

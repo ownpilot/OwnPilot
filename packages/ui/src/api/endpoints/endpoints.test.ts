@@ -66,7 +66,6 @@ import {
   type PlanRollbackResponse,
   type PomodoroStats,
 } from './personal-data.js';
-import type { AgenticExecutionReport, AgenticPlan } from './agentic.js';
 import {
   notesApi,
   bookmarksApi,
@@ -84,7 +83,6 @@ import { costsApi, summaryApi } from './summary.js';
 import { voiceApi } from './voice.js';
 import { clawsApi } from './claws.js';
 import { codingAgentsApi, orchestrationApi } from './coding-agents.js';
-import { agenticApi } from './agentic.js';
 import { skillsApi } from './skills.js';
 import { cliToolsApi } from './cli-tools.js';
 import { edgeApi } from './edge.js';
@@ -725,62 +723,6 @@ describe('customToolsApi', () => {
     mockPatch.mockResolvedValueOnce({ workflowUsable: true });
     await customToolsApi.setWorkflowUsable('ct-1', true);
     expect(mockPatch).toHaveBeenCalledWith('/custom-tools/ct-1/workflow-usable', { enabled: true });
-  });
-});
-
-// ---------------------------------------------------------------------------
-// agenticApi — task execution, planning, stats, capabilities
-// ---------------------------------------------------------------------------
-
-describe('agenticApi', () => {
-  it('delegates execute, plan, and cancel', async () => {
-    mockPost.mockResolvedValue({});
-
-    const executeInput = {
-      name: 'Plan trip',
-      description: 'Find flights',
-      prompt: 'Find a flight from IST to JFK',
-      provider: 'openai',
-      model: 'gpt-4.1',
-      priority: 'high' as const,
-    };
-    await agenticApi.execute(executeInput);
-    expect(mockPost).toHaveBeenLastCalledWith('/agentic/execute', executeInput);
-
-    const planInput = {
-      name: 'Plan trip',
-      description: 'Find flights',
-      priority: 'normal' as const,
-    };
-    await agenticApi.plan(planInput);
-    expect(mockPost).toHaveBeenLastCalledWith('/agentic/plan', planInput);
-
-    mockPost.mockResolvedValueOnce({ id: 'exec-1', status: 'cancelled' });
-    await agenticApi.cancel('exec-1');
-    expect(mockPost).toHaveBeenLastCalledWith('/agentic/executions/exec-1/cancel');
-  });
-
-  it('builds list query and delegates get, stats, and capabilities filters', async () => {
-    mockGet.mockResolvedValue({});
-
-    await agenticApi.list(10, 20);
-    expect(mockGet).toHaveBeenLastCalledWith('/agentic/executions?limit=10&offset=20');
-
-    await agenticApi.get('exec-1');
-    expect(mockGet).toHaveBeenLastCalledWith('/agentic/executions/exec-1');
-
-    await agenticApi.stats();
-    expect(mockGet).toHaveBeenLastCalledWith('/agentic/stats');
-
-    await agenticApi.capabilities({ kind: 'claw', search: 'search', provider: 'openai' });
-    const url = mockGet.mock.calls.at(-1)?.[0] as string;
-    expect(url).toContain('/agentic/capabilities?');
-    expect(url).toContain('kind=claw');
-    expect(url).toContain('search=search');
-    expect(url).toContain('provider=openai');
-
-    await agenticApi.capabilities();
-    expect(mockGet).toHaveBeenLastCalledWith('/agentic/capabilities');
   });
 });
 
@@ -3165,22 +3107,5 @@ describe('response types match the gateway bodies (F1190, F1193, F1199)', () => 
     expectTypeOf(stats).toEqualTypeOf<PomodoroStats>();
     expectTypeOf(stats).not.toHaveProperty('completedSessions');
     expectTypeOf(stats).not.toHaveProperty('interruptions');
-  });
-
-  it('agenticApi.get / plan / list / execute use their own body shapes', async () => {
-    mockGet.mockResolvedValue({});
-    mockPost.mockResolvedValue({});
-    const report = await agenticApi.get('e1');
-    expectTypeOf(report).toEqualTypeOf<AgenticExecutionReport>();
-    expectTypeOf(report).not.toHaveProperty('taskName');
-    const plan = await agenticApi.plan({ name: 'n', description: 'd' });
-    expectTypeOf(plan).toEqualTypeOf<AgenticPlan>();
-    expectTypeOf(plan).not.toHaveProperty('steps');
-    mockGet.mockResolvedValueOnce({ executions: [], total: 0, limit: 20, offset: 0 });
-    const list = await agenticApi.list();
-    expectTypeOf(list.executions).items.not.toHaveProperty('completedSteps');
-    const executed = await agenticApi.execute({ name: 'n', description: 'd' });
-    expectTypeOf(executed).toHaveProperty('completedSteps');
-    expectTypeOf(executed).not.toHaveProperty('taskName');
   });
 });

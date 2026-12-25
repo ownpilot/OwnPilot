@@ -243,6 +243,24 @@ export interface FleetEval {
   }>;
 }
 
+/** A one-off task (single-shot claw) and how its last run ended. */
+export interface ClawTaskRun {
+  id: string;
+  name: string;
+  mission: string;
+  provider: string | null;
+  model: string | null;
+  createdAt: string;
+  /** Null until the task has been started. */
+  state: ClawState | null;
+  startedAt: string | null;
+  stoppedAt: string | null;
+  totalCostUsd: number;
+  totalToolCalls: number;
+  result: string | null;
+  error: string | null;
+}
+
 export interface CreateClawInput {
   name: string;
   mission: string;
@@ -344,6 +362,12 @@ export const clawsApi = {
   list: (limit = 50, offset = 0) =>
     apiClient.get<{ claws: ClawConfig[]; total: number; limit: number; offset: number }>(
       `/claws?limit=${limit}&offset=${offset}`
+    ),
+
+  /** One-off tasks with their stored outcome, newest first. */
+  tasks: (limit = 20, offset = 0) =>
+    apiClient.get<{ tasks: ClawTaskRun[]; total: number; limit: number; offset: number }>(
+      `/claws/tasks?limit=${limit}&offset=${offset}`
     ),
 
   presets: () => apiClient.get<{ presets: ClawPreset[] }>('/claws/presets'),
