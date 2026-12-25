@@ -117,6 +117,21 @@ describe('NodePanel', () => {
   });
 });
 
+describe('NumberField', () => {
+  it('stays empty while a new number is typed, and shows the default when left empty', () => {
+    const panel = open('llmNode', { label: 'L', provider: 'p', model: 'm' });
+    const field = panel.field('Max Tokens');
+    act(() => field.focus());
+    panel.type(field, '');
+    expect(field.value).toBe('');
+    panel.type(field, '8000');
+    expect(panel.data().maxTokens).toBe(8000);
+    panel.type(field, '');
+    act(() => field.blur());
+    expect(field.value).toBe('4096');
+  });
+});
+
 describe('KeyValueField', () => {
   const values = (panel: ReturnType<typeof open>) =>
     [...panel.container.querySelectorAll<HTMLInputElement>('[placeholder="Key"]')].map(

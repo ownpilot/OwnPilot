@@ -188,13 +188,19 @@ export function NumberField({
   ...field
 }: NumberFieldProps) {
   const id = useId();
+  // While it is typed, the text can be empty or out of range; the value has a default then.
+  const [text, setText] = useState<string>();
   return (
     <Field {...field} htmlFor={id}>
       <input
         id={id}
         type="number"
-        value={value ?? ''}
-        onChange={(e) => onChange(e.target.value === '' ? undefined : Number(e.target.value))}
+        value={text ?? value ?? ''}
+        onChange={(e) => {
+          setText(e.target.value);
+          onChange(e.target.value === '' ? undefined : Number(e.target.value));
+        }}
+        onBlur={() => setText(undefined)}
         placeholder={placeholder}
         min={min}
         max={max}
