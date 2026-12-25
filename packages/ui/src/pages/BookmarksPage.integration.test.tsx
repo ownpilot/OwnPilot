@@ -180,6 +180,7 @@ describe('BookmarksPage integration', () => {
       'input[placeholder="Search bookmarks..."]'
     ) as HTMLInputElement;
 
+    const beforeCount = mockList.mock.calls.length;
     act(() => {
       const setter = Object.getOwnPropertyDescriptor(
         window.HTMLInputElement.prototype,
@@ -189,11 +190,8 @@ describe('BookmarksPage integration', () => {
       searchInput.dispatchEvent(new window.Event('input', { bubbles: true }));
     });
 
-    // Before debounce settles, no new fetch should be triggered
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 100));
-    });
-    const beforeCount = mockList.mock.calls.length;
+    // The debounce holds the request back.
+    expect(mockList.mock.calls.length).toBe(beforeCount);
 
     // After the 300ms debounce + safety margin
     await act(async () => {
