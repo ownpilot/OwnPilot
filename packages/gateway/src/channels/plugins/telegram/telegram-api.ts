@@ -12,6 +12,7 @@ import type { Message } from 'grammy/types';
 import { TelegramApprovalHandler } from './approval-handler.js';
 import { TelegramProgressManager } from './progress-manager.js';
 import { downloadTelegramAttachments } from './file-handler.js';
+import { getOwnerUserId, isOwner } from '../../../services/pairing-service.js';
 import { channelAssetStore } from '../../../services/channel-asset-store.js';
 import {
   type ChannelPluginAPI,
@@ -220,6 +221,12 @@ export class TelegramChannelAPI implements ChannelPluginAPI {
     try {
       this.bot = new Bot(this.config.bot_token);
 
+      // First of all: whatever this is (message, command, approval button), it
+      // must come from the owner.
+      this.bot.use(async (ctx, next) => {
+        if (await this.isAllowedSender(ctx.from?.id, ctx.chat?.id)) await next();
+      });
+
       // Register inline keyboard approval handler
       this.approvalHandler.register(this.bot);
 
@@ -232,7 +239,7 @@ export class TelegramChannelAPI implements ChannelPluginAPI {
       // Handle /start command with welcome
       this.bot.command('start', async (ctx) => {
         await ctx.reply(
-          'Welcome to OwnPilot! To verify your identity, generate a token in the OwnPilot web interface and send:\n/connect YOUR_TOKEN'
+          'Welcome to OwnPilot! To pair this chat, open Channels in the OwnPilot web interface, copy your pairing key and send:\n/connect YOUR-KEY'
         );
       });
 
@@ -249,7 +256,7 @@ export class TelegramChannelAPI implements ChannelPluginAPI {
 
           const user = await channelUsersRepo.findByPlatform('telegram', userId);
           if (!user) {
-            await ctx.reply('Please verify your identity first with /connect YOUR_TOKEN');
+            await ctx.reply('Pair this chat first: /connect YOUR-KEY');
             return;
           }
 
@@ -294,7 +301,7 @@ export class TelegramChannelAPI implements ChannelPluginAPI {
             await import('../../../db/repositories/channels/sessions.js');
           const user = await channelUsersRepo.findByPlatform('telegram', userId);
           if (!user) {
-            await ctx.reply('Please verify first with /connect YOUR_TOKEN');
+            await ctx.reply('Pair this chat first: /connect YOUR-KEY');
             return;
           }
           const session = await channelSessionsRepo.findActive(user.id, this.pluginId, chatId);
@@ -320,7 +327,7 @@ export class TelegramChannelAPI implements ChannelPluginAPI {
             await import('../../../db/repositories/channels/sessions.js');
           const user = await channelUsersRepo.findByPlatform('telegram', userId);
           if (!user) {
-            await ctx.reply('Please verify first with /connect YOUR_TOKEN');
+            await ctx.reply('Pair this chat first: /connect YOUR-KEY');
             return;
           }
           const session = await channelSessionsRepo.findActive(user.id, this.pluginId, chatId);
@@ -349,7 +356,7 @@ export class TelegramChannelAPI implements ChannelPluginAPI {
             await import('../../../db/repositories/channels/sessions.js');
           const user = await channelUsersRepo.findByPlatform('telegram', userId);
           if (!user) {
-            await ctx.reply('Please verify first with /connect YOUR_TOKEN');
+            await ctx.reply('Pair this chat first: /connect YOUR-KEY');
             return;
           }
           const session = await channelSessionsRepo.findActive(user.id, this.pluginId, chatId);
@@ -954,6 +961,15 @@ export class TelegramChannelAPI implements ChannelPluginAPI {
   // Private: Message Processing
   // --------------------------------------------------------------------------
 
+  /** Before the channel has an owner, messages pass so that `/connect` can be sent. */
+  private async isAllowedSender(fromId?: number, chatId?: number): Promise<boolean> {
+    const user = String(fromId ?? '');
+    if (this.allowedUsers.size > 0 && !this.allowedUsers.has(user)) return false;
+    if (this.allowedChats.size > 0 && !this.allowedChats.has(String(chatId ?? ''))) return false;
+    const owner = await getOwnerUserId('telegram');
+    return owner === null || owner === user;
+  }
+
   private async handleIncomingMessage(message: Message): Promise<void> {
     // Ignore messages from bots to prevent feedback loops
     if (message.from?.is_bot) return;
@@ -971,14 +987,6 @@ export class TelegramChannelAPI implements ChannelPluginAPI {
     const userId = String(message.from?.id ?? '');
     const chatId = String(message.chat.id);
 
-    // Access control
-    if (this.allowedUsers.size > 0 && !this.allowedUsers.has(userId)) {
-      return;
-    }
-    if (this.allowedChats.size > 0 && !this.allowedChats.has(chatId)) {
-      return;
-    }
-
     // Build normalized message
     const sender: ChannelUser = {
       platformUserId: userId,
@@ -991,7 +999,9 @@ export class TelegramChannelAPI implements ChannelPluginAPI {
 
     // Download and process attachments (with actual file data)
     let attachments: ChannelAttachment[] = [];
-    if (hasMedia && this.bot) {
+    // Without an owner, anyone can write: do not fetch or store their files.
+    const fromOwner = await isOwner('telegram', userId);
+    if (hasMedia && fromOwner && this.bot) {
       try {
         attachments = await downloadTelegramAttachments(this.bot, message);
       } catch (err) {
@@ -1002,7 +1012,7 @@ export class TelegramChannelAPI implements ChannelPluginAPI {
       attachments = this.extractAttachments(message);
     }
 
-    if (attachments.length > 0) {
+    if (attachments.length > 0 && fromOwner) {
       attachments = await channelAssetStore.persistIncomingAttachments({
         messageId: `${this.pluginId}:${message.message_id}`,
         channelPluginId: this.pluginId,
