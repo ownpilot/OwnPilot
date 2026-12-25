@@ -515,7 +515,7 @@ describe('useWorkflowCanvas', () => {
   it('updates node data and pushes history', () => {
     const t = mountCanvas([makeNode('n1', 'toolNode', { data: { label: 'Old' } })]);
     act(() => t.hook().updateNodeData('n1', { label: 'New' }));
-    expect(t.mocks.pushHistory).toHaveBeenCalledTimes(1);
+    expect(t.mocks.pushHistory).toHaveBeenCalledExactlyOnceWith('n1:label');
     expect(t.mocks.setNodes).toHaveBeenCalled();
     expect(t.mocks.setHasUnsavedChanges).toHaveBeenCalledWith(true);
     t.cleanup();

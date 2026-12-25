@@ -30,7 +30,7 @@ interface WorkflowCanvasParams {
   setSelectedNodeId: (id: string | null) => void;
   setHasUnsavedChanges: (v: boolean) => void;
   nodeIdCounter: React.MutableRefObject<number>;
-  pushHistory: () => void;
+  pushHistory: (group?: string) => void;
 }
 
 type SwitchCaseHandle = { label: string };
@@ -220,7 +220,9 @@ export function useWorkflowCanvas(params: WorkflowCanvasParams) {
   // Node CRUD
   const updateNodeData = useCallback(
     (nodeId: string, data: Record<string, unknown>) => {
-      pushHistory();
+      const before = nodes.find((n) => n.id === nodeId)?.data ?? {};
+      const changed = Object.keys(data).filter((key) => data[key] !== before[key]);
+      pushHistory(`${nodeId}:${changed.join()}`);
       let needsHandleUpdate = false;
 
       setNodes((nds) => {
@@ -252,7 +254,7 @@ export function useWorkflowCanvas(params: WorkflowCanvasParams) {
 
       setHasUnsavedChanges(true);
     },
-    [setNodes, setEdges, updateNodeInternals, pushHistory, setHasUnsavedChanges]
+    [nodes, setNodes, setEdges, updateNodeInternals, pushHistory, setHasUnsavedChanges]
   );
 
   const deleteNode = useCallback(

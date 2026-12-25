@@ -6,7 +6,7 @@
  * return to it (round 76, F763: undo used to skip a step and redo never reached the latest edit).
  */
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { Edge, Node } from '@xyflow/react';
@@ -73,6 +73,38 @@ const undo = (ref: { current: Api | null }) => act(() => ref.current!.undo());
 const redo = (ref: { current: Api | null }) => act(() => ref.current!.redo());
 
 describe('useWorkflowHistory', () => {
+  it('undoes edits of one field that follow each other as one step', () => {
+    vi.useFakeTimers();
+    const ref = mount([n('a')]);
+    seed(ref);
+    const type = (next: string, group: string) =>
+      act(() => {
+        ref.current!.pushHistory(group);
+        ref.current!.setNodes([n(next)]);
+      });
+    type('b', 'label');
+    vi.advanceTimersByTime(900);
+    type('bc', 'label');
+    vi.advanceTimersByTime(900);
+    type('bcd', 'label');
+    type('x', 'other field');
+    vi.advanceTimersByTime(1100);
+    type('y', 'other field');
+
+    undo(ref);
+    expect(ids(ref)).toBe('x');
+    undo(ref);
+    expect(ids(ref)).toBe('bcd');
+    undo(ref);
+    expect(ids(ref)).toBe('a');
+    redo(ref);
+    expect(ids(ref)).toBe('bcd');
+    type('z', 'label');
+    undo(ref);
+    expect(ids(ref)).toBe('bcd');
+    vi.useRealTimers();
+  });
+
   it('undo steps back exactly one edit at a time and redo walks forward again', () => {
     const ref = mount([n('t')]);
     seed(ref);

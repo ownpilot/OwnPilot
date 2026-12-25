@@ -230,6 +230,35 @@ describe('NodeConfigPanel routing', () => {
     r.cleanup();
   });
 
+  it.each([
+    ['approvalNode', { approvalMessage: 'first' }, { approvalMessage: 'second' }],
+    ['clawNode', { mission: 'first' }, { mission: 'second' }],
+    ['subWorkflowNode', { description: 'first' }, { description: 'second' }],
+  ])('shows the newly selected node after another %s', (type, first, second) => {
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    const show = (id: string, data: Record<string, unknown>) =>
+      act(() =>
+        root.render(
+          createElement(NodeConfigPanel, {
+            node: { ...makeNode(type, data), id },
+            upstreamNodes: [],
+            onUpdate: vi.fn(),
+            onDelete: vi.fn(),
+            onClose: vi.fn(),
+          })
+        )
+      );
+    show('n1', first);
+    show('n2', second);
+    const values = [...container.querySelectorAll('input, textarea')].map(
+      (field) => (field as HTMLInputElement).value
+    );
+    expect(values).toContain('second');
+    expect(values).not.toContain('first');
+    act(() => root.unmount());
+  });
+
   it('calls onClose when the close button is clicked', () => {
     const r = renderPanel('llmNode', { label: 'LLM' });
     // The panel renders without crashing

@@ -11,6 +11,8 @@ import { useCallback, useRef } from 'react';
 import type { Edge, Node } from '@xyflow/react';
 
 const MAX_HISTORY = 50;
+/** Edits of one group that follow each other faster than this are one undo step. */
+const GROUP_MS = 1000;
 
 type HistorySnapshot = { nodes: Node[]; edges: Edge[]; variables: Record<string, unknown> };
 
@@ -37,6 +39,8 @@ export function useWorkflowHistory(params: WorkflowHistoryParams) {
   const pendingRef = useRef<{
     history: HistorySnapshot[];
     base: Pick<HistorySnapshot, 'nodes' | 'edges' | 'variables'>;
+    group?: string;
+    at: number;
   } | null>(null);
 
   const snapshotCurrent = useCallback(
@@ -80,20 +84,38 @@ export function useWorkflowHistory(params: WorkflowHistoryParams) {
       : 'changed';
   }, [nodes, edges, variables]);
 
-  const pushHistory = useCallback(() => {
-    if (skipHistoryRef.current) return;
-    const state = pendingState();
-    if (state === 'unchanged') return; // several pushes for one action (e.g. node + edge removal)
-    if (state === 'changed' || historyIndexRef.current < 0) {
-      // The current state is not in history yet (it is the result of the previous edit,
-      // or there is no history at all) — record it as the state this edit can undo to.
-      recordCurrent();
-    } else {
-      // history[index] already is the current state; just drop the redo states.
-      historyRef.current = historyRef.current.slice(0, historyIndexRef.current + 1);
-    }
-    pendingRef.current = { history: historyRef.current, base: { nodes, edges, variables } };
-  }, [pendingState, recordCurrent, nodes, edges, variables]);
+  const pushHistory = useCallback(
+    (group?: string) => {
+      if (skipHistoryRef.current) return;
+      const state = pendingState();
+      if (state === 'unchanged') return; // several pushes for one action (e.g. node + edge removal)
+      const last = pendingRef.current;
+      if (
+        state === 'changed' &&
+        group &&
+        last?.group === group &&
+        Date.now() - last.at < GROUP_MS
+      ) {
+        last.at = Date.now(); // the next letter of the same field
+        return;
+      }
+      if (state === 'changed' || historyIndexRef.current < 0) {
+        // The current state is not in history yet (it is the result of the previous edit,
+        // or there is no history at all) — record it as the state this edit can undo to.
+        recordCurrent();
+      } else {
+        // history[index] already is the current state; just drop the redo states.
+        historyRef.current = historyRef.current.slice(0, historyIndexRef.current + 1);
+      }
+      pendingRef.current = {
+        history: historyRef.current,
+        base: { nodes, edges, variables },
+        group,
+        at: Date.now(),
+      };
+    },
+    [pendingState, recordCurrent, nodes, edges, variables]
+  );
 
   const undo = useCallback(() => {
     // Record the present first so redo can come back to it.

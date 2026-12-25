@@ -49,6 +49,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Workflow editor: selecting another approval, claw or sub-workflow node kept the values of the previous one, and typing wrote them into the new node.
+- Workflow editor: undo takes back a whole edit of a field instead of one letter.
 - A widget with an apostrophe in cut off data, or with other attributes after its data, is drawn, and sent to channels as text, instead of showing up as a raw tag.
 - A long message with many broken widget tags is read in under a second; it could block the gateway for minutes.
 - A cut off table widget with a header such as `Price (USD` can no longer make the answer fail.

@@ -221,75 +221,34 @@ export function RetryAttemptsDisplay({
 // Router — main exported component
 // ============================================================================
 
+const PANELS: Record<string, React.ComponentType<NodeConfigPanelProps>> = {
+  triggerNode: TriggerConfigPanel,
+  llmNode: LlmConfigPanel,
+  conditionNode: ConditionConfigPanel,
+  codeNode: CodeConfigPanel,
+  transformerNode: TransformerConfigPanel,
+  forEachNode: ForEachConfigPanel,
+  httpRequestNode: HttpRequestConfigPanel,
+  delayNode: DelayConfigPanel,
+  switchNode: SwitchConfigPanel,
+  errorHandlerNode: ErrorHandlerConfigPanel,
+  subWorkflowNode: SubWorkflowConfigPanel,
+  approvalNode: ApprovalConfigPanel,
+  stickyNoteNode: StickyNoteConfigPanel,
+  notificationNode: NotificationConfigPanel,
+  parallelNode: ParallelConfigPanel,
+  mergeNode: MergeConfigPanel,
+  dataStoreNode: DataStoreConfigPanel,
+  schemaValidatorNode: SchemaValidatorConfigPanel,
+  filterNode: FilterConfigPanel,
+  mapNode: MapConfigPanel,
+  aggregateNode: AggregateConfigPanel,
+  webhookResponseNode: WebhookResponseConfigPanel,
+  clawNode: ClawConfigPanel,
+};
+
+/** The key gives every node its own panel: what is typed for one never shows up in another. */
 export function NodeConfigPanel(props: NodeConfigPanelProps) {
-  if (props.node.type === 'triggerNode') {
-    return <TriggerConfigPanel {...props} />;
-  }
-  if (props.node.type === 'llmNode') {
-    return <LlmConfigPanel {...props} />;
-  }
-  if (props.node.type === 'conditionNode') {
-    return <ConditionConfigPanel {...props} />;
-  }
-  if (props.node.type === 'codeNode') {
-    return <CodeConfigPanel {...props} />;
-  }
-  if (props.node.type === 'transformerNode') {
-    return <TransformerConfigPanel {...props} />;
-  }
-  if (props.node.type === 'forEachNode') {
-    return <ForEachConfigPanel {...props} />;
-  }
-  if (props.node.type === 'httpRequestNode') {
-    return <HttpRequestConfigPanel {...props} />;
-  }
-  if (props.node.type === 'delayNode') {
-    return <DelayConfigPanel {...props} />;
-  }
-  if (props.node.type === 'switchNode') {
-    return <SwitchConfigPanel {...props} />;
-  }
-  if (props.node.type === 'errorHandlerNode') {
-    return <ErrorHandlerConfigPanel {...props} />;
-  }
-  if (props.node.type === 'subWorkflowNode') {
-    return <SubWorkflowConfigPanel {...props} />;
-  }
-  if (props.node.type === 'approvalNode') {
-    return <ApprovalConfigPanel {...props} />;
-  }
-  if (props.node.type === 'stickyNoteNode') {
-    return <StickyNoteConfigPanel {...props} />;
-  }
-  if (props.node.type === 'notificationNode') {
-    return <NotificationConfigPanel {...props} />;
-  }
-  if (props.node.type === 'parallelNode') {
-    return <ParallelConfigPanel {...props} />;
-  }
-  if (props.node.type === 'mergeNode') {
-    return <MergeConfigPanel {...props} />;
-  }
-  if (props.node.type === 'dataStoreNode') {
-    return <DataStoreConfigPanel {...props} />;
-  }
-  if (props.node.type === 'schemaValidatorNode') {
-    return <SchemaValidatorConfigPanel {...props} />;
-  }
-  if (props.node.type === 'filterNode') {
-    return <FilterConfigPanel {...props} />;
-  }
-  if (props.node.type === 'mapNode') {
-    return <MapConfigPanel {...props} />;
-  }
-  if (props.node.type === 'aggregateNode') {
-    return <AggregateConfigPanel {...props} />;
-  }
-  if (props.node.type === 'webhookResponseNode') {
-    return <WebhookResponseConfigPanel {...props} />;
-  }
-  if (props.node.type === 'clawNode') {
-    return <ClawConfigPanel {...props} />;
-  }
-  return <ToolConfigPanel {...props} />;
+  const Panel = PANELS[props.node.type ?? ''] ?? ToolConfigPanel;
+  return <Panel key={props.node.id} {...props} />;
 }
