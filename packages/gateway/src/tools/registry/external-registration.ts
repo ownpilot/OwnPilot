@@ -22,7 +22,6 @@ import {
 import { getCustomToolDynamicRegistry } from '../../services/custom/tool-registry.js';
 import { getSharedToolRegistry } from '../../services/tool/executor.js';
 import { getGatewayExtensionService } from '../../services/extension/accessor.js';
-import { traceToolCallStart, traceToolCallEnd } from '../../tracing/index.js';
 import { getErrorMessage } from '../../utils/common.js';
 import { getLog } from '../../services/log.js';
 import { removeSupersededCoreStubs } from './utils.js';
@@ -35,7 +34,7 @@ const log = getLog('AgentTools');
  *
  * @returns The plugin tool definitions (needed for tool-list assembly).
  */
-export function registerPluginTools(tools: ToolRegistry, trace: boolean): ToolDefinition[] {
+export function registerPluginTools(tools: ToolRegistry): ToolDefinition[] {
   const pluginService = getPluginService();
   const pluginTools = pluginService.getAllTools();
   const pluginToolDefs: ToolDefinition[] = [];
@@ -59,23 +58,11 @@ export function registerPluginTools(tools: ToolRegistry, trace: boolean): ToolDe
       args: unknown,
       context: ToolContext
     ): Promise<CoreToolResult> => {
-      const startTime = trace
-        ? traceToolCallStart(definition.name, args as Record<string, unknown>)
-        : 0;
       try {
         const result = await executor(args as Record<string, unknown>, context);
-        if (trace)
-          traceToolCallEnd(
-            definition.name,
-            startTime,
-            !result.isError,
-            result.content,
-            result.isError ? String(result.content) : undefined
-          );
         return result;
       } catch (error) {
         const errorMsg = getErrorMessage(error);
-        if (trace) traceToolCallEnd(definition.name, startTime, false, undefined, errorMsg);
         return { content: errorMsg, isError: true };
       }
     };
@@ -102,11 +89,7 @@ export function registerPluginTools(tools: ToolRegistry, trace: boolean): ToolDe
  *
  * @returns The extension tool definitions (needed for tool-list assembly).
  */
-export function registerExtensionTools(
-  tools: ToolRegistry,
-  _userId: string,
-  trace: boolean
-): ToolDefinition[] {
+export function registerExtensionTools(tools: ToolRegistry, _userId: string): ToolDefinition[] {
   let service: ReturnType<typeof getGatewayExtensionService>;
   try {
     service = getGatewayExtensionService();
@@ -154,22 +137,12 @@ export function registerExtensionTools(
     const registerResult = tools.register(
       { ...toolDef, name: qName },
       async (args, context): Promise<CoreToolResult> => {
-        const startTime = trace ? traceToolCallStart(def.name, args as Record<string, unknown>) : 0;
         try {
           const execResult = await dynamicRegistry.execute(
             def.name,
             args as Record<string, unknown>,
             context
           );
-          if (trace) {
-            traceToolCallEnd(
-              def.name,
-              startTime,
-              !execResult.isError,
-              execResult.content,
-              execResult.isError ? String(execResult.content) : undefined
-            );
-          }
           return {
             content: execResult.isError
               ? String(execResult.content)
@@ -178,7 +151,6 @@ export function registerExtensionTools(
           };
         } catch (error) {
           const errorMsg = getErrorMessage(error);
-          if (trace) traceToolCallEnd(def.name, startTime, false, undefined, errorMsg);
           return { content: errorMsg, isError: true };
         }
       },
@@ -206,7 +178,7 @@ export function registerExtensionTools(
  * Copies tools from the shared ToolRegistry (where mcpClientService registers them)
  * into the per-request ToolRegistry used by agents/chat.
  */
-export function registerMcpTools(tools: ToolRegistry, trace: boolean): ToolDefinition[] {
+export function registerMcpTools(tools: ToolRegistry): ToolDefinition[] {
   const sharedRegistry = getSharedToolRegistry();
   const mcpTools = sharedRegistry.getToolsBySource('mcp');
   const mcpToolDefs: ToolDefinition[] = [];
@@ -218,24 +190,11 @@ export function registerMcpTools(tools: ToolRegistry, trace: boolean): ToolDefin
       args: unknown,
       context: ToolContext
     ): Promise<CoreToolResult> => {
-      const startTime = trace
-        ? traceToolCallStart(getBaseName(definition.name), args as Record<string, unknown>)
-        : 0;
       try {
         const result = await executor(args as Record<string, unknown>, context);
-        if (trace)
-          traceToolCallEnd(
-            getBaseName(definition.name),
-            startTime,
-            !result.isError,
-            result.content,
-            result.isError ? String(result.content) : undefined
-          );
         return result;
       } catch (error) {
         const errorMsg = getErrorMessage(error);
-        if (trace)
-          traceToolCallEnd(getBaseName(definition.name), startTime, false, undefined, errorMsg);
         return { content: errorMsg, isError: true };
       }
     };

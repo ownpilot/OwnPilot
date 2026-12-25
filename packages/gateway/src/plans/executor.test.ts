@@ -1538,6 +1538,7 @@ describe('PlanExecutor', () => {
 
       const { getOrCreateChatAgent } = await import('../services/agent/service.js');
       const mockAgent = {
+        reset: vi.fn(),
         chat: vi.fn(async () => ({
           ok: true,
           value: { content: 'Go with option A', toolCalls: [] },
@@ -1568,6 +1569,9 @@ describe('PlanExecutor', () => {
       const realExecutor = new PlanExecutor({ userId: 'user-1' });
       await realExecutor.execute('plan-1');
 
+      // Not the default agent, whose loaded conversation is a channel chat
+      expect(vi.mocked(getOrCreateChatAgent).mock.lastCall?.[4]).toBe('plan-decision-plan-1');
+      expect(mockAgent.reset).toHaveBeenCalledOnce();
       expect(mockAgent.chat).toHaveBeenCalled();
       const chatArg = mockAgent.chat.mock.calls[0][0] as string;
       expect(chatArg).toContain('What should we do?');
@@ -1602,6 +1606,7 @@ describe('PlanExecutor', () => {
     it('returns error when agent result is not ok', async () => {
       const { getOrCreateChatAgent } = await import('../services/agent/service.js');
       const mockAgent = {
+        reset: vi.fn(),
         chat: vi.fn(async () => ({
           ok: false,
           error: { message: 'API error' },

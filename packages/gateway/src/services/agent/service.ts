@@ -154,24 +154,24 @@ async function createAgentFromRecord(record: AgentRecord): Promise<Agent> {
   // Register all gateway domain tools (memory, goals, etc.) with tracing
   const userId = 'default';
   registerToolOverrides(tools, userId);
-  registerGatewayTools(tools, userId, true);
+  registerGatewayTools(tools, userId);
 
   // Register dynamic tools (CRUD meta-tools, special meta-tools, active custom tools)
-  const activeCustomToolDefs = await registerDynamicTools(tools, userId, record.id, true);
+  const activeCustomToolDefs = await registerDynamicTools(tools, userId, record.id);
   log.info(`Registered ${activeCustomToolDefs.length} active custom tools`);
 
   // Register plugin tools and remove superseded core stubs
-  const pluginToolDefs = registerPluginTools(tools, true);
+  const pluginToolDefs = registerPluginTools(tools);
   log.info(`Registered ${pluginToolDefs.length} plugin tools`);
 
   // Register extension tools (from installed extensions)
-  const extensionToolDefs = registerExtensionTools(tools, userId, true);
+  const extensionToolDefs = registerExtensionTools(tools, userId);
   if (extensionToolDefs.length > 0) {
     log.info(`Registered ${extensionToolDefs.length} extension tools`);
   }
 
   // Register MCP tools from connected external MCP servers
-  const mcpToolDefs = registerMcpTools(tools, true);
+  const mcpToolDefs = registerMcpTools(tools);
   if (mcpToolDefs.length > 0) {
     log.info(`Registered ${mcpToolDefs.length} MCP tools`);
   }
@@ -533,17 +533,16 @@ async function createChatAgentInstance(
 
   const userId = 'default';
   registerToolOverrides(tools, userId);
-  registerGatewayTools(tools, userId, false);
+  registerGatewayTools(tools, userId);
 
   const activeCustomToolDefs = await registerDynamicTools(
     tools,
     userId,
-    `chat_${provider}_${model}`,
-    false
+    `chat_${provider}_${model}`
   );
-  const pluginToolDefs = registerPluginTools(tools, false);
-  const extensionToolDefs = registerExtensionTools(tools, userId, false);
-  const mcpToolDefs = registerMcpTools(tools, false);
+  const pluginToolDefs = registerPluginTools(tools);
+  const extensionToolDefs = registerExtensionTools(tools, userId);
+  const mcpToolDefs = registerMcpTools(tools);
 
   const chatCoreToolDefs = getToolDefinitions().filter((t) => tools.has(t.name));
   const chatStandardToolDefs = [

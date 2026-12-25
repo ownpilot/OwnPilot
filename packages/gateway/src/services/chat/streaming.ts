@@ -8,14 +8,12 @@
 
 import type { streamSSE } from 'hono/streaming';
 import type { StreamChunkResponse, SessionInfo } from '../../types/index.js';
-import type { StreamChunk, TokenUsage } from '@ownpilot/core/agent';
+import type { StreamChunk } from '@ownpilot/core/agent';
 import type { ToolCall } from '@ownpilot/core/tools';
-import type { AIProvider } from '@ownpilot/core/costs';
 import type { StreamCallbacks, ToolEndResult } from '@ownpilot/core/services';
 import type { NormalizedMessage, IMessageBus } from '@ownpilot/core/services';
 import { checkToolCallApproval } from '../../assistant/index.js';
 import { getSessionInfo } from '../agent/service.js';
-import { usageTracker } from '../usage-tracking.js';
 import {
   extractSuggestions,
   extractMemoriesFromResponse,
@@ -598,62 +596,6 @@ export function createStreamCallbacks(config: StreamingConfig): {
 }
 
 /**
- * Record streaming usage/cost metrics.
- */
-export async function recordStreamUsage(
-  state: StreamState,
-  params: {
-    userId: string;
-    conversationId: string;
-    provider: string;
-    model: string;
-    /** Usage of the whole run; `state.lastUsage` only covers its last model call. */
-    usage?: TokenUsage;
-    error?: string;
-  }
-): Promise<void> {
-  // Model calls are metered where they are made; a CLI tool makes its own.
-  if (!params.provider.startsWith('cli-')) return;
-  const latencyMs = Math.round(performance.now() - state.startTime);
-  const usage = params.usage ?? state.lastUsage;
-  if (usage) {
-    try {
-      await usageTracker.record({
-        userId: params.userId,
-        sessionId: params.conversationId,
-        provider: params.provider as AIProvider,
-        model: params.model,
-        inputTokens: usage.promptTokens,
-        outputTokens: usage.completionTokens,
-        totalTokens: usage.totalTokens,
-        ...(usage.cachedTokens != null && { cachedTokens: usage.cachedTokens }),
-        ...(usage.cacheWriteTokens != null && { cacheWriteTokens: usage.cacheWriteTokens }),
-        latencyMs,
-        requestType: 'chat',
-      });
-    } catch {
-      /* Ignore tracking errors */
-    }
-  } else if (params.error) {
-    try {
-      await usageTracker.record({
-        userId: params.userId,
-        provider: params.provider as AIProvider,
-        model: params.model,
-        inputTokens: 0,
-        outputTokens: 0,
-        totalTokens: 0,
-        latencyMs,
-        requestType: 'chat',
-        error: params.error,
-      });
-    } catch {
-      /* Ignore */
-    }
-  }
-}
-
-/**
  * Process a streaming request through the MessageBus pipeline.
  */
 export async function processStreamingViaBus(
@@ -787,8 +729,7 @@ export async function processStreamingViaBus(
   // "already processing", pipeline-stage throw) comes back with a synthetic
   // `Error: <msg>` content. It is not an assistant reply: report it to the
   // client and do NOT persist it or run memory/goal/trigger post-processing on
-  // it — same contract as the legacy streaming path and the persistence
-  // middleware (which both skip failed runs).
+  // it — same contract as the persistence middleware (which skips failed runs).
   const runError =
     result.response.metadata.error ??
     (result.response.metadata.aborted ? result.response.content : undefined);
@@ -806,12 +747,7 @@ export async function processStreamingViaBus(
     return;
   }
 
-  // Usage recording: the audit middleware's exit phase already records this
-  // request — ctx 'usage'/'agentResult' are set by the agent-execution stage
-  // from the same agent.chat() result. Calling recordStreamUsage here as well
-  // double-counted every bus-path chat's tokens/cost into budgets and /costs
-  // (round 33). Non-bus callers (the direct route path) still use
-  // recordStreamUsage directly.
+  // The audit middleware records the usage of this run; do not record it here too.
 
   // Save both messages AND logs here. The persistence middleware is unreliable
   // when resetContext changes the agent's conversationId mid-stream (race condition).
@@ -837,12 +773,5 @@ export async function processStreamingViaBus(
       historyLength: body.historyLength,
       attachments: toAttachmentMeta(body.attachments),
     });
-
-    // No runPostChatProcessing() here: the post-processing middleware already
-    // ran goal-progress + trigger evaluation for this turn, so a second call
-    // fired condition triggers / chat.completed twice per web message. Its
-    // memory step was a no-op anyway (assistantContent has <memories>
-    // stripped) — web memories reach the UI via the done event for the user to
-    // accept or reject.
   }
 }

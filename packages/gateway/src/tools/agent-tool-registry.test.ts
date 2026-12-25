@@ -192,16 +192,6 @@ vi.mock('../services/extension/service.js', () => ({
   getExtensionService: vi.fn(),
 }));
 
-const mockTraceToolCallStart = vi.fn().mockReturnValue(100);
-const mockTraceToolCallEnd = vi.fn();
-const mockTraceDbWrite = vi.fn();
-const mockTraceDbRead = vi.fn();
-vi.mock('../tracing/index.js', () => ({
-  traceToolCallStart: mockTraceToolCallStart,
-  traceToolCallEnd: mockTraceToolCallEnd,
-  traceDbWrite: mockTraceDbWrite,
-  traceDbRead: mockTraceDbRead,
-}));
 vi.mock('../routes/helpers.js', () => ({
   getErrorMessage: (err: unknown, fallback?: string) =>
     err instanceof Error ? err.message : (fallback ?? String(err)),
@@ -384,7 +374,7 @@ describe('agent-tools helpers', () => {
         list: vi.fn(),
       };
 
-      expect(() => registerGatewayTools(mockToolRegistry as any, 'test-user', false)).not.toThrow();
+      expect(() => registerGatewayTools(mockToolRegistry as any, 'test-user')).not.toThrow();
     });
 
     it('registers one handler per tool definition in each group', () => {
@@ -396,52 +386,8 @@ describe('agent-tools helpers', () => {
         list: vi.fn(),
       };
 
-      registerGatewayTools(mockToolRegistry as any, 'test-user', false);
+      registerGatewayTools(mockToolRegistry as any, 'test-user');
       expect(mockToolRegistry.register).toHaveBeenCalled();
-    });
-
-    it('wraps executor with tracing when trace=true', async () => {
-      const registeredExecutors: Array<(args: unknown) => Promise<unknown>> = [];
-      const mockToolRegistry = {
-        register: vi.fn((_def: unknown, executor: unknown) => {
-          registeredExecutors.push(executor as (args: unknown) => Promise<unknown>);
-        }),
-        unregister: vi.fn(),
-        has: vi.fn(),
-        execute: vi.fn(),
-        list: vi.fn(),
-      };
-
-      mockExecuteMemoryTool.mockResolvedValue({ success: true, result: 'stored' });
-      registerGatewayTools(mockToolRegistry as any, 'test-user', true);
-
-      if (registeredExecutors.length > 0) {
-        await registeredExecutors[0]!({ key: 'test' });
-        expect(mockTraceToolCallStart).toHaveBeenCalled();
-        expect(mockTraceToolCallEnd).toHaveBeenCalled();
-      }
-    });
-
-    it('does not trace when trace=false', async () => {
-      const registeredExecutors: Array<(args: unknown) => Promise<unknown>> = [];
-      const mockToolRegistry = {
-        register: vi.fn((_def: unknown, executor: unknown) => {
-          registeredExecutors.push(executor as (args: unknown) => Promise<unknown>);
-        }),
-        unregister: vi.fn(),
-        has: vi.fn(),
-        execute: vi.fn(),
-        list: vi.fn(),
-      };
-
-      mockExecuteMemoryTool.mockResolvedValue({ success: true, result: 'stored' });
-      registerGatewayTools(mockToolRegistry as any, 'test-user', false);
-
-      if (registeredExecutors.length > 0) {
-        await registeredExecutors[0]!({ key: 'test' });
-        expect(mockTraceToolCallStart).not.toHaveBeenCalled();
-        expect(mockTraceToolCallEnd).not.toHaveBeenCalled();
-      }
     });
 
     it('returns error content when executor returns failure', async () => {
@@ -459,7 +405,7 @@ describe('agent-tools helpers', () => {
       };
 
       mockExecuteMemoryTool.mockResolvedValue({ success: false, error: 'Memory full' });
-      registerGatewayTools(mockToolRegistry as any, 'test-user', false);
+      registerGatewayTools(mockToolRegistry as any, 'test-user');
 
       if (registeredExecutors.length > 0) {
         const result = await registeredExecutors[0]!({ key: 'test' });
@@ -483,7 +429,7 @@ describe('agent-tools helpers', () => {
       };
 
       mockExecuteMemoryTool.mockResolvedValue({ success: false });
-      registerGatewayTools(mockToolRegistry as any, 'test-user', false);
+      registerGatewayTools(mockToolRegistry as any, 'test-user');
 
       if (registeredExecutors.length > 0) {
         const result = await registeredExecutors[0]!({ key: 'test' });
@@ -507,7 +453,7 @@ describe('agent-tools helpers', () => {
       };
 
       mockExecuteMemoryTool.mockResolvedValue({ success: true, result: { data: 'value' } });
-      registerGatewayTools(mockToolRegistry as any, 'test-user', false);
+      registerGatewayTools(mockToolRegistry as any, 'test-user');
 
       if (registeredExecutors.length > 0) {
         const result = await registeredExecutors[0]!({ key: 'test' });
@@ -530,7 +476,7 @@ describe('agent-tools helpers', () => {
       };
 
       await expect(
-        registerDynamicTools(mockToolRegistry as any, 'test-user', 'conv-123', false)
+        registerDynamicTools(mockToolRegistry as any, 'test-user', 'conv-123')
       ).resolves.not.toThrow();
     });
 
@@ -543,7 +489,7 @@ describe('agent-tools helpers', () => {
         list: vi.fn(),
       };
 
-      await registerDynamicTools(mockToolRegistry as any, 'test-user', 'conv-123', false);
+      await registerDynamicTools(mockToolRegistry as any, 'test-user', 'conv-123');
 
       const registeredNames = mockToolRegistry.register.mock.calls.map(
         (c: unknown[]) => (c[0] as { name: string }).name
@@ -574,38 +520,8 @@ describe('agent-tools helpers', () => {
         list: vi.fn(),
       };
 
-      const result = await registerDynamicTools(
-        mockToolRegistry as any,
-        'test-user',
-        'conv-123',
-        false
-      );
+      const result = await registerDynamicTools(mockToolRegistry as any, 'test-user', 'conv-123');
       expect(result).toEqual(customToolDefs);
-    });
-
-    it('traces CRUD tool calls with DB tracing when trace=true', async () => {
-      const registeredExecutors: Record<string, (args: unknown, ctx: unknown) => Promise<unknown>> =
-        {};
-      const mockToolRegistry = {
-        register: vi.fn((def: { name: string }, executor: unknown) => {
-          registeredExecutors[def.name] = executor as any;
-        }),
-        unregister: vi.fn(),
-        has: vi.fn(),
-        execute: vi.fn(),
-        list: vi.fn(),
-      };
-
-      mockExecuteCustomToolTool.mockResolvedValue({ success: true, result: 'created' });
-
-      await registerDynamicTools(mockToolRegistry as any, 'test-user', 'conv-123', true);
-
-      if (registeredExecutors['create_tool']) {
-        await registeredExecutors['create_tool']!({}, {});
-        expect(mockTraceToolCallStart).toHaveBeenCalledWith('create_tool', expect.any(Object));
-        expect(mockTraceDbWrite).toHaveBeenCalledWith('custom_tools', 'insert');
-        expect(mockTraceToolCallEnd).toHaveBeenCalled();
-      }
     });
   });
 
@@ -633,7 +549,7 @@ describe('agent-tools helpers', () => {
       });
 
       const mockToolRegistry = createMockRegistry();
-      const result = registerPluginTools(mockToolRegistry as any, false);
+      const result = registerPluginTools(mockToolRegistry as any);
 
       expect(result).toHaveLength(1);
       expect(result[0]!.name).toBe('get_weather');
@@ -656,7 +572,7 @@ describe('agent-tools helpers', () => {
       });
 
       const mockToolRegistry = createMockRegistry();
-      const result = registerPluginTools(mockToolRegistry as any, false);
+      const result = registerPluginTools(mockToolRegistry as any);
 
       expect(result).toHaveLength(0);
     });
@@ -679,7 +595,7 @@ describe('agent-tools helpers', () => {
       const mockToolRegistry = createMockRegistry();
       mockToolRegistry.has.mockReturnValue(true);
 
-      registerPluginTools(mockToolRegistry as any, false);
+      registerPluginTools(mockToolRegistry as any);
 
       expect(mockToolRegistry.updateExecutor).toHaveBeenCalled();
     });
@@ -708,7 +624,7 @@ describe('agent-tools helpers', () => {
         wrappedExecutors.push(exec as any);
       });
 
-      registerPluginTools(mockToolRegistry as any, true);
+      registerPluginTools(mockToolRegistry as any);
 
       if (wrappedExecutors.length > 0) {
         const result = (await wrappedExecutors[0]!({}, {})) as {
@@ -717,13 +633,6 @@ describe('agent-tools helpers', () => {
         };
         expect(result.content).toBe('Plugin crashed');
         expect(result.isError).toBe(true);
-        expect(mockTraceToolCallEnd).toHaveBeenCalledWith(
-          'crash_tool',
-          expect.any(Number),
-          false,
-          undefined,
-          'Plugin crashed'
-        );
       }
     });
   });
@@ -740,7 +649,7 @@ describe('agent-tools helpers', () => {
       });
 
       const mockToolRegistry = createMockRegistry();
-      const result = registerExtensionTools(mockToolRegistry as any, 'user-1', false);
+      const result = registerExtensionTools(mockToolRegistry as any, 'user-1');
 
       expect(result).toEqual([]);
     });
@@ -753,7 +662,7 @@ describe('agent-tools helpers', () => {
       });
 
       const mockToolRegistry = createMockRegistry();
-      const result = registerExtensionTools(mockToolRegistry as any, 'user-1', false);
+      const result = registerExtensionTools(mockToolRegistry as any, 'user-1');
 
       expect(result).toEqual([]);
     });
@@ -778,7 +687,7 @@ describe('agent-tools helpers', () => {
       const mockToolRegistry = createMockRegistry();
       mockToolRegistry.register.mockReturnValue({ ok: true });
 
-      const result = registerExtensionTools(mockToolRegistry as any, 'user-1', false);
+      const result = registerExtensionTools(mockToolRegistry as any, 'user-1');
 
       expect(result).toHaveLength(1);
       expect(result[0]!.name).toBe('ext_tool');
@@ -804,7 +713,7 @@ describe('agent-tools helpers', () => {
       const mockToolRegistry = createMockRegistry();
       mockToolRegistry.register.mockReturnValue({ ok: true });
 
-      registerExtensionTools(mockToolRegistry as any, 'user-1', false);
+      registerExtensionTools(mockToolRegistry as any, 'user-1');
 
       expect(mockQualifyToolName).toHaveBeenCalledWith('skill_tool', 'skill', 'skill-1');
     });
@@ -831,7 +740,7 @@ describe('agent-tools helpers', () => {
       });
 
       const mockToolRegistry = createMockRegistry();
-      const result = registerExtensionTools(mockToolRegistry as any, 'user-1', false);
+      const result = registerExtensionTools(mockToolRegistry as any, 'user-1');
 
       expect(result).toEqual([]);
     });
@@ -857,7 +766,7 @@ describe('agent-tools helpers', () => {
       const mockToolRegistry = createMockRegistry();
       mockToolRegistry.register.mockReturnValue({ ok: false, error: { message: 'Duplicate' } });
 
-      const result = registerExtensionTools(mockToolRegistry as any, 'user-1', false);
+      const result = registerExtensionTools(mockToolRegistry as any, 'user-1');
 
       expect(result).toEqual([]);
     });
@@ -871,7 +780,7 @@ describe('agent-tools helpers', () => {
       mockSharedToolRegistry.getToolsBySource.mockReturnValue([]);
 
       const mockToolRegistry = createMockRegistry();
-      const result = registerMcpTools(mockToolRegistry as any, false);
+      const result = registerMcpTools(mockToolRegistry as any);
 
       expect(result).toEqual([]);
     });
@@ -890,7 +799,7 @@ describe('agent-tools helpers', () => {
       const mockToolRegistry = createMockRegistry();
       mockToolRegistry.has.mockReturnValue(false);
 
-      const result = registerMcpTools(mockToolRegistry as any, false);
+      const result = registerMcpTools(mockToolRegistry as any);
 
       expect(result).toHaveLength(1);
       expect(mockToolRegistry.register).toHaveBeenCalled();
@@ -909,7 +818,7 @@ describe('agent-tools helpers', () => {
       const mockToolRegistry = createMockRegistry();
       mockToolRegistry.has.mockReturnValue(true);
 
-      const result = registerMcpTools(mockToolRegistry as any, false);
+      const result = registerMcpTools(mockToolRegistry as any);
 
       expect(result).toHaveLength(1);
       expect(mockToolRegistry.register).not.toHaveBeenCalled();
@@ -935,7 +844,7 @@ describe('agent-tools helpers', () => {
         wrappedExecutors.push(exec as any);
       });
 
-      registerMcpTools(mockToolRegistry as any, true);
+      registerMcpTools(mockToolRegistry as any);
 
       if (wrappedExecutors.length > 0) {
         const result = (await wrappedExecutors[0]!({}, {})) as {
@@ -1600,10 +1509,10 @@ describe('agent-tools helpers', () => {
   });
 
   // =========================================================================
-  // registerGatewayTools — trace branch (line 210) and ARTIFACT executor paths
+  // registerGatewayTools — ARTIFACT executor paths
   // =========================================================================
   describe('registerGatewayTools — uncovered executor paths', () => {
-    function captureGatewayExecutors(trace: boolean) {
+    function captureGatewayExecutors() {
       const captured: Array<(args: unknown, ctx: unknown) => Promise<unknown>> = [];
       const reg = {
         register: vi.fn((_def: unknown, fn: unknown) => {
@@ -1613,18 +1522,9 @@ describe('agent-tools helpers', () => {
         has: vi.fn().mockReturnValue(false),
         execute: vi.fn(),
       };
-      registerGatewayTools(reg as any, 'user-1', trace);
+      registerGatewayTools(reg as any, 'user-1');
       return { reg, captured };
     }
-
-    it('hits the if(trace) branch in group executor (line 210)', async () => {
-      mockExecuteMemoryTool.mockResolvedValue({ success: true, result: 'stored' });
-      const { captured } = captureGatewayExecutors(true);
-      expect(captured.length).toBeGreaterThan(0);
-      await captured[0]!({}, {});
-      expect(mockTraceToolCallStart).toHaveBeenCalled();
-      expect(mockTraceToolCallEnd).toHaveBeenCalled();
-    });
 
     it('registers and invokes ARTIFACT_TOOLS executor (lines 267-284)', async () => {
       const { ARTIFACT_TOOLS } = await import('../tools/index.js');
@@ -1633,11 +1533,10 @@ describe('agent-tools helpers', () => {
       (ARTIFACT_TOOLS as (typeof td)[]).push(td);
       try {
         vi.mocked(executeArtifactTool).mockResolvedValue({ success: true, result: 'artifact' });
-        const { captured } = captureGatewayExecutors(true);
+        const { captured } = captureGatewayExecutors();
         const fn = captured[captured.length - 1]!;
         const result = (await fn({}, { conversationId: 'conv-1' })) as { content: string };
         expect(result.content).toContain('artifact');
-        expect(mockTraceToolCallEnd).toHaveBeenCalled();
       } finally {
         const i = (ARTIFACT_TOOLS as (typeof td)[]).indexOf(td);
         if (i > -1) (ARTIFACT_TOOLS as (typeof td)[]).splice(i, 1);
@@ -1654,7 +1553,7 @@ describe('agent-tools helpers', () => {
           success: true,
           result: { delivered: true, markerText: '<!--WIDGET#1#table#{}<!--WIDGET#1#END-->' },
         });
-        const { captured } = captureGatewayExecutors(true);
+        const { captured } = captureGatewayExecutors();
         const fn = captured[captured.length - 1]!;
         const result = (await fn({}, { conversationId: 'conv-1' })) as { content: string };
         expect(result.content).toContain('delivered');
@@ -1666,9 +1565,9 @@ describe('agent-tools helpers', () => {
   });
 
   // =========================================================================
-  // registerDynamicTools — meta-tool executor bodies + trace DB branches
+  // registerDynamicTools — meta-tool executor bodies
   // =========================================================================
-  describe('registerDynamicTools — meta-tool bodies and CRUD trace', () => {
+  describe('registerDynamicTools — meta-tool bodies', () => {
     function buildDynReg() {
       const byName: Record<string, (args: unknown, ctx: unknown) => Promise<unknown>> = {};
       const reg = {
@@ -1686,7 +1585,7 @@ describe('agent-tools helpers', () => {
 
     it('invokes search_tools executor body (line 342)', async () => {
       const { reg, byName } = buildDynReg();
-      await registerDynamicTools(reg as any, 'user', 'conv', false);
+      await registerDynamicTools(reg as any, 'user', 'conv');
       const fn = byName['search_tools'];
       if (fn) await fn({ query: 'all' }, {});
       expect(fn).toBeDefined();
@@ -1694,7 +1593,7 @@ describe('agent-tools helpers', () => {
 
     it('invokes inspect_tool_source executor body (line 351)', async () => {
       const { reg, byName } = buildDynReg();
-      await registerDynamicTools(reg as any, 'user', 'conv', false);
+      await registerDynamicTools(reg as any, 'user', 'conv');
       const fn = byName['inspect_tool_source'];
       if (fn) {
         mockCustomToolsRepo.getByName.mockResolvedValueOnce(null);
@@ -1706,7 +1605,7 @@ describe('agent-tools helpers', () => {
 
     it('invokes get_tool_help executor body (line 357)', async () => {
       const { reg, byName } = buildDynReg();
-      await registerDynamicTools(reg as any, 'user', 'conv', false);
+      await registerDynamicTools(reg as any, 'user', 'conv');
       const fn = byName['get_tool_help'];
       if (fn) await fn({ tool_name: 'anything' }, {});
       expect(fn).toBeDefined();
@@ -1714,7 +1613,7 @@ describe('agent-tools helpers', () => {
 
     it('invokes use_tool executor body (line 363)', async () => {
       const { reg, byName } = buildDynReg();
-      await registerDynamicTools(reg as any, 'user', 'conv', false);
+      await registerDynamicTools(reg as any, 'user', 'conv');
       const fn = byName['use_tool'];
       if (fn) await fn({ tool_name: 'nonexistent', arguments: {} }, {});
       expect(fn).toBeDefined();
@@ -1722,42 +1621,13 @@ describe('agent-tools helpers', () => {
 
     it('invokes batch_use_tool executor body (line 369)', async () => {
       const { reg, byName } = buildDynReg();
-      await registerDynamicTools(reg as any, 'user', 'conv', false);
+      await registerDynamicTools(reg as any, 'user', 'conv');
       const fn = byName['batch_use_tool'];
       if (fn) await fn({ calls: [] }, {});
       expect(fn).toBeDefined();
     });
 
-    it('covers trace DB branches for list/delete/toggle/update (lines 324-328)', async () => {
-      const byName: Record<string, (args: unknown, ctx: unknown) => Promise<unknown>> = {};
-      const reg = {
-        register: vi.fn((def: { name: string }, fn: unknown) => {
-          byName[def.name] = fn as (args: unknown, ctx: unknown) => Promise<unknown>;
-        }),
-        unregister: vi.fn(),
-        has: vi.fn().mockReturnValue(false),
-        execute: vi.fn(),
-        getDefinitions: vi.fn().mockReturnValue([]),
-        getDefinition: vi.fn().mockReturnValue(null),
-      };
-      mockExecuteCustomToolTool.mockResolvedValue({ success: true, result: [] });
-      await registerDynamicTools(reg as any, 'user', 'conv', true);
-
-      for (const name of [
-        'list_custom_tools',
-        'delete_custom_tool',
-        'toggle_custom_tool',
-        'update_custom_tool',
-      ]) {
-        const fn = byName[name];
-        if (fn) await fn({}, {});
-      }
-      expect(mockTraceDbRead).toHaveBeenCalledWith('custom_tools', 'select');
-      expect(mockTraceDbWrite).toHaveBeenCalledWith('custom_tools', 'delete');
-      expect(mockTraceDbWrite).toHaveBeenCalledWith('custom_tools', 'update');
-    });
-
-    it('invokes active custom tool executor with trace (lines 378-395)', async () => {
+    it('invokes active custom tool executor', async () => {
       const { executeActiveCustomTool } = await import('./custom-tools.js');
       vi.mocked(executeActiveCustomTool).mockResolvedValue({ success: true, result: 'custom' });
       mockGetActiveCustomToolDefinitions.mockResolvedValueOnce([
@@ -1776,19 +1646,17 @@ describe('agent-tools helpers', () => {
         getDefinition: vi.fn().mockReturnValue(null),
       };
 
-      await registerDynamicTools(reg as any, 'user', 'conv', true);
+      await registerDynamicTools(reg as any, 'user', 'conv');
       const fn = captured[captured.length - 1]!;
       const result = (await fn({}, {})) as { content: string };
       expect(result.content).toContain('custom');
-      expect(mockTraceToolCallStart).toHaveBeenCalled();
-      expect(mockTraceToolCallEnd).toHaveBeenCalled();
     });
   });
 
   // =========================================================================
-  // registerPluginTools — stub removal (lines 120-122) + trace (lines 437-445)
+  // registerPluginTools — stub removal (lines 120-122)
   // =========================================================================
-  describe('registerPluginTools — stub removal and trace', () => {
+  describe('registerPluginTools — stub removal', () => {
     it('unregisters core stubs when plugin provides superseding tool (lines 120-122)', () => {
       mockGetServiceRegistry.mockReturnValue({
         get: vi.fn(() => ({
@@ -1803,69 +1671,8 @@ describe('agent-tools helpers', () => {
         })),
       });
       const reg = createMockRegistry();
-      registerPluginTools(reg as any, false);
+      registerPluginTools(reg as any);
       expect(reg.unregister).toHaveBeenCalledWith('send_email');
-    });
-
-    it('calls traceToolCallEnd when plugin executor succeeds with trace=true (lines 437-438)', async () => {
-      const pluginFn = vi.fn(async () => ({ content: 'ok', isError: false }));
-      mockGetServiceRegistry.mockReturnValue({
-        get: vi.fn(() => ({
-          getAllTools: vi.fn().mockReturnValue([
-            {
-              pluginId: 'some-plugin',
-              definition: { name: 'plugin_tool', description: 'Plugin', parameters: {} },
-              executor: pluginFn,
-            },
-          ]),
-          getEnabled: vi.fn().mockReturnValue([]),
-        })),
-      });
-      const wrapped: Array<(args: unknown, ctx: unknown) => Promise<unknown>> = [];
-      const reg = createMockRegistry();
-      reg.register.mockImplementation((_def: unknown, fn: unknown) => {
-        wrapped.push(fn as (args: unknown, ctx: unknown) => Promise<unknown>);
-      });
-      registerPluginTools(reg as any, true);
-      expect(wrapped.length).toBeGreaterThan(0);
-      await wrapped[0]!({}, {});
-      expect(mockTraceToolCallEnd).toHaveBeenCalledWith(
-        'plugin_tool',
-        expect.any(Number),
-        true,
-        'ok',
-        undefined
-      );
-    });
-
-    it('traceToolCallEnd on isError=true (line 438)', async () => {
-      const pluginFn = vi.fn(async () => ({ content: 'err!', isError: true }));
-      mockGetServiceRegistry.mockReturnValue({
-        get: vi.fn(() => ({
-          getAllTools: vi.fn().mockReturnValue([
-            {
-              pluginId: 'err-plugin',
-              definition: { name: 'err_plugin', description: 'Err', parameters: {} },
-              executor: pluginFn,
-            },
-          ]),
-          getEnabled: vi.fn().mockReturnValue([]),
-        })),
-      });
-      const wrapped: Array<(args: unknown, ctx: unknown) => Promise<unknown>> = [];
-      const reg = createMockRegistry();
-      reg.register.mockImplementation((_def: unknown, fn: unknown) => {
-        wrapped.push(fn as (args: unknown, ctx: unknown) => Promise<unknown>);
-      });
-      registerPluginTools(reg as any, true);
-      await wrapped[0]!({}, {});
-      expect(mockTraceToolCallEnd).toHaveBeenCalledWith(
-        'err_plugin',
-        expect.any(Number),
-        false,
-        'err!',
-        'err!'
-      );
     });
   });
 
@@ -1891,7 +1698,7 @@ describe('agent-tools helpers', () => {
       });
     }
 
-    it('executes extension tool with trace=true on success (lines 527-543)', async () => {
+    it('executes extension tool', async () => {
       setupExtSvc('ext_exec');
       mockDynamicRegistry.has.mockReturnValue(true);
       mockDynamicRegistry.execute.mockResolvedValue({ content: 'ext ok', isError: false });
@@ -1902,13 +1709,11 @@ describe('agent-tools helpers', () => {
         wrapped.push(fn as (args: unknown, ctx: unknown) => Promise<unknown>);
         return { ok: true };
       });
-      registerExtensionTools(reg as any, 'user', true);
+      registerExtensionTools(reg as any, 'user');
 
       expect(wrapped.length).toBeGreaterThan(0);
       const result = (await wrapped[0]!({}, {})) as { content: string };
       expect(result.content).toBe(JSON.stringify('ext ok'));
-      expect(mockTraceToolCallStart).toHaveBeenCalled();
-      expect(mockTraceToolCallEnd).toHaveBeenCalled();
     });
 
     it('returns error string when isError=true (lines 543-548)', async () => {
@@ -1922,7 +1727,7 @@ describe('agent-tools helpers', () => {
         wrapped.push(fn as (args: unknown, ctx: unknown) => Promise<unknown>);
         return { ok: true };
       });
-      registerExtensionTools(reg as any, 'user', false);
+      registerExtensionTools(reg as any, 'user');
       const result = (await wrapped[0]!({}, {})) as { content: string; isError?: boolean };
       expect(result.isError).toBe(true);
       expect(result.content).toBe('exec err');
@@ -1939,48 +1744,10 @@ describe('agent-tools helpers', () => {
         wrapped.push(fn as (args: unknown, ctx: unknown) => Promise<unknown>);
         return { ok: true };
       });
-      registerExtensionTools(reg as any, 'user', true);
+      registerExtensionTools(reg as any, 'user');
       const result = (await wrapped[0]!({}, {})) as { content: string; isError?: boolean };
       expect(result.isError).toBe(true);
       expect(result.content).toBe('crashed');
-      expect(mockTraceToolCallEnd).toHaveBeenCalledWith(
-        'ext_throw',
-        expect.any(Number),
-        false,
-        undefined,
-        'crashed'
-      );
-    });
-  });
-
-  // =========================================================================
-  // registerMcpTools — trace=true success path (lines 596-604)
-  // =========================================================================
-  describe('registerMcpTools — trace success path', () => {
-    it('calls traceToolCallEnd on successful MCP result with trace=true (lines 596-597)', async () => {
-      mockSharedToolRegistry.getToolsBySource.mockReturnValue([
-        {
-          definition: { name: 'mcp.ok_tool', description: 'MCP ok', parameters: {} },
-          executor: vi.fn(async () => ({ content: 'mcp ok', isError: false })),
-          pluginId: 'mcp-1',
-          providerName: 'my-mcp',
-        },
-      ]);
-      const wrapped: Array<(args: unknown, ctx: unknown) => Promise<unknown>> = [];
-      const reg = createMockRegistry();
-      reg.has.mockReturnValue(false);
-      reg.register.mockImplementation((_def: unknown, fn: unknown) => {
-        wrapped.push(fn as (args: unknown, ctx: unknown) => Promise<unknown>);
-      });
-      registerMcpTools(reg as any, true);
-      await wrapped[0]!({}, {});
-      expect(mockTraceToolCallEnd).toHaveBeenCalledWith(
-        expect.any(String),
-        expect.any(Number),
-        true,
-        'mcp ok',
-        undefined
-      );
     });
   });
 

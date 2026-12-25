@@ -25,6 +25,7 @@ import { getPlanService, type IPlanService } from '@ownpilot/core/services';
 import { executionPermissionsRepo } from '../db/repositories/execution-permissions.js';
 import { downgradePromptToBlocked } from '../services/permission/utils.js';
 import { getErrorMessage } from '../utils/common.js';
+import { acquireAgentLane } from '../services/agent/agent-lane.js';
 import { getLog } from '../services/log.js';
 
 const log = getLog('PlanExecutor');
@@ -873,7 +874,11 @@ export class PlanExecutor extends EventEmitter {
         const resolved = await resolveDefaultProviderAndModel('default', 'default');
         const agent = await getOrCreateChatAgent(
           resolved.provider ?? 'openai',
-          resolved.model ?? fallbackModel(resolved.provider ?? undefined)
+          resolved.model ?? fallbackModel(resolved.provider ?? undefined),
+          undefined,
+          null,
+          // Its own agent: the default one holds the channel chats.
+          `plan-decision-${context.plan.id}`
         );
 
         // Build the prompt with choices if provided
@@ -894,7 +899,14 @@ export class PlanExecutor extends EventEmitter {
           }
         }
 
-        const result = await agent.chat(fullPrompt);
+        const release = await acquireAgentLane(agent);
+        let result: Awaited<ReturnType<typeof agent.chat>>;
+        try {
+          agent.reset();
+          result = await agent.chat(fullPrompt);
+        } finally {
+          release();
+        }
 
         if (result.ok) {
           return {

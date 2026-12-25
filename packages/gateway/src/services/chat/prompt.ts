@@ -2,17 +2,11 @@
  * Chat prompt helpers — system prompt init, execution context, demo mode.
  *
  * Extracted from chat.ts — contains buildExecutionSystemPrompt,
- * buildToolCatalog, generateDemoResponse, tryGetMessageBus.
+ * buildToolCatalog, generateDemoResponse.
  */
 
 import { getBaseName, type ToolDefinition, type ExecutionPermissions } from '@ownpilot/core/tools';
-import {
-  hasDatabaseService,
-  getDatabaseService,
-  hasMessageBus,
-  getMessageBus,
-  type IMessageBus,
-} from '@ownpilot/core/services';
+import { hasDatabaseService, getDatabaseService } from '@ownpilot/core/services';
 import { AI_META_TOOL_NAMES } from '../../config/defaults.js';
 
 export const PERM_LABELS: Record<string, string> = {
@@ -152,12 +146,4 @@ export function generateDemoResponse(message: string, provider: string, model: s
   }
 
   return `*Demo Mode Response*\n\nI received your message: "${message}"\n\nI'm currently running in demo mode with **${name}** (${model}). To get real AI responses, please configure your API key in the Settings page.\n\n---\n_This is a simulated response. Configure your API key for actual AI capabilities._`;
-}
-
-/**
- * Try to get the MessageBus from the ServiceRegistry.
- * Returns null if not available (graceful fallback to direct path).
- */
-export function tryGetMessageBus(): IMessageBus | null {
-  return hasMessageBus() ? getMessageBus() : null;
 }

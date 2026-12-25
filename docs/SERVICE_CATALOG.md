@@ -80,15 +80,15 @@ Quality ratings:
 
 ## 7. Personal Data Services
 
-| Service                | Lines | Responsibility                                                                                                                 |
-| ---------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `goal-service`         | 299   | Goals CRUD + step decomposition + statistics. Clean domain service.                                                            |
-| `plan-service`         | 276   | Plans CRUD + step management + history logging. Clean domain service.                                                          |
-| `memory-service`       | 479   | Memories CRUD + embedding search + hybrid search + chunking. Coordinates with EmbeddingService.                                |
-| `custom-data-service`  | 356   | Dynamic schema tables + records. Plugin ownership, protection flags, JSONB filtering.                                          |
-| `trigger-service`      | 221   | Trigger CRUD + execution tracking. Delegates scheduling to TriggerEngine.                                                      |
-| `conversation-service` | 334   | Chat persistence: conversation lifecycle, message saving, WS broadcast. Post-processing extracted to `chat-post-processor.ts`. |
-| `notification-router`  | 235   | Route notifications across channels. In-memory preference storage (should be DB).                                              |
+| Service                | Lines | Responsibility                                                                                                                    |
+| ---------------------- | ----- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `goal-service`         | 299   | Goals CRUD + step decomposition + statistics. Clean domain service.                                                               |
+| `plan-service`         | 276   | Plans CRUD + step management + history logging. Clean domain service.                                                             |
+| `memory-service`       | 479   | Memories CRUD + embedding search + hybrid search + chunking. Coordinates with EmbeddingService.                                   |
+| `custom-data-service`  | 356   | Dynamic schema tables + records. Plugin ownership, protection flags, JSONB filtering.                                             |
+| `trigger-service`      | 221   | Trigger CRUD + execution tracking. Delegates scheduling to TriggerEngine.                                                         |
+| `conversation-service` | 334   | Chat persistence: conversation lifecycle, message saving, WS broadcast. Post-processing runs in the `post-processing` middleware. |
+| `notification-router`  | 235   | Route notifications across channels. In-memory preference storage (should be DB).                                                 |
 
 **Quality**: All OK. `conversation-service` REFACTORED (post-processing extracted). `notification-router` has known issue: in-memory preferences.
 
@@ -246,14 +246,14 @@ Quality ratings:
 
 ## 16. Middleware (`services/middleware/`)
 
-| Service                | Lines | Responsibility                                                                                       |
-| ---------------------- | ----- | ---------------------------------------------------------------------------------------------------- |
-| `agent-execution`      | ~350  | Core chat middleware: runs Agent.chat() with tool callbacks, streaming support.                      |
-| `context-injection`    | ~500  | Injects memories, goals, extension prompts, skill context into system prompt per-request.            |
-| `request-preprocessor` | ~700  | Pre-processes user messages: intent detection, skill activation, auto-tool routing.                  |
-| `persistence`          | ~120  | Saves chat messages + tool traces to DB after each turn.                                             |
-| `post-processing`      | ~100  | Post-chat: extract memories, update goals, evaluate triggers (now delegates to chat-post-processor). |
-| `audit`                | ~120  | Audit logging middleware for chat pipeline.                                                          |
+| Service                | Lines | Responsibility                                                                            |
+| ---------------------- | ----- | ----------------------------------------------------------------------------------------- |
+| `agent-execution`      | ~350  | Core chat middleware: runs Agent.chat() with tool callbacks, streaming support.           |
+| `context-injection`    | ~500  | Injects memories, goals, extension prompts, skill context into system prompt per-request. |
+| `request-preprocessor` | ~700  | Pre-processes user messages: intent detection, skill activation, auto-tool routing.       |
+| `persistence`          | ~120  | Saves chat messages + tool traces to DB after each turn.                                  |
+| `post-processing`      | ~100  | Post-chat: extract memories, update goals, evaluate triggers.                             |
+| `audit`                | ~120  | Audit logging middleware for chat pipeline.                                               |
 
 **Quality**: OK. Post-processing REFACTORED (delegates to extracted module).
 

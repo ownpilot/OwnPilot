@@ -128,15 +128,6 @@ vi.mock('@ownpilot/core/services', async (importOriginal) => {
     // see their fake instances through the new paths too. Mirror the real
     // semantics: when registry.get throws or returns null, has* returns
     // false and get* returns null.
-    hasMessageBus: () => {
-      if (!mockHasServiceRegistry()) return false;
-      const registry = mockGetServiceRegistry();
-      try {
-        return registry?.get?.({ name: 'message' }) != null;
-      } catch {
-        return false;
-      }
-    },
     getMessageBus: () => {
       const registry = mockGetServiceRegistry();
       try {
@@ -1796,61 +1787,6 @@ describe('ChannelServiceImpl', () => {
 
         const call = (channelPlugin.api.sendMessage as ReturnType<typeof vi.fn>).mock.calls[0][0];
         expect(call.text).not.toContain('⚠️');
-      });
-    });
-
-    describe('processDirectAgent path (fallback)', () => {
-      let mockAgent: ReturnType<typeof createMockAgent>;
-
-      beforeEach(() => {
-        // No MessageBus available
-        mockHasServiceRegistry.mockReturnValue(false);
-        mockAgent = createMockAgent({
-          chat: vi.fn().mockResolvedValue({
-            ok: true,
-            value: { content: 'Direct agent response' },
-          }),
-        });
-        mockGetOrCreateChatAgent.mockResolvedValue(mockAgent);
-      });
-
-      it('should fall back to direct agent when no MessageBus', async () => {
-        await service.processIncomingMessage(message);
-
-        expect(mockAgent.chat).toHaveBeenCalledWith('Hello!');
-        expect(channelPlugin.api.sendMessage).toHaveBeenCalledWith(
-          expect.objectContaining({
-            text: 'Direct agent response',
-          })
-        );
-      });
-
-      it('should handle agent error result', async () => {
-        mockAgent.chat.mockResolvedValue({
-          ok: false,
-          error: { message: 'Agent failed' },
-        });
-
-        await service.processIncomingMessage(message);
-
-        expect(channelPlugin.api.sendMessage).toHaveBeenCalledWith(
-          expect.objectContaining({
-            text: expect.stringContaining('Agent failed'),
-          })
-        );
-      });
-
-      it('should return demo reply in demo mode (direct agent path)', async () => {
-        mockIsDemoMode.mockResolvedValueOnce(true);
-
-        await service.processIncomingMessage(message);
-
-        expect(channelPlugin.api.sendMessage).toHaveBeenCalledWith(
-          expect.objectContaining({
-            text: expect.stringContaining('[Demo Mode]'),
-          })
-        );
-        expect(mockAgent.chat).not.toHaveBeenCalled();
       });
     });
 

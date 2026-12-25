@@ -467,11 +467,11 @@ describe('agent-runner-utils', () => {
       await registerAllToolSources(mockTools, 'user-1', 'conv-1', 'Test');
 
       expect(mockRegisterAllTools).toHaveBeenCalledWith(mockTools);
-      expect(mockRegisterGatewayTools).toHaveBeenCalledWith(mockTools, 'user-1', false);
-      expect(mockRegisterDynamicTools).toHaveBeenCalledWith(mockTools, 'user-1', 'conv-1', false);
-      expect(mockRegisterPluginTools).toHaveBeenCalledWith(mockTools, false);
-      expect(mockRegisterExtensionTools).toHaveBeenCalledWith(mockTools, 'user-1', false);
-      expect(mockRegisterMcpTools).toHaveBeenCalledWith(mockTools, false);
+      expect(mockRegisterGatewayTools).toHaveBeenCalledWith(mockTools, 'user-1');
+      expect(mockRegisterDynamicTools).toHaveBeenCalledWith(mockTools, 'user-1', 'conv-1');
+      expect(mockRegisterPluginTools).toHaveBeenCalledWith(mockTools);
+      expect(mockRegisterExtensionTools).toHaveBeenCalledWith(mockTools, 'user-1');
+      expect(mockRegisterMcpTools).toHaveBeenCalledWith(mockTools);
     });
 
     it('continues when dynamic tools registration fails', async () => {

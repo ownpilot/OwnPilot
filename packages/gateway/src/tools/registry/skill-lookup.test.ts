@@ -73,7 +73,7 @@ describe('skill lookup', () => {
     const tool = /use_tool\("([^"]+)"/.exec(prompt)![1]!;
 
     const registry = new ToolRegistry();
-    registerGatewayTools(registry, 'default', false);
+    registerGatewayTools(registry, 'default');
     const result = await executeUseTool(
       registry,
       { tool_name: tool, arguments: { skillId: 'parcel-tracker' } },

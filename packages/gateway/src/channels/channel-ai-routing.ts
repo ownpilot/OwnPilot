@@ -2,9 +2,8 @@
  * Channel AI Routing
  *
  * AI message processing paths for channel messages:
- * - processViaBus:      MessageBus pipeline (primary path)
- * - processDirectAgent: Legacy direct agent.chat() fallback
- * - demoModeReply:      Demo mode response generator
+ * - processViaBus: MessageBus pipeline
+ * - demoModeReply: Demo mode response generator
  */
 
 import { fallbackModel } from '../services/llm/fallback-model.js';
@@ -16,8 +15,8 @@ import type { IMessageBus, NormalizedMessage } from '@ownpilot/core/services';
 import type { ToolCall } from '@ownpilot/core/tools';
 import type { StreamCallbacks } from '@ownpilot/core/services';
 import type { ChannelSessionsRepository } from '../db/repositories/channels/sessions.js';
+import { acquireAgentLane } from '../services/agent/agent-lane.js';
 import { truncate } from '../utils/common.js';
-import { stripInternalTags } from './normalizers/base.js';
 
 /** Generate the standard demo-mode reply. */
 function demoModeReply(text: string): string {
@@ -35,30 +34,6 @@ function getApprovalApi(api: ChannelPluginAPI | undefined): ApprovalChannelApi |
   if (!api) return null;
   const requestApproval = (api as { requestApproval?: unknown }).requestApproval;
   return typeof requestApproval === 'function' ? (api as ApprovalChannelApi) : null;
-}
-
-/**
- * Per-agent turn lanes. Every channel chat shares one cached chat agent per
- * provider/model (getOrCreateChatAgent is called without a conversationId), and
- * a turn mutates that agent (loadConversation, setRequestApproval, direct-tool
- * mode). Unserialized, a second message either hits the agent's single-flight
- * guard ("Agent is already processing a request") or switches its active
- * conversation under an in-flight reply, writing that reply into another chat.
- */
-const agentLaneTails = new WeakMap<object, Promise<void>>();
-
-async function acquireAgentLane(agent: object): Promise<() => void> {
-  const prev = agentLaneTails.get(agent) ?? Promise.resolve();
-  let release!: () => void;
-  const current = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  agentLaneTails.set(
-    agent,
-    prev.then(() => current)
-  );
-  await prev;
-  return release;
 }
 
 /**
@@ -281,38 +256,4 @@ async function runChannelTurn(
     // otherwise the Telegram approval handler leaks to subsequent non-channel requests
     agent.setRequestApproval(undefined);
   }
-}
-
-/**
- * Legacy fallback: process directly via agent.chat() without the bus.
- */
-export async function processDirectAgent(message: ChannelIncomingMessage): Promise<string> {
-  const { getOrCreateChatAgent, isDemoMode } = await import('../services/agent/service.js');
-  const { resolveForChannel } = await import('../services/llm/model-routing.js');
-
-  if (await isDemoMode()) {
-    return demoModeReply(message.text);
-  }
-
-  const routing = await resolveForChannel(message.channelPluginId, {
-    hasMedia: Boolean(message.attachments?.length),
-  });
-  const fallback =
-    routing.fallbackProvider && routing.fallbackModel
-      ? { provider: routing.fallbackProvider, model: routing.fallbackModel }
-      : undefined;
-  const agent = await getOrCreateChatAgent(
-    routing.provider ?? 'openai',
-    routing.model ?? fallbackModel(routing.provider ?? undefined),
-    fallback
-  );
-  const result = await agent.chat(message.text);
-
-  if (result.ok) {
-    // Strip internal tags so channel users never see prompt-control markup.
-    const { extractMemoriesFromResponse } = await import('../utils/memory-extraction.js');
-    const { content: stripped } = extractMemoriesFromResponse(result.value.content);
-    return stripInternalTags(stripped);
-  }
-  return `Sorry, I encountered an error: ${result.error.message}`;
 }

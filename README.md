@@ -425,7 +425,6 @@ ownpilot/
 │   │   │   ├── ws/              # WebSocket server & real-time broadcasts
 │   │   │   ├── middleware/      # Auth, rate limiting, CORS, audit
 │   │   │   ├── assistant/       # AI orchestration (memories, goals)
-│   │   │   ├── tracing/         # Request tracing (AsyncLocalStorage)
 │   │   │   └── audit/           # Gateway audit logging
 │   │   └── package.json
 │   │

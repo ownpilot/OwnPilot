@@ -29,7 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- Scheduled tasks, plan steps, Pulse, live chat over WebSocket and the simple channel reply path now follow your autonomy settings. They ran tools without looking at blocked tools, the confirmation list or the risk level; only chat, channels and trigger chats did. Where nobody can be asked, a tool that needs confirmation is refused. With the default settings a scheduled task can therefore no longer send email: to permit it, add `core.send_email` and `send_email` to the allowed tools on the Autonomy page.
+- Pulse, the decision steps of plans and chat over WebSocket now follow your autonomy settings. They ran tools without looking at blocked tools, the confirmation list or the risk level; chat, channels and triggers already did. The check is now the default of every chat agent, so other callers cannot miss it either. Where nobody can be asked, a tool that needs confirmation is refused. With the default settings Pulse can therefore no longer send email: to permit it, add `core.send_email` and `send_email` to the allowed tools on the Autonomy page.
 
 ### Changed
 
@@ -45,6 +45,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A message sent to a web conversation while an answer is still running now waits for its turn. It failed with "Agent is already processing a request", or the answers were saved in the wrong order and the first question twice.
+- Decision steps of plans no longer run inside the last channel conversation; they use an agent of their own.
 - Channels are for the owner only, everywhere. `ownpilot bot` answered anyone on Telegram when started without `--users`, in one shared conversation; it now answers the paired owner, or refuses to start. The Telegram channel no longer reacts to other people's commands, stores their files, or lets them press an approval button in a group.
 - `ownpilot bot` ignored the spending limits.
 - The claw stop condition `on_report` never fired.
@@ -63,6 +65,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- The second chat path that ran without the message pipeline, and the request tracing that only it used. The pipeline is always present, so nothing reached them.
 - Code that nothing used, about 15,000 lines without its tests: the plugin marketplace and plugin isolation, the vault, keychain and credential stores (`@ownpilot/core/crypto`, `/credentials`), the encrypted memory store, a second permission system, the unused channel pipeline and adapters, the PII redactor, a second rate limiter and the old CLI tunnel command. `@ownpilot/core` no longer has the `./crypto`, `./credentials`, `./assistant`, `./plugin` and `./gateway` sub-paths. The README, the security page and the guides described some of it as if it were active; they now say what really runs.
 - Letting other people use your channels: join codes, verification tokens, approval codes and approve/deny. None of it worked, since only the owner ever gets an answer. API routes removed: `/channels/dm-pairing/*`, and under `/channels/auth`: `generate-token`, `status`, `users/:id/approve`, `users/:id/unverify`, and block/unblock by platform (use `users/:id/block` and `users/:id/unblock`). The tables `dm_pairing_requests` and `channel_verification_tokens` stay, unused.
 - `@ownpilot/core` exports that nothing used: `AgentOrchestrator`, `AgentBuilder`, `MultiAgentOrchestrator`, `CodeGenerator`, `ProviderRouter`, `PROVIDER_PRESETS`, `CrewManager`, the memory oversight tools and the `@ownpilot/core/data-gateway` entry point.

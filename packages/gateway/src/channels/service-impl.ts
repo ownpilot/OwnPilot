@@ -27,7 +27,6 @@ import type { PluginRegistry, Plugin } from '@ownpilot/core/plugins';
 import {
   hasSessionService,
   getSessionService,
-  hasMessageBus,
   getMessageBus,
   getConfigCenter,
   getLLMRouter,
@@ -51,10 +50,7 @@ import { getLog } from '../services/log.js';
 import { LOCAL_OWNER_ID } from '../config/defaults.js';
 import { claimOwnership, getOwnerUserId, autoClaimOwnership } from '../services/pairing-service.js';
 import { clearChannelSession } from '../services/conversation-service.js';
-import {
-  processViaBus as processViaBusImpl,
-  processDirectAgent as processDirectAgentImpl,
-} from './channel-ai-routing.js';
+import { processViaBus as processViaBusImpl } from './channel-ai-routing.js';
 import { channelAssetStore } from '../services/channel-asset-store.js';
 import { bridgeIncomingMessage } from './bridge-runtime.js';
 
@@ -65,13 +61,6 @@ const log = getLog('ChannelService');
  */
 function tryGetSessionService(): ISessionService | null {
   return hasSessionService() ? getSessionService() : null;
-}
-
-/** Try to get IMessageBus via the core capability accessor.  *
- * Trust boundary: Channel plugin responses are normalised via per-plugin normalizers before reaching this code; the casts below adapt the normalised shape to the canonical channel-event type. The normalizer is the trust boundary.
- */
-function tryGetMessageBus(): IMessageBus | null {
-  return hasMessageBus() ? getMessageBus() : null;
 }
 
 // ============================================================================
@@ -772,26 +761,17 @@ export class ChannelServiceImpl implements IChannelService {
         });
       }
 
-      let responseText: string;
-
-      // Try MessageBus pipeline first
-      const bus = tryGetMessageBus();
-      if (bus) {
-        responseText = await this.processViaBus(
-          bus,
-          message,
-          {
-            sessionId: session.id,
-            conversationId: session.conversationId,
-            context: session.context,
-          },
-          channelUser,
-          progress ?? undefined
-        );
-      } else {
-        // Legacy fallback: direct agent.chat()
-        responseText = await this.processDirectAgent(message);
-      }
+      let responseText = await this.processViaBus(
+        getMessageBus(),
+        message,
+        {
+          sessionId: session.id,
+          conversationId: session.conversationId,
+          context: session.context,
+        },
+        channelUser,
+        progress ?? undefined
+      );
 
       // 8. Send response (guard against empty text — Telegram rejects it)
       if (!responseText || !responseText.trim()) {
@@ -919,10 +899,6 @@ export class ChannelServiceImpl implements IChannelService {
       },
       progress
     );
-  }
-
-  private async processDirectAgent(message: ChannelIncomingMessage): Promise<string> {
-    return processDirectAgentImpl(message);
   }
 
   // ==========================================================================
