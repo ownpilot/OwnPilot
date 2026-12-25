@@ -568,8 +568,7 @@ Command-line interface built with Commander.js and @inquirer/prompts.
 
 ```bash
 ownpilot setup                    # Initialize database
-ownpilot start                    # Start server + bot
-ownpilot server                   # Start HTTP API server only
+ownpilot start                    # Start the gateway (API, web UI, channels, triggers, agents)
 ownpilot bot                      # Start Telegram bot only (answers the paired owner; or --users <ids>)
 
 # Configuration (stored in PostgreSQL)

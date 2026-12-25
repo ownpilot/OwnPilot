@@ -45,6 +45,7 @@ export default defineConfig({
         'src/services/log.ts',
         'src/app.ts',
         'src/server.ts',
+        'src/boot.ts',
         'src/channels/plugins/telegram/telegram-api.ts',
         'src/middleware/audit.ts',
         // Pure re-export barrel files — no logic to cover

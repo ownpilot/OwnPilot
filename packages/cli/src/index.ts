@@ -8,7 +8,6 @@ import { VERSION } from '@ownpilot/core/version';
 import { config as loadEnv } from 'dotenv';
 import { startServer } from './commands/server.js';
 import { startBot } from './commands/bot.js';
-import { startAll } from './commands/start.js';
 import {
   setup,
   configSet,
@@ -114,10 +113,14 @@ program.command('setup').description('Initialize the gateway database').action(s
 
 // Server command - initializes repos before starting
 program
-  .command('server')
-  .description('Start the HTTP API server')
+  .command('start')
+  .alias('server')
+  .description('Start the gateway: API, web UI, channels, triggers and agents')
   .option('-p, --port <port>', 'Port to listen on', '8080')
-  .option('-h, --host <host>', 'Host to bind to', '0.0.0.0')
+  .option(
+    '-h, --host <host>',
+    'Host to bind to (default: 0.0.0.0, or 127.0.0.1 without authentication)'
+  )
   .option('--no-auth', 'Disable authentication')
   .option('--no-rate-limit', 'Disable rate limiting')
   .action(async (options) => {
@@ -138,18 +141,6 @@ program
     await initializeAll();
     await loadCredentialsToEnv();
     await startBot(options);
-  });
-
-// Start all command - initializes repos before starting
-program
-  .command('start')
-  .description('Start both server and bot')
-  .option('-p, --port <port>', 'Server port', '8080')
-  .option('--no-bot', 'Skip starting the Telegram bot')
-  .action(async (options) => {
-    await initializeAll();
-    await loadCredentialsToEnv();
-    await startAll(options);
   });
 
 // ACP server — exposes OwnPilot as an Agent Client Protocol agent over

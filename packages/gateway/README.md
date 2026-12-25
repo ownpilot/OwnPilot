@@ -193,7 +193,7 @@ myFeatureRoutes.get('/', async (c) => {
 });
 ```
 
-2. **Register route** in `src/server.ts`:
+2. **Register route** in `src/boot.ts`:
 
 ```typescript
 import { myFeatureRoutes } from './routes/my-feature.js';
