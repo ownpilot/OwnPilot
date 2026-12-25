@@ -4,6 +4,7 @@
 
 import { BaseRepository } from '../base.js';
 
+/** Per namespace, so one runaway workflow cannot fill the store for the others. */
 const MAX_ENTRIES = 10_000;
 
 export class WorkflowDataStoreRepository extends BaseRepository {
@@ -41,13 +42,15 @@ export class WorkflowDataStoreRepository extends BaseRepository {
        INSERT INTO workflow_data_store (namespace, key, value)
        SELECT $1, $2, $3::jsonb
        WHERE EXISTS (SELECT 1 FROM old)
-          OR (SELECT COUNT(*) FROM workflow_data_store) < $4
+          OR (SELECT COUNT(*) FROM workflow_data_store WHERE namespace = $1) < $4
        ON CONFLICT (namespace, key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
        RETURNING (SELECT value FROM old) AS previous`,
       [namespace, key, JSON.stringify(value ?? null), MAX_ENTRIES]
     );
     if (!row) {
-      throw new Error(`The data store is full (${MAX_ENTRIES} entries). Delete some keys first.`);
+      throw new Error(
+        `Data store namespace "${namespace}" is full (${MAX_ENTRIES} keys). Delete some keys or use another namespace.`
+      );
     }
     return row.previous ?? null;
   }
