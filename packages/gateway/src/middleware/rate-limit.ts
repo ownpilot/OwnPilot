@@ -3,6 +3,7 @@
  * Flexible rate limiter with soft limits and burst support
  */
 
+import { isLoopbackHost } from '../utils/bind-host.js';
 import { createMiddleware } from 'hono/factory';
 import type { Context } from 'hono';
 import type { RateLimitConfig } from '../types/index.js';
@@ -13,13 +14,6 @@ import { getClientIp as getClientIpShared, isProxyAwareConfigured } from '../uti
 
 const log = getLog('RateLimit');
 const LOCAL_IPS = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1', 'localhost']);
-
-function isLoopbackBind(): boolean {
-  const host = (process.env.HOST ?? '127.0.0.1').trim().toLowerCase();
-  return (
-    host === 'localhost' || host === '::1' || host === '[::1]' || /^127(?:\.\d{1,3}){3}$/.test(host)
-  );
-}
 
 /**
  * Socket peer address from the @hono/node-server bindings, or undefined when
@@ -33,7 +27,8 @@ function socketPeer(c: Context): string | undefined {
 
 function shouldBypassRateLimit(ip: string, c: Context): boolean {
   if (LOCAL_IPS.has(ip)) return true;
-  if (ip !== 'direct' || isProxyAwareConfigured() || !isLoopbackBind()) return false;
+  if (ip !== 'direct' || isProxyAwareConfigured() || !isLoopbackHost(process.env.HOST))
+    return false;
   // process.env.HOST is not the bind address for every launcher: the CLI binds
   // 0.0.0.0 via config.host without setting HOST. When the real socket peer is
   // known, only exempt genuine loopback peers so remote clients still share the

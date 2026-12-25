@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- The WebSocket no longer accepts everybody when the authentication type is `api-key` but no key is set and the server listens on the network. The HTTP API already refused. An empty `HOST`, which opens every interface, no longer counts as local.
 - Pulse, the decision steps of plans and chat over WebSocket now follow your autonomy settings. They ran tools without looking at blocked tools, the confirmation list or the risk level; chat, channels and triggers already did. The check is now the default of every chat agent, so other callers cannot miss it either. Where nobody can be asked, a tool that needs confirmation is refused. With the default settings Pulse can therefore no longer send email: to permit it, add `core.send_email` and `send_email` to the allowed tools on the Autonomy page.
 
 ### Changed
@@ -45,6 +46,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `ownpilot start` starts the whole gateway. It had a startup of its own that left out most services, so chat, memories, goals, tools and channels answered with an error and there was no WebSocket. `ownpilot server` is now another name for it. Without authentication and without `--host` or `HOST` it listens on this computer only, and in production it refuses to open such a server to the network; before, it opened an unprotected port on every interface. The `--no-bot` option, which did nothing, is gone.
 - A message sent to a web conversation while an answer is still running now waits for its turn. It failed with "Agent is already processing a request", or the answers were saved in the wrong order and the first question twice.
 - Decision steps of plans no longer run inside the last channel conversation; they use an agent of their own.
 - Channels are for the owner only, everywhere. `ownpilot bot` answered anyone on Telegram when started without `--users`, in one shared conversation; it now answers the paired owner, or refuses to start. The Telegram channel no longer reacts to other people's commands, stores their files, or lets them press an approval button in a group.

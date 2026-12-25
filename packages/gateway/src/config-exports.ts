@@ -21,3 +21,4 @@ export { getOwnerUserId } from './services/pairing-service.js';
 export { restoreBudget } from './services/usage-tracking.js';
 
 export { RATE_LIMIT_MAX_REQUESTS, RATE_LIMIT_WINDOW_MS } from './config/defaults.js';
+export { isLoopbackHost, normalizeHost } from './utils/bind-host.js';

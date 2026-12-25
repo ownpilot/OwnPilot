@@ -1,127 +1,50 @@
 /**
- * Server command - starts the HTTP API server
- *
- * All settings are loaded from the database.
+ * `ownpilot start` / `ownpilot server` — run the gateway in this process.
  */
 
-import { serve } from '@hono/node-server';
-import { createApp, type GatewayConfig } from '@ownpilot/gateway/app';
-import { initializeScheduler } from '@ownpilot/gateway/scheduler';
-import { initializePlugins } from '@ownpilot/gateway/plugins';
-import {
-  loadApiKeysToEnvironment,
-  RATE_LIMIT_MAX_REQUESTS,
-  RATE_LIMIT_WINDOW_MS,
-} from '@ownpilot/gateway/config';
-import { settingsRepo } from '@ownpilot/gateway/db';
-import { replaceShutdownSignalHandlers } from './shutdown-signals.js';
+import type { GatewayConfig } from '@ownpilot/gateway/app';
+import { isLoopbackHost, normalizeHost } from '@ownpilot/gateway/config';
 import { resolveGatewayAuth } from './gateway-auth.js';
-
-// Database settings keys for gateway config
-const GATEWAY_RATE_LIMIT_MAX_KEY = 'gateway_rate_limit_max';
-const GATEWAY_RATE_LIMIT_WINDOW_KEY = 'gateway_rate_limit_window_ms';
 
 interface ServerOptions {
   port: string;
-  host: string;
+  host?: string;
   auth?: boolean;
   rateLimit?: boolean;
 }
 
 export async function startServer(options: ServerOptions): Promise<void> {
-  // Load saved API keys from database into environment (for SDKs)
-  await loadApiKeysToEnvironment();
-
-  const port = parseInt(options.port, 10);
-  if (!Number.isFinite(port) || port < 1 || port > 65535) {
+  const port = Number(options.port);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
     console.error(`❌ Invalid port: ${options.port}`);
     process.exit(1);
   }
-  const host = options.host;
 
-  const config: Partial<GatewayConfig> = {
+  const auth: GatewayConfig['auth'] =
+    options.auth === false ? { type: 'none' } : await resolveGatewayAuth();
+
+  // Without authentication, stay on this machine unless a host was asked for.
+  const asked = normalizeHost(options.host) ?? normalizeHost(process.env.HOST);
+  const host = asked ?? (auth.type === 'none' ? '127.0.0.1' : '0.0.0.0');
+
+  if (auth.type === 'none' && !isLoopbackHost(host) && process.env.NODE_ENV === 'production') {
+    console.error(
+      `❌ Refusing to open ${host} to the network without authentication. Set gateway_api_keys first.`
+    );
+    process.exit(1);
+  }
+
+  console.log(`🚀 Starting OwnPilot on http://${host}:${port} (auth: ${auth.type})`);
+  if (auth.type === 'none' && !asked) {
+    console.log('   No authentication is configured, so only this computer can connect.');
+  }
+
+  // Loaded here: the other commands do not need the whole gateway.
+  const { startGateway } = await import('@ownpilot/gateway/boot');
+  await startGateway({
     port,
     host,
-    corsOrigins: process.env.CORS_ORIGINS?.split(',') ?? [
-      `http://localhost:${process.env.UI_PORT || '8199'}`,
-    ],
-  };
-
-  // Configure auth from database (ENV fallback) — shared with `ownpilot start`
-  config.auth = options.auth !== false ? await resolveGatewayAuth() : { type: 'none' };
-
-  // Configure rate limiting from database
-  if (options.rateLimit !== false) {
-    const dbRateLimitMax = await settingsRepo.get<number>(GATEWAY_RATE_LIMIT_MAX_KEY);
-    const dbRateLimitWindow = await settingsRepo.get<number>(GATEWAY_RATE_LIMIT_WINDOW_KEY);
-
-    const windowMs =
-      dbRateLimitWindow ??
-      parseInt(process.env.RATE_LIMIT_WINDOW_MS ?? String(RATE_LIMIT_WINDOW_MS), 10);
-    const maxRequests =
-      dbRateLimitMax ?? parseInt(process.env.RATE_LIMIT_MAX ?? String(RATE_LIMIT_MAX_REQUESTS), 10);
-    config.rateLimit = {
-      windowMs: Number.isFinite(windowMs) && windowMs > 0 ? windowMs : RATE_LIMIT_WINDOW_MS,
-      maxRequests:
-        Number.isFinite(maxRequests) && maxRequests > 0 ? maxRequests : RATE_LIMIT_MAX_REQUESTS,
-    };
-  }
-
-  const app = createApp(config);
-
-  // Initialize plugins
-  try {
-    await initializePlugins();
-    console.log('✅ Plugins initialized');
-  } catch (err) {
-    console.warn('⚠️  Plugin initialization failed:', err instanceof Error ? err.message : err);
-  }
-
-  // Initialize scheduler
-  try {
-    await initializeScheduler();
-    console.log('✅ Scheduler initialized');
-  } catch (err) {
-    console.warn('⚠️  Scheduler initialization failed:', err instanceof Error ? err.message : err);
-  }
-
-  console.log('\n🚀 Starting OwnPilot Server...\n');
-  console.log(`   Port:       ${port}`);
-  console.log(`   Host:       ${host}`);
-  console.log(`   Auth:       ${config.auth?.type ?? 'none'}`);
-  console.log(
-    `   Rate Limit: ${config.rateLimit ? `${config.rateLimit.maxRequests} req/min` : 'disabled'}`
-  );
-  console.log('');
-
-  const server = serve(
-    {
-      fetch: app.fetch,
-      port,
-      hostname: host,
-    },
-    (info: { address: string; port: number }) => {
-      console.log(`✅ Server running at http://${info.address}:${info.port}`);
-      console.log('');
-      console.log('📚 API Endpoints:');
-      console.log(`   Health:  http://${info.address}:${info.port}/health`);
-      console.log(`   Agents:  http://${info.address}:${info.port}/api/v1/agents`);
-      console.log(`   Chat:    http://${info.address}:${info.port}/api/v1/chat`);
-      console.log(`   Tools:   http://${info.address}:${info.port}/api/v1/tools`);
-      console.log('');
-      console.log('💡 Configure settings via the web UI at http://localhost:' + port + '/settings');
-      console.log('Press Ctrl+C to stop');
-    }
-  );
-
-  // Handle shutdown signals
-  let isShuttingDown = false;
-  const shutdown = () => {
-    if (isShuttingDown) return;
-    isShuttingDown = true;
-    console.log('\n\n🛑 Shutting down gracefully...');
-    server.close();
-    setTimeout(() => process.exit(0), 3000).unref();
-  };
-  replaceShutdownSignalHandlers('server', shutdown);
+    auth,
+    ...(options.rateLimit === false && { rateLimit: undefined }),
+  });
 }

@@ -256,9 +256,6 @@ importers:
       '@agentclientprotocol/sdk':
         specifier: ^2.0.2
         version: 2.0.2(zod@4.6.7)
-      '@hono/node-server':
-        specifier: 2.1.6
-        version: 2.1.6(hono@4.13.26)
       '@inquirer/prompts':
         specifier: ^8.7.4
         version: 8.7.4(@types/node@26.6.5)

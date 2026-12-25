@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { startServer } from './commands/server.js';
 import { startBot } from './commands/bot.js';
-import { startAll } from './commands/start.js';
 import {
   setup,
   configSet,
@@ -16,13 +15,11 @@ describe('CLI', { timeout: 30_000 }, () => {
   it('should export commands', () => {
     expect(startServer).toBeDefined();
     expect(startBot).toBeDefined();
-    expect(startAll).toBeDefined();
   });
 
   it('should have valid command functions', () => {
     expect(typeof startServer).toBe('function');
     expect(typeof startBot).toBe('function');
-    expect(typeof startAll).toBe('function');
   });
 
   it('should export config commands', () => {

@@ -2,6 +2,7 @@
  * Hono application setup
  */
 
+import { isLoopbackHost } from './utils/bind-host.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -277,13 +278,7 @@ export function createApp(config: Partial<GatewayConfig> = {}): Hono {
   // mirror (registerV2Routes) is covered too. The unprefixed /health route is
   // not under /api/* and stays public for container health checks.
   const authType = fullConfig.auth?.type ?? 'none';
-  const bindHost = (fullConfig.host ?? '127.0.0.1').trim().toLowerCase();
-  const isLoopbackBind =
-    bindHost === '' ||
-    bindHost === 'localhost' ||
-    bindHost === '::1' ||
-    bindHost === '[::1]' ||
-    /^127(?:\.\d{1,3}){3}$/.test(bindHost);
+  const isLoopbackBind = isLoopbackHost(fullConfig.host);
   app.use(
     '/api/*',
     createUiSessionMiddleware({

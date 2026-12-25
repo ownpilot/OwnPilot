@@ -16,6 +16,7 @@ import { describe, it, expect } from 'vitest';
 
 import { createApp } from '@ownpilot/gateway/app';
 import type { GatewayConfig } from '@ownpilot/gateway/app';
+import { startGateway } from '@ownpilot/gateway/boot';
 
 import {
   getApiKey,
@@ -44,8 +45,6 @@ import {
   seedConfigServices,
 } from '@ownpilot/gateway/db';
 
-import { initializeScheduler, getScheduler, stopScheduler } from '@ownpilot/gateway/scheduler';
-import { initializePlugins } from '@ownpilot/gateway/plugins';
 import { runAcpServer, AcpServerAgent } from '@ownpilot/gateway/acp';
 
 // Type-only imports: the gateway vitest config runs a typecheck pass, so simply
@@ -90,17 +89,9 @@ describe('@ownpilot/gateway/db sub-path', () => {
   });
 });
 
-describe('@ownpilot/gateway/scheduler sub-path', () => {
-  it('exports the scheduler lifecycle functions', () => {
-    expect(typeof initializeScheduler).toBe('function');
-    expect(typeof getScheduler).toBe('function');
-    expect(typeof stopScheduler).toBe('function');
-  });
-});
-
-describe('@ownpilot/gateway/plugins sub-path', () => {
-  it('exports initializePlugins', () => {
-    expect(typeof initializePlugins).toBe('function');
+describe('@ownpilot/gateway/boot sub-path', () => {
+  it('exports startGateway without starting anything', () => {
+    expect(typeof startGateway).toBe('function');
   });
 });
 
