@@ -26,6 +26,17 @@ function csvCell(value: string | number | undefined): string {
   return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 
+/** Local start of today, this week (Sunday) and this month. */
+export function usagePeriodStarts(now = new Date()): { daily: Date; weekly: Date; monthly: Date } {
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  return {
+    daily: new Date(year, month, now.getDate()),
+    weekly: new Date(year, month, now.getDate() - now.getDay()),
+    monthly: new Date(year, month, 1),
+  };
+}
+
 /**
  * Usage Tracker - Records and analyzes API usage
  */
@@ -48,6 +59,12 @@ export class UsageTracker extends EventEmitter {
    */
   async initialize(): Promise<void> {
     this.initialized = true;
+  }
+
+  /** Add stored records (oldest first), so that totals cover the time before a restart. */
+  restore(stored: readonly UsageRecord[]): void {
+    const known = new Set(this.records.map((r) => r.id));
+    this.records = [...stored.filter((r) => !known.has(r.id)), ...this.records].slice(-MAX_RECORDS);
   }
 
   /**
@@ -240,9 +257,8 @@ export class UsageTracker extends EventEmitter {
    * Get today's usage
    */
   async getTodayUsage(userId?: string): Promise<UsageSummary> {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    return this.getSummary(today, new Date(), userId);
+    const now = new Date();
+    return this.getSummary(usagePeriodStarts(now).daily, now, userId);
   }
 
   /**
@@ -250,10 +266,7 @@ export class UsageTracker extends EventEmitter {
    */
   async getWeekUsage(userId?: string): Promise<UsageSummary> {
     const now = new Date();
-    const weekStart = new Date(now);
-    weekStart.setDate(now.getDate() - now.getDay()); // Sunday
-    weekStart.setHours(0, 0, 0, 0);
-    return this.getSummary(weekStart, now, userId);
+    return this.getSummary(usagePeriodStarts(now).weekly, now, userId);
   }
 
   /**
@@ -261,8 +274,7 @@ export class UsageTracker extends EventEmitter {
    */
   async getMonthUsage(userId?: string): Promise<UsageSummary> {
     const now = new Date();
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-    return this.getSummary(monthStart, now, userId);
+    return this.getSummary(usagePeriodStarts(now).monthly, now, userId);
   }
 
   /**

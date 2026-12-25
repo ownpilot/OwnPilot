@@ -15,8 +15,11 @@ import {
   BudgetManager,
   setProviderBillingTypeResolver,
   type BillingType,
+  type BudgetConfig,
 } from '@ownpilot/core/costs';
 import { modelConfigsRepo } from '../db/repositories/model-configs.js';
+import { settingsRepo } from '../db/repositories/settings/index.js';
+import { MS_PER_DAY } from '../config/defaults.js';
 import { getLog } from './log.js';
 
 const log = getLog('UsageTracking');
@@ -96,3 +99,27 @@ async function wireUsageRepository(): Promise<void> {
 }
 
 void wireUsageRepository();
+
+const BUDGET_KEY = 'costs.budget';
+/** How far back the usage pages look at most. */
+const RESTORE_DAYS = 366;
+
+/** Change the budget and keep it for the next start. `undefined` removes a limit. */
+export async function saveBudget(changes: Partial<BudgetConfig>): Promise<void> {
+  budgetManager.configure(changes);
+  await settingsRepo.set<Partial<BudgetConfig>>(BUDGET_KEY, budgetManager.getConfig());
+}
+
+/** At startup: apply the saved budget and count what was spent before the restart. */
+export async function restoreBudget(): Promise<void> {
+  const saved = settingsRepo.get<Partial<BudgetConfig>>(BUDGET_KEY);
+  if (saved) budgetManager.configure(saved);
+
+  const { getUsageRepository } = await import('../db/repositories/costs/usage.js');
+  const repo = getUsageRepository();
+  budgetManager.setSpendSource((since) => repo.getSpendSince(since));
+
+  const now = new Date();
+  const from = new Date(now.getTime() - RESTORE_DAYS * MS_PER_DAY);
+  usageTracker.restore((await repo.getUsage(from, now)).reverse());
+}

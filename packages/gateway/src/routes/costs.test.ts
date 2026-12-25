@@ -72,12 +72,18 @@ const mockUsageTracker = {
 const mockBudgetManager = {
   getStatus: vi.fn(async () => mockBudgetStatus),
   configure: vi.fn(),
+  getConfig: vi.fn(() => ({ monthlyLimit: 100 })),
   // BUDGET-002: usage-tracking.ts calls budgetManager.on('alert', ...) on
   // module load. The real BudgetManager extends EventEmitter; the mock just
   // needs an on() that swallows the registration.
   on: vi.fn(),
   emit: vi.fn(),
 };
+
+const mockSettingsSet = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+vi.mock('../db/repositories/settings/index.js', () => ({
+  settingsRepo: { get: vi.fn(() => null), set: mockSettingsSet },
+}));
 
 // Default: DB unavailable (the route falls back to the in-memory tracker).
 const mockUsageRepo = {
@@ -396,6 +402,22 @@ describe('Cost Routes', () => {
       const json = await res.json();
       expect(json.data.message).toContain('configured');
       expect(mockBudgetManager.configure).toHaveBeenCalled();
+    });
+
+    it('saves the budget and removes a limit sent as null', async () => {
+      const res = await app.request('/costs/budget', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dailyLimit: null, monthlyLimit: 100, limitAction: 'block' }),
+      });
+
+      expect(res.status).toBe(200);
+      expect(mockBudgetManager.configure).toHaveBeenLastCalledWith({
+        dailyLimit: undefined,
+        monthlyLimit: 100,
+        limitAction: 'block',
+      });
+      expect(mockSettingsSet).toHaveBeenLastCalledWith('costs.budget', { monthlyLimit: 100 });
     });
 
     it('returns 500 when body is invalid JSON', async () => {

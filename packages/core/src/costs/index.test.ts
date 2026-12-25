@@ -1146,6 +1146,46 @@ describe('BudgetManager', () => {
       expect(status.daily.limit).toBe(50);
       expect(status.weekly.limit).toBe(500);
     });
+
+    it('removes a limit that is set to undefined', async () => {
+      manager = new BudgetManager(tracker, { dailyLimit: 1, limitAction: 'block' });
+      manager.configure({ dailyLimit: undefined });
+      expect((await manager.getStatus()).daily.limit).toBeUndefined();
+      expect((await manager.canSpend(5)).allowed).toBe(true);
+    });
+  });
+
+  describe('spend from before a restart', () => {
+    it('blocks when the stored spend has reached the limit', async () => {
+      manager = new BudgetManager(tracker, { monthlyLimit: 10, limitAction: 'block' });
+      expect((await manager.canSpend(0.01)).allowed).toBe(true);
+
+      manager.setSpendSource(async () => ({ daily: 0, weekly: 2, monthly: 10 }));
+      expect((await manager.canSpend(0.01)).allowed).toBe(false);
+      const status = await manager.getStatus();
+      expect(status.monthly).toMatchObject({ spent: 10, percentage: 100, remaining: 0 });
+      expect(status.limitAction).toBe('block');
+    });
+
+    it('counts a record that is not stored yet, and survives a failing store', async () => {
+      manager = new BudgetManager(tracker, { dailyLimit: 1 });
+      manager.setSpendSource(async () => ({ daily: 0, weekly: 0, monthly: 0 }));
+      const { cost } = await tracker.record(makeUsage());
+      expect((await manager.getStatus()).daily.spent).toBeCloseTo(cost, 8);
+
+      manager.setSpendSource(async () => {
+        throw new Error('db down');
+      });
+      expect((await manager.getStatus()).daily.spent).toBeCloseTo(cost, 8);
+    });
+
+    it('restores stored records once, before the new ones', async () => {
+      const recorded = await tracker.record(makeUsage());
+      const old = { ...recorded, id: 'old', cost: 2 };
+      tracker.restore([old, recorded]);
+      const usage = await tracker.getUsage(new Date(0));
+      expect(usage.map((r) => r.id)).toEqual(['old', recorded.id]);
+    });
   });
 
   describe('getStatus', () => {

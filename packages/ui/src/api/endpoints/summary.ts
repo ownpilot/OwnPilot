@@ -25,8 +25,13 @@ export const costsApi = {
     }>('/costs/breakdown', {
       params: { period },
     }),
-  setBudget: (budget: { dailyLimit?: number; weeklyLimit?: number; monthlyLimit?: number }) =>
-    apiClient.post<{ status: BudgetStatus }>('/costs/budget', budget),
+  /** null removes a limit; a field left out stays as it is. */
+  setBudget: (budget: {
+    dailyLimit?: number | null;
+    weeklyLimit?: number | null;
+    monthlyLimit?: number | null;
+    limitAction?: 'warn' | 'block';
+  }) => apiClient.post<{ status: BudgetStatus }>('/costs/budget', budget),
   getSubscriptions: () =>
     apiClient.get<{
       subscriptions: Array<{

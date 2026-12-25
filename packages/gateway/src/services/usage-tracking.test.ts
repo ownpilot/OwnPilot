@@ -22,7 +22,25 @@ vi.mock('../db/repositories/model-configs.js', () => ({
   },
 }));
 
-import { usageTracker, budgetManager, resolveProviderBillingType } from './usage-tracking.js';
+const settings = vi.hoisted(() => new Map<string, string>());
+vi.mock('../db/repositories/settings/index.js', () => ({
+  settingsRepo: {
+    get: (key: string) => (settings.has(key) ? JSON.parse(settings.get(key)!) : null),
+    set: async (key: string, value: unknown) => {
+      settings.set(key, JSON.stringify(value));
+    },
+  },
+}));
+const usageRepo = vi.hoisted(() => ({ save: vi.fn(), getUsage: vi.fn(), getSpendSince: vi.fn() }));
+vi.mock('../db/repositories/costs/usage.js', () => ({ getUsageRepository: () => usageRepo }));
+
+import {
+  usageTracker,
+  budgetManager,
+  resolveProviderBillingType,
+  restoreBudget,
+  saveBudget,
+} from './usage-tracking.js';
 
 describe('usage-tracking', () => {
   it('exports a UsageTracker instance', () => {
@@ -50,6 +68,25 @@ describe('usage-tracking', () => {
         limit: 100,
       });
     }).not.toThrow();
+  });
+
+  it('keeps limits and spend after a restart', async () => {
+    usageRepo.save.mockResolvedValue(undefined);
+    usageRepo.getUsage.mockResolvedValue([]);
+    usageRepo.getSpendSince.mockResolvedValue({ daily: 0, weekly: 3, monthly: 9.99 });
+
+    await saveBudget({ dailyLimit: 5, monthlyLimit: 10, limitAction: 'block' });
+    await saveBudget({ dailyLimit: undefined });
+    // What a new process starts with.
+    budgetManager.configure({ monthlyLimit: undefined, limitAction: 'warn' });
+
+    await restoreBudget();
+    const status = await budgetManager.getStatus();
+    expect(status).toMatchObject({ limitAction: 'block', monthly: { limit: 10, spent: 9.99 } });
+    expect(status.daily.limit).toBeUndefined();
+    expect((await budgetManager.canSpend(0.05)).allowed).toBe(false);
+
+    await saveBudget({ monthlyLimit: undefined, limitAction: 'warn' });
   });
 
   describe('provider billing type', () => {

@@ -10,7 +10,7 @@ import { getLog } from '../services/log.js';
 import { estimateCost, MODEL_PRICING, formatCost } from '@ownpilot/core/costs';
 import type { AIProvider } from '@ownpilot/core/costs';
 import type { BudgetConfig } from '@ownpilot/core/costs';
-import { usageTracker, budgetManager } from '../services/usage-tracking.js';
+import { usageTracker, budgetManager, saveBudget } from '../services/usage-tracking.js';
 import { getUsageRepository } from '../db/repositories/costs/usage.js';
 import {
   apiResponse,
@@ -89,6 +89,7 @@ costRoutes.get('/', async (c) => {
       weekly: budgetStatus.weekly,
       monthly: budgetStatus.monthly,
       alerts: budgetStatus.alerts,
+      limitAction: budgetStatus.limitAction,
     },
   });
 });
@@ -414,12 +415,10 @@ costRoutes.post('/budget', async (c) => {
 
     const config: Partial<BudgetConfig> = {};
 
-    const isPositiveFinite = (v: unknown): v is number =>
-      typeof v === 'number' && Number.isFinite(v) && v > 0;
-
-    if (isPositiveFinite(body.dailyLimit)) config.dailyLimit = body.dailyLimit;
-    if (isPositiveFinite(body.weeklyLimit)) config.weeklyLimit = body.weeklyLimit;
-    if (isPositiveFinite(body.monthlyLimit)) config.monthlyLimit = body.monthlyLimit;
+    for (const key of ['dailyLimit', 'weeklyLimit', 'monthlyLimit'] as const) {
+      const limit = body[key];
+      if (limit !== undefined) config[key] = limit ?? undefined;
+    }
     if (Array.isArray(body.alertThresholds)) {
       config.alertThresholds = body.alertThresholds
         .filter((v): v is number => typeof v === 'number' && v >= 0 && v <= 100)
@@ -428,7 +427,7 @@ costRoutes.post('/budget', async (c) => {
     if (body.limitAction === 'warn' || body.limitAction === 'block')
       config.limitAction = body.limitAction;
 
-    budgetManager.configure(config);
+    await saveBudget(config);
 
     const status = await budgetManager.getStatus();
 

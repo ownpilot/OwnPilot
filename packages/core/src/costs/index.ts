@@ -57,7 +57,7 @@ export type {
 export { UsageTracker, MAX_RECORDS } from './usage-tracker.js';
 
 // Budget Manager
-export { BudgetManager } from './budget-manager.js';
+export { BudgetManager, type SpendSource } from './budget-manager.js';
 
 // Recommendations
 export { generateRecommendations } from './recommendations.js';

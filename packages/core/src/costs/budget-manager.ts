@@ -7,7 +7,12 @@
 import { EventEmitter } from 'node:events';
 import type { BudgetConfig, BudgetStatus, UsageRecord } from './types.js';
 import type { UsageTracker } from './usage-tracker.js';
-import { costLog } from './usage-tracker.js';
+import { costLog, usagePeriodStarts } from './usage-tracker.js';
+
+type Period = 'daily' | 'weekly' | 'monthly';
+
+/** Stored spend since each given time, in USD. */
+export type SpendSource = (since: Record<Period, Date>) => Promise<Record<Period, number>>;
 
 /**
  * Budget Manager - Manages spending limits and alerts
@@ -16,6 +21,7 @@ export class BudgetManager extends EventEmitter {
   private readonly tracker: UsageTracker;
   private config: BudgetConfig;
   private alertsSent: Set<string> = new Set();
+  private spendSource?: SpendSource;
 
   constructor(tracker: UsageTracker, config?: Partial<BudgetConfig>) {
     super();
@@ -39,44 +45,54 @@ export class BudgetManager extends EventEmitter {
     this.config = { ...this.config, ...config };
   }
 
+  getConfig(): BudgetConfig {
+    return { ...this.config };
+  }
+
+  /**
+   * Count stored spend too. The tracker holds a limited number of records and
+   * starts empty, so on its own it would forget spend.
+   */
+  setSpendSource(source: SpendSource): void {
+    this.spendSource = source;
+  }
+
+  private async getSpend(): Promise<Record<Period, number>> {
+    const [daily, weekly, monthly, stored] = await Promise.all([
+      this.tracker.getTodayUsage(),
+      this.tracker.getWeekUsage(),
+      this.tracker.getMonthUsage(),
+      this.spendSource?.(usagePeriodStarts()).catch((e: unknown) => {
+        costLog.warn('Stored spend unavailable, using this session only:', e);
+        return undefined;
+      }),
+    ]);
+    // The newest record may not be stored yet, so take the higher number.
+    return {
+      daily: Math.max(daily.totalCost, stored?.daily ?? 0),
+      weekly: Math.max(weekly.totalCost, stored?.weekly ?? 0),
+      monthly: Math.max(monthly.totalCost, stored?.monthly ?? 0),
+    };
+  }
+
   /**
    * Get current budget status
    */
   async getStatus(): Promise<BudgetStatus> {
-    const daily = await this.tracker.getTodayUsage();
-    const weekly = await this.tracker.getWeekUsage();
-    const monthly = await this.tracker.getMonthUsage();
+    const spend = await this.getSpend();
+    const period = (spent: number, limit?: number) => ({
+      spent,
+      limit,
+      percentage: limit ? (spent / limit) * 100 : 0,
+      remaining: limit ? Math.max(0, limit - spent) : undefined,
+    });
 
     const status: BudgetStatus = {
-      daily: {
-        spent: daily.totalCost,
-        limit: this.config.dailyLimit,
-        percentage: this.config.dailyLimit ? (daily.totalCost / this.config.dailyLimit) * 100 : 0,
-        remaining: this.config.dailyLimit
-          ? Math.max(0, this.config.dailyLimit - daily.totalCost)
-          : undefined,
-      },
-      weekly: {
-        spent: weekly.totalCost,
-        limit: this.config.weeklyLimit,
-        percentage: this.config.weeklyLimit
-          ? (weekly.totalCost / this.config.weeklyLimit) * 100
-          : 0,
-        remaining: this.config.weeklyLimit
-          ? Math.max(0, this.config.weeklyLimit - weekly.totalCost)
-          : undefined,
-      },
-      monthly: {
-        spent: monthly.totalCost,
-        limit: this.config.monthlyLimit,
-        percentage: this.config.monthlyLimit
-          ? (monthly.totalCost / this.config.monthlyLimit) * 100
-          : 0,
-        remaining: this.config.monthlyLimit
-          ? Math.max(0, this.config.monthlyLimit - monthly.totalCost)
-          : undefined,
-      },
+      daily: period(spend.daily, this.config.dailyLimit),
+      weekly: period(spend.weekly, this.config.weeklyLimit),
+      monthly: period(spend.monthly, this.config.monthlyLimit),
       alerts: [],
+      limitAction: this.config.limitAction,
     };
 
     // Check for active alerts

@@ -194,9 +194,10 @@ export const costEstimateSchema = z.object({
 });
 
 export const costBudgetSchema = z.object({
-  dailyLimit: z.number().positive().optional(),
-  weeklyLimit: z.number().positive().optional(),
-  monthlyLimit: z.number().positive().optional(),
+  // null removes a limit
+  dailyLimit: z.number().positive().nullable().optional(),
+  weeklyLimit: z.number().positive().nullable().optional(),
+  monthlyLimit: z.number().positive().nullable().optional(),
   alertThresholds: z.array(z.number().min(0).max(100)).max(10).optional(),
   limitAction: z.enum(['warn', 'block']).optional(),
 });

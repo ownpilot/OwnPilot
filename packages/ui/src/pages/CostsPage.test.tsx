@@ -20,6 +20,8 @@ import { CostsPage } from './CostsPage';
 const ORIGINAL_TZ = process.env.TZ;
 const mockSummary = vi.fn();
 const mockBreakdown = vi.fn();
+const mockSetBudget = vi.fn();
+const mockToastError = vi.fn();
 const chartData: Array<Array<Record<string, unknown>>> = [];
 
 vi.mock('../api', async (importOriginal) => ({
@@ -27,11 +29,11 @@ vi.mock('../api', async (importOriginal) => ({
   costsApi: {
     getSummary: (...a: unknown[]) => mockSummary(...a),
     getBreakdown: (...a: unknown[]) => mockBreakdown(...a),
-    setBudget: vi.fn(),
+    setBudget: (...a: unknown[]) => mockSetBudget(...a),
   },
 }));
 vi.mock('../components/ToastProvider', () => ({
-  useToast: () => ({ success: vi.fn(), error: vi.fn() }),
+  useToast: () => ({ success: vi.fn(), error: mockToastError }),
 }));
 vi.mock('../hooks/useSkipHome', () => ({
   useSkipHome: () => ({ skipHome: false, onSkipHomeChange: vi.fn() }),
@@ -80,8 +82,9 @@ const summaryResponse = {
   budget: {
     daily: { spent: 0, percentage: 0 },
     weekly: { spent: 0, percentage: 0 },
-    monthly: { spent: 0, percentage: 0 },
+    monthly: { spent: 4, percentage: 40, limit: 10 },
     alerts: [],
+    limitAction: 'warn',
   },
 };
 const day = {
@@ -131,6 +134,41 @@ describe('CostsPage', () => {
     mockBreakdown.mockResolvedValue({ byProvider: [], daily: [] });
     await mountOverview();
     expect(hasText(container, 'Daily Cost Trend')).toBe(false);
+  });
+
+  it('shows the saved limits, removes an emptied one and can stop at the limit', async () => {
+    mockSetBudget.mockResolvedValue({ status: summaryResponse.budget });
+    await mountOverview();
+    const click = async (label: string) =>
+      act(async () =>
+        Array.from(container.querySelectorAll('button'))
+          .find((b) => (b.textContent ?? '').trim().toLowerCase() === label)!
+          .click()
+      );
+    const change = (id: string, value: string) => {
+      const el = container.querySelector<HTMLInputElement | HTMLSelectElement>(id)!;
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value')!.set!.call(el, value);
+      const type = el.tagName === 'SELECT' ? 'change' : 'input';
+      act(() => void el.dispatchEvent(new Event(type, { bubbles: true })));
+    };
+    await click('budget');
+    expect(container.querySelector<HTMLInputElement>('#budget-monthly')!.value).toBe('10');
+
+    change('#budget-daily', '-1');
+    await click('save budget');
+    expect(mockToastError).toHaveBeenCalled();
+    expect(mockSetBudget).not.toHaveBeenCalled();
+
+    change('#budget-daily', '2.5');
+    change('#budget-monthly', '');
+    change('#budget-action', 'block');
+    await click('save budget');
+    expect(mockSetBudget).toHaveBeenCalledWith({
+      dailyLimit: 2.5,
+      weeklyLimit: null,
+      monthlyLimit: null,
+      limitAction: 'block',
+    });
   });
 
   it('survives a failing API', async () => {
