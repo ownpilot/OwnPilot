@@ -40,7 +40,7 @@ const updatePulseSettingsDef: ToolDefinition = {
   name: 'update_pulse_settings',
   workflowUsable: false,
   description:
-    'Update Autonomy Engine settings. Can enable/disable the engine, change the pulse interval, or set quiet hours.',
+    'Update Autonomy Engine settings. Can enable/disable the engine, change the pulse interval, or set quiet hours. Only turn the engine on when the user asks for it.',
   parameters: {
     type: 'object',
     properties: {
@@ -155,12 +155,14 @@ export async function executePulseTool(
       try {
         await engine.updateSettings({
           enabled: args.enabled as boolean | undefined,
-          minIntervalMs: args.min_interval_minutes
-            ? (args.min_interval_minutes as number) * 60_000
-            : undefined,
-          maxIntervalMs: args.max_interval_minutes
-            ? (args.max_interval_minutes as number) * 60_000
-            : undefined,
+          minIntervalMs:
+            args.min_interval_minutes == null
+              ? undefined
+              : Number(args.min_interval_minutes) * 60_000,
+          maxIntervalMs:
+            args.max_interval_minutes == null
+              ? undefined
+              : Number(args.max_interval_minutes) * 60_000,
           maxActions: args.max_actions as number | undefined,
           quietHoursStart: args.quiet_hours_start as number | undefined,
           quietHoursEnd: args.quiet_hours_end as number | undefined,
