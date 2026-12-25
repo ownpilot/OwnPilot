@@ -291,6 +291,30 @@ describe('useWorkflowEditor', () => {
     expect(ref.current!.variables).toEqual({ base: 'https://api.example.com', city: 'Izmir' });
   });
 
+  it('names the nodes that need their secret again after a copilot answer', async () => {
+    const data = { label: 'Call', method: 'GET', url: 'https://api.example.com/a' };
+    const auth = { authType: 'bearer', authToken: 'sk-secret' };
+    seed([
+      {
+        id: 'node_2',
+        type: 'httpRequestNode',
+        position: { x: 0, y: 0 },
+        data: { ...data, ...auth },
+      },
+    ]);
+    const ref = await mountEditor();
+    const answer = (url: string) => ({
+      name: '',
+      nodes: [{ id: 'node_2', type: 'httpRequest', ...data, url, auth: { type: 'bearer' } }],
+      edges: [],
+    });
+    toast.error.mockClear();
+    await step(() => ref.current!.handleApplyWorkflow(answer('https://api.example.com/b')));
+    expect(toast.error).not.toHaveBeenCalled();
+    await step(() => ref.current!.handleApplyWorkflow(answer('https://other.example.net/b')));
+    expect(toast.error).toHaveBeenCalledWith('Enter the token or password again for: Call');
+  });
+
   it('adds a node of every kind, and only one trigger', async () => {
     seed([manualTrigger]);
     const ref = await mountEditor();

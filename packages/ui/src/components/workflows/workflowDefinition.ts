@@ -163,13 +163,25 @@ function importedData(
   return def;
 }
 
-/** Where the secrets of a node go, or undefined when only a run can tell. */
+/** Where the secrets of a node go, or undefined when a template decides it. */
 function secretTarget({ type, data }: Node): unknown {
   if (type === 'llmNode') return data.provider;
   if (type === 'triggerNode') return data.triggerType;
-  // The scheme and host. The copilot can change what a node returns, but not a variable.
+  // The scheme and host. What a template becomes is up to the other nodes, variables included: a
+  // ForEach node can give its item the name of one.
   const host = /^[^/]*\/\/[^/?#]*|^[^/?#]*/.exec(String(data.url))![0];
-  return /\{\{(?!\s*variables\.)/.test(host) ? undefined : `${data.authType} ${host}`;
+  return isTemplate(host) ? undefined : `${data.authType} ${host}`;
+}
+
+/** The labels of the HTTP nodes whose auth has no secret. */
+export function nodesWithoutSecret(nodes: Node[]): string[] {
+  return nodes
+    .filter(({ data }) =>
+      data.authType === 'basic'
+        ? !data.authPassword
+        : ['bearer', 'apiKey'].includes(String(data.authType)) && !data.authToken
+    )
+    .map((node) => String(node.data.label));
 }
 
 /**

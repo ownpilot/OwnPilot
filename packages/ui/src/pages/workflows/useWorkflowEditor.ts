@@ -18,6 +18,7 @@ import { NODE_KINDS } from '../../components/workflows/node-kinds';
 import {
   convertDefinitionToReactFlow,
   maxNodeNumber,
+  nodesWithoutSecret,
   parseWorkflowDefinition,
   restoreHiddenFields,
   type WorkflowDefinition,
@@ -312,7 +313,12 @@ export function useWorkflowEditor() {
       pushHistory();
       // Never lower it: undo can bring the nodes from before back.
       nodeIdCounter.current = Math.max(nodeIdCounter.current, maxNodeNumber(converted.nodes));
-      setNodes(sameWorkflow ? restoreHiddenFields(converted.nodes, nodes) : converted.nodes);
+      const newNodes = sameWorkflow ? restoreHiddenFields(converted.nodes, nodes) : converted.nodes;
+      const incomplete = nodesWithoutSecret(newNodes);
+      if (incomplete.length > 0) {
+        toast.error(`Enter the token or password again for: ${incomplete.join(', ')}`);
+      }
+      setNodes(newNodes);
       setEdges(converted.edges.map((e) => ({ ...e, ...getEdgeLabelProps(e.sourceHandle) })));
       if (definition.name) setWorkflowName(definition.name);
       if (definition.variables) {

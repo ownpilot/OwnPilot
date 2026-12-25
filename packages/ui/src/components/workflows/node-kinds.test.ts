@@ -133,12 +133,13 @@ describe('secrets', () => {
     expect(node!.data.authToken).toBe('new');
   });
 
-  it('gives no token to a host that another node decides', () => {
+  it('gives no token to a host that a template decides', () => {
     const restored = (url: string) => {
       const [after] = roundTrip([http({ url })]);
       return JSON.stringify(restoreHiddenFields([after!], [http({ url })])).includes('sk-secret');
     };
-    expect(restored('{{variables.base}}/a')).toBe(true);
+    // A ForEach node can give its item the name of the variable.
+    expect(restored('{{variables.base}}/a')).toBe(false);
     expect(restored('{{node_2.output}}/a')).toBe(false);
     expect(restored('https://{{node_2.output.host}}/a')).toBe(false);
     expect(restored('https://api.example.com/{{node_2.output.id}}')).toBe(true);
