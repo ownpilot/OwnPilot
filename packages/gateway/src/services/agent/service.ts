@@ -68,6 +68,7 @@ import {
   lruGet,
   createApprovalCallback,
   createSoulAwareApprovalCallback,
+  checkOwnerApproval,
   getProviderApiKey,
   loadProviderConfig,
   resolveRecordTools,
@@ -291,6 +292,7 @@ async function createAgentFromRecord(record: AgentRecord): Promise<Agent> {
     maxToolCalls: (record.config.maxToolCalls as number) ?? AGENT_DEFAULT_MAX_TOOL_CALLS,
     tools: nativeTools,
     requestApproval: approvalCallback,
+    onBeforeToolCall: checkOwnerApproval,
     memory: { maxTokens: memoryMaxTokens },
   };
 
@@ -635,6 +637,7 @@ async function createChatAgentInstance(
     maxToolCalls: isCliProvider ? 0 : AGENT_DEFAULT_MAX_TOOL_CALLS,
     tools: isCliProvider ? [] : nativeTools,
     requestApproval: createApprovalCallback(),
+    onBeforeToolCall: checkOwnerApproval,
     memory: { maxTokens: memoryMaxTokens },
   };
 

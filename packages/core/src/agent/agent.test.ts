@@ -679,6 +679,37 @@ describe('Agent processConversation (via chat)', () => {
     expect(onBeforeToolCall).toHaveBeenCalledTimes(2);
   });
 
+  it("runs the agent's own check when chat() is given none, and lets chat() replace it", async () => {
+    const own = vi.fn().mockResolvedValue({ approved: false, reason: 'owner said no' });
+    const { agent, provider } = createAgentWithMockProvider({}, { onBeforeToolCall: own });
+    const reply = (id: string, toolCalls?: unknown) =>
+      ok({
+        id,
+        content: 'x',
+        toolCalls,
+        finishReason: (toolCalls ? 'tool_calls' : 'stop') as 'stop',
+        model: 'gpt-4o',
+        createdAt: new Date(),
+      });
+    const call = [{ id: 'tc-1', name: 'test_tool', arguments: '{"input":"x"}' }];
+    (provider.complete as ReturnType<typeof vi.fn>)
+      .mockResolvedValueOnce(reply('1', call))
+      .mockResolvedValueOnce(reply('2'))
+      .mockResolvedValueOnce(reply('3', call))
+      .mockResolvedValueOnce(reply('4'));
+
+    const onToolStart = vi.fn();
+    await agent.chat('Run', { onToolStart });
+    expect(own).toHaveBeenCalledTimes(1);
+    expect(onToolStart).not.toHaveBeenCalled();
+
+    const perCall = vi.fn().mockResolvedValue({ approved: true });
+    await agent.chat('Run', { onBeforeToolCall: perCall, onToolStart });
+    expect(own).toHaveBeenCalledTimes(1);
+    expect(perCall).toHaveBeenCalledTimes(1);
+    expect(onToolStart).toHaveBeenCalledTimes(1);
+  });
+
   it('uses default rejection reason when approval reason is undefined', async () => {
     const { agent, provider } = createAgentWithMockProvider();
     const completeFn = provider.complete as ReturnType<typeof vi.fn>;

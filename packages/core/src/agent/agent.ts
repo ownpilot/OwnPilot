@@ -202,7 +202,7 @@ export class Agent {
     options?: {
       stream?: boolean;
       onChunk?: (chunk: StreamChunk) => void;
-      /** Callback to approve/reject tool calls before execution */
+      /** Approve or reject each tool call; replaces the agent's own `config.onBeforeToolCall` */
       onBeforeToolCall?: (toolCall: ToolCall) => Promise<{ approved: boolean; reason?: string }>;
       /** Callback when a tool execution starts */
       onToolStart?: (toolCall: ToolCall) => void;
@@ -251,7 +251,7 @@ export class Agent {
       return await this.runConversationLoop(controller.signal, {
         stream: options?.stream,
         onChunk: options?.onChunk,
-        onBeforeToolCall: options?.onBeforeToolCall,
+        onBeforeToolCall: options?.onBeforeToolCall ?? this.config.onBeforeToolCall,
         onToolStart: options?.onToolStart,
         onToolEnd: options?.onToolEnd,
         onProgress: options?.onProgress,

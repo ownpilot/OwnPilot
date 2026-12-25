@@ -255,6 +255,7 @@ vi.mock('./cache.js', () => ({
   lruGet: (...args: unknown[]) => mockLruGet(...(args as [Map<string, unknown>, string])),
   createApprovalCallback: (...args: unknown[]) => mockCreateApprovalCallback(...args),
   createSoulAwareApprovalCallback: vi.fn(() => vi.fn()),
+  checkOwnerApproval: vi.fn(async () => ({ approved: true })),
   getProviderApiKey: (...args: unknown[]) => mockGetProviderApiKey(...(args as [string])),
   loadProviderConfig: (...args: unknown[]) => mockLoadProviderConfig(...(args as [string])),
   resolveContextWindow: (...args: unknown[]) =>

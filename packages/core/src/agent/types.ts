@@ -601,6 +601,13 @@ export interface AgentConfig {
     description: string,
     params: Record<string, unknown>
   ) => Promise<boolean>;
+  /**
+   * Check run before every tool call when `chat()` is not given its own.
+   * An agent with tools should have one, so a caller cannot forget it.
+   */
+  readonly onBeforeToolCall?: (
+    toolCall: ToolCall
+  ) => Promise<{ approved: boolean; reason?: string }>;
 }
 
 /**
