@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState } from 'react';
 import { formatNumber, parseLocalDay } from '../utils/formatters';
 import { costsApi } from '../api';
 import { usePageData } from '../hooks/usePageData';
@@ -30,6 +30,8 @@ import {
 } from 'recharts';
 
 type Period = 'day' | 'week' | 'month' | 'year';
+const BUDGET_PERIODS = ['daily', 'weekly', 'monthly'] as const;
+type BudgetPeriodName = (typeof BUDGET_PERIODS)[number];
 
 export function CostsPage() {
   const toast = useToast();
@@ -38,9 +40,9 @@ export function CostsPage() {
   const [activeTab, setActiveTab] = useState<'overview' | 'breakdown' | 'budget'>('overview');
 
   // Budget form state
-  const [dailyLimit, setDailyLimit] = useState<string>('');
-  const [weeklyLimit, setWeeklyLimit] = useState<string>('');
-  const [monthlyLimit, setMonthlyLimit] = useState<string>('');
+  // Only what the user changed; the rest shows the saved budget.
+  const [limitEdits, setLimitEdits] = useState<Partial<Record<BudgetPeriodName, string>>>({});
+  const [actionEdit, setActionEdit] = useState<'warn' | 'block' | null>(null);
   const [savingBudget, setSavingBudget] = useState(false);
 
   const {
@@ -66,23 +68,34 @@ export function CostsPage() {
   const budget = costs?.budget ?? null;
   const breakdown = costs?.breakdown ?? null;
 
-  const saveBudget = useCallback(async () => {
+  const limitValue = (period: BudgetPeriodName) =>
+    limitEdits[period] ?? budget?.[period].limit?.toString() ?? '';
+  const limitAction = actionEdit ?? (budget?.limitAction === 'block' ? 'block' : 'warn');
+
+  const saveBudget = async () => {
+    const limits = BUDGET_PERIODS.map((p) => (limitValue(p) === '' ? null : Number(limitValue(p))));
+    if (limits.some((limit) => limit !== null && !(limit > 0))) {
+      toast.error('A limit must be more than 0. Leave it empty for no limit.');
+      return;
+    }
     setSavingBudget(true);
     try {
-      const body: Record<string, number> = {};
-      if (dailyLimit) body.dailyLimit = parseFloat(dailyLimit);
-      if (weeklyLimit) body.weeklyLimit = parseFloat(weeklyLimit);
-      if (monthlyLimit) body.monthlyLimit = parseFloat(monthlyLimit);
-
-      const data = await costsApi.setBudget(body);
+      const data = await costsApi.setBudget({
+        dailyLimit: limits[0],
+        weeklyLimit: limits[1],
+        monthlyLimit: limits[2],
+        limitAction,
+      });
       setCosts((prev) => (prev ? { ...prev, budget: data.status } : prev));
+      setLimitEdits({});
+      setActionEdit(null);
       toast.success('Budget saved');
     } catch {
       toast.error('Failed to save budget');
     } finally {
       setSavingBudget(false);
     }
-  }, [dailyLimit, weeklyLimit, monthlyLimit, toast, setCosts]);
+  };
 
   if (isLoading && !summary) {
     return <LoadingSpinner message="Loading cost data..." />;
@@ -502,43 +515,43 @@ export function CostsPage() {
               </h3>
 
               <div className="space-y-4">
-                <div>
-                  <label className="block text-sm text-text-secondary dark:text-dark-text-secondary mb-1">
-                    Daily Limit (USD)
-                  </label>
-                  <input
-                    type="number"
-                    value={dailyLimit}
-                    onChange={(e) => setDailyLimit(e.target.value)}
-                    placeholder={budget?.daily.limit?.toString() ?? 'No limit'}
-                    className="w-full px-3 py-2 bg-bg-primary dark:bg-dark-bg-primary border border-border dark:border-dark-border rounded-lg focus:outline-none focus:ring-2 focus:ring-success"
-                  />
-                </div>
+                {BUDGET_PERIODS.map((p) => (
+                  <div key={p}>
+                    <label
+                      htmlFor={`budget-${p}`}
+                      className="block text-sm text-text-secondary dark:text-dark-text-secondary mb-1 capitalize"
+                    >
+                      {p} limit (USD)
+                    </label>
+                    <input
+                      id={`budget-${p}`}
+                      type="number"
+                      min="0"
+                      step="any"
+                      value={limitValue(p)}
+                      onChange={(e) => setLimitEdits((prev) => ({ ...prev, [p]: e.target.value }))}
+                      placeholder="No limit"
+                      className="w-full px-3 py-2 bg-bg-primary dark:bg-dark-bg-primary border border-border dark:border-dark-border rounded-lg focus:outline-none focus:ring-2 focus:ring-success"
+                    />
+                  </div>
+                ))}
 
                 <div>
-                  <label className="block text-sm text-text-secondary dark:text-dark-text-secondary mb-1">
-                    Weekly Limit (USD)
+                  <label
+                    htmlFor="budget-action"
+                    className="block text-sm text-text-secondary dark:text-dark-text-secondary mb-1"
+                  >
+                    When a limit is reached
                   </label>
-                  <input
-                    type="number"
-                    value={weeklyLimit}
-                    onChange={(e) => setWeeklyLimit(e.target.value)}
-                    placeholder={budget?.weekly.limit?.toString() ?? 'No limit'}
+                  <select
+                    id="budget-action"
+                    value={limitAction}
+                    onChange={(e) => setActionEdit(e.target.value === 'block' ? 'block' : 'warn')}
                     className="w-full px-3 py-2 bg-bg-primary dark:bg-dark-bg-primary border border-border dark:border-dark-border rounded-lg focus:outline-none focus:ring-2 focus:ring-success"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm text-text-secondary dark:text-dark-text-secondary mb-1">
-                    Monthly Limit (USD)
-                  </label>
-                  <input
-                    type="number"
-                    value={monthlyLimit}
-                    onChange={(e) => setMonthlyLimit(e.target.value)}
-                    placeholder={budget?.monthly.limit?.toString() ?? 'No limit'}
-                    className="w-full px-3 py-2 bg-bg-primary dark:bg-dark-bg-primary border border-border dark:border-dark-border rounded-lg focus:outline-none focus:ring-2 focus:ring-success"
-                  />
+                  >
+                    <option value="warn">Warn only</option>
+                    <option value="block">Stop calling models</option>
+                  </select>
                 </div>
 
                 <button
@@ -555,7 +568,10 @@ export function CostsPage() {
               <h4 className="font-medium text-warning mb-2">About Budget Alerts</h4>
               <p className="text-sm text-warning">
                 Budget alerts are triggered at 50%, 75%, 90%, and 100% of your configured limits.
-                Alerts help you monitor spending but don't automatically block requests.
+                &quot;Stop calling models&quot; covers chats, channels, agents, triggers and
+                workflows until the period ends or you raise the limit. Local models keep working.
+                Coding tools such as Claude Code bill you themselves and are not limited, and the
+                cost of images and speech is not counted.
               </p>
             </div>
           </div>

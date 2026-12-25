@@ -90,6 +90,7 @@ export interface BudgetStatus {
     limit: number;
     timestamp: string;
   }>;
+  limitAction: 'warn' | 'block' | 'downgrade';
 }
 
 export interface ProviderBreakdown {

@@ -249,6 +249,7 @@ export function createClawCompleter(provider: string, model: string): CompleteFn
 
       const cfg = getProviderConfig(provider);
       const instance = createProvider({
+        id: provider,
         provider: (NATIVE_PROVIDERS.has(provider) ? provider : 'openai') as AIProvider,
         apiKey,
         baseUrl: cfg?.baseUrl,

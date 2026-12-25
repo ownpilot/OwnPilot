@@ -299,6 +299,14 @@ async function main() {
   log.info('Initializing settings...');
   await initializeSettingsRepo();
 
+  // Spending limits must be in place before anything can call a model.
+  try {
+    const { restoreBudget } = await import('./services/usage-tracking.js');
+    await restoreBudget();
+  } catch (error) {
+    log.warn('Failed to restore past usage for the budget', { error: String(error) });
+  }
+
   // Reconcile orphaned sessions from any previous crash/unclean shutdown
   log.info('Running orphan session reconciliation...');
   const { reconcileOrphanedSessions } = await import('./services/orphan-reconciliation.js');

@@ -233,7 +233,7 @@ describe('Pipeline Middleware', () => {
       const message = createMockMessage();
       const ctx = createMockContext({
         userId: 'user-1',
-        provider: 'openai',
+        provider: 'cli-claude',
         model: 'gpt-4o',
         durationMs: 200,
         conversationId: 'conv-123',
@@ -250,7 +250,7 @@ describe('Pipeline Middleware', () => {
         expect.objectContaining({
           userId: 'user-1',
           sessionId: 'conv-123',
-          provider: 'openai',
+          provider: 'cli-claude',
           model: 'gpt-4o',
           inputTokens: 100,
           outputTokens: 50,
@@ -265,7 +265,7 @@ describe('Pipeline Middleware', () => {
       const middleware = createAuditMiddleware();
       const message = createMockMessage();
       const ctx = createMockContext({
-        provider: 'anthropic',
+        provider: 'cli-claude',
         model: 'claude-3',
         durationMs: 300,
         agentResult: { ok: false, error: { message: 'Rate limit' } },
@@ -277,7 +277,7 @@ describe('Pipeline Middleware', () => {
       expect(mockUsageRecord).toHaveBeenCalledWith(
         expect.objectContaining({
           userId: 'default',
-          provider: 'anthropic',
+          provider: 'cli-claude',
           model: 'claude-3',
           inputTokens: 0,
           outputTokens: 0,
@@ -293,7 +293,7 @@ describe('Pipeline Middleware', () => {
       const middleware = createAuditMiddleware();
       const message = createMockMessage();
       // agentResult is falsy -> !agentResult?.ok evaluates true, so it records error usage
-      const ctx = createMockContext({});
+      const ctx = createMockContext({ provider: 'cli-claude' });
       const next = createMockNext();
 
       await middleware(message, ctx, next);
@@ -320,7 +320,7 @@ describe('Pipeline Middleware', () => {
         } as NormalizedMessage,
       });
       const ctx = createMockContext({
-        provider: 'openai',
+        provider: 'cli-claude',
         model: 'gpt-4o',
         durationMs: 250,
         conversationId: 'conv-789',
@@ -338,7 +338,7 @@ describe('Pipeline Middleware', () => {
           type: 'complete',
           agentId: 'agent-x',
           sessionId: 'conv-789',
-          provider: 'openai',
+          provider: 'cli-claude',
           model: 'gpt-4o',
           inputTokens: 80,
           outputTokens: 30,
@@ -373,7 +373,7 @@ describe('Pipeline Middleware', () => {
       const message = createMockMessage({ content: 'Tell me a joke' });
       const ctx = createMockContext({
         userId: 'user-42',
-        provider: 'openai',
+        provider: 'cli-claude',
         model: 'gpt-4',
         durationMs: 120,
         agentResult: { ok: true },
@@ -386,7 +386,7 @@ describe('Pipeline Middleware', () => {
       expect(mockLogsLog).toHaveBeenCalledWith(
         expect.objectContaining({
           type: 'chat',
-          provider: 'openai',
+          provider: 'cli-claude',
           model: 'gpt-4',
           endpoint: 'chat/completions',
           method: 'POST',
@@ -536,6 +536,7 @@ describe('Pipeline Middleware', () => {
       const message = createMockMessage();
       const mockResult = createMockResult({ durationMs: 999 });
       const ctx = createMockContext({
+        provider: 'cli-claude',
         agentResult: { ok: true },
         usage: { promptTokens: 5, completionTokens: 5, totalTokens: 10 },
       });

@@ -97,17 +97,14 @@ vi.mock('../../services/usage-tracking.js', () => ({
   usageTracker: {
     record: vi.fn(),
   },
-  budgetManager: {
-    canSpend: vi.fn(async () => ({ allowed: true })),
-    on: vi.fn(),
-  },
+  checkBudget: vi.fn(async () => ({ allowed: true })),
 }));
 
-// Pull the SAME budgetManager reference that the route under test sees, so
-// we can override canSpend per-test. `vi.mock` is hoisted above this import
+// Pull the SAME checkBudget reference that the route under test sees, so
+// we can override it per-test. `vi.mock` is hoisted above this import
 // (vitest's auto-hoist) and replaces the module's exports; importing here
 // gets the mocked object, not the real one.
-import { budgetManager as mockBudgetManager } from '../../services/usage-tracking.js';
+import { checkBudget as mockCheckBudget } from '../../services/usage-tracking.js';
 
 vi.mock('../../audit/index.js', () => ({
   logChatEvent: vi.fn(async () => {}),
@@ -164,7 +161,7 @@ vi.mock('../../tools/index.js', () => ({
 }));
 
 // Mock the usage-tracking service so tests can flip budget decisions per-case.
-// (mockBudgetManager is imported once at the top of the file — see line ~104.)
+// (mockCheckBudget is imported once at the top of the file — see line ~104.)
 
 vi.mock('../../db/repositories/model-configs.js', () => ({
   modelConfigsRepo: {
@@ -294,7 +291,7 @@ vi.mock('@ownpilot/core/plugins', async (importOriginal) => ({
 vi.mock('@ownpilot/core/costs', () => ({
   // BUDGET-001: chat route's pre-spend check uses these from @ownpilot/core.
   // Returning a tiny positive cost keeps the budget check on the happy path
-  // in the pre-existing tests; the dedicated budget tests mock canSpend
+  // in the pre-existing tests; the dedicated budget tests mock checkBudget
   // directly to override the result.
   estimateCost: vi.fn((_provider: string, _model: string, text: string, outTokens = 500) => ({
     provider: _provider,
@@ -1857,11 +1854,11 @@ describe('Chat Routes', () => {
 // =====================================================================
 // Budget enforcement (BUDGET-001)
 //
-// Verifies the chat route consults BudgetManager.canSpend() before any
+// Verifies the chat route consults checkBudget() before any
 // LLM call is dispatched, and that:
 //   - allowed=true   → request proceeds (no extra header, no audit noise)
 //   - allowed=false  → request is rejected with 429 and a structured body
-//   - canSpend() throws → request is allowed through (fail-open) and a
+//   - checkBudget() throws → request is allowed through (fail-open) and a
 //                          warning is logged. We don't assert on the log.
 // =====================================================================
 describe('Chat route — pre-spend budget enforcement', () => {
@@ -1876,7 +1873,7 @@ describe('Chat route — pre-spend budget enforcement', () => {
   let app: Hono;
 
   beforeEach(() => {
-    (mockBudgetManager.canSpend as ReturnType<typeof vi.fn>).mockReset();
+    (mockCheckBudget as ReturnType<typeof vi.fn>).mockReset();
     app = new Hono();
     app.onError(errorHandler);
     app.route('/chat', chatRoutes);
@@ -1885,8 +1882,8 @@ describe('Chat route — pre-spend budget enforcement', () => {
     vi.mocked(isDemoMode).mockResolvedValue(false);
   });
 
-  it('allows the request when budgetManager.canSpend returns allowed=true', async () => {
-    (mockBudgetManager.canSpend as ReturnType<typeof vi.fn>).mockResolvedValue({
+  it('allows the request when checkBudget returns allowed=true', async () => {
+    (mockCheckBudget as ReturnType<typeof vi.fn>).mockResolvedValue({
       allowed: true,
     });
     const res = await app.request('/chat', {
@@ -1895,17 +1892,15 @@ describe('Chat route — pre-spend budget enforcement', () => {
       body: JSON.stringify(baseBody),
     });
     expect(res.status).toBe(200);
-    // canSpend must have been called with a positive estimate
-    expect(mockBudgetManager.canSpend).toHaveBeenCalledTimes(1);
-    const est = (mockBudgetManager.canSpend as ReturnType<typeof vi.fn>).mock.calls[0][0] as number;
-    expect(est).toBeGreaterThan(0);
+    expect(mockCheckBudget).toHaveBeenCalledTimes(1);
+    expect(mockCheckBudget).toHaveBeenCalledWith('openai', expect.any(String), 3);
     // No X-Budget-* headers when allowed
     expect(res.headers.get('X-Budget-Blocked')).toBeNull();
     expect(res.headers.get('X-Budget-Warning')).toBeNull();
   });
 
-  it('blocks the request with 429 when canSpend returns allowed=false', async () => {
-    (mockBudgetManager.canSpend as ReturnType<typeof vi.fn>).mockResolvedValue({
+  it('blocks the request with 429 when checkBudget returns allowed=false', async () => {
+    (mockCheckBudget as ReturnType<typeof vi.fn>).mockResolvedValue({
       allowed: false,
       reason: 'Daily budget exceeded ($5.10 > $5.00)',
       recommendation: 'Wait until tomorrow or increase daily limit',
@@ -1924,7 +1919,7 @@ describe('Chat route — pre-spend budget enforcement', () => {
   });
 
   it('emits an X-Budget-Warning header (but does not block) on warn-mode overage', async () => {
-    (mockBudgetManager.canSpend as ReturnType<typeof vi.fn>).mockResolvedValue({
+    (mockCheckBudget as ReturnType<typeof vi.fn>).mockResolvedValue({
       allowed: true,
       reason: 'Daily budget exceeded but soft limit is on',
     });
@@ -1940,7 +1935,7 @@ describe('Chat route — pre-spend budget enforcement', () => {
   });
 
   it('fails open (allows the request) when canSpend throws', async () => {
-    (mockBudgetManager.canSpend as ReturnType<typeof vi.fn>).mockRejectedValue(
+    (mockCheckBudget as ReturnType<typeof vi.fn>).mockRejectedValue(
       new Error('budget service unavailable')
     );
     const res = await app.request('/chat', {
@@ -1953,7 +1948,7 @@ describe('Chat route — pre-spend budget enforcement', () => {
   });
 
   it('does not consult the budget manager for CLI providers (no real spend)', async () => {
-    (mockBudgetManager.canSpend as ReturnType<typeof vi.fn>).mockClear();
+    (mockCheckBudget as ReturnType<typeof vi.fn>).mockClear();
     const res = await app.request('/chat', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -1961,6 +1956,6 @@ describe('Chat route — pre-spend budget enforcement', () => {
     });
     expect(res.status).toBe(200);
     // CLI providers have no cost — the budget gate must skip them entirely
-    expect(mockBudgetManager.canSpend).not.toHaveBeenCalled();
+    expect(mockCheckBudget).not.toHaveBeenCalled();
   });
 });

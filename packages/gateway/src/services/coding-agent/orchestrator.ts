@@ -120,6 +120,7 @@ async function analyzeOutput(
 
     log.info(`Analyzing output with provider=${provider} (type=${providerType}), model=${model}`);
     const instance = createProvider({
+      id: provider,
       provider: providerType as AIProvider,
       apiKey,
       baseUrl: providerConfig?.baseUrl,

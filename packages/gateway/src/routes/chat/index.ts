@@ -57,9 +57,7 @@ import { getLog } from '../../services/log.js';
 import { PUBLIC_BASE_URL, MS_PER_MINUTE } from '../../config/defaults.js';
 import { createLoginThrottle } from '../../utils/login-throttle.js';
 import { getClientIp } from '../../utils/client-ip.js';
-import { budgetManager } from '../../services/usage-tracking.js';
-import { estimateCost, formatCost } from '@ownpilot/core/costs';
-import type { AIProvider } from '@ownpilot/core/costs';
+import { checkBudget } from '../../services/usage-tracking.js';
 
 // RATE-003: per-IP throttle for the chat endpoint. /chat is the single
 // most expensive endpoint — every request hits a paid LLM provider
@@ -345,7 +343,7 @@ chatRoutes.post('/', async (c) => {
   // per-request budget MUST be enforced before any LLM call is dispatched, or
   // a buggy agent loop / runaway client can burn through the operator's
   // monthly LLM budget in minutes. We estimate cost from the user message
-  // text + a conservative output budget; `budgetManager.canSpend()` already
+  // text + a conservative output budget; `checkBudget()` already
   // consults perRequestLimit, dailyLimit, weeklyLimit, monthlyLimit and
   // respects `limitAction` (warn vs block). We only block when allowed=false
   // AND limitAction=block. With limitAction=warn we surface a header so the
@@ -354,12 +352,10 @@ chatRoutes.post('/', async (c) => {
   // (fail-open: a misconfigured budget should not break the API).
   if (provider && model && !provider.startsWith('cli-')) {
     try {
-      const estimate = estimateCost(provider as AIProvider, model, body.message ?? '', 1000);
-      const decision = await budgetManager.canSpend(estimate.estimatedCost);
+      const inputTokens = Math.ceil((body.message ?? '').length / 4);
+      const decision = await checkBudget(provider, model, inputTokens);
       if (!decision.allowed) {
-        log.warn(
-          `[Chat] Blocked by budget: ${decision.reason} (est. ${formatCost(estimate.estimatedCost)})`
-        );
+        log.warn(`[Chat] Blocked by budget: ${decision.reason}`);
         c.header('X-Budget-Blocked', 'true');
         c.header('X-Budget-Reason', decision.reason ?? 'budget_exceeded');
         return apiError(

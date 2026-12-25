@@ -7,7 +7,18 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { calculateCost, estimateCost } from '@ownpilot/core/costs';
+import {
+  calculateCost,
+  checkModelCall,
+  estimateCost,
+  recordModelCall,
+  setModelPriceOverrideResolver,
+} from '@ownpilot/core/costs';
+
+const localProviders = vi.hoisted(() => new Set<string>());
+vi.mock('../db/repositories/local-providers.js', () => ({
+  localProvidersRepo: { getProviderSync: (id: string) => (localProviders.has(id) ? { id } : null) },
+}));
 
 // Stored provider billing (sync snapshot) — none unless a test sets it.
 const billing = vi.hoisted(() => ({
@@ -22,7 +33,25 @@ vi.mock('../db/repositories/model-configs.js', () => ({
   },
 }));
 
-import { usageTracker, budgetManager, resolveProviderBillingType } from './usage-tracking.js';
+const settings = vi.hoisted(() => new Map<string, string>());
+vi.mock('../db/repositories/settings/index.js', () => ({
+  settingsRepo: {
+    get: (key: string) => (settings.has(key) ? JSON.parse(settings.get(key)!) : null),
+    initialize: async () => {},
+    set: async (key: string, value: unknown) => {
+      settings.set(key, JSON.stringify(value));
+    },
+  },
+}));
+const usageRepo = vi.hoisted(() => ({ save: vi.fn(), getUsage: vi.fn(), getSpendSince: vi.fn() }));
+vi.mock('../db/repositories/costs/usage.js', () => ({ getUsageRepository: () => usageRepo }));
+
+import {
+  usageTracker,
+  budgetManager,
+  resolveProviderBillingType,
+  saveBudget,
+} from './usage-tracking.js';
 
 describe('usage-tracking', () => {
   it('exports a UsageTracker instance', () => {
@@ -50,6 +79,57 @@ describe('usage-tracking', () => {
         limit: 100,
       });
     }).not.toThrow();
+  });
+
+  it('keeps limits and spend after a restart', async () => {
+    usageRepo.save.mockResolvedValue(undefined);
+    usageRepo.getUsage.mockResolvedValue([]);
+    usageRepo.getSpendSince.mockResolvedValue({ daily: 0, weekly: 3, monthly: 9.99 });
+
+    await saveBudget({ dailyLimit: 5, monthlyLimit: 10, limitAction: 'block' });
+    await saveBudget({ dailyLimit: undefined });
+
+    // A new process, whose start script does not load the budget.
+    vi.resetModules();
+    const { budgetManager, checkBudget } = await import('./usage-tracking.js');
+    expect((await budgetManager.getStatus()).monthly.limit).toBeUndefined();
+    expect((await checkBudget('openai', 'gpt-4o', 100_000)).allowed).toBe(false);
+    const status = await budgetManager.getStatus();
+    expect(status).toMatchObject({ limitAction: 'block', monthly: { limit: 10, spent: 9.99 } });
+    expect(status.daily.limit).toBeUndefined();
+
+    await saveBudget({ monthlyLimit: undefined, limitAction: 'warn' });
+  });
+
+  it('limits and counts every metered model call, but not free ones', async () => {
+    billing.getSync.mockImplementation((p: string) => (p === 'groq' ? 'free' : undefined));
+    billing.ensure.mockResolvedValue(undefined);
+    localProviders.add('my-ollama');
+    const call = (provider: string) =>
+      checkModelCall({ provider, model: 'gpt-4o', inputTokens: 100 });
+
+    const before = (await budgetManager.getStatus()).daily.spent;
+    await saveBudget({ dailyLimit: before + 1, limitAction: 'block' });
+    expect(await call('openai')).toBeUndefined();
+
+    await recordModelCall({
+      provider: 'openai',
+      model: 'gpt-4o',
+      usage: { inputTokens: 400_000, outputTokens: 0, totalTokens: 400_000 },
+      latencyMs: 1,
+    });
+    expect((await budgetManager.getStatus()).daily.spent).toBeCloseTo(before + 1, 6);
+    expect((await call('openai'))?.message).toContain('Daily budget exceeded');
+    expect(await call('my-ollama')).toBeUndefined();
+    // A local endpoint with a price of its own does cost money.
+    setModelPriceOverrideResolver((p) =>
+      p === 'my-ollama' ? { inputPricePerMillion: 1 } : undefined
+    );
+    expect(await call('my-ollama')).toBeDefined();
+    setModelPriceOverrideResolver(null);
+    expect(await call('groq')).toBeUndefined();
+
+    await saveBudget({ dailyLimit: undefined, limitAction: 'warn' });
   });
 
   describe('provider billing type', () => {
