@@ -971,6 +971,16 @@ CREATE TABLE IF NOT EXISTS workflow_logs (
   completed_at TIMESTAMP
 );
 
+-- Values workflows keep between runs (Data Store node)
+CREATE TABLE IF NOT EXISTS workflow_data_store (
+  namespace TEXT NOT NULL,
+  key TEXT NOT NULL,
+  value JSONB NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (namespace, key)
+);
+
 -- Workflow approval gates (pause/resume for human approval)
 CREATE TABLE IF NOT EXISTS workflow_approvals (
   id TEXT PRIMARY KEY,

@@ -7,8 +7,6 @@
  *  - executeFilterNode            — array filter via per-element expression
  *  - executeMapNode               — array map via per-element expression
  *  - executeAggregateNode         — count/sum/avg/min/max/groupBy/flatten/unique
- *
- * Also exports `clearDataStore` for tests / namespace cleanup.
  */
 
 import type {
@@ -20,54 +18,20 @@ import type {
   AggregateNodeData,
   NodeResult,
 } from '../../../db/repositories/workflows/index.js';
+import { workflowDataStoreRepo } from '../../../db/repositories/workflows/data-store.js';
 import { getErrorMessage } from '../../../utils/common.js';
 import { resolveTemplates } from '../template-resolver.js';
 import { log, safeVmEval, MAX_ARRAY_EVAL_SIZE } from './utils.js';
 
-// ============================================================================
-// In-memory data store for DataStore nodes (namespace -> key -> value)
-// ============================================================================
-
-const MAX_DATASTORE_ENTRIES = 10_000;
-const workflowDataStore = new Map<string, Map<string, unknown>>();
-
-function evictOldest(): void {
-  // Map iteration order is insertion order — first key is the oldest namespace
-  const firstKey = workflowDataStore.keys().next().value;
-  if (firstKey !== undefined) {
-    workflowDataStore.delete(firstKey);
-    log.info('DataStore evicted oldest namespace due to size limit', { namespace: firstKey });
-  }
-}
-
-function getDataStoreSize(): number {
-  let total = 0;
-  for (const store of workflowDataStore.values()) {
-    total += store.size;
-  }
-  return total;
-}
-
 /**
- * Clear the data store. If a namespace is provided, only that namespace is
- * cleared; otherwise the entire store is wiped.
+ * Execute a DataStore node: get/set/delete/list/has of a value kept
+ * in the database, so later runs can read it.
  */
-export function clearDataStore(namespace?: string): void {
-  if (namespace) {
-    workflowDataStore.delete(namespace);
-  } else {
-    workflowDataStore.clear();
-  }
-}
-
-/**
- * Execute a DataStore node: get/set/delete/list/has on a namespace-scoped in-memory Map.
- */
-export function executeDataStoreNode(
+export async function executeDataStoreNode(
   node: WorkflowNode,
   nodeOutputs: Record<string, NodeResult>,
   variables: Record<string, unknown>
-): NodeResult {
+): Promise<NodeResult> {
   const startTime = Date.now();
   try {
     const data = node.data as DataStoreNodeData;
@@ -80,7 +44,7 @@ export function executeDataStoreNode(
       nodeOutputs,
       variables
     );
-    const ns = resolved._ns as string;
+    const ns = String(resolved._ns);
     const key = typeof resolved._key === 'string' ? resolved._key : undefined;
 
     if (data.operation !== 'list' && !key) {
@@ -95,33 +59,24 @@ export function executeDataStoreNode(
     }
     const keyForOperation = key ?? '';
 
-    if (!workflowDataStore.has(ns)) {
-      workflowDataStore.set(ns, new Map());
-    }
-    const store = workflowDataStore.get(ns)!;
-
     let output: unknown;
     switch (data.operation) {
       case 'get':
-        output = store.get(keyForOperation) ?? null;
+        output = await workflowDataStoreRepo.get(ns, keyForOperation);
         break;
-      case 'set': {
-        const prev = store.get(keyForOperation) ?? null;
-        store.set(keyForOperation, resolved._value);
-        while (getDataStoreSize() > MAX_DATASTORE_ENTRIES) {
-          evictOldest();
-        }
-        output = { previousValue: prev };
+      case 'set':
+        output = {
+          previousValue: await workflowDataStoreRepo.set(ns, keyForOperation, resolved._value),
+        };
         break;
-      }
       case 'delete':
-        output = { existed: store.delete(keyForOperation) };
+        output = { existed: await workflowDataStoreRepo.delete(ns, keyForOperation) };
         break;
       case 'list':
-        output = [...store.keys()];
+        output = await workflowDataStoreRepo.list(ns);
         break;
       case 'has':
-        output = store.has(keyForOperation);
+        output = await workflowDataStoreRepo.has(ns, keyForOperation);
         break;
       default:
         return {

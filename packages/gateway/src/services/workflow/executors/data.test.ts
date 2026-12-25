@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { WorkflowNode, NodeResult } from '../../../db/repositories/workflows/index.js';
-import { executeSchemaValidatorNode, executeDataStoreNode, clearDataStore } from './data.js';
+import { executeSchemaValidatorNode, executeDataStoreNode } from './data.js';
 
 // --- Mocks ---
 
@@ -12,8 +12,27 @@ vi.mock('../template-resolver.js', () => ({
   resolveTemplates: mockResolveTemplates,
 }));
 
+const stored = vi.hoisted(() => new Map<string, Map<string, unknown>>());
+vi.mock('../../../db/repositories/workflows/data-store.js', () => {
+  const of = (ns: string) => stored.get(ns) ?? stored.set(ns, new Map()).get(ns)!;
+  return {
+    workflowDataStoreRepo: {
+      get: async (ns: string, key: string) => of(ns).get(key) ?? null,
+      has: async (ns: string, key: string) => of(ns).has(key),
+      list: async (ns: string) => [...of(ns).keys()],
+      delete: async (ns: string, key: string) => of(ns).delete(key),
+      set: async (ns: string, key: string, value: unknown) => {
+        if (key === 'one-too-many') throw new Error('The data store is full');
+        const previous = of(ns).get(key) ?? null;
+        of(ns).set(key, value);
+        return previous;
+      },
+    },
+  };
+});
+
 beforeEach(() => {
-  clearDataStore();
+  stored.clear();
   vi.clearAllMocks();
 });
 
@@ -138,7 +157,7 @@ describe('executeSchemaValidatorNode', () => {
 // --- executeDataStoreNode ---
 
 describe('executeDataStoreNode', () => {
-  it('set and get a value', () => {
+  it('set and get a value', async () => {
     const setNode = makeNode('set1', {
       operation: 'set',
       key: 'k1',
@@ -146,106 +165,92 @@ describe('executeDataStoreNode', () => {
       namespace: 'ns1',
     });
     const getNode = makeNode('get1', { operation: 'get', key: 'k1', namespace: 'ns1' });
-    const setResult = executeDataStoreNode(setNode, {}, {});
+    const setResult = await executeDataStoreNode(setNode, {}, {});
     expect(setResult.status).toBe('success');
     expect((setResult.output as { previousValue: unknown }).previousValue).toBeNull();
 
-    const getResult = executeDataStoreNode(getNode, {}, {});
+    const getResult = await executeDataStoreNode(getNode, {}, {});
     expect(getResult.status).toBe('success');
     expect(getResult.output).toBe('secret');
   });
 
-  it('returns previousValue when overwriting', () => {
+  it('returns previousValue when overwriting', async () => {
     const set1 = makeNode('s1', { operation: 'set', key: 'counter', value: 10 });
     const set2 = makeNode('s2', { operation: 'set', key: 'counter', value: 20 });
-    executeDataStoreNode(set1, {}, {});
-    const result = executeDataStoreNode(set2, {}, {});
+    await executeDataStoreNode(set1, {}, {});
+    const result = await executeDataStoreNode(set2, {}, {});
     expect((result.output as { previousValue: number }).previousValue).toBe(10);
   });
 
-  it('delete returns existed=true when key existed', () => {
+  it('delete returns existed=true when key existed', async () => {
     const setNode = makeNode('set2', { operation: 'set', key: 'delkey', value: 1 });
     const delNode = makeNode('del1', { operation: 'delete', key: 'delkey' });
-    executeDataStoreNode(setNode, {}, {});
-    const result = executeDataStoreNode(delNode, {}, {});
+    await executeDataStoreNode(setNode, {}, {});
+    const result = await executeDataStoreNode(delNode, {}, {});
     expect((result.output as { existed: boolean }).existed).toBe(true);
   });
 
-  it('delete returns existed=false when key did not exist', () => {
+  it('delete returns existed=false when key did not exist', async () => {
     const delNode = makeNode('del2', { operation: 'delete', key: 'notexist' });
-    const result = executeDataStoreNode(delNode, {}, {});
+    const result = await executeDataStoreNode(delNode, {}, {});
     expect((result.output as { existed: boolean }).existed).toBe(false);
   });
 
-  it('list returns all keys in namespace', () => {
+  it('list returns all keys in namespace', async () => {
     const set1 = makeNode('l1', { operation: 'set', key: 'a', value: 1, namespace: 'listns' });
     const set2 = makeNode('l2', { operation: 'set', key: 'b', value: 2, namespace: 'listns' });
-    executeDataStoreNode(set1, {}, {});
-    executeDataStoreNode(set2, {}, {});
+    await executeDataStoreNode(set1, {}, {});
+    await executeDataStoreNode(set2, {}, {});
     const listNode = makeNode('list1', { operation: 'list', namespace: 'listns' });
-    const result = executeDataStoreNode(listNode, {}, {});
+    const result = await executeDataStoreNode(listNode, {}, {});
     expect(Array.isArray(result.output)).toBe(true);
     expect((result.output as string[]).sort()).toEqual(['a', 'b']);
   });
 
-  it('has returns true when key exists', () => {
+  it('has returns true when key exists', async () => {
     const setNode = makeNode('h1', { operation: 'set', key: 'exists', value: true });
     const hasNode = makeNode('has1', { operation: 'has', key: 'exists' });
-    executeDataStoreNode(setNode, {}, {});
-    const result = executeDataStoreNode(hasNode, {}, {});
+    await executeDataStoreNode(setNode, {}, {});
+    const result = await executeDataStoreNode(hasNode, {}, {});
     expect(result.output).toBe(true);
   });
 
-  it('has returns false when key does not exist', () => {
+  it('has returns false when key does not exist', async () => {
     const hasNode = makeNode('has2', { operation: 'has', key: 'notthere' });
-    const result = executeDataStoreNode(hasNode, {}, {});
+    const result = await executeDataStoreNode(hasNode, {}, {});
     expect(result.output).toBe(false);
   });
 
-  it('returns null when get key does not exist', () => {
+  it('returns null when get key does not exist', async () => {
     const getNode = makeNode('get2', { operation: 'get', key: 'missing' });
-    const result = executeDataStoreNode(getNode, {}, {});
+    const result = await executeDataStoreNode(getNode, {}, {});
     expect(result.status).toBe('success');
     expect(result.output).toBeNull();
   });
 
-  it('uses default namespace when none provided', () => {
+  it('uses default namespace when none provided', async () => {
     const setNode = makeNode('d1', { operation: 'set', key: 'dk', value: 'default-val' });
     const getNode = makeNode('d2', { operation: 'get', key: 'dk' });
-    executeDataStoreNode(setNode, {}, {});
-    const result = executeDataStoreNode(getNode, {}, {});
+    await executeDataStoreNode(setNode, {}, {});
+    const result = await executeDataStoreNode(getNode, {}, {});
     expect(result.output).toBe('default-val');
   });
 
-  it('namespaces are isolated', () => {
+  it('namespaces are isolated', async () => {
     const setA = makeNode('na1', { operation: 'set', key: 'k', value: 'ns-a', namespace: 'nsA' });
     const setB = makeNode('nb1', { operation: 'set', key: 'k', value: 'ns-b', namespace: 'nsB' });
     const getA = makeNode('ngA', { operation: 'get', key: 'k', namespace: 'nsA' });
     const getB = makeNode('ngB', { operation: 'get', key: 'k', namespace: 'nsB' });
-    executeDataStoreNode(setA, {}, {});
-    executeDataStoreNode(setB, {}, {});
-    expect(executeDataStoreNode(getA, {}, {}).output).toBe('ns-a');
-    expect(executeDataStoreNode(getB, {}, {}).output).toBe('ns-b');
+    await executeDataStoreNode(setA, {}, {});
+    await executeDataStoreNode(setB, {}, {});
+    expect((await executeDataStoreNode(getA, {}, {})).output).toBe('ns-a');
+    expect((await executeDataStoreNode(getB, {}, {})).output).toBe('ns-b');
   });
 
-  it('clearDataStore removes all namespaces', () => {
-    const set1 = makeNode('c1', { operation: 'set', key: 'x', value: 1 });
-    executeDataStoreNode(set1, {}, {});
-    clearDataStore();
-    const listNode = makeNode('c2', { operation: 'list' });
-    const result = executeDataStoreNode(listNode, {}, {});
-    expect(result.output).toEqual([]);
-  });
-
-  it('clearDataStore removes specific namespace', () => {
-    const set1 = makeNode('cs1', { operation: 'set', key: 'x', value: 1, namespace: 'target' });
-    const set2 = makeNode('cs2', { operation: 'set', key: 'x', value: 2, namespace: 'other' });
-    executeDataStoreNode(set1, {}, {});
-    executeDataStoreNode(set2, {}, {});
-    clearDataStore('target');
-    const listTarget = makeNode('clt', { operation: 'list', namespace: 'target' });
-    const listOther = makeNode('clo', { operation: 'list', namespace: 'other' });
-    expect(executeDataStoreNode(listTarget, {}, {}).output).toEqual([]);
-    expect(executeDataStoreNode(listOther, {}, {}).output).toEqual(['x']);
+  it('reports a full store instead of losing data', async () => {
+    const node = makeNode('full', { operation: 'set', key: 'one-too-many', value: 1 });
+    const result = await executeDataStoreNode(node, {}, {});
+    expect(result.status).toBe('error');
+    expect(result.error).toContain('full');
   });
 });
