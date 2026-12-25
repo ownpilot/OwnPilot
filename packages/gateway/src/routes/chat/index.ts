@@ -7,7 +7,6 @@
  * - services/chat/prompt.ts:    System prompt init, execution context, demo mode
  * - services/conversation-service.ts: DB save, logging, post-chat processing
  * - routes/chat-fetch-url.ts:   URL content extraction endpoint
- * - routes/chat-legacy-send.ts: Legacy direct path (non-MessageBus fallback)
  * - routes/chat.ts:             Route handlers (this file) + backward compat re-exports
  */
 
@@ -15,7 +14,7 @@ import { fallbackModel } from '../../services/llm/fallback-model.js';
 import { restoreHistory } from '../../services/agent/restore-history.js';
 import { stripTurnContext } from '../../services/agent/turn-context.js';
 import { LOCAL_OWNER_ID } from '../../config/defaults.js';
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import type { ChatRequest } from '../../types/index.js';
 import {
@@ -38,14 +37,17 @@ import {
   getSessionInfo,
   getCliCorrelationId,
 } from '../agents/index.js';
-import { runInSessionLane } from '../../services/agent/session-lane.js';
 import { onMcpToolEvents } from '../../mcp/mcp-events.js';
-import { getLLMRouter } from '@ownpilot/core/services';
+import { getLLMRouter, getMessageBus } from '@ownpilot/core/services';
 import { ChatRepository } from '../../db/repositories/index.js';
 import { modelConfigsRepo } from '../../db/repositories/model-configs.js';
 import { validateBody, chatMessageSchema } from '../../middleware/validation.js';
 import type { NormalizedMessage, MessageProcessingResult } from '@ownpilot/core/services';
-import { DEFAULT_EXECUTION_PERMISSIONS, type ExecutionPermissions } from '@ownpilot/core/tools';
+import {
+  DEFAULT_EXECUTION_PERMISSIONS,
+  type ExecutionPermissions,
+  type ToolCall,
+} from '@ownpilot/core/tools';
 import { getOrCreateSessionWorkspacePath } from '../../workspace/file-workspace.js';
 import { executionPermissionsRepo } from '../../db/repositories/execution-permissions.js';
 import {
@@ -87,20 +89,14 @@ import {
   boundedSetAdd,
   boundedMapSet,
 } from '../../services/chat/state.js';
-import {
-  createStreamCallbacks,
-  recordStreamUsage,
-  processStreamingViaBus,
-  wireStreamApproval,
-} from '../../services/chat/streaming.js';
+import { processStreamingViaBus, wireStreamApproval } from '../../services/chat/streaming.js';
 import {
   buildExecutionSystemPrompt,
   buildToolCatalog,
   generateDemoResponse,
-  tryGetMessageBus,
 } from '../../services/chat/prompt.js';
+import { acquireAgentLane } from '../../services/agent/agent-lane.js';
 import { ConversationService, toAttachmentMeta } from '../../services/conversation-service.js';
-import { handleLegacySend } from './legacy-send.js';
 import type { McpToolEvent } from '../../mcp/mcp-events.js';
 
 const log = getLog('Chat');
@@ -119,6 +115,15 @@ function toMcpTraceEvent(event: McpToolEvent): {
     result: event.result,
     timestamp: event.timestamp,
   };
+}
+
+/** Models send tool arguments as JSON text; clients get the object. */
+function parseToolArguments(text: string): Record<string, unknown> {
+  try {
+    return JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    return {};
+  }
 }
 
 // =============================================================================
@@ -164,20 +169,17 @@ chatRoutes.route('/', chatFetchUrlRoutes);
 /**
  * Process a non-streaming chat message through the MessageBus pipeline.
  */
-async function processNonStreamingViaBus(
-  bus: NonNullable<ReturnType<typeof tryGetMessageBus>>,
-  params: {
-    agent: NonNullable<Awaited<ReturnType<typeof getAgent>>>;
-    chatMessage: string;
-    body: ChatRequest & { provider?: string; model?: string; workspaceId?: string };
-    provider: string;
-    model: string;
-    userId: string;
-    agentId: string;
-    requestId: string;
-    conversationId?: string;
-  }
-): Promise<MessageProcessingResult> {
+async function processNonStreamingViaBus(params: {
+  agent: NonNullable<Awaited<ReturnType<typeof getAgent>>>;
+  chatMessage: string;
+  body: ChatRequest & { provider?: string; model?: string; workspaceId?: string };
+  provider: string;
+  model: string;
+  userId: string;
+  agentId: string;
+  requestId: string;
+  conversationId?: string;
+}): Promise<MessageProcessingResult> {
   const { agent, chatMessage, body, provider, model, userId, agentId, requestId, conversationId } =
     params;
 
@@ -206,7 +208,7 @@ async function processNonStreamingViaBus(
     timestamp: new Date(),
   };
 
-  return bus.process(message, {
+  return getMessageBus().process(message, {
     context: {
       agent,
       userId,
@@ -412,6 +414,43 @@ chatRoutes.post('/', async (c) => {
     }
   }
 
+  // The agent is shared, so only one turn may run on it at a time.
+  const lane = { release: await acquireAgentLane(agent), streaming: false };
+  try {
+    // The client left while its message was waiting: do not pay for an answer.
+    if (c.req.raw.signal.aborted) return c.body(null);
+    return await runChatTurn({
+      c,
+      agent,
+      body,
+      provider,
+      model,
+      userContextWindow,
+      idempotencyKey,
+      lane,
+    });
+  } finally {
+    if (!lane.streaming) lane.release();
+  }
+});
+
+/**
+ * One chat turn on `agent`: load the conversation, prepare the prompt, run the
+ * message pipeline and answer. The caller holds the agent's lane; a streamed
+ * answer outlives this call, so it takes the lane over and releases it itself.
+ */
+async function runChatTurn(params: {
+  c: Context;
+  agent: NonNullable<Awaited<ReturnType<typeof getAgent>>>;
+  body: ChatRequest & { provider?: string; model?: string; workspaceId?: string };
+  provider: string;
+  model: string;
+  userContextWindow?: number;
+  idempotencyKey?: string;
+  lane: { release: () => void; streaming: boolean };
+}): Promise<Response> {
+  const { c, agent, body, provider, model, userContextWindow, idempotencyKey, lane } = params;
+
   // Load conversation if specified
   if (body.conversationId) {
     // Capture agent's initial systemPrompt BEFORE any loadConversation switching.
@@ -596,201 +635,68 @@ chatRoutes.post('/', async (c) => {
 
   // Handle streaming
   if (body.stream) {
-    // ── MessageBus Streaming Path ──────────────────────────────────────────
-    const streamBus = tryGetMessageBus();
-    if (streamBus) {
-      return streamSSE(c, async (stream) => {
-        const conversationId = agent.getConversation().id;
-        const streamAgentId = body.agentId ?? `chat-${provider}`;
-        const streamUserId = LOCAL_OWNER_ID;
-
-        // Propagate client disconnect to the provider so a closed browser tab
-        // stops the LLM stream instead of letting it run to natural completion
-        // and burn tokens. Mirrors the legacy path below.
-        const reqSignal = c.req.raw.signal;
-        const onAbort = () => {
-          agent.cancel();
-        };
-        reqSignal.addEventListener('abort', onAbort);
-
-        wireStreamApproval(agent, stream, streamUserId);
-        log.info(`[ExecSecurity] SSE requestApproval callback wired on agent (MessageBus path)`);
-
-        // ── MCP tool event forwarding for CLI providers ──
-        let unsubMcp: (() => void) | undefined;
-        try {
-          await processStreamingViaBus(streamBus, stream, {
-            agent: agent!,
-            chatMessage,
-            body,
-            provider,
-            model,
-            userId: streamUserId,
-            agentId: streamAgentId,
-            conversationId,
-            contextWindowOverride: userContextWindow,
-            onStateReady: (state) => {
-              const cliCorrelationId = getCliCorrelationId(agent);
-              if (!cliCorrelationId) return;
-              unsubMcp = onMcpToolEvents(cliCorrelationId, (event) => {
-                state.mcpToolEvents.push(toMcpTraceEvent(event));
-                void stream
-                  .writeSSE({
-                    data: JSON.stringify({
-                      type: event.type,
-                      tool: {
-                        id: `mcp-${event.toolName}-${Date.now()}`,
-                        name: event.toolName,
-                        ...(event.arguments && { arguments: event.arguments }),
-                      },
-                      ...(event.result && { result: event.result }),
-                      timestamp: event.timestamp,
-                    }),
-                    event: 'progress',
-                  })
-                  .catch((err: unknown) => {
-                    const msg = err instanceof Error ? err.message : String(err);
-                    log.warn(`[chat] MCP tool event SSE write failed: ${msg}`);
-                  });
-              });
-            },
-          });
-        } finally {
-          reqSignal.removeEventListener('abort', onAbort);
-          unsubMcp?.();
-          agent.setRequestApproval(undefined);
-          agent.setExecutionPermissions(undefined);
-          agent.setMaxToolCalls(undefined);
-        }
-      });
-    }
-
-    // ── Legacy Streaming Path (fallback) ──────────────────────────────────
+    lane.streaming = true;
     return streamSSE(c, async (stream) => {
-      const conversationId = agent.getConversation().id;
-      const streamAgentId = body.agentId ?? `chat-${provider}`;
-      const streamUserId = LOCAL_OWNER_ID;
-
-      // Propagate client disconnect (AbortController) to provider to stop streaming.
-      // agent.cancel() calls provider.cancel() which calls abortController.abort() —
-      // this aborts the in-flight fetch and stops the SSE stream from continuing.
+      // Propagate client disconnect to the provider so a closed browser tab
+      // stops the LLM stream instead of letting it run to natural completion
+      // and burn tokens.
       const reqSignal = c.req.raw.signal;
       const onAbort = () => {
         agent.cancel();
       };
       reqSignal.addEventListener('abort', onAbort);
 
-      const { callbacks, state } = createStreamCallbacks({
-        sseStream: stream,
-        agent,
-        conversationId,
-        userId: streamUserId,
-        agentId: streamAgentId,
-        provider,
-        model,
-        historyLength: body.historyLength ?? 0,
-        contextWindowOverride: userContextWindow,
-      });
-
-      wireStreamApproval(agent, stream, streamUserId);
-
-      // ── MCP tool event forwarding for CLI providers ──
-      // Subscribe to real-time tool call events from MCP server and forward as SSE progress events.
+      // MCP tool event forwarding for CLI providers
       let unsubMcp: (() => void) | undefined;
-      const cliCorrelationId = getCliCorrelationId(agent);
-      if (cliCorrelationId) {
-        unsubMcp = onMcpToolEvents(cliCorrelationId, (event) => {
-          state.mcpToolEvents.push(toMcpTraceEvent(event));
-          stream.writeSSE({
-            data: JSON.stringify({
-              type: event.type,
-              tool: {
-                id: `mcp-${event.toolName}-${Date.now()}`,
-                name: event.toolName,
-                ...(event.arguments && { arguments: event.arguments }),
-              },
-              ...(event.result && { result: event.result }),
-              timestamp: event.timestamp,
-            }),
-            event: 'progress',
-          });
-        });
-      }
-
-      // Expose direct tools to LLM if requested (from picker selection)
-      if (body.directTools?.length) {
-        agent.setAdditionalTools(body.directTools);
-      }
-
       try {
-        // Serialize per conversation: if another message for this conversation
-        // is still streaming, wait for it instead of racing the shared agent's
-        // memory (or hitting its "already processing" guard).
-        const result = await runInSessionLane(conversationId, () =>
-          agent.chat(chatMessage, {
-            stream: true,
-            thinking: body.thinking,
-            onBeforeToolCall: callbacks.onBeforeToolCall,
-            onChunk: callbacks.onChunk,
-            onToolStart: callbacks.onToolStart,
-            onToolEnd: callbacks.onToolEnd,
-            onProgress: callbacks.onProgress,
-          })
-        );
+        const conversationId = agent.getConversation().id;
+        const streamAgentId = body.agentId ?? `chat-${provider}`;
+        const streamUserId = LOCAL_OWNER_ID;
+        wireStreamApproval(agent, stream, streamUserId);
 
-        if (!result.ok) {
-          await stream.writeSSE({
-            data: JSON.stringify({ error: result.error.message }),
-            event: 'error',
-          });
-          await recordStreamUsage(state, {
-            userId: streamUserId,
-            conversationId,
-            provider,
-            model,
-            usage: agent.getRunUsage(),
-            error: result.error.message,
-          });
-        } else {
-          await recordStreamUsage(state, {
-            userId: streamUserId,
-            conversationId,
-            provider,
-            model,
-            usage: result.value.usage,
-          });
-
-          // Save streaming chat to database
-          const { content: legacyMemStripped } = extractMemoriesFromResponse(result.value.content);
-          const { content: legacySuggestionsStripped } = extractSuggestions(legacyMemStripped);
-          const legacyCleanContent = normalizeChatWidgets(legacySuggestionsStripped);
-          state.runUsage = result.value.usage;
-          await new ConversationService(streamUserId).saveStreamingChat(state, {
-            conversationId: body.conversationId || conversationId,
-            agentId: body.agentId,
-            provider,
-            model,
-            userMessage: body.message,
-            assistantContent: legacyCleanContent,
-            toolCalls: result.value.toolCalls ? [...result.value.toolCalls] : undefined,
-            finishReason: result.value.finishReason,
-            historyLength: body.historyLength,
-            attachments: toAttachmentMeta(body.attachments),
-            ipAddress: c.req.header('x-forwarded-for') || c.req.header('x-real-ip'),
-            userAgent: c.req.header('user-agent'),
-          });
-        }
+        await processStreamingViaBus(getMessageBus(), stream, {
+          agent,
+          chatMessage,
+          body,
+          provider,
+          model,
+          userId: streamUserId,
+          agentId: streamAgentId,
+          conversationId,
+          contextWindowOverride: userContextWindow,
+          onStateReady: (state) => {
+            const cliCorrelationId = getCliCorrelationId(agent);
+            if (!cliCorrelationId) return;
+            unsubMcp = onMcpToolEvents(cliCorrelationId, (event) => {
+              state.mcpToolEvents.push(toMcpTraceEvent(event));
+              void stream
+                .writeSSE({
+                  data: JSON.stringify({
+                    type: event.type,
+                    tool: {
+                      id: `mcp-${event.toolName}-${Date.now()}`,
+                      name: event.toolName,
+                      ...(event.arguments && { arguments: event.arguments }),
+                    },
+                    ...(event.result && { result: event.result }),
+                    timestamp: event.timestamp,
+                  }),
+                  event: 'progress',
+                })
+                .catch((err: unknown) => {
+                  const msg = err instanceof Error ? err.message : String(err);
+                  log.warn(`[chat] MCP tool event SSE write failed: ${msg}`);
+                });
+            });
+          },
+        });
       } finally {
         reqSignal.removeEventListener('abort', onAbort);
-        // Clean up MCP event subscription
         unsubMcp?.();
-        // Always clean up per-request overrides, even on error
-        if (body.directTools?.length) {
-          agent.clearAdditionalTools();
-        }
         agent.setRequestApproval(undefined);
         agent.setExecutionPermissions(undefined);
         agent.setMaxToolCalls(undefined);
+        lane.release();
       }
     });
   }
@@ -801,140 +707,104 @@ chatRoutes.post('/', async (c) => {
   const agentId = body.agentId ?? `chat-${provider}`;
   const userId = LOCAL_OWNER_ID;
 
-  // ── MessageBus Pipeline Path ──────────────────────────────────────────────
-  const bus = tryGetMessageBus();
-  if (bus) {
-    let busResult;
-    const mcpToolEvents: Array<ReturnType<typeof toMcpTraceEvent>> = [];
-    let unsubMcp: (() => void) | undefined;
-    try {
-      const cliCorrelationId = getCliCorrelationId(agent);
-      if (cliCorrelationId) {
-        unsubMcp = onMcpToolEvents(cliCorrelationId, (event) => {
-          mcpToolEvents.push(toMcpTraceEvent(event));
-        });
-      }
-      busResult = await processNonStreamingViaBus(bus, {
-        agent,
-        chatMessage,
-        body,
-        provider,
-        model,
-        userId,
-        agentId,
-        requestId,
-        conversationId: body.conversationId ?? agent.getConversation().id,
+  let busResult;
+  const mcpToolEvents: Array<ReturnType<typeof toMcpTraceEvent>> = [];
+  let unsubMcp: (() => void) | undefined;
+  try {
+    const cliCorrelationId = getCliCorrelationId(agent);
+    if (cliCorrelationId) {
+      unsubMcp = onMcpToolEvents(cliCorrelationId, (event) => {
+        mcpToolEvents.push(toMcpTraceEvent(event));
       });
-    } catch (busError) {
-      agent.setExecutionPermissions(undefined);
-      agent.setRequestApproval(undefined);
-      agent.setMaxToolCalls(undefined);
-      unsubMcp?.();
-      return apiError(
-        c,
-        {
-          code: ERROR_CODES.EXECUTION_ERROR,
-          message: getErrorMessage(busError, 'MessageBus processing failed'),
-        },
-        500
-      );
     }
-
-    // Reset per-request overrides
+    busResult = await processNonStreamingViaBus({
+      agent,
+      chatMessage,
+      body,
+      provider,
+      model,
+      userId,
+      agentId,
+      requestId,
+      conversationId: body.conversationId ?? agent.getConversation().id,
+    });
+  } catch (busError) {
     agent.setExecutionPermissions(undefined);
     agent.setRequestApproval(undefined);
     agent.setMaxToolCalls(undefined);
     unsubMcp?.();
-
-    const processingTime = Math.round(performance.now() - startTime);
-
-    if (busResult.response.metadata.error) {
-      return apiError(
-        c,
-        { code: ERROR_CODES.EXECUTION_ERROR, message: busResult.response.metadata.error as string },
-        500
-      );
-    }
-
-    const conversation = agent.getConversation();
-    const busUsage = busResult.response.metadata.tokens as
-      { input: number; output: number; context?: number } | undefined;
-    const { content: busMemStripped, memories: busMemories } = extractMemoriesFromResponse(
-      busResult.response.content
+    return apiError(
+      c,
+      {
+        code: ERROR_CODES.EXECUTION_ERROR,
+        message: getErrorMessage(busError, 'MessageBus processing failed'),
+      },
+      500
     );
-    const { content: busSuggestionsStripped, suggestions: busSuggestions } =
-      extractSuggestions(busMemStripped);
-    const busCleanContent = normalizeChatWidgets(busSuggestionsStripped);
+  }
 
-    const busToolCalls = busResult.response.metadata.toolCalls as unknown[] | undefined;
-    const busTrace = {
-      duration: processingTime,
-      toolCalls: [],
-      mcpToolEvents,
-      modelCalls: [{ provider, model, duration: processingTime }],
-      autonomyChecks: [],
-      dbOperations: { reads: 0, writes: 0 },
-      memoryOps: { adds: 0, recalls: 0 },
-      triggersFired: [],
-      errors: busResult.warnings ?? [],
-      events: [
-        ...busResult.stages.map((s) => ({ type: 'stage', name: s })),
-        ...mcpToolEvents.map((event) => ({
-          type: event.type,
-          name: event.toolName,
-          arguments: event.arguments,
-          result: event.result,
-          timestamp: event.timestamp,
-        })),
-      ],
-      routing: busResult.response.metadata.routing ?? undefined,
-    };
+  // Reset per-request overrides
+  agent.setExecutionPermissions(undefined);
+  agent.setRequestApproval(undefined);
+  agent.setMaxToolCalls(undefined);
+  unsubMcp?.();
 
-    // Persistence middleware saves to ChatRepository but NOT LogsRepository.
-    // Save logs here to match what the legacy path does.
-    new ConversationService(userId)
-      .saveLog({
-        conversationId: body.conversationId || conversation.id,
-        agentId: body.agentId,
-        provider,
-        model,
-        userMessage: body.message,
-        assistantContent: busCleanContent,
-        toolCalls: busToolCalls,
-        trace: busTrace as Record<string, unknown>,
-        usage: busUsage
-          ? {
-              promptTokens: busUsage.input,
-              completionTokens: busUsage.output,
-              totalTokens: busUsage.input + busUsage.output,
-            }
-          : undefined,
-        historyLength: body.historyLength,
-        ipAddress: c.req.header('x-forwarded-for') || c.req.header('x-real-ip'),
-        userAgent: c.req.header('user-agent'),
-      })
-      .catch((err) => {
-        log.warn('Failed to save chat history (MessageBus path):', err);
-      });
+  const processingTime = Math.round(performance.now() - startTime);
 
-    // No runPostChatProcessing() here: the post-processing middleware already
-    // ran goal-progress + trigger evaluation for this turn (a second call made
-    // triggers fire twice), and its memory step was a no-op on the
-    // <memories>-stripped content — web memories go back in `memories` below.
+  if (busResult.response.metadata.error) {
+    return apiError(
+      c,
+      { code: ERROR_CODES.EXECUTION_ERROR, message: busResult.response.metadata.error as string },
+      500
+    );
+  }
 
-    // Build response object (used for both JSON return and idempotency cache)
-    const responseObj = {
-      id: busResult.response.id,
-      conversationId: conversation.id,
-      message: busCleanContent,
-      response: busCleanContent,
+  const conversation = agent.getConversation();
+  const busUsage = busResult.response.metadata.tokens as
+    { input: number; output: number; context?: number } | undefined;
+  const { content: busMemStripped, memories: busMemories } = extractMemoriesFromResponse(
+    busResult.response.content
+  );
+  const { content: busSuggestionsStripped, suggestions: busSuggestions } =
+    extractSuggestions(busMemStripped);
+  const busCleanContent = normalizeChatWidgets(busSuggestionsStripped);
+
+  const busToolCalls = busResult.response.metadata.toolCalls as ToolCall[] | undefined;
+  const busTrace = {
+    duration: processingTime,
+    toolCalls: [],
+    mcpToolEvents,
+    modelCalls: [{ provider, model, duration: processingTime }],
+    autonomyChecks: [],
+    dbOperations: { reads: 0, writes: 0 },
+    memoryOps: { adds: 0, recalls: 0 },
+    triggersFired: [],
+    errors: busResult.warnings ?? [],
+    events: [
+      ...busResult.stages.map((s) => ({ type: 'stage', name: s })),
+      ...mcpToolEvents.map((event) => ({
+        type: event.type,
+        name: event.toolName,
+        arguments: event.arguments,
+        result: event.result,
+        timestamp: event.timestamp,
+      })),
+    ],
+    routing: busResult.response.metadata.routing ?? undefined,
+  };
+
+  // Persistence middleware saves to ChatRepository but NOT LogsRepository.
+  // Save logs here.
+  new ConversationService(userId)
+    .saveLog({
+      conversationId: body.conversationId || conversation.id,
+      agentId: body.agentId,
+      provider,
       model,
-      toolCalls:
-        (busToolCalls as Array<{
-          id: string;
-          name: string;
-          arguments: Record<string, unknown>;
-        }>) ?? undefined,
+      userMessage: body.message,
+      assistantContent: busCleanContent,
+      toolCalls: busToolCalls,
+      trace: busTrace as Record<string, unknown>,
       usage: busUsage
         ? {
             promptTokens: busUsage.input,
@@ -942,59 +812,68 @@ chatRoutes.post('/', async (c) => {
             totalTokens: busUsage.input + busUsage.output,
           }
         : undefined,
-      finishReason: 'stop',
-      // Use real prompt token count from the provider when available so the
-      // UI context bar shows ground truth, not a char/4 estimate.
-      session: getSessionInfo(
-        agent,
-        provider,
-        model,
-        userContextWindow,
-        busUsage?.context ?? busUsage?.input
-      ),
-      suggestions: busSuggestions.length > 0 ? busSuggestions : undefined,
-      memories: busMemories.length > 0 ? busMemories : undefined,
-      trace: busTrace,
-    };
+      historyLength: body.historyLength,
+      ipAddress: c.req.header('x-forwarded-for') || c.req.header('x-real-ip'),
+      userAgent: c.req.header('user-agent'),
+    })
+    .catch((err) => {
+      log.warn('Failed to save chat history:', err);
+    });
 
-    // Store idempotency result before returning (fire-and-forget)
-    if (idempotencyKey) {
-      const idempotencyRepo = (
-        await import('../../db/repositories/idempotency-keys.js')
-      ).getIdempotencyKeysRepository();
-      idempotencyRepo
-        .setRecord(idempotencyUserId, idempotencyKey, responseObj)
-        .catch((err: unknown) => {
-          const msg = err instanceof Error ? err.message : String(err);
-          log.warn(`[chat] idempotency record failed: ${msg}`);
-        });
-    }
+  // Build response object (used for both JSON return and idempotency cache)
+  const responseObj = {
+    id: busResult.response.id,
+    conversationId: conversation.id,
+    message: busCleanContent,
+    response: busCleanContent,
+    model,
+    toolCalls: busToolCalls?.map((call) => ({
+      ...call,
+      arguments: parseToolArguments(call.arguments),
+    })),
+    usage: busUsage
+      ? {
+          promptTokens: busUsage.input,
+          completionTokens: busUsage.output,
+          totalTokens: busUsage.input + busUsage.output,
+        }
+      : undefined,
+    finishReason: 'stop',
+    // Use real prompt token count from the provider when available so the
+    // UI context bar shows ground truth, not a char/4 estimate.
+    session: getSessionInfo(
+      agent,
+      provider,
+      model,
+      userContextWindow,
+      busUsage?.context ?? busUsage?.input
+    ),
+    suggestions: busSuggestions.length > 0 ? busSuggestions : undefined,
+    memories: busMemories.length > 0 ? busMemories : undefined,
+    trace: busTrace,
+  };
 
-    return c.json({
-      success: true,
-      data: responseObj,
-      meta: {
-        requestId,
-        timestamp: new Date().toISOString(),
-        processingTime,
-      },
+  // Store idempotency result before returning (fire-and-forget)
+  if (idempotencyKey) {
+    const idempotencyRepo = (
+      await import('../../db/repositories/idempotency-keys.js')
+    ).getIdempotencyKeysRepository();
+    idempotencyRepo.setRecord(LOCAL_OWNER_ID, idempotencyKey, responseObj).catch((err: unknown) => {
+      const msg = err instanceof Error ? err.message : String(err);
+      log.warn(`[chat] idempotency record failed: ${msg}`);
     });
   }
 
-  // ── Legacy Direct Path (fallback) ─────────────────────────────────────────
-  return handleLegacySend({
-    c,
-    agent: agent!,
-    body,
-    chatMessage,
-    provider,
-    model,
-    userId,
-    agentId,
-    startTime,
-    userContextWindow,
+  return c.json({
+    success: true,
+    data: responseObj,
+    meta: {
+      requestId,
+      timestamp: new Date().toISOString(),
+      processingTime,
+    },
   });
-});
+}
 
 /**
  * Get conversation history

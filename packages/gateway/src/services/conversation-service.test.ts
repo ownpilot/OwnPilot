@@ -8,8 +8,6 @@
  * - saveChatToDatabase (standalone)
  * - saveStreamingChat (standalone)
  * - clearChannelSession
- * - runPostChatProcessing
- * - waitForPendingProcessing
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -152,8 +150,6 @@ vi.mock('../assistant/index.js', () => ({
 import {
   ConversationService,
   clearChannelSession,
-  runPostChatProcessing,
-  waitForPendingProcessing,
   toAttachmentMeta,
   type SaveChatParams,
   type SaveStreamingParams,
@@ -821,152 +817,3 @@ describe('clearChannelSession', () => {
 // ---------------------------------------------------------------------------
 // runPostChatProcessing + waitForPendingProcessing
 // ---------------------------------------------------------------------------
-
-describe('runPostChatProcessing', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockExtractMemories.mockResolvedValue(0);
-    mockUpdateGoalProgress.mockResolvedValue(undefined);
-    mockEvaluateTriggers.mockResolvedValue({ triggered: [], pending: [], executed: [] });
-  });
-
-  it('calls extractMemories, updateGoalProgress, and evaluateTriggers', async () => {
-    runPostChatProcessing('user-1', 'Hello', 'World');
-    await waitForPendingProcessing();
-
-    expect(mockExtractMemories).toHaveBeenCalledWith('user-1', 'Hello', 'World');
-    expect(mockUpdateGoalProgress).toHaveBeenCalledWith('user-1', 'Hello', 'World', undefined);
-    expect(mockEvaluateTriggers).toHaveBeenCalledWith('user-1', 'Hello', 'World');
-  });
-
-  it('passes toolCalls to updateGoalProgress when provided', async () => {
-    const toolCalls = [
-      { id: 'tc-1', name: 'search', arguments: '{}' },
-    ] as import('@ownpilot/core').ToolCall[];
-
-    runPostChatProcessing('user-1', 'Find stuff', 'Here is what I found', toolCalls);
-    await waitForPendingProcessing();
-
-    expect(mockUpdateGoalProgress).toHaveBeenCalledWith(
-      'user-1',
-      'Find stuff',
-      'Here is what I found',
-      toolCalls
-    );
-  });
-
-  it('logs memory count when memories were extracted', async () => {
-    mockExtractMemories.mockResolvedValue(3);
-
-    runPostChatProcessing('user-1', 'msg', 'reply');
-    await waitForPendingProcessing();
-
-    expect(mockLog.info).toHaveBeenCalledWith(expect.stringContaining('3 new memories'));
-  });
-
-  it('logs trigger count when triggers were evaluated', async () => {
-    mockEvaluateTriggers.mockResolvedValue({
-      triggered: ['t1', 't2'],
-      pending: [],
-      executed: ['t1'],
-    });
-
-    runPostChatProcessing('user-1', 'msg', 'reply');
-    await waitForPendingProcessing();
-
-    expect(mockLog.info).toHaveBeenCalledWith(expect.stringContaining('2 triggers evaluated'));
-    expect(mockLog.info).toHaveBeenCalledWith(expect.stringContaining('1 triggers executed'));
-  });
-
-  it('logs pending triggers when some are pending', async () => {
-    mockEvaluateTriggers.mockResolvedValue({
-      triggered: [],
-      pending: ['p1', 'p2', 'p3'],
-      executed: [],
-    });
-
-    runPostChatProcessing('user-1', 'msg', 'reply');
-    await waitForPendingProcessing();
-
-    expect(mockLog.info).toHaveBeenCalledWith(expect.stringContaining('3 triggers pending'));
-  });
-
-  it('does not throw when extractMemories rejects', async () => {
-    mockExtractMemories.mockRejectedValue(new Error('Memory failed'));
-
-    runPostChatProcessing('user-1', 'msg', 'reply');
-
-    await expect(waitForPendingProcessing()).resolves.toBeUndefined();
-    expect(mockLog.warn).toHaveBeenCalledWith(
-      expect.stringContaining('Memory extraction failed'),
-      expect.any(Error)
-    );
-  });
-
-  it('does not throw when updateGoalProgress rejects', async () => {
-    mockUpdateGoalProgress.mockRejectedValue(new Error('Goal failed'));
-
-    runPostChatProcessing('user-1', 'msg', 'reply');
-
-    await expect(waitForPendingProcessing()).resolves.toBeUndefined();
-    expect(mockLog.warn).toHaveBeenCalledWith(
-      expect.stringContaining('Goal progress update failed'),
-      expect.any(Error)
-    );
-  });
-
-  it('does not throw when evaluateTriggers rejects', async () => {
-    mockEvaluateTriggers.mockRejectedValue(new Error('Trigger failed'));
-
-    runPostChatProcessing('user-1', 'msg', 'reply');
-
-    await expect(waitForPendingProcessing()).resolves.toBeUndefined();
-    expect(mockLog.warn).toHaveBeenCalledWith(
-      expect.stringContaining('Trigger evaluation failed'),
-      expect.any(Error)
-    );
-  });
-
-  it('calls all three post-processing functions regardless of each other', async () => {
-    // Verify all three are always called even in normal flow
-    mockExtractMemories.mockResolvedValue(0);
-    mockUpdateGoalProgress.mockResolvedValue(undefined);
-    mockEvaluateTriggers.mockResolvedValue({ triggered: [], pending: [], executed: [] });
-
-    runPostChatProcessing('user-1', 'msg', 'reply');
-    await waitForPendingProcessing();
-
-    expect(mockExtractMemories).toHaveBeenCalledTimes(1);
-    expect(mockUpdateGoalProgress).toHaveBeenCalledTimes(1);
-    expect(mockEvaluateTriggers).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('waitForPendingProcessing', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockExtractMemories.mockResolvedValue(0);
-    mockUpdateGoalProgress.mockResolvedValue(undefined);
-    mockEvaluateTriggers.mockResolvedValue({ triggered: [], pending: [], executed: [] });
-  });
-
-  it('resolves immediately when there are no pending tasks', async () => {
-    await expect(waitForPendingProcessing()).resolves.toBeUndefined();
-  });
-
-  it('resolves after all in-flight tasks complete', async () => {
-    let resolveMemories!: (v: number) => void;
-    mockExtractMemories.mockReturnValue(
-      new Promise<number>((r) => {
-        resolveMemories = r;
-      })
-    );
-
-    runPostChatProcessing('user-1', 'msg', 'reply');
-
-    const waitPromise = waitForPendingProcessing();
-    resolveMemories(0);
-
-    await expect(waitPromise).resolves.toBeUndefined();
-  });
-});

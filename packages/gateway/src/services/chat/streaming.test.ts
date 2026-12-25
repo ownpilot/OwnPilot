@@ -74,7 +74,6 @@ const {
   extractToolDisplay,
   wireStreamApproval,
   createStreamCallbacks,
-  recordStreamUsage,
   processStreamingViaBus,
   stripThinkOrRecover,
 } = await import('./streaming.js');
@@ -115,30 +114,6 @@ function makeToolCall(overrides: Record<string, unknown> = {}) {
     id: 'tc-1',
     name: 'search',
     arguments: JSON.stringify({ query: 'test' }),
-    ...overrides,
-  };
-}
-
-function makeStreamState(overrides: Record<string, unknown> = {}) {
-  return {
-    streamedContent: '',
-    lastUsage: undefined as
-      | {
-          promptTokens: number;
-          completionTokens: number;
-          totalTokens: number;
-          cachedTokens?: number;
-        }
-      | undefined,
-    traceToolCalls: [] as Array<{
-      name: string;
-      arguments?: Record<string, unknown>;
-      result?: string;
-      success: boolean;
-      duration?: number;
-      startTime?: number;
-    }>,
-    startTime: 100,
     ...overrides,
   };
 }
@@ -1574,178 +1549,6 @@ describe('createStreamCallbacks', () => {
 // recordStreamUsage
 // =====================================================================
 
-describe('recordStreamUsage', () => {
-  it('records full usage when lastUsage exists', async () => {
-    vi.spyOn(performance, 'now').mockReturnValue(600);
-    const state = makeStreamState({
-      startTime: 100,
-      lastUsage: { promptTokens: 200, completionTokens: 100, totalTokens: 300 },
-    });
-    await recordStreamUsage(state, {
-      userId: 'u1',
-      conversationId: 'c1',
-      provider: 'cli-claude',
-      model: 'gpt-4',
-    });
-    expect(mockUsageRecord).toHaveBeenCalledWith({
-      userId: 'u1',
-      sessionId: 'c1',
-      provider: 'cli-claude',
-      model: 'gpt-4',
-      inputTokens: 200,
-      outputTokens: 100,
-      totalTokens: 300,
-      latencyMs: 500, // 600 - 100
-      requestType: 'chat',
-    });
-  });
-
-  it('includes cachedTokens in usage fields (via lastUsage.cachedTokens)', async () => {
-    const state = makeStreamState({
-      startTime: 100,
-      lastUsage: { promptTokens: 200, completionTokens: 100, totalTokens: 300, cachedTokens: 50 },
-    });
-    await recordStreamUsage(state, {
-      userId: 'u1',
-      conversationId: 'c1',
-      provider: 'cli-claude',
-      model: 'claude-3',
-    });
-    // cachedTokens is in lastUsage but the record call only passes explicit fields
-    // Check that the record was called (cachedTokens not in the call spec)
-    expect(mockUsageRecord).toHaveBeenCalledOnce();
-  });
-
-  it('records error usage when no lastUsage but error provided', async () => {
-    vi.spyOn(performance, 'now').mockReturnValue(300);
-    const state = makeStreamState({ startTime: 100 });
-    await recordStreamUsage(state, {
-      userId: 'u1',
-      conversationId: 'c1',
-      provider: 'cli-claude',
-      model: 'gpt-4',
-      error: 'Rate limit exceeded',
-    });
-    expect(mockUsageRecord).toHaveBeenCalledWith({
-      userId: 'u1',
-      provider: 'cli-claude',
-      model: 'gpt-4',
-      inputTokens: 0,
-      outputTokens: 0,
-      totalTokens: 0,
-      latencyMs: 200,
-      requestType: 'chat',
-      error: 'Rate limit exceeded',
-    });
-  });
-
-  it('does not include sessionId in error usage record', async () => {
-    const state = makeStreamState({ startTime: 100 });
-    await recordStreamUsage(state, {
-      userId: 'u1',
-      conversationId: 'c1',
-      provider: 'cli-claude',
-      model: 'gpt-4',
-      error: 'fail',
-    });
-    const recorded = mockUsageRecord.mock.calls[0]![0] as Record<string, unknown>;
-    expect('sessionId' in recorded).toBe(false);
-  });
-
-  it('does NOT record anything when no usage and no error', async () => {
-    const state = makeStreamState({ startTime: 100 });
-    await recordStreamUsage(state, {
-      userId: 'u1',
-      conversationId: 'c1',
-      provider: 'cli-claude',
-      model: 'gpt-4',
-    });
-    expect(mockUsageRecord).not.toHaveBeenCalled();
-  });
-
-  it('swallows errors from usageTracker.record (success path)', async () => {
-    mockUsageRecord.mockRejectedValueOnce(new Error('DB error'));
-    const state = makeStreamState({
-      startTime: 100,
-      lastUsage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 },
-    });
-    // Should not throw
-    await expect(
-      recordStreamUsage(state, {
-        userId: 'u1',
-        conversationId: 'c1',
-        provider: 'cli-claude',
-        model: 'gpt-4',
-      })
-    ).resolves.toBeUndefined();
-  });
-
-  it('swallows errors from usageTracker.record (error path)', async () => {
-    mockUsageRecord.mockRejectedValueOnce(new Error('DB error'));
-    const state = makeStreamState({ startTime: 100 });
-    await expect(
-      recordStreamUsage(state, {
-        userId: 'u1',
-        conversationId: 'c1',
-        provider: 'cli-claude',
-        model: 'gpt-4',
-        error: 'some error',
-      })
-    ).resolves.toBeUndefined();
-  });
-
-  it('computes latencyMs correctly', async () => {
-    vi.spyOn(performance, 'now').mockReturnValue(1500);
-    const state = makeStreamState({
-      startTime: 500,
-      lastUsage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 },
-    });
-    await recordStreamUsage(state, {
-      userId: 'u1',
-      conversationId: 'c1',
-      provider: 'cli-claude',
-      model: 'gpt-4',
-    });
-    const recorded = mockUsageRecord.mock.calls[0]![0] as Record<string, unknown>;
-    expect(recorded.latencyMs).toBe(1000); // 1500 - 500
-  });
-
-  it('rounds latencyMs to integer', async () => {
-    vi.spyOn(performance, 'now').mockReturnValue(500.7);
-    const state = makeStreamState({
-      startTime: 100.3,
-      lastUsage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 },
-    });
-    await recordStreamUsage(state, {
-      userId: 'u1',
-      conversationId: 'c1',
-      provider: 'cli-claude',
-      model: 'gpt-4',
-    });
-    const recorded = mockUsageRecord.mock.calls[0]![0] as Record<string, unknown>;
-    expect(recorded.latencyMs).toBe(400); // Math.round(400.4) = 400
-  });
-
-  it('prefers lastUsage path over error path when both exist', async () => {
-    const state = makeStreamState({
-      startTime: 100,
-      lastUsage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
-    });
-    await recordStreamUsage(state, {
-      userId: 'u1',
-      conversationId: 'c1',
-      provider: 'cli-claude',
-      model: 'gpt-4',
-      error: 'also has an error',
-    });
-    // Should use the lastUsage path (with sessionId), not the error path
-    const recorded = mockUsageRecord.mock.calls[0]![0] as Record<string, unknown>;
-    expect(recorded.sessionId).toBe('c1');
-    expect(recorded.inputTokens).toBe(10);
-    expect('error' in recorded).toBe(false);
-  });
-});
-
 // =====================================================================
 // processStreamingViaBus
 // =====================================================================
@@ -1828,16 +1631,6 @@ describe('processStreamingViaBus', () => {
     await processStreamingViaBus(bus as never, sseStream, params as never);
     const [, options] = bus.process.mock.calls[0]!;
     expect(options.context.directTools).toEqual(['tool_a', 'tool_b']);
-  });
-
-  it('calls recordStreamUsage after processing', async () => {
-    const bus = makeBus();
-    const sseStream = makeSSEStream();
-    await processStreamingViaBus(bus as never, sseStream, makeParams() as never);
-    // recordStreamUsage is called internally; we can verify via usageTracker
-    // (it won't record anything if no lastUsage and no error, but the function was called)
-    // Check that it was attempted by verifying bus.process completed first
-    expect(bus.process).toHaveBeenCalledOnce();
   });
 
   it('saves streaming chat when assistant content exists from bus result', async () => {

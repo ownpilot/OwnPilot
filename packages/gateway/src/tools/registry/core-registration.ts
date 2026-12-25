@@ -73,12 +73,6 @@ import {
 } from '../index.js';
 import { SKILL_TOOLS, executeSkillTool } from '../skill/tools.js';
 import { CONFIG_TOOLS, executeConfigTool } from '../config-tools.js';
-import {
-  traceToolCallStart,
-  traceToolCallEnd,
-  traceDbWrite,
-  traceDbRead,
-} from '../../tracing/index.js';
 import { AI_META_TOOL_NAMES } from '../../config/defaults.js';
 import { toToolResult, type ToolExecutor, type ToolGroup } from './utils.js';
 import {
@@ -99,10 +93,8 @@ const SKILL_READ_TOOLS = new Set([
 /**
  * Register all gateway domain tools (memory, goals, custom data, personal data,
  * config, triggers, plans) on the given ToolRegistry.
- *
- * When `trace` is true, each tool call is wrapped with traceToolCallStart/End.
  */
-export function registerGatewayTools(tools: ToolRegistry, userId: string, trace: boolean): void {
+export function registerGatewayTools(tools: ToolRegistry, userId: string): void {
   const groups: ToolGroup[] = [
     { definitions: MEMORY_TOOLS, executor: executeMemoryTool, needsUserId: true },
     { definitions: GOAL_TOOLS, executor: executeGoalTool, needsUserId: true },
@@ -208,17 +200,9 @@ export function registerGatewayTools(tools: ToolRegistry, userId: string, trace:
     for (const toolDef of group.definitions) {
       const qName = qualifyToolName(toolDef.name, 'core');
       tools.register({ ...toolDef, name: qName }, async (args): Promise<CoreToolResult> => {
-        const startTime = trace
-          ? traceToolCallStart(toolDef.name, args as Record<string, unknown>)
-          : 0;
-
         const result = group.needsUserId
           ? await group.executor(toolDef.name, args as Record<string, unknown>, userId)
           : await group.executor(toolDef.name, args as Record<string, unknown>);
-
-        if (trace) {
-          traceToolCallEnd(toolDef.name, startTime, result.success, result.result, result.error);
-        }
 
         return toToolResult(result);
       });
@@ -229,20 +213,12 @@ export function registerGatewayTools(tools: ToolRegistry, userId: string, trace:
   for (const toolDef of ARTIFACT_TOOLS) {
     const qName = qualifyToolName(toolDef.name, 'core');
     tools.register({ ...toolDef, name: qName }, async (args, context): Promise<CoreToolResult> => {
-      const startTime = trace
-        ? traceToolCallStart(toolDef.name, args as Record<string, unknown>)
-        : 0;
-
       const result = await executeArtifactTool(
         toolDef.name,
         args as Record<string, unknown>,
         userId,
         context?.conversationId ?? ''
       );
-
-      if (trace) {
-        traceToolCallEnd(toolDef.name, startTime, result.success, result.result, result.error);
-      }
 
       return toToolResult(result);
     });
@@ -261,8 +237,7 @@ const META_TOOL_NAMES = new Set([...AI_META_TOOL_NAMES, 'inspect_tool_source']);
 export async function registerDynamicTools(
   tools: ToolRegistry,
   userId: string,
-  conversationId: string,
-  trace: boolean
+  conversationId: string
 ): Promise<ToolDefinition[]> {
   // 1. Register CRUD meta-tools (create_tool, list_custom_tools, etc.)
   for (const toolDef of DYNAMIC_TOOL_DEFINITIONS) {
@@ -270,23 +245,11 @@ export async function registerDynamicTools(
 
     const qName = qualifyToolName(toolDef.name, 'core');
     tools.register({ ...toolDef, name: qName }, async (args, _context): Promise<CoreToolResult> => {
-      const startTime = trace
-        ? traceToolCallStart(toolDef.name, args as Record<string, unknown>)
-        : 0;
       const result = await executeCustomToolTool(
         toolDef.name,
         args as Record<string, unknown>,
         userId
       );
-
-      if (trace) {
-        if (toolDef.name === 'create_tool') traceDbWrite('custom_tools', 'insert');
-        else if (toolDef.name === 'list_custom_tools') traceDbRead('custom_tools', 'select');
-        else if (toolDef.name === 'delete_custom_tool') traceDbWrite('custom_tools', 'delete');
-        else if (toolDef.name === 'toggle_custom_tool' || toolDef.name === 'update_custom_tool')
-          traceDbWrite('custom_tools', 'update');
-        traceToolCallEnd(toolDef.name, startTime, result.success, result.result, result.error);
-      }
 
       return toToolResult(result);
     });
@@ -334,10 +297,6 @@ export async function registerDynamicTools(
   for (const toolDef of activeCustomToolDefs) {
     const qName = qualifyToolName(toolDef.name, 'custom');
     tools.register({ ...toolDef, name: qName }, async (args, _context): Promise<CoreToolResult> => {
-      const startTime = trace
-        ? traceToolCallStart(toolDef.name, args as Record<string, unknown>)
-        : 0;
-
       const result = await executeActiveCustomTool(
         toolDef.name,
         args as Record<string, unknown>,
@@ -347,9 +306,6 @@ export async function registerDynamicTools(
           conversationId,
         }
       );
-
-      if (trace)
-        traceToolCallEnd(toolDef.name, startTime, result.success, result.result, result.error);
 
       return toToolResult(result);
     });

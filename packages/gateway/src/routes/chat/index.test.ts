@@ -254,7 +254,36 @@ vi.mock('@ownpilot/core/agent', () => ({
   Agent: vi.fn(),
 }));
 
+// Stands in for the message pipeline: runs the agent and answers the way the
+// agent-execution stage does.
+const mockBus = vi.hoisted(() => ({ process: vi.fn() }));
+
+async function runAgentLikeTheBus(
+  message: { content: string },
+  options: { context: { agent: { chat: (text: string) => Promise<unknown> } } }
+) {
+  const result = (await options.context.agent.chat(message.content)) as {
+    ok: boolean;
+    value?: { id: string; content: string; toolCalls: unknown[]; usage?: Record<string, number> };
+    error?: { message: string };
+  };
+  const usage = result.value?.usage;
+  return {
+    response: {
+      id: result.value?.id ?? 'failed',
+      content: result.value?.content ?? '',
+      metadata: {
+        toolCalls: result.value?.toolCalls,
+        tokens: usage && { input: usage.promptTokens, output: usage.completionTokens },
+        error: result.error?.message,
+      },
+    },
+    stages: ['agent-execution'],
+  };
+}
+
 vi.mock('@ownpilot/core/services', () => ({
+  getMessageBus: () => mockBus,
   hasServiceRegistry: vi.fn(() => true),
   getServiceRegistry: vi.fn(() => ({
     tryGet: vi.fn(() => null),
@@ -398,14 +427,12 @@ vi.mock('../../assistant/index.js', () => ({
   evaluateTriggers: vi.fn(async () => []),
 }));
 
-const mockSaveChatToDatabase = vi.fn(async () => {});
 const mockSaveStreamingChat = vi.fn(async () => {});
 const mockRunPostChatProcessing = vi.fn();
 
 vi.mock('../../services/conversation-service.js', () => ({
   ConversationService: vi.fn(function () {
     return {
-      saveChat: (...args: unknown[]) => mockSaveChatToDatabase(...args),
       saveLog: vi.fn(async () => {}),
       saveStreamingChat: (...args: unknown[]) => mockSaveStreamingChat(...args),
       saveStreamingLog: vi.fn(async () => {}),
@@ -425,12 +452,9 @@ vi.mock('../../services/chat/prompt.js', () => ({
   buildExecutionSystemPrompt: vi.fn(() => '\n\n## Code Execution\nCode execution is DISABLED.'),
   buildToolCatalog: vi.fn(async () => null),
   generateDemoResponse: vi.fn((_msg: string, _p: string, _m: string) => 'This is a demo response.'),
-  tryGetMessageBus: vi.fn(() => null),
 }));
 
 vi.mock('../../services/chat/streaming.js', () => ({
-  createStreamCallbacks: vi.fn(),
-  recordStreamUsage: vi.fn(),
   processStreamingViaBus: vi.fn(),
   wireStreamApproval: vi.fn(),
 }));
@@ -460,6 +484,7 @@ vi.mock('../../utils/ssrf.js', () => ({
 // ─── Import route + mocked modules ──────────────────────────────
 
 import { chatRoutes } from './index.js';
+import { processStreamingViaBus } from '../../services/chat/streaming.js';
 import { errorHandler } from '../../middleware/error-handler.js';
 import {
   getAgent,
@@ -470,7 +495,6 @@ import {
   resetChatAgentContext,
   clearAllChatAgentCaches,
 } from '../agents/index.js';
-import { tryGetMessageBus } from '../../services/chat/prompt.js';
 import { promptInitializedConversations } from '../../services/chat/state.js';
 import { resolveForProcess } from '../../services/llm/model-routing.js';
 
@@ -589,6 +613,7 @@ describe('Chat Routes', () => {
       delete: vi.fn(() => true),
     });
     mockAgent.loadConversation.mockReturnValue(true);
+    mockBus.process.mockImplementation(runAgentLikeTheBus);
     mockAgent.chat.mockResolvedValue({
       ok: true,
       value: {
@@ -1463,40 +1488,8 @@ describe('Chat Routes', () => {
     });
   });
 
-  describe('POST /chat - MessageBus non-streaming path (F332 regression)', () => {
-    it('does not re-run post-chat processing (the bus middleware already did)', async () => {
-      const bus = {
-        process: vi.fn(async () => ({
-          response: {
-            id: 'resp-1',
-            content: 'Reply <memories>[{"type":"fact","content":"x"}]</memories>',
-            metadata: { toolCalls: [], tokens: { input: 5, output: 7 } },
-          },
-          stages: ['agent-execution'],
-        })),
-      };
-      vi.mocked(tryGetMessageBus).mockReturnValue(bus as never);
-      mockRunPostChatProcessing.mockClear();
-
-      const res = await app.request('/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: 'Hello' }),
-      });
-
-      expect(res.status).toBe(200);
-      expect(bus.process).toHaveBeenCalledOnce();
-      // Regression: goal progress + trigger evaluation ran in the bus
-      // post-processing middleware AND again here, firing triggers twice.
-      expect(mockRunPostChatProcessing).not.toHaveBeenCalled();
-      vi.mocked(tryGetMessageBus).mockReturnValue(null);
-    });
-  });
-
-  describe('POST /chat - Legacy non-streaming path', () => {
+  describe('POST /chat - Non-streaming answer', () => {
     beforeEach(() => {
-      // Ensure no MessageBus so we hit the legacy path
-      vi.mocked(tryGetMessageBus).mockReturnValue(null);
       // Clear the set so prompt init runs
       promptInitializedConversations.clear();
 
@@ -1512,7 +1505,7 @@ describe('Chat Routes', () => {
       });
     });
 
-    it('should return successful non-streaming response via legacy path', async () => {
+    it('should return successful non-streaming response', async () => {
       const res = await app.request('/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1554,7 +1547,7 @@ describe('Chat Routes', () => {
       expect(prompts.some((prompt) => prompt.includes('## Code Execution'))).toBe(true);
     });
 
-    it('should handle chat error in legacy non-streaming path', async () => {
+    it('should handle chat error', async () => {
       mockAgent.chat.mockResolvedValue({
         ok: false,
         error: { message: 'Model overloaded', stack: 'Error: ...' },
@@ -1572,30 +1565,71 @@ describe('Chat Routes', () => {
       expect(data.error.message).toContain('Model overloaded');
     });
 
-    it('should save chat history to database on success', async () => {
-      await app.request('/chat', {
+    it('leaves goal progress and triggers to the pipeline, which already ran them', async () => {
+      const res = await app.request('/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message: 'Hello' }),
       });
 
-      expect(mockSaveChatToDatabase).toHaveBeenCalledWith(
-        expect.objectContaining({
-          userMessage: 'Hello',
-          provider: 'openai',
-          model: 'gpt-4',
-        })
-      );
+      expect(res.status).toBe(200);
+      expect(mockBus.process).toHaveBeenCalledOnce();
+      expect(mockRunPostChatProcessing).not.toHaveBeenCalled();
     });
 
-    it('should run post-chat processing on success', async () => {
-      await app.request('/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: 'Hello' }),
+    it('runs two messages of one conversation one after the other', async () => {
+      const log: string[] = [];
+      mockBus.process.mockImplementation(async (message, options) => {
+        log.push(`${message.content} starts`);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        log.push(`${message.content} ends`);
+        return runAgentLikeTheBus(message, options);
       });
+      const send = (message: string) =>
+        app.request('/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message, conversationId: 'conv-1' }),
+        });
 
-      expect(mockRunPostChatProcessing).toHaveBeenCalled();
+      const answers = await Promise.all([send('first'), send('second')]);
+
+      expect(answers.map((res) => res.status)).toEqual([200, 200]);
+      expect(log).toEqual(['first starts', 'first ends', 'second starts', 'second ends']);
+    });
+
+    it('lets the next message through after a failed one', async () => {
+      mockBus.process.mockRejectedValueOnce(new Error('pipeline broke'));
+      const send = () =>
+        app.request('/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message: 'Hello', conversationId: 'conv-1' }),
+        });
+
+      expect((await send()).status).toBe(500);
+      expect((await send()).status).toBe(200);
+    });
+
+    it('holds the lane until a streamed answer is complete', async () => {
+      const log: string[] = [];
+      vi.mocked(processStreamingViaBus).mockImplementation(async (_bus, _stream, params) => {
+        log.push(`${params.chatMessage} starts`);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        log.push(`${params.chatMessage} ends`);
+      });
+      const send = async (message: string) => {
+        const res = await app.request('/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message, conversationId: 'conv-1', stream: true }),
+        });
+        await res.text();
+      };
+
+      await Promise.all([send('first'), send('second')]);
+
+      expect(log).toEqual(['first starts', 'first ends', 'second starts', 'second ends']);
     });
 
     it('should handle response with tool calls', async () => {
@@ -1681,15 +1715,15 @@ describe('Chat Routes', () => {
       expect(mockAgent.setMaxToolCalls).toHaveBeenCalledWith(5);
     });
 
-    it('should set directTools when provided in body', async () => {
+    it('should pass directTools to the pipeline', async () => {
       await app.request('/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message: 'Hello', directTools: ['tool1', 'tool2'] }),
       });
 
-      expect(mockAgent.setAdditionalTools).toHaveBeenCalledWith(['tool1', 'tool2']);
-      expect(mockAgent.clearAdditionalTools).toHaveBeenCalled();
+      const [, options] = mockBus.process.mock.calls[0]!;
+      expect(options.context.directTools).toEqual(['tool1', 'tool2']);
     });
 
     it('should clean up execution permissions after non-streaming response', async () => {
@@ -1880,6 +1914,7 @@ describe('Chat route — pre-spend budget enforcement', () => {
     // Make sure demo mode is off — the chat route short-circuits in demo
     // mode, which would mask the budget check.
     vi.mocked(isDemoMode).mockResolvedValue(false);
+    mockBus.process.mockImplementation(runAgentLikeTheBus);
   });
 
   it('allows the request when checkBudget returns allowed=true', async () => {

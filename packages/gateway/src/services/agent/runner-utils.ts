@@ -77,32 +77,32 @@ export async function registerAllToolSources(
   tools.setConfigCenter(getConfigCenter());
 
   // 2. Gateway domain tools (memory, goals, custom data, triggers, plans, etc.)
-  registerGatewayTools(tools, userId, false);
+  registerGatewayTools(tools, userId);
 
   // 3. Dynamic tools (custom tools, CRUD meta-tools, user-created tools)
   try {
-    await registerDynamicTools(tools, userId, conversationId, false);
+    await registerDynamicTools(tools, userId, conversationId);
   } catch (err) {
     log.warn(`[${logPrefix}] Dynamic tools registration failed: ${getErrorMessage(err)}`);
   }
 
   // 4. Plugin tools
   try {
-    registerPluginTools(tools, false);
+    registerPluginTools(tools);
   } catch (err) {
     log.warn(`[${logPrefix}] Plugin tools registration failed: ${getErrorMessage(err)}`);
   }
 
   // 5. Extension/Skill tools
   try {
-    registerExtensionTools(tools, userId, false);
+    registerExtensionTools(tools, userId);
   } catch (err) {
     log.warn(`[${logPrefix}] Extension tools registration failed: ${getErrorMessage(err)}`);
   }
 
   // 6. MCP tools (external MCP servers)
   try {
-    registerMcpTools(tools, false);
+    registerMcpTools(tools);
   } catch (err) {
     log.warn(`[${logPrefix}] MCP tools registration failed: ${getErrorMessage(err)}`);
   }
