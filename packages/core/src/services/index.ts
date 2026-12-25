@@ -466,12 +466,7 @@ export * from './config-center.js';
 export * from './weather-service.js';
 
 // Safe JSON Utilities
-export {
-  safeJsonParse,
-  safeJsonParseWithDefault,
-  safeJsonStringify,
-  isValidJson,
-} from '../utils/safe-json.js';
+export { safeJsonParseWithDefault } from '../utils/safe-json.js';
 
 // Safe Value Utilities (NaN/Infinity/negative guards for cost + duration fields)
 export { safeCost, safeDuration } from '../utils/safe-value.js';

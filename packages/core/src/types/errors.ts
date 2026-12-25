@@ -91,42 +91,6 @@ export class NotFoundError extends AppError {
 }
 
 /**
- * Permission denied error - access not allowed
- */
-export class PermissionDeniedError extends AppError {
-  readonly code = 'PERMISSION_DENIED' as const;
-  readonly statusCode = 403;
-  readonly permission: string;
-  readonly actor?: string;
-
-  constructor(permission: string, options?: { actor?: string; cause?: unknown }) {
-    super(`Permission denied: ${permission}`, options);
-    this.permission = permission;
-    this.actor = options?.actor;
-  }
-
-  override toJSON(): Record<string, unknown> {
-    return {
-      ...super.toJSON(),
-      permission: this.permission,
-      actor: this.actor,
-    };
-  }
-}
-
-/**
- * Authentication error - not authenticated
- */
-export class AuthenticationError extends AppError {
-  readonly code = 'AUTHENTICATION_ERROR' as const;
-  readonly statusCode = 401;
-
-  constructor(message: string = 'Authentication required', options?: { cause?: unknown }) {
-    super(message, options);
-  }
-}
-
-/**
  * Timeout error - operation took too long
  */
 export class TimeoutError extends AppError {
@@ -151,51 +115,6 @@ export class TimeoutError extends AppError {
 }
 
 /**
- * Rate limit error - too many requests
- */
-export class RateLimitError extends AppError {
-  readonly code = 'RATE_LIMIT' as const;
-  readonly statusCode = 429;
-  readonly retryAfterMs?: number;
-
-  constructor(
-    message: string = 'Rate limit exceeded',
-    options?: { retryAfterMs?: number; cause?: unknown }
-  ) {
-    super(message, options);
-    this.retryAfterMs = options?.retryAfterMs;
-  }
-
-  override toJSON(): Record<string, unknown> {
-    return {
-      ...super.toJSON(),
-      retryAfterMs: this.retryAfterMs,
-    };
-  }
-}
-
-/**
- * Conflict error - resource already exists or state conflict
- */
-export class ConflictError extends AppError {
-  readonly code = 'CONFLICT' as const;
-  readonly statusCode = 409;
-  readonly resource?: string;
-
-  constructor(message: string, options?: { resource?: string; cause?: unknown }) {
-    super(message, options);
-    this.resource = options?.resource;
-  }
-
-  override toJSON(): Record<string, unknown> {
-    return {
-      ...super.toJSON(),
-      resource: this.resource,
-    };
-  }
-}
-
-/**
  * Internal error - unexpected server error
  */
 export class InternalError extends AppError {
@@ -204,31 +123,6 @@ export class InternalError extends AppError {
 
   constructor(message: string = 'An internal error occurred', options?: { cause?: unknown }) {
     super(message, options);
-  }
-}
-
-/**
- * Crypto error - encryption/decryption failure
- */
-export class CryptoError extends AppError {
-  readonly code = 'CRYPTO_ERROR' as const;
-  readonly statusCode = 500;
-  readonly operation: 'encrypt' | 'decrypt' | 'derive' | 'verify';
-
-  constructor(
-    operation: 'encrypt' | 'decrypt' | 'derive' | 'verify',
-    message: string,
-    options?: { cause?: unknown }
-  ) {
-    super(`Crypto ${operation} failed: ${message}`, options);
-    this.operation = operation;
-  }
-
-  override toJSON(): Record<string, unknown> {
-    return {
-      ...super.toJSON(),
-      operation: this.operation,
-    };
   }
 }
 
@@ -251,24 +145,4 @@ export class PluginError extends AppError {
       pluginId: this.pluginId,
     };
   }
-}
-
-/**
- * Check if an error is an AppError
- */
-export function isAppError(error: unknown): error is AppError {
-  return error instanceof AppError;
-}
-
-/**
- * Convert unknown error to AppError
- */
-export function toAppError(error: unknown): AppError {
-  if (isAppError(error)) {
-    return error;
-  }
-  if (error instanceof Error) {
-    return new InternalError(error.message, { cause: error });
-  }
-  return new InternalError(String(error));
 }

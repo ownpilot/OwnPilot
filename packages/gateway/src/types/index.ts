@@ -72,75 +72,6 @@ export interface ChatRequest {
 }
 
 /**
- * Request trace information for debugging
- */
-interface TraceInfo {
-  /** Total duration in ms */
-  duration: number;
-  /** Tool calls made */
-  toolCalls: Array<{
-    name: string;
-    success: boolean;
-    duration?: number;
-    error?: string;
-  }>;
-  /** Model/API calls made */
-  modelCalls: Array<{
-    provider?: string;
-    model?: string;
-    tokens?: number;
-    duration?: number;
-  }>;
-  /** Autonomy checks performed */
-  autonomyChecks: Array<{
-    tool: string;
-    approved: boolean;
-    reason?: string;
-  }>;
-  /** Database operations */
-  dbOperations: {
-    reads: number;
-    writes: number;
-  };
-  /** Memory operations */
-  memoryOps: {
-    adds: number;
-    recalls: number;
-  };
-  /** Triggers that fired */
-  triggersFired: string[];
-  /** Errors encountered */
-  errors: string[];
-  /** All trace events */
-  events: Array<{
-    type: string;
-    name: string;
-    duration?: number;
-    success?: boolean;
-  }>;
-}
-
-/**
- * Chat response
- */
-export interface ChatResponse {
-  id: string;
-  conversationId: string;
-  message: string;
-  /** Alias for message - for UI compatibility */
-  response?: string;
-  /** Model used for this response */
-  model?: string;
-  toolCalls?: ToolCallResponse[];
-  usage?: UsageStats;
-  finishReason: string;
-  /** Debug trace information */
-  trace?: TraceInfo;
-  /** AI-generated follow-up suggestions */
-  suggestions?: Array<{ title: string; detail: string }>;
-}
-
-/**
  * Tool call in response
  */
 export interface ToolCallResponse {
@@ -257,17 +188,6 @@ export interface AgentInfo {
  */
 
 /**
- * Conversation info
- */
-export interface ConversationInfo {
-  id: string;
-  agentId: string;
-  messageCount: number;
-  createdAt: string;
-  updatedAt: string;
-}
-
-/**
  * Tool info response
  */
 export interface ToolInfo {
@@ -276,16 +196,6 @@ export interface ToolInfo {
   parameters: ToolDefinition['parameters'];
   category?: string;
   workflowUsable?: boolean;
-}
-
-/**
- * Health check response
- */
-export interface HealthResponse {
-  status: 'healthy' | 'degraded' | 'unhealthy';
-  version: string;
-  uptime: number;
-  checks: HealthCheck[];
 }
 
 /**

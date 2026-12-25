@@ -122,7 +122,7 @@ export function SecurityPage() {
 
       <h2>Rate Limiting</h2>
       <p>
-        Sliding window rate limiter with burst support. Configured per-route and globally. Rate
+        Fixed window rate limiter with burst support. Configured per-route and globally. Rate
         limiter state is stored in memory with TTL cleanup to prevent memory leaks.
       </p>
 

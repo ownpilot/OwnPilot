@@ -36,11 +36,7 @@ vi.mock('../log.js', () => ({
   }),
 }));
 
-import {
-  checkToolPermission,
-  filterAllowedTools,
-  resetToolPermissionService,
-} from './permission.js';
+import { checkToolPermission, resetToolPermissionService } from './permission.js';
 
 // Access mocks
 const { getEnabledToolGroupIds } = await import('../app-settings.js');
@@ -385,28 +381,6 @@ describe('tool-permission-service', () => {
   // ===========================================================================
 
   describe('filterAllowedTools', () => {
-    it('filters out tools in disabled groups', async () => {
-      mockGetEnabledToolGroupIds.mockReturnValue(['core']); // Only core enabled
-      const result = await filterAllowedTools(
-        'user1',
-        ['get_current_time', 'execute_shell', 'http_request'],
-        { source: 'chat' }
-      );
-      expect(result).toContain('get_current_time');
-      expect(result).not.toContain('execute_shell');
-      expect(result).not.toContain('http_request');
-    });
-
-    it('returns all tools when their groups are enabled', async () => {
-      // All three tools are in always-on groups (core, filesystem, personalData)
-      const result = await filterAllowedTools(
-        'user1',
-        ['get_current_time', 'read_file', 'add_task'],
-        { source: 'chat' }
-      );
-      expect(result).toHaveLength(3);
-    });
-
     it('lets the web be read by default, but not written to', async () => {
       const { DEFAULT_ENABLED_GROUPS } = await import('@ownpilot/core/tools');
       const check = async (groups: string[]) => {

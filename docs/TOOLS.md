@@ -276,18 +276,9 @@ Application startup
 
 **Two registration paths exist:**
 
-1. **`ALL_TOOLS` array** -- tools that bundle both definition and executor in `packages/core`. These are registered by calling `registerAllTools(registry)` or `registerToolSet(registry, setName)`.
+1. **`ALL_TOOLS` array** -- tools that bundle both definition and executor in `packages/core`. These are registered by calling `registerAllTools(registry)`.
 
 2. **Definition-only tools** -- exported as `ToolDefinition[]` arrays (e.g., `PERSONAL_DATA_TOOLS`, `MEMORY_TOOLS`, `GOAL_TOOLS`, `CUSTOM_DATA_TOOLS`). The gateway package imports these definitions and registers them with its own executor implementations that have access to the database layer.
-
-You can also register individual tool sets:
-
-```typescript
-import { registerToolSet } from '@ownpilot/core/agent/tools';
-
-registerToolSet(registry, 'fileSystem'); // Only file system tools
-registerToolSet(registry, 'git'); // Only git tools
-```
 
 ---
 
@@ -1408,31 +1399,31 @@ LLM calls create_tool with:
 
 All tool source files are located under `packages/core/src/agent/tools/`.
 
-| File                       | Description                                                    | Exports                                                                                                                                                                                                             |
-| -------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `index.ts`                 | Tool aggregation, registration helpers, category constants     | `ALL_TOOLS`, `TOOL_CATEGORIES`, `TOOL_SETS`, `registerAllTools()`, `registerToolSet()`, `getTool()`, `getToolDefinitions()`, `getToolExecutors()`, `getToolsByCategory()`, `getCategoryForTool()`, `getToolStats()` |
-| `file-system.ts`           | File system operations with path security                      | `FILE_SYSTEM_TOOLS`                                                                                                                                                                                                 |
-| `code-execution.ts`        | Docker-sandboxed code execution                                | `CODE_EXECUTION_TOOLS`                                                                                                                                                                                              |
-| `web-fetch.ts`             | HTTP requests with blocked domains                             | `WEB_FETCH_TOOLS`                                                                                                                                                                                                   |
-| `expense-tracker.ts`       | Personal finance tracking                                      | `EXPENSE_TRACKER_TOOLS`                                                                                                                                                                                             |
-| `scheduler-tools.ts`       | Cron-style task scheduling                                     | `SCHEDULER_TOOLS`                                                                                                                                                                                                   |
-| `custom-data.ts`           | Dynamic table CRUD (definitions only)                          | `CUSTOM_DATA_TOOLS`, `CUSTOM_DATA_TOOL_NAMES`                                                                                                                                                                       |
-| `memory-tools.ts`          | Persistent AI memory (definitions only)                        | `MEMORY_TOOLS`, `MEMORY_TOOL_NAMES`                                                                                                                                                                                 |
-| `goal-tools.ts`            | Goal tracking (definitions only)                               | `GOAL_TOOLS`, `GOAL_TOOL_NAMES`                                                                                                                                                                                     |
-| `personal-data.ts`         | Tasks, bookmarks, notes, calendar, contacts (definitions only) | `PERSONAL_DATA_TOOLS`, `PERSONAL_DATA_TOOL_NAMES`                                                                                                                                                                   |
-| `pdf-tools.ts`             | PDF read/create/info                                           | `PDF_TOOLS`, `PDF_TOOL_NAMES`                                                                                                                                                                                       |
-| `translation-tools.ts`     | Multi-language translation                                     | `TRANSLATION_TOOLS`, `TRANSLATION_TOOL_NAMES`                                                                                                                                                                       |
-| `image-tools.ts`           | Image analysis and generation                                  | `IMAGE_TOOLS`, `IMAGE_TOOL_NAMES`                                                                                                                                                                                   |
-| `email-tools.ts`           | Email via SMTP/IMAP                                            | `EMAIL_TOOLS`, `EMAIL_TOOL_NAMES`                                                                                                                                                                                   |
-| `git-tools.ts`             | Version control operations                                     | `GIT_TOOLS`, `GIT_TOOL_NAMES`                                                                                                                                                                                       |
-| `vector-search-tools.ts`   | Semantic search and embeddings                                 | `VECTOR_SEARCH_TOOLS`, `VECTOR_SEARCH_TOOL_NAMES`                                                                                                                                                                   |
-| `audio-tools.ts`           | TTS and STT                                                    | `AUDIO_TOOLS`, `AUDIO_TOOL_NAMES`                                                                                                                                                                                   |
-| `data-extraction-tools.ts` | Structured data extraction                                     | `DATA_EXTRACTION_TOOLS`, `DATA_EXTRACTION_TOOL_NAMES`                                                                                                                                                               |
-| `weather-tools.ts`         | Weather data                                                   | `WEATHER_TOOLS`, `WEATHER_TOOL_NAMES`                                                                                                                                                                               |
-| `dynamic-tools.ts`         | Dynamic tool system, meta-tools, sandbox                       | `DYNAMIC_TOOL_DEFINITIONS`, `DYNAMIC_TOOL_NAMES`, `createDynamicToolRegistry()`                                                                                                                                     |
-| `utility-tools.ts`         | Date, math, text, encoding, validation                         | `UTILITY_TOOLS`, `UTILITY_TOOL_NAMES`                                                                                                                                                                               |
-| `tool-tags.ts`             | Search tag registry for discovery                              | `TOOL_SEARCH_TAGS`                                                                                                                                                                                                  |
-| `tool-limits.ts`           | Max limit definitions for list tools                           | `TOOL_MAX_LIMITS`, `applyToolLimits()`                                                                                                                                                                              |
+| File                       | Description                                                    | Exports                                                                         |
+| -------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `index.ts`                 | Tool aggregation and registration                              | `ALL_TOOLS`, `registerAllTools()`, `getToolDefinitions()`                       |
+| `file-system.ts`           | File system operations with path security                      | `FILE_SYSTEM_TOOLS`                                                             |
+| `code-execution.ts`        | Docker-sandboxed code execution                                | `CODE_EXECUTION_TOOLS`                                                          |
+| `web-fetch.ts`             | HTTP requests with blocked domains                             | `WEB_FETCH_TOOLS`                                                               |
+| `expense-tracker.ts`       | Personal finance tracking                                      | `EXPENSE_TRACKER_TOOLS`                                                         |
+| `scheduler-tools.ts`       | Cron-style task scheduling                                     | `SCHEDULER_TOOLS`                                                               |
+| `custom-data.ts`           | Dynamic table CRUD (definitions only)                          | `CUSTOM_DATA_TOOLS`, `CUSTOM_DATA_TOOL_NAMES`                                   |
+| `memory-tools.ts`          | Persistent AI memory (definitions only)                        | `MEMORY_TOOLS`, `MEMORY_TOOL_NAMES`                                             |
+| `goal-tools.ts`            | Goal tracking (definitions only)                               | `GOAL_TOOLS`, `GOAL_TOOL_NAMES`                                                 |
+| `personal-data.ts`         | Tasks, bookmarks, notes, calendar, contacts (definitions only) | `PERSONAL_DATA_TOOLS`, `PERSONAL_DATA_TOOL_NAMES`                               |
+| `pdf-tools.ts`             | PDF read/create/info                                           | `PDF_TOOLS`, `PDF_TOOL_NAMES`                                                   |
+| `translation-tools.ts`     | Multi-language translation                                     | `TRANSLATION_TOOLS`, `TRANSLATION_TOOL_NAMES`                                   |
+| `image-tools.ts`           | Image analysis and generation                                  | `IMAGE_TOOLS`, `IMAGE_TOOL_NAMES`                                               |
+| `email-tools.ts`           | Email via SMTP/IMAP                                            | `EMAIL_TOOLS`, `EMAIL_TOOL_NAMES`                                               |
+| `git-tools.ts`             | Version control operations                                     | `GIT_TOOLS`, `GIT_TOOL_NAMES`                                                   |
+| `vector-search-tools.ts`   | Semantic search and embeddings                                 | `VECTOR_SEARCH_TOOLS`, `VECTOR_SEARCH_TOOL_NAMES`                               |
+| `audio-tools.ts`           | TTS and STT                                                    | `AUDIO_TOOLS`, `AUDIO_TOOL_NAMES`                                               |
+| `data-extraction-tools.ts` | Structured data extraction                                     | `DATA_EXTRACTION_TOOLS`, `DATA_EXTRACTION_TOOL_NAMES`                           |
+| `weather-tools.ts`         | Weather data                                                   | `WEATHER_TOOLS`, `WEATHER_TOOL_NAMES`                                           |
+| `dynamic-tools.ts`         | Dynamic tool system, meta-tools, sandbox                       | `DYNAMIC_TOOL_DEFINITIONS`, `DYNAMIC_TOOL_NAMES`, `createDynamicToolRegistry()` |
+| `utility-tools.ts`         | Date, math, text, encoding, validation                         | `UTILITY_TOOLS`, `UTILITY_TOOL_NAMES`                                           |
+| `tool-tags.ts`             | Search tag registry for discovery                              | `TOOL_SEARCH_TAGS`                                                              |
+| `tool-limits.ts`           | Max limit definitions for list tools                           | `TOOL_MAX_LIMITS`, `applyToolLimits()`                                          |
 
 **Related files outside the tools directory:**
 

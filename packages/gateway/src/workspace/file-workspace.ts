@@ -22,7 +22,6 @@ import {
   readdirSync,
   statSync,
   lstatSync,
-  unlinkSync,
   rmSync,
   mkdirSync,
   writeFileSync,
@@ -31,20 +30,12 @@ import {
 } from 'node:fs';
 import { join, resolve, sep, relative, basename } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import {
-  getDataPaths,
-  getWorkspacePath,
-  initializeDataDirectories,
-  type WorkspaceSubdir,
-} from '../paths/index.js';
-import { MS_PER_DAY, MS_PER_HOUR, MS_PER_MINUTE } from '../config/defaults.js';
+import { getDataPaths, initializeDataDirectories, type WorkspaceSubdir } from '../paths/index.js';
+import { MS_PER_DAY, MS_PER_MINUTE } from '../config/defaults.js';
 import { TTLCache } from '../utils/ttl-cache.js';
 import { getLog } from '../services/log.js';
 
 const log = getLog('FileWorkspace');
-
-// Workspace subdirectories
-const WORKSPACE_SUBDIRS: WorkspaceSubdir[] = ['scripts', 'output', 'temp', 'downloads'];
 
 interface FileWorkspaceConfig {
   dataDir: string;
@@ -83,205 +74,6 @@ export function initializeFileWorkspace(): FileWorkspaceConfig {
   log.info(`[FileWorkspace] Initialized at: ${fileWorkspaceConfig.workspaceDir}`);
 
   return fileWorkspaceConfig;
-}
-
-/**
- * Get file workspace configuration
- */
-export function getFileWorkspaceConfig(): FileWorkspaceConfig {
-  if (!fileWorkspaceConfig) {
-    return initializeFileWorkspace();
-  }
-  return fileWorkspaceConfig;
-}
-
-/**
- * Get path for a new script file
- */
-export function getScriptPath(filename: string): string {
-  return join(getWorkspacePath('scripts'), filename);
-}
-
-/**
- * Get path for an output file
- */
-export function getOutputPath(filename: string): string {
-  return join(getWorkspacePath('output'), filename);
-}
-
-/**
- * Get path for a temp file
- */
-export function getTempPath(filename: string): string {
-  return join(getWorkspacePath('temp'), filename);
-}
-
-/**
- * Get path for a downloaded file
- */
-export function getDownloadPath(filename: string): string {
-  return join(getWorkspacePath('downloads'), filename);
-}
-
-/**
- * List files in a workspace subdirectory
- */
-export function listWorkspaceFiles(subdir: WorkspaceSubdir): {
-  name: string;
-  path: string;
-  size: number;
-  modified: Date;
-}[] {
-  const dir = getWorkspacePath(subdir);
-
-  if (!existsSync(dir)) {
-    return [];
-  }
-
-  const files = readdirSync(dir);
-  return files
-    .map((name) => {
-      const filePath = join(dir, name);
-      const stats = statSync(filePath);
-      return {
-        name,
-        path: filePath,
-        size: stats.size,
-        modified: stats.mtime,
-      };
-    })
-    .filter((f) => {
-      try {
-        const stats = statSync(join(dir, f.name));
-        return stats.isFile();
-      } catch {
-        return false;
-      }
-    });
-}
-
-/**
- * Clean old temp files (older than maxAge in hours)
- */
-export function cleanTempFiles(maxAgeHours: number = 24): number {
-  const tempDir = getWorkspacePath('temp');
-
-  if (!existsSync(tempDir)) {
-    return 0;
-  }
-
-  const maxAge = maxAgeHours * MS_PER_HOUR;
-  const now = Date.now();
-  let cleaned = 0;
-
-  const files = readdirSync(tempDir);
-  for (const file of files) {
-    const filePath = join(tempDir, file);
-    try {
-      const stats = statSync(filePath);
-      if (now - stats.mtime.getTime() > maxAge) {
-        if (stats.isDirectory()) {
-          rmSync(filePath, { recursive: true });
-        } else {
-          unlinkSync(filePath);
-        }
-        cleaned++;
-      }
-    } catch (err) {
-      log.warn('Failed to clean temp file', { file, error: String(err) });
-    }
-  }
-
-  return cleaned;
-}
-
-/**
- * Get workspace statistics
- */
-export function getFileWorkspaceStats(): {
-  scriptsCount: number;
-  outputCount: number;
-  tempCount: number;
-  downloadsCount: number;
-  totalSizeBytes: number;
-} {
-  let totalSize = 0;
-  const counts: Record<string, number> = {};
-
-  for (const subdir of WORKSPACE_SUBDIRS) {
-    const dir = getWorkspacePath(subdir);
-    if (!existsSync(dir)) {
-      counts[subdir] = 0;
-      continue;
-    }
-
-    const files = readdirSync(dir);
-    counts[subdir] = files.length;
-
-    for (const file of files) {
-      try {
-        const stats = statSync(join(dir, file));
-        if (stats.isFile()) {
-          totalSize += stats.size;
-        }
-      } catch {
-        // Ignore
-      }
-    }
-  }
-
-  return {
-    scriptsCount: counts['scripts'] ?? 0,
-    outputCount: counts['output'] ?? 0,
-    tempCount: counts['temp'] ?? 0,
-    downloadsCount: counts['downloads'] ?? 0,
-    totalSizeBytes: totalSize,
-  };
-}
-
-/**
- * Check if a path is within the workspace
- */
-export function isInFileWorkspace(filePath: string): boolean {
-  const workspaceDir = getDataPaths().workspace;
-  const resolved = resolve(filePath);
-  return resolved.startsWith(workspaceDir + sep) || resolved === workspaceDir;
-}
-
-/**
- * Validate that a path is safe for writing
- * Only allows writing to workspace directories
- */
-export function validateWritePath(filePath: string): {
-  valid: boolean;
-  error?: string;
-  suggestedPath?: string;
-} {
-  const resolved = resolve(filePath);
-
-  // Check if in workspace
-  if (isInFileWorkspace(resolved)) {
-    return { valid: true };
-  }
-
-  // Suggest a safe path based on file extension
-  const filename = filePath.split(/[/\\]/).pop() ?? 'file';
-  const ext = filename.split('.').pop()?.toLowerCase() ?? '';
-
-  let suggestedDir: string;
-  if (['py', 'js', 'ts', 'sh', 'bash'].includes(ext)) {
-    suggestedDir = getWorkspacePath('scripts');
-  } else if (['txt', 'json', 'csv', 'xml', 'html', 'md'].includes(ext)) {
-    suggestedDir = getWorkspacePath('output');
-  } else {
-    suggestedDir = getWorkspacePath('temp');
-  }
-
-  return {
-    valid: false,
-    error: `Cannot write to path outside workspace: ${filePath}`,
-    suggestedPath: join(suggestedDir, filename),
-  };
 }
 
 // =============================================================================
@@ -836,38 +628,6 @@ export async function zipSessionWorkspace(id: string): Promise<string> {
     archive.directory(workspacePath, basename(workspacePath));
     archive.finalize();
   });
-}
-
-/**
- * Clean up old session workspaces
- */
-export function cleanupSessionWorkspaces(maxAgeDays: number = 7): {
-  deleted: string[];
-  kept: string[];
-} {
-  const workspaces = listSessionWorkspaces();
-  const maxAge = maxAgeDays * MS_PER_DAY;
-  const now = Date.now();
-
-  const deleted: string[] = [];
-  const kept: string[] = [];
-
-  for (const workspace of workspaces) {
-    const age = now - new Date(workspace.updatedAt).getTime();
-
-    if (age > maxAge) {
-      deleteSessionWorkspace(workspace.id);
-      deleted.push(workspace.id);
-    } else {
-      kept.push(workspace.id);
-    }
-  }
-
-  if (deleted.length > 0) {
-    log.info(`[FileWorkspace] Cleaned up ${deleted.length} old workspaces`);
-  }
-
-  return { deleted, kept };
 }
 
 /**

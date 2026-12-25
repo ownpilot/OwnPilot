@@ -12,20 +12,6 @@
 export type BillingType = 'pay-per-use' | 'subscription' | 'free';
 
 /**
- * Provider billing configuration
- */
-export interface ProviderBillingConfig {
-  /** Billing model */
-  billingType: BillingType;
-  /** Monthly subscription cost in USD (only for subscription type) */
-  monthlyCostUsd?: number;
-  /** Subscription plan name (e.g., "ChatGPT Plus", "Claude Pro") */
-  planName?: string;
-  /** Notes (e.g., "Includes 5M tokens/month") */
-  notes?: string;
-}
-
-/**
  * AI Provider
  */
 export type AIProvider =
@@ -260,16 +246,4 @@ export interface CostEstimate {
   estimatedCost: number;
   withinBudget: boolean;
   budgetRemaining?: number;
-}
-
-/**
- * Cost optimization recommendations
- */
-export interface CostRecommendation {
-  type: 'model_switch' | 'caching' | 'batching' | 'prompt_optimization';
-  title: string;
-  description: string;
-  estimatedSavings: number;
-  currentCost: number;
-  potentialCost: number;
 }

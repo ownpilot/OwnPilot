@@ -10,9 +10,6 @@ export type {
   PIISeverity,
   PIIMatch,
   DetectionResult,
-  RedactionMode,
-  RedactionOptions,
-  RedactionResult,
   PIIPattern,
   DetectorConfig,
 } from './types.js';
@@ -22,13 +19,3 @@ export { BUILT_IN_PATTERNS, getPatternsForCategories, getAllCategories } from '.
 
 // Detector
 export { PIIDetector, createDetector, detectPII, hasPII } from './detector.js';
-
-// Redactor
-export {
-  PIIRedactor,
-  createRedactor,
-  redactPII,
-  maskPII,
-  labelPII,
-  removePII,
-} from './redactor.js';

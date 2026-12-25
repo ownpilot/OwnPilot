@@ -27,8 +27,6 @@ export type {
   CrewCoordinationPattern,
   CrewStatus,
   CrewMember,
-  CrewStatusReport,
-  CrewAgentStatus,
   SoulVersion,
 } from './types.js';
 

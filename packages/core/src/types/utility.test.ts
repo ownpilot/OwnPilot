@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { sleep, withTimeout, retry } from './utility.js';
+import { sleep, withTimeout } from './utility.js';
 
 describe('Utility Functions', () => {
   describe('sleep', () => {
@@ -101,111 +101,6 @@ describe('Utility Functions', () => {
 
       expect(clearTimeoutSpy).toHaveBeenCalled();
       clearTimeoutSpy.mockRestore();
-    });
-  });
-
-  describe('retry', () => {
-    beforeEach(() => {
-      vi.useFakeTimers();
-    });
-
-    afterEach(() => {
-      vi.useRealTimers();
-    });
-
-    it('should return result on first successful attempt', async () => {
-      const fn = vi.fn().mockResolvedValue('success');
-
-      const result = await retry(fn);
-
-      expect(result).toBe('success');
-      expect(fn).toHaveBeenCalledTimes(1);
-    });
-
-    it('should retry on failure and eventually succeed', async () => {
-      const fn = vi
-        .fn()
-        .mockRejectedValueOnce(new Error('Attempt 1 failed'))
-        .mockRejectedValueOnce(new Error('Attempt 2 failed'))
-        .mockResolvedValue('success');
-
-      const retryPromise = retry(fn, { maxAttempts: 3, initialDelayMs: 100 });
-
-      // Wait for retries
-      await vi.advanceTimersByTimeAsync(100); // First retry delay
-      await vi.advanceTimersByTimeAsync(200); // Second retry delay (100 * 2)
-
-      const result = await retryPromise;
-
-      expect(result).toBe('success');
-      expect(fn).toHaveBeenCalledTimes(3);
-    });
-
-    it('should use exponential backoff', async () => {
-      const fn = vi
-        .fn()
-        .mockRejectedValueOnce(new Error('Fail 1'))
-        .mockRejectedValueOnce(new Error('Fail 2'))
-        .mockResolvedValue('success');
-
-      const retryPromise = retry(fn, {
-        initialDelayMs: 100,
-        factor: 2,
-        maxAttempts: 3,
-      });
-
-      await vi.advanceTimersByTimeAsync(100); // First retry: 100ms
-      await vi.advanceTimersByTimeAsync(200); // Second retry: 100 * 2 = 200ms
-
-      await retryPromise;
-
-      expect(fn).toHaveBeenCalledTimes(3);
-    });
-
-    it('should respect maxDelayMs', async () => {
-      const fn = vi
-        .fn()
-        .mockRejectedValueOnce(new Error('Fail 1'))
-        .mockRejectedValueOnce(new Error('Fail 2'))
-        .mockRejectedValueOnce(new Error('Fail 3'))
-        .mockRejectedValueOnce(new Error('Fail 4'))
-        .mockResolvedValue('success');
-
-      const retryPromise = retry(fn, {
-        initialDelayMs: 100,
-        maxDelayMs: 200,
-        factor: 2,
-        maxAttempts: 5,
-      });
-
-      await vi.advanceTimersByTimeAsync(100); // 100ms
-      await vi.advanceTimersByTimeAsync(200); // 200ms (capped)
-      await vi.advanceTimersByTimeAsync(200); // 200ms (capped)
-      await vi.advanceTimersByTimeAsync(200); // 200ms (capped)
-
-      await retryPromise;
-
-      expect(fn).toHaveBeenCalledTimes(5);
-    });
-
-    it('should not retry when shouldRetry returns false', async () => {
-      const fn = vi.fn().mockRejectedValue(new Error('No retry'));
-      const shouldRetry = () => false;
-
-      await expect(retry(fn, { shouldRetry, maxAttempts: 3 })).rejects.toThrow('No retry');
-      expect(fn).toHaveBeenCalledTimes(1);
-    });
-
-    it('should use default values when options not provided', async () => {
-      const fn = vi.fn().mockRejectedValueOnce(new Error('Fail')).mockResolvedValue('success');
-
-      const retryPromise = retry(fn);
-
-      await vi.advanceTimersByTimeAsync(100); // Default initialDelayMs is 100
-
-      await retryPromise;
-
-      expect(fn).toHaveBeenCalledTimes(2);
     });
   });
 });

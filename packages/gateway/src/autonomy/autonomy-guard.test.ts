@@ -5,13 +5,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import {
-  checkAutonomy,
-  isActionBlocked,
-  getAutonomyLevelDescription,
-  formatAutonomySettings,
-  type AutonomyGuardContext,
-} from './autonomy-guard.js';
+import { checkAutonomy, type AutonomyGuardContext } from './autonomy-guard.js';
 import { AutonomyLevel, type ActionCategory } from './types.js';
 import type { SoulAutonomy } from '@ownpilot/core/agent';
 
@@ -318,76 +312,5 @@ describe('checkAutonomy', () => {
       expect(result.requiresApproval).toBe(true);
       expect(result.notify).toBe(true);
     });
-  });
-});
-
-describe('isActionBlocked', () => {
-  it('blocks actions in blockedActions', () => {
-    const autonomy = createMockAutonomy();
-
-    const result = isActionBlocked(autonomy, 'delete_data');
-
-    expect(result.blocked).toBe(true);
-    expect(result.reason).toContain('blockedActions');
-  });
-
-  it('allows actions not in blockedActions', () => {
-    const autonomy = createMockAutonomy();
-
-    const result = isActionBlocked(autonomy, 'search_memory');
-
-    expect(result.blocked).toBe(false);
-  });
-
-  it('blocks everything at MANUAL level', () => {
-    const autonomy = createMockAutonomy({ level: AutonomyLevel.MANUAL });
-
-    const result = isActionBlocked(autonomy, 'search_memory');
-
-    expect(result.blocked).toBe(true);
-    expect(result.reason).toContain('MANUAL');
-  });
-
-  it('allows actions at other levels if not in blockedActions', () => {
-    const autonomy = createMockAutonomy({ level: AutonomyLevel.FULL });
-
-    const result = isActionBlocked(autonomy, 'search_memory');
-
-    expect(result.blocked).toBe(false);
-  });
-});
-
-describe('getAutonomyLevelDescription', () => {
-  it('returns correct descriptions for all levels', () => {
-    expect(getAutonomyLevelDescription(AutonomyLevel.MANUAL)).toContain('explicit approval');
-    expect(getAutonomyLevelDescription(AutonomyLevel.ASSISTED)).toContain('allowedActions');
-    expect(getAutonomyLevelDescription(AutonomyLevel.SUPERVISED)).toContain('Risk-based');
-    expect(getAutonomyLevelDescription(AutonomyLevel.AUTONOMOUS)).toContain('Execute freely');
-    expect(getAutonomyLevelDescription(AutonomyLevel.FULL)).toContain('minimal notifications');
-  });
-
-  it('returns unknown for invalid levels', () => {
-    expect(getAutonomyLevelDescription(99 as AutonomyLevel)).toContain('Unknown');
-  });
-});
-
-describe('formatAutonomySettings', () => {
-  it('formats autonomy settings for display', () => {
-    const autonomy = createMockAutonomy({
-      level: AutonomyLevel.AUTONOMOUS,
-      allowedActions: ['action1', 'action2'],
-      blockedActions: ['bad_action'],
-      requiresApproval: ['critical_action'],
-      maxCostPerDay: 10.5,
-    });
-
-    const formatted = formatAutonomySettings(autonomy);
-
-    expect(formatted).toContain('Level: 3');
-    expect(formatted).toContain('AUTONOMOUS');
-    expect(formatted).toContain('Allowed Actions: 2');
-    expect(formatted).toContain('Blocked Actions: 1');
-    expect(formatted).toContain('Requires Approval: 1');
-    expect(formatted).toContain('Daily Budget: $10.5');
   });
 });

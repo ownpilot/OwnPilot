@@ -391,25 +391,9 @@ const provider = OpenAICompatibleProvider.fromProviderIdWithKey('groq', 'gsk_...
 const provider = createOpenAICompatibleProvider('mistral');
 ```
 
-### 4.5 ZhipuProvider
+### 4.5 Zhipu
 
-**Source:** `packages/core/src/agent/providers/zhipu.ts`
-**Type:** Type alias for `OpenAICompatibleProvider`
-
-Zhipu AI (GLM models) uses OpenAI-compatible API format. This module is a thin convenience wrapper:
-
-```typescript
-export type ZhipuProvider = OpenAICompatibleProvider;
-
-export function createZhipuProvider(
-  config?: LegacyProviderConfig
-): OpenAICompatibleProvider | null {
-  if (config?.apiKey) {
-    return OpenAICompatibleProvider.fromProviderIdWithKey('zhipu', config.apiKey);
-  }
-  return OpenAICompatibleProvider.fromProviderId('zhipu');
-}
-```
+Zhipu AI (GLM models) uses the OpenAI-compatible API format, so it runs on `OpenAICompatibleProvider` with the provider ID `zhipu`.
 
 ### 4.6 Provider Factory
 
@@ -614,7 +598,7 @@ Each provider has a JSON file at `data/providers/<provider-id>.json`. These file
 
 ### 7.3 Config Loader
 
-**Source:** `configs/index.ts` and `configs/loader.ts`
+**Source:** `configs/index.ts`
 
 The config loader provides:
 
@@ -630,9 +614,6 @@ getAvailableProviders(): string[]
 
 // Resolve config with API key from environment
 resolveProviderConfig(id: string): ResolvedProviderConfig | null
-
-// Get only providers with valid API keys
-getConfiguredProviders(): ResolvedProviderConfig[]
 
 // Find a model across all providers
 getModelConfig(providerId: string, modelId: string): ModelConfig | null
@@ -650,25 +631,6 @@ clearConfigCache(): void
 **Caching**: All configs are cached in a `Map<string, ProviderConfig>` after first load. Call `clearConfigCache()` to force reload.
 
 **Resolution**: `resolveProviderConfig()` reads the `apiKeyEnv` field from the JSON, looks up `process.env[apiKeyEnv]`, and returns a `ResolvedProviderConfig` with the actual key. Returns `null` if the environment variable is not set.
-
-### 7.4 Model Search Functions
-
-```typescript
-// Find models matching criteria
-findModels(criteria: ProviderSelectionCriteria): Array<{ provider, model }>
-
-// Best model for criteria
-selectBestModel(criteria): { provider, model } | null
-
-// Cheapest model with given capabilities
-getCheapestModel(capabilities): { provider, model } | null
-
-// Fastest model (heuristic: smaller context + lower price)
-getFastestModel(capabilities): { provider, model } | null
-
-// Smartest model (heuristic: larger context + higher price)
-getSmartestModel(capabilities): { provider, model } | null
-```
 
 ---
 
@@ -1427,12 +1389,10 @@ All provider API keys as environment variables:
 | `packages/core/src/agent/provider.ts`                    | IProvider interface, BaseProvider, OpenAIProvider, AnthropicProvider, createProvider() |
 | `packages/core/src/agent/providers/google.ts`            | GoogleProvider (native Gemini API)                                                     |
 | `packages/core/src/agent/providers/openai-compatible.ts` | OpenAICompatibleProvider + factory functions                                           |
-| `packages/core/src/agent/providers/zhipu.ts`             | ZhipuProvider (alias for OpenAICompatible)                                             |
 | `packages/core/src/agent/providers/fallback.ts`          | FallbackProvider, FallbackProviderConfig                                               |
 | `packages/core/src/agent/providers/aggregators.ts`       | AggregatorProvider definitions                                                         |
 | `packages/core/src/agent/providers/configs/types.ts`     | ModelCapability, ModelConfig, ProviderConfig, ProviderFeatures                         |
-| `packages/core/src/agent/providers/configs/index.ts`     | Config loading, model search, PROVIDER_IDS                                             |
-| `packages/core/src/agent/providers/configs/loader.ts`    | JSON config loader, findModels, scoring                                                |
+| `packages/core/src/agent/providers/configs/index.ts`     | Config loading                                                                         |
 | `packages/core/src/agent/providers/configs/sync.ts`      | Models.dev sync, canonical configs                                                     |
 | `packages/core/src/agent/providers/index.ts`             | Module exports                                                                         |
 | `packages/core/src/agent/retry.ts`                       | Retry with exponential backoff                                                         |

@@ -126,16 +126,13 @@ cli → gateway → core
 packages/
 ├── core/src/
 │   ├── agent/          # Agent, orchestrator, providers, memory, tools
-│   ├── assistant/      # Assistant/skills infrastructure
 │   ├── audit/          # Tamper-evident audit logging
 │   ├── channels/       # Builder pattern, UCP, channel adapters
 │   ├── costs/          # Cost calculation
-│   ├── credentials/    # Credential management
-│   ├── crypto/         # Keychain, signing, vault
 │   ├── edge/           # IoT/edge device delegation
 │   ├── events/         # EventSystem, EventBus, HookBus, ScopedBus
-│   ├── memory/         # Secure memory
-│   ├── plugins/        # PluginRegistry, core plugin (isolation and marketplace code is not wired in)
+│   ├── memory/         # Personal profile, fact extraction
+│   ├── plugins/        # PluginRegistry, core plugin
 │   ├── privacy/        # PII detection/redaction
 │   ├── sandbox/        # Secure code execution
 │   ├── scheduler/      # Task scheduling
@@ -411,7 +408,6 @@ packages/core/src/
 │   │   ├── openai-compatible.ts   # OpenAI-compatible API (DeepSeek, etc.)
 │   │   ├── anthropic-provider.ts  # Anthropic native (Claude models)
 │   │   ├── google.ts              # Google AI (Gemini)
-│   │   ├── zhipu.ts               # Zhipu AI (GLM)
 │   │   ├── router.ts              # Smart model selection (cheapest/fastest/
 │   │   │                          # smartest/balanced/fallback)
 │   │   ├── aggregators.ts         # fal.ai, together.ai, groq, fireworks
@@ -433,23 +429,16 @@ packages/core/src/
 ├── plugins/
 │   ├── index.ts              # PluginRegistry, createPlugin, PluginBuilder
 │   ├── registry.ts          # PluginRegistry singleton
-│   ├── isolation.ts         # PluginIsolationManager (not wired in)
-│   ├── marketplace.ts       # MarketplaceRegistry, PluginVerifier (not wired in)
-│   ├── api-boundary.ts      # CAPABILITY_API_MAP
 │   └── core-plugin.ts       # Built-in CorePlugin
 │
 ├── channels/
 │   ├── index.ts
 │   ├── builder.ts           # ChannelPluginBuilder, createChannelPlugin
 │   ├── service.ts          # IChannelService interface
-│   ├── sdk.ts              # createChannelAdapter
 │   └── ucp/
 │       ├── index.ts         # Universal Channel Protocol
-│       ├── adapter.ts       # UCPChannelAdapter
-│       ├── pipeline.ts      # UCPPipeline
-│       ├── bridge.ts        # UCPBridgeManager
-│       ├── rate-limit.ts
-│       └── thread-tracking.ts
+│       ├── types.ts         # Message and content types
+│       └── bridge.ts        # UCPBridgeManager
 │
 ├── events/
 │   ├── index.ts             # EventSystem, getEventSystem, HookBus, EventBus
@@ -466,11 +455,6 @@ packages/core/src/
 │   ├── sandbox.ts           # SecureSandbox (vm2 → worker_threads)
 │   └── worker.ts            # Worker thread execution
 │
-├── crypto/
-│   ├── index.ts
-│   ├── keychain.ts          # OS keychain integration
-│   └── signing.ts           # Cryptographic signing
-│
 ├── services/
 │   ├── index.ts             # ServiceRegistry, Services enum, hasServiceRegistry
 │   ├── registry.ts         # ServiceRegistry singleton
@@ -480,7 +464,9 @@ packages/core/src/
 │   └── index.ts             # TaskScheduler
 │
 ├── memory/
-│   └── index.ts             # SecureMemory
+│   ├── personal.ts          # PersonalMemoryStore (file-based profile)
+│   ├── memory-distillation.ts
+│   └── profile-learning.ts
 │
 └── security/
     ├── index.ts
@@ -1075,7 +1061,7 @@ Plugin
 
 ### Plugin Security
 
-Plugins run in the gateway process with its privileges. `PluginIsolationManager` and the marketplace signature checks exist in core but nothing calls them, so install only plugins you trust.
+Plugins run in the gateway process with its privileges. There is no isolation between them and no signature check, so install only plugins you trust.
 
 ### Plugin Trust Levels
 
@@ -1260,11 +1246,7 @@ Channel Webhook → ChannelServiceImpl
 ### UCP Components
 
 ```
-UCPChannelAdapter   — Platform-specific message normalization
-UCPPipeline         — Message processing pipeline
 UCPBridgeManager     — Manages bridge connections between channels
-RateLimit            — Per-channel rate limiting
-ThreadTracking       — Conversation thread management
 ```
 
 ---
@@ -2015,8 +1997,6 @@ Then `drizzle-kit generate` produces both `up.sql` and `down.sql`. `drizzle-kit 
 - `idempotency_keys` — max size + TTL (already has TTL, needs max size)
 - `ToolRegistry` — already bounded by registered tools, but custom tool sync needs bound
 
-`core/src/utils/bounded-map.ts` — `BoundedMap<K, V>(maxSize, evictionPolicy)` with 'lru' and 'fifo' policies addresses all of the above.
-
 **Problem 2 — Orphan Cleanup:** Claw, Plan, Workflow — what happens when a parent process is killed while one of these is running? Orphan state remains in DB. Required: `reconcileOrphanedSessions()` at boot — queries DB for `status: running` but not actually running, sets them to `status: aborted`, cascades to dependent tasks.
 
 **Problem 3 — Browser Process Cleanup:** `/api/v1/browser` automation (Playwright/Puppeteer). Browser processes become zombies if Node.js parent exits without `browser.close()`. Required: `browser.close()` in `try/finally` on every path. Orphan cleanup at boot (`pkill chromium` or similar). Not visible in current architecture.
@@ -2188,7 +2168,7 @@ import { fc } from 'fast-check';
 | 24.2  | Real sandbox isolation                   | CRITICAL | High   | P0       | **Done (adversarial test suite in place; wasmtime research: not practical for JS — requires QuickJS transpile, adds massive complexity; Worker+vm is correct Node.js approach)**                                                                                                                                       |
 | 24.3  | Drizzle ORM + migration/type safety      | MEDIUM   | High   | P2       | **Partially done (transaction() exists; cleanup methods across 13 tables; RetentionService with nightly job; 032_retention_policies migration; ADR-002 written; Drizzle migration deferred)**                                                                                                                          |
 | 24.4  | Telemetry-based provider routing         | MEDIUM   | Medium | P2       | **Done (embedding_model_id; provider_metrics table + ProviderMetricsRepository; IProvider.recordMetric in interface + BaseProvider; recordTelemetry in executeAgentPipeline now calls ProviderMetricsRepository.record() directly (fire-and-forget); getRoutingMetrics/getCheapestRoute/getFastestRoute implemented)** |
-| 24.5  | Bounded maps + orphan cleanup            | MEDIUM   | Medium | P2       | **Done (P1 portion, BoundedMap added)**                                                                                                                                                                                                                                                                                |
+| 24.5  | Bounded maps + orphan cleanup            | MEDIUM   | Medium | P2       | **Done (P1 portion)**                                                                                                                                                                                                                                                                                                  |
 | 24.6  | OpenTelemetry tracing + metrics          | MEDIUM   | Medium | P2       | **Done (metrics foundation)**                                                                                                                                                                                                                                                                                          |
 | 24.7  | API versioning + webhook signature       | MEDIUM   | Low    | P3       | **Done (ADR-003; side-by-side v2 at /api/v2/\*; registerV2Routes(); /api/v2 info endpoint; idempotency keys; HMAC verification; IdemKey middleware; webhook timing-safe comparison)**                                                                                                                                  |
 | 24.8  | Boot-time config validation fail-fast    | HIGH     | Low    | P1       | **Done**                                                                                                                                                                                                                                                                                                               |
@@ -2259,14 +2239,6 @@ Repository methods added:
 - `recordHttpRequest()` wired into auditMiddleware for every API request
 - `startMetricsService()` called at boot; agent metrics refresh every 30s via setInterval
 - For multi-node: aggregate via Prometheus Pushgateway (documented in comments)
-
-**P2 — 24.5 BoundedMap Utility:**
-
-- `packages/core/src/utils/bounded-map.ts` — `BoundedMap<K, V>(maxSize, evictionPolicy)` with 'lru' and 'fifo' policies
-- `packages/core/src/utils/bounded-map.test.ts` — 20 tests covering basic ops, LRU/FIFO eviction, iteration
-- Monotonic counter approach: lowest counter = oldest mutation (LRU) or oldest insertion (FIFO)
-- Used by: ClawManager.tracks, DynamicToolRegistry, idempotency keys, embedding cache
-- Addresses: unbounded in-memory collections identified in gap 24.5
 
 **P2 — 24.7 Idempotency Keys:**
 

@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { createSandbox, runInSandbox } from './executor.js';
 import { validateCode } from './context.js';
-import { unsafePluginId } from '../types/branded.js';
+import { createPluginId } from '../types/branded.js';
 
-const testPluginId = unsafePluginId('test-plugin');
+const testPluginId = createPluginId('test-plugin');
 
 describe('SandboxExecutor', () => {
   describe('basic execution', () => {

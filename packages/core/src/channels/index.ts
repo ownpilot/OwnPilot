@@ -61,51 +61,21 @@ export {
 export {
   // Types
   type UCPContentType,
-  type UCPFeature,
   type UCPButton,
   type UCPFormField,
   type UCPContent,
   type UCPIdentity,
   type UCPMetadata,
   type UCPMessage,
-  type UCPChannelLimits,
-  type UCPChannelCapabilities,
   type BridgeDirection,
   type UCPBridgeConfig,
-  adaptContent,
-  stripMarkdown,
-  stripHtml,
-
-  // Adapter
-  UCPChannelAdapter,
-
-  // Pipeline
-  UCPPipeline,
 
   // Bridge
   UCPBridgeManager,
   isSafeRegexPattern,
   type BridgeStore,
   type BridgeSendFn,
-
-  // Middleware
-  type UCPMiddleware,
-  type NamedUCPMiddleware,
-  rateLimiter,
-  type RateLimiterConfig,
-  inboundRateLimiter,
-  InboundRateLimitError,
-  type InboundRateLimiterConfig,
-  threadTracker,
-  createInMemoryThreadStore,
-  type ThreadStore,
-  languageDetector,
-  detectLanguage,
-  type LanguageDetection,
 } from './ucp/index.js';
-
-// SDK
-export { createChannelAdapter, type ChannelAdapterConfig } from './sdk.js';
 
 // Notifications
 export {

@@ -1169,20 +1169,11 @@ The system ships with six default triggers that are created for each user on ini
 | Low Progress Alert    | `condition` | `low_progress`, threshold: 10%, check daily                  | `goal_check` -- find stale goals with 7-day threshold                 | 5        |
 | Daily Goal Check      | `schedule`  | `0 21 * * *` (daily 9 PM)                                    | `chat` -- review day's goal progress                                  | 6        |
 
-### Management Functions
+### Creating the Defaults
 
 ```typescript
 // Create defaults for a user (skips already-existing by name)
 await initializeDefaultTriggers(userId);
-
-// Get status of all proactive triggers
-const status = await getProactiveStatus(userId);
-
-// Enable/disable individual or all
-await enableProactiveFeature('Morning Briefing', userId);
-await disableProactiveFeature('Morning Briefing', userId);
-await enableAllProactive(userId);
-await disableAllProactive(userId);
 ```
 
 ---

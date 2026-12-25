@@ -34,16 +34,6 @@ vi.mock('./evaluator.js', async (importOriginal) => {
   };
 });
 
-vi.mock('./executor.js', () => ({
-  executePulseActions: vi.fn().mockResolvedValue({ results: [], updatedActionTimes: {} }),
-  DEFAULT_ACTION_COOLDOWNS: {
-    create_memory: 30,
-    update_goal_progress: 60,
-    send_notification: 15,
-    run_memory_cleanup: 360,
-  },
-}));
-
 vi.mock('./reporter.js', () => ({
   reportPulseResult: vi.fn().mockResolvedValue(undefined),
 }));

@@ -281,32 +281,6 @@ function matchesCronElement(element: string, value: number): boolean {
 }
 
 /**
- * Check if current time matches cron expression
- */
-export function matchesCron(cron: string, date: Date = new Date()): boolean {
-  const parts = parseCronExpression(cron);
-  if (!parts) {
-    return false;
-  }
-
-  // Day-of-month supports the 'L' special token (last day of the month, as in
-  // Quartz/cronie): plain 5-field values cannot express it — a range like
-  // 28-31 fires on four consecutive days instead of only the month's last day.
-  const dayOfMonthMatch =
-    parts.dayOfMonth === 'L'
-      ? date.getDate() === new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate()
-      : matchesCronPart(parts.dayOfMonth, date.getDate(), 31);
-
-  return (
-    matchesCronPart(parts.minute, date.getMinutes(), 59) &&
-    matchesCronPart(parts.hour, date.getHours(), 23) &&
-    dayOfMonthMatch &&
-    matchesCronPart(parts.month, date.getMonth() + 1, 12) &&
-    matchesCronPart(parts.dayOfWeek, date.getDay(), 6)
-  );
-}
-
-/**
  * Get next run time for a cron expression
  */
 export function getNextRunTime(cron: string, from: Date = new Date()): Date | null {
@@ -517,25 +491,6 @@ function validateCronField(
   if (num < min || num > max) return `${num} is out of range ${min}-${max}`;
   return null;
 }
-
-/**
- * Common cron presets
- */
-export const CRON_PRESETS = {
-  everyMinute: '* * * * *',
-  every5Minutes: '*/5 * * * *',
-  every15Minutes: '*/15 * * * *',
-  everyHour: '0 * * * *',
-  everyDay9AM: '0 9 * * *',
-  everyDay6PM: '0 18 * * *',
-  everyMorning: '0 8 * * *',
-  everyEvening: '0 20 * * *',
-  everyMonday: '0 9 * * 1',
-  everyWeekday: '0 9 * * 1-5',
-  everyWeekend: '0 10 * * 0,6',
-  firstOfMonth: '0 9 1 * *',
-  lastDayOfMonth: '0 9 L * *',
-} as const;
 
 // =============================================================================
 // Scheduler Class
@@ -1028,79 +983,8 @@ export function createScheduler(config?: SchedulerConfig): Scheduler {
   return new Scheduler(config);
 }
 
-/**
- * Create a prompt task payload
- */
-export function createPromptTask(
-  prompt: string,
-  options?: Partial<Omit<PromptTaskPayload, 'type' | 'prompt'>>
-): PromptTaskPayload {
-  return {
-    type: 'prompt',
-    prompt,
-    ...options,
-  };
-}
-
-/**
- * Create a tool task payload
- */
-export function createToolTask(toolName: string, args: Record<string, unknown>): ToolTaskPayload {
-  return {
-    type: 'tool',
-    toolName,
-    args,
-  };
-}
-
 // =============================================================================
 // Re-export Notifications Integration
 // =============================================================================
 
 export * from './notifications.js';
-
-// =============================================================================
-// Example Tasks
-// =============================================================================
-
-/**
- * Example scheduled tasks for reference
- */
-export const EXAMPLE_TASKS = {
-  morningBriefing: {
-    name: 'Morning Briefing',
-    description: 'Daily summary of news, weather, and schedule',
-    cron: CRON_PRESETS.everyDay9AM,
-    type: 'prompt' as const,
-    payload: createPromptTask(
-      'Prepare a morning briefing including: 1) Weather forecast for today, 2) Top 3 news headlines, 3) My schedule for today. Present in a concise, easy-to-read format.',
-      { outputFormat: 'markdown' }
-    ),
-    priority: 'normal' as const,
-  },
-  weeklyExpenseReport: {
-    name: 'Weekly Expense Report',
-    description: 'Summarize expenses from the past week',
-    cron: CRON_PRESETS.everyMonday,
-    type: 'tool' as const,
-    payload: createToolTask('expense_summary', { period: 'last_week' }),
-    priority: 'low' as const,
-  },
-  dailyResearch: {
-    name: 'Daily Research Task',
-    description: 'Research a specific topic and prepare a report',
-    cron: CRON_PRESETS.everyDay9AM,
-    type: 'prompt' as const,
-    payload: createPromptTask(
-      'Research the latest developments in AI and prepare a summary with: 1) Key announcements, 2) New research papers, 3) Industry news. Format as bullet points.',
-      {
-        modelPreferences: {
-          capabilities: ['reasoning'],
-          maxCost: 0.5,
-        },
-        outputFormat: 'markdown',
-      }
-    ),
-    priority: 'normal' as const,
-  },
-};

@@ -142,36 +142,6 @@ import { getEventSystem, resetEventSystem } from './event-system.js';
 export type { ToolSource } from '../agent/types.js';
 
 /**
- * Event type constants (preserved from old API).
- */
-export const EventTypes = {
-  // Agent
-  AGENT_ITERATION: 'agent.iteration',
-  AGENT_COMPLETE: 'agent.complete',
-  AGENT_ERROR: 'agent.error',
-  AGENT_TOOL_CALL: 'agent.tool_call',
-  AGENT_STEP: 'agent.step',
-
-  // Tool
-  TOOL_REGISTERED: 'tool.registered',
-  TOOL_UNREGISTERED: 'tool.unregistered',
-  TOOL_EXECUTED: 'tool.executed',
-
-  // Resource
-  RESOURCE_CREATED: 'resource.created',
-  RESOURCE_UPDATED: 'resource.updated',
-  RESOURCE_DELETED: 'resource.deleted',
-
-  // Plugin
-  PLUGIN_STATUS: 'plugin.status',
-  PLUGIN_CUSTOM: 'plugin.custom',
-
-  // System
-  SYSTEM_STARTUP: 'system.startup',
-  SYSTEM_SHUTDOWN: 'system.shutdown',
-} as const;
-
-/**
  * Legacy IEventBus interface (preserved for backward compat).
  * This is the OLD interface shape where emit() takes a TypedEvent object.
  */

@@ -11,20 +11,15 @@
 export type {
   NetworkPolicy,
   ContainerStatus,
-  WorkspaceStatus,
   ExecutionStatus,
   ExecutionLanguage,
   ContainerConfig,
-  UserWorkspace,
   CreateWorkspaceRequest,
   UpdateWorkspaceRequest,
-  UserContainer,
   ExecuteCodeRequest,
-  CodeExecution,
   ResourceUsage,
   StorageUsage,
   FileInfo,
-  WorkspaceAuditEntry,
   SandboxSettings,
 } from './types.js';
 

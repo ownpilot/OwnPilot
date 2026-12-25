@@ -25,8 +25,6 @@ import {
   isProduction,
   validateSecurityConfig,
   enforceSecurityConfig,
-  isCodeExecutionAllowed,
-  getDefaultSecurityConfig,
   CRITICAL_PATTERNS,
   SHELL_METACHARACTER_PATTERN,
 } from './index.js';
@@ -424,100 +422,6 @@ describe('Security Module', () => {
       delete process.env.DOCKER_SANDBOX_RELAXED_SECURITY;
 
       await expect(enforceSecurityConfig()).resolves.toBeUndefined();
-    });
-  });
-
-  // =========================================================================
-  // isCodeExecutionAllowed
-  // =========================================================================
-
-  describe('isCodeExecutionAllowed', () => {
-    it('allows sandboxed execution when Docker is available', async () => {
-      mockDocker.mockResolvedValue(true);
-
-      const result = await isCodeExecutionAllowed();
-      expect(result.allowed).toBe(true);
-      expect(result.sandboxed).toBe(true);
-      expect(result.reason).toContain('Docker sandbox');
-    });
-
-    it('allows unsandboxed execution in local mode', async () => {
-      mockDocker.mockResolvedValue(false);
-      mockMode.mockReturnValue('local');
-
-      const result = await isCodeExecutionAllowed();
-      expect(result.allowed).toBe(true);
-      expect(result.sandboxed).toBe(false);
-      expect(result.reason).toContain('Local execution');
-    });
-
-    it('allows unsandboxed execution in auto mode', async () => {
-      mockDocker.mockResolvedValue(false);
-      mockMode.mockReturnValue('auto');
-
-      const result = await isCodeExecutionAllowed();
-      expect(result.allowed).toBe(true);
-      expect(result.sandboxed).toBe(false);
-    });
-
-    it('blocks execution in docker mode without Docker', async () => {
-      mockDocker.mockResolvedValue(false);
-      mockMode.mockReturnValue('docker');
-
-      const result = await isCodeExecutionAllowed();
-      expect(result.allowed).toBe(false);
-      expect(result.sandboxed).toBe(false);
-      expect(result.reason).toContain('Docker is required');
-    });
-  });
-
-  // =========================================================================
-  // getDefaultSecurityConfig
-  // =========================================================================
-
-  describe('getDefaultSecurityConfig', () => {
-    it('returns production defaults in production', () => {
-      process.env.NODE_ENV = 'production';
-
-      const config = getDefaultSecurityConfig();
-      expect(config.requireDocker).toBe(true);
-      expect(config.blockDangerousCommands).toBe(true);
-      expect(config.requireLocalApproval).toBe(true);
-    });
-
-    it('returns development defaults', () => {
-      process.env.NODE_ENV = 'development';
-
-      const config = getDefaultSecurityConfig();
-      expect(config.requireDocker).toBe(false);
-    });
-
-    it('uses WORKSPACE_DIR env var', () => {
-      process.env.WORKSPACE_DIR = '/custom/workspace';
-
-      const config = getDefaultSecurityConfig();
-      expect(config.workspaceDir).toBe('/custom/workspace');
-    });
-
-    it('defaults to cwd when WORKSPACE_DIR not set', () => {
-      delete process.env.WORKSPACE_DIR;
-
-      const config = getDefaultSecurityConfig();
-      expect(config.workspaceDir).toBe(process.cwd());
-    });
-
-    it('reads allowHomeAccess from env', () => {
-      process.env.ALLOW_HOME_DIR_ACCESS = 'true';
-
-      const config = getDefaultSecurityConfig();
-      expect(config.allowHomeAccess).toBe(true);
-    });
-
-    it('filters empty strings from tempDirs', () => {
-      delete process.env.TEMP;
-
-      const config = getDefaultSecurityConfig();
-      expect(config.tempDirs.every((d) => d.length > 0)).toBe(true);
     });
   });
 

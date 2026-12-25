@@ -57,8 +57,6 @@ export {
   boostMemorySchema,
   decayMemoriesSchema,
   cleanupMemoriesSchema,
-  createExpenseSchema,
-  updateExpenseSchema,
   startPomodoroSchema,
   createHabitSchema,
   createCaptureSchema,
