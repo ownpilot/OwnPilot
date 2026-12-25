@@ -9,6 +9,7 @@
  * (getLLMRouter().pick) — the per-process 'pulse' routing applies.
  */
 
+import { fallbackModel } from '../services/llm/fallback-model.js';
 import { randomUUID } from 'node:crypto';
 import type { NormalizedMessage } from '@ownpilot/core/services';
 import type { TriggerEngine } from './engine.js';
@@ -84,7 +85,7 @@ export function registerTriggerActionHandlers(triggerEngine: TriggerEngine): voi
     const { getLLMRouter } = await import('@ownpilot/core');
     const resolved = await getLLMRouter().pick({ process: 'pulse' });
     const provider = resolved.provider ?? 'openai';
-    const model = resolved.model ?? 'gpt-4o-mini';
+    const model = resolved.model ?? fallbackModel(provider);
     const fallback =
       resolved.fallbackProvider && resolved.fallbackModel
         ? { provider: resolved.fallbackProvider, model: resolved.fallbackModel }

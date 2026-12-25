@@ -4,6 +4,7 @@
  * Manages isolated agent sessions
  */
 
+import { fallbackModel } from '../services/llm/fallback-model.js';
 import { randomUUID } from 'node:crypto';
 import type {
   Workspace,
@@ -176,7 +177,7 @@ class WorkspaceInstance implements Workspace {
 
       const agent = await getOrCreateChatAgent(
         resolved.provider ?? 'openai',
-        resolved.model ?? 'gpt-4o-mini'
+        resolved.model ?? fallbackModel(resolved.provider ?? undefined)
       );
 
       const result = await agent.chat(lastUserMessage.content);

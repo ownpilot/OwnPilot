@@ -5,6 +5,7 @@
  * Mocks ChatRepository, LogsRepository, and agent context functions.
  */
 
+import { fallbackModel } from '../../services/llm/fallback-model.js';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Hono } from 'hono';
 import { errorHandler } from '../../middleware/error-handler.js';
@@ -1345,7 +1346,7 @@ describe('Chat History & Logs Routes', () => {
       expect(mockGetDefaultModel).toHaveBeenCalledWith('openai');
     });
 
-    it('falls back to gpt-4o when getDefaultModel returns null', async () => {
+    it('falls back to the catalog default when getDefaultModel returns null', async () => {
       mockGetDefaultModel.mockResolvedValue(null);
 
       const res = await app.request('/api/reset-context', {
@@ -1356,7 +1357,7 @@ describe('Chat History & Logs Routes', () => {
 
       expect(res.status).toBe(200);
       const json = await res.json();
-      expect(json.data.model).toBe('gpt-4o');
+      expect(json.data.model).toBe(fallbackModel('openai'));
     });
 
     it('reports when no cached agent was found', async () => {

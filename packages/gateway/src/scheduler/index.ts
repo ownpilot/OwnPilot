@@ -7,6 +7,7 @@
  * - Channel manager for notifications
  */
 
+import { fallbackModel } from '../services/llm/fallback-model.js';
 import { join } from 'node:path';
 import {
   SCHEDULER_CHECK_INTERVAL_MS,
@@ -45,7 +46,11 @@ async function getSchedulerAgent() {
     routing.fallbackProvider && routing.fallbackModel
       ? { provider: routing.fallbackProvider, model: routing.fallbackModel }
       : undefined;
-  return getOrCreateChatAgent(routing.provider ?? 'openai', routing.model ?? 'gpt-4o', fallback);
+  return getOrCreateChatAgent(
+    routing.provider ?? 'openai',
+    routing.model ?? fallbackModel(routing.provider ?? undefined),
+    fallback
+  );
 }
 
 /**

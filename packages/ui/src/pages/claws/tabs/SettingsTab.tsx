@@ -2,8 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import type { ClawConfig, ActionCategory, AutonomyDisposition } from '../../../api/endpoints/claws';
 import { clawsApi } from '../../../api/endpoints/claws';
 import { useToast } from '../../../components/ToastProvider';
-import { chatApi } from '../../../api/endpoints/chat';
-import { settingsApi } from '../../../api/endpoints/settings';
+import { aiGenerate } from '../../wizards/ai-helper';
 import { Save, Settings2, Activity, Shield, BookOpen, Sparkles } from '../../../components/icons';
 import { labelClass as lbl, inputClass as ic } from '../utils';
 
@@ -171,16 +170,6 @@ export function SettingsTab({
     setIsAiSuggesting(true);
     setAiSuggestion('');
 
-    let provider = 'openai';
-    let model = 'gpt-4o';
-    try {
-      const settings = await settingsApi.get();
-      provider = settings.defaultProvider || 'openai';
-      model = settings.defaultModel || 'gpt-4o';
-    } catch {
-      // use defaults
-    }
-
     const userBrief = editMission.trim();
     const clawContext = `Name: ${claw.name}
 Mode: ${editMode}
@@ -189,47 +178,11 @@ Coding Agent: ${editCodingAgent || 'none'}
 Current mission: ${userBrief}`;
 
     try {
-      const response = await chatApi.send(
-        {
-          message: `You are a claw mission designer. Generate a concise, actionable claw mission (1-3 sentences) that is specific and outcome-oriented. Keep it under 500 characters. Respond with ONLY the mission text.\n\nContext:\n${clawContext}`,
-          provider,
-          model,
-          stream: true,
-        },
-        { signal: controller.signal }
+      const suggestion = await aiGenerate(
+        `You are a claw mission designer. Generate a concise, actionable claw mission (1-3 sentences) that is specific and outcome-oriented. Keep it under 500 characters. Respond with ONLY the mission text.\n\nContext:\n${clawContext}`,
+        controller.signal
       );
-
-      const reader = response.body?.getReader();
-      if (!reader) throw new Error('No response body');
-
-      const decoder = new TextDecoder();
-      let buffer = '';
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        buffer = lines.pop() ?? '';
-        for (const line of lines) {
-          if (line.startsWith('data: ')) {
-            const data = line.slice(6).trim();
-            if (data === '[DONE]' || data === '') continue;
-            if (data.startsWith('{')) {
-              try {
-                const parsed = JSON.parse(data);
-                const delta = parsed.choices?.[0]?.delta?.content;
-                if (delta) {
-                  setAiSuggestion((prev) => prev + delta);
-                }
-              } catch {
-                setAiSuggestion((prev) => prev + data);
-              }
-            } else {
-              setAiSuggestion((prev) => prev + data);
-            }
-          }
-        }
-      }
+      if (!controller.signal.aborted) setAiSuggestion(suggestion);
     } catch (err) {
       if ((err as Error).name !== 'AbortError') {
         toast.error('AI suggestion failed');

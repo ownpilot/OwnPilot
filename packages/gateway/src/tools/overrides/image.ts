@@ -6,6 +6,7 @@
  *   - generate_image: Provider-agnostic image generation via Config Center
  */
 
+import { fallbackModel } from '../../services/llm/fallback-model.js';
 import type { ToolRegistry, ToolExecutor, ToolExecutionResult } from '@ownpilot/core/tools';
 import { createProvider, type ProviderConfig, type Message } from '@ownpilot/core/agent';
 import { getConfigCenter } from '@ownpilot/core/services';
@@ -257,7 +258,7 @@ const analyzeImageOverride: ToolExecutor = async (
     const result = await provider.complete({
       messages,
       model: {
-        model: resolvedModel ?? 'gpt-4o',
+        model: resolvedModel ?? fallbackModel(resolvedProvider),
         maxTokens,
         temperature: 0.3,
       },

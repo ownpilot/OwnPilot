@@ -44,6 +44,11 @@ export interface Signal {
   description: string;
   /** Severity level */
   severity: SignalSeverity;
+  /**
+   * What the signal is about (goal ids, time of day), where the id alone does not
+   * tell a new situation from one already handled today.
+   */
+  subject?: string;
 }
 
 interface EvaluationResult {
@@ -131,6 +136,12 @@ interface Rule {
   fn: RuleFn;
 }
 
+const goalIds = (goals: ReadonlyArray<{ id: string }>): string =>
+  goals
+    .map((g) => g.id)
+    .sort()
+    .join(',');
+
 const rules: Rule[] = [
   // 1. Stale goals — not updated in >N days
   {
@@ -142,6 +153,7 @@ const rules: Rule[] = [
         label: 'Stale Goals',
         description: `${ctx.goals.stale.length} goal(s) not updated recently`,
         severity: 'warning',
+        subject: goalIds(ctx.goals.stale),
       };
     },
   },
@@ -157,6 +169,7 @@ const rules: Rule[] = [
         label: 'Upcoming Deadline',
         description: `${urgent.length} goal(s) due within ${thresholds.deadlineDays} days`,
         severity: 'critical',
+        subject: goalIds(urgent),
       };
     },
   },
@@ -186,6 +199,7 @@ const rules: Rule[] = [
         label: 'Low Progress',
         description: `${lowProgress.length} goal(s) below ${thresholds.lowProgressPct}% progress`,
         severity: 'warning',
+        subject: goalIds(lowProgress),
       };
     },
   },
@@ -218,6 +232,7 @@ const rules: Rule[] = [
         label: 'Pending Approvals',
         description: `${ctx.systemHealth.pendingApprovals} action(s) awaiting approval`,
         severity: 'warning',
+        subject: String(ctx.systemHealth.pendingApprovals),
       };
     },
   },
@@ -252,6 +267,7 @@ const rules: Rule[] = [
         label: 'Routine Check-in',
         description: isMorning ? 'Morning check-in time' : 'Evening check-in time',
         severity: 'info',
+        subject: isMorning ? 'morning' : 'evening',
       };
     },
   },

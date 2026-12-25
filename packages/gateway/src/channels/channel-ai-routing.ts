@@ -7,6 +7,7 @@
  * - demoModeReply:      Demo mode response generator
  */
 
+import { fallbackModel } from '../services/llm/fallback-model.js';
 import { randomUUID } from 'node:crypto';
 import { pricingByExactKey } from '@ownpilot/core/costs';
 import type { Agent } from '@ownpilot/core/agent';
@@ -103,7 +104,7 @@ export async function processViaBus(
   const effectiveProvider = preferredModel
     ? (inferProviderForModel(preferredModel, routing.provider) ?? routing.provider ?? 'openai')
     : (routing.provider ?? 'openai');
-  const effectiveModel = preferredModel ?? routing.model ?? 'gpt-4o';
+  const effectiveModel = preferredModel ?? routing.model ?? fallbackModel(effectiveProvider);
 
   const fallback =
     routing.fallbackProvider && routing.fallbackModel
@@ -302,7 +303,7 @@ export async function processDirectAgent(message: ChannelIncomingMessage): Promi
       : undefined;
   const agent = await getOrCreateChatAgent(
     routing.provider ?? 'openai',
-    routing.model ?? 'gpt-4o',
+    routing.model ?? fallbackModel(routing.provider ?? undefined),
     fallback
   );
   const result = await agent.chat(message.text);

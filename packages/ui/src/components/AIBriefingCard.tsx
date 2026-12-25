@@ -23,12 +23,12 @@ interface ProviderModel {
   modelName: string;
 }
 
-// Default fallback if API fails
+// Until the user picks one, the gateway uses its configured model
 const DEFAULT_MODEL: ProviderModel = {
-  provider: 'openai',
-  providerName: 'OpenAI',
-  model: 'gpt-4o-mini',
-  modelName: 'GPT-4o Mini',
+  provider: '',
+  providerName: 'Default',
+  model: '',
+  modelName: 'configured model',
 };
 
 export function AIBriefingCard() {
@@ -164,7 +164,7 @@ export function AIBriefingCard() {
         if (useStreaming || refresh) {
           const response = await dashboardApi.briefingStream({
             signal: controller.signal,
-            params: { provider: model.provider, model: model.model },
+            params: model.model ? { provider: model.provider, model: model.model } : undefined,
           });
 
           if (!isCurrent()) {
@@ -220,7 +220,7 @@ export function AIBriefingCard() {
           // Non-streaming fetch for initial load (use cache)
           const data = await dashboardApi.briefing({
             signal: controller.signal,
-            params: { provider: model.provider, model: model.model },
+            params: model.model ? { provider: model.provider, model: model.model } : undefined,
           });
 
           if (!isCurrent()) return;

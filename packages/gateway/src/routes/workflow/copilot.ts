@@ -5,6 +5,7 @@
  * Uses createProvider().stream() directly — no agent infrastructure needed.
  */
 
+import { fallbackModel } from '../../services/llm/fallback-model.js';
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import { apiError, getErrorMessage, parseJsonBody } from '../helpers.js';
@@ -112,7 +113,7 @@ workflowCopilotRoute.post('/', async (c) => {
       const generator = provider.stream({
         messages,
         model: {
-          model: resolvedModel ?? 'gpt-4o',
+          model: resolvedModel ?? fallbackModel(resolvedProvider),
           maxTokens: 8192,
           temperature: 0.7,
         },

@@ -150,6 +150,15 @@ interface AutonomyEngineConfig {
 // Engine
 // ============================================================================
 
+const HANDLED_SIGNALS_KEY = 'pulse.handledSignals';
+
+interface HandledSignals {
+  date: string;
+  signals: string[];
+}
+
+const signalKey = (signal: Signal): string => `${signal.id}:${signal.subject ?? ''}`;
+
 export class AutonomyEngine implements IPulseService {
   private config: Required<AutonomyEngineConfig>;
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -262,34 +271,40 @@ export class AutonomyEngine implements IPulseService {
         urgencyScore: evaluation.urgencyScore,
       });
 
-      // Skip LLM if no signals detected (save tokens)
-      if (!evaluation.shouldCallLLM) {
-        log.info(`[Pulse ${pulseId}] No signals detected, skipping LLM call`);
+      // Skip the LLM when there is nothing new. Signals such as a stale goal last
+      // for days; without this each one would cost a model call per pulse.
+      const nothingNew = !manual && this.allHandledToday(evaluation.signals);
+      if (!evaluation.shouldCallLLM || nothingNew) {
+        const reason = evaluation.shouldCallLLM
+          ? 'All signals were already handled today'
+          : 'No signals detected';
+        log.info(`[Pulse ${pulseId}] ${reason}, skipping LLM call`);
 
         const result: PulseResult = {
           pulseId,
           userId,
           pulsedAt: new Date(),
           durationMs: Date.now() - startTime,
-          signalsFound: 0,
+          signalsFound: evaluation.signals.length,
           llmCalled: false,
           actionsExecuted: [{ type: 'skip', success: true, skipped: true }],
           reportMessage: '',
-          urgencyScore: 0,
+          urgencyScore: evaluation.urgencyScore,
           manual,
+          signalIds: evaluation.signals.map((s) => s.id),
         };
 
         await this.logResult(result);
         this.lastPulseResult = result;
         this.broadcastActivity('completed', 'done', {
-          signalsFound: 0,
+          signalsFound: result.signalsFound,
           actionsExecuted: 0,
           durationMs: result.durationMs,
         });
 
         if (this.running && !manual) {
           const nextMs = this.config.maxIntervalMs;
-          log.info(`[Pulse] Next pulse in ${Math.round(nextMs / 60_000)}min (no signals)`);
+          log.info(`[Pulse] Next pulse in ${Math.round(nextMs / 60_000)}min (nothing new)`);
           this.scheduleNext(nextMs);
         }
 
@@ -323,6 +338,8 @@ export class AutonomyEngine implements IPulseService {
         directives,
         cooledDownActions
       );
+
+      if (agentResult.ok) await this.markHandledToday(evaluation.signals);
 
       // 4. Map agent's tool calls to PulseActionResult[] for logging
       const actionResults: PulseActionResult[] = agentResult.toolCalls.map((tc) => ({
@@ -546,7 +563,7 @@ export class AutonomyEngine implements IPulseService {
     signals: Signal[],
     directives: PulseDirectives,
     cooledDownActions: Array<{ type: string; remainingMinutes: number }>
-  ): Promise<{ responseContent: string; toolCalls: PulseToolCallRecord[] }> {
+  ): Promise<{ ok: boolean; responseContent: string; toolCalls: PulseToolCallRecord[] }> {
     // Collected from the agent callbacks: agent.chat() only returns the FINAL
     // response, which by construction carries no tool calls.
     const toolCalls: PulseToolCallRecord[] = [];
@@ -634,14 +651,18 @@ export class AutonomyEngine implements IPulseService {
       memory.delete(conversation.id);
 
       if (result.ok) {
-        return { responseContent: result.value.content ?? '', toolCalls };
+        return { ok: true, responseContent: result.value.content ?? '', toolCalls };
       }
 
       log.warn('Agent pulse returned error result', { error: result.error.message });
-      return { responseContent: '', toolCalls };
+      return { ok: false, responseContent: '', toolCalls };
     } catch (error) {
       log.warn('Agent pulse failed', { error: String(error) });
-      return { responseContent: `Agent pulse failed: ${getErrorMessage(error)}`, toolCalls };
+      return {
+        ok: false,
+        responseContent: `Agent pulse failed: ${getErrorMessage(error)}`,
+        toolCalls,
+      };
     }
   }
 
@@ -666,6 +687,26 @@ export class AutonomyEngine implements IPulseService {
 
   private async saveLastActionTimes(times: Record<string, string>): Promise<void> {
     await settingsRepo.set('pulse.lastActionTimes', times);
+  }
+
+  /** Signals the model has already dealt with today, by local date. */
+  private getHandledToday(): Set<string> {
+    const stored = settingsRepo.get<HandledSignals>(HANDLED_SIGNALS_KEY);
+    return new Set(stored?.date === new Date().toDateString() ? stored.signals : []);
+  }
+
+  private allHandledToday(signals: readonly Signal[]): boolean {
+    const handled = this.getHandledToday();
+    return signals.every((s) => handled.has(signalKey(s)));
+  }
+
+  private async markHandledToday(signals: readonly Signal[]): Promise<void> {
+    const handled = this.getHandledToday();
+    for (const s of signals) handled.add(signalKey(s));
+    await settingsRepo.set(HANDLED_SIGNALS_KEY, {
+      date: new Date().toDateString(),
+      signals: [...handled],
+    } satisfies HandledSignals);
   }
 
   private scheduleNext(delayMs: number): void {
