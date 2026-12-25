@@ -8,6 +8,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { clawsApi, type ClawTaskRun } from '../api/endpoints/claws';
+import { modelsApi } from '../api/endpoints/models';
 import { providersApi } from '../api/endpoints/providers';
 import { useDialog } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
@@ -62,12 +63,13 @@ function RunTaskForm({ onStarted }: { onStarted: () => void }) {
   const [model, setModel] = useState('');
   const [isStarting, setIsStarting] = useState(false);
   const { data: providerList } = usePageData(() => providersApi.list(), []);
-  const { data: modelList } = usePageData(() => providersApi.models(provider), [provider], {
-    enabled: provider !== '',
-  });
-  const providers = (providerList?.providers ?? []).filter(
-    (p) => !('isConfigured' in p) || p.isConfigured
-  );
+  // The combined list, because it is the one that includes local providers.
+  const { data: catalog } = usePageData(() => modelsApi.list(), []);
+  const providers = (catalog?.configuredProviders ?? []).map((id) => ({
+    id,
+    name: providerList?.providers?.find((p) => p.id === id)?.name ?? id,
+  }));
+  const models = (catalog?.models ?? []).filter((m) => m.provider === provider);
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -143,7 +145,7 @@ function RunTaskForm({ onStarted }: { onStarted: () => void }) {
             className={FIELD}
           >
             <option value="">Default</option>
-            {(provider ? (modelList?.models ?? []) : []).map((m) => (
+            {models.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.name}
               </option>

@@ -13,7 +13,8 @@ const api = vi.hoisted(() => ({
   stop: vi.fn(),
   delete: vi.fn(),
 }));
-const providers = vi.hoisted(() => ({ list: vi.fn(), models: vi.fn() }));
+const providers = vi.hoisted(() => ({ list: vi.fn() }));
+const models = vi.hoisted(() => ({ list: vi.fn() }));
 const toast = vi.hoisted(() => ({
   success: vi.fn(),
   error: vi.fn(),
@@ -26,6 +27,7 @@ const subscribe = vi.hoisted(() => vi.fn());
 
 vi.mock('../api/endpoints/claws', () => ({ clawsApi: api }));
 vi.mock('../api/endpoints/providers', () => ({ providersApi: providers }));
+vi.mock('../api/endpoints/models', () => ({ modelsApi: models }));
 vi.mock('../components/ToastProvider', () => ({ useToast: () => toast }));
 vi.mock('../components/ConfirmDialog', () => ({ useDialog: () => ({ confirm }) }));
 vi.mock('../hooks/useWebSocket', () => ({ useGateway: () => ({ subscribe }) }));
@@ -70,11 +72,18 @@ describe('AgentTasksPage', () => {
     listed([]);
     providers.list.mockResolvedValue({
       providers: [
-        { id: 'openai', name: 'OpenAI', isConfigured: true },
-        { id: 'other', name: 'Unconfigured', isConfigured: false },
+        { id: 'local-1', name: 'My Ollama' },
+        { id: 'other', name: 'Unconfigured' },
       ],
     });
-    providers.models.mockResolvedValue({ models: [{ id: 'm1', name: 'Model One' }] });
+    models.list.mockResolvedValue({
+      models: [
+        { id: 'm1', name: 'Model One', provider: 'local-1' },
+        { id: 'm2', name: 'Model Two', provider: 'other' },
+      ],
+      configuredProviders: ['local-1'],
+      availableProviders: ['local-1', 'other'],
+    });
     api.create.mockResolvedValue({ id: 'claw-new' });
     api.start.mockResolvedValue({ state: 'running' });
     api.stop.mockResolvedValue({ stopped: true });
@@ -89,7 +98,7 @@ describe('AgentTasksPage', () => {
     await flushAsyncUpdates();
     expect(api.tasks).toHaveBeenCalledWith(20, 0);
     expect(hasText(page, 'No tasks yet')).toBe(true);
-    expect(hasText(page, 'OpenAI')).toBe(true);
+    expect(hasText(page, 'My Ollama')).toBe(true);
     expect(hasText(page, 'Unconfigured')).toBe(false);
   });
 
@@ -97,8 +106,8 @@ describe('AgentTasksPage', () => {
     const page = render(<AgentTasksPage />);
     await flushAsyncUpdates();
     act(() => setValue(page.querySelector('textarea')!, 'Compare three desks\nunder 400 EUR'));
-    act(() => setValue(page.querySelector<HTMLSelectElement>('#task-provider')!, 'openai'));
-    await flushAsyncUpdates();
+    act(() => setValue(page.querySelector<HTMLSelectElement>('#task-provider')!, 'local-1'));
+    expect(hasText(page, 'Model Two')).toBe(false);
     act(() => setValue(page.querySelector<HTMLSelectElement>('#task-model')!, 'm1'));
     await act(async () => {
       page
@@ -111,7 +120,7 @@ describe('AgentTasksPage', () => {
       name: 'Compare three desks',
       mission: 'Compare three desks\nunder 400 EUR',
       mode: 'single-shot',
-      provider: 'openai',
+      provider: 'local-1',
       model: 'm1',
     });
     expect(api.start).toHaveBeenCalledWith('claw-new');
@@ -161,6 +170,7 @@ describe('AgentTasksPage', () => {
   it('survives a failing API and unsubscribes on unmount', async () => {
     api.tasks.mockRejectedValue(new Error('down'));
     providers.list.mockRejectedValue(new Error('down'));
+    models.list.mockRejectedValue(new Error('down'));
     const page = render(<AgentTasksPage />);
     await flushAsyncUpdates();
     expect(hasText(page, 'Failed to load tasks')).toBe(true);
