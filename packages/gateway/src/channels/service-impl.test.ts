@@ -1422,6 +1422,20 @@ describe('ChannelServiceImpl', () => {
         expect(mockMessagesRepo.create).toHaveBeenCalled();
       });
 
+      it.each([
+        ['someone else', 'the-owner'],
+        ['anyone while the channel has no owner', null],
+      ])('never gives access to %s', async (_who, owner) => {
+        mockGetOwnerUserId.mockResolvedValueOnce(owner);
+        mockUsersRepo.findOrCreate.mockResolvedValue(createChannelUser({ isVerified: false }));
+        mockConfigServicesRepo.getDefaultEntry.mockReturnValue({ data: { allowed_users: '' } });
+
+        await service.processIncomingMessage(message);
+
+        expect(mockVerificationService.verifyViaWhitelist).not.toHaveBeenCalled();
+        expect(mockMessagesRepo.create).not.toHaveBeenCalled();
+      });
+
       it('should auto-verify when user sends correct approval code', async () => {
         const unverifiedUser = createChannelUser({ isVerified: false });
         mockUsersRepo.findOrCreate.mockResolvedValue(unverifiedUser);
