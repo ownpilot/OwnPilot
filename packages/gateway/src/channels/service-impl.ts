@@ -372,11 +372,11 @@ export class ChannelServiceImpl implements IChannelService {
 
       // Check if the required service has a configured API key
       const requiredServices = manifest.requiredServices as Array<{ name: string }> | undefined;
-      if (!requiredServices || requiredServices.length === 0) continue;
+      // A channel that needs no credentials (WebChat) is always ready. It has to be
+      // connected too: that creates the row its stored messages refer to.
+      const serviceName = requiredServices?.[0]?.name;
 
-      const serviceName = requiredServices[0]!.name;
-
-      if (!getConfigCenter().isServiceAvailable(serviceName)) {
+      if (serviceName && !getConfigCenter().isServiceAvailable(serviceName)) {
         log.debug('Skipping auto-connect (service not configured)', {
           pluginId: manifest.id,
           service: serviceName,

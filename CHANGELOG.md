@@ -43,6 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Pulse called the model on every run while a signal such as a stale goal lasted. It now does so once a day for the same signals.
 - Without a configured model, requests fall back to the provider's catalog default instead of GPT-4o.
 - "AI assist" for claw missions never showed its suggestion and left a chat in the history each time.
+- WebChat messages were never saved to the channel inbox.
 - `MEMORY_SALT` is no longer required in production; nothing used it.
 - Documentation claimed encrypted memories, PII redaction and plugin isolation. Only credentials in the Config Center are encrypted, redaction and isolation are not wired in, and prompts go to the AI provider you choose.
 
