@@ -117,15 +117,3 @@ describe('assistant type exports', () => {
     expect(intents).toHaveLength(10);
   });
 });
-
-// =============================================================================
-// Re-exports from skills.js and memory-oversight.js
-// =============================================================================
-
-describe('assistant module re-exports', () => {
-  it('re-exports memory-oversight module', async () => {
-    const mod = await import('./index.js');
-    expect(mod.MEMORY_OVERSIGHT_TOOLS).toBeDefined();
-    expect(mod.MemoryCleaner).toBeDefined();
-  });
-});

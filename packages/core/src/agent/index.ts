@@ -190,26 +190,6 @@ export {
 // Agent
 export { Agent, createAgent, createSimpleAgent } from './agent.js';
 
-// Orchestrator
-export {
-  AgentOrchestrator,
-  AgentBuilder,
-  MultiAgentOrchestrator,
-  createAgent as createAgentBuilder,
-  createPlanningPrompt,
-  parsePlan,
-  type AgentConfig as OrchestratorAgentConfig,
-  type OrchestratorContext,
-  type ToolCallRecord,
-  type AgentStep,
-  type AgentTeam,
-  type Plan,
-  type PlanStep,
-} from './orchestrator.js';
-
-// Provider Presets
-export { PROVIDER_PRESETS, type ProviderPreset } from './presets.js';
-
 // =============================================================================
 // Multi-Provider Support (Config-driven)
 // =============================================================================
@@ -282,20 +262,6 @@ export { createZhipuProvider, type ZhipuProvider } from './providers/zhipu.js';
 // Google Provider
 export { GoogleProvider, createGoogleProvider } from './providers/google.js';
 
-// Provider Router (smart selection)
-export {
-  ProviderRouter,
-  createRouter,
-  getDefaultRouter,
-  routedComplete,
-  getCheapestProvider,
-  getFastestProvider,
-  getSmartestProvider,
-  type RouterConfig,
-  type RoutingStrategy,
-  type RoutingResult,
-} from './providers/router.js';
-
 // Aggregator Providers (fal.ai, together.ai, groq, fireworks, etc.)
 export {
   AGGREGATOR_PROVIDERS,
@@ -335,23 +301,6 @@ export {
   PermissionChecker,
 } from './permissions.js';
 
-// Code Generation with Sandbox Execution
-export {
-  // Types
-  type CodeLanguage,
-  type CodeGenerationRequest,
-  type CodeGenerationResponse,
-  type CodeExecutionResult,
-  type CodeSnippet,
-  type CodeLLMProvider,
-  type CodeGeneratorConfig,
-  // Class
-  CodeGenerator,
-  // Factory functions
-  createCodeGenerator,
-  executeCodeSnippet,
-} from './code-generator.js';
-
 // Retry mechanism for AI provider calls
 export {
   // Types
@@ -372,7 +321,6 @@ export {
   HeartbeatMetricsCollector,
   BudgetForecaster,
   SoulEvolutionEngine,
-  CrewManager,
   getCrewTemplate,
   listCrewTemplates,
 } from './soul/index.js';
@@ -433,9 +381,6 @@ export type {
   IHeartbeatLogRepository,
   HeartbeatLogEntry,
   IReflectionEngine,
-  ICrewRepository,
-  IAgentRepository as ISoulAgentRepository,
-  ITriggerRepository as ISoulTriggerRepository,
   CrewTemplate,
   AgentSoulTemplate,
 } from './soul/index.js';

@@ -42,25 +42,24 @@ OwnPilot includes a full-featured autonomous plan execution system that enables 
    - [Pause and Resume](#pause-and-resume)
    - [Abort](#abort)
 9. [Event System](#event-system)
-10. [Core Orchestrator Integration](#core-orchestrator-integration)
-11. [API Reference](#api-reference)
+10. [API Reference](#api-reference)
     - [Plan CRUD](#plan-crud)
     - [Plan Execution](#plan-execution)
     - [Step Management](#step-management)
     - [History](#history)
     - [Executor Status](#executor-status)
-12. [Agent Tools](#agent-tools)
-13. [Integration with Triggers and Goals](#integration-with-triggers-and-goals)
+11. [Agent Tools](#agent-tools)
+12. [Integration with Triggers and Goals](#integration-with-triggers-and-goals)
     - [Trigger-Plan Connection](#trigger-plan-connection)
     - [Goal-Plan Connection](#goal-plan-connection)
-14. [Repository Methods](#repository-methods)
+13. [Repository Methods](#repository-methods)
     - [Plan CRUD Methods](#plan-crud-methods)
     - [Step Methods](#step-methods)
     - [History Methods](#history-methods)
     - [Progress and Statistics](#progress-and-statistics)
     - [Dependency Cycle Detection](#dependency-cycle-detection)
-15. [Seed Data and Examples](#seed-data-and-examples)
-16. [Source File Map](#source-file-map)
+14. [Seed Data and Examples](#seed-data-and-examples)
+15. [Source File Map](#source-file-map)
 
 ---
 
@@ -845,51 +844,6 @@ Additionally, `plan_history` database events provide a persistent audit trail wi
 
 ---
 
-## Core Orchestrator Integration
-
-The `packages/core/src/agent/orchestrator.ts` file provides a separate but complementary planning layer:
-
-**Plan and PlanStep interfaces (core):**
-
-```typescript
-interface Plan {
-  goal: string;
-  steps: PlanStep[];
-  status: 'pending' | 'in_progress' | 'completed' | 'failed';
-  currentStep: number;
-}
-
-interface PlanStep {
-  id: number;
-  description: string;
-  toolName?: string;
-  toolArgs?: Record<string, unknown>;
-  dependsOn: number[];
-  status: 'pending' | 'in_progress' | 'completed' | 'skipped' | 'failed';
-  result?: unknown;
-}
-```
-
-**Key functions:**
-
-- `createPlanningPrompt(goal, availableTools)` -- Generates a structured prompt that asks the LLM to decompose a goal into steps with tool assignments and dependencies.
-- `parsePlan(response)` -- Extracts a `Plan` JSON object from an LLM response.
-
-**AgentOrchestrator** handles the LLM conversation loop:
-
-- `execute(userMessage, conversationHistory, metadata)` -- Runs a tool-calling loop up to `maxIterations`.
-- `stream(...)` -- Streaming variant with `AsyncGenerator<AgentStep>`.
-- `cancel()` -- Aborts the current execution via `AbortController`.
-
-**MultiAgentOrchestrator** manages teams of agents:
-
-- `registerTeam(team)` -- Registers a named team with a router function.
-- `execute(message, teamName, context)` -- Routes a message to the appropriate agent.
-
-The core orchestrator is used by the gateway's `llm_decision` step handler: it dynamically imports the chat agent and calls `agent.chat()` with the step's prompt and previous results.
-
----
-
 ## API Reference
 
 All routes are mounted under `/plans` in `packages/gateway/src/routes/plans.ts`. All endpoints accept an optional `?userId=` query parameter (defaults to `'default'`).
@@ -1383,15 +1337,14 @@ Also creates 10 sample triggers (schedule, event, condition, webhook) that can b
 
 ## Source File Map
 
-| File                                              | Purpose                                                                                    |
-| ------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `packages/gateway/src/services/plan-service.ts`   | PlanService -- business logic layer for plan operations, EventBus emission                 |
-| `packages/gateway/src/plans/executor.ts`          | PlanExecutor class: runtime engine with execute/pause/resume/abort/checkpoint              |
-| `packages/gateway/src/plans/index.ts`             | Module exports for the plans package                                                       |
-| `packages/gateway/src/db/repositories/plans.ts`   | PlansRepository: all SQL operations, types, cycle detection                                |
-| `packages/gateway/src/routes/plans.ts`            | Hono REST API routes (thin HTTP handler, delegates to PlanService)                         |
-| `packages/gateway/src/tools/plan-tools.ts`        | AI agent tool definitions and execution handlers                                           |
-| `packages/gateway/src/db/seeds/plans-seed.ts`     | Database seed with example plans                                                           |
-| `packages/gateway/scripts/seed-triggers-plans.ts` | API-based seed script for triggers and plans                                               |
-| `packages/gateway/src/db/schema.ts`               | SQL schema definitions (lines 442-503)                                                     |
-| `packages/core/src/agent/orchestrator.ts`         | Core Plan/PlanStep interfaces, planning prompts, AgentOrchestrator, MultiAgentOrchestrator |
+| File                                              | Purpose                                                                       |
+| ------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `packages/gateway/src/services/plan-service.ts`   | PlanService -- business logic layer for plan operations, EventBus emission    |
+| `packages/gateway/src/plans/executor.ts`          | PlanExecutor class: runtime engine with execute/pause/resume/abort/checkpoint |
+| `packages/gateway/src/plans/index.ts`             | Module exports for the plans package                                          |
+| `packages/gateway/src/db/repositories/plans.ts`   | PlansRepository: all SQL operations, types, cycle detection                   |
+| `packages/gateway/src/routes/plans.ts`            | Hono REST API routes (thin HTTP handler, delegates to PlanService)            |
+| `packages/gateway/src/tools/plan-tools.ts`        | AI agent tool definitions and execution handlers                              |
+| `packages/gateway/src/db/seeds/plans-seed.ts`     | Database seed with example plans                                              |
+| `packages/gateway/scripts/seed-triggers-plans.ts` | API-based seed script for triggers and plans                                  |
+| `packages/gateway/src/db/schema.ts`               | SQL schema definitions (lines 442-503)                                        |

@@ -132,7 +132,6 @@ packages/
 │   ├── costs/          # Cost calculation
 │   ├── credentials/    # Credential management
 │   ├── crypto/         # Keychain, signing, vault
-│   ├── data-gateway/   # Data gateway
 │   ├── edge/           # IoT/edge device delegation
 │   ├── events/         # EventSystem, EventBus, HookBus, ScopedBus
 │   ├── memory/         # Secure memory
@@ -403,7 +402,6 @@ packages/core/src/
 │   ├── memory-injector.ts    # Context-aware prompt injection
 │   ├── prompt-composer.ts    # Dynamic system prompt composition
 │   ├── permissions.ts       # Permission levels & tool categories
-│   ├── code-generator.ts     # Sandbox code execution
 │   ├── tool-config.ts        # Tool groups and enabled tools
 │   ├── tool-validation.ts    # Anti-hallucination validation
 │   ├── tool-namespace.ts     # Tool name qualification (core., custom., etc.)
@@ -1378,12 +1376,6 @@ Agent souls can be assigned a `workspaceId` which resolves to a dedicated folder
 ### Crew Orchestration
 
 ```
-CrewManager
-  │
-  ├── createCrew(soulIds)
-  ├── addMember(crewId, soulId)
-  └── getCrew(crewId) → AgentCrew
-
 Crew Tools (CREW_TOOLS):
   ├── get_crew_members      — List crew members
   ├── delegate_task         — Assign task to member

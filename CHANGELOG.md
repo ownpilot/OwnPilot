@@ -27,6 +27,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Cheaper long conversations** — requests now keep a stable prefix, so providers can serve most of the history from their cache. History is capped at 60K tokens and older messages are summarized automatically, in web chat, channels and autonomous agents.
+- **Channels** — conversations continue after a restart, and agents get everyday tools directly and the rest through search.
+- **Model catalog** resynced from models.dev; the default model changes for 168 providers.
+
+### Removed
+
+- `@ownpilot/core` exports that nothing used: `AgentOrchestrator`, `AgentBuilder`, `MultiAgentOrchestrator`, `CodeGenerator`, `ProviderRouter`, `PROVIDER_PRESETS`, `CrewManager`, the memory oversight tools and the `@ownpilot/core/data-gateway` entry point.
+
 ### Security
 
 - **Sandbox memory limits enforced** — dynamic tools and LLM-generated agentic/trigger code can run on a Worker-thread sandbox that enforces `maxMemory` (the in-process vm path could not). Opt in per-tool with `OWNPILOT_TOOL_SANDBOX=worker`.

@@ -9,15 +9,10 @@ This document provides a comprehensive reference for the OwnPilot agent system. 
 1. [Overview](#overview)
 2. [Core Classes](#core-classes)
    - [Agent](#agent)
-   - [AgentOrchestrator](#agentorchestrator)
-   - [AgentBuilder](#agentbuilder)
-   - [MultiAgentOrchestrator](#multiagentorchestrator)
 3. [Agent Configuration](#agent-configuration)
    - [AgentConfig (Agent class)](#agentconfig-agent-class)
-   - [AgentConfig (Orchestrator)](#agentconfig-orchestrator)
 4. [Execution Lifecycle](#execution-lifecycle)
    - [Agent Tool-Calling Loop](#agent-tool-calling-loop)
-   - [Orchestrator Execution Loop](#orchestrator-execution-loop)
    - [Streaming Execution](#streaming-execution)
    - [Cancellation](#cancellation)
 5. [Prompt Composition](#prompt-composition)
@@ -36,21 +31,18 @@ This document provides a comprehensive reference for the OwnPilot agent system. 
    - [IProvider Interface](#iprovider-interface)
    - [Built-in Providers](#built-in-providers)
    - [FallbackProvider](#fallbackprovider)
-   - [ProviderRouter](#providerrouter)
-9. [Code Generator](#code-generator)
-10. [Tool System](#tool-system)
-    - [Tool Definition](#tool-definition)
-    - [Tool Registry](#tool-registry)
-    - [Meta-Tools](#meta-tools)
-    - [Tool Categories](#tool-categories)
-11. [Planning System](#planning-system)
-12. [Gateway Integration](#gateway-integration)
+9. [Tool System](#tool-system)
+   - [Tool Definition](#tool-definition)
+   - [Tool Registry](#tool-registry)
+   - [Meta-Tools](#meta-tools)
+   - [Tool Categories](#tool-categories)
+10. [Gateway Integration](#gateway-integration)
     - [Database Schema](#database-schema)
     - [REST API](#rest-api)
     - [Agent Lifecycle in the Gateway](#agent-lifecycle-in-the-gateway)
     - [Default Agents](#default-agents)
-13. [Type Reference](#type-reference)
-14. [File Map](#file-map)
+11. [Type Reference](#type-reference)
+12. [File Map](#file-map)
 
 ---
 
@@ -64,12 +56,7 @@ The OwnPilot agent system is a modular, multi-provider AI framework that support
 | `packages/gateway` | HTTP API (Hono), database persistence, tool executor wiring, agent lifecycle management |
 | `packages/ui`      | React frontend for agent configuration and chat                                         |
 
-The system provides two parallel agent abstractions:
-
-1. **Agent class** (`agent.ts`) -- the production runtime used by the gateway. It manages conversation memory, a tool registry, streaming, and a turn-based tool-calling loop with approval callbacks.
-2. **AgentOrchestrator class** (`orchestrator.ts`) -- an event-driven orchestrator with an iteration-based loop, streaming generator, and memory injection support. It also provides the `AgentBuilder` fluent API and the `MultiAgentOrchestrator` for team-based agent coordination.
-
-Both abstractions follow the same fundamental pattern: send messages to an LLM, check if the response contains tool calls, execute the tools, feed the results back, and repeat until the LLM produces a final text response.
+The **Agent class** (`agent.ts`) is the runtime. It sends messages to an LLM, runs the tools the response asks for, feeds the results back, and repeats until the LLM answers with text. It owns the conversation memory, the tool registry, streaming and approval callbacks.
 
 ---
 
@@ -142,123 +129,6 @@ class Agent {
 
 ---
 
-### AgentOrchestrator
-
-**File:** `packages/core/src/agent/orchestrator.ts`
-
-An event-driven orchestrator that manages an execution context (`OrchestratorContext`) through an iteration loop.
-
-```typescript
-class AgentOrchestrator extends EventEmitter {
-  constructor(config: AgentConfig);
-
-  // Configuration
-  getConfig(): AgentConfig;
-  updateConfig(updates: Partial<AgentConfig>): void;
-  setToolRegistry(registry: ToolRegistry): void;
-
-  // Execution
-  execute(
-    userMessage: string,
-    history?: Message[],
-    metadata?: Record<string, unknown>
-  ): Promise<OrchestratorContext>;
-  stream(
-    userMessage: string,
-    history?: Message[],
-    metadata?: Record<string, unknown>
-  ): AsyncGenerator<AgentStep, OrchestratorContext>;
-
-  // Control
-  cancel(): void;
-  getCurrentExecution(): OrchestratorContext | null;
-}
-```
-
-**Events emitted:**
-
-| Event       | Payload                             | When                                                              |
-| ----------- | ----------------------------------- | ----------------------------------------------------------------- |
-| `step`      | `(step: AgentStep, context)`        | Each processing step (thinking, tool_call, tool_result, response) |
-| `tool_call` | `(record: ToolCallRecord, context)` | After each tool execution completes                               |
-| `iteration` | `(iteration: number, context)`      | At the start of each loop iteration                               |
-| `complete`  | `(context)`                         | When execution finishes successfully                              |
-| `error`     | `(error: Error, context)`           | When execution fails                                              |
-
-**Default parameters:**
-
-| Parameter       | Default |
-| --------------- | ------- |
-| `maxIterations` | 10      |
-| `maxTokens`     | 4096    |
-| `temperature`   | 0.7     |
-| `verbose`       | false   |
-
----
-
-### AgentBuilder
-
-**File:** `packages/core/src/agent/orchestrator.ts` (line 609)
-
-A fluent builder API for constructing `AgentOrchestrator` instances.
-
-```typescript
-import { createAgent } from './orchestrator.js';
-
-const agent = createAgent()
-  .name('Research Agent')
-  .description('Performs web research')
-  .systemPrompt('You are a research agent...')
-  .provider(myProvider)
-  .model('gpt-4o')
-  .tool(searchDefinition, searchExecutor)
-  .maxIterations(20)
-  .maxTokens(8192)
-  .temperature(0.5)
-  .verbose()
-  .build();
-```
-
-The `build()` method validates that `name`, `systemPrompt`, `provider`, and `model` are all set, then returns a configured `AgentOrchestrator`.
-
----
-
-### MultiAgentOrchestrator
-
-**File:** `packages/core/src/agent/orchestrator.ts` (line 752)
-
-Coordinates multiple agents organized into teams. Each team has a router function that selects the appropriate agent for a given message.
-
-```typescript
-class MultiAgentOrchestrator extends EventEmitter {
-  registerTeam(team: AgentTeam): void;
-  setDefaultTeam(teamName: string): void;
-  execute(
-    message: string,
-    teamName?: string,
-    context?: Record<string, unknown>
-  ): Promise<OrchestratorContext>;
-  getTeams(): string[];
-  getAgents(teamName: string): string[];
-}
-
-interface AgentTeam {
-  name: string;
-  agents: Map<string, AgentOrchestrator>;
-  router: (message: string, context: Record<string, unknown>) => string;
-  sharedContext: Record<string, unknown>;
-}
-```
-
-**Execution flow:**
-
-1. Look up the team (by name or default).
-2. Call the team's `router` function with the user message and merged context.
-3. The router returns the name of the agent that should handle the request.
-4. That agent's `execute()` is called with the message and the team's shared context.
-
----
-
 ## Agent Configuration
 
 ### AgentConfig (Agent class)
@@ -277,33 +147,6 @@ interface AgentConfig {
   memory?: MemoryConfig;
 }
 ```
-
-### AgentConfig (Orchestrator)
-
-Defined in `packages/core/src/agent/orchestrator.ts`:
-
-```typescript
-interface AgentConfig {
-  name: string;
-  description?: string;
-  systemPrompt: string;
-  provider: LLMProvider;
-  model: string;
-  tools: ToolDefinition[];
-  toolExecutors: Map<string, ToolExecutor>;
-  maxIterations?: number; // Default: 10
-  maxTokens?: number; // Default: 4096
-  temperature?: number; // Default: 0.7
-  verbose?: boolean;
-  userId?: string;
-  memoryOptions?: Omit<MemoryInjectionOptions, 'userId' | 'tools'>;
-  enableDynamicPrompts?: boolean;
-}
-```
-
-When `enableDynamicPrompts` is `true` and `userId` is provided, the orchestrator uses `injectMemoryIntoPrompt` to enhance the system prompt with user profile data, custom instructions, tool descriptions, and time context before each execution.
-
----
 
 ## Execution Lifecycle
 
@@ -350,41 +193,6 @@ The `Agent.processConversation()` method implements the following loop:
 - Tool calls are detected by checking `response.toolCalls` array presence regardless of `finishReason`. Some providers (notably Google) return `stop` even when tool calls are present.
 - Rejected tool calls produce an error result message that is fed back to the LLM so it can adapt.
 - The `isProcessing` state flag prevents concurrent `chat()` calls on the same agent.
-
-### Orchestrator Execution Loop
-
-The `AgentOrchestrator.runExecutionLoop()` follows a similar pattern but operates on a mutable `OrchestratorContext`:
-
-```
-1. Create execution context with unique ID, status = 'running'
-2. Compose system prompt (with optional memory injection)
-3. Build initial messages: [system, ...history, user]
-
-4. WHILE iteration < maxIterations AND not aborted:
-   a. Increment iteration counter
-   b. Emit 'iteration' event
-   c. Call provider.complete() with current messages
-
-   d. IF response has tool calls:
-        i.   Convert OpenAI-format tool calls to internal format
-        ii.  Add assistant message with tool calls
-        iii. Execute each tool sequentially via executeToolCall()
-        iv.  Add tool result messages
-        v.   Record ToolCallRecord with timing and success status
-        vi.  Emit 'tool_call' event for each
-        vii. CONTINUE loop
-
-   e. IF no tool calls:
-        i.   Add assistant message
-        ii.  Set context.response
-        iii. BREAK loop
-
-5. If max iterations hit without response, extract last content or '[Max iterations reached]'
-6. Set context.status = 'completed' or 'failed'
-7. Emit 'complete' or 'error' event
-```
-
-**Key difference from the Agent class:** The orchestrator executes tools sequentially rather than in parallel, and it uses an event-emitter pattern instead of callbacks.
 
 ### Streaming Execution
 
@@ -819,86 +627,6 @@ class FallbackProvider implements IProvider {
 - Do NOT fallback on API key errors or validation errors (they would fail everywhere).
 - Unknown errors: attempt fallback.
 
-### ProviderRouter
-
-**File:** `packages/core/src/agent/providers/router.ts`
-
-Smart routing between providers based on cost, speed, quality, and capability requirements.
-
-```typescript
-class ProviderRouter {
-  constructor(config?: RouterConfig);
-  getAvailableProviders(): ResolvedProviderConfig[];
-  selectProvider(criteria?, strategy?): Result<RoutingResult, Error>;
-  complete(request, criteria?, strategy?): Promise<Result<CompletionResponse & { routingInfo }, Error>>;
-  stream(request, criteria?, strategy?): AsyncGenerator<...>;
-  completeWithFallback(request, criteria?): Promise<Result<... & { attempts: string[] }, Error>>;
-  estimateCost(inputTokens, outputTokens, criteria?, strategy?): Result<{ estimatedCost }, Error>;
-}
-```
-
-**Routing strategies:**
-
-| Strategy   | Behavior                                                |
-| ---------- | ------------------------------------------------------- |
-| `cheapest` | Select the lowest-cost model with required capabilities |
-| `fastest`  | Select the lowest-latency model                         |
-| `smartest` | Select the highest-quality model for complex reasoning  |
-| `balanced` | Balance cost and quality (default)                      |
-| `fallback` | Try providers in priority order until one succeeds      |
-
-Default fallback order: `anthropic -> openai -> google -> deepseek -> groq`
-
-Provider instances are cached to avoid repeated initialization.
-
----
-
-## Code Generator
-
-**File:** `packages/core/src/agent/code-generator.ts`
-
-AI-driven code generation with sandbox execution support.
-
-```typescript
-class CodeGenerator {
-  constructor(config?: Partial<CodeGeneratorConfig>);
-  setLLMProvider(provider: CodeLLMProvider): void;
-  generate(request: CodeGenerationRequest): Promise<CodeGenerationResponse>;
-  execute(code: string, language: CodeLanguage, options?): Promise<CodeExecutionResult>;
-  validateCode(code: string, language: CodeLanguage): { valid: boolean; errors: string[] };
-  isExecutable(language: CodeLanguage): boolean;
-  saveSnippet(userId, snippet): CodeSnippet;
-  getSnippets(userId, filter?): CodeSnippet[];
-  getStats(userId?): ExecutionStats;
-}
-```
-
-**Supported languages:** `javascript`, `typescript`, `python`, `shell`, `sql`, `html`, `css`, `json`, `markdown`
-
-**Executable languages (sandbox):** `javascript`, `typescript` only
-
-**Code validation checks:**
-
-- Maximum code length (default: 50,000 characters)
-- Language-specific validation (JavaScript/TypeScript)
-- Dangerous pattern detection:
-  - `process.exit`
-  - `require('child_process')`
-  - `require('fs')`
-  - `eval()`
-  - `Function()`
-  - Dynamic `import()`
-
-**Sandbox defaults:**
-
-- Allowed: timers, crypto
-- Denied: network, env, spawn, fs read, fs write
-- Resource limits: 64MB memory, 30s CPU time, 30s execution timeout
-
-When no LLM provider is configured, the generator falls back to built-in code templates for common patterns (Fibonacci, factorial, prime checks, sorting, date formatting, array utilities).
-
----
-
 ## Tool System
 
 ### Tool Definition
@@ -972,44 +700,6 @@ The system organizes tools into these categories:
 | Goals           | `create_goal`, `list_goals`, `update_goal`, `decompose_goal`, `get_next_actions`, ...              |
 | Dynamic Tools   | `create_tool`, `list_custom_tools`, `delete_custom_tool`, `toggle_custom_tool`                     |
 | Utilities       | `get_current_datetime`, `calculate`, `convert_units`, `generate_uuid`, `regex`, `format_json`, ... |
-
----
-
-## Planning System
-
-**File:** `packages/core/src/agent/orchestrator.ts` (line 820)
-
-The planning system decomposes complex goals into executable step sequences.
-
-```typescript
-interface Plan {
-  goal: string;
-  steps: PlanStep[];
-  status: 'pending' | 'in_progress' | 'completed' | 'failed';
-  currentStep: number;
-}
-
-interface PlanStep {
-  id: number;
-  description: string;
-  toolName?: string;
-  toolArgs?: Record<string, unknown>;
-  dependsOn: number[];
-  status: 'pending' | 'in_progress' | 'completed' | 'skipped' | 'failed';
-  result?: unknown;
-}
-```
-
-**`createPlanningPrompt(goal, availableTools)`** generates a prompt that instructs the LLM to decompose a goal into numbered steps, specifying which tool to use for each and listing dependencies.
-
-**`parsePlan(response)`** extracts the JSON plan from the LLM's response using regex matching.
-
-Additionally, the gateway provides plan management tools:
-
-- `create_plan(name, goal)` -- create a new plan
-- `add_plan_step(plan_id, order, type, name, ...)` -- add steps (types: `tool_call`, `llm_decision`, `user_input`, `condition`, `parallel`, `loop`)
-- `execute_plan(plan_id)` -- execute with dependency resolution, retry with exponential backoff, deadlock detection
-- `pause_plan`, `delete_plan`, `list_plans`, `get_plan_details`
 
 ---
 
@@ -1294,13 +984,11 @@ interface TokenUsage {
 | File                                                     | Contents                                                                                      |
 | -------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
 | `packages/core/src/agent/agent.ts`                       | `Agent` class, `createAgent()`, `createSimpleAgent()`                                         |
-| `packages/core/src/agent/orchestrator.ts`                | `AgentOrchestrator`, `AgentBuilder`, `MultiAgentOrchestrator`, `Plan`, planning utilities     |
 | `packages/core/src/agent/types.ts`                       | All TypeScript interfaces and type definitions                                                |
 | `packages/core/src/agent/provider.ts`                    | `IProvider`, `BaseProvider`, `OpenAIProvider`, `AnthropicProvider`, `createProvider()`        |
 | `packages/core/src/agent/providers/google.ts`            | `GoogleProvider` (native Gemini SDK)                                                          |
 | `packages/core/src/agent/providers/openai-compatible.ts` | `OpenAICompatibleProvider` for third-party providers                                          |
 | `packages/core/src/agent/providers/fallback.ts`          | `FallbackProvider` with automatic provider failover                                           |
-| `packages/core/src/agent/providers/router.ts`            | `ProviderRouter` with strategy-based selection                                                |
 | `packages/core/src/agent/providers/configs/`             | Provider config loader and sync logic                                                         |
 | `data/providers/`                                        | Provider JSON configuration files (100+), synced from models.dev                              |
 | `packages/core/src/events/`                              | EventBus -- typed event system with wildcard subscriptions for agent, tool, and system events |
@@ -1308,7 +996,6 @@ interface TokenUsage {
 | `packages/core/src/agent/memory-injector.ts`             | `MemoryInjector`, `injectMemoryIntoPrompt()`, `createEnhancedAgentPrompt()`                   |
 | `packages/core/src/agent/memory.ts`                      | `ConversationMemory`, `createMemory()`                                                        |
 | `packages/core/src/agent/permissions.ts`                 | `PermissionChecker`, permission levels, categories, policies                                  |
-| `packages/core/src/agent/code-generator.ts`              | `CodeGenerator`, sandbox execution, code validation                                           |
 | `packages/core/src/agent/tools.ts`                       | `ToolRegistry`, `registerCoreTools()`                                                         |
 | `packages/core/src/agent/tools/index.ts`                 | All tool exports, `registerAllTools()`, `TOOL_CATEGORIES`, `TOOL_SETS`                        |
 | `packages/core/src/agent/tools/dynamic-tools.ts`         | Meta-tools: `search_tools`, `get_tool_help`, `use_tool`, `create_tool`                        |
@@ -1316,7 +1003,6 @@ interface TokenUsage {
 | `packages/core/src/agent/tools/tool-limits.ts`           | Maximum parameter limits for list-returning tools                                             |
 | `packages/core/src/agent/retry.ts`                       | `withRetry()` exponential backoff utility                                                     |
 | `packages/core/src/agent/debug.ts`                       | Request/response logging, payload breakdown                                                   |
-| `packages/core/src/agent/presets.ts`                     | Agent presets                                                                                 |
 | `packages/gateway/src/routes/agents.ts`                  | Agent CRUD routes, runtime agent creation, tool registration, caching                         |
 | `packages/gateway/src/db/repositories/agents.ts`         | `AgentsRepository` database access                                                            |
 | `packages/gateway/src/db/seeds/default-agents.ts`        | Default agent loader from JSON                                                                |

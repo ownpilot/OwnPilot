@@ -49,9 +49,6 @@ export * from './services/index.js';
 // Cost Tracking
 export * from './costs/index.js';
 
-// Data Gateway
-export * from './data-gateway/index.js';
-
 // User Workspace Isolation
 export * from './workspace/index.js';
 
