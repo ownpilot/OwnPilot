@@ -52,6 +52,8 @@ const editor = vi.hoisted(() => ({
   setVariables: () => {},
   setHasUnsavedChanges: () => {},
   setShowVersions: () => {},
+  setShowTemplates: vi.fn(),
+  applyDefinition: vi.fn(),
   toast: { success: () => {}, error: () => {} },
 }));
 
@@ -62,6 +64,13 @@ vi.mock('../components/workflows/WorkflowVersionsPanel', () => ({
     captured.restore = p.onRestore;
     return <div>versions-panel</div>;
   },
+}));
+vi.mock('../components/workflows/TemplateGallery', () => ({
+  TemplateGallery: (p: { onUseTemplate: (t: unknown) => void }) => (
+    <button onClick={() => p.onUseTemplate({ name: 'T', definition: { nodes: [], edges: [] } })}>
+      use-template
+    </button>
+  ),
 }));
 vi.mock('../components/workflows/ToolPalette', () => ({
   ToolPalette: () => <div>workflow-tool-list</div>,
@@ -86,6 +95,8 @@ beforeEach(() => {
   editor.edges = [];
   editor.nodeIdCounter.current = 3;
   captured.restore = null;
+  editor.showTemplates = false;
+  editor.setShowTemplates.mockClear();
 });
 
 afterEach(cleanup);
@@ -144,5 +155,19 @@ describe('WorkflowEditorPage', () => {
     render(<WorkflowEditorPage />);
     captured.restore!({ nodes: [node('node_1')], edges: [], variables: {} });
     expect(editor.nodeIdCounter.current).toBe(10);
+  });
+
+  it.each([true, false])('closes the templates only when one was applied (%s)', async (applied) => {
+    editor.showTemplates = true;
+    editor.applyDefinition.mockResolvedValue(applied);
+    const c = render(<WorkflowEditorPage />);
+    await vi.waitFor(() => expect(hasText(c, 'use-template')).toBe(true));
+    const button = [...c.querySelectorAll('button')].find((b) => b.textContent === 'use-template')!;
+    await act(async () => button.click());
+    expect(editor.applyDefinition).toHaveBeenCalledWith(
+      { nodes: [], edges: [] },
+      'Template "T" applied'
+    );
+    expect(editor.setShowTemplates).toHaveBeenCalledTimes(applied ? 1 : 0);
   });
 });

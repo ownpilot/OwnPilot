@@ -25,7 +25,7 @@ import { NodeSearchPalette } from '../components/workflows/NodeSearchPalette';
 import { VariablesPanel } from '../components/workflows/VariablesPanel';
 import { WorkflowVersionsPanel } from '../components/workflows/WorkflowVersionsPanel';
 import { InputParametersPanel } from '../components/workflows/InputParametersPanel';
-import type { WorkflowDefinition } from '../components/workflows/workflowDefinition';
+import { maxNodeNumber, type WorkflowDefinition } from '../components/workflows/workflowDefinition';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { useWorkflowEditor } from './workflows/useWorkflowEditor';
 import { WorkflowEditorToolbar } from './workflows/WorkflowEditorToolbar';
@@ -235,10 +235,10 @@ function WorkflowEditorInner() {
                 // counter (an older version can hold higher node_N ids, and a
                 // stale counter hands out duplicates) and restore edge labels.
                 // Never lower it — undo can bring the pre-restore nodes back.
-                editor.nodeIdCounter.current = restoredNodes.reduce((max, n) => {
-                  const num = parseInt(n.id.replace('node_', ''), 10);
-                  return isNaN(num) ? max : Math.max(max, num);
-                }, editor.nodeIdCounter.current);
+                editor.nodeIdCounter.current = Math.max(
+                  editor.nodeIdCounter.current,
+                  maxNodeNumber(restoredNodes)
+                );
                 editor.setNodes(restoredNodes);
                 editor.setEdges(
                   (data.edges as Edge[]).map((e) => ({
@@ -282,34 +282,11 @@ function WorkflowEditorInner() {
         <Suspense fallback={null}>
           <TemplateGallery
             onUseTemplate={async (template) => {
-              const { convertDefinitionToReactFlow } =
-                await import('../components/workflows/workflowDefinition');
-              const {
-                nodes: rfNodes,
-                edges: rfEdges,
-                skippedNodes,
-              } = convertDefinitionToReactFlow(
+              const applied = await editor.applyDefinition(
                 template.definition as WorkflowDefinition,
-                editor.toolNames
+                `Template "${template.name}" applied`
               );
-              if (skippedNodes.length > 0) {
-                editor.toast.error(`Skipped unknown node(s): ${skippedNodes.join(', ')}`);
-              }
-              const styledEdges = rfEdges.map((e) => ({
-                ...e,
-                ...getEdgeLabelProps(e.sourceHandle),
-              }));
-              const maxId = rfNodes.reduce((max, n) => {
-                const num = parseInt(n.id.replace('node_', ''), 10);
-                return isNaN(num) ? max : Math.max(max, num);
-              }, 0);
-              editor.nodeIdCounter.current = maxId;
-              editor.setNodes(rfNodes);
-              editor.setEdges(styledEdges);
-              if (template.definition.name) editor.setWorkflowName(template.definition.name);
-              editor.setHasUnsavedChanges(true);
-              editor.setShowTemplates(false);
-              editor.toast.success(`Template "${template.name}" applied`);
+              if (applied) editor.setShowTemplates(false);
             }}
             onClose={() => editor.setShowTemplates(false)}
           />

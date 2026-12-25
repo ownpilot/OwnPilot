@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- The workflow copilot no longer sends the token or password of an HTTP Request node to the model, and an exported workflow file no longer holds them. Values that are `{{templates}}` stay. An imported workflow needs its secrets typed in again.
 - A workflow node whose output alias was the id of an approval node made the workflow skip that approval.
 - When an approval could not be asked for, a workflow with an error handler that continues ran the nodes after it. They are skipped now.
 - minimatch 11.0.12 and glob 14.0.9 close four reports of moderate severity about file patterns.
@@ -50,6 +51,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Applying an answer of the workflow copilot no longer removes API keys, tokens and the maximum response size from the nodes. A node that now calls another host or provider does not get the old secret. Applying, importing or using a template can be undone, and a template asks before it replaces your nodes.
 - Workflow editor: a tool test run or a late list of models no longer overwrites what was typed in the meantime.
 - Workflow editor: selecting another approval, claw or sub-workflow node kept the values of the previous one, and typing wrote them into the new node.
 - Workflow editor: undo takes back a whole edit of a field instead of one letter.

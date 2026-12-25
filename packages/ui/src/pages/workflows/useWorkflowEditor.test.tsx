@@ -247,4 +247,49 @@ describe('useWorkflowEditor', () => {
     await step(() => ed.current!.handleExecute(false));
     expect(db.executes).toBe(2);
   });
+
+  it('a copilot answer keeps the secrets of the workflow and can be undone', async () => {
+    const auth = { authType: 'bearer', authToken: 'sk-secret' };
+    const call = {
+      id: 'node_7',
+      type: 'httpRequestNode',
+      position: { x: 0, y: 0 },
+      data: { label: 'Call', method: 'GET', url: 'https://api.example.com/a', ...auth },
+    };
+    seed([manualTrigger, call]);
+    const ref = await mountEditor();
+    const { buildWorkflowDefinition } =
+      await import('../../components/workflows/workflowDefinition');
+    const definition = buildWorkflowDefinition('New', ref.current!.nodes);
+    definition.nodes = definition.nodes.map((n) => ({ ...n, id: n.id, label: 'Changed' }));
+
+    await step(() => ref.current!.handleApplyWorkflow(definition));
+    expect(ref.current!.nodes[1]!.data).toMatchObject({ label: 'Changed', authToken: 'sk-secret' });
+
+    await step(() =>
+      ref.current!.handleImportWorkflow({ nodes: [definition.nodes[0]], edges: [] })
+    );
+    expect(ref.current!.nodes).toHaveLength(1);
+    expect(ref.current!.nodeIdCounter.current).toBe(7); // undo brings node_7 back
+
+    await step(() =>
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true })
+      )
+    );
+    expect(ref.current!.nodes[1]!.data).toMatchObject({ label: 'Changed' });
+  });
+
+  it('adds a node of every kind, and only one trigger', async () => {
+    seed([manualTrigger]);
+    const ref = await mountEditor();
+    for (const type of ['triggerNode', 'errorHandlerNode', 'errorHandlerNode', 'switchNode'])
+      await step(() => ref.current!.handleAddNode(type));
+    expect(ref.current!.nodes.map((n) => `${n.id} ${n.type}`)).toEqual([
+      'node_1 triggerNode',
+      'node_2 errorHandlerNode',
+      'node_3 switchNode',
+    ]);
+    expect(ref.current!.nodes[2]!.data).toMatchObject({ cases: [{ label: 'case_1', value: '' }] });
+  });
 });

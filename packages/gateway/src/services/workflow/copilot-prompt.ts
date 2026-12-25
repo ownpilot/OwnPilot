@@ -626,7 +626,7 @@ export async function buildCopilotSystemPrompt(
   if (currentWorkflow) {
     const json = JSON.stringify(currentWorkflow, null, 2);
     parts.push(
-      `\n\n## Current Workflow\nThe user has an existing workflow. Modify it based on their request.\n**IMPORTANT**: Keep the existing trigger node (node_1) EXACTLY as-is — do NOT add a second trigger or change its type unless the user explicitly asks. Preserve all existing node IDs.\n\`\`\`json\n${json}\n\`\`\``
+      `\n\n## Current Workflow\nThe user has an existing workflow. Modify it based on their request.\n**IMPORTANT**: Keep the existing trigger node (node_1) EXACTLY as-is — do NOT add a second trigger or change its type unless the user explicitly asks. Preserve all existing node IDs.\nKeys, tokens and passwords are hidden from you: an \`auth\` without its \`token\` or \`password\` is complete, so keep it as it is and never fill in a made-up value.\n\`\`\`json\n${json}\n\`\`\``
     );
   }
 

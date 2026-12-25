@@ -14,7 +14,14 @@ import { workflowsApi, toolsApi } from '../../api';
 import type { Workflow } from '../../api';
 import type { ToolNodeType } from '../../components/workflows/ToolNode';
 import type { TriggerNodeData } from '../../components/workflows/TriggerNode';
-import type { WorkflowDefinition } from '../../components/workflows/workflowDefinition';
+import { NODE_KINDS } from '../../components/workflows/node-kinds';
+import {
+  convertDefinitionToReactFlow,
+  maxNodeNumber,
+  parseWorkflowDefinition,
+  restoreHiddenFields,
+  type WorkflowDefinition,
+} from '../../components/workflows/workflowDefinition';
 import { useToast } from '../../components/ToastProvider';
 import { useDialog } from '../../components/ConfirmDialog';
 import { getEdgeLabelProps } from './shared';
@@ -210,43 +217,11 @@ export function useWorkflowEditor() {
 
         // Convert stored nodes to ReactFlow nodes
         const rfNodes: Node[] = wf.nodes.map((n) => {
-          if (
-            n.type === 'triggerNode' ||
-            n.type === 'llmNode' ||
-            n.type === 'conditionNode' ||
-            n.type === 'codeNode' ||
-            n.type === 'transformerNode' ||
-            n.type === 'forEachNode' ||
-            n.type === 'httpRequestNode' ||
-            n.type === 'delayNode' ||
-            n.type === 'switchNode' ||
-            n.type === 'errorHandlerNode' ||
-            n.type === 'subWorkflowNode' ||
-            n.type === 'approvalNode' ||
-            n.type === 'stickyNoteNode' ||
-            n.type === 'notificationNode' ||
-            n.type === 'parallelNode' ||
-            n.type === 'mergeNode' ||
-            n.type === 'dataStoreNode' ||
-            n.type === 'schemaValidatorNode' ||
-            n.type === 'filterNode' ||
-            n.type === 'mapNode' ||
-            n.type === 'aggregateNode' ||
-            n.type === 'webhookResponseNode' ||
-            n.type === 'clawNode'
-          ) {
-            return {
-              id: n.id,
-              type: n.type,
-              position: n.position,
-              data: n.data as Record<string, unknown>,
-            };
-          }
           // Keep every stored field: rebuilding the data from toolName/toolArgs/label/description
           // dropped outputAlias / retryCount / timeoutMs, and the next save erased them.
           return {
             id: n.id,
-            type: 'toolNode',
+            type: n.type in NODE_KINDS ? n.type : 'toolNode',
             position: n.position,
             data: { ...(n.data as Record<string, unknown>) },
           };
@@ -264,12 +239,7 @@ export function useWorkflowEditor() {
         setNodes(rfNodes);
         setEdges(rfEdges);
 
-        // Track max node ID for new node generation
-        const maxId = wf.nodes.reduce((max, n) => {
-          const num = parseInt(n.id.replace('node_', ''), 10);
-          return isNaN(num) ? max : Math.max(max, num);
-        }, 0);
-        nodeIdCounter.current = maxId;
+        nodeIdCounter.current = maxNodeNumber(wf.nodes);
 
         // Initialize undo/redo history
         historyRef.current = [
@@ -323,101 +293,55 @@ export function useWorkflowEditor() {
   );
 
   // ========================================================================
-  // Import workflow from JSON file
+  // Replace the canvas with a definition: from the copilot, a file or a template
   // ========================================================================
+
+  const applyDefinition = useCallback(
+    async (definition: WorkflowDefinition, message: string, sameWorkflow = false) => {
+      if (
+        nodes.length > 0 &&
+        !(await confirm({ message: 'This will replace all current nodes and edges. Continue?' }))
+      )
+        return false;
+
+      const converted = convertDefinitionToReactFlow(definition, toolNames);
+      if (converted.skippedNodes.length > 0) {
+        toast.error(`Skipped unknown node(s): ${converted.skippedNodes.join(', ')}`);
+      }
+
+      pushHistory();
+      // Never lower it: undo can bring the nodes from before back.
+      nodeIdCounter.current = Math.max(nodeIdCounter.current, maxNodeNumber(converted.nodes));
+      setNodes(sameWorkflow ? restoreHiddenFields(converted.nodes, nodes) : converted.nodes);
+      setEdges(converted.edges.map((e) => ({ ...e, ...getEdgeLabelProps(e.sourceHandle) })));
+      if (definition.name) setWorkflowName(definition.name);
+      if (definition.variables) {
+        setVariables(
+          sameWorkflow ? { ...variables, ...definition.variables } : definition.variables
+        );
+      }
+      setHasUnsavedChanges(true);
+      setSelectedNodeId(null);
+      toast.success(message);
+      return true;
+    },
+    [nodes, variables, toolNames, pushHistory, setNodes, setEdges, toast]
+  );
 
   const handleImportWorkflow = useCallback(
     async (json: Record<string, unknown>) => {
-      if (
-        nodes.length > 0 &&
-        !(await confirm({ message: 'This will replace all current nodes and edges. Continue?' }))
-      )
-        return;
-
-      const { convertDefinitionToReactFlow, parseWorkflowDefinition } =
-        await import('../../components/workflows/workflowDefinition');
-      const def = parseWorkflowDefinition(json);
-      if (!def) {
-        toast.error('Invalid workflow file');
-        return;
-      }
-      const {
-        nodes: rfNodes,
-        edges: rfEdges,
-        skippedNodes,
-      } = convertDefinitionToReactFlow(def, toolNames);
-      if (skippedNodes.length > 0) {
-        toast.error(`Skipped unknown node(s): ${skippedNodes.join(', ')}`);
-      }
-
-      const styledEdges = rfEdges.map((e) => ({
-        ...e,
-        ...getEdgeLabelProps(e.sourceHandle),
-      }));
-
-      const maxId = rfNodes.reduce((max, n) => {
-        const num = parseInt(n.id.replace('node_', ''), 10);
-        return isNaN(num) ? max : Math.max(max, num);
-      }, 0);
-      nodeIdCounter.current = maxId;
-
-      setNodes(rfNodes);
-      setEdges(styledEdges);
-      if (def.name) setWorkflowName(def.name);
-      if (def.variables) {
-        setVariables(def.variables);
-      }
-      setHasUnsavedChanges(true);
-      setSelectedNodeId(null);
-      toast.success('Workflow imported from file');
+      const definition = parseWorkflowDefinition(json);
+      if (definition) await applyDefinition(definition, 'Workflow imported from file');
+      else toast.error('Invalid workflow file');
     },
-    [nodes, toolNames, setNodes, setEdges, toast]
+    [applyDefinition, toast]
   );
-
-  // ========================================================================
-  // Apply workflow from Copilot
-  // ========================================================================
 
   const handleApplyWorkflow = useCallback(
     async (definition: WorkflowDefinition) => {
-      if (
-        nodes.length > 0 &&
-        !(await confirm({ message: 'This will replace all current nodes and edges. Continue?' }))
-      )
-        return;
-
-      const { convertDefinitionToReactFlow } =
-        await import('../../components/workflows/workflowDefinition');
-      const {
-        nodes: rfNodes,
-        edges: rfEdges,
-        skippedNodes,
-      } = convertDefinitionToReactFlow(definition, toolNames);
-      if (skippedNodes.length > 0) {
-        toast.error(`Skipped unknown node(s): ${skippedNodes.join(', ')}`);
-      }
-
-      // Apply edge label styling
-      const styledEdges = rfEdges.map((e) => ({
-        ...e,
-        ...getEdgeLabelProps(e.sourceHandle),
-      }));
-
-      // Update node ID counter to max
-      const maxId = rfNodes.reduce((max, n) => {
-        const num = parseInt(n.id.replace('node_', ''), 10);
-        return isNaN(num) ? max : Math.max(max, num);
-      }, 0);
-      nodeIdCounter.current = maxId;
-
-      setNodes(rfNodes);
-      setEdges(styledEdges);
-      if (definition.name) setWorkflowName(definition.name);
-      setHasUnsavedChanges(true);
-      setSelectedNodeId(null);
-      toast.success('Workflow applied from Copilot');
+      await applyDefinition(definition, 'Workflow applied from Copilot', true);
     },
-    [nodes, toolNames, setNodes, setEdges, toast]
+    [applyDefinition]
   );
 
   // ========================================================================
@@ -511,6 +435,7 @@ export function useWorkflowEditor() {
     handleImportWorkflow,
     handleAddNode,
     handleApplyWorkflow,
+    applyDefinition,
     updateNodeData,
     deleteNode,
     addToolNode,
