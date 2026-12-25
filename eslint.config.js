@@ -52,6 +52,23 @@ export default tseslint.config(
     },
   },
   {
+    // The web UI runs in the browser: the rest of core needs Node.js.
+    files: ['packages/ui/src/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '^@ownpilot/core(?!/chat-widgets$)',
+              message: 'The UI can only import @ownpilot/core/chat-widgets.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // Gateway source files: prevent importing tool symbols from
     // '@ownpilot/core/agent'. These are now re-exported from
     // '@ownpilot/core/tools' and should be imported from there.

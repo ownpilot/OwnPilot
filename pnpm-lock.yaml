@@ -454,6 +454,9 @@ importers:
       '@monaco-editor/react':
         specifier: ^4.7.0
         version: 4.7.0(monaco-editor@0.57.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@ownpilot/core':
+        specifier: workspace:*
+        version: link:../core
       '@xterm/addon-fit':
         specifier: ^0.11.0
         version: 0.11.0

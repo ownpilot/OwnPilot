@@ -1,21 +1,11 @@
 import { memo, useMemo, useState } from 'react';
 import { CodeBlock } from './CodeBlock';
 import { ChatMessageWidget } from './ChatMessageWidget';
-import { CHAT_WIDGET_TAG_NAMES } from '../utils/chat-content';
+import { splitChatWidgets } from '@ownpilot/core/chat-widgets';
 
 export { hideIncompleteStreamingWidgets } from '../utils/chat-content';
 
 import { isRemoteImageUrl, isSafeUrl, resolveImageUrl } from './MarkdownContent.url-helpers';
-
-import {
-  isRecord,
-  parseTagAttributes,
-  parseWidgetData,
-  recoverWidgetData,
-  isCalloutLikeFallback,
-  canonicalWidgetName,
-  normalizeWidgetDataShape,
-} from './markdown-widgets';
 
 // =============================================================================
 // ImagePreview — inline thumbnail with lightbox expand
@@ -110,20 +100,6 @@ interface MarkdownTable {
   rows: string[][];
   nextIndex: number;
 }
-
-export interface ParsedWidget {
-  name: string;
-  data: unknown;
-}
-
-interface WidgetTagParts {
-  tagName: string;
-  attrsSource: string;
-  body?: string;
-}
-
-const WIDGET_TAG_PATTERN = CHAT_WIDGET_TAG_NAMES.join('|');
-const WIDGET_TAG_START_REGEX = new RegExp(`<(${WIDGET_TAG_PATTERN})\\b`, 'gi');
 
 export const MarkdownContent = memo(function MarkdownContent({
   content,
@@ -316,175 +292,6 @@ export const MarkdownContent = memo(function MarkdownContent({
     </div>
   );
 
-  const splitWidgetTag = (tag: string): WidgetTagParts | null => {
-    const trimmed = tag.trim();
-    const nameMatch = trimmed.match(/^<([a-zA-Z_][\w.-]*)/);
-    const tagName = nameMatch?.[1];
-    if (!tagName) return null;
-
-    let quote: '"' | "'" | null = null;
-    let escaped = false;
-    let quoteContentIsJson = false;
-    const attrsStart = nameMatch[0].length;
-
-    const isAtTagBoundary = (afterIndex: number): boolean => {
-      let look = afterIndex;
-      while (look < trimmed.length && /\s/.test(trimmed[look] ?? '')) look += 1;
-      if (look >= trimmed.length) return true;
-      if (trimmed[look] === '/' && trimmed[look + 1] === '>') return true;
-      if (trimmed[look] === '>') return true;
-      return false;
-    };
-
-    for (let index = attrsStart; index < trimmed.length; index += 1) {
-      const char = trimmed[index]!;
-      if (quote) {
-        if (escaped) {
-          escaped = false;
-        } else if (char === '\\') {
-          escaped = true;
-        } else if (char === quote) {
-          if (quoteContentIsJson && !isAtTagBoundary(index + 1)) continue;
-          quote = null;
-          quoteContentIsJson = false;
-        }
-        continue;
-      }
-
-      if (char === '"' || char === "'") {
-        quote = char;
-        let look = index + 1;
-        while (look < trimmed.length && /\s/.test(trimmed[look] ?? '')) look += 1;
-        quoteContentIsJson = trimmed[look] === '{' || trimmed[look] === '[';
-        continue;
-      }
-
-      if (char === '/' && trimmed[index + 1] === '>') {
-        return { tagName, attrsSource: trimmed.slice(attrsStart, index).trim() };
-      }
-
-      if (char === '>') {
-        const closingTag = `</${tagName}>`;
-        if (!trimmed.toLowerCase().endsWith(closingTag.toLowerCase())) return null;
-        return {
-          tagName,
-          attrsSource: trimmed.slice(attrsStart, index).trim(),
-          body: trimmed.slice(index + 1, trimmed.length - closingTag.length),
-        };
-      }
-    }
-
-    return null;
-  };
-
-  const parseWidgetTag = (tag: string): ParsedWidget | null => {
-    const parts = splitWidgetTag(tag);
-    if (!parts) return null;
-    const tagName = parts?.tagName.toLowerCase();
-    if (
-      !tagName ||
-      !CHAT_WIDGET_TAG_NAMES.includes(tagName as (typeof CHAT_WIDGET_TAG_NAMES)[number])
-    ) {
-      return null;
-    }
-
-    const attrs = parseTagAttributes(parts.attrsSource);
-    const name =
-      tagName === 'widget'
-        ? canonicalWidgetName(attrs.name ?? attrs.type ?? attrs.widget ?? attrs.kind ?? '')
-        : canonicalWidgetName(tagName);
-    if (!name) return null;
-
-    const dataValue = attrs.data ?? parts.body?.trim();
-    if (!dataValue) return { name, data: {} };
-
-    try {
-      return { name, data: normalizeWidgetDataShape(name, parseWidgetData(dataValue)) };
-    } catch {
-      let data = recoverWidgetData(name, dataValue);
-      if (isRecord(data) && data.error === 'Invalid widget data') {
-        data = { ...data, raw: dataValue };
-      }
-      return {
-        name: isCalloutLikeFallback(data) ? 'callout' : name,
-        data: normalizeWidgetDataShape(name, data),
-      };
-    }
-  };
-
-  const parseWidgetLine = (line: string): ParsedWidget | null => parseWidgetTag(line);
-
-  const findWidgetTagEnd = (text: string, startIndex: number, tagName: string): number => {
-    const lowerText = text.toLowerCase();
-    const closingTag = `</${tagName.toLowerCase()}>`;
-    let quote: '"' | "'" | null = null;
-    let escaped = false;
-    let quoteContentIsJson = false;
-
-    const isAtTagBoundary = (afterIndex: number): boolean => {
-      let look = afterIndex;
-      while (look < text.length && /\s/.test(text[look] ?? '')) look += 1;
-      if (look >= text.length) return true;
-      if (text[look] === '/' && text[look + 1] === '>') return true;
-      if (text[look] === '>') return true;
-      return false;
-    };
-
-    for (let index = startIndex; index < text.length; index += 1) {
-      const char = text[index]!;
-      if (quote) {
-        if (escaped) {
-          escaped = false;
-        } else if (char === '\\') {
-          escaped = true;
-        } else if (char === quote) {
-          // JSON-like values may contain stray apostrophes (e.g. Turkish "09:00'da").
-          // Treat `'` as the closing quote only when followed by a tag boundary.
-          if (quoteContentIsJson && !isAtTagBoundary(index + 1)) {
-            continue;
-          }
-          quote = null;
-          quoteContentIsJson = false;
-        }
-        continue;
-      }
-
-      if (char === '"' || char === "'") {
-        quote = char;
-        let look = index + 1;
-        while (look < text.length && /\s/.test(text[look] ?? '')) look += 1;
-        quoteContentIsJson = text[look] === '{' || text[look] === '[';
-        continue;
-      }
-
-      if (char === '/' && text[index + 1] === '>') return index + 2;
-
-      if (char === '>') {
-        const closingAt = lowerText.indexOf(closingTag, index + 1);
-        return closingAt === -1 ? -1 : closingAt + closingTag.length;
-      }
-    }
-
-    return -1;
-  };
-
-  const findNextWidgetTag = (
-    text: string,
-    startIndex: number
-  ): { start: number; end: number } | null => {
-    WIDGET_TAG_START_REGEX.lastIndex = startIndex;
-    let match: RegExpExecArray | null;
-
-    while ((match = WIDGET_TAG_START_REGEX.exec(text)) !== null) {
-      const tagName = match[1];
-      if (!tagName) continue;
-      const end = findWidgetTagEnd(text, match.index, tagName);
-      if (end !== -1) return { start: match.index, end };
-    }
-
-    return null;
-  };
-
   const renderTextBlocksWithoutWidgets = (text: string, startKey: number): React.ReactElement[] => {
     const lines = text.replace(/\r\n/g, '\n').split('\n');
     const blocks: React.ReactElement[] = [];
@@ -522,14 +329,6 @@ export const MarkdownContent = memo(function MarkdownContent({
         flushParagraph();
         blocks.push(renderTable(table, key++));
         index = table.nextIndex;
-        continue;
-      }
-
-      const widget = parseWidgetLine(trimmed);
-      if (widget) {
-        flushParagraph();
-        blocks.push(<ChatMessageWidget key={key++} name={widget.name} data={widget.data} />);
-        index += 1;
         continue;
       }
 
@@ -641,33 +440,27 @@ export const MarkdownContent = memo(function MarkdownContent({
 
   const renderTextBlocks = (text: string, startKey: number): React.ReactElement[] => {
     const blocks: React.ReactElement[] = [];
-    let lastIndex = 0;
     let key = startKey;
-    let match: ReturnType<typeof findNextWidgetTag>;
 
-    while ((match = findNextWidgetTag(text, lastIndex)) !== null) {
-      if (match.start > lastIndex) {
-        const textBlocks = renderTextBlocksWithoutWidgets(text.slice(lastIndex, match.start), key);
-        blocks.push(...textBlocks);
-        key += textBlocks.length;
+    for (const part of splitChatWidgets(text)) {
+      if (part.type === 'widget' && part.widget) {
+        const { name, data, invalidSource } = part.widget;
+        blocks.push(
+          <ChatMessageWidget
+            key={key++}
+            name={name}
+            data={
+              invalidSource === undefined
+                ? data
+                : { error: 'Invalid widget data', raw: invalidSource }
+            }
+          />
+        );
+        continue;
       }
-
-      const tag = text.slice(match.start, match.end);
-      const widget = parseWidgetTag(tag);
-      if (widget) {
-        blocks.push(<ChatMessageWidget key={key++} name={widget.name} data={widget.data} />);
-      } else {
-        const textBlocks = renderTextBlocksWithoutWidgets(tag, key);
-        blocks.push(...textBlocks);
-        key += textBlocks.length;
-      }
-
-      lastIndex = match.end;
-    }
-
-    if (lastIndex < text.length) {
-      const textBlocks = renderTextBlocksWithoutWidgets(text.slice(lastIndex), key);
+      const textBlocks = renderTextBlocksWithoutWidgets(part.text, key);
       blocks.push(...textBlocks);
+      key += textBlocks.length;
     }
 
     return blocks;

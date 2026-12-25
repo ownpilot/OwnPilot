@@ -131,6 +131,12 @@
         "default": "./dist/costs/index.js"
       }
     },
+    "./chat-widgets": {
+      "import": {
+        "types": "./dist/chat-widgets/index.d.ts",
+        "default": "./dist/chat-widgets/index.js"
+      }
+    },
     "./version": {
       "import": {
         "types": "./dist/version.d.ts",

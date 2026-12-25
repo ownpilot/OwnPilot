@@ -1,59 +1,8 @@
-// Discriminated union for all widget types — enables exhaustive type checking
-export type WidgetType =
-  // Data visualization
-  | 'metric'
-  | 'metrics'
-  | 'metric_grid'
-  | 'stats'
-  | 'table'
-  | 'bar'
-  | 'bar_chart'
-  | 'timeline'
-  // Content display
-  | 'list'
-  | 'checklist'
-  | 'key_value'
-  | 'key_values'
-  | 'facts'
-  | 'details'
-  | 'properties'
-  | 'card'
-  | 'cards'
-  | 'card_grid'
-  | 'step'
-  | 'steps'
-  | 'plan'
-  | 'callout'
-  | 'note'
-  | 'progress'
-  // Code & Media
-  | 'code'
-  | 'code_block'
-  | 'image'
-  | 'images'
-  | 'video'
-  | 'audio'
-  | 'file'
-  | 'files'
-  // Advanced
-  | 'chart'
-  | 'pie_chart'
-  | 'line_chart'
-  | 'map'
-  | 'embed'
-  | 'iframe'
-  | 'html'
-  // Fallback
-  | 'json'
-  | 'raw';
+import type { ChatWidgetName } from '@ownpilot/core/chat-widgets';
+
+export type WidgetType = ChatWidgetName;
 
 export type WidgetTone = 'default' | 'info' | 'success' | 'warning' | 'danger';
-
-export interface BaseWidgetProps {
-  name: WidgetType;
-  data: unknown;
-  tone?: WidgetTone;
-}
 
 /**
  * There is deliberately no per-widget payload interface here.
@@ -66,21 +15,6 @@ export interface BaseWidgetProps {
  * wired up. The authoritative payload examples are in the system prompt
  * (`gateway/src/services/agent/prompt.ts`), which is what the model reads.
  */
-
-// Widget registry entry
-export interface WidgetRegistryEntry {
-  component: React.ComponentType<{ data: unknown; tone?: WidgetTone; title?: string }>;
-  defaultTone?: WidgetTone;
-}
-
-// Normalized parsed widget from chat content
-export interface ParsedWidget {
-  name: WidgetType;
-  data: unknown;
-  tone?: WidgetTone;
-  title?: string;
-  raw?: string;
-}
 
 // Widget component props (internal)
 export interface WidgetProps {

@@ -23,7 +23,9 @@ COPY --chown=node:node packages/ui/package.json ./packages/ui/
 RUN pnpm install --frozen-lockfile --filter @ownpilot/ui...
 
 COPY --chown=node:node tsconfig.base.json ./
+COPY --chown=node:node packages/core/ ./packages/core/
 COPY --chown=node:node packages/ui/ ./packages/ui/
+RUN pnpm --filter @ownpilot/core build
 
 WORKDIR /app/packages/ui
 

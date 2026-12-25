@@ -10,6 +10,7 @@ import {
   Table,
   TrendingUp,
 } from './icons';
+import { canonicalWidgetName, isRecord, normalizeWidgetData } from '@ownpilot/core/chat-widgets';
 import { WidgetShell } from './widgets/WidgetShell';
 import {
   CodeWidget,
@@ -27,10 +28,6 @@ import type { WidgetTone } from './widgets/widget-types';
 interface ChatMessageWidgetProps {
   name: string;
   data: unknown;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function asText(value: unknown): string {
@@ -55,114 +52,6 @@ function warnFallback(widget: string, reason: string, data: unknown): void {
   if (import.meta.env.DEV) {
     console.warn(`[ChatMessageWidget] ${widget} → JsonWidget fallback (${reason})`, data);
   }
-}
-
-function firstArrayValue(record: Record<string, unknown>, keys: string[]): unknown {
-  for (const key of keys) {
-    if (Array.isArray(record[key])) return record[key];
-  }
-  return undefined;
-}
-
-function normalizeRenderableData(name: string, data: unknown): unknown {
-  const parsed = typeof data === 'string' ? parseJsonPayload(data) : data;
-  if (!isRecord(parsed)) return parsed;
-
-  if (
-    name === 'key_value' ||
-    name === 'key_values' ||
-    name === 'facts' ||
-    name === 'details' ||
-    name === 'properties'
-  ) {
-    const items = firstArrayValue(parsed, ['items', 'entries', 'facts', 'properties', 'details']);
-    if (items) return Array.isArray(parsed.items) ? parsed : { ...parsed, items };
-
-    const singleLabel = parsed.key ?? parsed.label ?? parsed.name;
-    const singleValue = parsed.value ?? parsed.text ?? parsed.detail ?? parsed.description;
-    if (
-      (typeof singleLabel === 'string' || typeof singleLabel === 'number') &&
-      (typeof singleValue === 'string' ||
-        typeof singleValue === 'number' ||
-        typeof singleValue === 'boolean')
-    ) {
-      return { title: parsed.title, items: [{ key: singleLabel, value: singleValue }] };
-    }
-
-    const reserved = new Set([
-      'title',
-      'tone',
-      'status',
-      'type',
-      'items',
-      'entries',
-      'facts',
-      'properties',
-      'details',
-    ]);
-    const scalarItems = Object.entries(parsed)
-      .filter(
-        ([key, value]) =>
-          !reserved.has(key) &&
-          (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean')
-      )
-      .map(([key, value]) => ({ key, value }));
-    return scalarItems.length > 0 ? { title: parsed.title, items: scalarItems } : parsed;
-  }
-
-  if (name === 'card' || name === 'cards' || name === 'card_grid') {
-    const items = parsed.items ?? parsed.cards ?? parsed.entries;
-    if (Array.isArray(items) && !Array.isArray(parsed.items)) return { ...parsed, items };
-
-    const hasCardFields = ['title', 'label', 'name', 'detail', 'description', 'body', 'text'].some(
-      (key) => parsed[key] !== undefined
-    );
-    if (hasCardFields && !Array.isArray(parsed.items)) return { items: [parsed] };
-  }
-
-  if (name === 'metric' || name === 'metrics' || name === 'metric_grid' || name === 'stats') {
-    const items = firstArrayValue(parsed, ['items', 'metrics', 'stats', 'values']);
-    return items && !Array.isArray(parsed.items) ? { ...parsed, items } : parsed;
-  }
-
-  if (name === 'list' || name === 'checklist') {
-    const items = firstArrayValue(parsed, [
-      'items',
-      'entries',
-      'list',
-      'tasks',
-      'todos',
-      'recommendations',
-      'suggestions',
-    ]);
-    return items && !Array.isArray(parsed.items) ? { ...parsed, items } : parsed;
-  }
-
-  if (name === 'table') {
-    const rows = firstArrayValue(parsed, ['rows', 'items', 'entries', 'data']);
-    const headers = firstArrayValue(parsed, ['headers', 'columns', 'fields']);
-    const normalized = { ...parsed };
-    if (rows && !Array.isArray(normalized.rows)) normalized.rows = rows;
-    if (headers && !Array.isArray(normalized.headers)) normalized.headers = headers;
-    return normalized;
-  }
-
-  if (name === 'step' || name === 'steps' || name === 'plan') {
-    const items = firstArrayValue(parsed, ['items', 'steps', 'plan', 'tasks']);
-    return items && !Array.isArray(parsed.items) ? { ...parsed, items } : parsed;
-  }
-
-  if (name === 'bar' || name === 'bar_chart') {
-    const items = firstArrayValue(parsed, ['items', 'bars', 'series', 'values']);
-    return items && !Array.isArray(parsed.items) ? { ...parsed, items } : parsed;
-  }
-
-  if (name === 'timeline') {
-    const items = firstArrayValue(parsed, ['items', 'events', 'entries']);
-    return items && !Array.isArray(parsed.items) ? { ...parsed, items } : parsed;
-  }
-
-  return parsed;
 }
 
 function toneClasses(tone: WidgetTone): {
@@ -731,17 +620,15 @@ const WIDGET_NAME_ALLOWED_RE = /[^a-z0-9_]/g;
 
 function sanitizeWidgetName(raw: unknown): string {
   if (typeof raw !== 'string') return '';
-  return raw
-    .trim()
-    .toLowerCase()
-    .replace(/[\s-]+/g, '_')
-    .replace(WIDGET_NAME_ALLOWED_RE, '')
-    .slice(0, WIDGET_NAME_MAX_LEN);
+  return canonicalWidgetName(raw).replace(WIDGET_NAME_ALLOWED_RE, '').slice(0, WIDGET_NAME_MAX_LEN);
 }
 
 export function ChatMessageWidget({ name, data }: ChatMessageWidgetProps) {
   const normalized = sanitizeWidgetName(name);
-  const renderData = normalizeRenderableData(normalized, data);
+  const renderData = normalizeWidgetData(
+    normalized,
+    typeof data === 'string' ? parseJsonPayload(data) : data
+  );
 
   if (isRecord(renderData) && renderData.error === 'Invalid widget data') {
     return <JsonWidget name={normalized || 'widget'} data={renderData} />;
