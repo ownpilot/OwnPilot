@@ -43,6 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The claw stop condition `on_report` never fired.
 - Autonomy settings (level, allowed and blocked tools, budget) were lost at every restart, so a blocked tool became allowed again. "Reset to defaults" reset nothing.
+- The owner of a channel such as Telegram was told to wait for an admin's approval, although they had paired it with `/connect`.
 - Spending limits were lost at every restart, and so was the amount already spent, so a monthly limit started from zero again. Costs > Budget can now also remove a limit and stop model calls when one is reached; before, it only warned. The limit and the spend cover every model call: before, only chat was counted, so agents, triggers, heartbeats and workflows spent money that no limit saw.
 - Pulse settings were not saved either, and Pulse switched itself back on at every start.
 - A chat reloaded into a new agent lost its workspace and code execution instructions.
