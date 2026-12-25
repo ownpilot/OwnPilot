@@ -27,7 +27,6 @@ vi.mock('../components/dashboard', () => ({
   HeartbeatLogsWidget: () => <div>Heartbeats</div>,
   CrewsWidget: () => <div>Crews</div>,
   ClawsWidget: () => <div>Claws</div>,
-  AgenticExecutionsWidget: () => <div>Executions</div>,
 }));
 
 const summary = {

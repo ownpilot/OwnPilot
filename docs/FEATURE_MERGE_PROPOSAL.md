@@ -1,6 +1,6 @@
 # Proposal: fewer ways to run work
 
-Status: proposal, 2026-12-24. Only step 0 is implemented.
+Status: proposal, 2026-12-24. Steps 0 and 1 are implemented.
 
 ## The problem
 
@@ -17,6 +17,8 @@ The target is three ideas a user can tell apart:
 Profiles and teams stay as they are: configuration, not engines (see `AGENT_CONSOLIDATION.md`).
 
 ## 1. Agentic tasks: remove, keep a "Run a task" form
+
+_Done on 2026-12-25. Coding sessions stay on the Code page, which the form links to._
 
 About 6,200 lines of code and 2,100 of tests.
 
@@ -80,6 +82,5 @@ Steps 1, 2 and 4 together remove up to roughly 15,000 lines of code, minus what 
 
 ## Decisions needed
 
-1. Is anyone using `/agentic` or `ownpilot agentic` outside the UI?
-2. May Pulse be off by default for new installations?
-3. Are plan checkpoints and rollback used?
+1. May Pulse be off by default for new installations?
+2. Are plan checkpoints and rollback used?

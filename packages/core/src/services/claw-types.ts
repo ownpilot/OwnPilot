@@ -531,7 +531,15 @@ export interface IClawService {
   deleteClaw(clawId: string, userId: string): Promise<boolean>;
 
   // ---- Session Lifecycle ----
-  startClaw(clawId: string, userId: string): Promise<ClawSession>;
+  /**
+   * Resolves once the claw is running; a single-shot claw first runs to its end
+   * unless `background` is set.
+   */
+  startClaw(
+    clawId: string,
+    userId: string,
+    options?: { background?: boolean }
+  ): Promise<ClawSession>;
   pauseClaw(clawId: string, userId: string): Promise<boolean>;
   resumeClaw(clawId: string, userId: string): Promise<boolean>;
   stopClaw(clawId: string, userId: string): Promise<boolean>;

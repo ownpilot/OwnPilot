@@ -81,6 +81,7 @@ export class ClawManager {
   /** Instances whose stopClawInternal() is in progress (see that method). */
   private stopping = new WeakSet<ManagedClaw>();
   private running = false;
+  private shuttingDown = false;
   private cleanupTimer: ReturnType<typeof setInterval> | null = null;
 
   /**
@@ -126,6 +127,7 @@ export class ClawManager {
   async start(): Promise<void> {
     if (this.running) return;
     this.running = true;
+    this.shuttingDown = false;
 
     const repo = getClawsRepository();
 
@@ -134,7 +136,7 @@ export class ClawManager {
       const interrupted = await repo.getInterruptedSessions();
       for (const { config } of interrupted) {
         try {
-          await this.startClaw(config.id, config.userId);
+          await this.startClaw(config.id, config.userId, { background: true });
           log.info(`Resumed interrupted claw: ${config.name} [${config.id}]`);
         } catch (err) {
           log.error('Failed to resume claw', { clawId: config.id, error: getErrorMessage(err) });
@@ -150,7 +152,7 @@ export class ClawManager {
       for (const config of autoStartConfigs) {
         if (!this.claws.has(config.id)) {
           try {
-            await this.startClaw(config.id, config.userId);
+            await this.startClaw(config.id, config.userId, { background: true });
             log.info(`Auto-started claw: ${config.name} [${config.id}]`);
           } catch (err) {
             log.error('Failed to auto-start claw', {
@@ -187,6 +189,7 @@ export class ClawManager {
   async stop(): Promise<void> {
     if (!this.running) return;
     this.running = false;
+    this.shuttingDown = true;
 
     if (this.cleanupTimer) {
       clearInterval(this.cleanupTimer);
@@ -225,7 +228,16 @@ export class ClawManager {
   // Lifecycle
   // ============================================================================
 
-  async startClaw(clawId: string, userId: string): Promise<ClawSession> {
+  /**
+   * Start a claw. A single-shot claw runs to its end before this resolves, so
+   * claw_spawn_subclaw gets its output; pass `background` to resolve as soon as
+   * it is running. Start errors (not found, already running, limit) still throw.
+   */
+  async startClaw(
+    clawId: string,
+    userId: string,
+    options: { background?: boolean } = {}
+  ): Promise<ClawSession> {
     if (this.claws.has(clawId)) {
       throw new Error(`Claw ${clawId} is already running`);
     }
@@ -252,13 +264,17 @@ export class ClawManager {
 
     this.starting.add(clawId);
     try {
-      return await this.startClawInternal(clawId, userId);
+      return await this.startClawInternal(clawId, userId, options.background ?? false);
     } finally {
       this.starting.delete(clawId);
     }
   }
 
-  private async startClawInternal(clawId: string, userId: string): Promise<ClawSession> {
+  private async startClawInternal(
+    clawId: string,
+    userId: string,
+    background: boolean
+  ): Promise<ClawSession> {
     const repo = getClawsRepository();
     const config = await repo.getById(clawId, userId);
     if (!config) throw new Error(`Claw ${clawId} not found`);
@@ -395,9 +411,23 @@ export class ClawManager {
 
     // Schedule first cycle based on mode
     if (config.mode === 'single-shot') {
-      // Await so callers (claw_spawn_subclaw) get real output back
-      await this.executeCycle(clawId);
-      await this.stopClawInternal(clawId, managed, 'completed');
+      const run = async () => {
+        await this.executeCycle(clawId);
+        // Shutdown aborts the cycle; leave the session as it is so boot resumes it.
+        if (this.shuttingDown) return;
+        await this.stopClawInternal(clawId, managed, 'completed');
+      };
+      if (background) {
+        run().catch(async (err) => {
+          log.error(`[${clawId}] Single-shot run failed: ${getErrorMessage(err)}`);
+          managed.session.lastCycleError = getErrorMessage(err);
+          await this.stopClawInternal(clawId, managed, 'failed').catch((stopErr) => {
+            log.error(`[${clawId}] Failed to stop after error: ${getErrorMessage(stopErr)}`);
+          });
+        });
+      } else {
+        await run();
+      }
     } else {
       this.scheduleNext(clawId, managed);
     }

@@ -73,6 +73,41 @@ interface SessionRow {
   pending_escalation: string | null;
 }
 
+/** A one-off task and how its last run ended. */
+export interface ClawTaskRun {
+  id: string;
+  name: string;
+  mission: string;
+  provider: string | null;
+  model: string | null;
+  createdAt: string;
+  /** Null until the task has been started. */
+  state: ClawState | null;
+  startedAt: string | null;
+  stoppedAt: string | null;
+  totalCostUsd: number;
+  totalToolCalls: number;
+  result: string | null;
+  error: string | null;
+}
+
+interface TaskRunRow {
+  id: string;
+  name: string;
+  mission: string;
+  provider: string | null;
+  model: string | null;
+  created_at: string;
+  state: string | null;
+  started_at: string | null;
+  stopped_at: string | null;
+  total_cost_usd: string | null;
+  total_tool_calls: number | null;
+  error: string | null;
+  success: boolean | null;
+  output_message: string | null;
+}
+
 interface HistoryRow {
   id: string;
   claw_id: string;
@@ -120,6 +155,27 @@ function normalizeAutonomyPolicy(
     ...(value.categoryPolicies ? { categoryPolicies: value.categoryPolicies } : {}),
     filesystemScopes: value.filesystemScopes ?? [],
     maxCostUsdBeforePause: value.maxCostUsdBeforePause,
+  };
+}
+
+function rowToTaskRun(row: TaskRunRow): ClawTaskRun {
+  const iso = (value: string | null) => (value ? new Date(value).toISOString() : null);
+  // A single-shot claw ends as 'completed' even when its only cycle failed.
+  const failed = row.state === 'completed' && row.success === false;
+  return {
+    id: row.id,
+    name: row.name,
+    mission: row.mission,
+    provider: row.provider,
+    model: row.model,
+    createdAt: new Date(row.created_at).toISOString(),
+    state: failed ? 'failed' : (row.state as ClawState | null),
+    startedAt: iso(row.started_at),
+    stoppedAt: iso(row.stopped_at),
+    totalCostUsd: parseFloat(row.total_cost_usd ?? '0'),
+    totalToolCalls: row.total_tool_calls ?? 0,
+    result: row.output_message || null,
+    error: row.error || null,
   };
 }
 
@@ -301,6 +357,40 @@ export class ClawsRepository extends BaseRepository {
       [userId, limit, offset]
     );
     return { claws: rows.map(rowToConfig), total };
+  }
+
+  /**
+   * One-off tasks: single-shot claws that no other claw spawned, newest first,
+   * with the stored outcome of their last run. Read from the database because a
+   * finished claw is no longer in the manager's memory.
+   */
+  async getTasksPaginated(
+    userId: string,
+    limit: number,
+    offset: number
+  ): Promise<{ tasks: ClawTaskRun[]; total: number }> {
+    const scope = `c.user_id = $1 AND c.mode = 'single-shot' AND c.parent_claw_id IS NULL`;
+    const count = await this.queryOne<{ count: string }>(
+      `SELECT COUNT(*) AS count FROM claws c WHERE ${scope}`,
+      [userId]
+    );
+    const rows = await this.query<TaskRunRow>(
+      `SELECT c.id, c.name, c.mission, c.provider, c.model, c.created_at,
+              s.state, s.started_at, s.stopped_at, s.total_cost_usd, s.total_tool_calls,
+              COALESCE(h.error, s.last_cycle_error) AS error,
+              h.success, h.output_message
+       FROM claws c
+       LEFT JOIN claw_sessions s ON s.claw_id = c.id
+       LEFT JOIN LATERAL (
+         SELECT success, output_message, error FROM claw_history
+         WHERE claw_id = c.id AND entry_type = 'cycle'
+         ORDER BY executed_at DESC LIMIT 1
+       ) h ON TRUE
+       WHERE ${scope}
+       ORDER BY c.created_at DESC LIMIT $2 OFFSET $3`,
+      [userId, limit, offset]
+    );
+    return { tasks: rows.map(rowToTaskRun), total: parseInt(count?.count ?? '0', 10) };
   }
 
   async getAutoStartClaws(): Promise<ClawConfig[]> {

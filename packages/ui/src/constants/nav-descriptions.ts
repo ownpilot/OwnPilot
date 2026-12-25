@@ -49,7 +49,7 @@ export const NAV_DESCRIPTIONS: Record<string, string> = {
   '/agents/profiles': 'Configure shared agent identities and behavior',
   '/agents/profiles/scheduled': 'Configure schedules for autonomous profiles',
   '/agents/teams': 'Coordinate agents on shared tasks',
-  '/agents/tasks': 'Review scheduled and delegated work',
+  '/agents/tasks': 'Run a one-off task and see its result',
   '/agents/activity': 'Inspect recent agent runs and events',
   '/agents/activity/metrics': 'Track agent runtime metrics',
   '/wizards': 'Guided setup flows for new features',

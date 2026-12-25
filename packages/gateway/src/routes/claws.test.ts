@@ -24,6 +24,11 @@ vi.mock('../services/claw/manager.js', () => ({
   getClawManager: mockGetClawManager,
 }));
 
+const mockGetTasksPaginated = vi.fn();
+vi.mock('../db/repositories/claws.js', () => ({
+  getClawsRepository: () => ({ getTasksPaginated: mockGetTasksPaginated }),
+}));
+
 const { clawRoutes } = await import('./claws.js');
 
 // ---------------------------------------------------------------------------
@@ -706,6 +711,22 @@ describe('Claws Routes', () => {
 
       const body = await res.json();
       expect(body.data.state).toBe('running');
+      // A single-shot run can take minutes; the request must not wait for it.
+      expect(service.startClaw).toHaveBeenCalledWith('claw-1', expect.any(String), {
+        background: true,
+      });
+    });
+  });
+
+  describe('GET /claws/tasks', () => {
+    it('returns stored tasks and is not taken for a claw id', async () => {
+      mockGetTasksPaginated.mockResolvedValueOnce({ tasks: [{ id: 'claw-9' }], total: 1 });
+
+      const res = await app.request('/claws/tasks?limit=5&offset=10');
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.data).toEqual({ tasks: [{ id: 'claw-9' }], total: 1, limit: 5, offset: 10 });
+      expect(mockGetTasksPaginated).toHaveBeenCalledWith(expect.any(String), 5, 10);
     });
   });
 

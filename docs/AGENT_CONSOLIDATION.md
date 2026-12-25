@@ -37,7 +37,7 @@ Runtime metrics use one `/agent-command/overview` snapshot for Claw sessions, co
 
 The metrics page has no separate Soul/Crew/Claw navigation or average health score. It links to the existing runner, code, profile, and team views for detailed activity. Configured teams and enabled profile schedules are not counted as active runtime sessions. Profile history, live Claw sessions, and retained coding sessions have distinct observation windows; coding session cost is not fabricated when telemetry does not report it.
 
-The retired `background` command/execute target is rejected during validation. Profile execution runs its configured checklist; a custom task override is rejected and directed to `/agentic/execute`. Team mission assignment validates the team and every member profile before writing any mission. Missing teams, empty teams, and missing member profiles are failed assignments.
+The retired `background` command/execute target is rejected during validation. Profile execution runs its configured checklist; a custom task override is rejected and directed to a single-shot claw (`POST /claws`). Team mission assignment validates the team and every member profile before writing any mission. Missing teams, empty teams, and missing member profiles are failed assignments.
 
 ## Remaining Runtime Boundaries
 

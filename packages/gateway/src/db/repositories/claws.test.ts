@@ -187,6 +187,65 @@ describe('ClawsRepository', () => {
     });
   });
 
+  describe('getTasksPaginated', () => {
+    const row = {
+      id: 'claw-1',
+      name: 'Compare desks',
+      mission: 'Compare three desks',
+      provider: null,
+      model: null,
+      created_at: '2026-12-25T10:00:00Z',
+      state: 'completed',
+      started_at: '2026-12-25T10:00:01Z',
+      stopped_at: '2026-12-25T10:01:00Z',
+      total_cost_usd: '0.0123',
+      total_tool_calls: 4,
+      error: null,
+      success: true,
+      output_message: 'Desk B is best.',
+    };
+
+    it('lists only top-level single-shot claws with their stored outcome', async () => {
+      mockAdapter.queryOne.mockResolvedValueOnce({ count: '7' });
+      mockAdapter.query.mockResolvedValueOnce([row]);
+
+      const { tasks, total } = await repo.getTasksPaginated('user-1', 20, 40);
+
+      expect(total).toBe(7);
+      expect(tasks[0]).toMatchObject({
+        state: 'completed',
+        result: 'Desk B is best.',
+        totalCostUsd: 0.0123,
+        startedAt: '2026-12-25T10:00:01.000Z',
+      });
+      const [sql, params] = mockAdapter.query.mock.calls.at(-1)!;
+      expect(sql).toContain("c.mode = 'single-shot' AND c.parent_claw_id IS NULL");
+      expect(params).toEqual(['user-1', 20, 40]);
+    });
+
+    it('reports a failed run as failed and an unstarted task without a state', async () => {
+      mockAdapter.queryOne.mockResolvedValueOnce({ count: '2' });
+      mockAdapter.query.mockResolvedValueOnce([
+        { ...row, success: false, error: 'No provider', output_message: '' },
+        {
+          ...row,
+          state: null,
+          started_at: null,
+          stopped_at: null,
+          total_cost_usd: null,
+          total_tool_calls: null,
+          success: null,
+          output_message: null,
+        },
+      ]);
+
+      const { tasks } = await repo.getTasksPaginated('user-1', 20, 0);
+
+      expect(tasks[0]).toMatchObject({ state: 'failed', error: 'No provider', result: null });
+      expect(tasks[1]).toMatchObject({ state: null, startedAt: null, totalCostUsd: 0 });
+    });
+  });
+
   describe('getAll', () => {
     it('should return all claws for a user', async () => {
       mockAdapter.query.mockResolvedValueOnce([makeClawRow(), makeClawRow({ id: 'claw-2' })]);

@@ -35,6 +35,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Model catalog** resynced from models.dev; the default model changes for 168 providers.
 
 - **Autonomous agents** declare about 60 tools per request instead of all of them, and one-shot helpers none.
+- **Tasks page** (Agents > Tasks) runs a one-off task as a single-shot claw. Results, costs and errors are stored, so they survive a restart.
+- `POST /claws/:id/start` and `ownpilot claw start` return as soon as a single-shot claw is running instead of waiting for it to finish.
 
 ### Fixed
 
@@ -50,6 +52,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 
 - `@ownpilot/core` exports that nothing used: `AgentOrchestrator`, `AgentBuilder`, `MultiAgentOrchestrator`, `CodeGenerator`, `ProviderRouter`, `PROVIDER_PRESETS`, `CrewManager`, the memory oversight tools and the `@ownpilot/core/data-gateway` entry point.
+- **Breaking:** the `/agentic` API, the `ownpilot agentic` command and the `@ownpilot/core/agentic` entry point. Use a single-shot claw instead: `POST /claws` with `mode: "single-shot"`, then `POST /claws/:id/start`. The daily briefing no longer lists agentic executions.
 
 ### Security
 

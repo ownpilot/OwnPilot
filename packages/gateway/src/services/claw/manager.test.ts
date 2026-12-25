@@ -334,6 +334,59 @@ describe('ClawManager', () => {
       expect(mockRunCycle).toHaveBeenCalledTimes(1);
       expect(repo.saveHistory).toHaveBeenCalled();
     });
+
+    it('returns before the run ends when started in the background', async () => {
+      setupRepo(makeConfig({ mode: 'single-shot' }));
+      let finish!: () => void;
+      const result = await mockRunCycle();
+      mockRunCycle.mockClear();
+      mockRunCycle.mockImplementationOnce(
+        () => new Promise((resolve) => (finish = () => resolve(result)))
+      );
+
+      const session = await manager.startClaw('claw-1', 'user-1', { background: true });
+      expect(session.state).toBe('running');
+      await vi.advanceTimersByTimeAsync(10);
+      expect(manager.isRunning('claw-1')).toBe(true);
+      await expect(manager.startClaw('claw-1', 'user-1', { background: true })).rejects.toThrow(
+        'already running'
+      );
+
+      finish();
+      await vi.advanceTimersByTimeAsync(10);
+      expect(session.state).toBe('completed');
+      expect(manager.isRunning('claw-1')).toBe(false);
+    });
+
+    it('still reports start errors when started in the background', async () => {
+      const repo = setupRepo(makeConfig({ mode: 'single-shot' }));
+      repo.getById.mockResolvedValue(null);
+      await expect(manager.startClaw('claw-1', 'user-1', { background: true })).rejects.toThrow(
+        'not found'
+      );
+    });
+
+    it('does not mark a run as completed when shutdown interrupts it', async () => {
+      const repo = setupRepo(makeConfig({ mode: 'single-shot' }));
+      let finish!: () => void;
+      const result = await mockRunCycle();
+      mockRunCycle.mockImplementationOnce(
+        () => new Promise((resolve) => (finish = () => resolve(result)))
+      );
+      await manager.start();
+      await manager.startClaw('claw-1', 'user-1', { background: true });
+      await vi.advanceTimersByTimeAsync(10);
+
+      const stopping = manager.stop();
+      finish();
+      await stopping;
+      await vi.advanceTimersByTimeAsync(10);
+
+      const states = repo.saveSession.mock.calls.map(
+        (call) => (call[1] as { state: string }).state
+      );
+      expect(states).not.toContain('completed');
+    });
   });
 
   describe('continuous mode', () => {

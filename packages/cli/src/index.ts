@@ -79,19 +79,6 @@ import {
 } from './commands/soul.js';
 import { startAcpServe } from './commands/acp.js';
 import {
-  agenticRun,
-  agenticList,
-  agenticStatus,
-  agenticCancel,
-  agenticRerun,
-  agenticDelete,
-  agenticPlan,
-  agenticCapabilities,
-  agenticStats,
-  agenticWatch,
-  agenticHelp,
-} from './commands/agentic.js';
-import {
   clawList,
   clawGet,
   clawStats,
@@ -354,93 +341,6 @@ heartbeatCmd
   .command('agent <agentId>')
   .description('Show heartbeat logs for a specific agent')
   .action(heartbeatAgent);
-
-// Agentic commands — unified task execution across all agent types
-const agenticCmd = program
-  .command('agentic')
-  .description('Execute, plan, list, rerun and monitor autonomous AI tasks across any provider');
-
-agenticCmd
-  .command('run <task...>')
-  .description('Execute an autonomous agentic task')
-  .option('--name <name>', 'Task name (auto-generated from description if not set)')
-  .option('--priority <level>', 'Priority: low, normal, high, critical')
-  .option('--trigger <type>', 'Trigger: immediate, interval, continuous (default: immediate)')
-  .option('--interval <ms>', 'Interval in ms for interval trigger (default: 300000)')
-  .option('--timeout <ms>', 'Step timeout in ms (default: 60000)')
-  .option('--output <path>', 'Save results to file')
-  .option('--provider <provider>', 'AI provider (uses system default if not set)')
-  .option('--model <model>', 'Model name (uses system default if not set)')
-  .option('--prompt <text>', 'System prompt override for the agent')
-  .option('--json', 'Output as JSON')
-  .action(agenticRun);
-
-agenticCmd
-  .command('list')
-  .description('List recent executions')
-  .option('-l, --limit <n>', 'Max results (default: 20)', (v) => Number(v))
-  .option('-o, --offset <n>', 'Offset for pagination', (v) => Number(v))
-  .option('--json', 'Output as JSON')
-  .action(agenticList);
-
-agenticCmd
-  .command('status <id>')
-  .description('Show detailed execution report')
-  .option('--json', 'JSON output format')
-  .action(agenticStatus);
-
-agenticCmd.command('cancel <id>').description('Cancel a running execution').action(agenticCancel);
-
-agenticCmd
-  .command('delete <id>')
-  .description('Delete an execution record from history')
-  .action(agenticDelete);
-
-agenticCmd
-  .command('rerun <id>')
-  .description('Re-run a previous execution (same task, new settings)')
-  .option('--provider <id>', 'Override AI provider')
-  .option('--model <name>', 'Override model name')
-  .option('--prompt <text>', 'Override system prompt')
-  .option('--priority <lvl>', 'Override priority')
-  .action(agenticRerun);
-
-agenticCmd
-  .command('plan <task...>')
-  .description('Analyze a task and show execution plan (no execution)')
-  .option('--name <name>', 'Task name')
-  .option('--trigger <type>', 'Trigger: immediate, interval, continuous')
-  .option('--interval <ms>', 'Interval in ms for interval trigger')
-  .option('--provider <provider>', 'AI provider (uses system default if not set)')
-  .option('--model <model>', 'Model name (uses system default if not set)')
-  .option('--prompt <text>', 'System prompt override')
-  .action(agenticPlan);
-
-agenticCmd
-  .command('capabilities')
-  .description('List registered agent capabilities')
-  .option('--kind <kind>', 'Filter by executor kind (comma-separated)')
-  .option('--search <keywords>', 'Search by keywords (comma-separated)')
-  .option('--provider <id>', 'Filter by provider ID')
-  .option('--json', 'Output as JSON')
-  .action(agenticCapabilities);
-
-agenticCmd
-  .command('stats')
-  .description('Show aggregated execution statistics')
-  .option('--json', 'Output as JSON')
-  .action(agenticStats);
-
-agenticCmd
-  .command('watch')
-  .description('Live-tail agentic execution events via WebSocket')
-  .option('-v, --verbose', 'print full JSON payloads instead of summary lines')
-  .option('-l, --limit <n>', 'exit after N events', (v: string) => Number(v))
-  .option('--token <token>', 'API token (overrides OWNPILOT_API_KEY env)')
-  .action((opts) => agenticWatch(opts));
-
-// Default: no subcommand → show help
-agenticCmd.action(agenticHelp);
 
 // Claw commands — drive the unified autonomous agent runtime
 const clawCmd = program

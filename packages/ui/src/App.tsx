@@ -182,8 +182,8 @@ const EdgeDevicesPage = lazy(() =>
   import('./pages/EdgeDevicesPage').then((m) => ({ default: m.EdgeDevicesPage }))
 );
 const ClawsPage = lazy(() => import('./pages/ClawsPage').then((m) => ({ default: m.ClawsPage })));
-const AgenticPage = lazy(() =>
-  import('./pages/AgenticPage').then((m) => ({ default: m.AgenticPage }))
+const AgentTasksPage = lazy(() =>
+  import('./pages/AgentTasksPage').then((m) => ({ default: m.AgentTasksPage }))
 );
 const MissionControlPage = lazy(() =>
   import('./pages/MissionControlPage').then((m) => ({ default: m.MissionControlPage }))
@@ -277,7 +277,7 @@ export function App() {
           <Route path="profiles/scheduled" element={<ScheduledProfilesRedirect />} />
           <Route path="profiles/:id" element={page(<AgentProfilePage />)} />
           <Route path="teams" element={page(<AutonomousHubPage />)} />
-          <Route path="tasks" element={page(<AgenticPage />)} />
+          <Route path="tasks" element={page(<AgentTasksPage />)} />
           <Route path="activity" element={page(<MissionControlPage />)} />
           <Route path="activity/metrics" element={page(<AgentsObservabilityPage />)} />
         </Route>
