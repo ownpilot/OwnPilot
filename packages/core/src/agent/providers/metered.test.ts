@@ -114,6 +114,34 @@ describe('metered providers', () => {
     expect(meter.record).toHaveBeenLastCalledWith(expect.objectContaining({ provider: 'one' }));
   });
 
+  const recorded = () =>
+    (
+      meter.record.mock.calls as unknown as [
+        { usage?: { inputTokens: number; outputTokens: number } },
+      ][]
+    ).map(([call]) => call.usage);
+
+  it('estimates an answer that was stopped halfway', async () => {
+    fetchMock.mockImplementation(async () => sse());
+    for await (const _chunk of createProvider(config('one')).stream(request)) break;
+    expect(recorded()).toEqual([expect.objectContaining({ inputTokens: 3, outputTokens: 1 })]);
+  });
+
+  it('estimates a call cancelled before the first word, but not a refused one', async () => {
+    const provider = createProvider(config('one'));
+    fetchMock.mockImplementation(async () => {
+      provider.cancel();
+      throw new DOMException('This operation was aborted', 'AbortError');
+    });
+    await drain(provider);
+    expect(recorded()).toEqual([expect.objectContaining({ inputTokens: 3, outputTokens: 0 })]);
+
+    meter.record.mockClear();
+    fetchMock.mockImplementation(async () => new Response('bad key', { status: 401 }));
+    await drain(provider);
+    expect(recorded()).toEqual([undefined]);
+  });
+
   it('lets the call run when the budget check itself fails', async () => {
     meter.check.mockRejectedValue(new Error('db down'));
     fetchMock.mockImplementation(async () => answer());

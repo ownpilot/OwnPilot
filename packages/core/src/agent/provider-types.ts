@@ -50,6 +50,9 @@ export interface IProvider {
     request: CompletionRequest
   ): AsyncGenerator<Result<StreamChunk, InternalError>, void, unknown>;
 
+  /** Stop the running call */
+  cancel?(): void;
+
   /** Count tokens in messages (approximate) */
   countTokens(messages: readonly Message[]): number;
 
