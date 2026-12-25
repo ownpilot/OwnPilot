@@ -590,7 +590,9 @@ export class GoogleProvider implements IProvider {
       }
     } catch (error) {
       this.clearAbortTimeout();
-      yield err(new InternalError(`Google stream failed: ${getErrorMessage(error)}`));
+      yield err(
+        new InternalError(`Google stream failed: ${getErrorMessage(error)}`, { cause: error })
+      );
     }
   }
 

@@ -363,7 +363,9 @@ export class OpenAIProvider extends BaseProvider {
       // Clear timer on the fetch-error path so a network error doesn't
       // leave the 5-minute streaming timeout pinned to the event loop.
       this.clearRequestTimeout();
-      yield err(new InternalError(`OpenAI stream failed: ${getErrorMessage(error)}`));
+      yield err(
+        new InternalError(`OpenAI stream failed: ${getErrorMessage(error)}`, { cause: error })
+      );
     }
   }
 

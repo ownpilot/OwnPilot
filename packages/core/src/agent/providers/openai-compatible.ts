@@ -418,7 +418,11 @@ export class OpenAICompatibleProvider implements IProvider {
       // Clear timer on the fetch-error path — if the failure happens before
       // `await fetch` resolves we'd otherwise leak the 5-minute timeout.
       this.clearRequestTimeout();
-      yield err(new InternalError(`${this.providerId} stream failed: ${getErrorMessage(error)}`));
+      yield err(
+        new InternalError(`${this.providerId} stream failed: ${getErrorMessage(error)}`, {
+          cause: error,
+        })
+      );
     }
   }
 

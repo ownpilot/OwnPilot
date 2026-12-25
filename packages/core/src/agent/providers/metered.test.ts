@@ -55,11 +55,13 @@ beforeEach(() => {
   meter.record.mockClear();
   fetchMock.mockReset();
   vi.stubGlobal('fetch', fetchMock);
+  vi.stubEnv('OWNPILOT_ALLOW_LOCAL_LLM_URL', 'true'); // no DNS lookup
   setModelCallMeter(meter);
 });
 afterEach(() => {
   setModelCallMeter(null);
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 describe('metered providers', () => {
@@ -127,20 +129,21 @@ describe('metered providers', () => {
     expect(recorded()).toEqual([expect.objectContaining({ inputTokens: 3, outputTokens: 1 })]);
   });
 
-  it('estimates a call cancelled before the first word, but not a refused one', async () => {
-    const provider = createProvider(config('one'));
-    fetchMock.mockImplementation(async () => {
-      provider.cancel();
-      throw new DOMException('This operation was aborted', 'AbortError');
-    });
-    await drain(provider);
-    expect(recorded()).toEqual([expect.objectContaining({ inputTokens: 3, outputTokens: 0 })]);
+  it.each(['openai', 'anthropic', 'google', 'openai-compatible'] as const)(
+    '%s: estimates a stream that timed out before the first word, but not a refused one',
+    async (type) => {
+      const provider = createProvider({ ...config('one'), provider: type });
+      // What fetch does when the provider's own timer aborts it.
+      fetchMock.mockRejectedValue(new DOMException('This operation was aborted', 'AbortError'));
+      await drain(provider);
+      expect(recorded()).toEqual([expect.objectContaining({ inputTokens: 3, outputTokens: 0 })]);
 
-    meter.record.mockClear();
-    fetchMock.mockImplementation(async () => new Response('bad key', { status: 401 }));
-    await drain(provider);
-    expect(recorded()).toEqual([undefined]);
-  });
+      meter.record.mockClear();
+      fetchMock.mockImplementation(async () => new Response('bad key', { status: 401 }));
+      await drain(provider);
+      expect(recorded()).toEqual([undefined]);
+    }
+  );
 
   it('lets the call run when the budget check itself fails', async () => {
     meter.check.mockRejectedValue(new Error('db down'));

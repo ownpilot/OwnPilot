@@ -4,14 +4,19 @@ import { checkModelCall, recordModelCall } from '../../costs/model-call-meter.js
 import { err } from '../../types/result.js';
 import { TimeoutError } from '../../types/errors.js';
 
+/** Timed out or cancelled. A stream keeps the original error as the cause. */
+function wasAborted(error: Error): boolean {
+  return (
+    error instanceof TimeoutError ||
+    (error.cause instanceof Error && error.cause.name === 'AbortError')
+  );
+}
+
 /** Check every call of this provider against the budget and record what it used. */
 export function meterProvider<T extends IProvider>(provider: T, config: ProviderConfig): T {
   const id = config.id ?? config.provider;
   const complete = provider.complete.bind(provider);
   const stream = provider.stream.bind(provider);
-  // Not every provider can be cancelled.
-  const cancel = provider.cancel?.bind(provider);
-  let cancelCount = 0;
 
   const inputTokens = (request: CompletionRequest) =>
     provider.countTokens(request.messages) +
@@ -27,7 +32,6 @@ export function meterProvider<T extends IProvider>(provider: T, config: Provider
   /** Follows one call that was sent, and records it when it ends. */
   const begin = (request: CompletionRequest) => {
     const startedAt = performance.now();
-    const cancelsBefore = cancelCount;
     let outputChars = 0;
     return {
       received(content?: string, toolCalls?: readonly Partial<ToolCall>[]) {
@@ -38,11 +42,7 @@ export function meterProvider<T extends IProvider>(provider: T, config: Provider
         let usage = reported;
         // A stopped or timed-out call is billed as well, but its usage never
         // arrives. Only a call that was refused outright costs nothing.
-        const refused =
-          error &&
-          outputChars === 0 &&
-          cancelCount === cancelsBefore &&
-          !(error instanceof TimeoutError);
+        const refused = error && outputChars === 0 && !wasAborted(error);
         if (!usage && !refused) {
           const promptTokens = inputTokens(request);
           const completionTokens = Math.ceil(outputChars / 4);
@@ -64,13 +64,6 @@ export function meterProvider<T extends IProvider>(provider: T, config: Provider
       },
     };
   };
-
-  if (cancel) {
-    provider.cancel = () => {
-      cancelCount++;
-      cancel();
-    };
-  }
 
   provider.complete = async (request) => {
     const blocked = await check(request);
