@@ -243,7 +243,7 @@ export function DashboardPage() {
                 value: expenses.total,
                 sub:
                   expenses.thisMonth > 0
-                    ? `${expenses.thisMonth.toFixed(0)} this month`
+                    ? `${expenses.thisMonth.toFixed(0)} ${expenses.currency ?? ''} this month`
                     : undefined,
                 icon: Receipt,
                 color: 'text-orange-500',

@@ -26,8 +26,10 @@ export interface ExpenseCategoryInfo {
   color?: string;
 }
 
+/** Amounts are in `currency`, the one that is used most; others are only in totalByCurrency. */
 export interface ExpenseMonthlyResponse {
   year: number;
+  currency: string | null;
   months: ExpenseMonthData[];
   yearTotal: number;
   expenseCount: number;
@@ -35,12 +37,11 @@ export interface ExpenseMonthlyResponse {
 }
 
 export interface ExpenseSummaryResponse {
-  period: {
-    name: string;
-    startDate: string;
-    endDate: string;
-  };
+  period: string;
+  startDate?: string;
+  endDate?: string;
   summary: {
+    currency: string | null;
     totalExpenses: number;
     grandTotal: number;
     dailyAverage: number;
@@ -52,7 +53,6 @@ export interface ExpenseSummaryResponse {
       percentage: number;
       color: string;
     }>;
-    biggestExpenses: ExpenseEntry[];
   };
   categories: Record<string, ExpenseCategoryInfo>;
 }

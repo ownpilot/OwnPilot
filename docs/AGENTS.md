@@ -597,7 +597,7 @@ The system organizes tools into these categories:
 | Translation     | `translate_text`, `detect_language`, `list_languages`, `batch_translate`                           |
 | Data Extraction | `extract_structured_data`, `extract_entities`, `extract_table_data`, `summarize_text`              |
 | Vector Search   | `create_embedding`, `semantic_search`, `upsert_vectors`, `delete_vectors`, ...                     |
-| Finance         | `add_expense`, `batch_add_expenses`, `parse_receipt`, `query_expenses`, `export_expenses`, ...     |
+| Finance         | `add_expense`, `batch_add_expenses`, `query_expenses`, `export_expenses`, ...                      |
 | Weather         | `get_weather`, `get_weather_forecast`                                                              |
 | Memory          | `remember`, `batch_remember`, `recall`, `forget`, `list_memories`, `boost_memory`, `memory_stats`  |
 | Goals           | `create_goal`, `list_goals`, `update_goal`, `decompose_goal`, `get_next_actions`, ...              |

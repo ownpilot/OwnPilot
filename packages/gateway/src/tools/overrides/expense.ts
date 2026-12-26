@@ -1,39 +1,14 @@
-/**
- * Expense Tool Overrides
- *
- * Replaces the file-based expense tool executors from core with
- * DB-backed executors using ExpensesRepository (PostgreSQL).
- *
- * The tool DEFINITIONS remain in core. Only the executors are swapped.
- */
+/** Connects the expense tools of core with the database. */
 
 import type { ToolRegistry } from '@ownpilot/core/tools';
-import { executeExpenseTool } from '../expense-tools.js';
-import { getLog } from '../../services/log.js';
+import { EXPENSE_TOOLS, executeExpenseTool } from '../expense-tools.js';
 
-const log = getLog('ExpenseOverrides');
-
-/**
- * Override file-based expense executors with DB-backed versions.
- * Must be called AFTER registerAllTools() which registers the originals.
- */
+/** Call it after registerAllTools(), which registers the tools. */
 export function registerExpenseOverrides(tools: ToolRegistry, userId: string): void {
-  // parse_receipt still uses the core executor (vision-based, doesn't need DB)
-  const DB_BACKED_TOOLS = [
-    'add_expense',
-    'batch_add_expenses',
-    'query_expenses',
-    'expense_summary',
-    'update_expense',
-    'delete_expense',
-    'export_expenses',
-  ];
-
-  let overridden = 0;
-  for (const toolName of DB_BACKED_TOOLS) {
-    // Swap the executor in place: register() refuses names that already exist.
-    const replaced = tools.updateExecutor(toolName, async (args) => {
-      const result = await executeExpenseTool(toolName, args as Record<string, unknown>, userId);
+  for (const name of Object.keys(EXPENSE_TOOLS)) {
+    // register() refuses names that already exist.
+    tools.updateExecutor(name, async (args, context) => {
+      const result = await executeExpenseTool(name, args, userId, context.workspaceDir);
       return {
         content: result.success
           ? JSON.stringify(result.result)
@@ -41,8 +16,5 @@ export function registerExpenseOverrides(tools: ToolRegistry, userId: string): v
         isError: !result.success,
       };
     });
-    if (replaced) overridden++;
   }
-
-  log.debug(`Registered ${overridden} DB-backed expense tool overrides`);
 }

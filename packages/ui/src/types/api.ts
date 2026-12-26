@@ -52,8 +52,9 @@ export interface SummaryData {
   };
   expenses?: {
     total: number;
+    /** In `currency`, the one that is used most. */
     thisMonth: number;
-    byCategory: Record<string, { amount: number; count: number }>;
+    currency: string | null;
   };
 }
 

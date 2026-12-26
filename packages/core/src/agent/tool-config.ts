@@ -282,15 +282,15 @@ export const TOOL_GROUPS: Record<string, ToolGroupConfig> = {
   finance: {
     id: 'finance',
     name: 'Finance',
-    description: 'Expense tracking, receipt parsing, budget reports',
+    description: 'Expense tracking and reports',
     defaultEnabled: false,
     tools: [
       'add_expense',
       'batch_add_expenses',
-      'parse_receipt',
       'query_expenses',
       'export_expenses',
       'expense_summary',
+      'update_expense',
       'delete_expense',
     ],
   },

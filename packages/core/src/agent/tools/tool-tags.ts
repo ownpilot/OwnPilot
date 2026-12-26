@@ -121,9 +121,19 @@ export const TOOL_SEARCH_TAGS: Record<string, readonly string[]> = {
   // ─────────────────────────────────────────────
   // EXPENSES / FINANCE
   // ─────────────────────────────────────────────
-  add_expense: ['expense', 'money', 'payment', 'bill', 'cost', 'price', 'shopping', 'spend'],
+  add_expense: [
+    'expense',
+    'money',
+    'payment',
+    'bill',
+    'cost',
+    'price',
+    'shopping',
+    'spend',
+    'receipt',
+    'invoice',
+  ],
   batch_add_expenses: ['bulk expenses', 'multiple expenses'],
-  parse_receipt: ['receipt', 'invoice', 'scan', 'read receipt'],
   query_expenses: ['expense search', 'filter', 'budget', 'query expenses'],
   export_expenses: ['export', 'report', 'csv', 'excel', 'download expenses'],
   expense_summary: ['summary', 'total', 'statistics', 'analysis', 'budget'],

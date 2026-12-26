@@ -807,7 +807,7 @@ export function StatsPanel({ isCollapsed, onToggle }: StatsPanelProps) {
                         value={summary.expenses.total}
                         subValue={
                           summary.expenses.thisMonth > 0
-                            ? `${summary.expenses.thisMonth.toFixed(0)} this month`
+                            ? `${summary.expenses.thisMonth.toFixed(0)} ${summary.expenses.currency ?? ''} this month`
                             : undefined
                         }
                         color="text-orange-500"

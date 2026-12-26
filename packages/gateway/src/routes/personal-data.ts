@@ -51,6 +51,7 @@ import {
   updateCalendarEventSchema,
 } from '../middleware/validation.js';
 import { MAX_DAYS_LOOKBACK, MAX_PAGINATION_OFFSET } from '../config/defaults.js';
+import { periodRange } from '../services/expenses.js';
 import { wsGateway } from '../ws/server.js';
 import type { ServerEvents } from '../ws/types.js';
 
@@ -701,13 +702,6 @@ personalDataRoutes.get('/summary', async (c) => {
   const habitsRepo = new HabitsRepository(userId);
   const expensesRepo = new ExpensesRepository(userId);
 
-  // `expenses.thisMonth` — same bounds as GET /expenses/summary?period=this_month
-  // (first of the local month through today), so both screens agree.
-  const now = new Date();
-  const monthPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-  const monthStart = `${monthPrefix}-01`;
-  const today = `${monthPrefix}-${String(now.getDate()).padStart(2, '0')}`;
-
   const [
     tasksTotal,
     tasksPending,
@@ -727,8 +721,7 @@ personalDataRoutes.get('/summary', async (c) => {
     contactsUpcomingBirthdays,
     habitsProgress,
     habitsList,
-    expenseSummary,
-    expenseMonthSummary,
+    expenseMonth,
     expensesTotal,
   ] = await Promise.all([
     tasksRepo.count(),
@@ -749,12 +742,7 @@ personalDataRoutes.get('/summary', async (c) => {
     contactsRepo.getUpcomingBirthdays(30),
     habitsRepo.getTodayProgress(),
     habitsRepo.list({ isArchived: false }),
-    expensesRepo
-      .getSummary()
-      .catch(() => ({ totalAmount: 0, count: 0, byCategory: {}, byCurrency: {} })),
-    expensesRepo
-      .getSummary(monthStart, today)
-      .catch(() => ({ totalAmount: 0, count: 0, byCategory: {}, byCurrency: {} })),
+    expensesRepo.getSummary(periodRange({ period: 'this_month' })).catch(() => null),
     expensesRepo.count().catch(() => 0),
   ]);
 
@@ -794,8 +782,8 @@ personalDataRoutes.get('/summary', async (c) => {
     },
     expenses: {
       total: expensesTotal,
-      thisMonth: expenseMonthSummary.totalAmount,
-      byCategory: expenseSummary.byCategory,
+      thisMonth: expenseMonth?.currencies[expenseMonth.mainCurrency ?? '']?.amount ?? 0,
+      currency: expenseMonth?.mainCurrency ?? null,
     },
   };
 

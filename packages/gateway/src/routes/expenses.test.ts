@@ -35,6 +35,7 @@ const mockRepo = {
     ...input,
   })),
   delete: vi.fn(async () => true),
+  getMonths: vi.fn(),
   getSummary: vi.fn(async () => ({
     totalAmount: 150,
     count: 3,
@@ -77,12 +78,18 @@ beforeEach(() => {
   mockRepo.delete.mockResolvedValue(true);
   // clearAllMocks wipes the original .mockImplementation set at module init,
   // so restore the summary fixture each test or it returns undefined.
-  mockRepo.getSummary.mockResolvedValue({
-    totalAmount: 150,
-    count: 3,
-    byCategory: { food: { amount: 100, count: 2 }, transport: { amount: 50, count: 1 } },
-    byCurrency: { TRY: 150 },
-  });
+  const food = { amount: 100, count: 2 };
+  const transport = { amount: 50, count: 1 };
+  const summary = {
+    count: 4,
+    mainCurrency: 'TRY',
+    currencies: {
+      TRY: { amount: 150, count: 3, byCategory: { food, transport } },
+      USD: { amount: 999, count: 1, byCategory: { travel: { amount: 999, count: 1 } } },
+    },
+  };
+  mockRepo.getSummary.mockResolvedValue(summary);
+  mockRepo.getMonths.mockResolvedValue(Array.from({ length: 12 }, () => summary));
   mockRepo.create.mockImplementation(async (input: Record<string, unknown>) => ({
     ...sampleExpense,
     ...input,
@@ -112,12 +119,27 @@ describe('Expenses Routes', () => {
       );
       expect(mockRepo.list).toHaveBeenCalledWith(
         expect.objectContaining({
-          dateFrom: '2026-01-01',
-          dateTo: '2026-12-31',
+          startDate: '2026-01-01',
+          endDate: '2026-12-31',
           category: 'food',
           search: 'coffee',
         })
       );
+    });
+  });
+
+  describe('filters', () => {
+    it('counts what the list was filtered by', async () => {
+      await createApp().request('/expenses?search=coffee&category=food');
+      expect(mockRepo.count).toHaveBeenCalledWith({ search: 'coffee', category: 'food' });
+    });
+
+    it.each([
+      '/expenses?category=nothing',
+      '/expenses?startDate=2026-1-01',
+      '/expenses/summary?period=ever',
+    ])('answers 400 to %s instead of ignoring it', async (url) => {
+      expect((await createApp().request(url)).status).toBe(400);
     });
   });
 
@@ -129,7 +151,13 @@ describe('Expenses Routes', () => {
       const json = await res.json();
       // Route transforms repo's raw summary into nested `summary` object
       expect(json.data.summary.grandTotal).toBe(150);
-      expect(json.data.summary.totalExpenses).toBe(3);
+      expect(json.data.summary.totalExpenses).toBe(4);
+      expect(json.data.summary.currency).toBe('TRY');
+      expect(json.data.summary.totalByCurrency).toEqual({ TRY: 150, USD: 999 });
+      expect(json.data.summary.topCategories[0]).toMatchObject({
+        category: 'food',
+        percentage: 67,
+      });
       expect(json.data.summary.totalByCategory.food).toBe(100);
       expect(json.data.categories.transport).toEqual({ color: '#4ECDC4' });
     });
@@ -156,7 +184,10 @@ describe('Expenses Routes', () => {
       const json = await res.json();
       expect(json.data.months).toHaveLength(12);
       expect(json.data.year).toBe(2026);
-      expect(json.data.expenseCount).toBe(36);
+      expect(json.data.expenseCount).toBe(48);
+      expect(json.data.yearTotal).toBe(1800);
+      expect(json.data.currency).toBe('TRY');
+      expect(json.data.months[0].monthNum).toBe('01');
       expect(json.data.categories.transport).toEqual({ color: '#4ECDC4' });
       expect(json.data.months[0].byCategory.food).toBe(100);
     });

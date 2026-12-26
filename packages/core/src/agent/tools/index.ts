@@ -84,7 +84,7 @@ export { isCallToolHardBlocked, isToolCallAllowed } from './dynamic-tool-permiss
 import { FILE_SYSTEM_TOOLS } from './file-system.js';
 import { CODE_EXECUTION_TOOLS } from './code-execution.js';
 import { WEB_FETCH_TOOLS } from './web-fetch.js';
-import { EXPENSE_TRACKER_TOOLS } from './expense-tracker.js';
+import { EXPENSE_CATEGORIES, EXPENSE_TRACKER_TOOLS } from './expense-tracker.js';
 import { CUSTOM_DATA_TOOLS, CUSTOM_DATA_TOOL_NAMES } from './custom-data.js';
 import { MEMORY_TOOLS, MEMORY_TOOL_NAMES } from './memory-tools.js';
 import { GOAL_TOOLS, GOAL_TOOL_NAMES } from './goal-tools.js';
@@ -138,7 +138,8 @@ export { isPathAllowedAsync } from './file-system.js';
 export { resolveAllowedPath } from './file-security.js';
 export { CODE_EXECUTION_TOOLS };
 export { WEB_FETCH_TOOLS };
-export { EXPENSE_TRACKER_TOOLS };
+export { EXPENSE_CATEGORIES, EXPENSE_TRACKER_TOOLS };
+export type { ExpenseCategory } from './expense-tracker.js';
 
 /**
  * Custom data tools (definitions only - executors are in gateway)

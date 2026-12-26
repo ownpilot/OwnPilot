@@ -1,31 +1,10 @@
-/**
- * Expenses Repository
- *
- * PostgreSQL-backed expense tracking. Replaces the file-based JSON storage
- * that was in core/agent/tools/expense-tracker.ts.
- */
+/** Expenses, one row each. Dates are calendar days of the user as YYYY-MM-DD. */
 
-import { BaseRepository, parseJsonField } from './base.js';
 import { generateId } from '@ownpilot/core/services';
+import type { ExpenseCategory } from '@ownpilot/core/tools';
+import { BaseRepository, parseJsonField } from './base.js';
 
-// =============================================================================
-// Types
-// =============================================================================
-
-export type ExpenseCategory =
-  | 'food'
-  | 'transport'
-  | 'utilities'
-  | 'entertainment'
-  | 'shopping'
-  | 'health'
-  | 'education'
-  | 'travel'
-  | 'subscription'
-  | 'housing'
-  | 'other';
-
-interface Expense {
+export interface Expense {
   id: string;
   userId: string;
   date: string;
@@ -42,7 +21,7 @@ interface Expense {
   updatedAt: Date;
 }
 
-interface CreateExpenseInput {
+interface NewExpense {
   date: string;
   amount: number;
   currency?: string;
@@ -55,32 +34,33 @@ interface CreateExpenseInput {
   notes?: string;
 }
 
-interface UpdateExpenseInput {
-  date?: string;
-  amount?: number;
-  currency?: string;
-  category?: string;
-  description?: string;
-  paymentMethod?: string;
-  tags?: string[];
-  notes?: string;
-}
+type ExpenseChanges = Partial<Omit<NewExpense, 'source' | 'receiptImage'>>;
 
-interface ExpenseQuery {
-  dateFrom?: string;
-  dateTo?: string;
+export interface ExpenseFilter {
+  startDate?: string;
+  endDate?: string;
   category?: string;
   minAmount?: number;
   maxAmount?: number;
+  /** In description and notes. */
   search?: string;
+  /** Has one of these. */
   tags?: string[];
-  limit?: number;
-  offset?: number;
 }
 
-// =============================================================================
-// Row Types
-// =============================================================================
+export interface ExpenseTotal {
+  amount: number;
+  count: number;
+  byCategory: Record<string, { amount: number; count: number }>;
+}
+
+/** Amounts of different currencies are never added up. */
+export interface ExpenseSummary {
+  count: number;
+  currencies: Record<string, ExpenseTotal>;
+  /** The one with the most expenses, for where only one fits. */
+  mainCurrency: string | null;
+}
 
 interface ExpenseRow {
   id: string;
@@ -91,9 +71,6 @@ interface ExpenseRow {
   category: string;
   description: string;
   payment_method: string | null;
-  // JSONB column: pg-node returns the parsed value (array), not a string.
-  // Old code assumed `string` and ran JSON.parse on an array, throwing every
-  // time and silently dropping tags. Use parseJsonField to handle both shapes.
   tags: unknown;
   source: string;
   receipt_image: string | null;
@@ -102,11 +79,15 @@ interface ExpenseRow {
   updated_at: string;
 }
 
+interface TotalRow {
+  currency: string;
+  category: string;
+  total: string;
+  count: string;
+}
+
 function rowToExpense(row: ExpenseRow): Expense {
-  const parsed = parseJsonField<string[]>(row.tags, []);
-  const tags = Array.isArray(parsed)
-    ? parsed.filter((t): t is string => typeof t === 'string')
-    : [];
+  const tags = parseJsonField<unknown>(row.tags, []);
   return {
     id: row.id,
     userId: row.user_id,
@@ -116,7 +97,7 @@ function rowToExpense(row: ExpenseRow): Expense {
     category: row.category as ExpenseCategory,
     description: row.description,
     paymentMethod: row.payment_method ?? undefined,
-    tags,
+    tags: Array.isArray(tags) ? tags.filter((tag) => typeof tag === 'string') : [],
     source: row.source,
     receiptImage: row.receipt_image ?? undefined,
     notes: row.notes ?? undefined,
@@ -125,26 +106,49 @@ function rowToExpense(row: ExpenseRow): Expense {
   };
 }
 
-// =============================================================================
-// Repository
-// =============================================================================
+/** Amounts have two decimals; adding them up as floats adds more. */
+const cents = (amount: number) => Math.round(amount * 100) / 100;
+
+function toSummary(rows: TotalRow[]): ExpenseSummary {
+  const currencies: Record<string, ExpenseTotal> = {};
+  let count = 0;
+  for (const row of rows) {
+    const part = { amount: parseFloat(row.total), count: parseInt(row.count, 10) };
+    const total = (currencies[row.currency] ??= { amount: 0, count: 0, byCategory: {} });
+    total.amount = cents(total.amount + part.amount);
+    total.count += part.count;
+    total.byCategory[row.category] = part;
+    count += part.count;
+  }
+  const [main] = Object.entries(currencies).sort(
+    ([a, x], [b, y]) => y.count - x.count || a.localeCompare(b)
+  );
+  return { count, currencies, mainCurrency: main?.[0] ?? null };
+}
+
+const COLUMNS: Record<keyof ExpenseChanges, string> = {
+  date: 'date',
+  amount: 'amount',
+  currency: 'currency',
+  category: 'category',
+  description: 'description',
+  paymentMethod: 'payment_method',
+  tags: 'tags',
+  notes: 'notes',
+};
 
 export class ExpensesRepository extends BaseRepository {
-  private userId: string;
-
-  constructor(userId = 'default') {
+  constructor(private readonly userId = 'default') {
     super();
-    this.userId = userId;
   }
 
-  async create(input: CreateExpenseInput): Promise<Expense> {
-    const id = generateId('exp');
+  async create(input: NewExpense): Promise<Expense> {
     const row = await this.queryOne<ExpenseRow>(
       `INSERT INTO expenses (id, user_id, date, amount, currency, category, description, payment_method, tags, source, receipt_image, notes)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
        RETURNING *`,
       [
-        id,
+        generateId('exp'),
         this.userId,
         input.date,
         input.amount,
@@ -161,6 +165,15 @@ export class ExpensesRepository extends BaseRepository {
     return rowToExpense(row!);
   }
 
+  /** All of them or none. */
+  async createMany(inputs: NewExpense[]): Promise<Expense[]> {
+    return this.transaction(async () => {
+      const created: Expense[] = [];
+      for (const input of inputs) created.push(await this.create(input));
+      return created;
+    });
+  }
+
   async get(id: string): Promise<Expense | null> {
     const row = await this.queryOne<ExpenseRow>(
       `SELECT * FROM expenses WHERE id = $1 AND user_id = $2`,
@@ -169,52 +182,21 @@ export class ExpensesRepository extends BaseRepository {
     return row ? rowToExpense(row) : null;
   }
 
-  async update(id: string, input: UpdateExpenseInput): Promise<Expense | null> {
-    const fields: string[] = [];
-    const values: unknown[] = [];
-    let paramIdx = 1;
-
-    if (input.date !== undefined) {
-      fields.push(`date = $${paramIdx++}`);
-      values.push(input.date);
+  /** Changes only what is given. */
+  async update(id: string, changes: ExpenseChanges): Promise<Expense | null> {
+    const params: unknown[] = [id, this.userId];
+    const sets: string[] = [];
+    for (const [field, column] of Object.entries(COLUMNS)) {
+      const value = changes[field as keyof ExpenseChanges];
+      if (value === undefined) continue;
+      params.push(field === 'tags' ? JSON.stringify(value) : value);
+      sets.push(`${column} = $${params.length}`);
     }
-    if (input.amount !== undefined) {
-      fields.push(`amount = $${paramIdx++}`);
-      values.push(input.amount);
-    }
-    if (input.currency !== undefined) {
-      fields.push(`currency = $${paramIdx++}`);
-      values.push(input.currency);
-    }
-    if (input.category !== undefined) {
-      fields.push(`category = $${paramIdx++}`);
-      values.push(input.category);
-    }
-    if (input.description !== undefined) {
-      fields.push(`description = $${paramIdx++}`);
-      values.push(input.description);
-    }
-    if (input.paymentMethod !== undefined) {
-      fields.push(`payment_method = $${paramIdx++}`);
-      values.push(input.paymentMethod);
-    }
-    if (input.tags !== undefined) {
-      fields.push(`tags = $${paramIdx++}`);
-      values.push(JSON.stringify(input.tags));
-    }
-    if (input.notes !== undefined) {
-      fields.push(`notes = $${paramIdx++}`);
-      values.push(input.notes);
-    }
-
-    if (fields.length === 0) return this.get(id);
-
-    fields.push(`updated_at = NOW()`);
-    values.push(id, this.userId);
+    if (sets.length === 0) return this.get(id);
 
     const row = await this.queryOne<ExpenseRow>(
-      `UPDATE expenses SET ${fields.join(', ')} WHERE id = $${paramIdx++} AND user_id = $${paramIdx} RETURNING *`,
-      values
+      `UPDATE expenses SET ${sets.join(', ')}, updated_at = NOW() WHERE id = $1 AND user_id = $2 RETURNING *`,
+      params
     );
     return row ? rowToExpense(row) : null;
   }
@@ -224,128 +206,75 @@ export class ExpensesRepository extends BaseRepository {
       id,
       this.userId,
     ]);
-    return ((result as { changes?: number })?.changes ?? 0) > 0;
+    return result.changes > 0;
   }
 
-  async list(query: ExpenseQuery = {}): Promise<Expense[]> {
-    const conditions = ['user_id = $1'];
-    const params: unknown[] = [this.userId];
-    let paramIdx = 2;
-
-    if (query.dateFrom) {
-      conditions.push(`date >= $${paramIdx++}`);
-      params.push(query.dateFrom);
-    }
-    if (query.dateTo) {
-      conditions.push(`date <= $${paramIdx++}`);
-      params.push(query.dateTo);
-    }
-    if (query.category) {
-      conditions.push(`category = $${paramIdx++}`);
-      params.push(query.category);
-    }
-    if (query.minAmount !== undefined) {
-      conditions.push(`amount >= $${paramIdx++}`);
-      params.push(query.minAmount);
-    }
-    if (query.maxAmount !== undefined) {
-      conditions.push(`amount <= $${paramIdx++}`);
-      params.push(query.maxAmount);
-    }
-    if (query.search) {
-      conditions.push(`description ILIKE $${paramIdx++}`);
-      params.push(`%${this.escapeLike(query.search)}%`);
-    }
-
-    const limit = query.limit ?? 100;
-    const offset = query.offset ?? 0;
-
+  /** Newest first. Without a limit, all of them. */
+  async list(filter: ExpenseFilter & { limit?: number; offset?: number } = {}): Promise<Expense[]> {
+    const { where, params } = this.where(filter);
+    params.push(filter.limit ?? null, filter.offset ?? 0);
     const rows = await this.query<ExpenseRow>(
-      `SELECT * FROM expenses WHERE ${conditions.join(' AND ')} ORDER BY date DESC LIMIT $${paramIdx++} OFFSET $${paramIdx}`,
-      [...params, limit, offset]
+      `SELECT * FROM expenses WHERE ${where} ORDER BY date DESC, created_at DESC, id LIMIT $${params.length - 1} OFFSET $${params.length}`,
+      params
     );
     return rows.map(rowToExpense);
   }
 
-  async count(query?: { dateFrom?: string; dateTo?: string; category?: string }): Promise<number> {
-    const conditions = ['user_id = $1'];
-    const params: unknown[] = [this.userId];
-    let paramIdx = 2;
-
-    if (query?.dateFrom) {
-      conditions.push(`date >= $${paramIdx++}`);
-      params.push(query.dateFrom);
-    }
-    if (query?.dateTo) {
-      conditions.push(`date <= $${paramIdx++}`);
-      params.push(query.dateTo);
-    }
-    if (query?.category) {
-      conditions.push(`category = $${paramIdx++}`);
-      params.push(query.category);
-    }
-
+  async count(filter: ExpenseFilter = {}): Promise<number> {
+    const { where, params } = this.where(filter);
     const row = await this.queryOne<{ count: string }>(
-      `SELECT COUNT(*) AS count FROM expenses WHERE ${conditions.join(' AND ')}`,
+      `SELECT COUNT(*) AS count FROM expenses WHERE ${where}`,
       params
     );
     return parseInt(row?.count ?? '0', 10);
   }
 
-  async getSummary(
-    dateFrom?: string,
-    dateTo?: string
-  ): Promise<{
-    totalAmount: number;
-    count: number;
-    byCategory: Record<string, { amount: number; count: number }>;
-    byCurrency: Record<string, number>;
-  }> {
-    const conditions = ['user_id = $1'];
+  async getSummary(filter: ExpenseFilter = {}): Promise<ExpenseSummary> {
+    const { where, params } = this.where(filter);
+    return toSummary(
+      await this.query<TotalRow>(
+        `SELECT currency, category, SUM(amount) AS total, COUNT(*) AS count
+         FROM expenses WHERE ${where} GROUP BY currency, category`,
+        params
+      )
+    );
+  }
+
+  /** The summaries of the twelve months, January first. */
+  async getMonths(year: number): Promise<ExpenseSummary[]> {
+    const { where, params } = this.where({ startDate: `${year}-01-01`, endDate: `${year}-12-31` });
+    const rows = await this.query<TotalRow & { month: string }>(
+      `SELECT SUBSTRING(date FROM 6 FOR 2) AS month, currency, category, SUM(amount) AS total, COUNT(*) AS count
+       FROM expenses WHERE ${where} GROUP BY month, currency, category`,
+      params
+    );
+    return Array.from({ length: 12 }, (_, i) =>
+      toSummary(rows.filter((row) => Number(row.month) === i + 1))
+    );
+  }
+
+  private where(filter: ExpenseFilter): { where: string; params: unknown[] } {
     const params: unknown[] = [this.userId];
-    let paramIdx = 2;
-
-    if (dateFrom) {
-      conditions.push(`date >= $${paramIdx++}`);
-      params.push(dateFrom);
-    }
-    if (dateTo) {
-      conditions.push(`date <= $${paramIdx++}`);
-      params.push(dateTo);
-    }
-
-    const where = conditions.join(' AND ');
-
-    const [totalRow, categoryRows, currencyRows] = await Promise.all([
-      this.queryOne<{ total: string; count: string }>(
-        `SELECT COALESCE(SUM(amount), 0) AS total, COUNT(*) AS count FROM expenses WHERE ${where}`,
-        params
-      ),
-      this.query<{ category: string; total: string; count: string }>(
-        `SELECT category, COALESCE(SUM(amount), 0) AS total, COUNT(*) AS count FROM expenses WHERE ${where} GROUP BY category`,
-        params
-      ),
-      this.query<{ currency: string; total: string }>(
-        `SELECT currency, COALESCE(SUM(amount), 0) AS total FROM expenses WHERE ${where} GROUP BY currency`,
-        params
-      ),
-    ]);
-
-    const byCategory: Record<string, { amount: number; count: number }> = {};
-    for (const row of categoryRows) {
-      byCategory[row.category] = { amount: parseFloat(row.total), count: parseInt(row.count, 10) };
-    }
-
-    const byCurrency: Record<string, number> = {};
-    for (const row of currencyRows) {
-      byCurrency[row.currency] = parseFloat(row.total);
-    }
-
-    return {
-      totalAmount: parseFloat(totalRow?.total ?? '0'),
-      count: parseInt(totalRow?.count ?? '0', 10),
-      byCategory,
-      byCurrency,
+    const conditions = ['user_id = $1'];
+    const add = (value: unknown, condition: (param: string) => string) => {
+      if (value === undefined || value === '') return;
+      params.push(value);
+      conditions.push(condition(`$${params.length}`));
     };
+    add(filter.startDate, (p) => `date >= ${p}`);
+    add(filter.endDate, (p) => `date <= ${p}`);
+    add(filter.category, (p) => `category = ${p}`);
+    add(filter.minAmount, (p) => `amount >= ${p}`);
+    add(filter.maxAmount, (p) => `amount <= ${p}`);
+    add(
+      filter.search && `%${this.escapeLike(filter.search)}%`,
+      (p) => `(description ILIKE ${p} OR notes ILIKE ${p})`
+    );
+    add(
+      filter.tags?.length ? filter.tags : undefined,
+      (p) =>
+        `EXISTS (SELECT 1 FROM jsonb_array_elements_text(tags) AS tag WHERE tag = ANY(${p}::text[]))`
+    );
+    return { where: conditions.join(' AND '), params };
   }
 }

@@ -1037,15 +1037,15 @@ Semantic search with embeddings for RAG (Retrieval-Augmented Generation) applica
 
 Personal expense management with receipt parsing, CSV/JSON storage, and category tracking.
 
-| Tool                 | Description                               | Required Params                     |
-| -------------------- | ----------------------------------------- | ----------------------------------- |
-| `add_expense`        | Record a new expense                      | `amount`, `category`, `description` |
-| `batch_add_expenses` | Add multiple expenses at once             | `expenses` (array)                  |
-| `parse_receipt`      | Extract expense data from a receipt image | `image`                             |
-| `query_expenses`     | Query expenses with filters               | --                                  |
-| `export_expenses`    | Export expenses to CSV/JSON               | `format`                            |
-| `expense_summary`    | Get expense summary/analytics             | --                                  |
-| `delete_expense`     | Delete an expense record                  | `expenseId`                         |
+| Tool                 | Description                   | Required Params                     |
+| -------------------- | ----------------------------- | ----------------------------------- |
+| `add_expense`        | Record a new expense          | `amount`, `category`, `description` |
+| `batch_add_expenses` | Add multiple expenses at once | `expenses` (array)                  |
+| `update_expense`     | Change an expense             | `expenseId`                         |
+| `query_expenses`     | Query expenses with filters   | --                                  |
+| `export_expenses`    | Export expenses to CSV/JSON   | `format`                            |
+| `expense_summary`    | Get expense summary/analytics | --                                  |
+| `delete_expense`     | Delete an expense record      | `expenseId`                         |
 
 **Supported expense categories:** `food`, `transport`, `utilities`, `entertainment`, `shopping`, `health`, `education`, `travel`, `subscription`, `housing`, `other`.
 
@@ -1461,7 +1461,7 @@ All tool source files are located under `packages/core/src/agent/tools/`.
 | 15  | Translation     | 4          | `translate_text`, `detect_language`, `list_languages`, `batch_translate`                                                                                                                                                                                                                                                                                  |
 | 16  | Data Extraction | 4          | `extract_structured_data`, `extract_entities`, `extract_table_data`, `summarize_text`                                                                                                                                                                                                                                                                     |
 | 17  | Vector Search   | 7          | `create_embedding`, `semantic_search`, `upsert_vectors`, `delete_vectors`, `list_vector_collections`, `create_vector_collection`, `similarity_score`                                                                                                                                                                                                      |
-| 18  | Finance         | 7          | `add_expense`, `batch_add_expenses`, `parse_receipt`, `query_expenses`, `export_expenses`, `expense_summary`, `delete_expense`                                                                                                                                                                                                                            |
+| 18  | Finance         | 7          | `add_expense`, `batch_add_expenses`, `update_expense`, `query_expenses`, `export_expenses`, `expense_summary`, `delete_expense`                                                                                                                                                                                                                           |
 | 19  | Scheduler       | 6          | `create_scheduled_task`, `list_scheduled_tasks`, `update_scheduled_task`, `delete_scheduled_task`, `get_task_history`, `trigger_task`                                                                                                                                                                                                                     |
 | 20  | Weather         | 2          | `get_weather`, `get_weather_forecast`                                                                                                                                                                                                                                                                                                                     |
 | 21  | Memory          | 7          | `remember`, `batch_remember`, `recall`, `forget`, `list_memories`, `boost_memory`, `memory_stats`                                                                                                                                                                                                                                                         |

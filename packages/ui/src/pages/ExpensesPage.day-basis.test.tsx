@@ -233,4 +233,36 @@ describe('ExpenseFormModal default date (America/New_York evening)', () => {
     expect(mockUpdate).toHaveBeenCalledTimes(1);
     expect((mockUpdate.mock.calls[0]![1] as Record<string, unknown>).date).toBe('2026-08-01');
   });
+
+  it('asks for whole days of the chosen month, and for the year until today', async () => {
+    await mount();
+    expect(mockSummary).toHaveBeenLastCalledWith({ startDate: '2026-01-01', endDate: LOCAL_TODAY });
+
+    mockMonthly.mockResolvedValue({
+      currency: 'TRY',
+      months: [{ month: 'February', monthNum: '02', total: 5, count: 1, byCategory: {} }],
+      categories: {},
+      yearTotal: 5,
+    });
+    await click(container.querySelector('[aria-label="Refresh expenses"]')!);
+    await click(
+      Array.from(container.querySelectorAll('button')).find((b) =>
+        b.textContent?.startsWith('Feb')
+      )!
+    );
+    expect(mockList).toHaveBeenLastCalledWith({
+      startDate: '2026-02-01',
+      endDate: '2026-02-28',
+      limit: '50',
+    });
+  });
+
+  it('loads more when there are more than it shows', async () => {
+    await mount([expense({ date: '2026-09-01' })]);
+    expect(findButton('Show more')).toBeUndefined();
+    mockList.mockResolvedValue({ expenses: [expense({ date: '2026-09-01' })], total: 70 });
+    await click(container.querySelector('[aria-label="Refresh expenses"]')!);
+    await click(findButton('Show more (1 of 70)')!);
+    expect(mockList).toHaveBeenLastCalledWith(expect.objectContaining({ limit: '100' }));
+  });
 });

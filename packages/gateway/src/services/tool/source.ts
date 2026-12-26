@@ -221,10 +221,10 @@ const CORE_FILE_TOOLS: Record<string, string[]> = {
   'expense-tracker': [
     'add_expense',
     'batch_add_expenses',
-    'parse_receipt',
     'query_expenses',
     'export_expenses',
     'expense_summary',
+    'update_expense',
     'delete_expense',
   ],
   'pdf-tools': ['read_pdf', 'create_pdf', 'get_pdf_info'],

@@ -152,7 +152,6 @@ describe('TOOL_SEARCH_TAGS — category presence', () => {
     const expenseTools = [
       'add_expense',
       'batch_add_expenses',
-      'parse_receipt',
       'query_expenses',
       'export_expenses',
       'expense_summary',
@@ -940,12 +939,6 @@ describe('TOOL_SEARCH_TAGS — specific tool tag verification', () => {
     expect(tags).toContain('rest');
   });
 
-  it('parse_receipt includes "receipt" and "invoice"', () => {
-    const tags = TOOL_SEARCH_TAGS['parse_receipt']!;
-    expect(tags).toContain('receipt');
-    expect(tags).toContain('invoice');
-  });
-
   it('fetch_web_page includes "scrape" and "html"', () => {
     const tags = TOOL_SEARCH_TAGS['fetch_web_page']!;
     expect(tags).toContain('scrape');
@@ -1072,11 +1065,11 @@ describe('TOOL_SEARCH_TAGS — aggregate statistics', () => {
     }
   });
 
-  it('the exact tool count matches the source (232 tools)', () => {
+  it('the exact tool count matches the source (231 tools)', () => {
     // Total entry count is asserted; specific category breakdowns change as
     // tools are added/removed. Keep this assertion in sync with TOOL_SEARCH_TAGS.
     // 226 -> 230: added claw_save_skill, claw_recall_skill, browser_accessibility_tree, claw_execute.
     // 230 -> 232: added browser_navigate_back, browser_hover.
-    expect(Object.keys(TOOL_SEARCH_TAGS).length).toBe(232);
+    expect(Object.keys(TOOL_SEARCH_TAGS).length).toBe(231);
   });
 });

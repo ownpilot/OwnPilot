@@ -681,7 +681,7 @@ Daily completion records for habits. Each log represents one or more completions
 
 ### 4.1 Expense Tracking
 
-Expenses are stored in a JSON file (`~/.ownpilot/expenses.json`), not in PostgreSQL. The system provides both AI tool access and a REST API.
+Expenses are stored in the PostgreSQL table `expenses`. The AI tools and the REST API follow the same rules (`packages/gateway/src/services/expenses.ts`).
 
 **Expense Entry structure:**
 
@@ -695,7 +695,7 @@ interface ExpenseEntry {
   description: string;
   paymentMethod?: string;
   tags?: string[];
-  source: string; // "web", "chat", "api"
+  source: string; // "web" or "assistant"
   receiptImage?: string;
   createdAt: string; // ISO timestamp
   notes?: string;
@@ -720,12 +720,17 @@ interface ExpenseEntry {
 
 **AI Tools:**
 
-| Tool Name         | Description                                                |
-| ----------------- | ---------------------------------------------------------- |
-| `add_expense`     | Add an expense with amount, category, description, date    |
-| `query_expenses`  | Query expenses by date range, category, search             |
-| `export_expenses` | Export expenses as structured data                         |
-| `expense_summary` | Get summary by period (today, this_week, this_month, etc.) |
+| Tool Name            | Description                                                  |
+| -------------------- | ------------------------------------------------------------ |
+| `add_expense`        | Add an expense with amount, category, description, date      |
+| `batch_add_expenses` | Add up to 100 expenses, all of them or none                  |
+| `query_expenses`     | Find expenses by date range, category, amount, text and tags |
+| `expense_summary`    | Totals by currency and category for a period or date range   |
+| `update_expense`     | Change an expense                                            |
+| `delete_expense`     | Delete an expense                                            |
+| `export_expenses`    | Write the expenses to a CSV or JSON file in the workspace    |
+
+Amounts in different currencies are never added up. Where only one figure fits, it is that of the currency with the most expenses.
 
 **API Routes:**
 

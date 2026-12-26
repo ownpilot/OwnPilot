@@ -142,13 +142,12 @@ describe('ExpensesRepository', () => {
 
       const [sql, params] = mockAdapter.queryOne.mock.calls[0] as [string, unknown[]];
       expect(sql).toContain('UPDATE expenses SET');
-      expect(sql).toContain('amount = $1');
-      expect(sql).toContain('description = $2');
+      expect(sql).toContain('amount = $3');
+      expect(sql).toContain('description = $4');
       expect(sql).toContain('updated_at = NOW()');
-      expect(sql).toContain('WHERE id = $3 AND user_id = $4');
+      expect(sql).toContain('WHERE id = $1 AND user_id = $2');
       expect(sql).toContain('RETURNING *');
-      // values are [amount, description, id, userId]
-      expect(params).toEqual([20, 'Dinner', 'exp-1', 'user-1']);
+      expect(params).toEqual(['exp-1', 'user-1', 20, 'Dinner']);
     });
 
     it('serializes tags as JSON when supplied', async () => {
@@ -157,7 +156,7 @@ describe('ExpensesRepository', () => {
       await repo.update('exp-1', { tags: ['x', 'y'] });
 
       const [, params] = mockAdapter.queryOne.mock.calls[0] as [string, unknown[]];
-      expect(params[0]).toBe(JSON.stringify(['x', 'y']));
+      expect(params[2]).toBe(JSON.stringify(['x', 'y']));
     });
 
     it('when no fields provided, short-circuits to get() (single SELECT call, no UPDATE)', async () => {
@@ -211,7 +210,7 @@ describe('ExpensesRepository', () => {
   // ---------------------------------------------------------------------------
 
   describe('list', () => {
-    it('returns all expenses for the user with default limit/offset', async () => {
+    it('returns all expenses of the user, without a limit', async () => {
       mockAdapter.query.mockResolvedValueOnce([makeRow(), makeRow({ id: 'exp-2' })]);
 
       const rows = await repo.list();
@@ -221,15 +220,15 @@ describe('ExpensesRepository', () => {
       expect(sql).toContain('WHERE user_id = $1');
       expect(sql).toContain('ORDER BY date DESC');
       expect(sql).toContain('LIMIT $2 OFFSET $3');
-      expect(params).toEqual(['user-1', 100, 0]);
+      expect(params).toEqual(['user-1', null, 0]);
     });
 
     it('composes all filters with incrementing param indices', async () => {
       mockAdapter.query.mockResolvedValueOnce([]);
 
       await repo.list({
-        dateFrom: '2026-01-01',
-        dateTo: '2026-01-31',
+        startDate: '2026-01-01',
+        endDate: '2026-01-31',
         category: 'food',
         minAmount: 5,
         maxAmount: 100,
@@ -244,7 +243,7 @@ describe('ExpensesRepository', () => {
       expect(sql).toContain('category = $4');
       expect(sql).toContain('amount >= $5');
       expect(sql).toContain('amount <= $6');
-      expect(sql).toContain('description ILIKE $7');
+      expect(sql).toContain('(description ILIKE $7 OR notes ILIKE $7)');
       expect(sql).toContain('LIMIT $8 OFFSET $9');
       expect(params).toEqual([
         'user-1',
@@ -300,7 +299,7 @@ describe('ExpensesRepository', () => {
     it('applies optional date and category filters', async () => {
       mockAdapter.queryOne.mockResolvedValueOnce({ count: '5' });
 
-      await repo.count({ dateFrom: '2026-01-01', dateTo: '2026-01-31', category: 'travel' });
+      await repo.count({ startDate: '2026-01-01', endDate: '2026-01-31', category: 'travel' });
 
       const [sql, params] = mockAdapter.queryOne.mock.calls[0] as [string, unknown[]];
       expect(sql).toContain('date >= $2');
@@ -315,69 +314,45 @@ describe('ExpensesRepository', () => {
   // ---------------------------------------------------------------------------
 
   describe('getSummary', () => {
-    it('aggregates total + per-category + per-currency in parallel', async () => {
-      mockAdapter.queryOne.mockResolvedValueOnce({ total: '123.45', count: '7' });
-      mockAdapter.query
-        .mockResolvedValueOnce([
-          { category: 'food', total: '80.00', count: '4' },
-          { category: 'transport', total: '43.45', count: '3' },
-        ])
-        .mockResolvedValueOnce([
-          { currency: 'TRY', total: '100.00' },
-          { currency: 'USD', total: '23.45' },
-        ]);
+    it('keeps the currencies apart', async () => {
+      mockAdapter.query.mockResolvedValueOnce([
+        { currency: 'USD', category: 'travel', total: '900.00', count: '1' },
+        { currency: 'TRY', category: 'food', total: '0.10', count: '4' },
+        { currency: 'TRY', category: 'transport', total: '0.20', count: '3' },
+      ]);
 
-      const summary = await repo.getSummary();
-
-      expect(summary.totalAmount).toBe(123.45);
-      expect(summary.count).toBe(7);
-      expect(summary.byCategory).toEqual({
-        food: { amount: 80, count: 4 },
-        transport: { amount: 43.45, count: 3 },
+      expect(await repo.getSummary({ startDate: '2026-01-01' })).toEqual({
+        count: 8,
+        mainCurrency: 'TRY',
+        currencies: {
+          TRY: {
+            amount: 0.3,
+            count: 7,
+            byCategory: {
+              food: { amount: 0.1, count: 4 },
+              transport: { amount: 0.2, count: 3 },
+            },
+          },
+          USD: { amount: 900, count: 1, byCategory: { travel: { amount: 900, count: 1 } } },
+        },
       });
-      expect(summary.byCurrency).toEqual({ TRY: 100, USD: 23.45 });
-
-      const [totalSql] = mockAdapter.queryOne.mock.calls[0] as [string];
-      expect(totalSql).toContain('COALESCE(SUM(amount), 0) AS total');
-      expect(totalSql).toContain('WHERE user_id = $1');
+      expect(mockAdapter.query.mock.calls[0]![1]).toEqual(['user-1', '2026-01-01']);
     });
 
-    it('returns zero totals when the table is empty', async () => {
-      mockAdapter.queryOne.mockResolvedValueOnce({ total: '0', count: '0' });
-      mockAdapter.query.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
-
-      const summary = await repo.getSummary();
-
-      expect(summary.totalAmount).toBe(0);
-      expect(summary.count).toBe(0);
-      expect(summary.byCategory).toEqual({});
-      expect(summary.byCurrency).toEqual({});
+    it('has no main currency without expenses', async () => {
+      mockAdapter.query.mockResolvedValueOnce([]);
+      expect(await repo.getSummary()).toEqual({ count: 0, currencies: {}, mainCurrency: null });
     });
+  });
 
-    it('handles null total row gracefully', async () => {
-      mockAdapter.queryOne.mockResolvedValueOnce(null);
-      mockAdapter.query.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
-
-      const summary = await repo.getSummary();
-
-      expect(summary.totalAmount).toBe(0);
-      expect(summary.count).toBe(0);
-    });
-
-    it('threads dateFrom/dateTo through all three aggregation queries', async () => {
-      mockAdapter.queryOne.mockResolvedValueOnce({ total: '0', count: '0' });
-      mockAdapter.query.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
-
-      await repo.getSummary('2026-01-01', '2026-01-31');
-
-      // Every aggregation call should have the same param list
-      const totalParams = (mockAdapter.queryOne.mock.calls[0] as [string, unknown[]])[1];
-      const catParams = (mockAdapter.query.mock.calls[0] as [string, unknown[]])[1];
-      const curParams = (mockAdapter.query.mock.calls[1] as [string, unknown[]])[1];
-
-      expect(totalParams).toEqual(['user-1', '2026-01-01', '2026-01-31']);
-      expect(catParams).toEqual(['user-1', '2026-01-01', '2026-01-31']);
-      expect(curParams).toEqual(['user-1', '2026-01-01', '2026-01-31']);
+  describe('getMonths', () => {
+    it('returns twelve months with one query', async () => {
+      mockAdapter.query.mockResolvedValueOnce([
+        { month: '03', currency: 'TRY', category: 'food', total: '5.00', count: '1' },
+      ]);
+      const months = await repo.getMonths(2026);
+      expect(months.map(({ count }) => count)).toEqual([0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+      expect(mockAdapter.query).toHaveBeenCalledOnce();
     });
   });
 

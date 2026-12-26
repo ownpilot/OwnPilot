@@ -90,7 +90,7 @@ const mockHabitsRepo = {
 };
 
 const mockExpensesRepo = {
-  getSummary: vi.fn(async () => ({ totalAmount: 0, count: 0, byCategory: {}, byCurrency: {} })),
+  getSummary: vi.fn(async () => ({ count: 0, currencies: {}, mainCurrency: null })),
   count: vi.fn(async () => 0),
 };
 
@@ -1060,32 +1060,30 @@ describe('Personal Data Routes', () => {
       vi.useFakeTimers({ toFake: ['Date'] });
       vi.setSystemTime(new Date(2026, 2, 15, 12, 0, 0)); // 15 Mar 2026, local
       try {
-        mockExpensesRepo.getSummary.mockImplementation(async (from?: string) =>
-          from
-            ? { totalAmount: 12.5, count: 2, byCategory: {}, byCurrency: {} }
-            : {
-                totalAmount: 1112.5,
-                count: 4,
-                byCategory: { food: { amount: 1112.5, count: 4 } },
-                byCurrency: {},
-              }
-        );
+        mockExpensesRepo.getSummary.mockResolvedValue({
+          count: 2,
+          mainCurrency: 'TRY',
+          currencies: {
+            TRY: { amount: 12.5, count: 2, byCategory: {} },
+            USD: { amount: 900, count: 1, byCategory: {} },
+          },
+        });
         mockExpensesRepo.count.mockResolvedValue(4);
 
         const res = await app.request('/pd/summary');
         const json = await res.json();
 
-        expect(mockExpensesRepo.getSummary).toHaveBeenCalledWith('2026-03-01', '2026-03-15');
-        expect(json.data.expenses.thisMonth).toBe(12.5);
-        expect(json.data.expenses.total).toBe(4);
-        expect(json.data.expenses.byCategory).toEqual({ food: { amount: 1112.5, count: 4 } });
+        expect(mockExpensesRepo.getSummary).toHaveBeenCalledWith({
+          startDate: '2026-03-01',
+          endDate: '2026-03-15',
+        });
+        expect(json.data.expenses).toEqual({ total: 4, thisMonth: 12.5, currency: 'TRY' });
       } finally {
         vi.useRealTimers();
         mockExpensesRepo.getSummary.mockImplementation(async () => ({
-          totalAmount: 0,
           count: 0,
-          byCategory: {},
-          byCurrency: {},
+          currencies: {},
+          mainCurrency: null,
         }));
         mockExpensesRepo.count.mockResolvedValue(0);
       }

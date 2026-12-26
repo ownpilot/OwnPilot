@@ -41,6 +41,8 @@ const CATEGORY_LABELS: Record<string, string> = {
   other: 'Other',
 };
 
+const PAGE_SIZE = 50;
+
 const FALLBACK_CATEGORY_COLOR = '#AEB6BF';
 
 function getCategoryColor(categories: unknown, category: string) {
@@ -63,6 +65,8 @@ export function ExpensesPage() {
   const [monthlyData, setMonthlyData] = useState<MonthlyResponse | null>(null);
   const [summaryData, setSummaryData] = useState<SummaryResponse | null>(null);
   const [expenses, setExpenses] = useState<ExpenseEntry[]>([]);
+  const [total, setTotal] = useState(0);
+  const [limit, setLimit] = useState(PAGE_SIZE);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedMonth, setSelectedMonth] = useState<string | null>(null);
@@ -73,41 +77,29 @@ export function ExpensesPage() {
     setIsLoading(true);
     setError(null);
     try {
-      // Fetch monthly data
-      const monthlyJson = await expensesApi.monthly(year);
-      const months = Array.isArray(monthlyJson.months) ? monthlyJson.months : [];
-      setMonthlyData({
-        ...monthlyJson,
-        months,
-        categories: monthlyJson.categories ?? {},
-      });
-
-      // Fetch summary for current period
-      const summaryParams: Record<string, string> = selectedMonth
+      const range = selectedMonth
         ? {
             startDate: `${year}-${selectedMonth}-01`,
-            endDate: `${year}-${selectedMonth}-${String(new Date(year, parseInt(selectedMonth, 10), 0).getDate()).padStart(2, '0')}`,
+            endDate: localDayString(new Date(year, Number(selectedMonth), 0)),
           }
-        : { period: 'this_year' };
-      const summaryJson = await expensesApi.summary(summaryParams);
-      setSummaryData({ ...summaryJson, categories: summaryJson.categories ?? {} });
-
-      // Fetch expense list
-      const listParams: Record<string, string> = selectedMonth
-        ? {
-            startDate: `${year}-${selectedMonth}-01`,
-            endDate: `${year}-${selectedMonth}-${String(new Date(year, parseInt(selectedMonth, 10), 0).getDate()).padStart(2, '0')}`,
-            limit: '50',
-          }
-        : { startDate: `${year}-01-01`, endDate: `${year}-12-31`, limit: '50' };
-      const listJson = await expensesApi.list(listParams);
-      setExpenses(Array.isArray(listJson.expenses) ? listJson.expenses : []);
+        : { startDate: `${year}-01-01`, endDate: `${year}-12-31` };
+      const today = localDayString();
+      const [monthly, summary, list] = await Promise.all([
+        expensesApi.monthly(year),
+        // Until today, or the daily average would include the days to come.
+        expensesApi.summary({ ...range, endDate: range.endDate > today ? today : range.endDate }),
+        expensesApi.list({ ...range, limit: String(limit) }),
+      ]);
+      setMonthlyData(monthly);
+      setSummaryData(summary);
+      setExpenses(list.expenses);
+      setTotal(list.total);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load expenses');
     } finally {
       setIsLoading(false);
     }
-  }, [year, selectedMonth]);
+  }, [year, selectedMonth, limit]);
 
   useEffect(() => {
     fetchData();
@@ -240,7 +232,8 @@ export function ExpensesPage() {
                 <span className="text-sm">Daily Average</span>
               </div>
               <div className="text-2xl font-bold text-text-primary dark:text-dark-text-primary">
-                {summaryData.summary.dailyAverage.toLocaleString('en-US')}
+                {summaryData.summary.dailyAverage.toLocaleString('en-US')}{' '}
+                {summaryData.summary.currency}
               </div>
             </div>
             <div className="bg-bg-secondary dark:bg-dark-bg-secondary rounded-xl p-4 border border-border dark:border-dark-border">
@@ -271,7 +264,7 @@ export function ExpensesPage() {
         {monthlyData && (
           <div className="bg-bg-secondary dark:bg-dark-bg-secondary rounded-xl p-6 border border-border dark:border-dark-border">
             <h2 className="text-lg font-semibold text-text-primary dark:text-dark-text-primary mb-4">
-              Monthly Expenses
+              Monthly Expenses{monthlyData.currency && ` (${monthlyData.currency})`}
             </h2>
             <div className="flex items-end gap-2 h-48">
               {monthlyData.months.map((month) => (
@@ -312,7 +305,7 @@ export function ExpensesPage() {
               ))}
             </div>
             <div className="mt-4 text-center text-sm text-text-muted dark:text-dark-text-muted">
-              Year Total: {monthlyData.yearTotal.toLocaleString('en-US')}
+              Year Total: {monthlyData.yearTotal.toLocaleString('en-US')} {monthlyData.currency}
             </div>
           </div>
         )}
@@ -331,7 +324,7 @@ export function ExpensesPage() {
                     {CATEGORY_LABELS[cat.category] || cat.category}
                   </span>
                   <span className="text-sm font-medium text-text-secondary dark:text-dark-text-secondary">
-                    {cat.amount.toLocaleString('en-US')}
+                    {cat.amount.toLocaleString('en-US')} {summaryData.summary.currency}
                   </span>
                   <span className="text-xs text-text-muted dark:text-dark-text-muted w-12 text-right">
                     {cat.percentage}%
@@ -450,6 +443,14 @@ export function ExpensesPage() {
               ))
             )}
           </div>
+          {total > expenses.length && (
+            <button
+              onClick={() => setLimit((n) => n + PAGE_SIZE)}
+              className="w-full px-6 py-3 text-sm text-primary border-t border-border dark:border-dark-border hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary transition-colors"
+            >
+              Show more ({expenses.length} of {total})
+            </button>
+          )}
         </div>
       </div>
 

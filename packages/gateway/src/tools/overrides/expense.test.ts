@@ -2,7 +2,7 @@
  * Expense Override Registration Tests
  *
  * Verifies registerExpenseOverrides swaps the file-based executors for
- * DB-backed ones without touching parse_receipt, and forwards args and
+ * DB-backed ones, and forwards args and
  * errors correctly through the new executor.
  */
 
@@ -12,11 +12,15 @@ import { registerExpenseOverrides } from './expense.js';
 
 const mockExecuteExpenseTool = vi.fn();
 
-vi.mock('../expense-tools.js', () => ({
+vi.mock('../expense-tools.js', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   executeExpenseTool: (...args: unknown[]) => mockExecuteExpenseTool(...args),
 }));
 
-type Handler = (args: unknown) => Promise<{ content: string; isError: boolean }>;
+type Handler = (
+  args: unknown,
+  context: { workspaceDir?: string }
+) => Promise<{ content: string; isError: boolean }>;
 
 /** A real registry: a fake hid that `register()` refuses names that already exist. */
 function makeRegistry(existing: string[]) {
@@ -56,14 +60,6 @@ describe('registerExpenseOverrides', () => {
     expect(DB_TOOLS.filter((name) => !isOverridden(name))).toEqual([]);
   });
 
-  it('does NOT override parse_receipt (vision-based, stays in core)', () => {
-    const { registry, isOverridden } = makeRegistry([...DB_TOOLS, 'parse_receipt']);
-
-    registerExpenseOverrides(registry, 'user-1');
-
-    expect(isOverridden('parse_receipt')).toBe(false);
-  });
-
   it('does not add tools that are missing from the registry', () => {
     const { registry } = makeRegistry(['add_expense']);
 
@@ -81,12 +77,13 @@ describe('registerExpenseOverrides', () => {
 
     registerExpenseOverrides(registry, 'user-42');
     const handler = get('add_expense');
-    const result = await handler({ amount: 12, description: 'coffee' });
+    const result = await handler({ amount: 12, description: 'coffee' }, { workspaceDir: '/ws' });
 
     expect(mockExecuteExpenseTool).toHaveBeenCalledWith(
       'add_expense',
       { amount: 12, description: 'coffee' },
-      'user-42'
+      'user-42',
+      '/ws'
     );
     expect(result.isError).toBe(false);
     expect(JSON.parse(result.content)).toEqual({ id: 'exp-1', amount: 12 });
@@ -98,7 +95,7 @@ describe('registerExpenseOverrides', () => {
 
     registerExpenseOverrides(registry, 'user-1');
     const handler = get('delete_expense');
-    const result = await handler({ id: 'exp-x' });
+    const result = await handler({ id: 'exp-x' }, { workspaceDir: '/ws' });
 
     expect(result.isError).toBe(true);
     expect(result.content).toBe('not found');
@@ -110,7 +107,7 @@ describe('registerExpenseOverrides', () => {
 
     registerExpenseOverrides(registry, 'user-1');
     const handler = get('query_expenses');
-    const result = await handler({});
+    const result = await handler({}, { workspaceDir: '/ws' });
 
     expect(result.isError).toBe(true);
     expect(result.content).toBe('Expense operation failed');
