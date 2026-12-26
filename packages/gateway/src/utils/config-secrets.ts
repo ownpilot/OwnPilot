@@ -23,19 +23,22 @@ export function maskEntryData(
   );
 }
 
-/** Without the masked secrets that a client sent back, so that they do not replace the real ones. */
-export function dropMasked(
+/**
+ * Puts the stored secrets in the place of masked ones that a client sent back.
+ * What was never stored is left out.
+ */
+export function restoreMasked(
   data: Record<string, unknown>,
+  stored: Record<string, unknown>,
   schema: readonly ConfigFieldDefinition[]
 ): Record<string, unknown> {
+  const isMasked = (name: string, value: unknown) =>
+    isSecret(name, schema) &&
+    typeof value === 'string' &&
+    (value === '****' || /^.{4}\.\.\..{4}$/.test(value));
   return Object.fromEntries(
-    Object.entries(data).filter(
-      ([name, value]) =>
-        !(
-          isSecret(name, schema) &&
-          typeof value === 'string' &&
-          (value === '****' || /^.{4}\.\.\..{4}$/.test(value))
-        )
-    )
+    Object.entries(data)
+      .map(([name, value]) => [name, isMasked(name, value) ? stored[name] : value] as const)
+      .filter(([, value]) => value !== undefined)
   );
 }

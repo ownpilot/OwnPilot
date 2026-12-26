@@ -301,6 +301,16 @@ describe('Config Tools', () => {
   // ========================================================================
 
   describe('config_set_entry', () => {
+    it('leaves the programs that the gateway runs to the user', async () => {
+      mockConfigServicesRepo.getByName.mockReturnValue({ name: 'audio_service', configSchema: [] });
+      const result = await executeConfigTool('config_set_entry', {
+        service: 'audio_service',
+        data: { local_tts_command: 'calc.exe' },
+      });
+      expect(result.success).toBe(false);
+      expect(String(result.error)).toContain('Only the user can set local_tts_command');
+    });
+
     it('blocks setting a URL field to a private/internal address (SSRF)', async () => {
       mockConfigServicesRepo.getByName.mockReturnValue({
         name: 'openai',

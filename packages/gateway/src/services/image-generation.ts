@@ -26,11 +26,14 @@ interface ImageConfig {
 
 type Generator = (config: ImageConfig, request: ImageRequest) => Promise<Buffer[]>;
 
-async function post(
-  config: ImageConfig,
-  path: string,
-  init: { headers?: Record<string, string>; auth?: string; body: object; signal?: AbortSignal }
-): Promise<unknown> {
+interface Message {
+  headers?: Record<string, string>;
+  auth?: string;
+  body: object;
+  signal?: AbortSignal;
+}
+
+async function send(config: ImageConfig, path: string, init: Message): Promise<Response> {
   const form = init.body instanceof FormData;
   const response = await fetchProviderEndpoint(
     `${config.baseUrl}${path}`,
@@ -47,14 +50,18 @@ async function post(
     },
     { credentialed: true }
   );
-  return readJson(response);
+  return checked(response);
 }
 
-async function readJson(response: Response): Promise<unknown> {
+async function post(config: ImageConfig, path: string, message: Message): Promise<unknown> {
+  return (await send(config, path, message)).json();
+}
+
+async function checked(response: Response): Promise<Response> {
   if (!response.ok) {
     throw new Error(`Image API ${response.status}: ${(await response.text()).slice(0, 500)}`);
   }
-  return response.json();
+  return response;
 }
 
 /** The address comes from an answer, so it may be any; safeFetch refuses private ones. */
@@ -111,12 +118,12 @@ const stability: Generator = async (config, { prompt, shape, high, count, signal
       form.append('aspect_ratio', IMAGE_SHAPES[shape].ratio);
       form.append('output_format', 'png');
       if (model.startsWith('sd3.')) form.append('model', model);
-      const { image } = (await post(
+      const response = await send(
         config,
         `/v2beta/stable-image/generate/${model.startsWith('sd3') ? 'sd3' : model}`,
-        { body: form, signal }
-      )) as { image: string };
-      return Buffer.from(image, 'base64');
+        { headers: { Accept: 'image/*' }, body: form, signal }
+      );
+      return Buffer.from(await response.arrayBuffer());
     })
   );
 };
@@ -160,13 +167,12 @@ const replicate: Generator = async (config, { prompt, shape, count, signal }) =>
   ) {
     await new Promise((done) => setTimeout(done, 2000));
     signal?.throwIfAborted();
-    prediction = (await readJson(
-      await fetchProviderEndpoint(
-        `${config.baseUrl}/v1/predictions/${encodeURIComponent(prediction.id)}`,
-        { headers: { Authorization: `Bearer ${config.apiKey}` }, signal },
-        { credentialed: true }
-      )
-    )) as Prediction;
+    const response = await fetchProviderEndpoint(
+      `${config.baseUrl}/v1/predictions/${encodeURIComponent(prediction.id)}`,
+      { headers: { Authorization: `Bearer ${config.apiKey}` }, signal },
+      { credentialed: true }
+    );
+    prediction = (await (await checked(response)).json()) as Prediction;
   }
   if (prediction.error) throw new Error(`Replicate: ${prediction.error}`);
   return Promise.all([prediction.output ?? []].flat().map((url) => download(url, signal)));

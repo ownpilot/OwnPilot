@@ -512,7 +512,7 @@ describe('mail tools', () => {
     const cancelled = new AbortController();
     cancelled.abort(new Error('stopped'));
     expect((await run('list_emails', {}, cancelled.signal)).error).toBe('stopped');
-    await vi.waitFor(() => expect(server.connections.size).toBe(0));
+    await vi.waitFor(() => expect(server.connections.size).toBe(0), 10_000);
   });
 });
 

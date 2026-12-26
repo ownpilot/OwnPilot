@@ -2,7 +2,7 @@
 
 import { execFile } from 'node:child_process';
 import { access, mkdir, readFile, rm, stat } from 'node:fs/promises';
-import { basename, dirname, extname, join } from 'node:path';
+import { basename, extname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { resolveAllowedPath, type ToolContext, type ToolRegistry } from '@ownpilot/core/tools';
 import { getVoiceService } from '../../services/voice-service.js';
@@ -33,7 +33,15 @@ async function readAudio(source: unknown, context: ToolContext) {
   return { ...file, filename: `audio.${extension}` };
 }
 
-/** ffmpeg and ffprobe read more than files, for example "concat:"; a checked path is a file. */
+/**
+ * ffmpeg looks at the content, not at the name: a playlist that is called
+ * "voice.mp3" could make it open the files that it lists.
+ */
+const AUDIO_ONLY = [
+  ...['-protocol_whitelist', 'file'],
+  ...['-format_whitelist', 'mp3,mov,wav,w64,matroska,ogg,flac,aac,mpeg'],
+];
+
 async function resolveAudioPath(source: unknown, context: ToolContext): Promise<string> {
   const path = text(source) && (await resolveAllowedPath(String(source), context.workspaceDir));
   if (!path) throw new Error(`Access denied to path: ${String(source)}`);
@@ -92,7 +100,7 @@ export const AUDIO_EXECUTORS: ExecutorTable = {
       fromPath === format
         ? output
         : `${OUTPUT_FORMATS.includes(fromPath) ? output.slice(0, -fromPath.length - 1) : output}.${format}`;
-    await save(path, audio);
+    await save(path, audio, workspaceDir);
     return { path: displayPath(path, workspaceDir), format, size: audio.length };
   },
 
@@ -134,7 +142,7 @@ export const AUDIO_EXECUTORS: ExecutorTable = {
     try {
       const json = await runTool(
         'ffprobe',
-        ['-v', 'error', '-show_format', '-show_streams', '-of', 'json', path],
+        ['-v', 'error', '-show_format', '-show_streams', '-of', 'json', ...AUDIO_ONLY, path],
         context.signal
       );
       const { format, streams } = JSON.parse(json) as {
@@ -167,11 +175,7 @@ export const AUDIO_EXECUTORS: ExecutorTable = {
     if (!INPUT_FORMATS.includes(format)) {
       throw new Error(`Unsupported format: ${format}. Supported: ${INPUT_FORMATS.join(', ')}`);
     }
-    const directory = await resolveOutput(
-      args.outputDir,
-      context.workspaceDir ?? dirname(source),
-      'audio_segments'
-    );
+    const directory = await resolveOutput(args.outputDir, context.workspaceDir, 'audio_segments');
     await mkdir(directory, { recursive: true });
 
     // ffmpeg writes down what it made: the folder can hold parts of an earlier run.
@@ -181,7 +185,7 @@ export const AUDIO_EXECUTORS: ExecutorTable = {
       await runTool(
         'ffmpeg',
         [
-          ...['-v', 'error', '-y', '-i', source, '-map', '0:a:0'],
+          ...['-v', 'error', '-y', ...AUDIO_ONLY, '-i', source, '-map', '0:a:0'],
           ...['-f', 'segment', '-segment_time', String(seconds), '-reset_timestamps', '1'],
           ...['-segment_list', list, '-segment_list_type', 'flat'],
           // A copy keeps the encoding, so it only fits a file of the same format.

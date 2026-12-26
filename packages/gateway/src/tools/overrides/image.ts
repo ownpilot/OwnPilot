@@ -117,10 +117,7 @@ export const IMAGE_EXECUTORS: ExecutorTable = {
     if (!wish) throw new Error('Prompt is required for image generation');
     if (wish.length > 4000) throw new Error('Prompt too long. Maximum 4000 characters.');
     const style = STYLES[String(args.style)];
-    const shape = String(args.size ?? 'square') as keyof typeof IMAGE_SHAPES;
-    if (!Object.hasOwn(IMAGE_SHAPES, shape)) {
-      throw new Error(`size must be one of ${Object.keys(IMAGE_SHAPES).join(', ')}`);
-    }
+    const shape = shapeOf(args.size);
     const sharp = await loadSharp();
     // Before the image is made: it costs money.
     const target = await resolveOutput(
@@ -129,17 +126,19 @@ export const IMAGE_EXECUTORS: ExecutorTable = {
       join('generated_images', `image_${Date.now()}`)
     );
 
+    const wanted = extname(target).slice(1).toLowerCase();
+    if (wanted && !OUTPUT_FORMATS.has(wanted)) throw unsupported(wanted);
+
     const images = await generateImages({
       prompt: style ? `${wish}, ${style}` : wish,
       shape,
-      high: args.quality === 'high',
+      high: args.quality === 'high' || args.quality === 'hd',
       count: Math.min(Math.max(Math.trunc(Number(args.n)) || 1, 1), 4),
       signal,
     });
 
     const paths: string[] = [];
     for (const [index, image] of images.entries()) {
-      const wanted = extname(target).slice(1).toLowerCase();
       // Each provider sends the format that it likes.
       const { format } = await sharp(image).metadata();
       const actual = format === 'jpeg' ? 'jpg' : format;
@@ -147,7 +146,7 @@ export const IMAGE_EXECUTORS: ExecutorTable = {
       const data = converts ? await convert(image, wanted) : image;
       const base = wanted ? target.slice(0, -wanted.length - 1) : target;
       const path = `${base}${images.length > 1 ? `_${index + 1}` : ''}.${wanted || actual}`;
-      await save(path, data);
+      await save(path, data, workspaceDir);
       paths.push(displayPath(path, workspaceDir));
     }
     return {
@@ -170,8 +169,8 @@ export const IMAGE_EXECUTORS: ExecutorTable = {
     const extension = extname(source);
     const output = await resolveOutput(
       args.outputPath,
-      dirname(source),
-      `${basename(source, extension)}_resized${extension}`
+      workspaceDir,
+      join(dirname(source), `${basename(source, extension)}_resized${extension}`)
     );
     const quality = Math.min(Math.max(Math.trunc(Number(args.quality)) || 90, 1), 100);
 
@@ -181,7 +180,7 @@ export const IMAGE_EXECUTORS: ExecutorTable = {
       quality,
       fit: args.maintainAspectRatio === false ? 'fill' : 'inside',
     });
-    await save(output, image);
+    await save(output, image, workspaceDir);
     const sharp = await loadSharp();
     const [before, after] = await Promise.all([sharp(input).metadata(), sharp(image).metadata()]);
     return {
@@ -192,6 +191,24 @@ export const IMAGE_EXECUTORS: ExecutorTable = {
     };
   },
 };
+
+/** Workflows of earlier versions hold sizes such as 1024x1792. */
+function shapeOf(size: unknown): keyof typeof IMAGE_SHAPES {
+  const [, width, height] = /^(\d+)x(\d+)$/.exec(String(size)) ?? [];
+  if (width && height) {
+    const difference = Number(width) - Number(height);
+    return difference === 0 ? 'square' : difference > 0 ? 'landscape' : 'portrait';
+  }
+  const shape = String(size ?? 'square');
+  if (!Object.hasOwn(IMAGE_SHAPES, shape)) {
+    throw new Error(`size must be one of ${Object.keys(IMAGE_SHAPES).join(', ')}`);
+  }
+  return shape as keyof typeof IMAGE_SHAPES;
+}
+
+const OUTPUT_FORMATS = new Set(['jpg', 'jpeg', 'png', 'webp', 'gif']);
+const unsupported = (extension: string) =>
+  new Error(`Unsupported image format: ${extension || 'none'}. Use jpg, png, webp or gif`);
 
 function dimension(value: unknown, name: string): number | undefined {
   if (value === undefined || value === null) return undefined;
@@ -223,9 +240,7 @@ async function convert(
     case 'gif':
       return image.gif().toBuffer();
     default:
-      throw new Error(
-        `Unsupported image format: ${extension || 'none'}. Use jpg, png, webp or gif`
-      );
+      throw unsupported(extension);
   }
 }
 

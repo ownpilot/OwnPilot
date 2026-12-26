@@ -11,7 +11,7 @@
  * - channels.ts:           Channel CRUD, connection, setup (this file)
  */
 
-import { dropMasked } from '../../utils/config-secrets.js';
+import { restoreMasked } from '../../utils/config-secrets.js';
 import { Hono } from 'hono';
 import { getChannelService } from '@ownpilot/core/channels';
 import { getDefaultPluginRegistry } from '@ownpilot/core/plugins';
@@ -346,7 +346,7 @@ channelRoutes.post('/:id/setup', async (c) => {
       // Never let a masked secret (maskSecret(): "abcd...wxyz" / "****", as the
       // config read paths return it) overwrite the stored value — same guard as
       // the config-services PUT route and the config_set_entry tool.
-      const incoming = dropMasked(normalized.data, schema);
+      const incoming = restoreMasked(normalized.data, existingEntry.data, schema);
       const mergedData = { ...existingEntry.data, ...incoming };
       const missing = validateRequiredFields(mergedData, schema);
       if (missing.length > 0) {

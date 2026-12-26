@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dropMasked, maskEntryData } from './config-secrets.js';
+import { maskEntryData, restoreMasked } from './config-secrets.js';
 
 const schema = [
   { name: 'host', label: 'Host', type: 'string' as const },
@@ -17,9 +17,17 @@ describe('secrets of the Config Center', () => {
     });
   });
 
-  it('drops a masked secret that comes back', () => {
+  it('puts the stored secret in the place of a masked one', () => {
     const back = { host: 'abcd...wxyz', pass: 'abcd...ijkl', password: '****' };
-    expect(dropMasked(back, schema)).toEqual({ host: 'abcd...wxyz' });
-    expect(dropMasked({ pass: 'new' }, schema)).toEqual({ pass: 'new' });
+    const stored = { host: 'old', pass: 'abcdefghijkl' };
+    expect(restoreMasked(back, stored, schema)).toEqual({
+      host: 'abcd...wxyz',
+      pass: 'abcdefghijkl',
+    });
+    expect(restoreMasked({ pass: 'new' }, stored, schema)).toEqual({ pass: 'new' });
+    // A service that a tool registered may have no schema; its entry is replaced as a whole.
+    expect(restoreMasked({ key: 'abcd...ijkl' }, { key: 'abcdefghijkl' }, [])).toEqual({
+      key: 'abcdefghijkl',
+    });
   });
 });

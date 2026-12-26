@@ -15,7 +15,15 @@ const log = getLog('safeFetch');
 const DEFAULT_MAX_REDIRECTS = 5;
 
 /** Credentials that must never follow a redirect to a different origin (fetch spec behaviour). */
-const CROSS_ORIGIN_STRIPPED_HEADERS = ['authorization', 'cookie', 'proxy-authorization'];
+const CROSS_ORIGIN_STRIPPED_HEADERS = [
+  'authorization',
+  'cookie',
+  'proxy-authorization',
+  'x-api-key',
+  'api-key',
+  'x-goog-api-key',
+  'xi-api-key',
+];
 /** Entity headers that describe a request body; dropped when a redirect turns the request into a GET. */
 const BODY_HEADERS = [
   'content-type',

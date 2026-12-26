@@ -172,6 +172,14 @@ describe('resize_image', () => {
     );
   });
 
+  it('stores beside the source, or relative to the workspace', async () => {
+    await picture(4, 4).png().toFile(join(workspace, 'top.png'));
+    await run('resize_image', { source: 'top.png', width: 2, outputPath: 'sub/in.png' });
+    const args = { source: 'sub/in.png', width: 1 };
+    expect((await run('resize_image', args)).output).toBe('sub/in_resized.png');
+    expect((await run('resize_image', { ...args, outputPath: 'out.png' })).output).toBe('out.png');
+  });
+
   it.each([[{}], [{ width: 0 }], [{ width: 1e6 }], [{ width: 'big' }]])(
     'refuses the size %j',
     async (size) => {
@@ -234,7 +242,7 @@ describe('generate_image', () => {
     h.download.mockImplementation(async () => new Response(new Uint8Array(png)));
     const result = await run('generate_image', {
       prompt: 'a cat',
-      size: 'landscape',
+      size: '1792x1024',
       n: 2,
       outputPath: 'art/cat.jpg',
     });
@@ -251,7 +259,7 @@ describe('generate_image', () => {
 
   it('asks Stability once for each image', async () => {
     h.config.image_generation = { provider_type: 'stability', api_key: 'k' };
-    h.fetch.mockImplementation(async () => Response.json({ image: png.toString('base64') }));
+    h.fetch.mockImplementation(async () => new Response(new Uint8Array(png)));
     expect((await run('generate_image', { prompt: 'a cat', n: 2 })).images).toHaveLength(2);
     expect(request(1).url).toBe('https://api.stability.ai/v2beta/stable-image/generate/core');
     expect(request(1).body).toEqual({ prompt: 'a cat', aspect_ratio: '1:1', output_format: 'png' });
@@ -285,9 +293,11 @@ describe('generate_image', () => {
   it.each([
     [{ prompt: ' ' }, /Prompt is required/],
     [{ prompt: 'x'.repeat(4001) }, /too long/],
-    [{ prompt: 'a cat', size: '256x256' }, /size must be one of/],
+    [{ prompt: 'a cat', size: 'huge' }, /size must be one of/],
+    [{ prompt: 'a cat', outputPath: 'cat.bmp' }, /Unsupported image format: bmp/],
   ])('refuses wrong arguments', async (args, message) => {
     expect((await run('generate_image', args)).error).toMatch(message);
+    expect(h.fetch).not.toHaveBeenCalled();
   });
 
   it('reports what the provider said, and when nothing is set up', async () => {
@@ -443,6 +453,13 @@ describe.skipIf(!hasFfmpeg)('with ffmpeg', () => {
     expect(await run('get_audio_info', { path: segments[0] })).toMatchObject({ codec: 'mp3' });
     expect((await stat(join(workspace, segments[1]))).size).toBeGreaterThan(0);
     expect((await readdir(join(workspace, 'parts'))).filter((f) => f.endsWith('.txt'))).toEqual([]);
+  });
+
+  it('does not follow a playlist that is called audio', async () => {
+    const wav = join(workspace, '100% real.wav').replaceAll('\\', '/');
+    await writeFile(join(workspace, 'list.mp3'), `ffconcat version 1.0\nfile '${wav}'\n`);
+    expect((await run('get_audio_info', { path: 'list.mp3' })).isError).toBe(true);
+    expect((await run('split_audio', { source: 'list.mp3' })).isError).toBe(true);
   });
 
   it('refuses a length that is none', async () => {

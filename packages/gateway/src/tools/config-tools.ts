@@ -9,7 +9,7 @@
 import type { ToolDefinition, ToolExecutionResult } from '@ownpilot/core/tools';
 import { configServicesRepo } from '../db/repositories/config-services.js';
 import { getErrorMessage } from '../utils/common.js';
-import { dropMasked, maskEntryData } from '../utils/config-secrets.js';
+import { maskEntryData, restoreMasked } from '../utils/config-secrets.js';
 import { isBlockedUrl, isPrivateUrlAsync } from '../utils/ssrf.js';
 import {
   hasConfiguredData,
@@ -188,6 +188,11 @@ async function executeGetConfigService(
   };
 }
 
+/** The gateway runs these as a program, so a model must not choose them. */
+const OWNER_ONLY_FIELDS: Record<string, string[]> = {
+  audio_service: ['local_tts_command', 'local_tts_model'],
+};
+
 async function executeSetConfigEntry(
   params: Record<string, unknown>
 ): Promise<ToolExecutionResult> {
@@ -250,6 +255,14 @@ async function executeSetConfigEntry(
     };
   }
 
+  const ownerOnly = (OWNER_ONLY_FIELDS[serviceName] ?? []).filter((name) => name in data);
+  if (ownerOnly.length > 0) {
+    return {
+      content: { error: `Only the user can set ${ownerOnly.join(', ')}, in Settings.` },
+      isError: true,
+    };
+  }
+
   const schema = svc.configSchema ?? [];
   const normalized = normalizeAndValidateEntryData(data, schema);
   if (normalized.errors.length > 0) {
@@ -268,7 +281,7 @@ async function executeSetConfigEntry(
     if (existingEntry) {
       // Merge new data with existing data (don't wipe fields not provided)
       // Protect against masked secret values being merged in
-      const cleanData = dropMasked(normalized.data, schema);
+      const cleanData = restoreMasked(normalized.data, existingEntry.data, schema);
       const mergedData = { ...existingEntry.data, ...cleanData };
       const missing = getMissingRequiredFields(schema, mergedData);
       if (missing.length > 0) {

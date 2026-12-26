@@ -28,7 +28,7 @@ import {
   notFoundError,
   getErrorMessage,
 } from './helpers.js';
-import { dropMasked, maskEntryData } from '../utils/config-secrets.js';
+import { maskEntryData, restoreMasked } from '../utils/config-secrets.js';
 import { wsGateway } from '../ws/server.js';
 import {
   normalizeAndValidateEntryData,
@@ -380,7 +380,7 @@ configServicesRoutes.put('/:name/entries/:entryId', async (c) => {
 
   // Protect against masked secret values being written back to DB.
   if (body.data) {
-    body.data = dropMasked(body.data, service.configSchema);
+    body.data = restoreMasked(body.data, existingEntry.data, service.configSchema);
   }
 
   // Validate required fields (merge with existing data to allow partial updates)

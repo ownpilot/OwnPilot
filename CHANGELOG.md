@@ -30,6 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 
 - The Config Center API and tool masked only the secrets that the current form knows. A password stored by an earlier form was returned in plain text.
+- A model can no longer choose the program that the gateway runs for local speech; only the user can, in Settings.
+- API keys in headers other than `Authorization` are left out when a provider redirects to another host.
 - A web page or a mail made for it could stop the gateway for minutes while its HTML was turned into text.
 - Deleting a claw checks who owns it before it stops the claw.
 - The email webhook no longer accepts a sender of a bare top-level domain, such as `admin@com`, because any other domain passed its check.
@@ -73,7 +75,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The assistant cannot install extensions for itself**: it could write one into the folder of the workspace from which they are loaded at startup. Extensions and custom tools can no longer write files through the download, PDF, image and audio tools.
 - **Git, the compiler, the shell and the package manager run in the workspace**: the git tools accepted a repository anywhere on the computer, and the others ran in the folder of the gateway. Extensions and custom tools need the filesystem permission to read PDF, image and audio files, to search files and to read a repository.
 - **A file in the workspace cannot become a command**: the file tools cannot open `.git`, whose settings can run programs, and on Windows a `git.exe` or `npm.cmd` in the workspace is no longer started in place of the real one. `compile_code` takes only plain arguments, and none that runs another program.
-- **Image generation works again**: the default model was `dall-e-3`, which OpenAI switched off in May 2026. The default is a current GPT Image model. fal.ai, Replicate and Stability AI get requests in the form that they document today. The image is stored with the extension of its real format. `size` is now square, portrait or landscape.
+- **Image generation**: the default model was `dall-e-3`, which OpenAI switched off in May 2026. The default is a current GPT Image model. fal.ai, Replicate and Stability AI get requests in the form that they document today. The image is stored with the extension of its real format. `size` is now square, portrait or landscape.
 - **Images from a URL** were not seen by Gemini, which described them anyway. The gateway downloads them now, and converts formats that vision models do not take. A resized photo of a phone is no longer turned.
 - **Speech**: ElevenLabs used a model that it removed and voice names that it does not have. Without an audio service the key of an Anthropic or Google provider was used for speech and failed; the OpenAI provider is used then, if there is one. `split_audio` can change the format and no longer counts parts of an earlier run. `get_audio_info` tells the duration. The models and the voice can be set in Config Center → Audio Service.
 - **Mail tools use the right mail**: `read_email` and `reply_email` took the id of a mail for its position in the folder. In a mailbox where a mail was ever deleted they opened another mail and answered another person. The filters of `list_emails` and `search_emails` had the same fault.

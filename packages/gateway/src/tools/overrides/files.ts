@@ -1,7 +1,7 @@
 /** The files that the image and audio tools read and write. */
 
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
-import { basename, dirname, join, relative } from 'node:path';
+import { basename, dirname, relative } from 'node:path';
 import { resolveAllowedPath } from '@ownpilot/core/tools';
 import { safeFetch } from '../../utils/safe-fetch.js';
 
@@ -62,14 +62,21 @@ export async function resolveOutput(
   workspaceDir: string | undefined,
   fallback: string
 ): Promise<string> {
-  if (typeof requested !== 'string' || !requested.trim())
-    return join(workspaceDir ?? '.', fallback);
-  const path = await resolveAllowedPath(requested, workspaceDir);
-  if (!path) throw new Error(`Access denied to path: ${requested}`);
+  const wanted = typeof requested === 'string' && requested.trim() ? requested : fallback;
+  const path = await resolveAllowedPath(wanted, workspaceDir);
+  if (!path) throw new Error(`Access denied to path: ${wanted}`);
   return path;
 }
 
-export async function save(path: string, data: Buffer): Promise<void> {
+/** Checks again: the name got an ending since then, and a file with it may be a link. */
+export async function save(
+  path: string,
+  data: Buffer,
+  workspaceDir: string | undefined
+): Promise<void> {
+  if (!(await resolveAllowedPath(path, workspaceDir))) {
+    throw new Error(`Access denied to path: ${path}`);
+  }
   await mkdir(dirname(path), { recursive: true });
   await writeFile(path, data);
 }
