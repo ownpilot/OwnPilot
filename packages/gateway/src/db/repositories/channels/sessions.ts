@@ -12,7 +12,7 @@ import { BaseRepository, parseJsonField } from '../base.js';
 // Entity Types
 // ============================================================================
 
-interface ChannelSessionEntity {
+export interface ChannelSessionEntity {
   id: string;
   channelUserId: string;
   channelPluginId: string;

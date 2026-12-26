@@ -2,14 +2,12 @@
  * ChannelServiceImpl
  *
  * Concrete implementation of IChannelService for the gateway.
- * Discovers channel plugins from PluginRegistry, routes messages
- * through EventBus, handles verification, and manages sessions.
+ * Discovers channel plugins from PluginRegistry, connects them and sends
+ * through them. What happens to an incoming message is in inbound.ts.
  *
  * Trust boundary: Channel plugin responses are normalised via per-plugin normalizers before reaching this code; the casts below adapt the normalised shape to the canonical channel-event type. The normalizer is the trust boundary.
  */
 
-import { fallbackModel } from '../services/llm/fallback-model.js';
-import { InboundFloodGuard } from './flood-guard.js';
 import {
   type IChannelService,
   type ChannelOutgoingMessage,
@@ -19,19 +17,11 @@ import {
   type ChannelIncomingMessage,
   type ChannelPluginManifest,
   type ChannelMessageReceivedData,
-  type ChannelUserFirstSeenData,
 } from '@ownpilot/core/channels';
 import { getEventBus, createEvent } from '@ownpilot/core/events';
 import { ChannelEvents } from '@ownpilot/core/channels';
 import type { PluginRegistry, Plugin } from '@ownpilot/core/plugins';
-import {
-  hasSessionService,
-  getSessionService,
-  getMessageBus,
-  getConfigCenter,
-  getLLMRouter,
-} from '@ownpilot/core/services';
-import type { ISessionService, IMessageBus } from '@ownpilot/core/services';
+import { getConfigCenter } from '@ownpilot/core/services';
 
 import {
   channelUsersRepo,
@@ -47,21 +37,9 @@ import { emitConnectionEvent } from './connection-events.js';
 import { wsGateway } from '../ws/server.js';
 import { getErrorMessage } from '../utils/common.js';
 import { getLog } from '../services/log.js';
-import { LOCAL_OWNER_ID } from '../config/defaults.js';
-import { claimOwnership, getOwnerUserId, autoClaimOwnership } from '../services/pairing-service.js';
-import { clearChannelSession } from '../services/conversation-service.js';
-import { processViaBus as processViaBusImpl } from './channel-ai-routing.js';
-import { channelAssetStore } from '../services/channel-asset-store.js';
-import { bridgeIncomingMessage } from './bridge-runtime.js';
+import { ChannelInbound } from './inbound.js';
 
 const log = getLog('ChannelService');
-
-/** Try to get ISessionService via the core capability accessor.  *
- * Trust boundary: Channel plugin responses are normalised via per-plugin normalizers before reaching this code; the casts below adapt the normalised shape to the canonical channel-event type. The normalizer is the trust boundary.
- */
-function tryGetSessionService(): ISessionService | null {
-  return hasSessionService() ? getSessionService() : null;
-}
 
 // ============================================================================
 // Helper: Check if a plugin is a channel plugin
@@ -102,18 +80,9 @@ function getChannelPlatform(plugin: Plugin): ChannelPlatform {
 // ============================================================================
 
 export class ChannelServiceImpl implements IChannelService {
-  private readonly usersRepo: ChannelUsersRepository;
-  private readonly sessionsRepo: ChannelSessionsRepository;
-  private readonly messagesRepo: ChannelMessagesRepository;
   private readonly pluginRegistry: PluginRegistry;
+  private readonly inbound: ChannelInbound;
   private unsubscribes: Array<() => void> = [];
-  private readonly sessionLocks = new Map<string, Promise<void>>();
-
-  /**
-   * Inbound flood guard — drops over-limit senders BEFORE user lookup / AI
-   * routing. Policy + sliding-window state live in channels/flood-guard.ts.
-   */
-  private readonly floodGuard = new InboundFloodGuard();
 
   constructor(
     pluginRegistry: PluginRegistry,
@@ -123,9 +92,12 @@ export class ChannelServiceImpl implements IChannelService {
     }
   ) {
     this.pluginRegistry = pluginRegistry;
-    this.usersRepo = options?.usersRepo ?? channelUsersRepo;
-    this.sessionsRepo = options?.sessionsRepo ?? channelSessionsRepo;
-    this.messagesRepo = new ChannelMessagesRepository();
+    this.inbound = new ChannelInbound({
+      usersRepo: options?.usersRepo ?? channelUsersRepo,
+      sessionsRepo: options?.sessionsRepo ?? channelSessionsRepo,
+      messagesRepo: new ChannelMessagesRepository(),
+      getChannel: (id) => this.getChannel(id),
+    });
 
     // Subscribe to incoming messages from channel plugins
     this.subscribeToEvents();
@@ -366,646 +338,17 @@ export class ChannelServiceImpl implements IChannelService {
     }
   }
 
-  // ==========================================================================
-  // Message Processing Pipeline
-  // ==========================================================================
-
-  /**
-   * Process an incoming channel message.
-   * This is the main pipeline: auth check -> session lookup -> AI routing.
-   */
-  async processIncomingMessage(message: ChannelIncomingMessage): Promise<void> {
-    type ChannelProgressManager = {
-      start(text?: string): Promise<string>;
-      update(text: string): void;
-      finish(text: string): Promise<string>;
-      cancel(): Promise<void>;
-      getMessageId(): number | null;
-    };
-    // Hoisted out of the try so the catch can replace a dangling "Thinking..."
-    // progress placeholder with the error message instead of orphaning it.
-    let progress: ChannelProgressManager | null = null;
-    try {
-      // 0. Drop floods before any DB/LLM work. A single sender cannot exhaust
-      //    resources by spamming — see InboundFloodGuard for the sliding window.
-      if (this.floodGuard.shouldDrop(message.channelPluginId, message.sender.platformUserId)) {
-        return;
-      }
-
-      // 1. Find or create channel user
-      const channelUser = await this.usersRepo.findOrCreate({
-        platform: message.platform,
-        platformUserId: message.sender.platformUserId,
-        displayName: message.sender.displayName,
-        platformUsername: message.sender.username,
-        avatarUrl: message.sender.avatarUrl,
-      });
-
-      // 1b. Emit first_seen event for new users
-      if (channelUser.created) {
-        try {
-          const eventBus = getEventBus();
-          eventBus.emit(
-            createEvent<ChannelUserFirstSeenData>(
-              ChannelEvents.USER_FIRST_SEEN,
-              'channel',
-              'channel-service',
-              {
-                platform: message.platform,
-                user: message.sender,
-                channelPluginId: message.channelPluginId,
-              }
-            )
-          );
-        } catch {
-          // EventBus not initialized yet
-        }
-      }
-
-      // 2. Check if blocked
-      if (channelUser.isBlocked) {
-        log.info('Blocked user message ignored', {
-          displayName: message.sender.displayName,
-          platform: message.platform,
-        });
-        return;
-      }
-
-      // 2b. Group messages: save to DB + broadcast but skip AI routing (anti-ban: no auto-reply to groups)
-      if (message.metadata?.isGroup === true) {
-        try {
-          await this.messagesRepo.create({
-            id: message.id,
-            channelId: message.channelPluginId,
-            externalId: message.metadata?.platformMessageId?.toString(),
-            direction: 'inbound',
-            senderId: message.sender.platformUserId,
-            senderName: message.sender.displayName,
-            content: message.text,
-            contentType:
-              message.attachments && message.attachments.length > 0 ? 'attachment' : 'text',
-            attachments: message.attachments?.map((a) => ({
-              type: a.type,
-              url: a.url,
-              assetId: a.assetId,
-              path: a.path,
-              mimeType: a.mimeType,
-              size: a.size,
-              name: a.filename,
-              expiresAt: a.expiresAt,
-            })),
-            replyToId: message.replyToId,
-            metadata: message.metadata,
-          });
-        } catch (error) {
-          log.warn('Failed to save group message', { error });
-        }
-
-        wsGateway.broadcast('channel:message', {
-          id: message.id,
-          channelId: message.channelPluginId,
-          channelType: message.platform,
-          sender: message.sender.displayName,
-          content: message.text,
-          timestamp: message.timestamp.toISOString(),
-          direction: 'incoming',
-        });
-
-        log.info('Group message saved to DB (AI routing skipped)', {
-          platform: message.platform,
-          chatId: message.platformChatId,
-        });
-        return;
-      }
-
-      // 3. Handle /connect — pairing key claim takes priority over everything
-      if (message.text.startsWith('/connect ')) {
-        const submittedKey = message.text.slice('/connect '.length).trim();
-        await this.handleConnectCommand(message, channelUser.id, submittedKey);
-        return;
-      }
-
-      // 3a. Handle /clear — deactivate session so next message starts fresh
-      if (message.text.trim() === '/clear') {
-        await this.handleClearCommand(message, channelUser.id);
-        return;
-      }
-
-      // 3b. Owner check — only the claimed owner gets AI responses.
-      const ownerUserId = await getOwnerUserId(message.platform);
-      if (ownerUserId !== null) {
-        // Owner IS claimed — check if sender is the owner
-        if (message.sender.platformUserId !== ownerUserId) {
-          log.debug('Dropping message from someone other than the owner', {
-            platform: message.platform,
-            sender: message.sender.platformUserId,
-          });
-          return;
-        }
-      } else {
-        // No owner claimed yet.
-        // WhatsApp self-chat: the Baileys `fromMe` filter already guarantees only the
-        // account owner can reach this point via self-chat, so auto-claim them.
-        if (message.platform === 'whatsapp') {
-          const api = this.getChannel(message.channelPluginId);
-          const botInfo = api?.getBotInfo?.();
-          const botPhone = botInfo?.username ?? '';
-          if (botPhone && message.sender.platformUserId === botPhone) {
-            await autoClaimOwnership(
-              message.channelPluginId,
-              message.platform,
-              message.sender.platformUserId,
-              message.platformChatId
-            );
-            log.info('Auto-claimed WhatsApp owner from self-chat', {
-              userId: message.sender.platformUserId,
-            });
-            // Fall through — process this message normally
-          } else {
-            // fromMe=false message from another person before owner is set — just drop
-            log.debug('Dropping WhatsApp message from non-owner (no claim yet)', {
-              sender: message.sender.platformUserId,
-              botPhone,
-            });
-            return;
-          }
-        } else {
-          // Telegram/other: the channel is unclaimed. SECURITY: never disclose the
-          // pairing key in-band — anyone who messages an unclaimed bot would receive
-          // it and could claim ownership of the assistant. The key is shown only on
-          // the server console (startup banner) and the authenticated web UI; the
-          // owner claims with `/connect <key>` from there.
-          log.info('No owner claimed yet — prompting owner to claim from console', {
-            platform: message.platform,
-            sender: message.sender.platformUserId,
-          });
-          const api = this.getChannel(message.channelPluginId);
-          if (api) {
-            try {
-              await api.sendMessage({
-                platformChatId: message.platformChatId,
-                text:
-                  `👋 This OwnPilot assistant has not been activated yet.\n\n` +
-                  `If you are the owner, open the OwnPilot console or web UI (Channels) ` +
-                  `to get your pairing key, then send:\n/connect YOUR-KEY`,
-              });
-            } catch (err) {
-              log.warn('Failed to send activation notice', { error: getErrorMessage(err) });
-            }
-          }
-          return;
-        }
-      }
-
-      // 4. Only the owner gets this far
-      if (!channelUser.isVerified) {
-        await this.usersRepo.markVerified(channelUser.id, LOCAL_OWNER_ID, 'whitelist');
-      }
-
-      // 5. Save incoming message (conversationId wired after session creation
-      //    below). This is also the idempotency gate: message.id is derived
-      //    deterministically from the provider's message id (e.g. `slack:<ts>`,
-      //    `channel.sms:<sid>`), so a redelivered webhook produces the same id.
-      //    createIfNew inserts ON CONFLICT (id) DO NOTHING and reports whether
-      //    the row was new; a duplicate delivery returns early BEFORE the LLM
-      //    routing below, preventing a second (paid) AI reply to the same
-      //    message. Race-safe against concurrent redeliveries.
-      let savedInboundId: string | undefined;
-      try {
-        const isNew = await this.messagesRepo.createIfNew({
-          id: message.id,
-          channelId: message.channelPluginId,
-          externalId: message.metadata?.platformMessageId?.toString(),
-          direction: 'inbound',
-          senderId: message.sender.platformUserId,
-          senderName: message.sender.displayName,
-          content: message.text,
-          contentType:
-            message.attachments && message.attachments.length > 0 ? 'attachment' : 'text',
-          attachments: message.attachments?.map((a) => ({
-            type: a.type,
-            url: a.url,
-            assetId: a.assetId,
-            path: a.path,
-            mimeType: a.mimeType,
-            size: a.size,
-            name: a.filename,
-            expiresAt: a.expiresAt,
-          })),
-          replyToId: message.replyToId,
-          metadata: message.metadata,
-        });
-        if (!isNew) {
-          log.info('Duplicate inbound message ignored (idempotency)', {
-            id: message.id,
-            platform: message.platform,
-          });
-          return;
-        }
-        savedInboundId = message.id;
-      } catch (error) {
-        // A save failure here must NOT silently fall through to a second AI
-        // reply on the next retry. But unlike a clean duplicate, we can't tell
-        // whether this delivery was already answered, so we continue (best
-        // effort) — the dedup above handles the common redelivery case.
-        log.warn('Failed to save incoming message', { error });
-      }
-
-      // 5b. Broadcast incoming message to WebSocket clients
-      // Flat shape — matches what RealtimeBridge expects ({ sender, content })
-      wsGateway.broadcast('channel:message', {
-        id: message.id,
-        channelId: message.channelPluginId,
-        channelType: message.platform,
-        sender: message.sender.displayName,
-        content: message.text,
-        timestamp: message.timestamp.toISOString(),
-        direction: 'incoming',
-      });
-
-      // 5c. System notification for new message
-      wsGateway.broadcast('system:notification', {
-        type: 'info',
-        message: `New message from ${message.sender.displayName} on ${message.platform}`,
-        action: 'channel:message',
-      });
-
-      // 5d. Forward to any configured cross-channel bridges (best-effort,
-      //     fire-and-forget — never blocks or fails the AI reply path).
-      void bridgeIncomingMessage(message).catch((err) => {
-        log.debug('Bridge forwarding error', { error: err });
-      });
-
-      // 6. Find or create session -> conversation (serialized per chat to prevent duplicates)
-      const sessionLockKey = `${channelUser.id}:${message.channelPluginId}:${message.platformChatId}`;
-      const session = await this.withSessionLock(sessionLockKey, async () => {
-        const existing = await this.sessionsRepo.findActive(
-          channelUser.id,
-          message.channelPluginId,
-          message.platformChatId
-        );
-        if (existing) return existing;
-
-        // Create a new conversation in the agent's in-memory ConversationMemory
-        // so that loadConversation() can find it later for context continuity
-        const { getOrCreateChatAgent } = await import('../services/agent/service.js');
-        const routing = await getLLMRouter().pick({ process: 'channel' });
-        const fallback =
-          routing.fallbackProvider && routing.fallbackModel
-            ? { provider: routing.fallbackProvider, model: routing.fallbackModel }
-            : undefined;
-        const agent = await getOrCreateChatAgent(
-          routing.provider ?? 'openai',
-          routing.model ?? fallbackModel(routing.provider ?? undefined),
-          fallback
-        );
-        const systemPrompt = agent.getConversation().systemPrompt;
-        const conv = agent.getMemory().create(systemPrompt);
-        const conversationId = conv.id;
-
-        // Also persist to DB for audit/history
-        const { createConversationsRepository } =
-          await import('../db/repositories/chat/conversations.js');
-        const conversationsRepo = createConversationsRepository();
-        await conversationsRepo.create({
-          id: conversationId,
-          agentName: 'default',
-          metadata: {
-            source: 'channel',
-            platform: message.platform,
-            channelUserId: channelUser.id,
-            ownpilotUserId: channelUser.ownpilotUserId,
-            displayName: message.sender.displayName,
-          },
-        });
-
-        return this.sessionsRepo.create({
-          channelUserId: channelUser.id,
-          channelPluginId: message.channelPluginId,
-          platformChatId: message.platformChatId,
-          conversationId,
-        });
-      });
-
-      // Touch last message
-      await this.sessionsRepo.touchLastMessage(session.id);
-
-      // Back-fill conversation_id on the inbound channel_message saved above
-      if (savedInboundId && session.conversationId) {
-        this.messagesRepo
-          .linkConversation(savedInboundId, session.conversationId)
-          .catch((err) => log.warn('Failed to backfill inbound conversation_id', { error: err }));
-      }
-
-      const assetIds =
-        message.attachments
-          ?.map((attachment) => attachment.assetId)
-          .filter(
-            (assetId): assetId is string => typeof assetId === 'string' && assetId.length > 0
-          ) ?? [];
-      if (session.conversationId && assetIds.length > 0) {
-        channelAssetStore
-          .linkConversation(assetIds, session.conversationId)
-          .catch((err) =>
-            log.warn('Failed to link channel assets to conversation', { error: err })
-          );
-      }
-
-      // Register/touch in unified ISessionService
-      const sessionSvc = tryGetSessionService();
-      if (sessionSvc) {
-        const unified = sessionSvc.getOrCreate({
-          userId: channelUser.ownpilotUserId,
-          source: 'channel',
-          channelPluginId: message.channelPluginId,
-          platformChatId: message.platformChatId,
-        });
-        if (session.conversationId) {
-          sessionSvc.linkConversation(unified.id, session.conversationId);
-        }
-      }
-
-      // 7. Route to AI agent
-      const api = this.getChannel(message.channelPluginId);
-      if (!api) return;
-
-      // Create progress manager if channel supports it
-      type ProgressCapableAPI = typeof api & {
-        createProgressManager?(chatId: string): {
-          start(text?: string): Promise<string>;
-          update(text: string): void;
-          finish(text: string): Promise<string>;
-          cancel(): Promise<void>;
-          getMessageId(): number | null;
-        } | null;
-        trackMessage?(platformMessageId: string, chatId: string): void;
-        shouldReplyWithVoice?(message: ChannelIncomingMessage): Promise<boolean> | boolean;
-      };
-      const progressApi = api as ProgressCapableAPI;
-      progress =
-        typeof progressApi.createProgressManager === 'function'
-          ? progressApi.createProgressManager(message.platformChatId)
-          : null;
-      const replyWithVoice =
-        typeof progressApi.shouldReplyWithVoice === 'function'
-          ? await progressApi.shouldReplyWithVoice(message)
-          : false;
-
-      if (progress && !replyWithVoice) {
-        // Send "Thinking..." progress message instead of typing indicator
-        await progress.start();
-      } else if (api.sendTyping) {
-        // Fallback: plain typing indicator
-        await api.sendTyping(message.platformChatId).catch((err) => {
-          log.debug('Typing indicator failed', { plugin: message.channelPluginId, error: err });
-        });
-      }
-
-      let responseText = await this.processViaBus(
-        getMessageBus(),
-        message,
-        {
-          sessionId: session.id,
-          conversationId: session.conversationId,
-          context: session.context,
-        },
-        channelUser,
-        progress ?? undefined
-      );
-
-      // 8. Send response (guard against empty text — Telegram rejects it)
-      if (!responseText || !responseText.trim()) {
-        responseText = '(No response generated)';
-      }
-
-      let sentMessageId: string;
-      if (progress && !replyWithVoice) {
-        // Replace progress message with final response
-        sentMessageId = await progress.finish(responseText);
-        // Track message ID for edit/delete support
-        if (typeof progressApi.trackMessage === 'function') {
-          progressApi.trackMessage(sentMessageId, message.platformChatId);
-        }
-      } else {
-        if (progress && replyWithVoice) {
-          await progress.cancel().catch((err) => {
-            log.debug('Progress cancellation failed before voice reply', { error: err });
-          });
-        }
-        sentMessageId = await api.sendMessage({
-          platformChatId: message.platformChatId,
-          text: responseText,
-          replyToId: message.id,
-          options: replyWithVoice ? { telegram: { asVoice: true } } : undefined,
-        });
-      }
-
-      // Save outgoing message to channel_messages table
-      // (bus persistence middleware handles the main messages table separately)
-      try {
-        await this.messagesRepo.create({
-          id: `${message.channelPluginId}:${sentMessageId}`,
-          channelId: message.channelPluginId,
-          externalId: sentMessageId,
-          direction: 'outbound',
-          senderId: 'assistant',
-          senderName: 'Assistant',
-          content: responseText,
-          contentType: 'text',
-          replyToId: message.id,
-          conversationId: session.conversationId ?? undefined,
-          metadata: { ...message.metadata, platformChatId: message.platformChatId },
-        });
-      } catch (error) {
-        log.warn('Failed to save outgoing message', { error });
-      }
-
-      // 8a. Broadcast outgoing message to WebSocket clients
-      wsGateway.broadcast('channel:message', {
-        id: `${message.channelPluginId}:${sentMessageId}`,
-        channelId: message.channelPluginId,
-        channelType: message.platform,
-        sender: 'Assistant',
-        content: responseText,
-        timestamp: new Date().toISOString(),
-        direction: 'outgoing',
-      });
-
-      log.info('Responded to user', {
-        displayName: message.sender.displayName,
-        platform: message.platform,
-      });
-    } catch (error) {
-      log.error('Error processing message', { error });
-
-      // Build a helpful error message
-      const errMsg = getErrorMessage(error);
-      const isProviderError = /provider|model|api.?key|unauthorized|401|no.*configured/i.test(
-        errMsg
-      );
-      const userMessage = isProviderError
-        ? 'No AI provider configured. Please set up an API key (e.g. OpenAI, Anthropic) in OwnPilot Settings or Config Center.'
-        : 'Sorry, I encountered an internal error. Please try again.';
-
-      // Surface the error to the user. If a progress ("Thinking...") placeholder
-      // is pending, replace it in place — otherwise it is orphaned in the chat
-      // while a second error message is appended. finish() edits the placeholder
-      // when one was sent and falls back to a fresh message when it wasn't.
-      // Nothing after a successful reply throws to this catch (the post-send save
-      // is self-contained and wsGateway.broadcast never throws), so finishing
-      // here cannot overwrite a reply that was already delivered.
-      try {
-        if (progress) {
-          await progress.finish(userMessage);
-        } else {
-          const api = this.getChannel(message.channelPluginId);
-          if (api) {
-            await api.sendMessage({
-              platformChatId: message.platformChatId,
-              text: userMessage,
-              replyToId: message.id,
-            });
-          }
-        }
-      } catch {
-        // Best-effort error reply — original error already logged above
-      }
-    }
-  }
-
-  // ==========================================================================
-  // Private Methods — AI Routing (delegated to channel-ai-routing.ts)
-  // ==========================================================================
-
-  private async processViaBus(
-    bus: IMessageBus,
-    message: ChannelIncomingMessage,
-    session: {
-      sessionId: string;
-      conversationId: string | null;
-      context?: Record<string, unknown>;
-    },
-    channelUser: { ownpilotUserId: string },
-    progress?: { update(text: string): void }
-  ): Promise<string> {
-    return processViaBusImpl(
-      bus,
-      message,
-      session,
-      channelUser,
-      {
-        sessionsRepo: this.sessionsRepo,
-        getChannel: (id) => this.getChannel(id),
-      },
-      progress
-    );
+  /** Handle a message that arrived on a channel; see ChannelInbound. */
+  processIncomingMessage(message: ChannelIncomingMessage): Promise<void> {
+    return this.inbound.process(message);
   }
 
   // ==========================================================================
   // Private Methods
   // ==========================================================================
 
-  /**
-   * Serialize async operations per key to prevent race conditions.
-   * Different keys run concurrently; same key waits for prior call.
-   */
-  private async withSessionLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
-    const prev = this.sessionLocks.get(key);
-    let resolve: () => void;
-    const gate = new Promise<void>((r) => {
-      resolve = r;
-    });
-    this.sessionLocks.set(key, gate);
-    try {
-      if (prev) await prev;
-      return await fn();
-    } finally {
-      resolve!();
-      // Only delete if we're still the latest lock for this key
-      if (this.sessionLocks.get(key) === gate) {
-        this.sessionLocks.delete(key);
-      }
-    }
-  }
-
   private getChannelPlugins(): Plugin[] {
     return this.pluginRegistry.getAll().filter((p) => p.status === 'enabled' && isChannelPlugin(p));
-  }
-
-  private async handleClearCommand(
-    message: ChannelIncomingMessage,
-    channelUserId: string
-  ): Promise<void> {
-    const api = this.getChannel(message.channelPluginId);
-    const cleared = await clearChannelSession(
-      channelUserId,
-      message.channelPluginId,
-      message.platformChatId
-    );
-    if (cleared) {
-      log.info('Channel session cleared via /clear', { platform: message.platform });
-    }
-    if (api) {
-      await api.sendMessage({
-        platformChatId: message.platformChatId,
-        text: cleared
-          ? '🧹 Conversation cleared. Your next message starts a fresh session.'
-          : '⚠️ No active session to clear. Send a message to start one.',
-        replyToId: message.id,
-      });
-    }
-  }
-
-  private async handleConnectCommand(
-    message: ChannelIncomingMessage,
-    _channelUserId: string,
-    submittedKey: string
-  ): Promise<void> {
-    const api = this.getChannel(message.channelPluginId);
-
-    // Try pairing key claim first
-    const claim = await claimOwnership(
-      message.channelPluginId,
-      message.platform,
-      message.sender.platformUserId,
-      message.platformChatId,
-      submittedKey
-    );
-
-    if (claim.success) {
-      log.info('Owner claimed via pairing key', {
-        platform: message.platform,
-        userId: message.sender.platformUserId,
-      });
-      if (api) {
-        await api.sendMessage({
-          platformChatId: message.platformChatId,
-          text: `✅ Ownership confirmed! You are now the owner of this OwnPilot channel. You can start chatting with the AI assistant.`,
-          replyToId: message.id,
-        });
-      }
-      return;
-    }
-
-    if (claim.alreadyClaimed) {
-      if (api) {
-        await api.sendMessage({
-          platformChatId: message.platformChatId,
-          text: 'This channel already has an owner.',
-          replyToId: message.id,
-        });
-      }
-      return;
-    }
-
-    // Wrong pairing key — send hint
-    if (api) {
-      await api.sendMessage({
-        platformChatId: message.platformChatId,
-        text: `Invalid key. Please check the OwnPilot console for the correct pairing key and try again with /connect YOUR-KEY`,
-        replyToId: message.id,
-      });
-    }
   }
 
   private subscribeToEvents(): void {
@@ -1040,7 +383,7 @@ export class ChannelServiceImpl implements IChannelService {
       unsub();
     }
     this.unsubscribes = [];
-    this.sessionLocks.clear();
+    this.inbound.dispose();
     log.info('ChannelService disposed');
   }
 }

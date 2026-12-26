@@ -36,6 +36,20 @@ function getApprovalApi(api: ChannelPluginAPI | undefined): ApprovalChannelApi |
   return typeof requestApproval === 'function' ? (api as ApprovalChannelApi) : null;
 }
 
+/** Create the database row of a conversation that is held on a channel. */
+export async function createChannelConversation(
+  id: string,
+  metadata: Record<string, unknown>
+): Promise<void> {
+  const { createConversationsRepository } =
+    await import('../db/repositories/chat/conversations.js');
+  await createConversationsRepository().create({
+    id,
+    agentName: 'default',
+    metadata: { source: 'channel', ...metadata },
+  });
+}
+
 /**
  * Process a channel message through the MessageBus pipeline.
  * Returns the assistant's response text.
@@ -143,21 +157,11 @@ async function runChannelTurn(
         const newConv = agent.getMemory().create(systemPrompt);
         activeConversationId = newConv.id;
 
-        // Persist to DB before updating the FK on channel_sessions
-        const { createConversationsRepository } =
-          await import('../db/repositories/chat/conversations.js');
-        const conversationsRepo = createConversationsRepository();
-        await conversationsRepo.create({
-          id: activeConversationId,
-          agentName: 'default',
-          metadata: {
-            source: 'channel',
-            platform: message.platform,
-            recoveredFrom: session.conversationId,
-          },
+        // The row first: channel_sessions refers to it
+        await createChannelConversation(activeConversationId, {
+          platform: message.platform,
+          recoveredFrom: session.conversationId,
         });
-
-        // Now safe to update session FK
         await deps.sessionsRepo.linkConversation(session.sessionId, activeConversationId);
       }
     }

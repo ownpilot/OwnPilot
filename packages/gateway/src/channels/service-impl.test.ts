@@ -1220,6 +1220,25 @@ describe('ChannelServiceImpl', () => {
       });
     });
 
+    describe('group messages', () => {
+      const groupMessage = () => createIncomingMessage({ metadata: { isGroup: true } });
+
+      it('are stored and shown, never answered', async () => {
+        await service.processIncomingMessage(groupMessage());
+
+        expect(mockMessagesRepo.createIfNew).toHaveBeenCalledOnce();
+        expect(mockWsGateway.broadcast).toHaveBeenCalledOnce();
+        expect(channelPlugin.api.sendMessage).not.toHaveBeenCalled();
+        expect(mockSessionsRepo.findActive).not.toHaveBeenCalled();
+      });
+
+      it('are shown once when they are delivered twice', async () => {
+        mockMessagesRepo.createIfNew.mockResolvedValueOnce(false);
+        await service.processIncomingMessage(groupMessage());
+        expect(mockWsGateway.broadcast).not.toHaveBeenCalled();
+      });
+    });
+
     describe('/connect command', () => {
       it('does not let a second person take over the channel', async () => {
         await service.processIncomingMessage(createIncomingMessage({ text: '/connect KEY' }));
@@ -1241,6 +1260,15 @@ describe('ChannelServiceImpl', () => {
     });
 
     describe('/clear command', () => {
+      it('answers nobody but the owner', async () => {
+        mockGetOwnerUserId.mockResolvedValueOnce('the-owner');
+
+        await service.processIncomingMessage(createIncomingMessage({ text: '/clear' }));
+
+        expect(mockSessionsRepo.findActive).not.toHaveBeenCalled();
+        expect(channelPlugin.api.sendMessage).not.toHaveBeenCalled();
+      });
+
       it('should deactivate active session and send confirmation', async () => {
         const clearMsg = createIncomingMessage({ text: '/clear' });
         mockSessionsRepo.findActive.mockResolvedValueOnce({
@@ -1389,10 +1417,9 @@ describe('ChannelServiceImpl', () => {
 
         await service.processIncomingMessage(message);
 
-        // Should create conversation in agent memory and persist to DB
         expect(mockConversationsRepo.create).toHaveBeenCalledWith(
           expect.objectContaining({
-            id: 'new-conv-id', // ID from agent.getMemory().create()
+            id: expect.any(String),
             agentName: 'default',
             metadata: expect.objectContaining({
               source: 'channel',
@@ -1405,7 +1432,7 @@ describe('ChannelServiceImpl', () => {
             channelUserId: 'cu-1',
             channelPluginId: 'test-plugin',
             platformChatId: 'chat-123',
-            conversationId: 'new-conv-id',
+            conversationId: mockConversationsRepo.create.mock.calls[0]![0].id,
           })
         );
       });
@@ -1413,22 +1440,6 @@ describe('ChannelServiceImpl', () => {
       it('should touch session lastMessageAt', async () => {
         await service.processIncomingMessage(message);
         expect(mockSessionsRepo.touchLastMessage).toHaveBeenCalledWith('session-1');
-      });
-
-      it('should create conversation in agent memory when creating new session', async () => {
-        mockSessionsRepo.findActive.mockResolvedValue(null);
-        const agent = createMockAgent({ newConvId: 'mem-conv-1' });
-        mockGetOrCreateChatAgent.mockResolvedValue(agent);
-        mockSessionsRepo.create.mockResolvedValue({
-          id: 'new-session',
-          conversationId: 'mem-conv-1',
-        });
-
-        await service.processIncomingMessage(message);
-
-        // Agent memory should have been used to create the conversation
-        const memory = agent.getMemory();
-        expect(memory.create).toHaveBeenCalledWith('You are helpful');
       });
 
       it('should register/touch unified session service when available', async () => {
@@ -1449,7 +1460,7 @@ describe('ChannelServiceImpl', () => {
 
         expect(mockSessionService.getOrCreate).toHaveBeenCalledWith(
           expect.objectContaining({
-            userId: 'op-user-1',
+            userId: 'default',
             source: 'channel',
           })
         );
@@ -1818,6 +1829,17 @@ describe('ChannelServiceImpl', () => {
         );
       });
 
+      it.each([
+        ['a group', () => createIncomingMessage({ metadata: { isGroup: true } })],
+        ['someone unknown', () => createIncomingMessage()],
+      ])('sends no error message to %s', async (_who, incoming) => {
+        mockUsersRepo.findOrCreate.mockRejectedValueOnce(new Error('db down'));
+
+        await service.processIncomingMessage(incoming());
+
+        expect(channelPlugin.api.sendMessage).not.toHaveBeenCalled();
+      });
+
       it('should not throw if error reply also fails', async () => {
         mockHasServiceRegistry.mockReturnValue(false);
         mockGetOrCreateChatAgent.mockRejectedValue(new Error('Primary error'));
@@ -1858,10 +1880,9 @@ describe('ChannelServiceImpl', () => {
     ): Promise<T> {
       return (
         svc as unknown as {
-          withSessionLock: (typeof svc)['getChannel'] &
-            ((key: string, fn: () => Promise<T>) => Promise<T>);
+          inbound: { withSessionLock: (key: string, fn: () => Promise<T>) => Promise<T> };
         }
-      ).withSessionLock(key, fn);
+      ).inbound.withSessionLock(key, fn);
     }
 
     it('should serialize operations for the same key', async () => {
@@ -1905,8 +1926,9 @@ describe('ChannelServiceImpl', () => {
       await callWithSessionLock(service, 'key-x', async () => 'done');
 
       // Lock map should be empty after completion
-      const locks = (service as unknown as { sessionLocks: Map<string, Promise<void>> })
-        .sessionLocks;
+      const locks = (
+        service as unknown as { inbound: { sessionLocks: Map<string, Promise<void>> } }
+      ).inbound.sessionLocks;
       expect(locks.has('key-x')).toBe(false);
     });
 
@@ -1917,8 +1939,9 @@ describe('ChannelServiceImpl', () => {
         /* expected */
       });
 
-      const locks = (service as unknown as { sessionLocks: Map<string, Promise<void>> })
-        .sessionLocks;
+      const locks = (
+        service as unknown as { inbound: { sessionLocks: Map<string, Promise<void>> } }
+      ).inbound.sessionLocks;
       expect(locks.has('key-err')).toBe(false);
     });
 

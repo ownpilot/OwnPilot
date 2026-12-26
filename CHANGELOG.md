@@ -55,6 +55,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Edit Model: clearing a field brings the default of the model back; it silently kept the old value. Saving stores only what you changed, so prices and limits you did not touch keep following the model catalog.
+- **Discover models** adds only models that are not known yet. It reset the prices, limits and on/off state of all others, also of built-in models, to guessed values (32K context, price 0).
+- Clearing the monthly cost of a subscription provider works.
+- Channels answer only their owner: `/clear` no longer replies to others, and an internal error no longer sends a message to a group or to a stranger.
+- A group message that a channel delivers twice is shown once.
+- While the database is down, the gateway no longer sends it a query for every price or limit it looks up.
 - A single-shot claw that was paused, or that asked for a decision, was marked as completed. It stays paused now, and runs when you resume it or answer; it used to say `Running` forever without doing anything.
 - Widgets in a code block that is not closed yet stay as they are, and an apostrophe in the data of a widget no longer breaks it.
 - Claws page: the buttons for the number of LLM slots work. They sent their request to the wrong address.
