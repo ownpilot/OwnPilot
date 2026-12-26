@@ -382,28 +382,40 @@ export function useWorkflowExecution(params: WorkflowExecutionParams) {
         const decoder = new TextDecoder();
         let buffer = '';
 
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
+        const processLine = (line: string) => {
+          if (!line.startsWith('data:')) return;
+          const dataStr = line.slice(5).trim();
+          if (!dataStr) return;
 
-          buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split('\n');
-          buffer = lines.pop() ?? '';
+          let event: WorkflowProgressEvent;
+          try {
+            event = JSON.parse(dataStr);
+          } catch {
+            return;
+          }
 
-          for (const line of lines) {
-            if (!line.startsWith('data:')) continue;
-            const dataStr = line.slice(5).trim();
-            if (!dataStr) continue;
+          handleProgressEvent(event);
+        };
 
-            let event: WorkflowProgressEvent;
-            try {
-              event = JSON.parse(dataStr);
-            } catch {
-              continue;
+        try {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) {
+              buffer += decoder.decode();
+              if (buffer) {
+                for (const line of buffer.split('\n')) processLine(line);
+              }
+              break;
             }
 
-            handleProgressEvent(event);
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split('\n');
+            buffer = lines.pop() ?? '';
+
+            for (const line of lines) processLine(line);
           }
+        } finally {
+          reader.releaseLock();
         }
       } catch (err) {
         if ((err as Error).name !== 'AbortError') {
