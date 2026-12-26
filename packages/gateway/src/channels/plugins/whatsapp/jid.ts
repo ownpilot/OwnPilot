@@ -36,16 +36,17 @@ export interface OwnAccount {
  * This is the only chat the assistant reads.
  */
 export function ownChatJid(
-  key: { remoteJid?: string | null; remoteJidAlt?: string | null },
+  key: { remoteJid?: string | null; remoteJidAlt?: string | null; fromMe?: boolean | null },
   own: OwnAccount
 ): string | null {
-  const { remoteJid, remoteJidAlt } = key;
+  const { remoteJid, remoteJidAlt, fromMe } = key;
   if (!remoteJid || !own.phone) return null;
   const isOwnPhone = (jid: string) => isPersonJid(jid) && jidUser(jid) === own.phone;
-  const isOwn = remoteJid.endsWith('@lid')
-    ? // The phone number next to an internal ID is not always there.
-      (own.lid !== undefined && jidUser(own.lid) === jidUser(remoteJid)) ||
-      (typeof remoteJidAlt === 'string' && isOwnPhone(remoteJidAlt))
-    : isOwnPhone(remoteJid);
+  let isOwn: boolean;
+  if (!remoteJid.endsWith('@lid')) isOwn = isOwnPhone(remoteJid);
+  else if (own.lid) isOwn = jidUser(own.lid) === jidUser(remoteJid);
+  // The other address is that of the sender, not of the chat: for a message the
+  // owner wrote to a friend it is the owner's.
+  else isOwn = !fromMe && typeof remoteJidAlt === 'string' && isOwnPhone(remoteJidAlt);
   return isOwn ? toJid(own.phone) : null;
 }

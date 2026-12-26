@@ -30,7 +30,7 @@ export class SendPacer {
     return result;
   }
 
-  /** Wait until another message may go to this chat, and count it. */
+  /** Wait until another message may go to this chat. */
   async waitForTurn(jid: string): Promise<void> {
     const last = this.lastByChat.get(jid);
     if (last !== undefined) await sleep(Math.max(0, last + CHAT_GAP_MS - Date.now()));
@@ -39,7 +39,10 @@ export class SendPacer {
     if (this.sentAt.length >= MAX_IN_WINDOW) {
       await sleep(Math.max(0, this.sentAt.at(-MAX_IN_WINDOW)! + WINDOW_MS - Date.now()));
     }
+  }
 
+  /** Call it when the message has gone: typing before it takes time too. */
+  sent(jid: string): void {
     const now = Date.now();
     this.sentAt.push(now);
     this.lastByChat.delete(jid);

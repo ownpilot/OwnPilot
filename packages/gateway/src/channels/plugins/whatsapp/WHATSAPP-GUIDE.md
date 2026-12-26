@@ -26,16 +26,17 @@ After a message has been received, the path is the same for all channels: `chann
 
 ## Addresses
 
-| Address            | Meaning                                                                     |
-| ------------------ | --------------------------------------------------------------------------- |
-| `…@s.whatsapp.net` | A person, by phone number; `1555:3@…` is one of their devices               |
-| `…@lid`            | A person by an internal ID. The number is in `remoteJidAlt`, but not always |
-| `…@g.us`           | A group                                                                     |
+| Address            | Meaning                                                                                                                                                 |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `…@s.whatsapp.net` | A person, by phone number; `1555:3@…` is one of their devices                                                                                           |
+| `…@lid`            | A person by an internal ID. `remoteJidAlt` is the number of the **sender**, not of the chat: never decide by it which chat a message of the owner is in |
+| `…@g.us`           | A group                                                                                                                                                 |
 
 ## Connection
 
 - **Lost connection:** connect again after 3 s, doubling up to 2 minutes, with some randomness.
-  After 10 attempts, once every 10 minutes: the computer is probably offline.
+  After 10 attempts, once every 10 minutes: the computer is probably offline. While nobody has scanned
+  the QR code, it stops there.
 - **440, another client took the connection:** starts at 10 s, and the third in a row stops it. A
   connection that lasts 2 minutes ends the count.
 - **401, 402, 403, 406:** the session is over. It is deleted, and nothing connects until the owner

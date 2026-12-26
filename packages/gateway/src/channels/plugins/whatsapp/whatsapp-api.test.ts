@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events';
+import { Readable } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
@@ -40,6 +41,8 @@ import { WhatsAppChannelAPI } from './whatsapp-api.js';
 const PHONE = '37253049737';
 const OWN_CHAT = `${PHONE}@s.whatsapp.net`;
 const OTHER_CHAT = '905551234567@s.whatsapp.net';
+
+const linkedAuth = () => ({ state: { creds: { me: { id: OWN_CHAT } } }, saveCreds: vi.fn() });
 
 function fakeSocket() {
   let sent = 0;
@@ -96,7 +99,7 @@ describe('WhatsAppChannelAPI', () => {
       sockets.push(fakeSocket());
       return socket();
     });
-    h.loadAuth.mockResolvedValue({ state: {}, saveCreds: vi.fn() });
+    h.loadAuth.mockResolvedValue(linkedAuth());
     api = new WhatsAppChannelAPI({}, 'channel.whatsapp');
   });
   afterEach(async () => {
@@ -120,17 +123,18 @@ describe('WhatsAppChannelAPI', () => {
       ]);
     });
 
-    it.each([
-      ['with the phone number', { remoteJid: '999@lid', remoteJidAlt: OWN_CHAT }],
-      ['without it', { remoteJid: '2430609@lid' }],
-    ])('knows the own chat by its internal ID, %s', async (_case, key) => {
-      await deliver({ conversation: 'hello' }, key);
+    it('knows the own chat by its internal ID', async () => {
+      await deliver({ conversation: 'hello' }, { remoteJid: '2430609@lid', fromMe: true });
       expect(received()).toHaveLength(1);
     });
 
     it.each([
       ['another person', { remoteJid: OTHER_CHAT }],
       ['another person by internal ID', { remoteJid: '999@lid', remoteJidAlt: OTHER_CHAT }],
+      [
+        'what the owner writes to another person',
+        { remoteJid: '999@lid', remoteJidAlt: OWN_CHAT, fromMe: true },
+      ],
       ['a group', { remoteJid: `${PHONE}@g.us`, participant: OWN_CHAT }],
     ])('ignores %s', async (_case, key) => {
       await deliver({ conversation: 'hello' }, key);
@@ -149,8 +153,9 @@ describe('WhatsAppChannelAPI', () => {
         'read this',
       ],
     ])('reads %s', async (_case, message, text) => {
-      h.download.mockResolvedValue(Buffer.from('x'));
+      h.download.mockResolvedValue(Readable.from([Buffer.from('x')]));
       await deliver(message);
+      await vi.waitFor(() => expect(received()).toHaveLength(1));
       expect(received()[0].text).toBe(text);
     });
 
@@ -168,6 +173,24 @@ describe('WhatsAppChannelAPI', () => {
       expect(received()[0].attachments).toEqual([
         { type: 'file', mimeType: 'application/octet-stream', filename: 'big.zip' },
       ]);
+    });
+
+    it('stops loading a file that is larger than it says', async () => {
+      const file = Readable.from(Array.from({ length: 30 }, () => Buffer.alloc(1024 * 1024)));
+      h.download.mockResolvedValue(file);
+      await deliver({ documentMessage: { fileName: 'big.zip', fileLength: 10 } });
+      await vi.waitFor(() => expect(received()).toHaveLength(1));
+      expect(received()[0].attachments[0]).not.toHaveProperty('data');
+      expect(file.destroyed).toBe(true);
+    });
+
+    it('ignores what the owner writes to a friend while its own internal ID is unknown', async () => {
+      socket().user.lid = undefined as never;
+      await deliver(
+        { conversation: 'hello' },
+        { remoteJid: '999@lid', remoteJidAlt: OWN_CHAT, fromMe: true }
+      );
+      expect(received()).toEqual([]);
     });
 
     it('stores past messages of the own chat only, and does not answer them', async () => {
@@ -222,6 +245,21 @@ describe('WhatsAppChannelAPI', () => {
       await expect(next).resolves.toBe('sent-1');
     });
 
+    it('leaves three seconds between the parts of a long text to somebody else', async () => {
+      const at: number[] = [];
+      socket().sendMessage.mockImplementation(async () => {
+        at.push(Date.now());
+        return { key: { id: `part-${at.length}` } };
+      });
+      const text = `${'word '.repeat(800)}\n\n${'word '.repeat(300)}`;
+      const sending = api.sendMessage({ platformChatId: OTHER_CHAT, text });
+      await vi.advanceTimersByTimeAsync(30_000);
+      await sending;
+      expect(at).toHaveLength(2);
+      // Three seconds, and then the typing, which takes at least 0.7.
+      expect(at[1]! - at[0]!).toBeGreaterThanOrEqual(3_700);
+    });
+
     it('types before it writes to somebody else', async () => {
       const sending = api.sendMessage({ platformChatId: OTHER_CHAT, text: 'hi' });
       await vi.advanceTimersByTimeAsync(7_000);
@@ -237,7 +275,7 @@ describe('WhatsAppChannelAPI', () => {
       const connecting = api.connect();
       await vi.advanceTimersByTimeAsync(0);
       await api.disconnect();
-      loaded({ state: {}, saveCreds: vi.fn() });
+      loaded(linkedAuth());
       await connecting;
       expect(sockets).toHaveLength(0);
       expect(api.getStatus()).toBe('disconnected');
@@ -256,6 +294,21 @@ describe('WhatsAppChannelAPI', () => {
         await vi.advanceTimersByTimeAsync(12 * 60_000 + 1);
         expect(sockets).toHaveLength(i + 2);
       }
+    });
+
+    it('stops asking for QR codes that nobody scans', async () => {
+      h.loadAuth.mockResolvedValue({ state: { creds: {} }, saveCreds: vi.fn() });
+      await api.connect();
+      for (let i = 0; i < 11; i++) {
+        socket().ev.emit('connection.update', { qr: `qr-${i}` });
+        expect(api.getQrCode()).toBe(`qr-${i}`);
+        close(408);
+        expect(api.getQrCode()).toBeNull();
+        await vi.advanceTimersByTimeAsync(121_000);
+      }
+      expect(api.getStatus()).toBe('disconnected');
+      await vi.advanceTimersByTimeAsync(60 * 60_000);
+      expect(sockets).toHaveLength(11);
     });
 
     it('gives up when another client keeps taking the connection', async () => {

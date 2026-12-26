@@ -59,7 +59,7 @@ const REPLACED_CODE = 440;
 const MAX_REPLACED = 3;
 /** Each fight has short connections in between, so only a longer one ends the count. */
 const STABLE_CONNECTION_MS = 2 * 60_000;
-/** After this many quick attempts the computer is probably offline: try rarely, but go on. */
+/** After this many quick attempts a linked computer is probably offline: try rarely, but go on. */
 const MAX_QUICK_RECONNECTS = 10;
 const SLOW_RECONNECT_MS = 10 * 60_000;
 
@@ -85,6 +85,8 @@ export class WhatsAppChannelAPI implements ChannelPluginAPI {
   private reconnectTimer: NodeJS.Timeout | undefined;
   private stableTimer: NodeJS.Timeout | undefined;
   private reconnects = 0;
+  /** False until the QR code has been scanned. */
+  private isLinked = false;
   private replacedInARow = 0;
 
   private readonly pacer = new SendPacer();
@@ -161,6 +163,7 @@ export class WhatsAppChannelAPI implements ChannelPluginAPI {
     const { version } = await fetchLatestBaileysVersion();
     // Disconnected by the owner in the meantime.
     if (this.status !== 'connecting') return;
+    this.isLinked = Boolean(state.creds.me);
 
     const sock = makeWASocket({
       version,
@@ -239,9 +242,9 @@ export class WhatsAppChannelAPI implements ChannelPluginAPI {
 
   private onClose(code: number | undefined): void {
     this.dropSocket();
+    this.qrCode = null; // no longer valid
     if (PERMANENT_CODES.has(code)) {
       log.error(`WhatsApp ended the session (code ${code}); a new QR code is needed`);
-      this.qrCode = null;
       this.setStatus('disconnected');
       // Before the next connect, which would otherwise use the dead session.
       void this.exclusive(() => this.deleteSession());
@@ -252,6 +255,13 @@ export class WhatsAppChannelAPI implements ChannelPluginAPI {
     if (this.replacedInARow >= MAX_REPLACED) {
       log.error('WhatsApp is used by another client; not connecting again, to avoid a ban');
       this.setStatus('error');
+      return;
+    }
+
+    if (this.reconnects >= MAX_QUICK_RECONNECTS && !this.isLinked) {
+      log.warn('Nobody scanned the WhatsApp QR code; not asking for another one');
+      this.reconnects = 0;
+      this.setStatus('disconnected');
       return;
     }
 
@@ -373,6 +383,7 @@ export class WhatsAppChannelAPI implements ChannelPluginAPI {
       if (!isOwnChat) await this.pretendTyping(jid, text);
       // Asked again: the connection may have changed during the wait.
       const sent = await this.connectedSocket().sendMessage(jid, { text }, { quoted });
+      this.pacer.sent(jid);
       quoted = undefined;
       lastId = sent?.key.id ?? '';
       if (lastId) boundedSetAdd(this.seenIds, lastId, SEEN_IDS_SIZE);
@@ -477,14 +488,19 @@ export class WhatsAppChannelAPI implements ChannelPluginAPI {
     msg: WAMessage,
     { size, ...attachment }: NonNullable<MessageContent['media']>
   ): Promise<ChannelAttachment> {
-    if (size !== undefined && size > MAX_ATTACHMENT_BYTES) {
-      log.warn('WhatsApp attachment is too large to download', { size, max: MAX_ATTACHMENT_BYTES });
-      return attachment;
-    }
     try {
-      return { ...attachment, data: new Uint8Array(await downloadMediaMessage(msg, 'buffer', {})) };
+      if (size !== undefined && size > MAX_ATTACHMENT_BYTES) throw new Error('too large');
+      // The size in the message is only what the sender says.
+      const chunks: Buffer[] = [];
+      let received = 0;
+      for await (const chunk of await downloadMediaMessage(msg, 'stream', {})) {
+        received += (chunk as Buffer).length;
+        if (received > MAX_ATTACHMENT_BYTES) throw new Error('too large');
+        chunks.push(chunk as Buffer);
+      }
+      return { ...attachment, data: new Uint8Array(Buffer.concat(chunks)) };
     } catch (err) {
-      log.warn('Failed to download WhatsApp attachment', { error: getErrorMessage(err) });
+      log.warn('WhatsApp attachment not downloaded', { error: getErrorMessage(err) });
       return attachment;
     }
   }
