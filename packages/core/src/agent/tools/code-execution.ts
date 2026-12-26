@@ -687,39 +687,38 @@ const compileCodeTool: ToolDefinition = {
 const ALLOWED_COMPILERS = new Set(['tsc', 'gcc', 'g++', 'rustc', 'go', 'javac']);
 
 /**
- * The options that compile_code takes. A list of what is allowed: compilers have
- * many options that run another program (-wrapper, -Wl, -toolexec, -C linker=).
+ * The options that compile_code takes, for each compiler. A list of what is
+ * allowed: many options run another program or load a file as code (-wrapper,
+ * -Wl, go -ldflags, rustc -L with a macro crate), and no list of those is complete.
  */
-const ALLOWED_OPTION = new RegExp(
-  `^(${[
-    '-[cgvwEOS]',
-    '-[OW][\\w=-]*', // not -Wl,<linker option>: it has a comma
-    '-[ILod].*',
-    '-l\\w+',
-    '-[DU]\\w+(=\\w*)?',
-    '-(std|m|f)(=?[\\w+-]+)',
-    '-(shared|static|pthread|race|trimpath|tags)',
-    '--(edition|crate-type|emit|release|outDir|outFile|rootDir|target|module|moduleResolution)(=.*)?',
-    '--(lib|jsx|strict|noEmit|declaration|sourceMap|esModuleInterop|skipLibCheck)',
-  ].join('|')})$`
-);
+const GCC_OPTION =
+  /^-([cgvwEOS]|O\w+|W[\w-]+(=[\w-]+)?|[ILo].*|l\w+|[DU]\w+(=\w*)?|std=[\w+]+|shared|static|pthread|fPIC|fPIE|fno-[\w-]+)$/;
+const COMPILER_OPTIONS: Record<string, RegExp> = {
+  gcc: GCC_OPTION,
+  'g++': GCC_OPTION,
+  tsc: /^(-d|--(outDir|outFile|rootDir|target|module|moduleResolution|lib|jsx)(=.*)?|--(strict|noEmit|declaration|sourceMap|esModuleInterop|skipLibCheck))$/,
+  rustc: /^-([gOo]|-edition(=\d+)?|-crate-type=(bin|lib|rlib|staticlib|cdylib)|-emit=[a-z-]+)$/,
+  go: /^-(o|v|race|trimpath)$/,
+  javac: /^(-d|-g|-Xlint|-parameters|--release)$/,
+};
 
 /** Nothing that a shell would turn into something else */
 const PLAIN_ARG = /^[\w.,=+/-]+$/;
 
-function sanitizeArgs(args: string): string[] {
+function sanitizeArgs(compiler: string, args: string): string[] {
   const tokens = args.trim().split(/\s+/).filter(Boolean);
   for (const token of tokens) {
     if (!PLAIN_ARG.test(token)) {
       throw new Error(`Extra argument contains blocked shell character: ${token}`);
     }
-    if (token.startsWith('-') && (!ALLOWED_OPTION.test(token) || /^-f(plugin|use)/.test(token))) {
-      throw new Error(`Compiler option is not supported: ${token}`);
+    if (token.startsWith('-') && !COMPILER_OPTIONS[compiler]!.test(token)) {
+      throw new Error(`${compiler} option is not supported: ${token}`);
     }
-    // The path in `x`, `-ox` and `--outDir=x`
-    const path = token.replace(/^(-[ILod]|--?[\w-]+=)/, '');
-    if (path.startsWith('/') || /\.\.|(^|[/=,])\.git(\.*\/|\.*$)/i.test(path)) {
-      throw new Error(`Extra argument points outside the workspace: ${token}`);
+    // A path starts the token, or comes after `=`, `,` or a short option: `-o/x`
+    for (const path of token.replace(/^-[ILo]/, '').split(/[=,]/)) {
+      if (path.startsWith('/') || path.split('/').some((name) => /^\.\.|^\.git\.*$/i.test(name))) {
+        throw new Error(`Extra argument points outside the workspace: ${token}`);
+      }
     }
   }
   return tokens;
@@ -766,7 +765,7 @@ const compileCodeExecutor: ToolExecutor = async (params, context): Promise<ToolE
   // Build command as array of args (no shell injection)
   let args: string[];
   try {
-    const extraTokens = sanitizeArgs(extraArgs);
+    const extraTokens = sanitizeArgs(compiler, extraArgs);
     const safeFilePath = sanitizeFilePath(filePath);
     args =
       compiler === 'go' ? ['build', ...extraTokens, safeFilePath] : [safeFilePath, ...extraTokens];

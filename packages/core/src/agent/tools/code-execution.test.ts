@@ -630,21 +630,17 @@ describe('compile_code executor', () => {
     expect(content.error).toContain('blocked shell character');
   });
 
-  it.each([
-    '-o /etc/x',
-    '-o/etc/x',
-    '--outDir=../x',
-    '-I /etc',
-    '-o .git/config',
-    '--outDir=.GIT/hooks',
-  ])('keeps %s inside the workspace', async (args) => {
-    const result = await compileCodeExecutor(
-      { filePath: 'a.c', compiler: 'gcc', args },
-      createContext()
-    );
-    expect((result.content as { error: string }).error).toMatch(/outside the workspace/);
-    expect(mocks.executeShellLocal).not.toHaveBeenCalled();
-  });
+  it.each(['-I../x', '-o /etc/x', '-o/etc/x', '-I /etc', '-o .git/config', '-o.GIT/hooks'])(
+    'keeps %s inside the workspace',
+    async (args) => {
+      const result = await compileCodeExecutor(
+        { filePath: 'a.c', compiler: 'gcc', args },
+        createContext()
+      );
+      expect((result.content as { error: string }).error).toMatch(/outside the workspace/);
+      expect(mocks.executeShellLocal).not.toHaveBeenCalled();
+    }
+  );
 
   it.each(['a.c\nwhoami', 'a.c -o x', '-version', 'a"b.c'])(
     'takes no more than a name: %j',
@@ -684,13 +680,32 @@ describe('compile_code executor', () => {
   });
 
   it.each([
-    '-O2 -Wall -Werror=format -std=c++20 -DDEBUG=1 -lm -fPIC -shared -o build/a.so',
-    '--outDir dist --target es2022 --module=nodenext --strict',
-    '-d classes --release 21',
-    '--edition 2021 -O',
-  ])('takes the usual options: %s', async (args) => {
-    await compileCodeExecutor({ filePath: 'a.c', compiler: 'gcc', args }, createContext());
-    expect(mocks.executeShellLocal).toHaveBeenCalledWith(`gcc a.c ${args}`, expect.anything());
+    ['gcc', '-O2 -Wall -Werror=format -std=c++20 -DDEBUG=1 -lm -fPIC -shared -o build/a.so'],
+    ['tsc', '--outDir dist --target es2022 --module=nodenext --strict'],
+    ['rustc', '--edition=2021 -O --emit=asm --crate-type=lib -o a'],
+    ['go', '-race -o app'],
+  ])('takes the usual options of %s: %s', async (compiler, args) => {
+    await compileCodeExecutor({ filePath: 'a.x', compiler, args }, createContext());
+    expect(mocks.executeShellLocal).toHaveBeenCalledWith(
+      compiler === 'go' ? `go build ${args} a.x` : `${compiler} a.x ${args}`,
+      expect.anything()
+    );
+  });
+
+  it.each([
+    ['go', '-ldflags =-extld=evil'],
+    ['go', '-linkshared'],
+    ['go', '-tags x'],
+    ['rustc', '--emit=link=/etc/x'],
+    ['rustc', '--crate-type=proc-macro'],
+    ['rustc', '-L .'],
+    ['javac', '-processor Evil'],
+    ['javac', '-o/etc/x'],
+    ['tsc', '--project evil'],
+  ])('refuses for %s: %s', async (compiler, args) => {
+    const result = await compileCodeExecutor({ filePath: 'a.x', compiler, args }, createContext());
+    expect(result.isError).toBe(true);
+    expect(mocks.executeShellLocal).not.toHaveBeenCalled();
   });
 
   it('lets javac run no annotation processor of the workspace', async () => {
