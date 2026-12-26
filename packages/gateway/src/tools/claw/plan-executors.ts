@@ -9,7 +9,7 @@
  * The plan lives on `session.tasks` (typed `ClawTask[]`) and the runner
  * renders it into every cycle prompt. Persistence rides inside
  * persistentContext under `__claw_tasks` so no DB schema change is needed.
- * `manager.flushSession` is called after every mutation so a crash between
+ * The manager saves the session after every mutation, so a crash between
  * the 30s persist ticks does not lose plan changes.
  */
 
@@ -307,7 +307,6 @@ export async function executePlan(args: Record<string, unknown>): Promise<ExecRe
     // edits. Bypassing it would leave the plan history blind to agent edits.
     const updated = await manager.replacePlan(ctx.clawId, tasks, 'agent');
     if (!updated) return { success: false, error: 'Claw session not found' };
-    manager.notifyPlanUpdated(ctx.clawId, 'replace');
 
     return {
       success: true,
@@ -398,7 +397,6 @@ export async function executeUpdateTask(args: Record<string, unknown>): Promise<
     } catch (err) {
       return { success: false, error: getErrorMessage(err) };
     }
-    manager.notifyPlanUpdated(ctx.clawId, 'task', mutation.task.id);
 
     return {
       success: true,

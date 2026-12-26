@@ -19,13 +19,11 @@ export interface ManagedClaw {
   runner: ClawRunner;
   timer: ReturnType<typeof setTimeout> | null;
   eventSubscriptions: Array<{ eventType: string; handler: EventHandler }>;
-  consecutiveErrors: number;
   cyclesThisHour: number;
   hourWindow: number;
   persistTimer: ReturnType<typeof setInterval> | null;
   lastCycleToolCalls: number;
   cycleInProgress: boolean;
-  currentCycleNumber: number;
   idleCycles: number;
   /**
    * AbortController for the current cycle. Allows pause/stop/escalation to
@@ -46,12 +44,6 @@ export interface ManagedClaw {
    * set this true; persistSession clears it on successful write.
    */
   dirty: boolean;
-  /**
-   * Scheduling priority (1=highest, 3=normal, 5=lowest). Higher-priority claws
-   * get shorter adaptive delays, allowing them to complete more cycles per
-   * hour and respond faster to steer requests.
-   */
-  priority: number;
   /**
    * Count of head-of-queue inbox messages evicted by trimInbox since the
    * current cycle started. executeCycle resets this at cycle start and uses it

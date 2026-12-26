@@ -366,8 +366,8 @@ describe('ClawService authorization', () => {
       expect(mockDeleteSessionWorkspace).not.toHaveBeenCalled();
     });
 
-    it('stops a running claw before deleting', async () => {
-      mockIsRunning.mockReturnValue(true);
+    it.each([true, false])('stops a loaded claw before deleting (running: %s)', async (running) => {
+      mockIsRunning.mockReturnValue(running);
       mockStopClaw.mockResolvedValue(true);
       mockGetById.mockResolvedValue({ id: 'claw-1', userId: 'user-1', workspaceId: 'ws-7' });
       mockDelete.mockResolvedValue(true);

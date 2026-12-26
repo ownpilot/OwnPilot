@@ -646,14 +646,13 @@ export class ClawsRepository extends BaseRepository {
   async getInterruptedSessions(): Promise<
     Array<{ clawId: string; config: ClawConfig; state: ClawState }>
   > {
-    // Include 'starting' so claws that crashed mid-startup are resumed too.
-    // 'paused' and 'escalation_pending' are intentionally excluded — they
-    // require explicit operator/user action to resume.
+    // 'paused' and 'escalation_pending' ones are loaded but not run: they wait
+    // for the user, who cannot decide about a claw that is not loaded.
     const rows = await this.query<ClawRow & { session_state: string }>(
       `SELECT c.*, cs.state AS session_state
        FROM claws c
        JOIN claw_sessions cs ON c.id = cs.claw_id
-       WHERE cs.state IN ('running', 'waiting', 'starting')`,
+       WHERE cs.state IN ('running', 'waiting', 'starting', 'paused', 'escalation_pending')`,
       []
     );
     return rows.map((row) => ({

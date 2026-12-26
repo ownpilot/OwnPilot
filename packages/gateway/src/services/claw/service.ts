@@ -161,10 +161,8 @@ export class ClawServiceImpl implements IClawService {
     if (!config) return false;
     const workspaceId = config.workspaceId;
 
-    const manager = getClawManager();
-    if (manager.isRunning(clawId)) {
-      await manager.stopClaw(clawId, userId);
-    }
+    // Also when it is paused or waits: it would stay loaded, and could run again.
+    await getClawManager().stopClaw(clawId, userId);
 
     const deleted = await repo.delete(clawId, userId);
     if (!deleted) return false;
@@ -231,7 +229,7 @@ export class ClawServiceImpl implements IClawService {
       throw new Error('Claw is waiting on an escalation — approve or deny it first');
     }
     const result = await manager.executeNow(clawId);
-    if (!result) throw new Error('Cycle in progress — wait for the current cycle to finish');
+    if (!result) throw new Error('Cycle in progress or hourly limit reached — try again later');
     return result;
   }
 

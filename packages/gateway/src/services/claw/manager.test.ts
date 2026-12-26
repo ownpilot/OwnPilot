@@ -478,25 +478,31 @@ describe('ClawManager', () => {
       expect(lastSave?.[1]?.state).toBe('paused');
     });
 
-    it('treats abort errors as benign (no error count, no history write)', async () => {
+    it('neither counts nor stores a cycle that a pause cancelled', async () => {
       const repo = setupRepo(makeConfig({ mode: 'continuous' }));
-
-      mockRunCycle.mockImplementationOnce(async () => {
-        const err = new Error('aborted');
-        err.name = 'AbortError';
-        throw err;
-      });
-
-      await manager.startClaw('claw-1', 'user-1');
-      await vi.advanceTimersByTimeAsync(600);
-      await Promise.resolve();
-      await Promise.resolve();
-
-      // No history saved for the aborted cycle (third arg .error must not include "aborted")
-      const errorHistoryCalls = repo.saveHistory.mock.calls.filter(
-        (c: unknown[]) => (c[2] as ClawCycleResult).error === 'aborted'
+      mockRunCycle.mockImplementationOnce(
+        (_session: ClawSession, signal: AbortSignal) =>
+          new Promise((_resolve, reject) => {
+            signal.addEventListener('abort', () =>
+              reject(new DOMException('aborted', 'AbortError'))
+            );
+          })
       );
-      expect(errorHistoryCalls).toHaveLength(0);
+      const session = await manager.startClaw('claw-1', 'user-1');
+      await vi.advanceTimersByTimeAsync(600);
+      await manager.pauseClaw('claw-1', 'user-1');
+      await vi.advanceTimersByTimeAsync(600);
+
+      expect(repo.saveHistory).not.toHaveBeenCalled();
+      expect(session).toMatchObject({ cyclesCompleted: 0, consecutiveErrors: 0 });
+    });
+
+    it('goes on after a provider aborted the request by itself', async () => {
+      setupRepo(makeConfig({ mode: 'continuous' }));
+      mockRunCycle.mockRejectedValueOnce(new DOMException('aborted', 'AbortError'));
+      await manager.startClaw('claw-1', 'user-1');
+      await vi.advanceTimersByTimeAsync(11_000);
+      expect(mockRunCycle).toHaveBeenCalledTimes(2);
     });
   });
 
@@ -1626,40 +1632,167 @@ describe('ClawManager', () => {
   });
 
   describe('rate limiting', () => {
-    it('pauses the claw and emits a paused event when hourly cap is hit', async () => {
-      // Tight cap so we trip it on the first cycle.
-      const config = makeConfig({
-        mode: 'continuous',
-        limits: {
-          maxTurnsPerCycle: 20,
-          maxToolCallsPerCycle: 100,
-          maxCyclesPerHour: 1,
-          cycleTimeoutMs: 300_000,
-        },
-      });
-      setupRepo(config);
+    const limited = (overrides: Partial<ClawConfig> = {}) => {
+      const config = makeConfig(overrides);
+      config.limits = { ...config.limits, maxCyclesPerHour: 1 };
+      return config;
+    };
 
-      // Stub the event system so we can assert the paused event was emitted.
-      const emit = vi.fn();
-      mockGetEventSystem.mockReturnValue({
-        emit,
-        on: vi.fn(() => vi.fn()),
-        onAny: vi.fn(() => vi.fn()),
-        onPattern: vi.fn(() => vi.fn()),
-        off: vi.fn(),
-      });
-
+    it('waits for the next hour, and does not store that as a pause', async () => {
+      vi.setSystemTime(new Date('2026-01-01T10:15:00Z'));
+      const repo = setupRepo(limited());
       await manager.startClaw('claw-1', 'user-1');
-      // First cycle consumes the budget.
-      await vi.advanceTimersByTimeAsync(600);
-      // Second cycle (idle delay 5s) should be rate-limited.
-      await vi.advanceTimersByTimeAsync(6000);
+      await vi.advanceTimersByTimeAsync(44 * 60_000);
+      expect(mockRunCycle).toHaveBeenCalledTimes(1);
+      // A paused claw is not resumed after a restart.
+      expect(repo.saveSession.mock.calls.map(([, saved]) => saved.state)).not.toContain('paused');
 
-      const pausedEmits = emit.mock.calls.filter((call) => call[0] === 'claw.paused');
-      expect(pausedEmits.length).toBeGreaterThan(0);
-      const payload = pausedEmits[0]?.[2] as { reason?: string };
-      expect(payload?.reason).toBe('rate_limit');
+      await vi.advanceTimersByTimeAsync(2 * 60_000);
+      expect(mockRunCycle).toHaveBeenCalledTimes(2);
+    });
+
+    it('stays paused when the user pauses it while it waits', async () => {
+      setupRepo(limited());
+      await manager.startClaw('claw-1', 'user-1');
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(await manager.pauseClaw('claw-1', 'user-1')).toBe(true);
+      await vi.advanceTimersByTimeAsync(2 * 3_600_000);
+      expect(mockRunCycle).toHaveBeenCalledTimes(1);
       expect(manager.getSession('claw-1')?.state).toBe('paused');
+    });
+  });
+
+  describe('sessions that wait for the user', () => {
+    const escalation = {
+      id: 'esc-1',
+      type: 'budget_increase' as const,
+      reason: 'Too expensive',
+      requestedAt: new Date(),
+    };
+    const saved = (state: string, pendingEscalation: object | null = null) => ({
+      state,
+      cyclesCompleted: 3,
+      totalToolCalls: 0,
+      totalCostUsd: 5,
+      lastCycleAt: null,
+      lastCycleDurationMs: null,
+      lastCycleError: null,
+      startedAt: new Date(),
+      stoppedAt: null,
+      persistentContext: {},
+      inbox: [],
+      artifacts: [],
+      pendingEscalation,
+    });
+    const restart = async (state: string, pendingEscalation: object | null = null) => {
+      const config = makeConfig({ autoStart: true });
+      const repo = setupRepo(config);
+      repo.loadSession.mockResolvedValue(saved(state, pendingEscalation));
+      repo.getInterruptedSessions.mockResolvedValue([{ clawId: 'claw-1', config, state }]);
+      repo.getAutoStartClaws.mockResolvedValue([config]);
+      await manager.start();
+      await vi.advanceTimersByTimeAsync(60_000);
+    };
+
+    it('still waits for the decision after a restart, and goes on once it is there', async () => {
+      await restart('escalation_pending', escalation);
+      expect(mockRunCycle).not.toHaveBeenCalled();
+      expect(manager.getSession('claw-1')).toMatchObject({
+        state: 'escalation_pending',
+        pendingEscalation: { id: 'esc-1' },
+      });
+
+      expect(await manager.approveEscalation('claw-1')).toBe(true);
+      await vi.advanceTimersByTimeAsync(600);
+      expect(mockRunCycle).toHaveBeenCalled();
+    });
+
+    it('stays paused after a restart, and can be resumed', async () => {
+      await restart('paused');
+      expect(mockRunCycle).not.toHaveBeenCalled();
+      expect(await manager.resumeClaw('claw-1', 'user-1')).toBe(true);
+      await vi.advanceTimersByTimeAsync(600);
+      expect(mockRunCycle).toHaveBeenCalled();
+    });
+
+    it('does not take over an old request when the user starts it again', async () => {
+      const repo = setupRepo(makeConfig({ autonomyPolicy: { maxCostUsdBeforePause: 1 } }));
+      repo.loadSession.mockResolvedValue(saved('stopped', escalation));
+      const session = await manager.startClaw('claw-1', 'user-1');
+      expect(session.pendingEscalation).toBeNull();
+      // The spending limit asks again; it did not while the old request was there.
+      await vi.advanceTimersByTimeAsync(600);
+      expect(session.state).toBe('escalation_pending');
+    });
+  });
+
+  describe('failures around a cycle', () => {
+    it('counts and remembers a cycle that could not even begin', async () => {
+      setupRepo(makeConfig());
+      mockRunCycle.mockRejectedValueOnce(new Error('No provider configured'));
+      await manager.startClaw('claw-1', 'user-1');
+      await vi.advanceTimersByTimeAsync(600);
+      expect(manager.getSession('claw-1')).toMatchObject({
+        consecutiveErrors: 1,
+        recentFailures: [{ error: 'No provider configured' }],
+      });
+    });
+
+    it('starts counting errors anew after a resume', async () => {
+      setupRepo(makeConfig());
+      mockRunCycle.mockResolvedValue(makeCycleResult({ success: false, error: 'x' }));
+      await manager.startClaw('claw-1', 'user-1');
+      await vi.advanceTimersByTimeAsync(600);
+      await manager.pauseClaw('claw-1', 'user-1');
+      await manager.resumeClaw('claw-1', 'user-1');
+      expect(manager.getSession('claw-1')?.consecutiveErrors).toBe(0);
+    });
+
+    it('does not count a cycle twice when its history cannot be saved', async () => {
+      const repo = setupRepo(makeConfig());
+      repo.saveHistory.mockRejectedValueOnce(new Error('db down'));
+      await manager.startClaw('claw-1', 'user-1');
+      await vi.advanceTimersByTimeAsync(600);
+      expect(manager.getSession('claw-1')).toMatchObject({
+        cyclesCompleted: 1,
+        consecutiveErrors: 0,
+      });
+      expect(repo.saveHistory).toHaveBeenCalledTimes(1);
+    });
+
+    it('can be started again after a stop that could not be saved', async () => {
+      const repo = setupRepo(makeConfig());
+      await manager.startClaw('claw-1', 'user-1');
+      repo.saveSession.mockRejectedValueOnce(new Error('db down'));
+      await manager.stopClaw('claw-1', 'user-1').catch(() => {});
+      expect(manager.getSession('claw-1')).toBeNull();
+      await expect(manager.startClaw('claw-1', 'user-1')).resolves.toBeDefined();
+    });
+
+    it('runs again at once when it is steered while a cycle is being saved', async () => {
+      const repo = setupRepo(makeConfig({ mode: 'interval', intervalMs: 3_600_000 }));
+      let saved!: () => void;
+      repo.saveHistory.mockReturnValueOnce(new Promise<void>((resolve) => (saved = resolve)));
+      await manager.startClaw('claw-1', 'user-1');
+      await vi.advanceTimersByTimeAsync(3_600_000);
+      expect(await manager.steerClaw('claw-1', 'user-1', 'do this instead')).toBe(true);
+      saved();
+      await vi.advanceTimersByTimeAsync(10);
+      expect(mockRunCycle).toHaveBeenCalledTimes(2);
+    });
+
+    it('saves a change that is made while the session is being written', async () => {
+      const repo = setupRepo(makeConfig({ mode: 'event' }));
+      await manager.startClaw('claw-1', 'user-1');
+      manager.addArtifact('claw-1', 'first');
+      let written!: () => void;
+      repo.saveSession.mockReturnValueOnce(new Promise<void>((resolve) => (written = resolve)));
+      await vi.advanceTimersByTimeAsync(30_000);
+      manager.addArtifact('claw-1', 'second');
+      written();
+      const before = repo.saveSession.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(repo.saveSession.mock.calls.length).toBe(before + 1);
     });
   });
 

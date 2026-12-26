@@ -101,7 +101,7 @@ function scheduleContinuous(
   }
 
   // Apply priority multiplier to delay
-  const multiplier = PRIORITY_DELAY_MULTIPLIER[managed.priority] ?? 1.0;
+  const multiplier = PRIORITY_DELAY_MULTIPLIER[managed.session.config.priority ?? 3] ?? 1.0;
   const finalDelay = delay * multiplier;
 
   managed.timer = setTimeout(() => {
