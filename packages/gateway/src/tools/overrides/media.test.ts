@@ -6,6 +6,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setModelCallMeter } from '@ownpilot/core/costs';
 import { AUDIO_TOOLS, IMAGE_TOOLS, ToolRegistry, registerAllTools } from '@ownpilot/core/tools';
 
 const h = vi.hoisted(() => ({
@@ -15,6 +16,7 @@ const h = vi.hoisted(() => ({
   download: vi.fn(),
   connections: {} as Record<string, unknown>,
   defaultProvider: 'openai',
+  record: vi.fn(),
 }));
 
 vi.mock('../../services/provider/connection.js', () => ({
@@ -23,6 +25,9 @@ vi.mock('../../services/provider/connection.js', () => ({
 }));
 vi.mock('../../services/app-settings.js', () => ({
   resolveDefaultProviderAndModel: async () => ({ provider: h.defaultProvider, model: 'm' }),
+}));
+vi.mock('../../services/usage-tracking.js', () => ({
+  resolveProviderBillingType: () => undefined,
 }));
 vi.mock('../../services/provider/media-fetch.js', () => ({ fetchProviderEndpoint: h.fetch }));
 vi.mock('../../utils/safe-fetch.js', () => ({ safeFetch: h.download }));
@@ -37,6 +42,14 @@ const { AUDIO_EXECUTORS } = await import('./audio.js');
 const { IMAGE_EXECUTORS } = await import('./image.js');
 const { registerToolOverrides } = await import('./index.js');
 
+/** What was recorded, with the cost in thousandths of a dollar. */
+const bills = () =>
+  h.record.mock.calls.map(([{ provider, requestType, usage, cost }]) => [
+    provider,
+    requestType,
+    usage.totalTokens,
+    Math.round(cost * 1e5) / 100,
+  ]);
 const hasFfmpeg = ['ffmpeg', 'ffprobe'].every(
   (command) => spawnSync(command, ['-version']).status === 0
 );
@@ -68,6 +81,7 @@ const request = (call = 0) => {
 
 beforeEach(async () => {
   vi.resetAllMocks();
+  setModelCallMeter({ check: async () => undefined, record: h.record });
   h.complete.mockResolvedValue({ ok: true, value: { content: 'a cat' } });
   h.config = { image_generation: { provider_type: 'openai', api_key: 'k' } };
   h.connections = { openai: { provider: 'openai', apiKey: 'ok' } };
@@ -192,7 +206,14 @@ describe('generate_image', () => {
   const answer = (body: unknown) => h.fetch.mockResolvedValue(Response.json(body));
 
   it('asks OpenAI for what its models take, and shows the image', async () => {
-    answer({ data: [{ b64_json: png.toString('base64') }] });
+    answer({
+      data: [{ b64_json: png.toString('base64') }],
+      usage: {
+        input_tokens: 20,
+        input_tokens_details: { text_tokens: 20, image_tokens: 0 },
+        output_tokens: 6000,
+      },
+    });
     const result = await run('generate_image', {
       prompt: 'a cat',
       style: 'anime',
@@ -213,6 +234,7 @@ describe('generate_image', () => {
     expect(result.output).toMatch(/^generated_images\/image_\d+\.png$/);
     expect(result.markdown).toBe(`![Generated image](${result.output})`);
     expect(await readFile(join(workspace, result.output))).toEqual(png);
+    expect(bills()).toEqual([['openai', 'image', 6020, 180.1]]);
   });
 
   it('uses the server and the model of an OpenAI-compatible API', async () => {
@@ -228,6 +250,7 @@ describe('generate_image', () => {
     expect(request().url).toBe('https://images.test/v1/images/generations');
     expect(request().body).toMatchObject({ model: 'sdxl', response_format: 'b64_json' });
     expect(request().body).not.toHaveProperty('quality');
+    expect(bills()).toEqual([['openai-compatible', 'image', 0, 0]]);
   });
 
   it('does not send the key of a compatible API to OpenAI', async () => {
@@ -267,6 +290,16 @@ describe('generate_image', () => {
     expect(request(1).headers).not.toHaveProperty('Content-Type');
   });
 
+  it('keeps the images that Stability made when another one failed, and counts only them', async () => {
+    h.config.image_generation = { provider_type: 'stability', api_key: 'k' };
+    h.fetch
+      .mockResolvedValueOnce(new Response('busy', { status: 500 }))
+      .mockImplementation(async () => new Response(new Uint8Array(png)));
+    const result = await run('generate_image', { prompt: 'a cat', n: 3 });
+    expect(result.images).toHaveLength(2);
+    expect(bills()).toEqual([['stability', 'image', 0, 60]]);
+  });
+
   it('waits for Replicate to finish', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout'] });
     try {
@@ -285,6 +318,7 @@ describe('generate_image', () => {
         'https://api.replicate.com/v1/models/black-forest-labs/flux-schnell/predictions'
       );
       expect(h.fetch.mock.calls[1]![0]).toBe('https://api.replicate.com/v1/predictions/p1');
+      expect(bills()).toEqual([['replicate', 'image', 0, 3]]);
     } finally {
       vi.useRealTimers();
     }
@@ -336,13 +370,18 @@ describe('speech', () => {
     expect(
       (await run('speech_to_text', { source: 'voice.mp3', timestamps: true })).segments
     ).toEqual([{ start: 0, end: 2, text: 'hello' }]);
+    // Two seconds each.
+    expect(bills()).toEqual(Array(2).fill(['openai', 'audio', 0, 0.2]));
   });
 
   it('asks a newer model for the format that it has', async () => {
     h.config.audio_service = { api_key: 'k', stt_model: 'gpt-transcribe' };
-    h.fetch.mockResolvedValue(Response.json({ text: 'hello' }));
+    h.fetch.mockResolvedValue(
+      Response.json({ text: 'hello', usage: { type: 'duration', seconds: 60 } })
+    );
     await run('speech_to_text', { source: 'voice.mp3' });
     expect(request().body).toMatchObject({ model: 'gpt-transcribe', response_format: 'json' });
+    expect(bills()).toEqual([['openai', 'audio', 0, 4.5]]);
   });
 
   it('names a download by its type', async () => {
@@ -406,6 +445,7 @@ describe('speech', () => {
     expect(request().url).toContain('/v1/text-to-speech/21m00Tcm4TlvDq8ikWAM?');
     expect(request().body).toEqual({ text: 'hi', model_id: 'eleven_multilingual_v2' });
     await run('text_to_speech', { text: 'hi', voice: 'myVoice' });
+    expect(bills()).toEqual(Array(2).fill(['elevenlabs', 'audio', 1, 0.16]));
     expect(request(1).url).toContain('/v1/text-to-speech/myVoice?');
   });
 

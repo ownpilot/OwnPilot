@@ -14,6 +14,7 @@ vi.mock('./provider/connection.js', () => ({
 vi.mock('./app-settings.js', () => ({
   resolveDefaultProviderAndModel: async () => ({ provider: 'openai', model: 'm' }),
 }));
+vi.mock('./usage-tracking.js', () => ({ resolveProviderBillingType: () => undefined }));
 vi.mock('./provider/media-fetch.js', () => ({ fetchProviderEndpoint: h.fetch }));
 vi.mock('@ownpilot/core/services', async (importOriginal) => ({
   ...(await importOriginal<object>()),

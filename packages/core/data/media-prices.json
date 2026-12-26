@@ -1,0 +1,2428 @@
+{
+ "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+ "prices": {
+  "openai/gpt-4o-transcribe-diarize": {
+   "second": 0.0001,
+   "textToken": 0.0000025,
+   "audioToken": 0.000006,
+   "outputTextToken": 0.00001
+  },
+  "elevenlabs/scribe_v1": {
+   "second": 0.0000611
+  },
+  "elevenlabs/scribe_v1_experimental": {
+   "second": 0.0000611
+  },
+  "elevenlabs/eleven_v3": {
+   "character": 0.00008
+  },
+  "elevenlabs/eleven_multilingual_v2": {
+   "character": 0.00008
+  },
+  "elevenlabs/eleven_v4": {
+   "character": 0.00008
+  },
+  "elevenlabs/eleven_v4_turbo": {
+   "character": 0.00004
+  },
+  "elevenlabs/eleven_v3_conversational": {
+   "character": 0.00004
+  },
+  "elevenlabs/eleven_flash_v2_5": {
+   "character": 0.00004
+  },
+  "elevenlabs/eleven_flash_v2": {
+   "character": 0.00004
+  },
+  "elevenlabs/eleven_turbo_v2_5": {
+   "character": 0.00004
+  },
+  "elevenlabs/eleven_turbo_v2": {
+   "character": 0.00004
+  },
+  "fal/bria/text-to-image/3.2": {
+   "image": 0.0398
+  },
+  "fal/fal-ai/flux-pro/v1.1": {
+   "image": 0.04,
+   "pixel": 3.814697265625e-8
+  },
+  "fal/fal-ai/flux-pro/v1.1-ultra": {
+   "image": 0.06
+  },
+  "fal/fal-ai/flux/schnell": {
+   "image": 0.003,
+   "pixel": 2.86102294921875e-9
+  },
+  "fal/fal-ai/bytedance/seedream/v3/text-to-image": {
+   "image": 0.03
+  },
+  "fal/fal-ai/bytedance/dreamina/v3.1/text-to-image": {
+   "image": 0.03
+  },
+  "fal/fal-ai/ideogram/v3": {
+   "image": 0.06
+  },
+  "fal/fal-ai/imagen4/preview": {
+   "image": 0.0398
+  },
+  "fal/fal-ai/imagen4/preview/fast": {
+   "image": 0.02
+  },
+  "fal/fal-ai/imagen4/preview/ultra": {
+   "image": 0.06
+  },
+  "fal/fal-ai/recraft/v3/text-to-image": {
+   "image": 0.0398
+  },
+  "fal/fal-ai/stable-diffusion-v35-medium": {
+   "image": 0.02,
+   "pixel": 1.9073486328125e-8
+  },
+  "fal/fal-ai/nano-banana": {
+   "image": 0.0398
+  },
+  "fal/fal-ai/gemini-25-flash-image": {
+   "image": 0.0398
+  },
+  "fal/fal-ai/nano-banana-2": {
+   "image": 0.08
+  },
+  "fal/fal-ai/nano-banana-pro": {
+   "image": 0.15
+  },
+  "fal/google/nano-banana-2.1": {
+   "image": 0.04
+  },
+  "fal/google/nano-banana-2.1/edit": {
+   "image": 0.044
+  },
+  "fal/openai/gpt-image-2": {
+   "image": 0.145
+  },
+  "fal/gpt-image-2": {
+   "image": 0.145
+  },
+  "fal/openai/gpt-image-2/edit": {
+   "image": 0.151
+  },
+  "fal/openai/gpt-image-2.5/flare/text-to-image": {
+   "image": 0.03612
+  },
+  "fal/openai/gpt-image-2.5/flare/edit": {
+   "image": 0.03612
+  },
+  "fal/openai/gpt-image-2.5/sunburst/text-to-image": {
+   "image": 0.03612
+  },
+  "fal/openai/gpt-image-2.5/sunburst/edit": {
+   "image": 0.03612
+  },
+  "fal/fal-ai/flux/dev": {
+   "image": 0.025,
+   "pixel": 2.384185791015625e-8
+  },
+  "fal/fal-ai/trellis": {
+   "image": 0.02
+  },
+  "fal/fal-ai/trellis-2": {
+   "image": 0.3
+  },
+  "fal/fal-ai/flux-lora-depth": {
+   "image": 0.035,
+   "pixel": 3.337860107421875e-8
+  },
+  "openai/gpt-4o-mini-transcribe": {
+   "second": 0.00005,
+   "textToken": 0.00000125,
+   "audioToken": 0.000003,
+   "outputTextToken": 0.000005
+  },
+  "openai/gpt-4o-mini-tts": {
+   "outputSecond": 0.00025,
+   "textToken": 6e-7,
+   "outputTextToken": 0.00001
+  },
+  "openai/gpt-4o-mini-tts-2025-03-20": {
+   "outputSecond": 0.00025,
+   "textToken": 6e-7,
+   "outputTextToken": 0.00001
+  },
+  "openai/gpt-4o-transcribe": {
+   "second": 0.0001,
+   "textToken": 0.0000025,
+   "audioToken": 0.000006,
+   "outputTextToken": 0.00001
+  },
+  "openai/gpt-image-1.5": {
+   "textToken": 0.000005,
+   "imageToken": 0.000008,
+   "outputTextToken": 0.00001,
+   "outputImageToken": 0.000032
+  },
+  "openai/gpt-image-1.5-2025-12-16": {
+   "textToken": 0.000005,
+   "imageToken": 0.000008,
+   "outputTextToken": 0.00001,
+   "outputImageToken": 0.000032
+  },
+  "openai/gpt-image-2": {
+   "textToken": 0.000005,
+   "imageToken": 0.000008,
+   "outputImageToken": 0.00003
+  },
+  "openai/gpt-image-2-2026-04-21": {
+   "textToken": 0.000005,
+   "imageToken": 0.000008,
+   "outputImageToken": 0.00003
+  },
+  "openai/gpt-image-2.5-flare": {
+   "textToken": 0.000005,
+   "imageToken": 0.000008,
+   "outputImageToken": 0.00003
+  },
+  "openai/gpt-image-2.5-flare-2026-09-08": {
+   "textToken": 0.000005,
+   "imageToken": 0.000008,
+   "outputImageToken": 0.00003
+  },
+  "openai/gpt-image-2.5-sunburst": {
+   "textToken": 0.000005,
+   "imageToken": 0.000008,
+   "outputImageToken": 0.00003
+  },
+  "openai/gpt-image-2.5-sunburst-2026-09-08": {
+   "textToken": 0.000005,
+   "imageToken": 0.000008,
+   "outputImageToken": 0.00003
+  },
+  "openai/gpt-image-1": {
+   "textToken": 0.000005,
+   "imageToken": 0.00001,
+   "outputImageToken": 0.00004
+  },
+  "openai/gpt-image-1-mini": {
+   "textToken": 0.000002,
+   "imageToken": 0.0000025,
+   "outputImageToken": 0.000008
+  },
+  "groq/canopylabs/orpheus-v1-english": {
+   "character": 0.000022
+  },
+  "groq/canopylabs/orpheus-arabic-saudi": {
+   "character": 0.00004
+  },
+  "groq/whisper-large-v3": {
+   "second": 0.00003083
+  },
+  "groq/whisper-large-v3-turbo": {
+   "second": 0.00001111
+  },
+  "stability/sd3": {
+   "image": 0.065
+  },
+  "stability/sd3-large": {
+   "image": 0.065
+  },
+  "stability/sd3-large-turbo": {
+   "image": 0.04
+  },
+  "stability/sd3-medium": {
+   "image": 0.035
+  },
+  "stability/sd3.5-large": {
+   "image": 0.065
+  },
+  "stability/sd3.5-large-turbo": {
+   "image": 0.04
+  },
+  "stability/sd3.5-medium": {
+   "image": 0.035
+  },
+  "stability/stable-image-ultra": {
+   "image": 0.08
+  },
+  "stability/stable-image-core": {
+   "image": 0.03
+  },
+  "openai/tts-1": {
+   "character": 0.000015
+  },
+  "openai/tts-1-hd": {
+   "character": 0.00003
+  },
+  "openai/whisper-1": {
+   "second": 0.0001,
+   "outputSecond": 0.0001
+  },
+  "openai/tts-1-1106": {
+   "character": 0.000015
+  },
+  "openai/tts-1-hd-1106": {
+   "character": 0.00003
+  },
+  "openai/gpt-4o-mini-tts-2025-12-15": {
+   "outputSecond": 0.00025,
+   "textToken": 6e-7,
+   "outputTextToken": 0.00001
+  },
+  "openai/gpt-4o-mini-transcribe-2025-03-20": {
+   "second": 0.00005,
+   "textToken": 0.00000125,
+   "audioToken": 0.000003,
+   "outputTextToken": 0.000005
+  },
+  "openai/gpt-4o-mini-transcribe-2025-12-15": {
+   "second": 0.00005,
+   "textToken": 0.00000125,
+   "audioToken": 0.000003,
+   "outputTextToken": 0.000005
+  },
+  "openai/gpt-realtime-whisper": {
+   "second": 0.000283333333333
+  },
+  "openai/chatgpt-image-latest": {
+   "textToken": 0.000005,
+   "imageToken": 0.000008,
+   "outputTextToken": 0.00001,
+   "outputImageToken": 0.000032
+  },
+  "openai/gpt-transcribe": {
+   "second": 0.000075
+  },
+  "openai/gpt-live-transcribe": {
+   "second": 0.000283333333333
+  },
+  "elevenlabs/scribe_v2": {
+   "second": 0.0000611
+  },
+  "elevenlabs/scribe_v2_realtime": {
+   "second": 0.000061111
+  },
+  "elevenlabs/scribe_v2_realtime/keyterms": {
+   "second": 0.000013889
+  },
+  "elevenlabs/scribe_v3_live": {
+   "second": 0.000061111
+  },
+  "elevenlabs/scribe_v3_live/keyterms": {
+   "second": 0.000013889
+  },
+  "openai/gpt-image-2.6-sunburst": {
+   "textToken": 0.000005,
+   "imageToken": 0.000008,
+   "outputImageToken": 0.00003
+  },
+  "openai/gpt-image-2.6-flare": {
+   "textToken": 0.000005,
+   "imageToken": 0.000008,
+   "outputImageToken": 0.00003
+  },
+  "fal/blackforestlabs/flux-3/klein/base/edit-image/lora": {
+   "image": 0.035,
+   "pixel": 3.337860107421875e-8
+  },
+  "fal/blackforestlabs/flux-3/klein/base/text-to-image/lora": {
+   "image": 0.035,
+   "pixel": 3.337860107421875e-8
+  },
+  "fal/blackforestlabs/flux-3/klein/edit-image/lora": {
+   "image": 0.012,
+   "pixel": 1.1444091796875e-8
+  },
+  "fal/blackforestlabs/flux-3/klein/text-to-image/lora": {
+   "image": 0.012,
+   "pixel": 1.1444091796875e-8
+  },
+  "fal/bria/embed-product": {
+   "image": 0.04
+  },
+  "fal/bria/extract-object": {
+   "image": 0.02
+  },
+  "fal/bria/fibo-2/edit": {
+   "image": 0.04
+  },
+  "fal/bria/fibo-bbq-preview/generate": {
+   "image": 0.04
+  },
+  "fal/bria/fibo-edit-1.5/edit": {
+   "image": 0.04
+  },
+  "fal/bria/fibo-edit-1.5/expand": {
+   "image": 0.04
+  },
+  "fal/bria/fibo-edit-1.5/product-holding": {
+   "image": 0.04
+  },
+  "fal/bria/fibo-edit-1.5/virtual-try-on": {
+   "image": 0.04
+  },
+  "fal/bria/fibo-edit/add_object_by_text": {
+   "image": 0.04
+  },
+  "fal/bria/fibo-edit/blend": {
+   "image": 0.04
+  },
+  "fal/bria/fibo-edit/colorize": {
+   "image": 0.04
+  },
+  "fal/bria/fibo-edit/edit": {
+   "image": 0.04
+  },
+  "fal/bria/fibo-edit/erase_by_text": {
+   "image": 0.04
+  },
+  "fal/bria/fibo-edit/relight": {
+   "image": 0.04
+  },
+  "fal/bria/fibo-edit/replace_object_by_text": {
+   "image": 0.04
+  },
+  "fal/bria/fibo-edit/reseason": {
+   "image": 0.04
+  },
+  "fal/bria/fibo-edit/restore": {
+   "image": 0.04
+  },
+  "fal/bria/fibo-edit/restyle": {
+   "image": 0.04
+  },
+  "fal/bria/fibo-edit/rewrite_text": {
+   "image": 0.04
+  },
+  "fal/bria/fibo-edit/sketch_to_colored_image": {
+   "image": 0.04
+  },
+  "fal/bria/fibo-gen-1.5/text-to-image": {
+   "image": 0.04
+  },
+  "fal/bria/fibo-lite/generate": {
+   "image": 0.036
+  },
+  "fal/bria/fibo/generate": {
+   "image": 0.04
+  },
+  "fal/bria/genfill/v2": {
+   "image": 0.04,
+   "pixel": 3.814697265625e-8
+  },
+  "fal/bria/guided-remove-background": {
+   "image": 0.03
+  },
+  "fal/bria/increase-resolution": {
+   "image": 0.04
+  },
+  "fal/bria/product-dimensions": {
+   "image": 0.04
+  },
+  "fal/bria/replace-background": {
+   "image": 0.04
+  },
+  "fal/bria/upscale/creative": {
+   "image": 0.04
+  },
+  "fal/bytedance/seedream/v5/flash/edit": {
+   "image": 0.027
+  },
+  "fal/bytedance/seedream/v5/flash/layerize": {
+   "image": 0.027
+  },
+  "fal/bytedance/seedream/v5/flash/text-to-image": {
+   "image": 0.027
+  },
+  "fal/bytedance/seedream/v5/lite/edit": {
+   "image": 0.035
+  },
+  "fal/bytedance/seedream/v5/lite/text-to-image": {
+   "image": 0.035
+  },
+  "fal/clarityai/crystal-upscaler": {
+   "image": 0.016,
+   "pixel": 1.52587890625e-8
+  },
+  "fal/fal-ai/bagel": {
+   "image": 0.1
+  },
+  "fal/fal-ai/bagel/edit": {
+   "image": 0.1
+  },
+  "fal/fal-ai/ben/v2/image": {
+   "image": 0.025,
+   "pixel": 2.384185791015625e-8
+  },
+  "fal/fal-ai/boogu-image": {
+   "image": 0.04,
+   "pixel": 3.814697265625e-8
+  },
+  "fal/fal-ai/boogu-image/edit": {
+   "image": 0.04,
+   "pixel": 3.814697265625e-8
+  },
+  "fal/fal-ai/bria/background/replace": {
+   "image": 0.04
+  },
+  "fal/fal-ai/bria/eraser": {
+   "image": 0.04
+  },
+  "fal/fal-ai/bria/expand": {
+   "image": 0.04
+  },
+  "fal/fal-ai/bria/genfill": {
+   "image": 0.04
+  },
+  "fal/fal-ai/bria/product-shot": {
+   "image": 0.04
+  },
+  "fal/fal-ai/bria/reimagine": {
+   "image": 0.04
+  },
+  "fal/fal-ai/bria/text-to-image/base": {
+   "image": 0.04
+  },
+  "fal/fal-ai/bria/text-to-image/fast": {
+   "image": 0.028
+  },
+  "fal/fal-ai/bria/text-to-image/hd": {
+   "image": 0.04
+  },
+  "fal/fal-ai/bytedance/seedream/v4.5/edit": {
+   "image": 0.04
+  },
+  "fal/fal-ai/bytedance/seedream/v4.5/text-to-image": {
+   "image": 0.04
+  },
+  "fal/fal-ai/bytedance/seedream/v4/edit": {
+   "image": 0.03
+  },
+  "fal/fal-ai/bytedance/seedream/v4/text-to-image": {
+   "image": 0.03
+  },
+  "fal/fal-ai/clarity-upscaler": {
+   "image": 0.03,
+   "pixel": 2.86102294921875e-8
+  },
+  "fal/fal-ai/codeformer": {
+   "image": 0.0021,
+   "pixel": 2.002716064453125e-9
+  },
+  "fal/fal-ai/control-light": {
+   "image": 0.03,
+   "pixel": 2.86102294921875e-8
+  },
+  "fal/fal-ai/ddcolor": {
+   "image": 0.001,
+   "pixel": 9.5367431640625e-10
+  },
+  "fal/fal-ai/ernie-image": {
+   "image": 0.03,
+   "pixel": 2.86102294921875e-8
+  },
+  "fal/fal-ai/ernie-image/lora": {
+   "image": 0.035,
+   "pixel": 3.337860107421875e-8
+  },
+  "fal/fal-ai/ernie-image/lora/turbo": {
+   "image": 0.015,
+   "pixel": 1.430511474609375e-8
+  },
+  "fal/fal-ai/ernie-image/turbo": {
+   "image": 0.01,
+   "pixel": 9.5367431640625e-9
+  },
+  "fal/fal-ai/fashn/tryon/v1.5": {
+   "image": 0.075
+  },
+  "fal/fal-ai/fashn/tryon/v1.6": {
+   "image": 0.075
+  },
+  "fal/fal-ai/feynobg": {
+   "image": 0.001
+  },
+  "fal/fal-ai/finegrain-eraser": {
+   "image": 0.27
+  },
+  "fal/fal-ai/finegrain-eraser/bbox": {
+   "image": 0.18
+  },
+  "fal/fal-ai/finegrain-eraser/mask": {
+   "image": 0.13
+  },
+  "fal/fal-ai/firered-image-edit-v1.1": {
+   "image": 0.0325,
+   "pixel": 3.0994415283203126e-8
+  },
+  "fal/fal-ai/flux-1/dev": {
+   "image": 0.025,
+   "pixel": 2.384185791015625e-8
+  },
+  "fal/fal-ai/flux-1/dev/image-to-image": {
+   "image": 0.025,
+   "pixel": 2.384185791015625e-8
+  },
+  "fal/fal-ai/flux-1/dev/redux": {
+   "image": 0.025,
+   "pixel": 2.384185791015625e-8
+  },
+  "fal/fal-ai/flux-1/krea": {
+   "image": 0.025,
+   "pixel": 2.384185791015625e-8
+  },
+  "fal/fal-ai/flux-1/krea/image-to-image": {
+   "image": 0.025,
+   "pixel": 2.384185791015625e-8
+  },
+  "fal/fal-ai/flux-1/krea/redux": {
+   "image": 0.025,
+   "pixel": 2.384185791015625e-8
+  },
+  "fal/fal-ai/flux-1/schnell": {
+   "image": 0.003,
+   "pixel": 2.86102294921875e-9
+  },
+  "fal/fal-ai/flux-1/schnell/redux": {
+   "image": 0.003,
+   "pixel": 2.86102294921875e-9
+  },
+  "fal/fal-ai/flux-1/srpo": {
+   "image": 0.025,
+   "pixel": 2.384185791015625e-8
+  },
+  "fal/fal-ai/flux-1/srpo/image-to-image": {
+   "image": 0.025,
+   "pixel": 2.384185791015625e-8
+  },
+  "fal/fal-ai/flux-2": {
+   "image": 0.012,
+   "pixel": 1.1444091796875e-8
+  },
+  "fal/fal-ai/flux-2-flex": {
+   "image": 0.05,
+   "pixel": 4.76837158203125e-8
+  },
+  "fal/fal-ai/flux-2-flex/edit": {
+   "image": 0.05,
+   "pixel": 4.76837158203125e-8
+  },
+  "fal/fal-ai/flux-2-lora-gallery/add-background": {
+   "image": 0.021,
+   "pixel": 2.002716064453125e-8
+  },
+  "fal/fal-ai/flux-2-lora-gallery/apartment-staging": {
+   "image": 0.021,
+   "pixel": 2.002716064453125e-8
+  },
+  "fal/fal-ai/flux-2-lora-gallery/ballpoint-pen-sketch": {
+   "image": 0.021,
+   "pixel": 2.002716064453125e-8
+  },
+  "fal/fal-ai/flux-2-lora-gallery/digital-comic-art": {
+   "image": 0.021,
+   "pixel": 2.002716064453125e-8
+  },
+  "fal/fal-ai/flux-2-lora-gallery/face-to-full-portrait": {
+   "image": 0.021,
+   "pixel": 2.002716064453125e-8
+  },
+  "fal/fal-ai/flux-2-lora-gallery/hdr-style": {
+   "image": 0.021,
+   "pixel": 2.002716064453125e-8
+  },
+  "fal/fal-ai/flux-2-lora-gallery/multiple-angles": {
+   "image": 0.021,
+   "pixel": 2.002716064453125e-8
+  },
+  "fal/fal-ai/flux-2-lora-gallery/realism": {
+   "image": 0.021,
+   "pixel": 2.002716064453125e-8
+  },
+  "fal/fal-ai/flux-2-lora-gallery/satellite-view-style": {
+   "image": 0.021,
+   "pixel": 2.002716064453125e-8
+  },
+  "fal/fal-ai/flux-2-lora-gallery/sepia-vintage": {
+   "image": 0.021,
+   "pixel": 2.002716064453125e-8
+  },
+  "fal/fal-ai/flux-2-lora-gallery/virtual-tryon": {
+   "image": 0.021,
+   "pixel": 2.002716064453125e-8
+  },
+  "fal/fal-ai/flux-2/edit": {
+   "image": 0.012,
+   "pixel": 1.1444091796875e-8
+  },
+  "fal/fal-ai/flux-2/flash": {
+   "image": 0.005,
+   "pixel": 4.76837158203125e-9
+  },
+  "fal/fal-ai/flux-2/flash/edit": {
+   "image": 0.005,
+   "pixel": 4.76837158203125e-9
+  },
+  "fal/fal-ai/flux-2/klein/4b": {
+   "image": 0.005,
+   "pixel": 4.76837158203125e-9
+  },
+  "fal/fal-ai/flux-2/klein/4b/base": {
+   "image": 0.009,
+   "pixel": 8.58306884765625e-9
+  },
+  "fal/fal-ai/flux-2/klein/4b/base/edit": {
+   "image": 0.009,
+   "pixel": 8.58306884765625e-9
+  },
+  "fal/fal-ai/flux-2/klein/4b/base/edit/lora": {
+   "image": 0.016,
+   "pixel": 1.52587890625e-8
+  },
+  "fal/fal-ai/flux-2/klein/4b/base/lora": {
+   "image": 0.016,
+   "pixel": 1.52587890625e-8
+  },
+  "fal/fal-ai/flux-2/klein/4b/edit": {
+   "image": 0.01,
+   "pixel": 9.5367431640625e-9
+  },
+  "fal/fal-ai/flux-2/klein/4b/edit/lora": {
+   "image": 0.01,
+   "pixel": 9.5367431640625e-9
+  },
+  "fal/fal-ai/flux-2/klein/4b/lora": {
+   "image": 0.01,
+   "pixel": 9.5367431640625e-9
+  },
+  "fal/fal-ai/flux-2/klein/9b": {
+   "image": 0.006,
+   "pixel": 5.7220458984375e-9
+  },
+  "fal/fal-ai/flux-2/klein/9b/base": {
+   "image": 0.011,
+   "pixel": 1.049041748046875e-8
+  },
+  "fal/fal-ai/flux-2/klein/9b/base/edit": {
+   "image": 0.011,
+   "pixel": 1.049041748046875e-8
+  },
+  "fal/fal-ai/flux-2/klein/9b/base/edit/lora": {
+   "image": 0.02,
+   "pixel": 1.9073486328125e-8
+  },
+  "fal/fal-ai/flux-2/klein/9b/base/lora": {
+   "image": 0.02,
+   "pixel": 1.9073486328125e-8
+  },
+  "fal/fal-ai/flux-2/klein/9b/edit": {
+   "image": 0.011,
+   "pixel": 1.049041748046875e-8
+  },
+  "fal/fal-ai/flux-2/klein/9b/edit/lora": {
+   "image": 0.015,
+   "pixel": 1.430511474609375e-8
+  },
+  "fal/fal-ai/flux-2/klein/9b/lora": {
+   "image": 0.015,
+   "pixel": 1.430511474609375e-8
+  },
+  "fal/fal-ai/flux-2/lora": {
+   "image": 0.021,
+   "pixel": 2.002716064453125e-8
+  },
+  "fal/fal-ai/flux-2/lora/edit": {
+   "image": 0.021,
+   "pixel": 2.002716064453125e-8
+  },
+  "fal/fal-ai/flux-2/turbo": {
+   "image": 0.008,
+   "pixel": 7.62939453125e-9
+  },
+  "fal/fal-ai/flux-2/turbo/edit": {
+   "image": 0.008,
+   "pixel": 7.62939453125e-9
+  },
+  "fal/fal-ai/flux-general": {
+   "image": 0.075,
+   "pixel": 7.152557373046875e-8
+  },
+  "fal/fal-ai/flux-general/image-to-image": {
+   "image": 0.075,
+   "pixel": 7.152557373046875e-8
+  },
+  "fal/fal-ai/flux-general/inpainting": {
+   "image": 0.075,
+   "pixel": 7.152557373046875e-8
+  },
+  "fal/fal-ai/flux-kontext-lora": {
+   "image": 0.035,
+   "pixel": 3.337860107421875e-8
+  },
+  "fal/fal-ai/flux-kontext-lora/inpaint": {
+   "image": 0.035,
+   "pixel": 3.337860107421875e-8
+  },
+  "fal/fal-ai/flux-kontext-lora/text-to-image": {
+   "image": 0.035,
+   "pixel": 3.337860107421875e-8
+  },
+  "fal/fal-ai/flux-kontext/dev": {
+   "image": 0.025,
+   "pixel": 2.384185791015625e-8
+  },
+  "fal/fal-ai/flux-krea-lora": {
+   "image": 0.035,
+   "pixel": 3.337860107421875e-8
+  },
+  "fal/fal-ai/flux-krea-lora/image-to-image": {
+   "image": 0.035,
+   "pixel": 3.337860107421875e-8
+  },
+  "fal/fal-ai/flux-krea-lora/inpainting": {
+   "image": 0.035,
+   "pixel": 3.337860107421875e-8
+  },
+  "fal/fal-ai/flux-krea-lora/stream": {
+   "image": 0.035,
+   "pixel": 3.337860107421875e-8
+  },
+  "fal/fal-ai/flux-lora": {
+   "image": 0.035,
+   "pixel": 3.337860107421875e-8
+  },
+  "fal/fal-ai/flux-lora-canny": {
+   "image": 0.035,
+   "pixel": 3.337860107421875e-8
+  },
+  "fal/fal-ai/flux-lora-fill": {
+   "image": 0.035,
+   "pixel": 3.337860107421875e-8
+  },
+  "fal/fal-ai/flux-lora/image-to-image": {
+   "image": 0.035,
+   "pixel": 3.337860107421875e-8
+  },
+  "fal/fal-ai/flux-lora/inpainting": {
+   "image": 0.035,
+   "pixel": 3.337860107421875e-8
+  },
+  "fal/fal-ai/flux-lora/stream": {
+   "image": 0.035,
+   "pixel": 3.337860107421875e-8
+  },
+  "fal/fal-ai/flux-pro/kontext": {
+   "image": 0.04
+  },
+  "fal/fal-ai/flux-pro/kontext/max": {
+   "image": 0.08
+  },
+  "fal/fal-ai/flux-pro/kontext/max/multi": {
+   "image": 0.08
+  },
+  "fal/fal-ai/flux-pro/kontext/max/text-to-image": {
+   "image": 0.08
+  },
+  "fal/fal-ai/flux-pro/kontext/multi": {
+   "image": 0.04
+  },
+  "fal/fal-ai/flux-pro/kontext/text-to-image": {
+   "image": 0.04
+  },
+  "fal/fal-ai/flux-pro/v1.1-ultra-finetuned": {
+   "image": 0.07
+  },
+  "fal/fal-ai/flux-pro/v1.1-ultra/redux": {
+   "image": 0.05,
+   "pixel": 4.76837158203125e-8
+  },
+  "fal/fal-ai/flux-pro/v1.1/redux": {
+   "image": 0.05,
+   "pixel": 4.76837158203125e-8
+  },
+  "fal/fal-ai/flux-pro/v1/fill": {
+   "image": 0.05,
+   "pixel": 4.76837158203125e-8
+  },
+  "fal/fal-ai/flux-pro/v1/fill-finetuned": {
+   "image": 0.06,
+   "pixel": 5.7220458984375e-8
+  },
+  "fal/fal-ai/flux-pulid": {
+   "image": 0.0333,
+   "pixel": 3.175735473632813e-8
+  },
+  "fal/fal-ai/flux-vision-upscaler": {
+   "image": 0.1,
+   "pixel": 9.5367431640625e-8
+  },
+  "fal/fal-ai/flux/dev/image-to-image": {
+   "image": 0.03,
+   "pixel": 2.86102294921875e-8
+  },
+  "fal/fal-ai/flux/dev/redux": {
+   "image": 0.025,
+   "pixel": 2.384185791015625e-8
+  },
+  "fal/fal-ai/flux/krea": {
+   "image": 0.025,
+   "pixel": 2.384185791015625e-8
+  },
+  "fal/fal-ai/flux/krea/image-to-image": {
+   "image": 0.025,
+   "pixel": 2.384185791015625e-8
+  },
+  "fal/fal-ai/flux/krea/redux": {
+   "image": 0.025,
+   "pixel": 2.384185791015625e-8
+  },
+  "fal/fal-ai/flux/schnell/redux": {
+   "image": 0.025,
+   "pixel": 2.384185791015625e-8
+  },
+  "fal/fal-ai/flux/srpo": {
+   "image": 0.025,
+   "pixel": 2.384185791015625e-8
+  },
+  "fal/fal-ai/flux/srpo/image-to-image": {
+   "image": 0.025,
+   "pixel": 2.384185791015625e-8
+  },
+  "fal/fal-ai/gemini-25-flash-image/edit": {
+   "image": 0.0398
+  },
+  "fal/fal-ai/gemini-3-pro-image-preview": {
+   "image": 0.15
+  },
+  "fal/fal-ai/gemini-3-pro-image-preview/edit": {
+   "image": 0.15
+  },
+  "fal/fal-ai/gemini-3.1-flash-image-preview": {
+   "image": 0.08
+  },
+  "fal/fal-ai/gemini-3.1-flash-image-preview/edit": {
+   "image": 0.08
+  },
+  "fal/fal-ai/glm-image": {
+   "image": 0.05,
+   "pixel": 4.76837158203125e-8
+  },
+  "fal/fal-ai/glm-image/image-to-image": {
+   "image": 0.05,
+   "pixel": 4.76837158203125e-8
+  },
+  "fal/fal-ai/hidream-i1-fast": {
+   "image": 0.01,
+   "pixel": 9.5367431640625e-9
+  },
+  "fal/fal-ai/hidream-i1-full": {
+   "image": 0.05,
+   "pixel": 4.76837158203125e-8
+  },
+  "fal/fal-ai/hidream-i1-full/image-to-image": {
+   "image": 0.05,
+   "pixel": 4.76837158203125e-8
+  },
+  "fal/fal-ai/hidream-o1-image": {
+   "image": 0.01,
+   "pixel": 9.5367431640625e-9
+  },
+  "fal/fal-ai/hidream-o1-image/dev": {
+   "image": 0.005,
+   "pixel": 4.76837158203125e-9
+  },
+  "fal/fal-ai/hidream-o1-image/dev/edit": {
+   "image": 0.005,
+   "pixel": 4.76837158203125e-9
+  },
+  "fal/fal-ai/hidream-o1-image/edit": {
+   "image": 0.01,
+   "pixel": 9.5367431640625e-9
+  },
+  "fal/fal-ai/hunyuan_world": {
+   "image": 0.15
+  },
+  "fal/fal-ai/hunyuan-image/v2.1/text-to-image": {
+   "image": 0.1,
+   "pixel": 9.5367431640625e-8
+  },
+  "fal/fal-ai/hunyuan-image/v3/instruct/edit": {
+   "image": 0.09,
+   "pixel": 8.58306884765625e-8
+  },
+  "fal/fal-ai/hunyuan-image/v3/instruct/text-to-image": {
+   "image": 0.09,
+   "pixel": 8.58306884765625e-8
+  },
+  "fal/fal-ai/hunyuan-image/v3/text-to-image": {
+   "image": 0.1,
+   "pixel": 9.5367431640625e-8
+  },
+  "fal/fal-ai/iclight-v2": {
+   "image": 0.1,
+   "pixel": 9.5367431640625e-8
+  },
+  "fal/fal-ai/ideogram/character": {
+   "image": 0.15
+  },
+  "fal/fal-ai/ideogram/character/edit": {
+   "image": 0.15
+  },
+  "fal/fal-ai/ideogram/character/remix": {
+   "image": 0.15
+  },
+  "fal/fal-ai/ideogram/object-removal": {
+   "image": 0.03
+  },
+  "fal/fal-ai/ideogram/remove-background": {
+   "image": 0.01
+  },
+  "fal/fal-ai/ideogram/upscale": {
+   "image": 0.06
+  },
+  "fal/fal-ai/ideogram/v2": {
+   "image": 0.08
+  },
+  "fal/fal-ai/ideogram/v2/edit": {
+   "image": 0.08
+  },
+  "fal/fal-ai/ideogram/v2/remix": {
+   "image": 0.08
+  },
+  "fal/fal-ai/ideogram/v2/turbo": {
+   "image": 0.05
+  },
+  "fal/fal-ai/ideogram/v2/turbo/edit": {
+   "image": 0.05
+  },
+  "fal/fal-ai/ideogram/v2/turbo/remix": {
+   "image": 0.05
+  },
+  "fal/fal-ai/ideogram/v2a": {
+   "image": 0.04
+  },
+  "fal/fal-ai/ideogram/v2a/remix": {
+   "image": 0.04
+  },
+  "fal/fal-ai/ideogram/v2a/turbo": {
+   "image": 0.025
+  },
+  "fal/fal-ai/ideogram/v2a/turbo/remix": {
+   "image": 0.025
+  },
+  "fal/fal-ai/ideogram/v3/edit": {
+   "image": 0.06
+  },
+  "fal/fal-ai/ideogram/v3/generate-transparent": {
+   "image": 0.06
+  },
+  "fal/fal-ai/ideogram/v3/layerize-text": {
+   "image": 0.09
+  },
+  "fal/fal-ai/ideogram/v3/reframe": {
+   "image": 0.06
+  },
+  "fal/fal-ai/ideogram/v3/remix": {
+   "image": 0.06
+  },
+  "fal/fal-ai/ideogram/v3/replace-background": {
+   "image": 0.06
+  },
+  "fal/fal-ai/image-apps-v2/age-modify": {
+   "image": 0.04
+  },
+  "fal/fal-ai/image-apps-v2/city-teleport": {
+   "image": 0.04
+  },
+  "fal/fal-ai/image-apps-v2/expression-change": {
+   "image": 0.04
+  },
+  "fal/fal-ai/image-apps-v2/hair-change": {
+   "image": 0.04
+  },
+  "fal/fal-ai/image-apps-v2/headshot-photo": {
+   "image": 0.04
+  },
+  "fal/fal-ai/image-apps-v2/makeup-application": {
+   "image": 0.04
+  },
+  "fal/fal-ai/image-apps-v2/object-removal": {
+   "image": 0.04
+  },
+  "fal/fal-ai/image-apps-v2/outpaint": {
+   "image": 0.035,
+   "pixel": 3.337860107421875e-8
+  },
+  "fal/fal-ai/image-apps-v2/perspective": {
+   "image": 0.04
+  },
+  "fal/fal-ai/image-apps-v2/photo-restoration": {
+   "image": 0.04
+  },
+  "fal/fal-ai/image-apps-v2/photography-effects": {
+   "image": 0.4
+  },
+  "fal/fal-ai/image-apps-v2/portrait-enhance": {
+   "image": 0.4
+  },
+  "fal/fal-ai/image-apps-v2/product-holding": {
+   "image": 0.04
+  },
+  "fal/fal-ai/image-apps-v2/product-photography": {
+   "image": 0.04
+  },
+  "fal/fal-ai/image-apps-v2/relighting": {
+   "image": 0.04
+  },
+  "fal/fal-ai/image-apps-v2/style-transfer": {
+   "image": 0.04
+  },
+  "fal/fal-ai/image-apps-v2/texture-transform": {
+   "image": 0.04
+  },
+  "fal/fal-ai/image-apps-v2/virtual-try-on": {
+   "image": 0.04
+  },
+  "fal/fal-ai/image-editing/age-progression": {
+   "image": 0.04
+  },
+  "fal/fal-ai/image-editing/baby-version": {
+   "image": 0.04
+  },
+  "fal/fal-ai/image-editing/background-change": {
+   "image": 0.04
+  },
+  "fal/fal-ai/image-editing/broccoli-haircut": {
+   "image": 0.04
+  },
+  "fal/fal-ai/image-editing/cartoonify": {
+   "image": 0.04
+  },
+  "fal/fal-ai/image-editing/color-correction": {
+   "image": 0.04
+  },
+  "fal/fal-ai/image-editing/expression-change": {
+   "image": 0.04
+  },
+  "fal/fal-ai/image-editing/face-enhancement": {
+   "image": 0.04
+  },
+  "fal/fal-ai/image-editing/hair-change": {
+   "image": 0.04
+  },
+  "fal/fal-ai/image-editing/object-removal": {
+   "image": 0.04
+  },
+  "fal/fal-ai/image-editing/photo-restoration": {
+   "image": 0.04
+  },
+  "fal/fal-ai/image-editing/plushie-style": {
+   "image": 0.04
+  },
+  "fal/fal-ai/image-editing/professional-photo": {
+   "image": 0.04
+  },
+  "fal/fal-ai/image-editing/realism": {
+   "image": 0.04
+  },
+  "fal/fal-ai/image-editing/reframe": {
+   "image": 0.04
+  },
+  "fal/fal-ai/image-editing/retouch": {
+   "image": 0.04
+  },
+  "fal/fal-ai/image-editing/scene-composition": {
+   "image": 0.04
+  },
+  "fal/fal-ai/image-editing/style-transfer": {
+   "image": 0.04
+  },
+  "fal/fal-ai/image-editing/text-removal": {
+   "image": 0.04
+  },
+  "fal/fal-ai/image-editing/time-of-day": {
+   "image": 0.04
+  },
+  "fal/fal-ai/image-editing/weather-effect": {
+   "image": 0.04
+  },
+  "fal/fal-ai/image-editing/wojak-style": {
+   "image": 0.04
+  },
+  "fal/fal-ai/image-editing/youtube-thumbnails": {
+   "image": 0.04
+  },
+  "fal/fal-ai/image2svg": {
+   "image": 0.005
+  },
+  "fal/fal-ai/instant-character": {
+   "image": 0.1,
+   "pixel": 9.5367431640625e-8
+  },
+  "fal/fal-ai/kling-image/o1": {
+   "image": 0.028
+  },
+  "fal/fal-ai/kling-image/o3/image-to-image": {
+   "image": 0.028
+  },
+  "fal/fal-ai/kling-image/o3/text-to-image": {
+   "image": 0.028
+  },
+  "fal/fal-ai/kling-image/v3/image-to-image": {
+   "image": 0.028
+  },
+  "fal/fal-ai/kling-image/v3/text-to-image": {
+   "image": 0.028
+  },
+  "fal/fal-ai/krea-2/turbo": {
+   "image": 0.008,
+   "pixel": 7.62939453125e-9
+  },
+  "fal/fal-ai/krea-2/turbo/lora": {
+   "image": 0.01,
+   "pixel": 9.5367431640625e-9
+  },
+  "fal/fal-ai/krea-2/turbo/style": {
+   "image": 0.01,
+   "pixel": 9.5367431640625e-9
+  },
+  "fal/fal-ai/leffa/pose-transfer": {
+   "image": 0.1
+  },
+  "fal/fal-ai/leffa/virtual-tryon": {
+   "image": 0.1
+  },
+  "fal/fal-ai/longcat-image": {
+   "image": 0.13,
+   "pixel": 1.239776611328125e-7
+  },
+  "fal/fal-ai/longcat-image/edit": {
+   "image": 0.15,
+   "pixel": 1.430511474609375e-7
+  },
+  "fal/fal-ai/lumina-image/v2": {
+   "image": 0.075,
+   "pixel": 7.152557373046875e-8
+  },
+  "fal/fal-ai/marigold-v2": {
+   "image": 0.03
+  },
+  "fal/fal-ai/minimax/image-01/subject-reference": {
+   "image": 0.01
+  },
+  "fal/fal-ai/moss-image": {
+   "image": 0.05,
+   "pixel": 4.76837158203125e-8
+  },
+  "fal/fal-ai/nafnet/deblur": {
+   "image": 0.0225,
+   "pixel": 2.1457672119140624e-8
+  },
+  "fal/fal-ai/nafnet/denoise": {
+   "image": 0.0225,
+   "pixel": 2.1457672119140624e-8
+  },
+  "fal/fal-ai/nano-banana-2/edit": {
+   "image": 0.08
+  },
+  "fal/fal-ai/nano-banana-pro/edit": {
+   "image": 0.15
+  },
+  "fal/fal-ai/nano-banana/edit": {
+   "image": 0.0398
+  },
+  "fal/fal-ai/nucleus-image": {
+   "image": 0.01,
+   "pixel": 9.5367431640625e-9
+  },
+  "fal/fal-ai/omnigen-v2": {
+   "image": 0.15,
+   "pixel": 1.430511474609375e-7
+  },
+  "fal/fal-ai/patina": {
+   "image": 0.01,
+   "pixel": 9.5367431640625e-9
+  },
+  "fal/fal-ai/phota/enhance": {
+   "image": 0.13
+  },
+  "fal/fal-ai/post-processing/blur": {
+   "image": 0.001
+  },
+  "fal/fal-ai/post-processing/chromatic-aberration": {
+   "image": 0.001
+  },
+  "fal/fal-ai/post-processing/color-correction": {
+   "image": 0.001
+  },
+  "fal/fal-ai/post-processing/color-tint": {
+   "image": 0.001
+  },
+  "fal/fal-ai/post-processing/desaturate": {
+   "image": 0.001
+  },
+  "fal/fal-ai/post-processing/dissolve": {
+   "image": 0.001
+  },
+  "fal/fal-ai/post-processing/dodge-burn": {
+   "image": 0.001
+  },
+  "fal/fal-ai/post-processing/grain": {
+   "image": 0.001
+  },
+  "fal/fal-ai/post-processing/parabolize": {
+   "image": 0.001
+  },
+  "fal/fal-ai/post-processing/sharpen": {
+   "image": 0.001
+  },
+  "fal/fal-ai/post-processing/solarize": {
+   "image": 0.001
+  },
+  "fal/fal-ai/post-processing/vignette": {
+   "image": 0.001
+  },
+  "fal/fal-ai/qwen-image": {
+   "image": 0.02,
+   "pixel": 1.9073486328125e-8
+  },
+  "fal/fal-ai/qwen-image-2512": {
+   "image": 0.02,
+   "pixel": 1.9073486328125e-8
+  },
+  "fal/fal-ai/qwen-image-2512/lora": {
+   "image": 0.035,
+   "pixel": 3.337860107421875e-8
+  },
+  "fal/fal-ai/qwen-image-edit-2509": {
+   "image": 0.03,
+   "pixel": 2.86102294921875e-8
+  },
+  "fal/fal-ai/qwen-image-edit-2509-lora": {
+   "image": 0.035,
+   "pixel": 3.337860107421875e-8
+  },
+  "fal/fal-ai/qwen-image-edit-2509-lora-gallery/add-background": {
+   "image": 0.035,
+   "pixel": 3.337860107421875e-8
+  },
+  "fal/fal-ai/qwen-image-edit-2509-lora-gallery/face-to-full-portrait": {
+   "image": 0.035,
+   "pixel": 3.337860107421875e-8
+  },
+  "fal/fal-ai/qwen-image-edit-2509-lora-gallery/group-photo": {
+   "image": 0.035,
+   "pixel": 3.337860107421875e-8
+  },
+  "fal/fal-ai/qwen-image-edit-2509-lora-gallery/integrate-product": {
+   "image": 0.035,
+   "pixel": 3.337860107421875e-8
+  },
+  "fal/fal-ai/qwen-image-edit-2509-lora-gallery/lighting-restoration": {
+   "image": 0.035,
+   "pixel": 3.337860107421875e-8
+  },
+  "fal/fal-ai/qwen-image-edit-2509-lora-gallery/multiple-angles": {
+   "image": 0.035,
+   "pixel": 3.337860107421875e-8
+  },
+  "fal/fal-ai/qwen-image-edit-2509-lora-gallery/next-scene": {
+   "image": 0.035,
+   "pixel": 3.337860107421875e-8
+  },
+  "fal/fal-ai/qwen-image-edit-2509-lora-gallery/remove-element": {
+   "image": 0.035,
+   "pixel": 3.337860107421875e-8
+  },
+  "fal/fal-ai/qwen-image-edit-2509-lora-gallery/remove-lighting": {
+   "image": 0.035,
+   "pixel": 3.337860107421875e-8
+  },
+  "fal/fal-ai/qwen-image-edit-2509-lora-gallery/shirt-design": {
+   "image": 0.035,
+   "pixel": 3.337860107421875e-8
+  },
+  "fal/fal-ai/qwen-image-edit-2511": {
+   "image": 0.03,
+   "pixel": 2.86102294921875e-8
+  },
+  "fal/fal-ai/qwen-image-edit-2511-multiple-angles": {
+   "image": 0.035,
+   "pixel": 3.337860107421875e-8
+  },
+  "fal/fal-ai/qwen-image-edit-2511/lora": {
+   "image": 0.035,
+   "pixel": 3.337860107421875e-8
+  },
+  "fal/fal-ai/qwen-image-edit-lora": {
+   "image": 0.035,
+   "pixel": 3.337860107421875e-8
+  },
+  "fal/fal-ai/qwen-image-edit-plus": {
+   "image": 0.03,
+   "pixel": 2.86102294921875e-8
+  },
+  "fal/fal-ai/qwen-image-edit-plus-lora": {
+   "image": 0.035,
+   "pixel": 3.337860107421875e-8
+  },
+  "fal/fal-ai/qwen-image-edit-plus-lora-gallery/add-background": {
+   "image": 0.035,
+   "pixel": 3.337860107421875e-8
+  },
+  "fal/fal-ai/qwen-image-edit-plus-lora-gallery/face-to-full-portrait": {
+   "image": 0.035,
+   "pixel": 3.337860107421875e-8
+  },
+  "fal/fal-ai/qwen-image-edit-plus-lora-gallery/group-photo": {
+   "image": 0.035,
+   "pixel": 3.337860107421875e-8
+  },
+  "fal/fal-ai/qwen-image-edit-plus-lora-gallery/integrate-product": {
+   "image": 0.035,
+   "pixel": 3.337860107421875e-8
+  },
+  "fal/fal-ai/qwen-image-edit-plus-lora-gallery/lighting-restoration": {
+   "image": 0.035,
+   "pixel": 3.337860107421875e-8
+  },
+  "fal/fal-ai/qwen-image-edit-plus-lora-gallery/multiple-angles": {
+   "image": 0.035,
+   "pixel": 3.337860107421875e-8
+  },
+  "fal/fal-ai/qwen-image-edit-plus-lora-gallery/next-scene": {
+   "image": 0.035,
+   "pixel": 3.337860107421875e-8
+  },
+  "fal/fal-ai/qwen-image-edit-plus-lora-gallery/remove-element": {
+   "image": 0.035,
+   "pixel": 3.337860107421875e-8
+  },
+  "fal/fal-ai/qwen-image-edit-plus-lora-gallery/remove-lighting": {
+   "image": 0.035,
+   "pixel": 3.337860107421875e-8
+  },
+  "fal/fal-ai/qwen-image-edit-plus-lora-gallery/shirt-design": {
+   "image": 0.035,
+   "pixel": 3.337860107421875e-8
+  },
+  "fal/fal-ai/qwen-image-edit/image-to-image": {
+   "image": 0.03,
+   "pixel": 2.86102294921875e-8
+  },
+  "fal/fal-ai/qwen-image-edit/inpaint": {
+   "image": 0.03,
+   "pixel": 2.86102294921875e-8
+  },
+  "fal/fal-ai/qwen-image-layered": {
+   "image": 0.05
+  },
+  "fal/fal-ai/qwen-image-layered/lora": {
+   "image": 0.06
+  },
+  "fal/fal-ai/qwen-image/image-to-image": {
+   "image": 0.02,
+   "pixel": 1.9073486328125e-8
+  },
+  "fal/fal-ai/recraft/upscale/creative": {
+   "image": 0.25
+  },
+  "fal/fal-ai/recraft/upscale/crisp": {
+   "image": 0.004
+  },
+  "fal/fal-ai/recraft/v4.1/pro/text-to-image": {
+   "image": 0.21
+  },
+  "fal/fal-ai/recraft/v4.1/pro/text-to-vector": {
+   "image": 0.3
+  },
+  "fal/fal-ai/recraft/v4.1/text-to-image": {
+   "image": 0.035
+  },
+  "fal/fal-ai/recraft/v4.1/text-to-vector": {
+   "image": 0.08
+  },
+  "fal/fal-ai/recraft/v4.1/utility/pro/text-to-image": {
+   "image": 0.21
+  },
+  "fal/fal-ai/recraft/v4.1/utility/text-to-image": {
+   "image": 0.035
+  },
+  "fal/fal-ai/recraft/v4/pro/text-to-image": {
+   "image": 0.25
+  },
+  "fal/fal-ai/recraft/v4/pro/text-to-vector": {
+   "image": 0.3
+  },
+  "fal/fal-ai/recraft/v4/text-to-image": {
+   "image": 0.04
+  },
+  "fal/fal-ai/recraft/v4/text-to-vector": {
+   "image": 0.08
+  },
+  "fal/fal-ai/recraft/vectorize": {
+   "image": 0.01
+  },
+  "fal/fal-ai/sana": {
+   "image": 0.001,
+   "pixel": 9.5367431640625e-10
+  },
+  "fal/fal-ai/sana/sprint": {
+   "image": 0.0025,
+   "pixel": 2.384185791015625e-9
+  },
+  "fal/fal-ai/sana/v1.5/1.6b": {
+   "image": 0.0075,
+   "pixel": 7.152557373046875e-9
+  },
+  "fal/fal-ai/sana/v1.5/4.8b": {
+   "image": 0.01,
+   "pixel": 9.5367431640625e-9
+  },
+  "fal/fal-ai/seedvr/upscale/image": {
+   "image": 0.001,
+   "pixel": 9.5367431640625e-10
+  },
+  "fal/fal-ai/seedvr/upscale/image/seamless": {
+   "image": 0.0025,
+   "pixel": 2.384185791015625e-9
+  },
+  "fal/fal-ai/stable-diffusion-v3-medium": {
+   "image": 0.035
+  },
+  "fal/fal-ai/stable-diffusion-v35-large": {
+   "image": 0.065,
+   "pixel": 6.198883056640625e-8
+  },
+  "fal/fal-ai/stepx-edit2": {
+   "image": 0.2,
+   "pixel": 1.9073486328125e-7
+  },
+  "fal/fal-ai/telestyle-v2": {
+   "image": 0.035,
+   "pixel": 3.337860107421875e-8
+  },
+  "fal/fal-ai/uso": {
+   "image": 0.1,
+   "pixel": 9.5367431640625e-8
+  },
+  "fal/fal-ai/vidu/q2/reference-to-image": {
+   "image": 0.1
+  },
+  "fal/fal-ai/vidu/q2/text-to-image": {
+   "image": 0.1
+  },
+  "fal/fal-ai/vidu/reference-to-image": {
+   "image": 0.1
+  },
+  "fal/fal-ai/wan-25-preview/image-to-image": {
+   "image": 0.05
+  },
+  "fal/fal-ai/wan-25-preview/text-to-image": {
+   "image": 0.05
+  },
+  "fal/fal-ai/wan/v2.2-5b/text-to-image": {
+   "image": 0.016
+  },
+  "fal/fal-ai/wan/v2.2-a14b/image-to-image": {
+   "image": 0.05
+  },
+  "fal/fal-ai/wan/v2.2-a14b/text-to-image": {
+   "image": 0.025
+  },
+  "fal/fal-ai/wan/v2.2-a14b/text-to-image/lora": {
+   "image": 0.05
+  },
+  "fal/fal-ai/wan/v2.7/edit": {
+   "image": 0.03
+  },
+  "fal/fal-ai/wan/v2.7/pro/edit": {
+   "image": 0.075
+  },
+  "fal/fal-ai/wan/v2.7/pro/text-to-image": {
+   "image": 0.075
+  },
+  "fal/fal-ai/wan/v2.7/text-to-image": {
+   "image": 0.03
+  },
+  "fal/fal-ai/z-image/base": {
+   "image": 0.01,
+   "pixel": 9.5367431640625e-9
+  },
+  "fal/fal-ai/z-image/base/lora": {
+   "image": 0.012,
+   "pixel": 1.1444091796875e-8
+  },
+  "fal/fal-ai/z-image/turbo": {
+   "image": 0.005,
+   "pixel": 4.76837158203125e-9
+  },
+  "fal/fal-ai/z-image/turbo/controlnet": {
+   "image": 0.0065,
+   "pixel": 6.198883056640625e-9
+  },
+  "fal/fal-ai/z-image/turbo/controlnet/lora": {
+   "image": 0.01,
+   "pixel": 9.5367431640625e-9
+  },
+  "fal/fal-ai/z-image/turbo/image-to-image": {
+   "image": 0.005,
+   "pixel": 4.76837158203125e-9
+  },
+  "fal/fal-ai/z-image/turbo/image-to-image/lora": {
+   "image": 0.0085,
+   "pixel": 8.106231689453126e-9
+  },
+  "fal/fal-ai/z-image/turbo/inpaint": {
+   "image": 0.01,
+   "pixel": 9.5367431640625e-9
+  },
+  "fal/fal-ai/z-image/turbo/inpaint/lora": {
+   "image": 0.0115,
+   "pixel": 1.0967254638671875e-8
+  },
+  "fal/fal-ai/z-image/turbo/lora": {
+   "image": 0.0085,
+   "pixel": 8.106231689453126e-9
+  },
+  "fal/fal-ai/z-image/turbo/tiling": {
+   "image": 0.02,
+   "pixel": 1.9073486328125e-8
+  },
+  "fal/fal-ai/z-image/turbo/tiling/lora": {
+   "image": 0.025,
+   "pixel": 2.384185791015625e-8
+  },
+  "fal/krea/v3/edit": {
+   "image": 0.08
+  },
+  "fal/krea/v3/text-to-image": {
+   "image": 0.06
+  },
+  "fal/luma/agent/uni-1/v1/max": {
+   "image": 0.102
+  },
+  "fal/luma/agent/uni-1/v1/text-to-image": {
+   "image": 0.042
+  },
+  "fal/meta/muse-image/edit": {
+   "image": 0.01
+  },
+  "fal/meta/muse-image/text-to-image": {
+   "image": 0.01
+  },
+  "fal/meta/muse-image-2": {
+   "image": 0.01
+  },
+  "fal/meta/muse-image-2/edit": {
+   "image": 0.01
+  },
+  "fal/pixelcut/background-removal": {
+   "image": 0.016
+  },
+  "fal/pixelcut/product-photo": {
+   "image": 0.024
+  },
+  "fal/recraft/v4.1/flash/text-to-image": {
+   "image": 0.007
+  },
+  "fal/rundiffusion-fal/juggernaut-flux/base": {
+   "image": 0.035,
+   "pixel": 3.337860107421875e-8
+  },
+  "fal/rundiffusion-fal/juggernaut-flux/base/image-to-image": {
+   "image": 0.035,
+   "pixel": 3.337860107421875e-8
+  },
+  "fal/rundiffusion-fal/juggernaut-flux/lightning": {
+   "image": 0.006,
+   "pixel": 5.7220458984375e-9
+  },
+  "fal/rundiffusion-fal/juggernaut-flux/pro": {
+   "image": 0.055,
+   "pixel": 5.245208740234375e-8
+  },
+  "fal/rundiffusion-fal/juggernaut-flux/pro/image-to-image": {
+   "image": 0.055,
+   "pixel": 5.245208740234375e-8
+  },
+  "fal/rundiffusion-fal/rundiffusion-photo-flux": {
+   "image": 0.045,
+   "pixel": 4.291534423828125e-8
+  },
+  "fal/smoretalk-ai/rembg-enhance": {
+   "image": 0.006
+  },
+  "fal/wan/v2.6/image-to-image": {
+   "image": 0.03
+  },
+  "fal/wan/v2.6/text-to-image": {
+   "image": 0.03
+  },
+  "fal/xai/grok-imagine-image": {
+   "image": 0.02
+  },
+  "fal/ideogram/v4.5": {
+   "image": 0.06
+  },
+  "fal/ideogram/v4.5/edit": {
+   "image": 0.06
+  },
+  "fal/ideogram/v4/instant": {
+   "image": 0.0075,
+   "pixel": 7.152557373046875e-9
+  },
+  "replicate/alibaba/qwen-image-3": {
+   "image": 0.03
+  },
+  "replicate/alibaba/qwen-image-3-pro": {
+   "image": 0.04
+  },
+  "replicate/black-forest-labs/flux-1.1-pro": {
+   "image": 0.04
+  },
+  "replicate/black-forest-labs/flux-1.1-pro-ultra": {
+   "image": 0.06
+  },
+  "replicate/black-forest-labs/flux-1.1-pro-ultra-finetuned": {
+   "image": 0.07
+  },
+  "replicate/black-forest-labs/flux-2-flex": {
+   "pixel": 6e-8
+  },
+  "replicate/black-forest-labs/flux-2-klein-4b": {
+   "pixel": 1e-9
+  },
+  "replicate/black-forest-labs/flux-2-klein-4b-base": {
+   "pixel": 9e-9
+  },
+  "replicate/black-forest-labs/flux-2-klein-4b-base-lora": {
+   "pixel": 1.9e-8
+  },
+  "replicate/black-forest-labs/flux-2-klein-9b": {
+   "pixel": 1.5e-8
+  },
+  "replicate/black-forest-labs/flux-2-klein-9b-base": {
+   "pixel": 1.1e-8
+  },
+  "replicate/black-forest-labs/flux-2-klein-9b-base-lora": {
+   "pixel": 2.1e-8
+  },
+  "replicate/black-forest-labs/flux-canny-dev": {
+   "image": 0.025
+  },
+  "replicate/black-forest-labs/flux-canny-pro": {
+   "image": 0.05
+  },
+  "replicate/black-forest-labs/flux-depth-dev": {
+   "image": 0.025
+  },
+  "replicate/black-forest-labs/flux-depth-pro": {
+   "image": 0.05
+  },
+  "replicate/black-forest-labs/flux-dev": {
+   "image": 0.025
+  },
+  "replicate/black-forest-labs/flux-dev-lora": {
+   "image": 0.032
+  },
+  "replicate/black-forest-labs/flux-fill-dev": {
+   "image": 0.04
+  },
+  "replicate/black-forest-labs/flux-fill-pro": {
+   "image": 0.05
+  },
+  "replicate/black-forest-labs/flux-kontext-dev": {
+   "image": 0.025
+  },
+  "replicate/black-forest-labs/flux-kontext-dev-lora": {
+   "image": 0.032
+  },
+  "replicate/black-forest-labs/flux-kontext-max": {
+   "image": 0.08
+  },
+  "replicate/black-forest-labs/flux-kontext-pro": {
+   "image": 0.04
+  },
+  "replicate/black-forest-labs/flux-krea-dev": {
+   "image": 0.025
+  },
+  "replicate/black-forest-labs/flux-pro": {
+   "image": 0.055
+  },
+  "replicate/black-forest-labs/flux-pro-finetuned": {
+   "image": 0.06
+  },
+  "replicate/black-forest-labs/flux-redux-dev": {
+   "image": 0.025
+  },
+  "replicate/black-forest-labs/flux-redux-schnell": {
+   "image": 0.003
+  },
+  "replicate/black-forest-labs/flux-schnell": {
+   "image": 0.003
+  },
+  "replicate/black-forest-labs/flux-schnell-lora": {
+   "image": 0.02
+  },
+  "replicate/bria/eraser": {
+   "image": 0.04
+  },
+  "replicate/bria/expand-image": {
+   "image": 0.04
+  },
+  "replicate/bria/fibo": {
+   "image": 0.04
+  },
+  "replicate/bria/fibo-edit": {
+   "image": 0.04
+  },
+  "replicate/bria/generate-background": {
+   "image": 0.04
+  },
+  "replicate/bria/genfill": {
+   "image": 0.04
+  },
+  "replicate/bria/image-3.2": {
+   "image": 0.04
+  },
+  "replicate/bria/increase-resolution": {
+   "image": 0.04
+  },
+  "replicate/bria/product-cutout": {
+   "image": 0.04
+  },
+  "replicate/bria/product-packshot": {
+   "image": 0.04
+  },
+  "replicate/bria/product-shadow": {
+   "image": 0.04
+  },
+  "replicate/bria/remove-background": {
+   "image": 0.018
+  },
+  "replicate/bytedance/dreamina-3.1": {
+   "image": 0.03
+  },
+  "replicate/bytedance/seedream-3": {
+   "image": 0.03
+  },
+  "replicate/bytedance/seedream-4": {
+   "image": 0.03
+  },
+  "replicate/bytedance/seedream-4.5": {
+   "image": 0.04
+  },
+  "replicate/bytedance/seedream-5-lite": {
+   "image": 0.035
+  },
+  "replicate/easel/ai-avatars": {
+   "image": 0.05
+  },
+  "replicate/elevenlabs/dubbing": {
+   "outputSecond": 0.0366667
+  },
+  "replicate/elevenlabs/flash-v2.5": {
+   "character": 0.00005
+  },
+  "replicate/elevenlabs/turbo-v2.5": {
+   "character": 0.00005
+  },
+  "replicate/elevenlabs/v2-multilingual": {
+   "character": 0.0001
+  },
+  "replicate/elevenlabs/v3": {
+   "character": 0.0001
+  },
+  "replicate/flux-kontext-apps/cartoonify": {
+   "image": 0.04
+  },
+  "replicate/flux-kontext-apps/change-haircut": {
+   "image": 0.04
+  },
+  "replicate/flux-kontext-apps/depth-of-field": {
+   "image": 0.04
+  },
+  "replicate/flux-kontext-apps/face-to-many-kontext": {
+   "image": 0.04
+  },
+  "replicate/flux-kontext-apps/filters": {
+   "image": 0.04
+  },
+  "replicate/flux-kontext-apps/iconic-locations": {
+   "image": 0.04
+  },
+  "replicate/flux-kontext-apps/impossible-scenarios": {
+   "image": 0.04
+  },
+  "replicate/flux-kontext-apps/multi-image-kontext-max": {
+   "image": 0.08
+  },
+  "replicate/flux-kontext-apps/multi-image-kontext-pro": {
+   "image": 0.04
+  },
+  "replicate/flux-kontext-apps/multi-image-list": {
+   "image": 0.08
+  },
+  "replicate/flux-kontext-apps/portrait-series": {
+   "image": 0.04
+  },
+  "replicate/flux-kontext-apps/professional-headshot": {
+   "image": 0.04
+  },
+  "replicate/flux-kontext-apps/restore-image": {
+   "image": 0.04
+  },
+  "replicate/flux-kontext-apps/restyle-video-frame": {
+   "image": 0.04
+  },
+  "replicate/flux-kontext-apps/text-removal": {
+   "image": 0.04
+  },
+  "replicate/google/gemini-2.5-flash-image": {
+   "image": 0.039
+  },
+  "replicate/google/gemini-3.1-flash-tts": {
+   "textToken": 0.000002,
+   "outputTextToken": 0.00004
+  },
+  "replicate/google/gemini-3.8-flash-lite-tts": {
+   "textToken": 5e-7,
+   "outputTextToken": 0.000006
+  },
+  "replicate/google/gemini-3.8-flash-tts": {
+   "textToken": 5e-7,
+   "outputTextToken": 0.000009
+  },
+  "replicate/google/nano-banana": {
+   "image": 0.039
+  },
+  "replicate/google/nano-banana-2": {
+   "image": 0.067
+  },
+  "replicate/google/nano-banana-2-lite": {
+   "image": 0.034
+  },
+  "replicate/google/nano-banana-2.1": {
+   "image": 0.0336
+  },
+  "replicate/ibm-granite/granite-speech-3.3-8b": {
+   "outputTextToken": 0.0000049
+  },
+  "replicate/ibm-granite/granite-speech-4.1-2b": {
+   "textToken": 3e-8,
+   "outputTextToken": 2.5e-7
+  },
+  "replicate/ideogram-ai/ideogram-v2": {
+   "image": 0.08
+  },
+  "replicate/ideogram-ai/ideogram-v2-turbo": {
+   "image": 0.05
+  },
+  "replicate/ideogram-ai/ideogram-v2a": {
+   "image": 0.04
+  },
+  "replicate/ideogram-ai/ideogram-v2a-turbo": {
+   "image": 0.025
+  },
+  "replicate/ideogram-ai/ideogram-v3-balanced": {
+   "image": 0.06
+  },
+  "replicate/ideogram-ai/ideogram-v3-quality": {
+   "image": 0.09
+  },
+  "replicate/ideogram-ai/ideogram-v3-turbo": {
+   "image": 0.03
+  },
+  "replicate/ideogram-ai/ideogram-v4-balanced": {
+   "image": 0.06
+  },
+  "replicate/ideogram-ai/ideogram-v4-quality": {
+   "image": 0.1
+  },
+  "replicate/ideogram-ai/layerize": {
+   "image": 0.09
+  },
+  "replicate/intelligent-utilities/html-to-image": {
+   "image": 0.001
+  },
+  "replicate/inworld/realtime-tts-1.5-max": {
+   "character": 0.000035
+  },
+  "replicate/inworld/realtime-tts-1.5-mini": {
+   "character": 0.000015
+  },
+  "replicate/inworld/realtime-tts-2": {
+   "character": 0.000025
+  },
+  "replicate/luma/photon": {
+   "image": 0.03
+  },
+  "replicate/luma/photon-flash": {
+   "image": 0.01
+  },
+  "replicate/minimax/image-01": {
+   "image": 0.01
+  },
+  "replicate/minimax/speech-02-hd": {
+   "textToken": 0.0001
+  },
+  "replicate/minimax/speech-02-turbo": {
+   "textToken": 0.00006
+  },
+  "replicate/minimax/speech-2.6-hd": {
+   "textToken": 0.0001
+  },
+  "replicate/minimax/speech-2.6-turbo": {
+   "textToken": 0.00006
+  },
+  "replicate/minimax/speech-2.8-hd": {
+   "textToken": 0.0001
+  },
+  "replicate/minimax/speech-2.8-turbo": {
+   "textToken": 0.00006
+  },
+  "replicate/nightmareai/real-esrgan": {
+   "image": 0.002
+  },
+  "replicate/openai/gpt-4o-mini-transcribe": {
+   "textToken": 0.000003,
+   "outputTextToken": 0.000005
+  },
+  "replicate/openai/gpt-4o-transcribe": {
+   "textToken": 0.000006,
+   "outputTextToken": 0.00001
+  },
+  "replicate/philz1337x/clarity-pro-upscaler": {
+   "pixel": 3e-8
+  },
+  "replicate/playht/play-dialog": {
+   "outputSecond": 0.001
+  },
+  "replicate/prunaai/flux-fast": {
+   "image": 0.005
+  },
+  "replicate/prunaai/flux-kontext-fast": {
+   "image": 0.01
+  },
+  "replicate/prunaai/hidream-l1-fast": {
+   "image": 0.005
+  },
+  "replicate/prunaai/p-image": {
+   "image": 0.005
+  },
+  "replicate/prunaai/p-image-edit": {
+   "image": 0.01
+  },
+  "replicate/prunaai/p-image-edit-lora": {
+   "image": 0.01
+  },
+  "replicate/prunaai/p-image-lora": {
+   "image": 0.005
+  },
+  "replicate/prunaai/wan-2.2-image": {
+   "image": 0.02
+  },
+  "replicate/quiverai/arrow-1.1": {
+   "image": 0.2
+  },
+  "replicate/quiverai/arrow-1.1-max": {
+   "image": 0.25
+  },
+  "replicate/quiverai/arrow-1.1-max-vectorize": {
+   "image": 0.2
+  },
+  "replicate/quiverai/arrow-1.1-vectorize": {
+   "image": 0.15
+  },
+  "replicate/qwen-edit-apps/qwen-image-edit-plus-lora-fusion": {
+   "image": 0.03
+  },
+  "replicate/qwen-edit-apps/qwen-image-edit-plus-lora-next-scene": {
+   "image": 0.03
+  },
+  "replicate/qwen-edit-apps/qwen-image-edit-plus-lora-photo-to-anime": {
+   "image": 0.03
+  },
+  "replicate/qwen-edit-apps/qwen-image-edit-plus-lora-relight": {
+   "image": 0.03
+  },
+  "replicate/qwen-edit-apps/qwen-image-edit-plus-lora-skin": {
+   "image": 0.03
+  },
+  "replicate/qwen-edit-apps/qwen-image-edit-plus-lora-upscale": {
+   "image": 0.03
+  },
+  "replicate/qwen/qwen-edit-multiangle": {
+   "image": 0.03
+  },
+  "replicate/qwen/qwen-image": {
+   "image": 0.025
+  },
+  "replicate/qwen/qwen-image-2": {
+   "image": 0.035
+  },
+  "replicate/qwen/qwen-image-2-pro": {
+   "image": 0.075
+  },
+  "replicate/qwen/qwen-image-2512": {
+   "image": 0.02
+  },
+  "replicate/qwen/qwen-image-edit": {
+   "image": 0.03
+  },
+  "replicate/qwen/qwen-image-edit-2511": {
+   "image": 0.03
+  },
+  "replicate/qwen/qwen-image-edit-plus": {
+   "image": 0.03
+  },
+  "replicate/qwen/qwen-image-edit-plus-lora": {
+   "image": 0.03
+  },
+  "replicate/qwen/qwen3-tts": {
+   "character": 0.00002
+  },
+  "replicate/recraft-ai/recraft-20b": {
+   "image": 0.022
+  },
+  "replicate/recraft-ai/recraft-20b-svg": {
+   "image": 0.044
+  },
+  "replicate/recraft-ai/recraft-creative-upscale": {
+   "image": 0.3
+  },
+  "replicate/recraft-ai/recraft-crisp-upscale": {
+   "image": 0.006
+  },
+  "replicate/recraft-ai/recraft-remove-background": {
+   "image": 0.01
+  },
+  "replicate/recraft-ai/recraft-v3": {
+   "image": 0.04
+  },
+  "replicate/recraft-ai/recraft-v3-svg": {
+   "image": 0.08
+  },
+  "replicate/recraft-ai/recraft-v4": {
+   "image": 0.04
+  },
+  "replicate/recraft-ai/recraft-v4-pro": {
+   "image": 0.25
+  },
+  "replicate/recraft-ai/recraft-v4-pro-svg": {
+   "image": 0.3
+  },
+  "replicate/recraft-ai/recraft-v4-styles-pro": {
+   "image": 0.1
+  },
+  "replicate/recraft-ai/recraft-v4-styles-pro-svg": {
+   "image": 0.12
+  },
+  "replicate/recraft-ai/recraft-v4-svg": {
+   "image": 0.08
+  },
+  "replicate/recraft-ai/recraft-v4.1": {
+   "image": 0.04
+  },
+  "replicate/recraft-ai/recraft-v4.1-pro": {
+   "image": 0.25
+  },
+  "replicate/recraft-ai/recraft-v4.1-pro-svg": {
+   "image": 0.25
+  },
+  "replicate/recraft-ai/recraft-v4.1-svg": {
+   "image": 0.04
+  },
+  "replicate/recraft-ai/recraft-v4.1-utility": {
+   "image": 0.04
+  },
+  "replicate/recraft-ai/recraft-v4.1-utility-pro": {
+   "image": 0.25
+  },
+  "replicate/recraft-ai/recraft-vectorize": {
+   "image": 0.01
+  },
+  "replicate/resemble-ai/chatterbox": {
+   "character": 0.000025
+  },
+  "replicate/resemble-ai/chatterbox-pro": {
+   "character": 0.00004
+  },
+  "replicate/resemble-ai/chatterbox-turbo": {
+   "character": 0.000025
+  },
+  "replicate/retro-diffusion/rd-animation": {
+   "image": 0.07
+  },
+  "replicate/runwayml/gen4-image-turbo": {
+   "image": 0.03
+  },
+  "replicate/stability-ai/stable-diffusion-3": {
+   "image": 0.035
+  },
+  "replicate/stability-ai/stable-diffusion-3.5-large": {
+   "image": 0.065
+  },
+  "replicate/stability-ai/stable-diffusion-3.5-large-turbo": {
+   "image": 0.04
+  },
+  "replicate/stability-ai/stable-diffusion-3.5-medium": {
+   "image": 0.035
+  },
+  "replicate/tencent/hunyuan-image-2.1": {
+   "image": 0.02
+  },
+  "replicate/tencent/hunyuan-image-3": {
+   "image": 0.08
+  },
+  "replicate/wan-video/wan-2.7-image": {
+   "image": 0.03
+  },
+  "replicate/wan-video/wan-2.7-image-pro": {
+   "image": 0.03
+  },
+  "replicate/wavespeedai/qwen-image": {
+   "image": 0.025
+  },
+  "replicate/xai/grok-imagine-image": {
+   "image": 0.02
+  },
+  "replicate/xai/grok-imagine-image-quality": {
+   "image": 0.06
+  },
+  "replicate/xai/grok-text-to-speech": {
+   "character": 0.000015
+  },
+  "fal/blackforestlabs/flux-3/edit-image": {
+   "image": 0.048,
+   "pixel": 4.57763671875e-8
+  },
+  "fal/blackforestlabs/flux-3/klein/edit-image": {
+   "image": 0.009
+  },
+  "fal/blackforestlabs/flux-3/klein/text-to-image": {
+   "image": 0.009
+  },
+  "fal/blackforestlabs/flux-3/text-to-image": {
+   "image": 0.048,
+   "pixel": 4.57763671875e-8
+  },
+  "fal/bria/fibo-2/generate": {
+   "image": 0.04
+  },
+  "fal/fal-ai/bria/background/remove": {
+   "image": 0.018
+  },
+  "fal/fal-ai/emu-3.5-image/edit-image": {
+   "image": 0.3
+  },
+  "fal/fal-ai/emu-3.5-image/text-to-image": {
+   "image": 0.3
+  },
+  "fal/fal-ai/minimax/image-01": {
+   "image": 0.01
+  },
+  "fal/fal-ai/object-removal": {
+   "image": 0.024
+  },
+  "fal/fal-ai/object-removal/bbox": {
+   "image": 0.024
+  },
+  "fal/fal-ai/object-removal/mask": {
+   "image": 0.024
+  },
+  "fal/fal-ai/recraft/v3/image-to-image": {
+   "image": 0.04
+  },
+  "fal/google/virtual-try-on": {
+   "image": 0.075
+  },
+  "fal/ideogram/v4/tiling": {
+   "image": 0.06,
+   "pixel": 5.7220458984375e-8
+  },
+  "fal/ideogram/v4/tiling/lora": {
+   "image": 0.0675,
+   "pixel": 6.437301635742188e-8
+  },
+  "fal/nvidia/cosmos-3-super/text-to-image": {
+   "image": 0.04
+  },
+  "fal/recraft/v4/style/pro/text-to-image": {
+   "image": 0.1
+  },
+  "fal/recraft/v4/style/pro/text-to-vector": {
+   "image": 0.12
+  },
+  "fal/recraft/v4/style/text-to-image": {
+   "image": 0.035
+  },
+  "fal/recraft/v4/style/text-to-vector": {
+   "image": 0.05
+  },
+  "fal/xai/grok-imagine-image/edit": {
+   "image": 0.022
+  },
+  "fal/fal-ai/recraft-20b": {
+   "image": 0.0219
+  },
+  "fal/fal-ai/stable-diffusion-v3-medium/image-to-image": {
+   "image": 0.035
+  },
+  "fal/fal-ai/flux-2-pro": {
+   "image": 0.03
+  },
+  "fal/fal-ai/flux-2-pro/edit": {
+   "image": 0.03
+  },
+  "fal/fal-ai/flux-2-pro/outpaint": {
+   "image": 0.03
+  },
+  "fal/fal-ai/flux-2-max": {
+   "image": 0.07
+  },
+  "fal/fal-ai/flux-2-max/edit": {
+   "image": 0.07
+  },
+  "fal/fal-ai/flux-pro/v1/erase": {
+   "image": 0.03
+  },
+  "fal/fal-ai/smart-resize": {
+   "image": 0.2
+  },
+  "fal/bytedance/seedream/v5/pro/layerize": {
+   "image": 0.03375
+  },
+  "fal/luma/agent/uni-1/v1/edit": {
+   "image": 0.045
+  },
+  "fal/luma/agent/uni-1/v1/max/edit": {
+   "image": 0.105
+  },
+  "fal/bytedance/seedream/v5.5/text-to-image": {
+   "image": 0.0525
+  },
+  "fal/bytedance/seedream/v5.5/edit": {
+   "image": 0.0645
+  },
+  "fal/bytedance/seedream/v5.5/layerize": {
+   "image": 0.0405
+  },
+  "fal/fal-ai/flux-pro/v1/vto": {
+   "image": 0.0425
+  },
+  "fal/fal-ai/patina/material": {
+   "image": 0.08
+  },
+  "fal/fal-ai/patina/material/extract": {
+   "image": 0.17
+  },
+  "fal/bytedance/seedream/v5/pro/us/edit": {
+   "image": 0.135
+  },
+  "fal/bytedance/seedream/v5/pro/us/text-to-image": {
+   "image": 0.135
+  },
+  "fal/bria/rmbg-3": {
+   "image": 0.018
+  },
+  "fal/speridlabs/iris-z": {
+   "image": 0.01
+  },
+  "fal/speridlabs/iris-z/small": {
+   "image": 0.01
+  },
+  "fal/speridlabs/iris-z/depth-to-image": {
+   "image": 0.14,
+   "pixel": 1.33514404296875e-7
+  },
+  "fal/speridlabs/iris-z/small/depth-to-image": {
+   "image": 0.05,
+   "pixel": 4.76837158203125e-8
+  },
+  "fal/speridlabs/iris-z/small/text-to-image": {
+   "image": 0.03,
+   "pixel": 2.86102294921875e-8
+  },
+  "fal/speridlabs/iris-z/small/text-to-rgbd": {
+   "image": 0.05,
+   "pixel": 4.76837158203125e-8
+  },
+  "fal/speridlabs/iris-z/text-to-image": {
+   "image": 0.1,
+   "pixel": 9.5367431640625e-8
+  },
+  "fal/speridlabs/iris-z/text-to-rgbd": {
+   "image": 0.14,
+   "pixel": 1.33514404296875e-7
+  },
+  "fal/kling/v4/text-to-image": {
+   "image": 0.063
+  },
+  "fal/kling/v4/image-to-image": {
+   "image": 0.066
+  },
+  "fal/kling/v4/long-image": {
+   "image": 0.549
+  },
+  "fal/microsoft/mai-image-2.7/text-to-image": {
+   "image": 0.0349
+  },
+  "fal/microsoft/mai-image-2.7/edit": {
+   "image": 0.0437
+  },
+  "fal/microsoft/mai-image-2.7/flash/text-to-image": {
+   "image": 0.0103
+  },
+  "fal/microsoft/mai-image-2.7/flash/edit": {
+   "image": 0.0131
+  },
+  "fal/ideogram/v4.6": {
+   "image": 0.06
+  },
+  "fal/ideogram/v4.6/edit": {
+   "image": 0.06
+  },
+  "fal/recraft/vectorize/pro": {
+   "image": 0.04
+  },
+  "fal/krea/v3/text-to-image/lora": {
+   "image": 0.12
+  },
+  "fal/krea/v3/edit/lora": {
+   "image": 0.26
+  },
+  "fal/bria/upscale/image/exact": {
+   "image": 0.08
+  },
+  "fal/blackforestlabs/flux-3.1/text-to-image": {
+   "image": 0.03
+  },
+  "fal/blackforestlabs/flux-3.1/edit-image": {
+   "image": 0.03
+  },
+  "fal/blackforestlabs/flux-3.1/fast/text-to-image": {
+   "image": 0.015
+  },
+  "fal/blackforestlabs/flux-3.1/fast/edit-image": {
+   "image": 0.015
+  },
+  "fal/recraft/remove-background": {
+   "image": 0.01
+  },
+  "replicate/google/gemini-transcribe-1": {
+   "textToken": 0.00000125,
+   "outputTextToken": 0.0000075
+  },
+  "fal/pixelcut/expand": {
+   "image": 0.02
+  },
+  "fal/speridlabs/iris360-dev": {
+   "image": 0.15
+  },
+  "fal/speridlabs/iris360-dev/fast": {
+   "image": 0.05
+  },
+  "fal/speridlabs/iris360-pro": {
+   "image": 0.324
+  }
+ }
+}

@@ -64,6 +64,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Images and speech count toward costs and budgets**: they were left out, so a limit did not stop them and the usage pages did not show them. What the provider reports counts, or else the number of images, characters or seconds. The prices come from the price list of LiteLLM and are updated together with the model catalog. Behind an address of your own there is no known price, and the call is listed without a cost.
+- **Stability AI**: when one of several images fails, you get the others.
 - **Files in the web chat**: besides images you can attach PDF and text files, and the assistant reads them. Each file is also saved in the workspace of the conversation (`uploads/`), where the tools find the rest of a long one and files such as spreadsheets.
 - **Images above about 750 KB can be sent in the web chat**: the server refused every request over 1 MB, although the page offered up to 14 MB. The same limit stopped longer voice recordings, larger extension packages and database imports.
 - **The text of a file no longer names a conversation, starts a trigger or becomes a memory**, also in channels.

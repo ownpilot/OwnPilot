@@ -4,6 +4,7 @@
  * Fetches latest model data from models.dev and updates local JSON configs
  */
 
+import { syncMediaPrices } from '../../../costs/media-prices.js';
 import { writeFileSync, readFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -513,6 +514,13 @@ export async function syncAllProviders(outputDir?: string): Promise<{
       log.error(`Failed to sync provider ${providerId}`, { error: String(error) });
       failed.push(providerId);
     }
+  }
+
+  // Only with the real catalog: the file with the prices has one place.
+  if (!outputDir) {
+    await syncMediaPrices().catch((error) =>
+      log.error('Prices of images and speech not updated', { error: String(error) })
+    );
   }
 
   return {

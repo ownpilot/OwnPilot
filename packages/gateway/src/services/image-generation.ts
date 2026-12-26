@@ -2,7 +2,9 @@
 
 import { getConfigCenter } from '@ownpilot/core/services';
 import { safeFetch } from '../utils/safe-fetch.js';
+import type { MediaUse } from '@ownpilot/core/costs';
 import { fetchProviderEndpoint } from './provider/media-fetch.js';
+import { meterMedia } from './provider/media-meter.js';
 
 export const IMAGE_SHAPES = {
   square: { width: 1024, height: 1024, ratio: '1:1' },
@@ -21,10 +23,15 @@ export interface ImageRequest {
 interface ImageConfig {
   apiKey: string;
   baseUrl: string;
-  model?: string;
+  model: string;
 }
 
-type Generator = (config: ImageConfig, request: ImageRequest) => Promise<Buffer[]>;
+/** `answered` gets what the provider bills, as soon as it has made the images. */
+type Generator = (
+  config: ImageConfig,
+  request: ImageRequest,
+  answered: (use: MediaUse) => void
+) => Promise<Buffer[]>;
 
 interface Message {
   headers?: Record<string, string>;
@@ -71,13 +78,26 @@ async function download(url: string, signal?: AbortSignal): Promise<Buffer> {
   return Buffer.from(await response.arrayBuffer());
 }
 
-const openai: Generator = async (config, { prompt, shape, high, count, signal }) => {
-  const model = config.model ?? 'gpt-image-2.5-sunburst';
+/** An image of one megapixel has about this many tokens. */
+const IMAGE_TOKENS = { medium: 1100, high: 4200 };
+
+const pixelsOf = (shape: ImageRequest['shape']) =>
+  IMAGE_SHAPES[shape].width * IMAGE_SHAPES[shape].height;
+
+interface OpenAIUsage {
+  input_tokens?: number;
+  input_tokens_details?: { image_tokens?: number; text_tokens?: number };
+  output_tokens?: number;
+  output_tokens_details?: { image_tokens?: number; text_tokens?: number };
+}
+
+const openai: Generator = async (config, { prompt, shape, high, count, signal }, answered) => {
+  const { model } = config;
   const { width, height } = IMAGE_SHAPES[shape];
   // OpenAI's own models always answer with the data and refuse `response_format`;
   // other servers answer with an address when they are not asked for the data.
   const own = /^(chatgpt|gpt)-image/.test(model);
-  const { data } = (await post(config, '/v1/images/generations', {
+  const { data, usage } = (await post(config, '/v1/images/generations', {
     body: {
       model,
       prompt,
@@ -86,7 +106,19 @@ const openai: Generator = async (config, { prompt, shape, high, count, signal })
       ...(own ? { quality: high ? 'high' : 'medium' } : { response_format: 'b64_json' }),
     },
     signal,
-  })) as { data?: Array<{ b64_json?: string; url?: string }> };
+  })) as { data?: Array<{ b64_json?: string; url?: string }>; usage?: OpenAIUsage };
+  const pictures = usage?.input_tokens_details?.image_tokens ?? 0;
+  const written = usage?.output_tokens_details?.text_tokens ?? 0;
+  answered(
+    usage
+      ? {
+          textTokens: (usage.input_tokens ?? 0) - pictures,
+          imageTokens: pictures,
+          outputTextTokens: written,
+          outputImageTokens: (usage.output_tokens ?? 0) - written,
+        }
+      : { images: data?.length, pixels: width * height }
+  );
   return Promise.all(
     (data ?? []).map(({ b64_json, url }) =>
       b64_json ? Buffer.from(b64_json, 'base64') : download(url ?? '', signal)
@@ -94,8 +126,8 @@ const openai: Generator = async (config, { prompt, shape, high, count, signal })
   );
 };
 
-const stability: Generator = async (config, { prompt, shape, high, count, signal }) => {
-  const model = config.model ?? (high ? 'ultra' : 'core');
+const stability: Generator = async (config, { prompt, shape, count, signal }, answered) => {
+  const { model } = config;
   if (!/^(core|ultra|sd3)/.test(model)) {
     // An engine of the first version of the API.
     const { artifacts } = (await post(config, `/v1/generation/${model}/text-to-image`, {
@@ -108,10 +140,11 @@ const stability: Generator = async (config, { prompt, shape, high, count, signal
       },
       signal,
     })) as { artifacts?: Array<{ base64: string }> };
+    answered({ images: artifacts?.length });
     return (artifacts ?? []).map(({ base64 }) => Buffer.from(base64, 'base64'));
   }
-  // One image per request.
-  return Promise.all(
+  // One image per request, so some can fail; the others are paid for.
+  const results = await Promise.allSettled(
     Array.from({ length: count }, async () => {
       const form = new FormData();
       form.append('prompt', prompt);
@@ -123,18 +156,24 @@ const stability: Generator = async (config, { prompt, shape, high, count, signal
         `/v2beta/stable-image/generate/${model.startsWith('sd3') ? 'sd3' : model}`,
         { headers: { Accept: 'image/*' }, body: form, signal }
       );
+      answered({ images: 1 });
       return Buffer.from(await response.arrayBuffer());
     })
   );
+  const made = results.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []));
+  const failed = results.find((result) => result.status === 'rejected');
+  if (made.length === 0 && failed) throw failed.reason;
+  return made;
 };
 
-const fal: Generator = async (config, { prompt, shape, count, signal }) => {
+const fal: Generator = async (config, { prompt, shape, count, signal }, answered) => {
   const { width, height } = IMAGE_SHAPES[shape];
-  const { images } = (await post(config, `/${config.model ?? 'fal-ai/flux-pro/v1.1'}`, {
+  const { images } = (await post(config, `/${config.model}`, {
     auth: 'Key',
     body: { prompt, image_size: { width, height }, num_images: count },
     signal,
   })) as { images?: Array<{ url: string }> };
+  answered({ images: images?.length, pixels: width * height });
   return Promise.all((images ?? []).map(({ url }) => download(url, signal)));
 };
 
@@ -147,8 +186,8 @@ interface Prediction {
 
 const REPLICATE_POLLS = 60;
 
-const replicate: Generator = async (config, { prompt, shape, count, signal }) => {
-  const model = config.model ?? 'black-forest-labs/flux-schnell';
+const replicate: Generator = async (config, { prompt, shape, count, signal }, answered) => {
+  const { model } = config;
   const input = { prompt, aspect_ratio: IMAGE_SHAPES[shape].ratio, num_outputs: count };
   const headers = { Prefer: 'wait' };
   let prediction = (await (model.includes(':')
@@ -175,15 +214,39 @@ const replicate: Generator = async (config, { prompt, shape, count, signal }) =>
     prediction = (await (await checked(response)).json()) as Prediction;
   }
   if (prediction.error) throw new Error(`Replicate: ${prediction.error}`);
-  return Promise.all([prediction.output ?? []].flat().map((url) => download(url, signal)));
+  if (/^(starting|processing)$/.test(prediction.status ?? '')) {
+    throw new DOMException('Replicate did not finish the image in time', 'TimeoutError');
+  }
+  const urls = [prediction.output ?? []].flat();
+  answered({ images: urls.length, pixels: pixelsOf(shape) });
+  return Promise.all(urls.map((url) => download(url, signal)));
 };
 
-const PROVIDERS: Record<string, { baseUrl: string; generate: Generator }> = {
-  openai: { baseUrl: 'https://api.openai.com', generate: openai },
-  'openai-compatible': { baseUrl: '', generate: openai },
-  stability: { baseUrl: 'https://api.stability.ai', generate: stability },
-  fal: { baseUrl: 'https://fal.run', generate: fal },
-  replicate: { baseUrl: 'https://api.replicate.com', generate: replicate },
+interface ImageProvider {
+  baseUrl: string;
+  model: (request: ImageRequest) => string;
+  generate: Generator;
+  /** The name of a model in the price list, where it is another one. */
+  listedAs?: (model: string) => string;
+}
+
+const OPENAI_MODEL = 'gpt-image-2.5-sunburst';
+
+export const IMAGE_PROVIDERS: Record<string, ImageProvider> = {
+  openai: { baseUrl: 'https://api.openai.com', model: () => OPENAI_MODEL, generate: openai },
+  'openai-compatible': { baseUrl: '', model: () => OPENAI_MODEL, generate: openai },
+  stability: {
+    baseUrl: 'https://api.stability.ai',
+    model: ({ high }) => (high ? 'ultra' : 'core'),
+    generate: stability,
+    listedAs: (model) => (/^(core|ultra)$/.test(model) ? `stable-image-${model}` : model),
+  },
+  fal: { baseUrl: 'https://fal.run', model: () => 'fal-ai/flux-pro/v1.1', generate: fal },
+  replicate: {
+    baseUrl: 'https://api.replicate.com',
+    model: () => 'black-forest-labs/flux-schnell',
+    generate: replicate,
+  },
 };
 
 export async function generateImages(request: ImageRequest): Promise<Buffer[]> {
@@ -198,16 +261,36 @@ export async function generateImages(request: ImageRequest): Promise<Buffer[]> {
       'Image generation not configured. Go to Settings → Config Center → Image Generation and set the provider and its API key.'
     );
   }
-  const provider = PROVIDERS[type];
+  const provider = IMAGE_PROVIDERS[type];
   if (!provider) {
-    throw new Error(`Unknown image provider "${type}". Use ${Object.keys(PROVIDERS).join(', ')}.`);
+    throw new Error(
+      `Unknown image provider "${type}". Use ${Object.keys(IMAGE_PROVIDERS).join(', ')}.`
+    );
   }
   // The calls add `/v1/...` themselves.
   const baseUrl = (field('base_url') ?? provider.baseUrl).replace(/\/+$/, '').replace(/\/v1$/, '');
   // Without it, the key of this service would go to OpenAI.
   if (!baseUrl) throw new Error('An OpenAI-compatible image API needs a base URL.');
 
-  const images = await provider.generate({ apiKey, baseUrl, model: field('model') }, request);
+  const model = field('model') ?? provider.model(request);
+  const pixels = pixelsOf(request.shape);
+  const tokens = IMAGE_TOKENS[request.high ? 'high' : 'medium'] * (pixels / 1024 ** 2);
+  const images = await meterMedia(
+    {
+      baseUrl,
+      model,
+      listedAs: provider.listedAs?.(model),
+      provider: type,
+      requestType: 'image',
+      expected: {
+        images: request.count,
+        pixels,
+        textTokens: Math.ceil(request.prompt.length / 4),
+        outputImageTokens: Math.ceil(tokens * request.count),
+      },
+    },
+    (answered) => provider.generate({ apiKey, baseUrl, model }, request, answered)
+  );
   if (images.length === 0) throw new Error('The provider returned no image');
   return images;
 }

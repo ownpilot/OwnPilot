@@ -5,6 +5,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fetchProviderEndpoint } from '../provider/media-fetch.js';
+import type { MediaUse } from '@ownpilot/core/costs';
 import type { AudioConfig } from './config.js';
 
 type RemoteConfig = Extract<AudioConfig, { apiKey: string }>;
@@ -13,7 +14,7 @@ type LocalConfig = Extract<AudioConfig, { providerType: 'local' }>;
 export interface SpeechRequest {
   text: string;
   voice?: string;
-  model?: string;
+  model: string;
   speed: number;
   signal?: AbortSignal;
 }
@@ -52,7 +53,7 @@ export async function speakWithOpenAI(
     method: 'POST',
     headers: { ...bearer(config), 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      model: model ?? config.ttsModel ?? 'tts-1',
+      model,
       input: text,
       voice: voice ?? config.ttsVoice ?? 'alloy',
       speed,
@@ -70,7 +71,7 @@ const ELEVENLABS_VOICE = '21m00Tcm4TlvDq8ikWAM';
 /** Always MP3. */
 export async function speakWithElevenLabs(
   config: RemoteConfig,
-  { text, voice, speed, signal }: SpeechRequest
+  { text, voice, model, speed, signal }: SpeechRequest
 ): Promise<Buffer> {
   const id = (voice && !OPENAI_VOICE.test(voice) && voice) || config.ttsVoice || ELEVENLABS_VOICE;
   const response = await request(
@@ -86,7 +87,7 @@ export async function speakWithElevenLabs(
       },
       body: JSON.stringify({
         text,
-        model_id: config.ttsModel ?? 'eleven_multilingual_v2',
+        model_id: model,
         ...(speed === 1 ? {} : { voice_settings: { speed: Math.min(Math.max(speed, 0.7), 1.2) } }),
       }),
       signal,
@@ -100,7 +101,7 @@ const PIPER_TIMEOUT_MS = 300_000;
 /** Always WAV. */
 export async function speakWithPiper(
   config: LocalConfig,
-  { text, speed, signal }: SpeechRequest
+  { text, speed, signal }: Omit<SpeechRequest, 'model'>
 ): Promise<Buffer> {
   if (!config.piperModel) {
     throw new Error('Local TTS model not configured. Set audio_service.local_tts_model.');
@@ -157,16 +158,41 @@ function runPiper(
   });
 }
 
+type Recognition = 'transcriptions' | 'translations';
+
+export function recognitionModel(config: AudioConfig, kind: Recognition): string {
+  // OpenAI translates with this model only.
+  return kind === 'translations' ? 'whisper-1' : (config.sttModel ?? 'whisper-1');
+}
+
+interface RecognitionUsage {
+  type?: 'tokens' | 'duration';
+  seconds?: number;
+  input_tokens?: number;
+  output_tokens?: number;
+  input_token_details?: { audio_tokens?: number; text_tokens?: number };
+}
+
+function usedFor(usage: RecognitionUsage | undefined, duration: number | undefined): MediaUse {
+  if (usage?.type !== 'tokens') return { seconds: usage?.seconds ?? duration };
+  const textTokens = usage.input_token_details?.text_tokens ?? 0;
+  return {
+    textTokens,
+    audioTokens: (usage.input_tokens ?? 0) - textTokens,
+    outputTextTokens: usage.output_tokens,
+  };
+}
+
 /** `translations` answers in English, whatever the language of the audio. */
 export async function recognize(
   config: AudioConfig,
-  kind: 'transcriptions' | 'translations',
+  kind: Recognition,
   audio: Buffer,
   filename: string,
-  options: { language?: string; prompt?: string; signal?: AbortSignal }
+  options: { language?: string; prompt?: string; signal?: AbortSignal },
+  answered?: (use: MediaUse) => void
 ): Promise<Transcript> {
-  // OpenAI translates with this model only.
-  const model = kind === 'translations' ? 'whisper-1' : (config.sttModel ?? 'whisper-1');
+  const model = recognitionModel(config, kind);
   // The models after Whisper answer with the text only.
   const detailed = /whisper/i.test(model);
 
@@ -183,7 +209,10 @@ export async function recognize(
     body: form,
     signal: options.signal,
   });
-  const { text, language, duration, segments } = (await response.json()) as Transcript;
+  const { text, language, duration, segments, usage } = (await response.json()) as Transcript & {
+    usage?: RecognitionUsage;
+  };
+  answered?.(usedFor(usage, duration));
   return {
     text,
     language,

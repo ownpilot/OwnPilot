@@ -254,6 +254,21 @@ describe('usage-tracking', () => {
     }
   );
 
+  it('limits and counts a call by its known cost, where tokens do not say it', async () => {
+    billing.getSync.mockReturnValue(undefined);
+    const image = (cost: number) =>
+      checkModelCall({ provider: 'fal', model: 'flux', inputTokens: 0, cost });
+    const before = (await budgetManager.getStatus()).daily.spent;
+    await saveBudget({ dailyLimit: before + 0.1, limitAction: 'block' });
+
+    expect(await image(0.08)).toBeUndefined();
+    await recordModelCall({ provider: 'fal', model: 'flux', latencyMs: 1, cost: 0.08 });
+    expect((await budgetManager.getStatus()).daily.spent).toBeCloseTo(before + 0.08, 6);
+    expect((await image(0.08))?.message).toContain('Daily budget exceeded');
+
+    await saveBudget({ dailyLimit: undefined, limitAction: 'warn' });
+  });
+
   it('tells the claw that made the call what it has cost, also when it was cut off', async () => {
     const addCost = vi.fn();
     await runInClawContext({ clawId: 'c', userId: 'u', depth: 0, addCost }, () =>

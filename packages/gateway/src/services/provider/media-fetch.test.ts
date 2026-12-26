@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ safeFetch: vi.fn(), checkModelCall: vi.fn() }));
+const h = vi.hoisted(() => ({ safeFetch: vi.fn() }));
 
-vi.mock('@ownpilot/core/costs', () => ({ checkModelCall: h.checkModelCall }));
 vi.mock('../../utils/safe-fetch.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   safeFetch: h.safeFetch,
@@ -20,7 +19,6 @@ describe('fetchProviderEndpoint', () => {
     vi.stubGlobal('fetch', plainFetch);
     vi.stubEnv('OWNPILOT_ALLOW_LOCAL_LLM_URL', '');
     h.safeFetch.mockResolvedValue(new Response('safe'));
-    h.checkModelCall.mockResolvedValue(null);
   });
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -43,15 +41,6 @@ describe('fetchProviderEndpoint', () => {
     vi.stubEnv('OWNPILOT_ALLOW_LOCAL_LLM_URL', 'true');
     await fetchProviderEndpoint('http://127.0.0.1:8080', init, { credentialed: true });
     expect(plainFetch).toHaveBeenCalledTimes(2);
-    expect(h.checkModelCall).toHaveBeenCalledTimes(1);
-  });
-
-  it('sends nothing when the budget is used up', async () => {
-    h.checkModelCall.mockResolvedValue(new Error('Budget used up'));
-    await expect(
-      fetchProviderEndpoint('https://api.test', init, { credentialed: true })
-    ).rejects.toThrow('Budget used up');
-    expect(h.safeFetch).not.toHaveBeenCalled();
   });
 
   it('encodes a form, because the guard does not know it', async () => {

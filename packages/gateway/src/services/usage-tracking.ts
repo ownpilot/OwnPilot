@@ -114,6 +114,10 @@ export async function checkBudget(
   outputTokens = 1000
 ): ReturnType<BudgetManager['canSpend']> {
   const cost = calculateCost(provider as AIProvider, model, inputTokens, outputTokens);
+  return checkSpend(provider, cost);
+}
+
+async function checkSpend(provider: string, cost: number): ReturnType<BudgetManager['canSpend']> {
   // No cost can also mean an unknown price: that call may well cost money.
   if (cost === 0 && isFree(provider)) return { allowed: true };
   await restoreBudget();
@@ -133,11 +137,13 @@ function isFree(provider: string): boolean {
 
 // Every model call of the app goes through this, whoever makes it.
 setModelCallMeter({
-  async check({ provider, model, inputTokens }) {
-    const decision = await checkBudget(provider, model, inputTokens);
+  async check({ provider, model, inputTokens, cost }) {
+    const decision = await (cost === undefined
+      ? checkBudget(provider, model, inputTokens)
+      : checkSpend(provider, cost));
     return decision.allowed ? undefined : (decision.reason ?? 'Stopped by the spending limit');
   },
-  async record({ provider, model, usage, latencyMs, error, requestType = 'chat' }) {
+  async record({ provider, model, usage, latencyMs, error, cost: known, requestType = 'chat' }) {
     const { cost } = await usageTracker.record({
       userId: LOCAL_OWNER_ID,
       provider: provider as AIProvider,
@@ -149,6 +155,7 @@ setModelCallMeter({
       latencyMs,
       requestType,
       error,
+      cost: known,
     });
     getClawContext()?.addCost?.(cost);
   },

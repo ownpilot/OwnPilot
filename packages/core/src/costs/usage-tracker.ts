@@ -68,19 +68,23 @@ export class UsageTracker extends EventEmitter {
   }
 
   /**
-   * Record a usage event
+   * Record a usage event. The tokens give the cost, unless it is known otherwise.
    */
-  async record(usage: Omit<UsageRecord, 'id' | 'timestamp' | 'cost'>): Promise<UsageRecord> {
+  async record(
+    usage: Omit<UsageRecord, 'id' | 'timestamp' | 'cost'> & { cost?: number }
+  ): Promise<UsageRecord> {
     await this.ensureInitialized();
 
-    const cost = calculateCost(
-      usage.provider,
-      usage.model,
-      usage.inputTokens,
-      usage.outputTokens,
-      undefined,
-      usage
-    );
+    const cost =
+      usage.cost ??
+      calculateCost(
+        usage.provider,
+        usage.model,
+        usage.inputTokens,
+        usage.outputTokens,
+        undefined,
+        usage
+      );
 
     const record: UsageRecord = {
       ...usage,

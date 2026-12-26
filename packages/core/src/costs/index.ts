@@ -52,6 +52,15 @@ export { UsageTracker, MAX_RECORDS } from './usage-tracker.js';
 // Budget Manager
 export { BudgetManager, type SpendSource } from './budget-manager.js';
 
+// Images and speech
+export {
+  findMediaPrice,
+  mediaCost,
+  syncMediaPrices,
+  type MediaPrice,
+  type MediaUse,
+} from './media-prices.js';
+
 // Model call meter
 export {
   setModelCallMeter,

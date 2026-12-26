@@ -3,6 +3,7 @@
 import { AUDIO_NOT_CONFIGURED, resolveAudioConfig, type AudioConfig } from './voice/config.js';
 import { diagnoseAudioSetup, type AudioDiagnostics } from './voice/diagnostics.js';
 import {
+  recognitionModel,
   recognize,
   speakWithElevenLabs,
   speakWithOpenAI,
@@ -10,6 +11,7 @@ import {
   type Transcript,
 } from './voice/providers.js';
 import { getLog } from './log.js';
+import { meterMedia } from './provider/media-meter.js';
 
 const log = getLog('VoiceService');
 
@@ -86,13 +88,41 @@ async function recognizer(): Promise<AudioConfig> {
   return config;
 }
 
+export const TTS_MODELS = { openai: 'tts-1', elevenlabs: 'eleven_multilingual_v2' };
+
+/** Slow speech: rather too much than too little. */
+const CHARACTERS_PER_SECOND = 12;
+
+/** A local server has no key and costs nothing. */
+async function hear(
+  kind: 'transcriptions' | 'translations',
+  audio: Buffer,
+  filename: string,
+  options: TranscribeOptions
+): Promise<Transcript> {
+  const config = await recognizer();
+  if (config.providerType === 'local') return recognize(config, kind, audio, filename, options);
+  return meterMedia(
+    {
+      baseUrl: config.baseUrl,
+      model: recognitionModel(config, kind),
+      provider: config.account ?? config.providerType,
+      account: config.account,
+      requestType: 'audio',
+      // How long it is shows only the answer.
+      expected: {},
+    },
+    (answered) => recognize(config, kind, audio, filename, options, answered)
+  );
+}
+
 export class VoiceService {
   async transcribe(
     audio: Buffer,
     filename: string,
     options: TranscribeOptions = {}
   ): Promise<Transcript> {
-    const result = await recognize(await recognizer(), 'transcriptions', audio, filename, options);
+    const result = await hear('transcriptions', audio, filename, options);
     log.info(`Transcribed ${filename}: ${result.text.length} chars`);
     return result;
   }
@@ -103,7 +133,7 @@ export class VoiceService {
     filename: string,
     options: Omit<TranscribeOptions, 'language'> = {}
   ): Promise<Transcript> {
-    return recognize(await recognizer(), 'translations', audio, filename, options);
+    return hear('translations', audio, filename, options);
   }
 
   /** The format in the result follows the provider: only OpenAI's API has a choice. */
@@ -116,11 +146,34 @@ export class VoiceService {
     if (config.providerType === 'local') {
       format = 'wav';
       audio = await speakWithPiper(config, speech);
-    } else if (config.providerType === 'elevenlabs') {
-      format = 'mp3';
-      audio = await speakWithElevenLabs(config, speech);
     } else {
-      audio = await speakWithOpenAI(config, speech, format);
+      const eleven = config.providerType === 'elevenlabs';
+      if (eleven) format = 'mp3';
+      // A model in the request is one of OpenAI.
+      const model =
+        (eleven ? undefined : options.model) ?? config.ttsModel ?? TTS_MODELS[config.providerType];
+      const use = {
+        characters: text.length,
+        textTokens: Math.ceil(text.length / 4),
+        outputSeconds: text.length / CHARACTERS_PER_SECOND / speed,
+      };
+      audio = await meterMedia(
+        {
+          baseUrl: config.baseUrl,
+          model,
+          provider: config.account ?? config.providerType,
+          account: config.account,
+          requestType: 'audio',
+          expected: use,
+        },
+        async (answered) => {
+          const spoken = await (eleven
+            ? speakWithElevenLabs(config, { ...speech, model })
+            : speakWithOpenAI(config, { ...speech, model }, format));
+          answered(use);
+          return spoken;
+        }
+      );
     }
     log.info(`Synthesized ${text.length} chars -> ${Math.round(audio.length / 1024)}KB ${format}`);
     return { audio, format, contentType: FORMAT_CONTENT_TYPE[format] || 'audio/mpeg' };

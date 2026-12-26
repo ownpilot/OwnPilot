@@ -14,6 +14,8 @@ export interface ModelCall {
   model: string;
   /** Estimated before the call. */
   inputTokens: number;
+  /** Where tokens do not say it, as for an image. */
+  cost?: number;
 }
 
 export interface FinishedModelCall extends Omit<ModelCall, 'inputTokens'> {

@@ -13,6 +13,8 @@ interface CommonConfig {
   ttsModel?: string;
   ttsVoice?: string;
   sttModel?: string;
+  /** The AI provider whose key this is; none when the service has its own. */
+  account?: string;
 }
 
 export type AudioConfig = CommonConfig &
@@ -66,6 +68,7 @@ export async function resolveAudioConfig(): Promise<AudioConfig | null> {
     ...common,
     providerType,
     apiKey: connection.apiKey,
+    account: connection.id,
     baseUrl: trimBaseUrl(connection.baseUrl ?? DEFAULT_URLS.openai),
   };
 }
@@ -73,7 +76,7 @@ export async function resolveAudioConfig(): Promise<AudioConfig | null> {
 /** Anthropic and Google have no such API, so a request to them could only fail. */
 async function speechCapable(providerId: string) {
   const connection = await getProviderConnection(providerId);
-  return connection?.provider === 'anthropic' || connection?.provider === 'google'
+  return !connection || connection.provider === 'anthropic' || connection.provider === 'google'
     ? null
-    : connection;
+    : { ...connection, id: providerId };
 }

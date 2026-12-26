@@ -17,7 +17,6 @@
  * on plain fetch.
  */
 
-import { checkModelCall } from '@ownpilot/core/costs';
 import { safeFetch, SafeFetchError } from '../../utils/safe-fetch.js';
 
 /**
@@ -31,12 +30,6 @@ export async function fetchProviderEndpoint(
   init: RequestInit,
   opts: { credentialed: boolean }
 ): Promise<Response> {
-  // A request without a key is to a local server and costs nothing.
-  if (opts.credentialed) {
-    const blocked = await checkModelCall({ provider: 'custom', model: 'media', inputTokens: 0 });
-    if (blocked) throw blocked;
-  }
-
   if (!opts.credentialed || process.env.OWNPILOT_ALLOW_LOCAL_LLM_URL === 'true') {
     return fetch(url, init);
   }
