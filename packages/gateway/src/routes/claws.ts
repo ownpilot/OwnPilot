@@ -753,10 +753,7 @@ clawRoutes.put('/:id/plan', async (c) => {
   try {
     const userId = LOCAL_OWNER_ID;
     const { id } = c.req.param();
-    const body = validateBody(
-      z.object({ tasks: z.array(z.unknown()).max(1000).optional() }),
-      await c.req.json()
-    );
+    const body = await readBody(c, z.object({ tasks: z.array(z.unknown()).max(1000).optional() }));
     const service = getClawService();
     const tasks = await service.replacePlan(id, userId, body.tasks);
     return apiResponse(c, { tasks });

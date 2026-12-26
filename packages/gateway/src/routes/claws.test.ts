@@ -894,7 +894,7 @@ describe('Claws Routes', () => {
   // ---- Plan editing ----
 
   describe('PUT /claws/:id/plan', () => {
-    it.each(['{"tasks":1}'])('answers 400 to the body %s', async (body) => {
+    it.each(['{"tasks":1}', 'not json'])('answers 400 to the body %s', async (body) => {
       const res = await app.request('/claws/claw-1/plan', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },

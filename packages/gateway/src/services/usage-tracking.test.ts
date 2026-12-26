@@ -6,8 +6,8 @@
  * the budget alert handler doesn't crash.
  */
 
-import { runInClawContext } from './claw/context.js';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { Agent, createProvider } from '@ownpilot/core/agent';
 import {
   calculateCost,
   checkModelCall,
@@ -47,6 +47,7 @@ vi.mock('../db/repositories/settings/index.js', () => ({
 const usageRepo = vi.hoisted(() => ({ save: vi.fn(), getUsage: vi.fn(), getSpendSince: vi.fn() }));
 vi.mock('../db/repositories/costs/usage.js', () => ({ getUsageRepository: () => usageRepo }));
 
+import { runInClawContext } from './claw/context.js';
 import {
   usageTracker,
   budgetManager,
@@ -195,6 +196,63 @@ describe('usage-tracking', () => {
       expect((await usageTracker.record(usage('openai'))).cost).toBeCloseTo(12.5, 6);
     });
   });
+
+  it.each(['complete', 'stream', 'an agent'] as const)(
+    'reports the cost of a real provider call to its claw: %s',
+    async (way) => {
+      billing.getSync.mockReturnValue(undefined);
+      billing.ensure.mockResolvedValue(undefined);
+      vi.stubEnv('OWNPILOT_ALLOW_LOCAL_LLM_URL', 'true'); // no DNS lookup
+      const usage = { prompt_tokens: 1000, completion_tokens: 500, total_tokens: 1500 };
+      const sse = (chunk: object) => `data: ${JSON.stringify({ id: '1', ...chunk })}\n\n`;
+      vi.stubGlobal('fetch', async (_url: string, init: { body: string }) =>
+        (JSON.parse(init.body) as { stream?: boolean }).stream
+          ? new Response(
+              sse({ choices: [{ delta: { content: 'hi' }, finish_reason: 'stop' }] }) +
+                sse({ choices: [], usage }) +
+                'data: [DONE]\n\n',
+              { headers: { 'content-type': 'text/event-stream' } }
+            )
+          : Response.json({
+              id: '1',
+              model: 'gpt-4o',
+              choices: [{ message: { content: 'hi' }, finish_reason: 'stop' }],
+              usage,
+            })
+      );
+      const record = vi.spyOn(usageTracker, 'record');
+      const addCost = vi.fn();
+      try {
+        const config = {
+          id: 'openai',
+          provider: 'openai' as const,
+          apiKey: 'test',
+          baseUrl: 'https://example.com/v1',
+        };
+        const model = { model: 'gpt-4o' };
+        const request = { messages: [{ role: 'user' as const, content: 'hello' }], model };
+        await runInClawContext({ clawId: 'c', userId: 'u', depth: 0, addCost }, async () => {
+          const provider = createProvider(config);
+          if (way === 'complete') await provider.complete(request);
+          else if (way === 'stream') for await (const _chunk of provider.stream(request));
+          else {
+            const agent = new Agent(
+              { name: 'claw', systemPrompt: 'x', provider: config, model },
+              { provider }
+            );
+            expect((await agent.chat('hello')).ok).toBe(true);
+          }
+        });
+        const { cost } = (await record.mock.results[0]!.value) as { cost: number };
+        expect(cost).toBeGreaterThan(0);
+        expect(addCost.mock.calls).toEqual([[cost]]);
+      } finally {
+        record.mockRestore();
+        vi.unstubAllGlobals();
+        vi.unstubAllEnvs();
+      }
+    }
+  );
 
   it('tells the claw that made the call what it has cost, also when it was cut off', async () => {
     const addCost = vi.fn();

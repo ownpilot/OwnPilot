@@ -886,6 +886,15 @@ describe('Webhook Routes — inbound email and SMS', () => {
     return res.status;
   }
 
+  it('answers 400 to mail that is said to be JSON but is not', async () => {
+    const res = await createApp().request(`/webhooks/email/inbound?secret=${EMAIL_SECRET}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: 'not json',
+    });
+    expect(res.status).toBe(400);
+  });
+
   // processInboundEmail reaches the channel service before its first await,
   // so delivery is settled by the time the route has responded.
   it('drops mail whose From is forged to the owner (SPF fail, DKIM only for another domain)', async () => {

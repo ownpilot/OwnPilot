@@ -177,7 +177,14 @@ webhookRoutes.post('/email/inbound', async (c) => {
     const contentType = c.req.header('Content-Type') ?? '';
 
     if (contentType.includes('application/json')) {
-      const body = (await c.req.json()) as Record<string, unknown>;
+      const body = await c.req.json<Record<string, unknown> | null>().catch(() => null);
+      if (!body) {
+        return apiError(
+          c,
+          { code: ERROR_CODES.VALIDATION_ERROR, message: 'Invalid JSON body' },
+          400
+        );
+      }
       fields = body;
       from = String(body.from ?? '');
       to = String(body.to ?? '');
