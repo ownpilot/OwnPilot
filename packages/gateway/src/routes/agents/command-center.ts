@@ -15,7 +15,7 @@ import { getCrewsRepository } from '../../db/repositories/crew/index.js';
 import { getHeartbeatLogRepository } from '../../db/repositories/heartbeats/log.js';
 import { getAgentRuntimeOverview } from '../../services/agent/runtime-overview.js';
 import {
-  validateBody,
+  readBody,
   agentCommandSchema,
   agentMissionSchema,
   agentExecuteSchema,
@@ -33,7 +33,7 @@ export const agentCommandCenterRoutes = new Hono();
 agentCommandCenterRoutes.post('/command', async (c) => {
   try {
     const userId = LOCAL_OWNER_ID;
-    const body = validateBody(agentCommandSchema, await c.req.json());
+    const body = await readBody(c, agentCommandSchema);
 
     const results: {
       target: { type: string; id: string };
@@ -211,7 +211,7 @@ agentCommandCenterRoutes.get('/status', async (c) => {
 
 agentCommandCenterRoutes.post('/mission', async (c) => {
   try {
-    const body = validateBody(agentMissionSchema, await c.req.json());
+    const body = await readBody(c, agentMissionSchema);
 
     if (
       (!body.agentIds || body.agentIds.length === 0) &&
@@ -382,7 +382,7 @@ agentCommandCenterRoutes.post('/execute', async (c) => {
         401
       );
     }
-    const body = validateBody(agentExecuteSchema, await c.req.json());
+    const body = await readBody(c, agentExecuteSchema);
 
     const { runAgentHeartbeat } = await import('../../services/heartbeat/soul-service.js');
     const results: { target: { type: string; id: string }; success: boolean; error?: string }[] =
@@ -484,7 +484,7 @@ agentCommandCenterRoutes.get('/analytics', async (c) => {
 
 agentCommandCenterRoutes.post('/tools/batch-update', async (c) => {
   try {
-    const body = validateBody(agentToolsBatchUpdateSchema, await c.req.json());
+    const body = await readBody(c, agentToolsBatchUpdateSchema);
 
     const soulRepo = getSoulsRepository();
     const results: { agentId: string; success: boolean; error?: string }[] = [];

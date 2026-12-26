@@ -15,12 +15,12 @@
  *   integrations.ts     — bridges, browser, config-services, costs, crews,
  *                         edge devices, local + remote providers, MCP, plugins,
  *                         settings, souls, voice
- *   common.ts           — `validateBody` helper
+ *   common.ts           — `readBody` and `validateBody`
  *
  * 21 route files import from this facade — keep every symbol re-exported.
  */
 
-export { validateBody, ValidationError } from './schemas/common.js';
+export { readBody, validateBody, ValidationError } from './schemas/common.js';
 
 export {
   createAgentSchema,

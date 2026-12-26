@@ -15,7 +15,7 @@ import {
   sanitizeProviderName,
 } from './helpers.js';
 import {
-  validateBody,
+  readBody,
   setDefaultProviderSchema,
   setDefaultModelSchema,
   setApiKeySchema,
@@ -121,7 +121,7 @@ settingsRoutes.get('/data-info', async (c) => {
  */
 settingsRoutes.post('/default-provider', async (c) => {
   try {
-    const body = validateBody(setDefaultProviderSchema, await c.req.json());
+    const body = await readBody(c, setDefaultProviderSchema);
 
     await settingsRepo.set(DEFAULT_PROVIDER_KEY, body.provider);
 
@@ -140,7 +140,7 @@ settingsRoutes.post('/default-provider', async (c) => {
  */
 settingsRoutes.post('/default-model', async (c) => {
   try {
-    const body = validateBody(setDefaultModelSchema, await c.req.json());
+    const body = await readBody(c, setDefaultModelSchema);
 
     await settingsRepo.set(DEFAULT_MODEL_KEY, body.model);
 
@@ -159,7 +159,7 @@ settingsRoutes.post('/default-model', async (c) => {
  */
 settingsRoutes.post('/api-keys', async (c) => {
   try {
-    const body = validateBody(setApiKeySchema, await c.req.json());
+    const body = await readBody(c, setApiKeySchema);
 
     const key = `${API_KEY_PREFIX}${body.provider}`;
     await settingsRepo.set(key, body.apiKey);
@@ -215,7 +215,7 @@ settingsRoutes.get('/coding-agents/allowed-dirs', async (c) => {
  */
 settingsRoutes.put('/coding-agents/allowed-dirs', async (c) => {
   try {
-    const body = validateBody(setAllowedDirsSchema, await c.req.json());
+    const body = await readBody(c, setAllowedDirsSchema);
     const dirs = body.dirs.filter((d: string): d is string => d.trim().length > 0);
     await setAllowedDirs(dirs);
     return apiResponse(c, { dirs });
@@ -446,7 +446,7 @@ settingsRoutes.get('/tool-groups', (c) => {
  */
 settingsRoutes.put('/tool-groups', async (c) => {
   try {
-    const body = validateBody(setToolGroupsSchema, await c.req.json());
+    const body = await readBody(c, setToolGroupsSchema);
 
     const invalidIds = body.enabledGroupIds.filter((id) => !TOOL_GROUPS[id]);
     if (invalidIds.length > 0) {

@@ -60,7 +60,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A WhatsApp message you write to somebody else is never taken for one to the assistant**; it could be when WhatsApp named the chat by an internal ID.
 - **WhatsApp reads disappearing messages and documents with a caption**, which it ignored, and knows your own chat when WhatsApp names it by an internal ID only. It keeps trying to connect after a long outage, and disconnecting while it connects works.
 - **Removed the endpoints for messages and history of WhatsApp groups**: group messages are never stored, so they had nothing to return.
-- **Malformed requests get a 400** instead of a 500, or of being saved, in the routes for bridges, claws, coding agents, Composio, expenses, notifications, plugins, Pomodoro and sandbox settings.
+- **Malformed requests get a 400** instead of a 500, or of being saved, in all routes that read a request body.
 - **Reasoning no longer ends up in the answer**: when a model writes it as `<think>` text, it stayed in the chat before a tool call, in answers without streaming, and when it was cut off.
 - **Tool calls that run side by side show their own results**: two calls of the same tool could show each other's result and duration.
 - **The model and provider lists open without a pause**: they asked the database once per provider, and started a process for each AI command-line tool, which stopped the whole gateway for about a second.

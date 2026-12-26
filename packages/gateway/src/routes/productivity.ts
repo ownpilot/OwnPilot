@@ -19,7 +19,7 @@ import {
   notFoundError,
 } from './helpers.js';
 import {
-  validateBody,
+  readBody,
   startPomodoroSchema,
   createHabitSchema,
   createCaptureSchema,
@@ -58,7 +58,7 @@ pomodoroRoutes.get('/session', async (c) => {
 pomodoroRoutes.post('/session/start', async (c) => {
   try {
     const userId = LOCAL_OWNER_ID;
-    const body = validateBody(startPomodoroSchema, await c.req.json());
+    const body = await readBody(c, startPomodoroSchema);
 
     const repo = getPomodoroRepo(userId);
 
@@ -234,7 +234,7 @@ habitsRoutes.get('/', async (c) => {
 habitsRoutes.post('/', async (c) => {
   try {
     const userId = LOCAL_OWNER_ID;
-    const body = validateBody(createHabitSchema, await c.req.json());
+    const body = await readBody(c, createHabitSchema);
 
     const repo = getHabitsRepo(userId);
     const habit = await repo.create(body);
@@ -302,7 +302,7 @@ habitsRoutes.patch('/:id', async (c) => {
   try {
     const userId = LOCAL_OWNER_ID;
     const id = c.req.param('id');
-    const body: UpdateHabitInput = validateBody(updateHabitSchema, await c.req.json());
+    const body: UpdateHabitInput = await readBody(c, updateHabitSchema);
 
     const repo = getHabitsRepo(userId);
     const habit = await repo.update(id, body);
@@ -480,7 +480,7 @@ capturesRoutes.get('/', pagination(), async (c) => {
 capturesRoutes.post('/', async (c) => {
   try {
     const userId = LOCAL_OWNER_ID;
-    const body = validateBody(createCaptureSchema, await c.req.json());
+    const body = await readBody(c, createCaptureSchema);
 
     const repo = getCapturesRepo(userId);
     const capture = await repo.create(body);
@@ -568,7 +568,7 @@ capturesRoutes.post('/:id/process', async (c) => {
   try {
     const userId = LOCAL_OWNER_ID;
     const id = c.req.param('id');
-    const body = validateBody(processCaptureSchema, await c.req.json());
+    const body = await readBody(c, processCaptureSchema);
 
     const repo = getCapturesRepo(userId);
     const capture = await repo.process(id, body);

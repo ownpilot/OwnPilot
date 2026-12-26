@@ -106,7 +106,7 @@ debugRoutes.delete('/', async (c) => {
  * Enable/disable debug logging
  */
 debugRoutes.post('/toggle', async (c) => {
-  const body: unknown = await c.req.json();
+  const body: unknown = await c.req.json().catch(() => null);
   const requested =
     typeof body === 'object' && body !== null && !Array.isArray(body)
       ? (body as { enabled?: unknown }).enabled

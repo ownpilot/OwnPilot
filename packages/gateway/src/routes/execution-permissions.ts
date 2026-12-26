@@ -66,7 +66,7 @@ app.get('/', async (c) => {
  */
 app.put('/', async (c) => {
   const userId = LOCAL_OWNER_ID;
-  const body: unknown = await c.req.json();
+  const body: unknown = await c.req.json().catch(() => null);
   if (!isPlainObject(body)) {
     return apiError(
       c,
@@ -118,7 +118,7 @@ app.post('/reset', async (c) => {
  */
 app.post('/approvals/:id/resolve', async (c) => {
   const approvalId = c.req.param('id');
-  const body: unknown = await c.req.json();
+  const body: unknown = await c.req.json().catch(() => null);
   const userId = LOCAL_OWNER_ID;
 
   if (!isPlainObject(body) || typeof body.approved !== 'boolean') {

@@ -105,7 +105,7 @@ securityRoutes.post('/scan/trigger', async (c) => {
   const userId = LOCAL_OWNER_ID;
   const body = (await parseJsonBody(c)) as { triggerId: string } | null;
 
-  if (!body?.triggerId) {
+  if (!body?.triggerId || typeof body.triggerId !== 'string') {
     return apiError(c, { code: ERROR_CODES.INVALID_INPUT, message: 'triggerId is required' }, 400);
   }
 
@@ -132,7 +132,7 @@ securityRoutes.post('/scan/workflow', async (c) => {
   const userId = LOCAL_OWNER_ID;
   const body = (await parseJsonBody(c)) as { workflowId: string } | null;
 
-  if (!body?.workflowId) {
+  if (!body?.workflowId || typeof body.workflowId !== 'string') {
     return apiError(c, { code: ERROR_CODES.INVALID_INPUT, message: 'workflowId is required' }, 400);
   }
 

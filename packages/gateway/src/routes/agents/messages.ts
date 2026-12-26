@@ -13,7 +13,7 @@ import {
   getErrorMessage,
   getPaginationParams,
 } from '../helpers.js';
-import { validateBody, sendAgentMessageSchema } from '../../middleware/validation.js';
+import { readBody, sendAgentMessageSchema } from '../../middleware/validation.js';
 
 export const agentMessageRoutes = new Hono();
 
@@ -72,7 +72,7 @@ agentMessageRoutes.get('/crew/:id', async (c) => {
 
 agentMessageRoutes.post('/', async (c) => {
   try {
-    const body = validateBody(sendAgentMessageSchema, await c.req.json());
+    const body = await readBody(c, sendAgentMessageSchema);
     const userId = LOCAL_OWNER_ID;
 
     const message = {

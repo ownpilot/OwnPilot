@@ -21,7 +21,7 @@ import {
 } from '../services/extension/permissions.js';
 import type { SkillPermission } from '../services/extension/types.js';
 import { extensionsRepo } from '../db/repositories/extensions.js';
-import { validateBody } from '../middleware/validation.js';
+import { readBody } from '../middleware/validation.js';
 import { wsGateway } from '../ws/server.js';
 
 const installNpmSchema = z.object({
@@ -103,7 +103,7 @@ skillsRoutes.get('/featured', async (c) => {
 skillsRoutes.post('/install-npm', async (c) => {
   try {
     const userId = LOCAL_OWNER_ID;
-    const body = validateBody(installNpmSchema, await c.req.json());
+    const body = await readBody(c, installNpmSchema);
     const { packageName } = body;
 
     const installer = getNpmInstaller();
@@ -227,7 +227,7 @@ skillsRoutes.post('/permissions/:id', async (c) => {
   try {
     const userId = LOCAL_OWNER_ID;
     const id = c.req.param('id');
-    const body = validateBody(grantPermissionsSchema, await c.req.json());
+    const body = await readBody(c, grantPermissionsSchema);
     const grantedPermissions = body.grantedPermissions as SkillPermission[];
 
     const ext = extensionsRepo.getById(id);

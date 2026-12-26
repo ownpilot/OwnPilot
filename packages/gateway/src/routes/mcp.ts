@@ -16,7 +16,7 @@ import { wsGateway } from '../ws/server.js';
 import { getLog } from '../services/log.js';
 import { apiResponse, apiError, ERROR_CODES, getErrorMessage, sanitizeId } from './helpers.js';
 import {
-  validateBody,
+  readBody,
   mcpToolCallSchema,
   createMcpServerSchema,
   updateMcpServerSchema,
@@ -164,7 +164,7 @@ mcpRoutes.get('/serve/info', async (c) => {
  */
 mcpRoutes.post('/tool-call', async (c) => {
   try {
-    const body = validateBody(mcpToolCallSchema, await c.req.json());
+    const body = await readBody(c, mcpToolCallSchema);
 
     const { tool_name: toolName, arguments: toolArgs } = body;
 
@@ -352,13 +352,7 @@ mcpRoutes.get('/', async (c) => {
 mcpRoutes.post('/', async (c) => {
   try {
     const userId = LOCAL_OWNER_ID;
-    const rawBody = await c.req.json();
-    const body = validateBody(createMcpServerSchema, rawBody);
-    // enabled is a pass-through field not in the schema
-    const enabled =
-      typeof (rawBody as Record<string, unknown>).enabled === 'boolean'
-        ? ((rawBody as Record<string, unknown>).enabled as boolean)
-        : undefined;
+    const body = await readBody(c, createMcpServerSchema);
 
     // Validate transport-specific fields
     if (body.transport === 'stdio' && !body.command?.trim()) {
@@ -397,7 +391,7 @@ mcpRoutes.post('/', async (c) => {
       env: body.env,
       url: body.url?.trim(),
       headers: body.headers,
-      enabled,
+      enabled: body.enabled,
       autoConnect: body.autoConnect,
       userId,
     });
@@ -446,7 +440,7 @@ mcpRoutes.put('/:id', async (c) => {
     // R3: validate body shape + enums (transport is the only field with a
     // fixed enum). Schema also strips `name`/`displayName` from the partial
     // so a client cannot quietly break the routing key.
-    const body = validateBody(updateMcpServerSchema, await c.req.json());
+    const body = await readBody(c, updateMcpServerSchema);
 
     const repo = getMcpServersRepo();
     const existing = await repo.getById(id);
@@ -576,7 +570,7 @@ mcpRoutes.patch('/:id/tool-settings', async (c) => {
   try {
     const userId = LOCAL_OWNER_ID;
     const id = sanitizeId(c.req.param('id'));
-    const body = validateBody(mcpToolSettingsSchema, await c.req.json());
+    const body = await readBody(c, mcpToolSettingsSchema);
 
     const repo = getMcpServersRepo();
     const server = await repo.getById(id);

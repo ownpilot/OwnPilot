@@ -9,7 +9,7 @@ import { Hono } from 'hono';
 import { apiResponse, apiError, ERROR_CODES, getErrorMessage } from './helpers.js';
 import { getNotificationRouter, createNotification } from '../services/notification-router.js';
 import {
-  validateBody,
+  readBody,
   sendNotificationSchema,
   sendChannelNotificationSchema,
   broadcastNotificationSchema,
@@ -26,11 +26,7 @@ const app = new Hono();
  */
 app.post('/send', async (c) => {
   try {
-    const rawBody = await c.req.json().catch(() => null);
-    if (rawBody === null) {
-      return apiError(c, { code: ERROR_CODES.VALIDATION_ERROR, message: 'Invalid JSON body' }, 400);
-    }
-    const body = validateBody(sendNotificationSchema, rawBody);
+    const body = await readBody(c, sendNotificationSchema);
 
     const notification = createNotification(body.title, body.body, {
       priority: body.priority,
@@ -67,11 +63,7 @@ app.post('/send', async (c) => {
  */
 app.post('/channel', async (c) => {
   try {
-    const rawBody = await c.req.json().catch(() => null);
-    if (rawBody === null) {
-      return apiError(c, { code: ERROR_CODES.VALIDATION_ERROR, message: 'Invalid JSON body' }, 400);
-    }
-    const body = validateBody(sendChannelNotificationSchema, rawBody);
+    const body = await readBody(c, sendChannelNotificationSchema);
 
     const notification = createNotification(body.title, body.body, {
       priority: body.priority,
@@ -103,11 +95,7 @@ app.post('/channel', async (c) => {
  */
 app.post('/broadcast', async (c) => {
   try {
-    const rawBody = await c.req.json().catch(() => null);
-    if (rawBody === null) {
-      return apiError(c, { code: ERROR_CODES.VALIDATION_ERROR, message: 'Invalid JSON body' }, 400);
-    }
-    const body = validateBody(broadcastNotificationSchema, rawBody);
+    const body = await readBody(c, broadcastNotificationSchema);
 
     const notification = createNotification(body.title, body.body, {
       priority: body.priority,
@@ -164,11 +152,7 @@ app.put('/preferences/:userId', async (c) => {
     // any user could overwrite another user's notification preferences (e.g.
     // raise minPriority to silence their alerts). See GET handler above.
     const userId = LOCAL_OWNER_ID;
-    const rawBody = await c.req.json().catch(() => null);
-    if (rawBody === null) {
-      return apiError(c, { code: ERROR_CODES.VALIDATION_ERROR, message: 'Invalid JSON body' }, 400);
-    }
-    const body = validateBody(notificationPreferencesSchema, rawBody);
+    const body = await readBody(c, notificationPreferencesSchema);
 
     const router = getNotificationRouter();
 

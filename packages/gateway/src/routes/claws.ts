@@ -30,6 +30,7 @@ import {
   zodValidationError,
 } from './helpers.js';
 import {
+  readBody,
   validateBody,
   ValidationError,
   createClawSchema,
@@ -456,7 +457,7 @@ clawRoutes.post('/', async (c) => {
   try {
     const userId = LOCAL_OWNER_ID;
 
-    const body = validateBody(createClawSchema, await c.req.json());
+    const body = await readBody(c, createClawSchema);
 
     const service = getClawService();
 
@@ -661,7 +662,7 @@ clawRoutes.post('/:id/message', async (c) => {
   try {
     const userId = LOCAL_OWNER_ID;
     const { id } = c.req.param();
-    const body = validateBody(clawMessageSchema, await c.req.json());
+    const body = await readBody(c, clawMessageSchema);
 
     const service = getClawService();
     await service.sendMessage(id, userId, body.message);
@@ -680,7 +681,7 @@ clawRoutes.post('/:id/next-intent', async (c) => {
   try {
     const userId = LOCAL_OWNER_ID;
     const { id } = c.req.param();
-    const body = validateBody(clawNextIntentSchema, await c.req.json());
+    const body = await readBody(c, clawNextIntentSchema);
     if (body.intent.trim().length === 0) {
       return apiError(
         c,
@@ -735,7 +736,7 @@ clawRoutes.post('/:id/steer', async (c) => {
   try {
     const userId = LOCAL_OWNER_ID;
     const { id } = c.req.param();
-    const body = validateBody(clawMessageSchema, await c.req.json());
+    const body = await readBody(c, clawMessageSchema);
 
     const service = getClawService();
     await service.steerClaw(id, userId, body.message);
@@ -781,7 +782,7 @@ clawRoutes.patch('/:id/tasks/:taskId', async (c) => {
   try {
     const userId = LOCAL_OWNER_ID;
     const { id, taskId } = c.req.param();
-    const body = validateBody(z.record(z.string(), z.unknown()), await c.req.json());
+    const body = await readBody(c, z.record(z.string(), z.unknown()));
     const service = getClawService();
     const result = await service.updateTask(id, userId, { ...body, id: taskId });
     return apiResponse(c, result);
@@ -811,7 +812,7 @@ clawRoutes.post('/:id/tasks/:taskId/split', async (c) => {
   try {
     const userId = LOCAL_OWNER_ID;
     const { id, taskId } = c.req.param();
-    const body = validateBody(z.record(z.string(), z.unknown()), await c.req.json());
+    const body = await readBody(c, z.record(z.string(), z.unknown()));
     const service = getClawService();
     const result = await service.splitTask(id, userId, { ...body, task_id: taskId });
     return apiResponse(c, result);
@@ -1018,7 +1019,7 @@ clawRoutes.put('/:id', async (c) => {
   try {
     const userId = LOCAL_OWNER_ID;
     const { id } = c.req.param();
-    const body = validateBody(updateClawSchema, await c.req.json());
+    const body = await readBody(c, updateClawSchema);
     const service = getClawService();
 
     // Validate provider has API key before saving

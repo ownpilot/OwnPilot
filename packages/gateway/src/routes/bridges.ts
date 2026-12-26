@@ -8,7 +8,7 @@ import { LOCAL_OWNER_ID } from '../config/defaults.js';
 import { Hono } from 'hono';
 import { ChannelBridgesRepository } from '../db/repositories/channels/bridges.js';
 import { apiResponse, apiError, ERROR_CODES, getErrorMessage } from './helpers.js';
-import { validateBody, createBridgeSchema, updateBridgeSchema } from '../middleware/validation.js';
+import { readBody, createBridgeSchema, updateBridgeSchema } from '../middleware/validation.js';
 import { reloadChannelBridges } from '../channels/bridge-runtime.js';
 
 export const bridgeRoutes = new Hono();
@@ -83,11 +83,7 @@ bridgeRoutes.post('/', async (c) => {
       );
     }
 
-    const rawBody = await c.req.json().catch(() => null);
-    if (rawBody === null) {
-      return apiError(c, { code: ERROR_CODES.VALIDATION_ERROR, message: 'Invalid JSON body' }, 400);
-    }
-    const body = validateBody(createBridgeSchema, rawBody);
+    const body = await readBody(c, createBridgeSchema);
 
     const repo = getRepo();
     const bridge = await repo.save({
@@ -135,11 +131,7 @@ bridgeRoutes.patch('/:id', async (c) => {
       return apiError(c, { code: ERROR_CODES.FORBIDDEN, message: 'Access denied' }, 403);
     }
 
-    const rawBody = await c.req.json().catch(() => null);
-    if (rawBody === null) {
-      return apiError(c, { code: ERROR_CODES.VALIDATION_ERROR, message: 'Invalid JSON body' }, 400);
-    }
-    const body = validateBody(updateBridgeSchema, rawBody);
+    const body = await readBody(c, updateBridgeSchema);
 
     await repo.update(id, body);
     await reloadChannelBridges();

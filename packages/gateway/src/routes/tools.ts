@@ -467,7 +467,10 @@ toolsRoutes.post('/:name/stream', async (c) => {
  */
 toolsRoutes.post('/batch', async (c) => {
   try {
-    const raw = await c.req.json();
+    const raw = await c.req.json().catch(() => null);
+    if (raw === null) {
+      return apiError(c, { code: ERROR_CODES.VALIDATION_ERROR, message: 'Invalid JSON body' }, 400);
+    }
     const body = validateBody(batchExecuteToolsSchema, raw);
     const parallel = (raw as Record<string, unknown>).parallel;
 

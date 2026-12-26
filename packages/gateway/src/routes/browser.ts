@@ -22,6 +22,7 @@ import {
 import { apiResponse, apiError, ERROR_CODES, getPaginationParams } from './helpers.js';
 import { getErrorMessage } from '@ownpilot/core/services';
 import {
+  readBody,
   validateBody,
   browserNavigateSchema,
   browserActionSchema,
@@ -144,7 +145,7 @@ browserRoutes.get('/config', async (c) => {
 browserRoutes.post('/navigate', async (c) => {
   try {
     const userId = LOCAL_OWNER_ID;
-    const body = validateBody(browserNavigateSchema, await c.req.json());
+    const body = await readBody(c, browserNavigateSchema);
 
     const service = getBrowserService();
     const result = await service.navigate(userId, body.url);
@@ -159,7 +160,7 @@ browserRoutes.post('/navigate', async (c) => {
 browserRoutes.post('/action', async (c) => {
   try {
     const userId = LOCAL_OWNER_ID;
-    const body = validateBody(browserActionSchema, await c.req.json());
+    const body = await readBody(c, browserActionSchema);
 
     const service = getBrowserService();
 
@@ -303,7 +304,7 @@ browserRoutes.get('/workflows', async (c) => {
 browserRoutes.post('/workflows', async (c) => {
   try {
     const userId = LOCAL_OWNER_ID;
-    const body = validateBody(createBrowserWorkflowSchema, await c.req.json());
+    const body = await readBody(c, createBrowserWorkflowSchema);
     const steps = toBrowserActions(body.steps);
     if (!steps) {
       return apiError(
@@ -349,7 +350,7 @@ browserRoutes.patch('/workflows/:id', async (c) => {
   try {
     const userId = LOCAL_OWNER_ID;
     const id = c.req.param('id');
-    const body = validateBody(updateBrowserWorkflowSchema, await c.req.json());
+    const body = await readBody(c, updateBrowserWorkflowSchema);
     const repo = getWorkflowRepo();
     const workflow = await repo.update(
       id,

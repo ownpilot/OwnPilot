@@ -22,7 +22,7 @@ import {
   validateQueryEnum,
 } from './helpers.js';
 import {
-  validateBody,
+  readBody,
   createEdgeDeviceSchema,
   updateEdgeDeviceSchema,
   edgeDeviceCommandSchema,
@@ -92,7 +92,7 @@ edgeRoutes.get('/', async (c) => {
 edgeRoutes.post('/', async (c) => {
   try {
     const userId = LOCAL_OWNER_ID;
-    const body = validateBody(createEdgeDeviceSchema, await c.req.json());
+    const body = await readBody(c, createEdgeDeviceSchema);
 
     const service = getEdgeService();
     const device = await service.registerDevice(userId, {
@@ -136,7 +136,7 @@ edgeRoutes.patch('/:id', async (c) => {
   try {
     const userId = LOCAL_OWNER_ID;
     const id = sanitizeId(c.req.param('id'));
-    const body = validateBody(updateEdgeDeviceSchema, await c.req.json());
+    const body = await readBody(c, updateEdgeDeviceSchema);
 
     const service = getEdgeService();
     const device = await service.updateDevice(userId, id, {
@@ -185,7 +185,7 @@ edgeRoutes.post('/:id/command', async (c) => {
   const id = sanitizeId(c.req.param('id'));
   try {
     const userId = LOCAL_OWNER_ID;
-    const body = validateBody(edgeDeviceCommandSchema, await c.req.json());
+    const body = await readBody(c, edgeDeviceCommandSchema);
     const commandType = body.commandType;
 
     const service = getEdgeService();

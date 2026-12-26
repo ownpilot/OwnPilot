@@ -29,7 +29,8 @@ import {
   getErrorMessage,
   getPaginationParams,
 } from '../helpers.js';
-import { validateBody, createSoulSchema } from '../../middleware/validation.js';
+import { z } from 'zod';
+import { readBody, createSoulSchema } from '../../middleware/validation.js';
 
 // Import sub-routes
 import { soulDeployRoutes } from './deploy.js';
@@ -204,7 +205,7 @@ soulRoutes.get('/', async (c) => {
 
 soulRoutes.post('/', async (c) => {
   try {
-    const body = validateBody(createSoulSchema, await c.req.json());
+    const body = await readBody(c, createSoulSchema);
 
     const soulData: CreateSoulInput = {
       agentId: body.agentId,
@@ -253,7 +254,7 @@ soulRoutes.get('/:agentId', async (c) => {
 soulRoutes.put('/:agentId', async (c) => {
   try {
     const agentId = c.req.param('agentId');
-    const rawBody = await c.req.json();
+    const rawBody = await readBody(c, z.unknown());
     if (!rawBody || typeof rawBody !== 'object' || Array.isArray(rawBody)) {
       return apiError(
         c,
@@ -309,6 +310,8 @@ soulRoutes.put('/:agentId', async (c) => {
   } catch (err) {
     if (err instanceof ProfileConfigurationValidationError)
       return apiError(c, { code: err.code, message: err.message }, 400);
+    if (err instanceof Error && err.message.startsWith('Validation failed:'))
+      return apiError(c, { code: ERROR_CODES.VALIDATION_ERROR, message: err.message }, 400);
     return apiError(c, { code: ERROR_CODES.INTERNAL_ERROR, message: getErrorMessage(err) }, 500);
   }
 });

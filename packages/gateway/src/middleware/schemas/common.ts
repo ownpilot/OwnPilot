@@ -5,6 +5,7 @@
  * (agent, productivity, workflow-claws, data, integrations).
  */
 
+import type { Context } from 'hono';
 import type { z } from 'zod';
 
 /**
@@ -29,4 +30,15 @@ export function validateBody<T>(schema: z.ZodType<T>, body: unknown): T {
     throw new ValidationError(result.error.issues);
   }
   return result.data;
+}
+
+/** Read the JSON body of a request and validate it. Throws ValidationError also when it is not JSON. */
+export async function readBody<T>(c: Context, schema: z.ZodType<T>): Promise<T> {
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    throw new ValidationError([{ path: ['body'], message: 'not valid JSON' }]);
+  }
+  return validateBody(schema, body);
 }

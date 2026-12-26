@@ -23,7 +23,7 @@ import {
   getPaginationParams,
 } from '../helpers.js';
 import {
-  validateBody,
+  readBody,
   soulGoalSchema,
   soulMissionSchema,
   soulToolsSchema,
@@ -204,7 +204,7 @@ soulAgentRoutes.post('/:agentId/goals', async (c) => {
       return apiError(c, { code: ERROR_CODES.NOT_FOUND, message: 'Invalid agent ID' }, 404);
     }
 
-    const body = validateBody(soulGoalSchema, await c.req.json());
+    const body = await readBody(c, soulGoalSchema);
 
     const repo = getSoulsRepository();
 
@@ -272,7 +272,7 @@ soulAgentRoutes.post('/:agentId/mission', async (c) => {
       return apiError(c, { code: ERROR_CODES.NOT_FOUND, message: 'Invalid agent ID' }, 404);
     }
 
-    const body = validateBody(soulMissionSchema, await c.req.json());
+    const body = await readBody(c, soulMissionSchema);
 
     const repo = getSoulsRepository();
     const soul = await repo.getByAgentId(agentId);
@@ -430,7 +430,7 @@ soulAgentRoutes.put('/:agentId/tools', async (c) => {
       return apiError(c, { code: ERROR_CODES.NOT_FOUND, message: 'Invalid agent ID' }, 404);
     }
 
-    const body = validateBody(soulToolsSchema, await c.req.json());
+    const body = await readBody(c, soulToolsSchema);
     const repo = getSoulsRepository();
     const soul = await repo.getByAgentId(agentId);
     if (!soul) {
@@ -466,7 +466,7 @@ soulAgentRoutes.post('/:agentId/command', async (c) => {
       return apiError(c, { code: ERROR_CODES.NOT_FOUND, message: 'Invalid agent ID' }, 404);
     }
 
-    const body = validateBody(soulCommandSchema, await c.req.json());
+    const body = await readBody(c, soulCommandSchema);
 
     const repo = getSoulsRepository();
     const soul = await repo.getByAgentId(agentId);
@@ -607,7 +607,7 @@ soulAgentRoutes.get('/:agentId/versions/:v', async (c) => {
 soulAgentRoutes.post('/:agentId/feedback', async (c) => {
   try {
     const agentId = c.req.param('agentId');
-    const body = validateBody(soulFeedbackSchema, await c.req.json());
+    const body = await readBody(c, soulFeedbackSchema);
 
     const repo = getSoulsRepository();
     const soul = await repo.getByAgentId(agentId);

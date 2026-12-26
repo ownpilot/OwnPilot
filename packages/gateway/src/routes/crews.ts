@@ -27,7 +27,7 @@ import {
   getPaginationParams,
 } from './helpers.js';
 import {
-  validateBody,
+  readBody,
   crewDeploySchema,
   crewMessageSchema,
   crewDelegateSchema,
@@ -169,7 +169,7 @@ crewRoutes.get('/templates/:id', (c) => {
 crewRoutes.post('/deploy', async (c) => {
   try {
     const userId = LOCAL_OWNER_ID;
-    const body = validateBody(crewDeploySchema, await c.req.json());
+    const body = await readBody(c, crewDeploySchema);
     const { templateId } = body;
     // provider and model are pass-through fields validated by the schema
     const provider = body.provider;
@@ -489,7 +489,7 @@ crewRoutes.post('/:id/message', async (c) => {
   try {
     const crewId = c.req.param('id');
     const userId = LOCAL_OWNER_ID;
-    const body = validateBody(crewMessageSchema, await c.req.json());
+    const body = await readBody(c, crewMessageSchema);
 
     const repo = getCrewsRepository();
     const crew = await repo.getById(crewId, userId);
@@ -552,7 +552,7 @@ crewRoutes.post('/:id/delegate', async (c) => {
   try {
     const crewId = c.req.param('id');
     const userId = LOCAL_OWNER_ID;
-    const body = validateBody(crewDelegateSchema, await c.req.json());
+    const body = await readBody(c, crewDelegateSchema);
 
     const repo = getCrewsRepository();
     const crew = await repo.getById(crewId, userId);
@@ -765,7 +765,7 @@ crewRoutes.post('/:id/sync', async (c) => {
   try {
     const crewId = c.req.param('id');
     const userId = LOCAL_OWNER_ID;
-    const body = validateBody(crewSyncSchema, await c.req.json());
+    const body = await readBody(c, crewSyncSchema);
 
     const repo = getCrewsRepository();
     const crew = await repo.getById(crewId, userId);

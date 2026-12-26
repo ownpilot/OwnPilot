@@ -15,6 +15,7 @@ packages/
 ## Key Patterns
 
 - **Response helpers**: `apiResponse(c, data, status?)` and `apiError(c, message, code, status)` in `packages/gateway/src/routes/helpers.ts`
+- **Request bodies**: `await readBody(c, schema)` from `middleware/validation.js` reads and validates; it throws a `ValidationError` (a 400) also for a body that is not JSON. Never `validateBody(schema, await c.req.json())`, which answers that with a 500
 - **Error codes**: `ERROR_CODES` constants in `packages/gateway/src/routes/helpers.ts`
 - **Pagination**: `parsePagination(c)` and `paginatedResponse(c, items, total, page, limit)` helpers
 - **Event system**: EventBus, HookBus, ScopedBus in `packages/core/src/events/`

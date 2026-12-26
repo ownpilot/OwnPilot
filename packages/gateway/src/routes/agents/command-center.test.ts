@@ -559,13 +559,13 @@ describe('Agent Command Center Routes', () => {
       expect(json.data.results[0].error).toBe('DB error');
     });
 
-    it('returns 500 when body parsing throws', async () => {
+    it('returns 400 when the body is not JSON', async () => {
       const res = await app.request('/acc/command', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: 'not-json',
       });
-      expect(res.status).toBe(500);
+      expect(res.status).toBe(400);
     });
   });
 
@@ -1129,13 +1129,13 @@ describe('Agent Command Center Routes', () => {
       expect(json.data.results[0].error).toBe('Parallel error');
     });
 
-    it('returns 500 on unexpected body parse error', async () => {
+    it('returns 400 when the body is not JSON', async () => {
       const res = await app.request('/acc/execute', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: 'bad json',
       });
-      expect(res.status).toBe(500);
+      expect(res.status).toBe(400);
     });
   });
 
@@ -1386,13 +1386,13 @@ describe('Agent Command Center Routes', () => {
       expect(json.data.results[0].error).toBe('Update failed');
     });
 
-    it('returns 500 on unexpected body error', async () => {
+    it('returns 400 when the body is not JSON', async () => {
       const res = await app.request('/acc/tools/batch-update', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: 'invalid json body',
       });
-      expect(res.status).toBe(500);
+      expect(res.status).toBe(400);
     });
   });
 });

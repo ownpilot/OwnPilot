@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
+import type { Context } from 'hono';
 import { z } from 'zod';
 import {
+  readBody,
   validateBody,
   createAgentSchema,
   updateAgentSchema,
@@ -1616,5 +1618,19 @@ describe('createClawSchema with limits (BIZ-001 regression)', () => {
         limits: { totalBudgetUsd: 50_000 },
       }).success
     ).toBe(false);
+  });
+});
+
+describe('readBody', () => {
+  const request = (body: string) =>
+    ({ req: { json: async () => JSON.parse(body) as unknown } }) as unknown as Context;
+  const schema = z.object({ name: z.string() });
+
+  it('returns the validated body', async () => {
+    expect(await readBody(request('{"name":"a","more":1}'), schema)).toEqual({ name: 'a' });
+  });
+
+  it.each(['not json', '', '{"name":1}'])('refuses %j as a validation error', async (body) => {
+    await expect(readBody(request(body), schema)).rejects.toThrow(/^Validation failed: /);
   });
 });

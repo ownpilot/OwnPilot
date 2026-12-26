@@ -525,7 +525,16 @@ localProvidersRoutes.get('/:id/models', async (c) => {
  */
 localProvidersRoutes.patch('/:id/models/:modelId/toggle', async (c) => {
   const id = c.req.param('id');
-  const modelId = decodeURIComponent(c.req.param('modelId'));
+  let modelId: string;
+  try {
+    modelId = decodeURIComponent(c.req.param('modelId'));
+  } catch {
+    return apiError(
+      c,
+      { code: ERROR_CODES.INVALID_INPUT, message: 'Invalid model ID encoding' },
+      400
+    );
+  }
 
   try {
     const body = await parseJsonBody(c);

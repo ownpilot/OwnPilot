@@ -687,6 +687,11 @@ describe('Soul Routes', () => {
   // ==========================================================================
 
   describe('PUT /:agentId', () => {
+    it('refuses a body that is not JSON', async () => {
+      const res = await soulRoutes.request('/agent-1', { method: 'PUT', body: 'not json' });
+      expect(res.status).toBe(400);
+    });
+
     it('updates existing soul', async () => {
       soulsRepo.getByAgentId.mockResolvedValue(mockSoul);
       soulsRepo.update.mockResolvedValue(undefined);

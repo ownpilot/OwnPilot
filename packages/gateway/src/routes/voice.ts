@@ -13,7 +13,7 @@ import { LOCAL_OWNER_ID } from '../config/defaults.js';
 import { Hono } from 'hono';
 import { getVoiceService } from '../services/voice-service.js';
 import { apiResponse, apiError, ERROR_CODES, getErrorMessage } from './helpers.js';
-import { validateBody, synthesizeVoiceSchema } from '../middleware/validation.js';
+import { readBody, synthesizeVoiceSchema } from '../middleware/validation.js';
 import { createLoginThrottle } from '../utils/login-throttle.js';
 import { getClientIp } from '../utils/client-ip.js';
 import { MS_PER_MINUTE } from '../config/defaults.js';
@@ -251,7 +251,7 @@ voiceRoutes.post('/synthesize', async (c) => {
       );
     }
 
-    const body = validateBody(synthesizeVoiceSchema, await c.req.json());
+    const body = await readBody(c, synthesizeVoiceSchema);
 
     const result = await service.synthesize(body.text, {
       voice: body.voice,

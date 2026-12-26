@@ -35,7 +35,7 @@ import {
   validateRequiredFields,
 } from '../services/config/entry-validation.js';
 import {
-  validateBody,
+  readBody,
   createConfigServiceSchema,
   updateConfigServiceSchema,
   createConfigEntrySchema,
@@ -183,7 +183,7 @@ configServicesRoutes.get('/:name', async (c) => {
  */
 configServicesRoutes.post('/', async (c) => {
   try {
-    const body = validateBody(createConfigServiceSchema, await c.req.json()) as Omit<
+    const body = (await readBody(c, createConfigServiceSchema)) as Omit<
       CreateConfigServiceInput,
       'requiredBy'
     > & {
@@ -230,7 +230,7 @@ configServicesRoutes.put('/:name', async (c) => {
   const name = c.req.param('name');
   let body: UpdateConfigServiceInput;
   try {
-    body = validateBody(updateConfigServiceSchema, await c.req.json());
+    body = await readBody(c, updateConfigServiceSchema);
   } catch (e) {
     return apiError(c, { code: ERROR_CODES.VALIDATION_ERROR, message: getErrorMessage(e) }, 400);
   }
@@ -295,7 +295,7 @@ configServicesRoutes.post('/:name/entries', async (c) => {
 
   let body: CreateConfigEntryInput;
   try {
-    body = validateBody(createConfigEntrySchema, await c.req.json());
+    body = await readBody(c, createConfigEntrySchema);
   } catch (e) {
     return apiError(c, { code: ERROR_CODES.VALIDATION_ERROR, message: getErrorMessage(e) }, 400);
   }
@@ -373,7 +373,7 @@ configServicesRoutes.put('/:name/entries/:entryId', async (c) => {
 
   let body: UpdateConfigEntryInput;
   try {
-    body = validateBody(updateConfigEntrySchema, await c.req.json());
+    body = await readBody(c, updateConfigEntrySchema);
   } catch (e) {
     return apiError(c, { code: ERROR_CODES.VALIDATION_ERROR, message: getErrorMessage(e) }, 400);
   }

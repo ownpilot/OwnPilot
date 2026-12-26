@@ -21,7 +21,7 @@ import {
   notFoundError,
   validateQueryEnum,
 } from './helpers.js';
-import { validateBody, pluginSettingsSchema } from '../middleware/validation.js';
+import { readBody, pluginSettingsSchema } from '../middleware/validation.js';
 import { pluginsRepo } from '../db/repositories/plugins.js';
 import { getLog } from '../services/log.js';
 import { wsGateway } from '../ws/server.js';
@@ -446,7 +446,7 @@ pluginsRoutes.put('/:id/settings', async (c) => {
       return notFoundError(c, 'Plugin', id);
     }
 
-    const body = validateBody(pluginSettingsSchema, await c.req.json());
+    const body = await readBody(c, pluginSettingsSchema);
 
     // Merge with existing settings
     const mergedSettings = { ...plugin.config.settings, ...body.settings };

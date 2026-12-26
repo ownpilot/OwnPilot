@@ -27,7 +27,7 @@ import {
 } from './helpers.js';
 import { MAX_DAYS_LOOKBACK } from '../config/defaults.js';
 import {
-  validateBody,
+  readBody,
   costEstimateSchema,
   costBudgetSchema,
   costRecordSchema,
@@ -372,7 +372,7 @@ costRoutes.get('/models', (c) => {
  */
 costRoutes.post('/estimate', async (c) => {
   try {
-    const body = validateBody(costEstimateSchema, await c.req.json());
+    const body = await readBody(c, costEstimateSchema);
 
     // Estimate tokens from text if provided
     const inputText = body.text ?? '';
@@ -423,7 +423,7 @@ costRoutes.get('/budget', async (c) => {
  */
 costRoutes.post('/budget', async (c) => {
   try {
-    const body = validateBody(costBudgetSchema, await c.req.json());
+    const body = await readBody(c, costBudgetSchema);
 
     const config: Partial<BudgetConfig> = {};
 
@@ -534,7 +534,7 @@ costRoutes.get('/expensive', async (c) => {
  */
 costRoutes.post('/record', async (c) => {
   try {
-    const body = validateBody(costRecordSchema, await c.req.json());
+    const body = await readBody(c, costRecordSchema);
 
     const userId = LOCAL_OWNER_ID;
 

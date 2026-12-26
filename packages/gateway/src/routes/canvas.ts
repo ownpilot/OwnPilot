@@ -17,7 +17,7 @@ import {
   zodValidationError,
 } from './helpers.js';
 import {
-  validateBody,
+  readBody,
   ValidationError,
   createCanvasElementSchema,
   updateCanvasElementSchema,
@@ -54,7 +54,7 @@ canvasRoutes.post('/:canvasId/elements', async (c) => {
   try {
     const userId = LOCAL_OWNER_ID;
     const canvasId = c.req.param('canvasId') || 'main';
-    const body = validateBody(createCanvasElementSchema, await c.req.json());
+    const body = await readBody(c, createCanvasElementSchema);
     const element = await getCanvasServiceImpl().addElement(userId, {
       canvasId,
       type: body.type,
@@ -80,7 +80,7 @@ canvasRoutes.patch('/:canvasId/elements/:id', async (c) => {
   try {
     const userId = LOCAL_OWNER_ID;
     const id = c.req.param('id');
-    const body = validateBody(updateCanvasElementSchema, await c.req.json());
+    const body = await readBody(c, updateCanvasElementSchema);
     const element = await getCanvasServiceImpl().updateElement(userId, id, {
       type: body.type,
       content: body.content,
@@ -112,7 +112,7 @@ canvasRoutes.post('/:canvasId/elements/:id/move', async (c) => {
   try {
     const userId = LOCAL_OWNER_ID;
     const id = c.req.param('id');
-    const body = validateBody(moveCanvasElementSchema, await c.req.json());
+    const body = await readBody(c, moveCanvasElementSchema);
     const element = await getCanvasServiceImpl().moveElement(userId, id, body.x, body.y);
     if (!element) {
       return apiError(
