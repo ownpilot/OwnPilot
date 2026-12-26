@@ -49,6 +49,11 @@ vi.mock('../../utils/safe-fetch.js', async (importOriginal) => ({
   safeFetch: (...args: unknown[]) => mockSafeFetch(...args),
 }));
 
+vi.mock('@ownpilot/core/tools', () => ({
+  resolveAllowedPath: async (path: string, workspaceDir: string) =>
+    path.startsWith(`${workspaceDir}/`) ? path : null,
+}));
+
 vi.mock('../../db/repositories/config-services.js', () => ({
   configServicesRepo: {
     getFieldValue: (...args: unknown[]) => mockGetFieldValue(...args),

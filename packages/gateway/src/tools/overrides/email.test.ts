@@ -96,7 +96,8 @@ vi.mock('@ownpilot/core/tools', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
-    isPathAllowedAsync: (...args: unknown[]) => mockIsPathAllowedAsync(...args),
+    resolveAllowedPath: async (path: string) =>
+      (await mockIsPathAllowedAsync(path)) ? path : null,
   };
 });
 
@@ -151,7 +152,7 @@ async function captureExecutors(): Promise<Record<string, Executor>> {
   const captured: Record<string, Executor> = {};
   const mockRegistry = {
     updateExecutor: vi.fn((name: string, executor: Executor) => {
-      captured[name] = executor;
+      captured[name] = (params) => executor(params, { workspaceDir: '/workspace' } as never);
       return true;
     }),
   };

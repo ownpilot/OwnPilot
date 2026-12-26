@@ -12,7 +12,7 @@
 
 import type { ToolRegistry, ToolExecutor, ToolExecutionResult } from '@ownpilot/core/tools';
 import { getConfigCenter } from '@ownpilot/core/services';
-import { isPathAllowedAsync } from '@ownpilot/core/tools';
+import { resolveAllowedPath } from '@ownpilot/core/tools';
 import { configServicesRepo } from '../../db/repositories/config-services.js';
 import { getLog } from '../../services/log.js';
 import { getErrorMessage } from '../../utils/common.js';
@@ -238,6 +238,27 @@ function getImapConfig(): ImapConfig | null {
   return { host, port, user, pass, tls };
 }
 
+/** The files to attach. Without the check, any file could be mailed away. */
+async function resolveAttachments(
+  attachments: string[],
+  workspaceDir: string | undefined
+): Promise<{ files: Array<{ filename: string; path: string }> } | { error: string }> {
+  const fs = await import('node:fs/promises');
+  const { basename } = await import('node:path');
+  const files = [];
+  for (const attachment of attachments) {
+    const path = await resolveAllowedPath(attachment, workspaceDir);
+    if (!path) return { error: `Attachment path not allowed: ${attachment}` };
+    try {
+      await fs.access(path);
+    } catch {
+      return { error: `Attachment not found: ${attachment}` };
+    }
+    files.push({ filename: basename(path), path });
+  }
+  return { files };
+}
+
 const SMTP_NOT_CONFIGURED =
   'SMTP not configured. Go to Settings → Config Center → SMTP Server and enter host, username, and password.';
 const IMAP_NOT_CONFIGURED =
@@ -377,7 +398,7 @@ function extractTextFromRaw(raw: string): { text: string; html?: string } {
 // send_email Override
 // ============================================================================
 
-const sendEmailOverride: ToolExecutor = async (params, _context): Promise<ToolExecutionResult> => {
+const sendEmailOverride: ToolExecutor = async (params, context): Promise<ToolExecutionResult> => {
   const to = params.to as string[];
   const subject = params.subject as string;
   const body = params.body as string;
@@ -435,23 +456,10 @@ const sendEmailOverride: ToolExecutor = async (params, _context): Promise<ToolEx
       message.headers = { 'X-Priority': '5' };
     }
 
-    // Attachments
     if (attachments?.length) {
-      const fs = await import('node:fs/promises');
-      const path = await import('node:path');
-      const attachmentList: Array<{ filename: string; path: string }> = [];
-      for (const filePath of attachments) {
-        if (!(await isPathAllowedAsync(filePath))) {
-          return { content: { error: `Attachment path not allowed: ${filePath}` }, isError: true };
-        }
-        try {
-          await fs.access(filePath);
-          attachmentList.push({ filename: path.basename(filePath), path: filePath });
-        } catch {
-          return { content: { error: `Attachment not found: ${filePath}` }, isError: true };
-        }
-      }
-      message.attachments = attachmentList;
+      const resolved = await resolveAttachments(attachments, context.workspaceDir);
+      if ('error' in resolved) return { content: resolved, isError: true };
+      message.attachments = resolved.files;
     }
 
     const info = await transport.sendMail(message as Parameters<typeof transport.sendMail>[0]);
@@ -704,7 +712,7 @@ const searchEmailsOverride: ToolExecutor = async (
 // reply_email Override
 // ============================================================================
 
-const replyEmailOverride: ToolExecutor = async (params, _context): Promise<ToolExecutionResult> => {
+const replyEmailOverride: ToolExecutor = async (params, context): Promise<ToolExecutionResult> => {
   const emailId = params.id as string;
   const body = params.body as string;
   const isHtml = params.html === true;
@@ -765,23 +773,10 @@ const replyEmailOverride: ToolExecutor = async (params, _context): Promise<ToolE
       references: original.messageId ?? undefined,
     };
 
-    // Attachments
     if (attachments?.length) {
-      const fs = await import('node:fs/promises');
-      const path = await import('node:path');
-      const attachmentList: Array<{ filename: string; path: string }> = [];
-      for (const filePath of attachments) {
-        if (!(await isPathAllowedAsync(filePath))) {
-          return { content: { error: `Attachment path not allowed: ${filePath}` }, isError: true };
-        }
-        try {
-          await fs.access(filePath);
-          attachmentList.push({ filename: path.basename(filePath), path: filePath });
-        } catch {
-          return { content: { error: `Attachment not found: ${filePath}` }, isError: true };
-        }
-      }
-      message.attachments = attachmentList;
+      const resolved = await resolveAttachments(attachments, context.workspaceDir);
+      if ('error' in resolved) return { content: resolved, isError: true };
+      message.attachments = resolved.files;
     }
 
     const info = await transport.sendMail(message as Parameters<typeof transport.sendMail>[0]);

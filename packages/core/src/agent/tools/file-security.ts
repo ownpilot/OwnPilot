@@ -173,3 +173,13 @@ export function resolveFilePath(filePath: string, workspaceDir?: string): string
   }
   return path.resolve(getWorkspaceDir(workspaceDir), filePath);
 }
+
+/** The absolute path of a file that a tool may use, or null when it is out of bounds. */
+export async function resolveAllowedPath(
+  filePath: string,
+  workspaceDir?: string
+): Promise<string | null> {
+  return (await isPathAllowedAsync(filePath, workspaceDir))
+    ? resolveFilePath(filePath, workspaceDir)
+    : null;
+}

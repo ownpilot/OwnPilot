@@ -11,14 +11,18 @@
  */
 
 import { randomBytes } from 'node:crypto';
-import type { ToolRegistry, ToolExecutor, ToolExecutionResult } from '@ownpilot/core/tools';
+import {
+  resolveAllowedPath,
+  type ToolRegistry,
+  type ToolExecutor,
+  type ToolExecutionResult,
+} from '@ownpilot/core/tools';
 import { getConfigCenter } from '@ownpilot/core/services';
 import { configServicesRepo } from '../../db/repositories/config-services.js';
 import { resolveDefaultProviderAndModel } from '../../services/app-settings.js';
 import { getProviderConnection } from '../../services/provider/connection.js';
 import { getLog } from '../../services/log.js';
 import { getErrorMessage } from '../../utils/common.js';
-import { isWithinDirectory } from '../../utils/file-safety.js';
 import { fetchProviderEndpoint } from './provider-fetch.js';
 
 const log = getLog('AudioOverrides');
@@ -297,6 +301,8 @@ function getDefaultAudioBaseUrl(providerType: string): string {
   }
 }
 
+const SOURCE_DENIED = 'Source path must be within the workspace directory';
+const OUTPUT_DENIED = 'Output path must be within the workspace directory';
 const AUDIO_NOT_CONFIGURED =
   'Audio service not configured. Either configure an AI provider in Settings, or set up a dedicated Audio Service in Config Center.';
 
@@ -383,20 +389,11 @@ const textToSpeechOverride: ToolExecutor = async (
     // Save to file
     const fs = await import('node:fs/promises');
     const pathModule = await import('node:path');
-    const workDir = context.workspaceDir || '.';
-
-    // PT-001: Validate outputPath is within workspace
     const filePath = outputPath
-      ? pathModule.resolve(outputPath)
-      : pathModule.join(workDir, `tts_${Date.now()}.${format}`);
+      ? await resolveAllowedPath(outputPath, context.workspaceDir)
+      : pathModule.join(context.workspaceDir || '.', `tts_${Date.now()}.${format}`);
+    if (!filePath) return { content: { error: OUTPUT_DENIED }, isError: true };
     const dir = pathModule.dirname(filePath);
-
-    if (outputPath && !isWithinDirectory(workDir, filePath)) {
-      return {
-        content: { error: 'Output path must be within the workspace directory' },
-        isError: true,
-      };
-    }
 
     await fs.mkdir(dir, { recursive: true });
     await fs.writeFile(filePath, audioBuffer);
@@ -581,7 +578,7 @@ export async function callLocalPiperTTS(
 
 const speechToTextOverride: ToolExecutor = async (
   params,
-  _context
+  context
 ): Promise<ToolExecutionResult> => {
   const source = params.source as string;
   const language = params.language as string | undefined;
@@ -600,7 +597,6 @@ const speechToTextOverride: ToolExecutor = async (
   try {
     const fs = await import('node:fs/promises');
     const path = await import('node:path');
-    const workDir = _context?.workspaceDir || '.';
 
     let audioBuffer: Buffer;
     let filename: string;
@@ -629,14 +625,8 @@ const speechToTextOverride: ToolExecutor = async (
       audioBuffer = Buffer.from(await resp.arrayBuffer());
       filename = path.basename(new URL(source).pathname) || 'audio.mp3';
     } else {
-      // Local file — validate workspace containment (PT-002)
-      const resolvedSource = path.resolve(source);
-      if (!isWithinDirectory(workDir, resolvedSource)) {
-        return {
-          content: { error: 'Source path must be within the workspace directory' },
-          isError: true,
-        };
-      }
+      const filePath = await resolveAllowedPath(source, context.workspaceDir);
+      if (!filePath) return { content: { error: SOURCE_DENIED }, isError: true };
 
       const ext = path.extname(source).slice(1).toLowerCase();
       if (!SUPPORTED_INPUT_FORMATS.includes(ext)) {
@@ -649,7 +639,7 @@ const speechToTextOverride: ToolExecutor = async (
         };
       }
 
-      const stats = await fs.stat(source);
+      const stats = await fs.stat(filePath);
       if (stats.size > MAX_AUDIO_SIZE) {
         return {
           content: {
@@ -659,7 +649,7 @@ const speechToTextOverride: ToolExecutor = async (
         };
       }
 
-      audioBuffer = await fs.readFile(source);
+      audioBuffer = await fs.readFile(filePath);
       filename = path.basename(source);
     }
 
@@ -758,7 +748,7 @@ export async function callWhisperTranscribe(
 
 const translateAudioOverride: ToolExecutor = async (
   params,
-  _context
+  context
 ): Promise<ToolExecutionResult> => {
   const source = params.source as string;
   const prompt = params.prompt as string | undefined;
@@ -777,6 +767,9 @@ const translateAudioOverride: ToolExecutor = async (
     const fs = await import('node:fs/promises');
     const path = await import('node:path');
 
+    const filePath = await resolveAllowedPath(source, context.workspaceDir);
+    if (!filePath) return { content: { error: SOURCE_DENIED }, isError: true };
+
     const ext = path.extname(source).slice(1).toLowerCase();
     if (!SUPPORTED_INPUT_FORMATS.includes(ext)) {
       return {
@@ -785,7 +778,7 @@ const translateAudioOverride: ToolExecutor = async (
       };
     }
 
-    const stats = await fs.stat(source);
+    const stats = await fs.stat(filePath);
     if (stats.size > MAX_AUDIO_SIZE) {
       return {
         content: { error: `File too large: ${Math.round(stats.size / 1024 / 1024)}MB (max 25MB)` },
@@ -793,7 +786,7 @@ const translateAudioOverride: ToolExecutor = async (
       };
     }
 
-    const audioBuffer = await fs.readFile(source);
+    const audioBuffer = await fs.readFile(filePath);
     const filename = path.basename(source);
 
     // Call Whisper Translation API
@@ -869,29 +862,15 @@ const splitAudioOverride: ToolExecutor = async (params, context): Promise<ToolEx
     const { promisify } = await import('node:util');
     const execFileAsync = promisify(execFile);
 
-    // Check source exists
-    await fs.access(source);
+    // Also stops ffmpeg protocols such as "concat:".
+    const filePath = await resolveAllowedPath(source, context.workspaceDir);
+    if (!filePath) return { content: { error: SOURCE_DENIED }, isError: true };
+    await fs.access(filePath);
 
-    // Determine output directory — PT-001: validate outputDir is within workspace
-    const workDir = context.workspaceDir || '.';
-    const outDir =
-      outputDir || path.join(context.workspaceDir || path.dirname(source), 'audio_segments');
-    const resolvedOutDir = path.resolve(outDir);
-    if (outputDir && !isWithinDirectory(workDir, resolvedOutDir)) {
-      return {
-        content: { error: 'Output directory must be within the workspace directory' },
-        isError: true,
-      };
-    }
-
-    // PT-002: validate source is within workspace (prevents arbitrary file read via ffmpeg concat:)
-    const resolvedSource = path.resolve(source);
-    if (!isWithinDirectory(workDir, resolvedSource)) {
-      return {
-        content: { error: 'Source path must be within the workspace directory' },
-        isError: true,
-      };
-    }
+    const outDir = outputDir
+      ? await resolveAllowedPath(outputDir, context.workspaceDir)
+      : path.join(context.workspaceDir || path.dirname(filePath), 'audio_segments');
+    if (!outDir) return { content: { error: OUTPUT_DENIED }, isError: true };
 
     // Reject source paths starting with dash (would be interpreted as ffmpeg flag)
     if (path.basename(source).startsWith('-')) {
@@ -920,7 +899,7 @@ const splitAudioOverride: ToolExecutor = async (params, context): Promise<ToolEx
         'ffmpeg',
         [
           '-i',
-          source,
+          filePath,
           '-f',
           'segment',
           '-segment_time',

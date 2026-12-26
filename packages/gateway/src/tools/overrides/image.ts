@@ -7,7 +7,12 @@
  */
 
 import { fallbackModel } from '../../services/llm/fallback-model.js';
-import type { ToolRegistry, ToolExecutor, ToolExecutionResult } from '@ownpilot/core/tools';
+import {
+  resolveAllowedPath,
+  type ToolRegistry,
+  type ToolExecutor,
+  type ToolExecutionResult,
+} from '@ownpilot/core/tools';
 import type { Message } from '@ownpilot/core/agent';
 import { getConfigCenter } from '@ownpilot/core/services';
 import { resolveDefaultProviderAndModel } from '../../services/app-settings.js';
@@ -139,7 +144,7 @@ function getStyleDescription(style: string): string {
 
 const analyzeImageOverride: ToolExecutor = async (
   params,
-  _context
+  context
 ): Promise<ToolExecutionResult> => {
   const source = params.source as string;
   const task = (params.task as string) || 'describe';
@@ -179,8 +184,13 @@ const analyzeImageOverride: ToolExecutor = async (
       const fs = await import('node:fs/promises');
       const pathModule = await import('node:path');
 
+      const filePath = await resolveAllowedPath(source, context.workspaceDir);
+      if (!filePath) {
+        return { content: { error: `Access denied to path: ${source}` }, isError: true };
+      }
+
       try {
-        const stats = await fs.stat(source);
+        const stats = await fs.stat(filePath);
         if (stats.size > MAX_IMAGE_SIZE) {
           return {
             content: {
@@ -204,7 +214,7 @@ const analyzeImageOverride: ToolExecutor = async (
         };
       }
 
-      const buffer = await fs.readFile(source);
+      const buffer = await fs.readFile(filePath);
       mediaType = getMimeType(ext);
       imageBase64 = buffer.toString('base64');
     }
@@ -450,7 +460,7 @@ const generateImageOverride: ToolExecutor = async (
   const style = (params.style as string) || 'realistic';
   const size = (params.size as string) || '1024x1024';
   const quality = (params.quality as string) || 'standard';
-  const outputPath = params.outputPath as string | undefined;
+  const requestedPath = params.outputPath as string | undefined;
   const n = Math.min(Math.max((params.n as number) || 1, 1), 4);
 
   // --- Validate prompt ---
@@ -459,6 +469,13 @@ const generateImageOverride: ToolExecutor = async (
   }
   if (prompt.length > 4000) {
     return { content: { error: 'Prompt too long. Maximum 4000 characters.' }, isError: true };
+  }
+
+  // Before the image is made: it costs money.
+  const outputPath =
+    requestedPath && (await resolveAllowedPath(requestedPath, context.workspaceDir));
+  if (outputPath === null) {
+    return { content: { error: `Access denied to path: ${requestedPath}` }, isError: true };
   }
 
   try {

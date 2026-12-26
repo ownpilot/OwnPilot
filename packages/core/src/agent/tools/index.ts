@@ -135,6 +135,7 @@ import { qualifyToolName } from '../tool-namespace.js';
  */
 export { FILE_SYSTEM_TOOLS };
 export { isPathAllowedAsync } from './file-system.js';
+export { resolveAllowedPath } from './file-security.js';
 export { CODE_EXECUTION_TOOLS };
 export { WEB_FETCH_TOOLS };
 export { EXPENSE_TRACKER_TOOLS };
