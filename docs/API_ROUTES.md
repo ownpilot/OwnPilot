@@ -1314,16 +1314,15 @@ Expense tracking and management. Stores expenses with categories, payment method
 
 ### Endpoints
 
-| Method   | Path                   | Description            |
-| -------- | ---------------------- | ---------------------- |
-| `GET`    | `/expenses`            | List expenses          |
-| `POST`   | `/expenses`            | Add expense            |
-| `GET`    | `/expenses/:id`        | Get expense            |
-| `PATCH`  | `/expenses/:id`        | Update expense         |
-| `DELETE` | `/expenses/:id`        | Delete expense         |
-| `GET`    | `/expenses/summary`    | Get expense summary    |
-| `GET`    | `/expenses/categories` | Get category configs   |
-| `POST`   | `/expenses/categories` | Update category budget |
+| Method   | Path                | Description          |
+| -------- | ------------------- | -------------------- |
+| `GET`    | `/expenses`         | List expenses        |
+| `POST`   | `/expenses`         | Add expense          |
+| `GET`    | `/expenses/:id`     | Get expense          |
+| `PUT`    | `/expenses/:id`     | Update expense       |
+| `DELETE` | `/expenses/:id`     | Delete expense       |
+| `GET`    | `/expenses/summary` | Totals of a period   |
+| `GET`    | `/expenses/monthly` | Totals of each month |
 
 **Expense Categories:** `food`, `transport`, `utilities`, `entertainment`, `shopping`, `health`, `education`, `travel`, `subscription`, `housing`, `other`
 

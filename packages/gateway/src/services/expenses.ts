@@ -58,7 +58,7 @@ export const expenseExportSchema = z.strictObject({
   ...range,
   category: fields.category.optional(),
   format: z.enum(['csv', 'json']),
-  outputPath: text.min(1),
+  outputPath: text.regex(/\.(csv|json)$/i, 'must end in .csv or .json'),
 });
 
 export const expensePeriodSchema = z.strictObject({

@@ -161,7 +161,17 @@ const FILE_TOOLS = new Set<string>([
   'move_file',
   'rename_file',
   'copy_file',
+  'export_expenses',
+  'analyze_image',
+  'speech_to_text',
+  'translate_audio',
+  'split_audio',
+  'generate_image',
+  'text_to_speech',
 ]);
+
+/** These choose a place in the workspace themselves when they get no path. */
+const OPTIONAL_PATH_TOOLS = new Set<string>(['generate_image', 'text_to_speech']);
 
 /** Tools gated by `allowSelfModify`. */
 const SELF_MODIFY_TOOLS = new Set<string>(['claw_update_config', 'update_config']);
@@ -260,6 +270,8 @@ const PATH_ARG_KEYS = [
   'src',
   'dir',
   'directory',
+  'outputPath',
+  'outputDir',
 ];
 
 /** Normalize a path: forward slashes, collapse `.`/`..`, drop trailing slash. */
@@ -368,7 +380,7 @@ export function evaluateAutonomyPolicy(
       // it. No built-in file tool hits this — they all use recognized path keys —
       // so this is a no-op today; it guards future/custom file tools whose path
       // argument uses an unrecognized key from becoming a silent scope bypass.
-      if (paths.length === 0) {
+      if (paths.length === 0 && !OPTIONAL_PATH_TOOLS.has(base)) {
         return {
           type: 'require_approval',
           reason: `File tool "${base}" runs under a filesystem scope but exposes no verifiable path argument`,

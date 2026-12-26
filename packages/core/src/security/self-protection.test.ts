@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -139,6 +139,26 @@ describe('Self-Protection Module', () => {
       const forwardSlash = root.replace(/\\/g, '/') + '/packages/core/src/index.ts';
       // path.resolve normalizes these
       expect(isOwnPilotPath(forwardSlash)).toBe(true);
+    });
+  });
+
+  describe('a workspace below the root, as in the Docker image', () => {
+    const root = getOwnPilotRoot()!;
+    const data = path.join(root, 'data');
+    afterEach(() => vi.unstubAllEnvs());
+
+    it('is open to the agents, and nothing around it', () => {
+      vi.stubEnv('WORKSPACE_DIR', path.join(data, 'workspace'));
+      expect(isOwnPilotPath(path.join(data, 'workspace', 'notes', 'a.md'))).toBe(false);
+      expect(isOwnPilotPath(path.join(data, 'credentials', 'key'))).toBe(true);
+      expect(isOwnPilotPath(path.join(data, 'workspace-other', 'a.md'))).toBe(true);
+      expect(isOwnPilotPath(path.join(data, 'workspace', '..', 'credentials'))).toBe(true);
+      expect(isOwnPilotPath(path.join(root, 'package.json'))).toBe(true);
+    });
+
+    it.each([root, path.dirname(root)])('opens nothing when it is %s', (directory) => {
+      vi.stubEnv('WORKSPACE_DIR', directory);
+      expect(isOwnPilotPath(path.join(root, 'package.json'))).toBe(true);
     });
   });
 

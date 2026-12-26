@@ -146,6 +146,11 @@ describe('expense tools', () => {
       expect(lines[2]).toContain("'=1+1");
     });
 
+    it('does not write over other kinds of files', async () => {
+      expect((await run({ outputPath: 'notes.md' })).error).toContain('outputPath');
+      expect(repo.list).not.toHaveBeenCalled();
+    });
+
     it('writes nowhere else', async () => {
       const result = await run({ outputPath: resolve('/elsewhere/all.csv') });
       expect(result.error).toContain('Access denied');

@@ -137,6 +137,7 @@ describe('Expenses Routes', () => {
     it.each([
       '/expenses?category=nothing',
       '/expenses?startDate=2026-1-01',
+      '/expenses?dateFrom=2026-01-01',
       '/expenses/summary?period=ever',
     ])('answers 400 to %s instead of ignoring it', async (url) => {
       expect((await createApp().request(url)).status).toBe(400);

@@ -543,6 +543,29 @@ describe('evaluateAutonomyPolicy (pure)', () => {
     expect(d.type).toBe('deny');
   });
 
+  it.each([
+    ['export_expenses', { format: 'csv', outputPath: '../other/a.csv' }],
+    ['generate_image', { prompt: 'a cat', outputPath: '/elsewhere/a.png' }],
+    ['split_audio', { source: 'a.mp3', outputDir: '/elsewhere' }],
+    ['analyze_image', { source: '/elsewhere/photo.png' }],
+  ])('keeps %s inside the workspace', (tool, args) => {
+    const check = (input: Record<string, unknown>) =>
+      evaluateAutonomyPolicy(tool, input, { destructiveActionPolicy: 'allow' } as never, '/ws')
+        .type;
+    expect(check(args)).toBe('deny');
+    expect(check({ source: 'a.png', outputPath: 'out/a.csv' })).toBe('allow');
+  });
+
+  it('lets a tool choose the place itself', () => {
+    const policy = { destructiveActionPolicy: 'allow' } as never;
+    expect(evaluateAutonomyPolicy('generate_image', { prompt: 'x' }, policy, '/ws').type).toBe(
+      'allow'
+    );
+    expect(evaluateAutonomyPolicy('export_expenses', {}, policy, '/ws').type).toBe(
+      'require_approval'
+    );
+  });
+
   it('fails closed when a file tool under scope exposes no recognizable path arg', () => {
     // Path supplied under an unrecognized key (not in PATH_ARG_KEYS) — the gate
     // cannot verify containment, so it must require approval rather than allow.

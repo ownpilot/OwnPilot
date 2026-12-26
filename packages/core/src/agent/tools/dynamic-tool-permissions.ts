@@ -29,6 +29,7 @@ const BLOCKED_CALLABLE_TOOLS = new Set([
   'copy_file',
   'move_file',
   'create_directory',
+  'export_expenses', // writes a file
   'send_email',
   'reply_email',
   'delete_email',

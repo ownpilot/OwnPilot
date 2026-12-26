@@ -99,7 +99,6 @@ const PERMISSION_TOOL_MAP: Record<SkillPermission, string[]> = {
     'delete_expense',
     'query_expenses',
     'expense_summary',
-    'export_expenses',
   ],
   bookmarks: [
     'add_bookmark',

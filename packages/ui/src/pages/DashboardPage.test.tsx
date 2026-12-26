@@ -86,6 +86,14 @@ describe('DashboardPage navigation and refresh', () => {
     expect(tabs.filter((tab) => tab.tabIndex === 0)).toHaveLength(1);
   });
 
+  it('names the currency of what was spent this month', async () => {
+    getSummary.mockResolvedValue({
+      ...summary,
+      expenses: { total: 3, thisMonth: 120.4, currency: 'TRY' },
+    });
+    expect((await mount()).textContent).toContain('120 TRY this month');
+  });
+
   it('keeps loaded data visible and reports a failed refresh', async () => {
     const container = await mount();
     getSummary.mockRejectedValueOnce(new Error('network unavailable'));

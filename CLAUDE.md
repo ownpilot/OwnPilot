@@ -16,6 +16,8 @@ packages/
 
 - **Response helpers**: `apiResponse(c, data, status?)` and `apiError(c, message, code, status)` in `packages/gateway/src/routes/helpers.ts`
 - **Request bodies**: `await readBody(c, schema)` from `middleware/validation.js` reads and validates; it throws a `ValidationError` (a 400) also for a body that is not JSON. Never `validateBody(schema, await c.req.json())`, which answers that with a 500 unless the route catches it
+- **Expenses**: `gateway/src/services/expenses.ts` has the rules of an expense and of a period for the API and the tools. A tool parameter goes into the definition in core (`expense-tracker.ts`) and into the schema; a test compares them
+- **Files of tools**: get every path that a tool is given through `resolveAllowedPath(path, context.workspaceDir)`, and add the tool to `FILE_TOOLS` in `services/permission/gate.ts`
 - **Error codes**: `ERROR_CODES` constants in `packages/gateway/src/routes/helpers.ts`
 - **Pagination**: `parsePagination(c)` and `paginatedResponse(c, items, total, page, limit)` helpers
 - **Event system**: EventBus, HookBus, ScopedBus in `packages/core/src/events/`

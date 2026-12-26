@@ -63,20 +63,41 @@ export function getOwnPilotRoot(): string | null {
   return null;
 }
 
+/** True for the directory itself and what is in it. Both are absolute and case-folded. */
+function isInside(target: string, directory: string): boolean {
+  return target === directory || target.startsWith(directory + path.sep);
+}
+
 /**
- * Check if a target path falls within OwnPilot's own directory tree.
- * Resolves the path to absolute before comparison.
- * Also blocks: node_modules and .git within the OwnPilot root.
+ * The workspace of the agents, when it is below the OwnPilot root: in the Docker
+ * image it is /app/data/workspace. The gateway sets WORKSPACE_DIR at startup.
+ */
+function workspaceInRoot(root: string): string | null {
+  const configured = process.env.WORKSPACE_DIR;
+  if (!configured) return null;
+  let workspace = path.resolve(configured);
+  try {
+    workspace = fs.realpathSync.native(workspace); // like the paths it is compared with
+  } catch {
+    // not created yet
+  }
+  workspace = foldCase(workspace);
+  return workspace !== root && isInside(workspace, root) ? workspace : null;
+}
+
+/**
+ * Check if a path is one of OwnPilot's own files: anything below its root,
+ * node_modules and .git included, except for the workspace of the agents.
  */
 export function isOwnPilotPath(targetPath: string): boolean {
   const ownRoot = getOwnPilotRoot();
   if (!ownRoot) return false;
 
-  const resolved = foldCase(path.resolve(targetPath));
-  const normalizedRoot = foldCase(path.resolve(ownRoot));
-
-  // Exact match or subdirectory
-  return resolved === normalizedRoot || resolved.startsWith(normalizedRoot + path.sep);
+  const target = foldCase(path.resolve(targetPath));
+  const root = foldCase(path.resolve(ownRoot));
+  if (!isInside(target, root)) return false;
+  const workspace = workspaceInRoot(root);
+  return !workspace || !isInside(target, workspace);
 }
 
 /**
