@@ -22,6 +22,7 @@ import {
   type ClawState,
   type ClawTask,
 } from '@ownpilot/core/services/claw';
+import { safeCost } from '@ownpilot/core/utils';
 import { getClawsRepository } from '../../../db/repositories/claws.js';
 import type { ValidatedSplit, ValidatedTaskUpdate } from '../../../tools/claw/plan-executors.js';
 import {
@@ -741,6 +742,10 @@ export class ClawManager {
       const result = await managed.runner
         .runCycle(managed.session, signal)
         .catch((err: unknown) => failedCycle(getErrorMessage(err)));
+
+      // Also a cancelled cycle has cost something.
+      managed.session.totalCostUsd += safeCost(result.costUsd);
+      managed.dirty = true;
 
       // Decided by the signal: the runner returns a cancelled cycle as a failed one.
       if (signal.aborted) return this.handleAbortedCycle(clawId, managed, cycleNumber);

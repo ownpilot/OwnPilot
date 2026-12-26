@@ -85,6 +85,8 @@ export class ClawRunner {
   private agent: Agent | null = null;
   private cachedProvider = '';
   private cachedModel = '';
+  /** Spent, but not yet in the result of a cycle. A call that was cut off reports late. */
+  private unreportedCost = 0;
   /**
    * Process-wide capabilities (LLMRouter, ChannelService, ConfigCenter,
    * EventSystem). Defaults to the singleton; tests can pass a mock bundle
@@ -119,9 +121,16 @@ export class ClawRunner {
       workspaceId: this.config.workspaceId,
       depth: this.config.depth,
       sandbox: this.config.sandbox,
+      addCost: (usd: number) => {
+        this.unreportedCost += usd;
+      },
     };
 
-    return runInClawContext(ctx, () => this.executeCycle(session, abortSignal));
+    const result = await runInClawContext(ctx, () => this.executeCycle(session, abortSignal));
+    // Command-line tools do not report; theirs is already in the result.
+    const costUsd = (result.costUsd ?? 0) + this.unreportedCost;
+    this.unreportedCost = 0;
+    return { ...result, costUsd };
   }
 
   // ---------- Private Helpers ----------
@@ -214,7 +223,7 @@ export class ClawRunner {
               completion: pipelineResult.usage.completionTokens,
             }
           : undefined,
-        costUsd: pipelineResult.costUsd,
+        costUsd: provider.startsWith('cli-') ? pipelineResult.costUsd : 0,
         durationMs: pipelineResult.durationMs,
         turns: 1,
       };

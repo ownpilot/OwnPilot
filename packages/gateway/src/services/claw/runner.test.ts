@@ -240,6 +240,7 @@ vi.mock('../extension/service.js', () => ({
 }));
 
 const { ClawRunner } = await import('./runner.js');
+const { getClawContext } = await import('./context.js');
 
 // ---------------------------------------------------------------------------
 // Sample data
@@ -1069,5 +1070,24 @@ describe('ClawRunner .claw/ directive size cap', () => {
     } finally {
       vi.mocked(fw.readSessionWorkspaceFile).mockImplementation(() => null);
     }
+  });
+
+  describe('cost', () => {
+    it('is reported for a cancelled cycle, and a late part with the next one', async () => {
+      const runner = new ClawRunner(makeConfig());
+      const stop = new AbortController();
+      let spend!: (usd: number) => void;
+      mockChat.mockImplementationOnce(() => {
+        spend = getClawContext()!.addCost!;
+        spend(0.2);
+        stop.abort();
+        return new Promise(() => {});
+      });
+      const cancelled = await runner.runCycle(makeSession(), stop.signal);
+      expect(cancelled).toMatchObject({ success: false, costUsd: 0.2 });
+
+      spend(0.1); // the call that was cut off
+      expect(await runner.runCycle(makeSession())).toMatchObject({ success: true, costUsd: 0.1 });
+    });
   });
 });

@@ -25,6 +25,7 @@ import { localProvidersRepo } from '../db/repositories/local-providers.js';
 import { LOCAL_OWNER_ID } from '../config/defaults.js';
 import { settingsRepo } from '../db/repositories/settings/index.js';
 import { MS_PER_DAY } from '../config/defaults.js';
+import { getClawContext } from './claw/context.js';
 import { getLog } from './log.js';
 
 const log = getLog('UsageTracking');
@@ -137,7 +138,7 @@ setModelCallMeter({
     return decision.allowed ? undefined : (decision.reason ?? 'Stopped by the spending limit');
   },
   async record({ provider, model, usage, latencyMs, error, requestType = 'chat' }) {
-    await usageTracker.record({
+    const { cost } = await usageTracker.record({
       userId: LOCAL_OWNER_ID,
       provider: provider as AIProvider,
       model,
@@ -149,6 +150,7 @@ setModelCallMeter({
       requestType,
       error,
     });
+    getClawContext()?.addCost?.(cost);
   },
 });
 

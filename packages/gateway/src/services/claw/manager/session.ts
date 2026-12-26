@@ -9,7 +9,7 @@ import {
   type ClawSession,
   type ClawState,
 } from '@ownpilot/core/services/claw';
-import { safeCost, safeDuration } from '@ownpilot/core/utils';
+import { safeDuration } from '@ownpilot/core/utils';
 import type { ClawsRepository } from '../../../db/repositories/claws.js';
 import { stringifyToolResult, truncateForFailureLog } from '../manager-failure.js';
 import {
@@ -145,7 +145,7 @@ export function recordPlanHistory(managed: ManagedClaw, entry: ClawPlanHistoryEn
   );
 }
 
-/** Add a finished cycle to the totals, the errors in a row and the recent failures. */
+/** Add a finished cycle, except for its cost, to the totals, the errors in a row and the recent failures. */
 export function recordCycle(
   managed: ManagedClaw,
   cycleNumber: number,
@@ -154,7 +154,6 @@ export function recordCycle(
   const { session } = managed;
   session.cyclesCompleted = cycleNumber;
   session.totalToolCalls += result.toolCalls.length;
-  session.totalCostUsd += safeCost(result.costUsd);
   session.lastCycleAt = new Date();
   session.lastCycleDurationMs = safeDuration(result.durationMs);
   session.lastCycleError = result.error ?? null;

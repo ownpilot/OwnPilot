@@ -497,6 +497,23 @@ describe('ClawManager', () => {
       expect(session).toMatchObject({ cyclesCompleted: 0, consecutiveErrors: 0 });
     });
 
+    it('counts what a cancelled cycle has cost', async () => {
+      setupRepo(makeConfig({ mode: 'continuous' }));
+      mockRunCycle.mockImplementationOnce(
+        (_session: ClawSession, signal: AbortSignal) =>
+          new Promise((resolve) => {
+            signal.addEventListener('abort', () =>
+              resolve(makeCycleResult({ success: false, error: 'Cancelled', costUsd: 0.5 }))
+            );
+          })
+      );
+      const session = await manager.startClaw('claw-1', 'user-1');
+      await vi.advanceTimersByTimeAsync(600);
+      await manager.pauseClaw('claw-1', 'user-1');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(session.totalCostUsd).toBe(0.5);
+    });
+
     it('goes on after a provider aborted the request by itself', async () => {
       setupRepo(makeConfig({ mode: 'continuous' }));
       mockRunCycle.mockRejectedValueOnce(new DOMException('aborted', 'AbortError'));

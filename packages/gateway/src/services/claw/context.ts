@@ -22,6 +22,8 @@ export interface ClawExecutionContext {
    * execution. Defaults to `'auto'` if the runner did not supply one.
    */
   sandbox?: ClawSandboxMode;
+  /** Told what each model call of the claw has cost, also one that was cut off. */
+  addCost?: (usd: number) => void;
 }
 
 const storage = new AsyncLocalStorage<ClawExecutionContext>();

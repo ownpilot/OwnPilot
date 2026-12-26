@@ -56,6 +56,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Claws that wait for you keep waiting after a restart**: one that asked for approval either ran on without it or could no longer be approved. A claw that has used up its cycles of the hour goes on with the next one also after a restart, a deleted claw never runs again, and a failed database write no longer blocks a claw.
+- **A claw's budget includes cycles that were stopped or timed out**; their model calls were billed but not counted.
 - **A WhatsApp message you write to somebody else is never taken for one to the assistant**; it could be when WhatsApp named the chat by an internal ID.
 - **WhatsApp reads disappearing messages and documents with a caption**, which it ignored, and knows your own chat when WhatsApp names it by an internal ID only. It keeps trying to connect after a long outage, and disconnecting while it connects works.
 - **Removed the endpoints for messages and history of WhatsApp groups**: group messages are never stored, so they had nothing to return.

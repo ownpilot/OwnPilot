@@ -6,6 +6,7 @@
  * the budget alert handler doesn't crash.
  */
 
+import { runInClawContext } from './claw/context.js';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   calculateCost,
@@ -193,5 +194,20 @@ describe('usage-tracking', () => {
       expect(resolveProviderBillingType('openai')).toBeUndefined();
       expect((await usageTracker.record(usage('openai'))).cost).toBeCloseTo(12.5, 6);
     });
+  });
+
+  it('tells the claw that made the call what it has cost, also when it was cut off', async () => {
+    const addCost = vi.fn();
+    await runInClawContext({ clawId: 'c', userId: 'u', depth: 0, addCost }, () =>
+      recordModelCall({
+        provider: 'openai',
+        model: 'gpt-4o',
+        latencyMs: 1,
+        error: 'The request was aborted',
+        usage: { inputTokens: 1_000_000, outputTokens: 0, totalTokens: 1_000_000 },
+      })
+    );
+    expect(addCost).toHaveBeenCalledOnce();
+    expect(addCost.mock.calls[0]![0]).toBeGreaterThan(0);
   });
 });
