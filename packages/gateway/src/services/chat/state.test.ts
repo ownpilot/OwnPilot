@@ -4,13 +4,9 @@ vi.mock('@ownpilot/core/tools', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
 }));
 
-const {
-  boundedSetAdd,
-  boundedMapSet,
-  promptInitializedConversations,
-  lastExecPermHash,
-  execPermHash,
-} = await import('./state.js');
+const { promptInitializedConversations, lastExecPermHash, execPermHash } =
+  await import('./state.js');
+const { boundedSetAdd, boundedMapSet } = await import('../../utils/bounded.js');
 
 describe('chat-state', () => {
   beforeEach(() => {

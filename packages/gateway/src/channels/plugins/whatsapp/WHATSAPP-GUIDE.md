@@ -1,209 +1,54 @@
-# WhatsApp Channel — Architecture & Operations Guide
+# WhatsApp channel
 
-> Agent-friendly reference. Read this before modifying WhatsApp channel code.
-> Last updated: 2026-03-04 (Session 7 — anti-ban hardening + LID research)
+The channel uses [Baileys](https://github.com/WhiskeySockets/Baileys), which speaks the protocol of
+WhatsApp Web. The owner links their own account with a QR code; no Meta business account is needed.
 
-## Message Flow (Incoming)
+## Who can talk to the assistant
 
-```
-WhatsApp Cloud (Baileys WebSocket)
-  → messages.upsert event (Baileys 7.x)
-  → whatsapp-api.ts: handleIncomingMessage()
-    → [FILTER 1] JID type filter (@s.whatsapp.net only)
-    → [FILTER 2] only your own self-chat; other direct messages are skipped
-    → [FILTER 3] fromMe + self-chat loop prevention
-    → [FILTER 4] deduplication (processedMsgIds)
-  → EventBus emit (channel.message.received)
-  → ChannelServiceImpl.processIncomingMessage()  [service-impl.ts:453]
-    → channel_users DB: find/create user
-    → isBlocked? → silent drop
-    → group message? → stored without a reply, return
-    → not the owner? → silent drop
-    → save message → find/create session
-    → processViaBus() [service-impl.ts:858]
-      → AI Agent (190+ tools, conversation context)
-      → Generate response
-  → sendMessage() → WhatsApp (with typing simulation + rate limit)
-```
+Only the owner, in the chat with their own number. Messages of other people and of groups are
+dropped as they arrive (`ownChatJid()` in `jid.ts`), and there is no way to let others in. The
+assistant can send to other people and to groups.
 
-## Message Flow (Outgoing)
+## Files
 
-```
-sendMessage(ChannelOutgoingMessage)
-  → enforceRateLimit(jid)  — 20 msg/min global, 3s per-JID gap
-  → simulateTyping(jid)    — available → composing → delay → paused
-  → sock.sendMessage(jid, { text })
-  → recordSend(jid)
-  → sendPresenceUpdate('unavailable')  — go offline after sending
-```
+| File                 | What it does                                                        |
+| -------------------- | ------------------------------------------------------------------- |
+| `whatsapp-api.ts`    | Connection, receiving and sending                                   |
+| `jid.ts`             | WhatsApp addresses, and which chat is the owner's own               |
+| `message-content.ts` | Text, attachment and time of a message                              |
+| `history.ts`         | Past messages, which WhatsApp sends after a new login               |
+| `send-pacer.ts`      | Order and pace of sent messages                                     |
+| `groups.ts`          | The groups of the account, for `GET /channels/:id/groups`           |
+| `session-store.ts`   | The session files, in `<data folder>/whatsapp-sessions/<plugin id>` |
+| `index.ts`           | The plugin: its settings and its tool                               |
 
-## JID Types
+After a message has been received, the path is the same for all channels: `channels/inbound.ts`.
 
-| JID Format        | Example                            | Description                                | Current Status                                  |
-| ----------------- | ---------------------------------- | ------------------------------------------ | ----------------------------------------------- |
-| `@s.whatsapp.net` | `YOUR_PHONE_NUMBER@s.whatsapp.net` | Direct message (phone-based)               | PROCESSED                                       |
-| `@g.us`           | `120363375272168801@g.us`          | Group chat                                 | SKIPPED                                         |
-| `@lid`            | `179203903344808@lid`              | Linked ID (WhatsApp multi-device internal) | SKIPPED (LID resolution available but inactive) |
-| `@broadcast`      | `status@broadcast`                 | Broadcast list / Status                    | SKIPPED                                         |
-| `@newsletter`     | `123456@newsletter`                | WhatsApp Channel (public)                  | SKIPPED                                         |
+## Addresses
 
-## Access Control
+| Address            | Meaning                                                                     |
+| ------------------ | --------------------------------------------------------------------------- |
+| `…@s.whatsapp.net` | A person, by phone number; `1555:3@…` is one of their devices               |
+| `…@lid`            | A person by an internal ID. The number is in `remoteJidAlt`, but not always |
+| `…@g.us`           | A group                                                                     |
 
-Only the owner can talk to the assistant, by messaging their own number (self-chat). The owner is
-set automatically by the first self-chat message. Everyone else's direct messages are ignored, and
-there is no way to let other people in.
+## Connection
 
-## Anti-Ban Protections (P0 — All Active)
+- **Lost connection:** connect again after 3 s, doubling up to 2 minutes, with some randomness.
+  After 10 attempts, once every 10 minutes: the computer is probably offline.
+- **440, another client took the connection:** starts at 10 s, and the third in a row stops it. A
+  connection that lasts 2 minutes ends the count.
+- **401, 402, 403, 406:** the session is over. It is deleted, and nothing connects until the owner
+  asks for a new QR code.
+- **Disconnect** keeps the session; **log out** unlinks the device and deletes it.
 
-| Protection           | Implementation                                                                | Reference                             |
-| -------------------- | ----------------------------------------------------------------------------- | ------------------------------------- |
-| Browser fingerprint  | `Browsers.appropriate('Chrome')`                                              | Evolution API pattern                 |
-| Offline by default   | `markOnlineOnConnect: false` + `sendPresenceUpdate('unavailable')` on connect | Evolution + WAHA                      |
-| Typing simulation    | `available → composing → delay(1-5s) → paused → send → unavailable`           | Evolution API `sendMessageWithTyping` |
-| Rate limiting        | 20 msg/min global + 3s per-JID gap                                            | Industry consensus                    |
-| getMessage callback  | Returns cached message or `undefined` (NEVER empty string)                    | Baileys 7.x requirement               |
-| Message retry cache  | `msgRetryCounterCache` (SimpleTTLCache, 5min)                                 | Evolution + WAHA                      |
-| Device cache         | `userDevicesCache` (SimpleTTLCache, 5min)                                     | WAHA pattern                          |
-| Transaction retry    | `transactionOpts: { maxCommitRetries: 10, delayBetweenTriesMs: 3000 }`        | Evolution API                         |
-| Reconnect cap        | Max 10 attempts, exponential backoff + jitter                                 | Both                                  |
-| 440 tracking         | 3 consecutive 440 → stop reconnect                                            | Custom                                |
-| Permanent disconnect | 401/403/402/406 → no reconnect (would escalate ban)                           | Evolution API                         |
-| Group skip           | `@g.us` messages not processed                                                | Anti-spam                             |
-| Message dedup        | `processedMsgIds` Set (cap 1000) — prevents double AI response on reconnect   | Custom                                |
-| Pino silent          | Logger `'silent'` in production — no JID/content leakage                      | Both                                  |
+## Avoiding a ban
 
-## LID Resolution (INACTIVE — Ready to Activate)
+WhatsApp bans accounts that behave like a bot. Keep these:
 
-WhatsApp's Linked ID system (2024+): some messages arrive as `@lid` instead of `@s.whatsapp.net`.
-
-### When to activate
-
-| Scenario | Trigger                                                         | Action                  |
-| -------- | --------------------------------------------------------------- | ----------------------- |
-| A        | Auto-reply opened to other users, their messages come as `@lid` | Activate LID resolution |
-| B        | Group messages enabled, participant JIDs are `@lid`             | Activate LID resolution |
-
-### How it works
-
-Baileys provides two JIDs per message:
-
-```
-key.remoteJid    = 179203903344808@lid           (device/linked ID)
-key.remoteJidAlt = OTHER_PHONE_NUMBER@s.whatsapp.net    (real phone number)
-```
-
-Evolution API swaps them before processing (line 1478-1479 of
-`~/evolution-api-src/src/api/integrations/channel/whatsapp/whatsapp.baileys.service.ts`):
-
-```typescript
-if (messageRaw.key.remoteJid?.includes('@lid') && messageRaw.key.remoteJidAlt) {
-  messageRaw.key.remoteJid = messageRaw.key.remoteJidAlt;
-}
-```
-
-### How to activate in OwnPilot
-
-In `whatsapp-api.ts`, find the `/* LID Resolution */` block comment in `handleIncomingMessage()`.
-Remove the `/*` and `*/` markers. No other changes needed — downstream code uses `remoteJid` variable.
-
-### Alternative: PostgreSQL LID→Phone mapping
-
-If `remoteJidAlt` is not reliably present (~5% of messages), add persistent mapping:
-
-```sql
-CREATE TABLE whatsapp_lid_map (
-  lid TEXT PRIMARY KEY,          -- 179203903344808@lid
-  phone TEXT NOT NULL,           -- OTHER_PHONE_NUMBER@s.whatsapp.net
-  updated_at TIMESTAMPTZ DEFAULT NOW()
-);
-```
-
-WAHA uses this pattern with SQLite (`Sqlite3LidPNRepository`). PostgreSQL equivalent
-would integrate with existing OwnPilot DB. Not needed until LID resolution is activated
-AND remoteJidAlt proves unreliable.
-
-## Auto-Reply Pipeline
-
-### ChannelServiceImpl.processIncomingMessage() [service-impl.ts:453]
-
-```
-1. Find/create channel_user in DB (by phone + platform)
-2. Check isBlocked → silent drop
-3. Handle /connect (pairing key)
-4. Not the owner → silent drop
-5. Save message to DB
-6. Find/create channel_session
-7. processViaBus() → AI Agent → response
-8. sendMessage() via WhatsApp
-```
-
-### Disabling auto-reply (ranked by speed)
-
-| Method                                                                   | Speed       | Scope          | Reversible |
-| ------------------------------------------------------------------------ | ----------- | -------------- | ---------- |
-| Disconnect WhatsApp (UI/API)                                             | Instant     | All            | Yes        |
-| `UPDATE channel_users SET is_blocked = TRUE WHERE platform = 'whatsapp'` | Instant     | Specific users | Yes        |
-| Add `auto_reply` toggle to config schema                                 | Code change | Configurable   | Yes        |
-
-### TriggerEngine (secondary path)
-
-`TriggerEngine` at `triggers/engine.ts` subscribes to ALL EventBus events via `onPattern('**')`.
-If a user-defined trigger matches `channel.message.received`, it fires ADDITIONALLY to the main
-AI pipeline. Check `triggers` DB table for unexpected auto-responses.
-
-## Connection & Session
-
-- **Auth:** Multi-file auth state at `OWNPILOT_DATA_DIR/whatsapp-sessions/{pluginId}/`
-- **Reconnect:** Exponential backoff (3s base, 10s for 440) + jitter, max 10 attempts, max 2min delay
-- **Session persistence:** Volume mount `ownpilot-znahub_ownpilot-data:/app/data`
-- **QR scan:** Only needed on first connect or after logout. Broadcast via WebSocket to UI.
-
-## Docker Deployment
-
-```bash
-# Build
-docker build -t localhost:5000/ownpilot:latest .
-
-# Push
-docker push localhost:5000/ownpilot:latest
-
-# Run
-docker run -d --name ownpilot \
-  --network ownpilot-znahub_default \
-  -p 8080:8080 \
-  -v ownpilot-znahub_ownpilot-data:/app/data \
-  -e DATABASE_URL="postgresql://ownpilot:YOUR_DB_PASSWORD@ownpilot-postgres:5432/ownpilot" \
-  -e OWNPILOT_DATA_DIR=/app/data \
-  -e NODE_ENV=production \
-  localhost:5000/ownpilot:latest
-```
-
-## Key Files
-
-| File                               | Purpose                                                              |
-| ---------------------------------- | -------------------------------------------------------------------- |
-| `whatsapp-api.ts`                  | Core WhatsApp Baileys integration (connect, send, receive, anti-ban) |
-| `index.ts`                         | Plugin registration, config schema, tool definition                  |
-| `session-store.ts`                 | File-based auth state (useMultiFileAuthState wrapper)                |
-| `../../service-impl.ts`            | ChannelServiceImpl — processIncomingMessage, AI pipeline             |
-| `../../../triggers/engine.ts`      | TriggerEngine — event-based trigger matching                         |
-| `../../../routes/agent-service.ts` | AI agent creation (createChatAgentInstance)                          |
-
-## Research References
-
-Analysis reports from 6 specialist agents (2026-03-04):
-
-- `/tmp/analysis-evolution-patterns.md` — Evolution API makeWASocket config, getMessage, typing
-- `/tmp/analysis-waha-patterns.md` — WAHA store bind, msgRetryCounterCache, browser fingerprint
-- `/tmp/analysis-ban-bestpractice.md` — Consolidated P0 anti-ban checklist
-- `/tmp/analysis-evolution-group-api.md` — 16 group endpoints, findChats, Prisma pagination
-- `/tmp/analysis-waha-group-api.md` — NestJS controllers, dot-notation filters, webhooks
-- `/tmp/analysis-ownpilot-code-review.md` — Critical fixes (getMessage, typing, logger)
-- `/tmp/analysis-ownpilot-autoreply-chain.md` — Full auto-reply event chain analysis
-- `/tmp/analysis-evolution-lid-handling.md` — LID swap strategy, remoteJidAlt
-- `/tmp/analysis-waha-lid-handling.md` — LID utilities, SQLite store, jidsFromKey
-
-Cloned source repos (for deep pattern analysis):
-
-- `~/evolution-api-src/` — Evolution API (20MB, main: whatsapp.baileys.service.ts 5122 lines)
-- `~/waha-src/` — WAHA (51MB, main: session.noweb.core.ts 2700+ lines)
+- At most 20 messages a minute and one every 3 seconds per chat, one after the other.
+- Before writing to somebody else: come online, type for 1 to 5 seconds, then go offline again.
+- Not online after connecting (`markOnlineOnConnect: false`).
+- Never try again after a permanent error, nor fight another client for the connection.
+- `getMessage` returns `undefined` for an unknown message, never an empty one.
+- Baileys logs nothing in production: its log has addresses and texts.

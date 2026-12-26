@@ -8,22 +8,6 @@
 
 import type { ExecutionPermissions } from '@ownpilot/core/tools';
 
-/** Add value to a Set, evicting the oldest entry when at capacity (insertion-order LRU). */
-export function boundedSetAdd<T>(set: Set<T>, value: T, maxSize: number): void {
-  if (set.size >= maxSize) {
-    set.delete(set.values().next().value!);
-  }
-  set.add(value);
-}
-
-/** Add key-value pair to a Map, evicting the oldest entry when at capacity. */
-export function boundedMapSet<K, V>(map: Map<K, V>, key: K, value: V, maxSize: number): void {
-  if (!map.has(key) && map.size >= maxSize) {
-    map.delete(map.keys().next().value!);
-  }
-  map.set(key, value);
-}
-
 /**
  * Tracks which conversation IDs have had their system prompt fully initialized
  * (workspace, execution, tool catalog). Skip redundant rebuilds on subsequent messages.

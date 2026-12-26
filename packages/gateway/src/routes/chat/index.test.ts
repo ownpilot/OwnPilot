@@ -469,8 +469,6 @@ vi.mock('../../services/chat/state.js', () => ({
   promptInitializedConversations: new Set(),
   lastExecPermHash: new Map(),
   execPermHash: vi.fn(() => 'hash-1'),
-  boundedSetAdd: vi.fn(),
-  boundedMapSet: vi.fn(),
 }));
 
 const mockIsBlockedUrl = vi.hoisted(() => vi.fn(() => false));

@@ -4,8 +4,6 @@
  * Tests WhatsApp group management endpoints:
  * - GET /:id/groups - List groups
  * - GET /:id/groups/:groupJid - Get group details
- * - GET /:id/groups/:groupJid/messages - Get group messages
- * - POST /:id/groups/:groupJid/sync - Trigger history sync
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -213,127 +211,6 @@ describe('channelGroupsRoutes', () => {
       const res = await app.request('/whatsapp.bot1/groups/123456789@g.us');
 
       expect(res.status).toBe(404);
-    });
-  });
-
-  describe('GET /:id/groups/:groupJid/messages', () => {
-    it('returns messages from database', async () => {
-      mockGetByChat.mockResolvedValue({
-        messages: [
-          { id: 'msg-1', content: 'Hello', senderName: 'John' },
-          { id: 'msg-2', content: 'Hi', senderName: 'Jane' },
-        ],
-        total: 2,
-      });
-
-      const app = createApp();
-      const res = await app.request('/whatsapp.bot1/groups/123456789@g.us/messages');
-
-      expect(res.status).toBe(200);
-      const body = await res.json();
-      expect(body.data.messages).toHaveLength(2);
-      expect(body.data.total).toBe(2);
-      expect(mockGetByChat).toHaveBeenCalledWith('whatsapp.bot1', '123456789@g.us', 50, 0);
-    });
-
-    it('returns 400 for invalid JID format', async () => {
-      const app = createApp();
-      const res = await app.request('/whatsapp.bot1/groups/invalid/messages');
-
-      expect(res.status).toBe(400);
-    });
-
-    it('handles database errors', async () => {
-      mockGetByChat.mockRejectedValue(new Error('DB error'));
-
-      const app = createApp();
-      const res = await app.request('/whatsapp.bot1/groups/123@g.us/messages');
-
-      expect(res.status).toBe(500);
-      const body = await res.json();
-      expect(body.error.code).toBe('FETCH_FAILED');
-    });
-  });
-
-  describe('POST /:id/groups/:groupJid/sync', () => {
-    it('triggers history sync', async () => {
-      mockGetChannel.mockReturnValue({
-        fetchGroupHistory: mockFetchGroupHistory.mockResolvedValue('sync-session-123'),
-      });
-
-      const app = createApp();
-      const res = await app.request('/whatsapp.bot1/groups/123456789@g.us/sync', {
-        method: 'POST',
-      });
-
-      expect(res.status).toBe(202);
-      const body = await res.json();
-      expect(body.data.status).toBe('accepted');
-      expect(body.data.sessionId).toBe('sync-session-123');
-      expect(mockFetchGroupHistory).toHaveBeenCalledWith('123456789@g.us', 50);
-    });
-
-    it('uses custom count parameter', async () => {
-      mockGetChannel.mockReturnValue({
-        fetchGroupHistory: mockFetchGroupHistory.mockResolvedValue('sync-123'),
-      });
-
-      const app = createApp();
-      await app.request('/whatsapp.bot1/groups/123@g.us/sync?count=25', {
-        method: 'POST',
-      });
-
-      expect(mockFetchGroupHistory).toHaveBeenCalledWith('123@g.us', 25);
-    });
-
-    it('returns 400 for invalid JID', async () => {
-      const app = createApp();
-      const res = await app.request('/whatsapp.bot1/groups/invalid/sync', {
-        method: 'POST',
-      });
-
-      expect(res.status).toBe(400);
-    });
-
-    it('returns 501 when channel does not support history fetch', async () => {
-      mockGetChannel.mockReturnValue({
-        // No fetchGroupHistory method
-      });
-
-      const app = createApp();
-      const res = await app.request('/whatsapp.bot1/groups/123@g.us/sync', {
-        method: 'POST',
-      });
-
-      expect(res.status).toBe(501);
-      const body = await res.json();
-      expect(body.error.message).toContain('does not support history fetch');
-    });
-
-    it('handles rate limiting', async () => {
-      mockGetChannel.mockReturnValue({
-        fetchGroupHistory: vi.fn().mockRejectedValue(new Error('Rate limited')),
-      });
-
-      const app = createApp();
-      const res = await app.request('/whatsapp.bot1/groups/123@g.us/sync', {
-        method: 'POST',
-      });
-
-      expect(res.status).toBe(429);
-    });
-
-    it('handles other errors', async () => {
-      mockGetChannel.mockReturnValue({
-        fetchGroupHistory: vi.fn().mockRejectedValue(new Error('Some error')),
-      });
-
-      const app = createApp();
-      const res = await app.request('/whatsapp.bot1/groups/123@g.us/sync', {
-        method: 'POST',
-      });
-
-      expect(res.status).toBe(500);
     });
   });
 });

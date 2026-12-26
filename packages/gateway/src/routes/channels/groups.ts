@@ -1,32 +1,18 @@
 /**
  * Channel Groups Routes
  *
- * WhatsApp group management: list groups, get group details,
- * fetch group messages, trigger history sync.
+ * The WhatsApp groups of the account, for example to find the address to send to.
  */
 
 import { Hono } from 'hono';
 import { getChannelService } from '@ownpilot/core/channels';
-import { ChannelMessagesRepository } from '../../db/repositories/channels/messages.js';
-import {
-  apiResponse,
-  apiError,
-  ERROR_CODES,
-  notFoundError,
-  getErrorMessage,
-  getIntParam,
-  getPaginationParams,
-} from '../helpers.js';
+import { apiResponse, apiError, ERROR_CODES, notFoundError, getErrorMessage } from '../helpers.js';
 
 export const channelGroupsRoutes = new Hono();
 
 interface ChannelAPIWithGroups {
   listGroups(includeParticipants?: boolean): Promise<unknown[]>;
   getGroup(groupJid: string): Promise<unknown>;
-}
-
-interface ChannelAPIWithHistoryFetch {
-  fetchGroupHistory(jid: string, count: number): Promise<string>;
 }
 
 function hasGroups(api: unknown): api is ChannelAPIWithGroups {
@@ -37,14 +23,6 @@ function hasGroups(api: unknown): api is ChannelAPIWithGroups {
     typeof (api as Record<string, unknown>).listGroups === 'function' &&
     'getGroup' in api &&
     typeof (api as Record<string, unknown>).getGroup === 'function'
-  );
-}
-
-function hasHistoryFetch(api: unknown): api is ChannelAPIWithHistoryFetch {
-  return (
-    typeof api === 'object' &&
-    api !== null &&
-    typeof (api as { fetchGroupHistory?: unknown }).fetchGroupHistory === 'function'
   );
 }
 
@@ -164,83 +142,5 @@ channelGroupsRoutes.get('/:id/groups/:groupJid', async (c) => {
       },
       500
     );
-  }
-});
-
-/**
- * GET /:id/groups/:groupJid/messages - Get messages for a specific group
- * Returns messages from DB (no WhatsApp API call — anti-ban safe).
- */
-channelGroupsRoutes.get('/:id/groups/:groupJid/messages', async (c) => {
-  const pluginId = c.req.param('id');
-  const rawGroupJid = c.req.param('groupJid');
-
-  const decoded = decodeGroupJid(rawGroupJid);
-  if (!decoded.ok) {
-    return apiError(c, { code: ERROR_CODES.INVALID_REQUEST, message: decoded.error }, 400);
-  }
-
-  try {
-    const { limit, offset } = getPaginationParams(c, 50, 200);
-    const messagesRepo = new ChannelMessagesRepository();
-    const result = await messagesRepo.getByChat(pluginId, decoded.jid, limit, offset);
-    return apiResponse(c, {
-      messages: result.messages,
-      count: result.messages.length,
-      total: result.total,
-    });
-  } catch (error) {
-    return apiError(
-      c,
-      {
-        code: ERROR_CODES.FETCH_FAILED,
-        message: getErrorMessage(error, 'Failed to fetch group messages'),
-      },
-      500
-    );
-  }
-});
-
-/**
- * POST /:id/groups/:groupJid/sync - Trigger on-demand history fetch for a group
- * Result arrives async via messaging-history.set event — check messages endpoint later.
- */
-channelGroupsRoutes.post('/:id/groups/:groupJid/sync', async (c) => {
-  const pluginId = c.req.param('id');
-  const rawGroupJid = c.req.param('groupJid');
-
-  const decoded = decodeGroupJid(rawGroupJid);
-  if (!decoded.ok) {
-    return apiError(c, { code: ERROR_CODES.INVALID_REQUEST, message: decoded.error }, 400);
-  }
-
-  try {
-    const service = getChannelService();
-    const api = service.getChannel(pluginId);
-    if (!hasHistoryFetch(api)) {
-      return apiError(
-        c,
-        { code: ERROR_CODES.INVALID_REQUEST, message: 'Channel does not support history fetch' },
-        501
-      );
-    }
-
-    const count = getIntParam(c, 'count', 50, 1, 50);
-    const sessionId = await api.fetchGroupHistory(decoded.jid, count);
-
-    return apiResponse(
-      c,
-      {
-        status: 'accepted',
-        message: 'History fetch requested — messages will arrive asynchronously via history sync',
-        sessionId,
-        groupJid: decoded.jid,
-      },
-      202
-    );
-  } catch (error) {
-    const msg = getErrorMessage(error, 'Failed to trigger history fetch');
-    const status = msg.includes('Rate limited') ? 429 : 500;
-    return apiError(c, { code: ERROR_CODES.FETCH_FAILED, message: msg }, status);
   }
 });

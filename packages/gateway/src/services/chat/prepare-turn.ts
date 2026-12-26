@@ -9,6 +9,7 @@ import { LOCAL_OWNER_ID } from '../../config/defaults.js';
 import { executionPermissionsRepo } from '../../db/repositories/execution-permissions.js';
 import { ChatRepository } from '../../db/repositories/index.js';
 import type { ChatRequest } from '../../types/index.js';
+import { boundedMapSet, boundedSetAdd } from '../../utils/bounded.js';
 import { truncate } from '../../utils/common.js';
 import { getOrCreateSessionWorkspacePath } from '../../workspace/file-workspace.js';
 import { wsGateway } from '../../ws/server.js';
@@ -17,13 +18,7 @@ import { getWorkspaceContext, type getAgent } from '../agent/service.js';
 import { toAttachmentMeta } from '../conversation-service.js';
 import { getLog } from '../log.js';
 import { buildExecutionSystemPrompt, buildToolCatalog } from './prompt.js';
-import {
-  boundedMapSet,
-  boundedSetAdd,
-  execPermHash,
-  lastExecPermHash,
-  promptInitializedConversations,
-} from './state.js';
+import { execPermHash, lastExecPermHash, promptInitializedConversations } from './state.js';
 
 const log = getLog('Chat');
 

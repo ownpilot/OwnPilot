@@ -4,7 +4,6 @@
  * Covers routes not tested in channels.test.ts:
  * - GET /pairing, GET /:id/qr, GET /:id/users, GET /:id/stats,
  *   GET /:id/groups, GET /:id/groups/:groupJid,
- *   GET /:id/groups/:groupJid/messages, POST /:id/groups/:groupJid/sync,
  *   GET /:id/chats, POST /:id/logout, POST /:id/revoke-owner
  */
 
@@ -394,92 +393,7 @@ describe('Channels Routes — Extended', () => {
 
   // ---- GET /channels/:id/groups/:groupJid/messages ----
 
-  describe('GET /channels/:id/groups/:groupJid/messages', () => {
-    it('returns messages for a valid group JID', async () => {
-      mockChannelMessagesRepo.getByChat.mockResolvedValue({
-        messages: [{ id: 'msg-1', content: 'Hello' }],
-        total: 1,
-      });
-
-      const res = await app.request('/channels/channel.whatsapp/groups/120363001/messages');
-      const json = await res.json();
-      expect(res.status).toBe(200);
-      expect(json.data.messages).toHaveLength(1);
-      expect(json.data.total).toBe(1);
-      expect(json.data.count).toBe(1);
-    });
-
-    it('returns 400 for invalid JID format', async () => {
-      const res = await app.request('/channels/channel.whatsapp/groups/invalid%40g.us/messages');
-      expect(res.status).toBe(400);
-    });
-
-    it('auto-appends @g.us when JID has no @', async () => {
-      mockChannelMessagesRepo.getByChat.mockResolvedValue({ messages: [], total: 0 });
-      await app.request('/channels/channel.whatsapp/groups/120363001/messages');
-      expect(mockChannelMessagesRepo.getByChat).toHaveBeenCalledWith(
-        'channel.whatsapp',
-        '120363001@g.us',
-        expect.any(Number),
-        expect.any(Number)
-      );
-    });
-
-    it('returns 500 when getByChat throws', async () => {
-      mockChannelMessagesRepo.getByChat.mockRejectedValue(new Error('DB error'));
-      const res = await app.request('/channels/channel.whatsapp/groups/120363001/messages');
-      expect(res.status).toBe(500);
-    });
-  });
-
   // ---- POST /channels/:id/groups/:groupJid/sync ----
-
-  describe('POST /channels/:id/groups/:groupJid/sync', () => {
-    it('triggers history sync and returns 202', async () => {
-      const res = await app.request('/channels/channel.whatsapp/groups/120363001/sync', {
-        method: 'POST',
-      });
-      const json = await res.json();
-      expect(res.status).toBe(202);
-      expect(json.data.status).toBe('accepted');
-      expect(json.data.sessionId).toBe('session-abc');
-    });
-
-    it('returns 400 for invalid JID format', async () => {
-      const res = await app.request('/channels/channel.whatsapp/groups/invalid%40g.us/sync', {
-        method: 'POST',
-      });
-      expect(res.status).toBe(400);
-    });
-
-    it('returns 501 when channel does not support history fetch', async () => {
-      const noHistoryApi = {
-        getPlatform: vi.fn(() => 'whatsapp'),
-        getStatus: vi.fn(() => 'connected'),
-      };
-      mockService.getChannel.mockReturnValue(noHistoryApi);
-      const res = await app.request('/channels/channel.whatsapp/groups/120363001/sync', {
-        method: 'POST',
-      });
-      expect(res.status).toBe(501);
-    });
-
-    it('returns 429 when rate limited', async () => {
-      whatsAppApi.fetchGroupHistory.mockRejectedValue(new Error('Rate limited — please wait'));
-      const res = await app.request('/channels/channel.whatsapp/groups/120363001/sync', {
-        method: 'POST',
-      });
-      expect(res.status).toBe(429);
-    });
-
-    it('returns 500 for other errors', async () => {
-      whatsAppApi.fetchGroupHistory.mockRejectedValue(new Error('network failure'));
-      const res = await app.request('/channels/channel.whatsapp/groups/120363001/sync', {
-        method: 'POST',
-      });
-      expect(res.status).toBe(500);
-    });
-  });
 
   // ---- GET /channels/:id/chats ----
 
