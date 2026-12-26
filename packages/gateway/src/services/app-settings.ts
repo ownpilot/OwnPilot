@@ -76,7 +76,10 @@ export async function getConfiguredProviderIds(): Promise<Set<string>> {
   ]);
   return new Set([
     ...apiKeys.map((s) => s.key.slice(API_KEY_PREFIX.length)),
-    ...logins.map((s) => s.key.slice(AUTH_PREFIX.length)),
+    ...logins.map((s) => {
+      const id = s.key.slice(AUTH_PREFIX.length);
+      return getAvailableProviders().find((known) => legacyOAuthProviderId(known) === id) ?? id;
+    }),
   ]);
 }
 

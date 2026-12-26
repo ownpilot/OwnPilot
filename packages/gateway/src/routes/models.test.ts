@@ -363,6 +363,14 @@ describe('Models Routes', () => {
       expect(json.data.features).toContain('chat');
     });
 
+    it.each([
+      ['openai', true],
+      ['anthropic', false],
+    ])('says whether %s has credentials', async (provider, isConfigured) => {
+      const json = await (await app.request(`/models/${provider}`)).json();
+      expect(json.data.isConfigured).toBe(isConfigured);
+    });
+
     it('returns 404 for unknown provider', async () => {
       const res = await app.request('/models/nonexistent');
 

@@ -40,10 +40,7 @@ vi.mock('@ownpilot/core/agent', async (importOriginal) => {
   const original = await importOriginal<Record<string, unknown>>();
   return {
     ...original,
-    getAvailableProviders: vi.fn(() => [
-      { id: 'openai', name: 'OpenAI' },
-      { id: 'anthropic', name: 'Anthropic' },
-    ]),
+    getAvailableProviders: vi.fn(() => ['openai', 'anthropic', 'github-copilot']),
     getDefaultModelForProvider: vi.fn(() => ({ id: 'gpt-4' })),
   };
 });
@@ -154,7 +151,7 @@ describe('Settings Routes', () => {
       expect(json.data.configuredProviders).toContain('openai');
       expect(json.data.configuredProviders).toContain('ollama');
       expect(json.data.demoMode).toBe(false);
-      expect(json.data.availableProviders).toHaveLength(2);
+      expect(json.data.availableProviders).toHaveLength(3);
     });
 
     it('returns demoMode false when only local provider is enabled', async () => {
@@ -546,6 +543,20 @@ describe('Settings Routes', () => {
   // ========================================================================
 
   describe('getDefaultProvider', () => {
+    it.each(['github-copilot', 'GITHUBCOPILOT'])(
+      'uses a provider the owner only signed in to, stored as %s',
+      async (stored) => {
+        const { getDefaultProvider } = await import('./settings.js');
+        mockSettingsRepo.get.mockResolvedValueOnce(null);
+        mockSettingsRepo.getByPrefix.mockImplementation(async (prefix: string) =>
+          prefix === 'provider_auth:' ? [{ key: `provider_auth:${stored}`, value: '{}' }] : []
+        );
+
+        expect(await getDefaultProvider()).toBe('github-copilot');
+        mockSettingsRepo.getByPrefix.mockResolvedValue([]);
+      }
+    );
+
     it('returns saved provider if it has an API key', async () => {
       const { getDefaultProvider } = await import('./settings.js');
       mockSettingsRepo.get.mockResolvedValueOnce('openai');
