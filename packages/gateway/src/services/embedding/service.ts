@@ -22,6 +22,7 @@ import {
  * (attacker-influenceable) memory from driving an oversized token-billed request.
  */
 const MAX_EMBEDDING_INPUT_CHARS = 32_000;
+const MAX_RETRY_AFTER_S = 60;
 import {
   EMBEDDING_MODEL,
   EMBEDDING_DIMENSIONS,
@@ -208,7 +209,7 @@ export class EmbeddingService implements IEmbeddingService {
     }
     const startedAt = performance.now();
 
-    const url = `${baseUrl}/embeddings`;
+    const url = `${baseUrl.replace(/\/+$/, '')}/embeddings`;
     const init: RequestInit = {
       method: 'POST',
       headers: {
@@ -232,7 +233,9 @@ export class EmbeddingService implements IEmbeddingService {
           response.headers.get('retry-after') ?? String(EMBEDDING_RETRY_AFTER_DEFAULT_S),
           10
         );
-        const retryAfter = Number.isNaN(parsed) ? EMBEDDING_RETRY_AFTER_DEFAULT_S : parsed;
+        const retryAfter = Number.isNaN(parsed)
+          ? EMBEDDING_RETRY_AFTER_DEFAULT_S
+          : Math.min(Math.max(0, parsed), MAX_RETRY_AFTER_S);
         log.warn(`Rate limited, retrying after ${retryAfter}s`);
         await sleep(retryAfter * 1000);
         return this.callEmbeddingAPI(inputs, true);

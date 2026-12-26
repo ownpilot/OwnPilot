@@ -190,6 +190,17 @@ describe('SlackChannelAPI', () => {
     });
   });
 
+  it('leaves nothing running after a failed start', async () => {
+    mockWebClient.auth.test.mockResolvedValueOnce({ ok: true, user_id: 'U1' });
+    mockSocketModeClient.start.mockRejectedValueOnce(new Error('socket refused'));
+    const api = await createAPI({ bot_token: 't', signing_secret: 's', app_token: 'xapp' });
+
+    await expect(api.connect()).rejects.toThrow('socket refused');
+
+    expect(mockSocketModeClient.disconnect).toHaveBeenCalledOnce();
+    expect(api.getStatus()).toBe('error');
+  });
+
   // ── Disconnect ──────────────────────────────────────────────────────
 
   describe('disconnect', () => {

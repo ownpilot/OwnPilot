@@ -1026,9 +1026,10 @@ workflowRoutes.post('/:id/run', async (c) => {
   if (!workflow) return notFoundError(c, 'Workflow', id);
 
   // Validate inputs against schema if defined
-  if (workflow.inputSchema && workflow.inputSchema.length > 0 && inputs) {
+  if (workflow.inputSchema && workflow.inputSchema.length > 0) {
+    const providedInputs = inputs ?? {};
     const missing = workflow.inputSchema
-      .filter((p) => p.required && !(p.name in inputs!))
+      .filter((p) => p.required && !(p.name in providedInputs))
       .map((p) => p.name);
     if (missing.length > 0) {
       return apiError(
@@ -1131,11 +1132,12 @@ workflowRoutes.get('/:id/run/:logId', async (c) => {
   }
 
   const userId = LOCAL_OWNER_ID;
+  const workflowId = sanitizeId(c.req.param('id'));
   const logId = sanitizeId(c.req.param('logId'));
 
   const repo = createWorkflowsRepository(userId);
   const log = await repo.getLog(logId);
-  if (!log) return notFoundError(c, 'Workflow log', logId);
+  if (!log || log.workflowId !== workflowId) return notFoundError(c, 'Workflow log', logId);
 
   return apiResponse(c, log);
 });

@@ -71,17 +71,7 @@ export function checkAutonomy(
 
   // Level 1: Assisted - allowedActions bypass approval
   if (level === AutonomyLevel.ASSISTED) {
-    // Check if action is explicitly allowed
-    if (autonomy.allowedActions.includes(actionType)) {
-      return {
-        allowed: true,
-        requiresApproval: false,
-        reason: `Action in allowedActions list`,
-        notify: false,
-      };
-    }
-
-    // Blocked actions are always rejected
+    // Blocked actions are always rejected (checked before allowedActions)
     if (autonomy.blockedActions.includes(actionType)) {
       return {
         allowed: false,
@@ -89,6 +79,16 @@ export function checkAutonomy(
         reason: `Action is permanently blocked`,
         notify: true,
         severity: 'warning',
+      };
+    }
+
+    // Check if action is explicitly allowed
+    if (autonomy.allowedActions.includes(actionType)) {
+      return {
+        allowed: true,
+        requiresApproval: false,
+        reason: `Action in allowedActions list`,
+        notify: false,
       };
     }
 

@@ -680,6 +680,82 @@ describe('TriggerEngine', () => {
   });
 
   // ========================================================================
+  // Regression guards (F26, F27)
+  // ========================================================================
+
+  describe('security and concurrency guards', () => {
+    it('does not let eventPayload overwrite configured action.payload fields (F26)', async () => {
+      let received: Record<string, unknown> | null = null;
+      engine.registerActionHandler('custom', async (payload) => {
+        received = payload;
+        return { success: true };
+      });
+      mockTriggerService.getByEventType.mockResolvedValue([
+        makeTrigger({
+          type: 'event',
+          config: { eventType: 'custom.event' },
+          action: { type: 'custom', payload: { workflowId: 'wf-safe', tool: 'list_notes' } },
+        }),
+      ]);
+
+      await engine.emit('custom.event', {
+        workflowId: 'wf-evil',
+        tool: 'execute_shell',
+        triggerId: 'spoof-id',
+        extra: 'allowed',
+      });
+
+      expect(received).toEqual({
+        workflowId: 'wf-safe',
+        tool: 'list_notes',
+        triggerId: 'trigger-1',
+        triggerName: 'Test Trigger',
+        extra: 'allowed',
+      });
+    });
+
+    it('rejects overlapping manual fireTrigger calls on the same trigger (F27)', async () => {
+      let active = 0;
+      let maxActive = 0;
+      let entered!: () => void;
+      const firstEntered = new Promise<void>((r) => {
+        entered = r;
+      });
+      let release!: () => void;
+      const gate = new Promise<void>((r) => {
+        release = r;
+      });
+
+      engine.registerActionHandler('custom', async () => {
+        active++;
+        maxActive = Math.max(maxActive, active);
+        if (maxActive === 1) entered();
+        await gate;
+        active--;
+        return { success: true };
+      });
+      mockTriggerService.getTrigger.mockResolvedValue(
+        makeTrigger({ action: { type: 'custom', payload: {} } })
+      );
+
+      const p1 = engine.fireTrigger('trigger-1');
+      await firstEntered;
+      const res2 = await engine.fireTrigger('trigger-1');
+      expect(res2.success).toBe(false);
+      expect(res2.error).toMatch(/already executing/i);
+
+      release();
+      const res1 = await p1;
+      expect(res1.success).toBe(true);
+      expect(maxActive).toBe(1);
+
+      // Allows subsequent execution after settlement
+      const res3 = await engine.fireTrigger('trigger-1');
+      expect(res3.success).toBe(true);
+    });
+  });
+
+  // ========================================================================
   // Config defaults
   // ========================================================================
 

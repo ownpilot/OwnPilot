@@ -510,7 +510,8 @@ describe('Provider Routes', () => {
         'fetch',
         vi.fn(async (_url: string) => ({
           ok: true,
-          text: async () => JSON.stringify({ data: [{ id: 'my-model', object: 'model' }] }),
+          text: async () =>
+            JSON.stringify({ data: [null, { id: 7 }, { id: 'my-model', object: 'model' }] }),
         }))
       );
 

@@ -48,6 +48,13 @@ function makeComplete(
   };
 }
 
+/** Clamp requested conversation count to a safe integer in [1, 20]. */
+function parseConversationLimit(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 1
+    ? Math.min(Math.floor(value), 20)
+    : 5;
+}
+
 /** Gather recent conversation text for a user (shared by profile/memory handlers). */
 async function gatherConversationText(
   userId: string,
@@ -175,8 +182,7 @@ export function registerTriggerActionHandlers(triggerEngine: TriggerEngine): voi
   // (always source='ai_inferred', never overwriting user-stated data).
   triggerEngine.registerActionHandler('profile_learn', async (payload) => {
     const userId = (payload.userId as string) ?? 'default';
-    const conversationLimit =
-      typeof payload.conversations === 'number' ? Math.min(payload.conversations, 20) : 5;
+    const conversationLimit = parseConversationLimit(payload.conversations);
     const conversationText = await gatherConversationText(userId, conversationLimit);
 
     const complete = makeComplete(
@@ -202,8 +208,7 @@ export function registerTriggerActionHandlers(triggerEngine: TriggerEngine): voi
   // 'memory_extract' — distill recent conversations into long-term memories.
   triggerEngine.registerActionHandler('memory_extract', async (payload) => {
     const userId = (payload.userId as string) ?? 'default';
-    const limit =
-      typeof payload.conversations === 'number' ? Math.min(payload.conversations, 20) : 5;
+    const limit = parseConversationLimit(payload.conversations);
     const conversationText = await gatherConversationText(userId, limit);
     const { getMemoryEngine } = await import('../services/memory/engine.js');
     const result = await getMemoryEngine().extractFromConversations(

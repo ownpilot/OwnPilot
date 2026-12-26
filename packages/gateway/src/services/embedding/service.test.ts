@@ -481,6 +481,19 @@ describe('EmbeddingService', () => {
       expect(mockFetch).toHaveBeenCalledTimes(2);
     });
 
+    it('waits at most a minute, whatever retry-after says', async () => {
+      mockEmbeddingCacheRepo.lookup.mockResolvedValue(null);
+      mockFetch
+        .mockResolvedValueOnce(mockRateLimitResponse('86400'))
+        .mockResolvedValueOnce(mockFetchResponse([fakeEmbedding()]));
+
+      const promise = service.generateEmbedding('test');
+      await vi.advanceTimersByTimeAsync(61_000);
+
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+      await promise;
+    });
+
     it('throws on second 429 (does not retry forever)', async () => {
       vi.useRealTimers(); // Use real timers to avoid unhandled rejection timing issues
       mockEmbeddingCacheRepo.lookup.mockResolvedValue(null);

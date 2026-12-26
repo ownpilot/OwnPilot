@@ -8,6 +8,7 @@
 import type { Bot } from 'grammy';
 import type { Message, PhotoSize } from 'grammy/types';
 import type { ChannelAttachment } from '@ownpilot/core/channels';
+import { silentCatch } from '@ownpilot/core/utils';
 import { getLog } from '../../../services/log.js';
 
 const log = getLog('TelegramFile');
@@ -59,10 +60,23 @@ async function downloadTelegramFile(
     const token = bot.token;
     const url = `https://api.telegram.org/file/bot${token}/${file.file_path}`;
 
-    const response = await fetch(url);
+    const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
     if (!response.ok) {
       log.warn('Telegram file download failed', { status: response.status, fileId });
       return null;
+    }
+
+    const contentLengthHeader = response.headers.get('content-length');
+    if (contentLengthHeader) {
+      const contentLength = Number.parseInt(contentLengthHeader, 10);
+      if (Number.isFinite(contentLength) && contentLength > MAX_FILE_SIZE) {
+        log.warn('File exceeds size limit (Content-Length)', {
+          size: contentLength,
+          max: MAX_FILE_SIZE,
+        });
+        await response.body?.cancel().catch(silentCatch('telegram.fileDownload.cancel'));
+        return null;
+      }
     }
 
     const arrayBuffer = await response.arrayBuffer();

@@ -652,7 +652,7 @@ export class ExtensionService implements IExtensionService {
   getSystemPromptSectionsForIds(ids: string[]): string[] {
     if (ids.length === 0) return [];
     const idSet = new Set(ids);
-    const enabled = extensionsRepo.getEnabled();
+    const enabled = this.#getActiveEnabled();
     return enabled
       .filter((pkg) => idSet.has(pkg.id))
       .map((pkg) => this.#buildPromptSection(pkg))

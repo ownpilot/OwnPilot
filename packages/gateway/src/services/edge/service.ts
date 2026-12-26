@@ -94,6 +94,10 @@ class EdgeServiceImpl implements IEdgeService {
     const ids = parseTopicIds(topic);
     if (!ids) return;
 
+    if (!payload || typeof payload !== 'object') {
+      log.warn(`Invalid telemetry payload from ${ids.deviceId}: expected object`);
+      return;
+    }
     const data = payload as Record<string, unknown>;
     const sensorId = String(data.sensorId ?? data.sensor_id ?? '');
     const value = data.value;
@@ -126,10 +130,18 @@ class EdgeServiceImpl implements IEdgeService {
     const ids = parseTopicIds(topic);
     if (!ids) return;
 
+    if (!payload || typeof payload !== 'object') {
+      log.warn(`Invalid status payload from ${ids.deviceId}: expected object`);
+      return;
+    }
     const data = payload as Record<string, unknown>;
     const status = String(data.status ?? 'offline') as EdgeDeviceStatus;
 
     const devicesRepo = new EdgeDevicesRepository(ids.userId);
+    if (!(await devicesRepo.getById(ids.deviceId))) {
+      log.warn(`Dropping status update for unknown device ${ids.deviceId}`);
+      return;
+    }
     await devicesRepo.updateStatus(ids.deviceId, status, new Date());
 
     log.info(`Device ${ids.deviceId} status: ${status}`);

@@ -350,6 +350,16 @@ describe('Model Routes', () => {
   // GET /models/:provider
   // ========================================================================
 
+  it.each([
+    ['GET', ''],
+    ['PUT', ''],
+    ['DELETE', ''],
+    ['PATCH', '/toggle'],
+  ])('%s answers 400 to a model ID that cannot be decoded', async (method, suffix) => {
+    const res = await app.request(`/models/openai/%25E0%25A4${suffix}`, { method });
+    expect(res.status).toBe(400);
+  });
+
   describe('GET /models/:provider', () => {
     it('returns all models for a provider', async () => {
       const res = await app.request('/models/openai');

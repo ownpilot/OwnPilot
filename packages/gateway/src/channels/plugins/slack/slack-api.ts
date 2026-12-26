@@ -162,6 +162,16 @@ export class SlackChannelAPI implements ChannelPluginAPI {
       this.emitConnectionEvent('connected');
       log.info(`Slack bot connected as ${authResult.user ?? 'unknown'} (${this.botUserId})`);
     } catch (error) {
+      unregisterSlackWebhookHandler();
+      if (this.socketModeClient) {
+        try {
+          await this.socketModeClient.disconnect();
+        } catch {
+          // Ignore teardown error after failed connect
+        }
+        this.socketModeClient = null;
+      }
+      this.webClient = null;
       this.status = 'error';
       this.emitConnectionEvent('error');
       throw new Error(`Failed to connect Slack bot: ${getErrorMessage(error)}`);
@@ -434,14 +444,15 @@ export class SlackChannelAPI implements ChannelPluginAPI {
 
     return event.files.map((file) => {
       let type: ChannelAttachment['type'] = 'file';
-      if (file.mimetype.startsWith('image/')) type = 'image';
-      else if (file.mimetype.startsWith('audio/')) type = 'audio';
-      else if (file.mimetype.startsWith('video/')) type = 'video';
+      const mimetype = typeof file.mimetype === 'string' ? file.mimetype : '';
+      if (mimetype.startsWith('image/')) type = 'image';
+      else if (mimetype.startsWith('audio/')) type = 'audio';
+      else if (mimetype.startsWith('video/')) type = 'video';
 
       return {
         type,
         url: file.url_private,
-        mimeType: file.mimetype,
+        mimeType: mimetype || 'application/octet-stream',
         filename: file.name,
         size: file.size,
       };

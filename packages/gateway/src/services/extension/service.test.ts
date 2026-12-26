@@ -1085,6 +1085,16 @@ describe('ExtensionService', () => {
       expect(sections[0]).toContain('Skill 1 instructions.');
     });
 
+    it('leaves out an extension whose host requirements are not met', () => {
+      const manifest = makeManifest({
+        system_prompt: 'Needs a tool.',
+        requirements: { env: ['OWNPILOT_TEST_VARIABLE_THAT_IS_NOT_SET'] },
+      } as never);
+      mockRepo.getEnabled.mockReturnValue([{ ...makeRecord({ manifest }), id: 'gated' }]);
+
+      expect(svc.getSystemPromptSectionsForIds(['gated'])).toEqual([]);
+    });
+
     it('returns ownpilot system_prompt for matching ids', () => {
       const manifest = makeManifest({ system_prompt: 'Code helper.' });
       mockRepo.getEnabled.mockReturnValue([{ ...makeRecord({ manifest }), id: 'test-ext' }]);

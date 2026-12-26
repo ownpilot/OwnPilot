@@ -103,6 +103,26 @@ describe('DiscordChannelAPI', () => {
       expect(api.getStatus()).toBe('connected');
     });
 
+    it('closes the client after a failed login, also when closing fails', async () => {
+      const destroy = vi.fn().mockRejectedValue(new Error('close failed'));
+      vi.doMock('discord.js', async (importOriginal) => ({
+        ...(await importOriginal<object>()),
+        Client: class {
+          on = vi.fn();
+          once = vi.fn();
+          login = vi.fn().mockRejectedValue(new Error('bad token'));
+          destroy = destroy;
+        },
+      }));
+      const api = createAPI({ bot_token: 'tok' });
+
+      await expect(api.connect()).rejects.toThrow('bad token');
+
+      expect(destroy).toHaveBeenCalledOnce();
+      expect(api.getStatus()).toBe('error');
+      vi.doUnmock('discord.js');
+    });
+
     it('skips when already connecting (idempotency)', async () => {
       const api = createAPI({ bot_token: 'tok' });
       (api as unknown as { status: string }).status = 'connecting';

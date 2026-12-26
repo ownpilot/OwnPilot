@@ -431,6 +431,22 @@ describe('ApprovalManager', () => {
       expect(result).toBeNull();
     });
 
+    it('asks again above the risk ceiling although an approval is remembered', async () => {
+      const req = await createPendingAction(manager);
+      manager.processDecision({ actionId: req.action.id, decision: 'approve', remember: true });
+
+      mockedAssessRisk.mockReturnValueOnce(makeRisk({ score: 95, requiresApproval: false }));
+      const result = await manager.requestApproval(
+        'user-1',
+        'tool_execution',
+        'some_tool',
+        'Again',
+        {}
+      );
+
+      expect(result?.action.status).toBe('pending');
+    });
+
     it('should emit action:auto_approved when remembered approve decision is used', async () => {
       const req = await createPendingAction(manager);
       manager.processDecision({

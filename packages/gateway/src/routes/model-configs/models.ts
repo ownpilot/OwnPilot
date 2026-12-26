@@ -168,13 +168,28 @@ modelRoutes.get('/:provider', async (c) => {
   return apiResponse(c, models);
 });
 
+function decodeModelId(raw: string): string | null {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * GET /api/v1/models/:provider/:model - Get single model
  */
 modelRoutes.get('/:provider/:model', async (c) => {
   const userId = LOCAL_OWNER_ID;
   const providerId = c.req.param('provider');
-  const modelId = decodeURIComponent(c.req.param('model'));
+  const modelId = decodeModelId(c.req.param('model'));
+  if (modelId === null) {
+    return apiError(
+      c,
+      { code: ERROR_CODES.INVALID_INPUT, message: 'Invalid model ID encoding' },
+      400
+    );
+  }
 
   const model = (await getMergedModels(userId)).find(
     (m) => m.providerId === providerId && m.modelId === modelId
@@ -193,7 +208,14 @@ modelRoutes.get('/:provider/:model', async (c) => {
 modelRoutes.put('/:provider/:model', async (c) => {
   const userId = LOCAL_OWNER_ID;
   const providerId = c.req.param('provider');
-  const modelId = decodeURIComponent(c.req.param('model'));
+  const modelId = decodeModelId(c.req.param('model'));
+  if (modelId === null) {
+    return apiError(
+      c,
+      { code: ERROR_CODES.INVALID_INPUT, message: 'Invalid model ID encoding' },
+      400
+    );
+  }
 
   const body = await c.req.json<UpdateModelConfigInput>().catch(() => null);
   if (!body) {
@@ -236,7 +258,14 @@ modelRoutes.put('/:provider/:model', async (c) => {
 modelRoutes.delete('/:provider/:model', async (c) => {
   const userId = LOCAL_OWNER_ID;
   const providerId = c.req.param('provider');
-  const modelId = decodeURIComponent(c.req.param('model'));
+  const modelId = decodeModelId(c.req.param('model'));
+  if (modelId === null) {
+    return apiError(
+      c,
+      { code: ERROR_CODES.INVALID_INPUT, message: 'Invalid model ID encoding' },
+      400
+    );
+  }
 
   const existingModel = (await getMergedModels(userId)).find(
     (m) => m.providerId === providerId && m.modelId === modelId
@@ -272,7 +301,14 @@ modelRoutes.delete('/:provider/:model', async (c) => {
 modelRoutes.patch('/:provider/:model/toggle', async (c) => {
   const userId = LOCAL_OWNER_ID;
   const providerId = c.req.param('provider');
-  const modelId = decodeURIComponent(c.req.param('model'));
+  const modelId = decodeModelId(c.req.param('model'));
+  if (modelId === null) {
+    return apiError(
+      c,
+      { code: ERROR_CODES.INVALID_INPUT, message: 'Invalid model ID encoding' },
+      400
+    );
+  }
 
   const body = await c.req.json<{ enabled: boolean }>().catch(() => null);
   if (!body) {

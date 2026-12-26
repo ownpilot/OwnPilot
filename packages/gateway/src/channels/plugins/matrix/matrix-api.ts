@@ -78,7 +78,7 @@ export class MatrixChannelAPI implements ChannelPluginAPI {
 
   constructor(config: Record<string, unknown>, pluginId: string) {
     this.config = {
-      homeserver_url: String(config.homeserver_url ?? '').replace(/\/$/, ''),
+      homeserver_url: String(config.homeserver_url ?? '').replace(/\/+$/, ''),
       access_token: String(config.access_token ?? ''),
       user_id: String(config.user_id ?? ''),
       auto_join: config.auto_join !== false,

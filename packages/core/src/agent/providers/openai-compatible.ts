@@ -456,8 +456,11 @@ export class OpenAICompatibleProvider implements IProvider {
         return this.getModels();
       }
 
-      const data = (await response.json()) as { data?: Array<{ id: string }> };
-      const models = data.data?.map((m) => m.id) ?? [];
+      const data = (await response.json()) as { data?: Array<{ id?: unknown } | null> };
+      const models =
+        data.data
+          ?.map((m) => (m && typeof m.id === 'string' && m.id ? m.id : null))
+          .filter((id): id is string => id !== null) ?? [];
 
       return ok(models);
     } catch {

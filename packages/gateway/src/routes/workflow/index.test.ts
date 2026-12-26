@@ -1367,6 +1367,22 @@ describe('Workflow Routes', () => {
       expect(json.error.message).toContain('email');
     });
 
+    it('returns 400 when a workflow with required inputs is run without a body', async () => {
+      process.env.ADMIN_KEY = 'secret-key';
+      mockRepo.get.mockResolvedValue({
+        ...sampleWorkflow,
+        inputSchema: [{ name: 'email', required: true }],
+      });
+
+      const res = await app.request('/workflows/wf-1/run', {
+        method: 'POST',
+        headers: { 'X-API-Key': 'secret-key' },
+      });
+
+      expect(res.status).toBe(400);
+      expect((await res.json()).error.message).toContain('email');
+    });
+
     it('accepts X-Admin-Key as an alternative to X-API-Key', async () => {
       process.env.ADMIN_KEY = 'secret-key';
       mockRepo.get.mockResolvedValue(null);
@@ -1427,6 +1443,17 @@ describe('Workflow Routes', () => {
       expect(res.status).toBe(404);
       const json = await res.json();
       expect(json.error.code).toBe('NOT_FOUND');
+    });
+
+    it('returns 404 for the log of another workflow', async () => {
+      process.env.ADMIN_KEY = 'secret-key';
+      mockRepo.getLog.mockResolvedValue({ ...sampleLog, workflowId: 'wf-other' });
+
+      const res = await app.request('/workflows/wf-1/run/wflog-1', {
+        headers: { 'X-API-Key': 'secret-key' },
+      });
+
+      expect(res.status).toBe(404);
     });
 
     it('returns log data when found with valid key', async () => {

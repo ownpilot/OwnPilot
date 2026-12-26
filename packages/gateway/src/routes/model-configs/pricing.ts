@@ -55,14 +55,18 @@ interface ModelsDevProvider {
   models: Record<string, ModelsDevModel>;
 }
 
+const MODELS_DEV_SYNC_TIMEOUT_MS = 15_000;
+
 /**
  * POST /api/v1/sync - Sync models from models.dev API
  * Updates pricing and adds new models while preserving user disabled state
  */
 pricingRoutes.post('/sync', async (c) => {
   try {
-    // Fetch models.dev API
-    const response = await fetch(MODELS_DEV_API_URL);
+    // Fetch models.dev API with a bounded timeout
+    const response = await fetch(MODELS_DEV_API_URL, {
+      signal: AbortSignal.timeout(MODELS_DEV_SYNC_TIMEOUT_MS),
+    });
     if (!response.ok) {
       return apiError(
         c,

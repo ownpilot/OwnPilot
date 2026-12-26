@@ -491,7 +491,7 @@ providerRoutes.post('/providers/:id/discover-models', async (c) => {
     ]);
 
     for (const model of modelList) {
-      if (!model.id) continue;
+      if (!model || typeof model.id !== 'string' || !model.id) continue;
       const isNew = !known.has(model.id);
 
       // Create a readable display name from model ID

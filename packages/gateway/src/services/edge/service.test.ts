@@ -785,12 +785,27 @@ describe('EdgeService MQTT callbacks', () => {
       mockDevicesRepo.updateStatus.mockResolvedValue(undefined);
 
       await statusCallback('ownpilot/user-1/devices/dev-1/status', { status: 'offline' });
+      // Fire-and-forget handler (ownership lookup, update) — flush it.
+      await new Promise((resolve) => setTimeout(resolve, 0));
 
       expect(mockWsBroadcast).toHaveBeenCalledWith('data:changed', {
         entity: 'edge-device',
         action: 'updated',
         id: 'dev-1',
       });
+    });
+
+    it.each([
+      ['a device that is not registered', { status: 'online' }, null],
+      ['a payload that is not an object', null, makeDevice()],
+    ])('drops the status of %s', async (_case, payload, device) => {
+      mockDevicesRepo.getById.mockResolvedValue(device);
+
+      await statusCallback('ownpilot/user-1/devices/dev-1/status', payload);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(mockDevicesRepo.updateStatus).not.toHaveBeenCalled();
+      expect(mockWsBroadcast).not.toHaveBeenCalled();
     });
 
     it('does nothing when topic cannot be parsed', async () => {

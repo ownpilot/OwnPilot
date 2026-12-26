@@ -55,6 +55,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Event data no longer overrides what a trigger is configured to do**: a field of the trigger's action, such as the workflow or tool to run, wins over a field of the same name in the event.
+- **A trigger fired by hand does not run twice at the same time**.
+- **Approvals**: a remembered approval no longer covers an action at the highest risk, and a blocked action stays blocked when it is also in the allowed list.
+- **Workflow API**: a run without a body is refused when inputs are required, and a run log is only found under its own workflow.
+- **Channels**: a failed Slack or Discord connection leaves nothing running; Telegram downloads have a time limit and stop early when the file is too large.
+- **Skills whose requirements are not met** no longer reach the prompt when selected for a request.
 - **Local code execution says when the time was up**: a second timer could end the process first, and the result then gave no reason.
 - Settings > Providers: the base URL and the provider type you set are used for every model call. They were stored and shown, but requests went to the address in the catalog. **Check your providers:** a base URL that was saved earlier takes effect now. If it cannot be read, the call fails instead of going to the provider itself, and a private address needs `OWNPILOT_ALLOW_LOCAL_LLM_URL=true`.
 - The search in memories and the CLI bot use the base URL of the OpenAI provider as well. An OpenAI key of its own in the Config Center keeps its own address.

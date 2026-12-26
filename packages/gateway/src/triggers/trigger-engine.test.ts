@@ -1132,7 +1132,7 @@ describe('TriggerEngine', () => {
       );
     });
 
-    it('event payload overrides action payload on conflict', async () => {
+    it('event payload does not override the configured action payload', async () => {
       const chatFn = vi.fn(async () => 'ok');
       engine.setChatHandler(chatFn);
 
@@ -1147,7 +1147,7 @@ describe('TriggerEngine', () => {
 
       expect(chatFn).toHaveBeenCalledWith(
         'action-prompt',
-        expect.objectContaining({ source: 'event-override' })
+        expect.objectContaining({ source: 'action' })
       );
     });
   });

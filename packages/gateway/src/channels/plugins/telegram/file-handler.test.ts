@@ -39,10 +39,11 @@ function createMockBot(
   };
 }
 
-function createFetchResponse(buffer: Buffer, ok = true, status = 200) {
+function createFetchResponse(buffer: Buffer, ok = true, status = 200, contentLength?: number) {
   return {
     ok,
     status,
+    headers: new Headers(contentLength ? { 'content-length': String(contentLength) } : {}),
     arrayBuffer: vi
       .fn()
       .mockResolvedValue(
@@ -243,6 +244,18 @@ describe('Telegram File Handler', () => {
       const result = await downloadTelegramAttachments(bot as never, msg as never);
 
       expect(result).toHaveLength(0);
+    });
+
+    it('does not download a file whose Content-Length exceeds the limit', async () => {
+      const bot = createMockBot({ file_path: 'photos/test.jpg', file_size: undefined });
+      const response = createFetchResponse(Buffer.from('x'), true, 200, MAX_FILE_SIZE + 1);
+      mockFetch.mockResolvedValueOnce(response);
+
+      const msg = makeMessage({ photo: [makePhoto()] });
+      const result = await downloadTelegramAttachments(bot as never, msg as never);
+
+      expect(result).toHaveLength(0);
+      expect(response.arrayBuffer).not.toHaveBeenCalled();
     });
 
     it('should log warning for post-download buffer exceeding limit', async () => {

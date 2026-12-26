@@ -105,6 +105,27 @@ describe('checkAutonomy', () => {
       expect(result.notify).toBe(true);
     });
 
+    it('blocks actions present in both allowedActions and blockedActions (F29)', () => {
+      const ctx = createMockContext({
+        autonomy: createMockAutonomy({
+          level: AutonomyLevel.ASSISTED,
+          allowedActions: ['delete_data'],
+          blockedActions: ['delete_data'],
+        }),
+      });
+
+      const result = checkAutonomy(
+        ctx,
+        'tool_execution' as ActionCategory,
+        'delete_data',
+        'Delete data'
+      );
+
+      expect(result.allowed).toBe(false);
+      expect(result.requiresApproval).toBe(false);
+      expect(result.notify).toBe(true);
+    });
+
     it('requires approval for actions not in allowedActions', () => {
       const ctx = createMockContext({
         autonomy: createMockAutonomy({ level: AutonomyLevel.ASSISTED }),

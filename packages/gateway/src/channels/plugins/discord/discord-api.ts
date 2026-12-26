@@ -173,6 +173,14 @@ export class DiscordChannelAPI implements ChannelPluginAPI {
 
       await this.client.login(this.config.bot_token);
     } catch (error) {
+      if (this.client) {
+        try {
+          await this.client.destroy();
+        } catch {
+          // Ignore teardown error after failed connect
+        }
+        this.client = null;
+      }
       this.status = 'error';
       this.emitConnectionEvent('error');
       throw new Error(`Failed to connect Discord bot: ${getErrorMessage(error)}`);
@@ -183,7 +191,7 @@ export class DiscordChannelAPI implements ChannelPluginAPI {
     if (!this.client) return;
 
     try {
-      this.client.destroy();
+      await this.client.destroy();
       this.client = null;
       this.status = 'disconnected';
       this.emitConnectionEvent('disconnected');

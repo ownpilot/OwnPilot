@@ -159,10 +159,10 @@ export class ApprovalManager extends EventEmitter {
       return null; // No approval needed
     }
 
-    // Check for remembered decision
+    // Check for remembered decision (never bypass absolute risk ceiling >= 95)
     const decisionKey = `${userId}:${category}:${actionType}`;
     const remembered = this.rememberedDecisions.get(decisionKey);
-    if (remembered?.decision === 'approve') {
+    if (remembered?.decision === 'approve' && risk.score < 95) {
       this.logAutoApproval(userId, category, actionType, description, params, risk);
       return null;
     }

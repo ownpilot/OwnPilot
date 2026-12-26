@@ -787,10 +787,10 @@ export class TriggerEngine {
     const startTime = Date.now();
 
     try {
-      // Merge event payload with action payload
+      // Merge event payload with action payload (configured action fields win over event data)
       const basePayload = {
-        ...trigger.action.payload,
         ...(eventPayload ?? {}),
+        ...trigger.action.payload,
         triggerId: trigger.id,
         triggerName: trigger.name,
       };
@@ -942,6 +942,11 @@ export class TriggerEngine {
       return { success: false, error: 'Trigger is disabled' };
     }
 
+    if (this.executingTriggers.has(trigger.id)) {
+      return { success: false, error: 'Trigger is already executing' };
+    }
+    this.executingTriggers.add(trigger.id);
+
     const startTime = Date.now();
 
     try {
@@ -1006,6 +1011,9 @@ export class TriggerEngine {
         error: errorMessage,
       });
       return { success: false, error: errorMessage };
+    } finally {
+      this.lastSettledSeq.set(trigger.id, ++this.settleSeq);
+      this.executingTriggers.delete(trigger.id);
     }
   }
 }
