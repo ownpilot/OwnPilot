@@ -91,7 +91,9 @@ function domainOf(address: string): string {
 
 /** Relaxed (DMARC-style) alignment: same domain, or one is a subdomain of the other. */
 function isAligned(authDomain: string, fromDomain: string): boolean {
-  if (!authDomain || !fromDomain || !authDomain.includes('.')) return false;
+  if (!authDomain || !fromDomain || !authDomain.includes('.') || !fromDomain.includes('.')) {
+    return false;
+  }
   return (
     authDomain === fromDomain ||
     fromDomain.endsWith(`.${authDomain}`) ||

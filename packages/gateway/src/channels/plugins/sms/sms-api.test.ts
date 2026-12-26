@@ -1,0 +1,39 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { SmsChannelAPI } from './sms-api.js';
+
+describe('SmsChannelAPI', () => {
+  const originalFetch = globalThis.fetch;
+  let capturedUrls: string[] = [];
+
+  beforeEach(() => {
+    capturedUrls = [];
+    globalThis.fetch = vi.fn(async (input: string | URL | Request) => {
+      capturedUrls.push(String(input));
+      return new Response(JSON.stringify({ sid: 'SM123' }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as typeof fetch;
+  });
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  it('URL-encodes account_sid in connect and sendMessage Twilio requests', async () => {
+    const rawSid = 'AC123/../../other?x=1';
+    const encoded = encodeURIComponent(rawSid);
+    const api = new SmsChannelAPI(
+      { account_sid: rawSid, auth_token: 'tok', from_number: '+15550001111' },
+      'channel.sms'
+    );
+
+    await api.connect();
+    await api.sendMessage({ platformChatId: '+15550002222', text: 'hello' } as never);
+
+    expect(capturedUrls[0]).toBe(`https://api.twilio.com/2010-04-01/Accounts/${encoded}.json`);
+    expect(capturedUrls[1]).toBe(
+      `https://api.twilio.com/2010-04-01/Accounts/${encoded}/Messages.json`
+    );
+  });
+});

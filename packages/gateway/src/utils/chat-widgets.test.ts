@@ -502,4 +502,10 @@ describe('flattenChatWidgetsToText regressions', () => {
     expect(multi.trim().split(nl)).toHaveLength(3);
     expect(multi).toContain('| multi line | x |');
   });
+
+  it('preserves widgets inside an unclosed fenced code block', () => {
+    const input = 'Example:\n```xml\n<widget name="callout" data=\'{"title":"demo"}\' />';
+    expect(normalizeChatWidgets(input)).toBe(input);
+    expect(flattenChatWidgetsToText(input)).toBe(input);
+  });
 });

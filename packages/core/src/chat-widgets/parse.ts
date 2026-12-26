@@ -137,7 +137,15 @@ function parseTagAttributes(source: string): Record<string, string> {
 
     let value = '';
     if (attrName === 'data' && quote === "'" && /^[\s]*[\[{]/.test(source.slice(index))) {
-      const closingQuote = source.lastIndexOf(quote);
+      const jsonStart = index + (source.slice(index).match(/^\s*/)?.[0].length ?? 0);
+      const balanced = readBalancedAttributeValue(source, jsonStart);
+      let closingQuote = -1;
+      if (balanced) {
+        let after = balanced.nextIndex;
+        while (/\s/.test(source[after] ?? '')) after += 1;
+        if (source[after] === quote) closingQuote = after;
+      }
+      if (closingQuote < 0) closingQuote = source.lastIndexOf(quote);
       if (closingQuote >= index) {
         value = source.slice(index, closingQuote);
         index = closingQuote;

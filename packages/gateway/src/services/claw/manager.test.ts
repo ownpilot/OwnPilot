@@ -2049,6 +2049,52 @@ describe('ClawManager', () => {
       expect(reasons).toEqual(['budget_exceeded']);
     });
 
+    it('single-shot paused mid-cycle stays paused instead of completing', async () => {
+      const reasons = captureStopEvents();
+      setupRepo(makeConfig({ mode: 'single-shot' }));
+      cancellableCycle();
+
+      const starting = manager.startClaw('claw-1', 'user-1');
+      await flush();
+      expect(await manager.pauseClaw('claw-1', 'user-1')).toBe(true);
+      const session = await starting;
+
+      expect(session.state).toBe('paused');
+      expect(manager.getSession('claw-1')).toBe(session);
+      expect(reasons).toEqual([]);
+    });
+
+    it.each(['pause', 'pause and resume at once', 'escalation'])(
+      'single-shot runs again and completes after a %s',
+      async (how) => {
+        const reasons = captureStopEvents();
+        setupRepo(makeConfig({ mode: 'single-shot' }));
+        cancellableCycle();
+        const starting = manager.startClaw('claw-1', 'user-1');
+        await flush();
+
+        if (how === 'escalation') {
+          await manager.requestEscalation('claw-1', {
+            id: 'esc-1',
+            type: 'budget_increase',
+            reason: 'More',
+            requestedAt: new Date(),
+          });
+        } else {
+          await manager.pauseClaw('claw-1', 'user-1');
+        }
+        if (how !== 'pause and resume at once') await starting;
+        expect(reasons).toEqual([]);
+
+        const before = mockRunCycle.mock.calls.length;
+        mockRunCycle.mockResolvedValue(makeCycleResult());
+        if (how === 'escalation') await manager.approveEscalation('claw-1');
+        else await manager.resumeClaw('claw-1', 'user-1');
+        await vi.waitFor(() => expect(reasons).toEqual(['completed']), { timeout: 3000 });
+        expect(mockRunCycle.mock.calls.length).toBe(before + 1);
+      }
+    );
+
     it('overlapping stops of one claw run the teardown once', async () => {
       const reasons = captureStopEvents();
       const repo = setupRepo(makeConfig({ mode: 'interval', intervalMs: 60_000 }));

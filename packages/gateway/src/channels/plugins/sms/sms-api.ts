@@ -48,15 +48,13 @@ export class SmsChannelAPI implements ChannelPluginAPI {
 
     // Validate credentials by checking account info
     try {
-      const res = await fetch(
-        `https://api.twilio.com/2010-04-01/Accounts/${this.accountSid}.json`,
-        {
-          headers: {
-            Authorization: `Basic ${Buffer.from(`${this.accountSid}:${this.authToken}`).toString('base64')}`,
-          },
-          signal: AbortSignal.timeout(10_000),
-        }
-      );
+      const encodedSid = encodeURIComponent(this.accountSid);
+      const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${encodedSid}.json`, {
+        headers: {
+          Authorization: `Basic ${Buffer.from(`${this.accountSid}:${this.authToken}`).toString('base64')}`,
+        },
+        signal: AbortSignal.timeout(10_000),
+      });
 
       if (!res.ok) {
         this.status = 'error';
@@ -86,8 +84,9 @@ export class SmsChannelAPI implements ChannelPluginAPI {
     const body = message.text.slice(0, SMS_MAX_BODY_LENGTH);
 
     try {
+      const encodedSid = encodeURIComponent(this.accountSid);
       const res = await fetch(
-        `https://api.twilio.com/2010-04-01/Accounts/${this.accountSid}/Messages.json`,
+        `https://api.twilio.com/2010-04-01/Accounts/${encodedSid}/Messages.json`,
         {
           method: 'POST',
           headers: {

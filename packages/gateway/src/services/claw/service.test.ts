@@ -390,5 +390,16 @@ describe('ClawService authorization', () => {
 
       expect(result).toBe(true);
     });
+
+    it('refuses to stop or delete a running claw owned by another user', async () => {
+      mockIsRunning.mockReturnValue(true);
+      mockGetById.mockResolvedValue(null);
+
+      const result = await service.deleteClaw('victim-claw', 'attacker-user');
+
+      expect(result).toBe(false);
+      expect(mockStopClaw).not.toHaveBeenCalled();
+      expect(mockDelete).not.toHaveBeenCalled();
+    });
   });
 });

@@ -11,10 +11,10 @@ const INVALID_WIDGET = {
   tone: 'warning',
 };
 
-/** Rewrite a message outside its fenced code blocks, which stay as they are. */
+/** Rewrite a message outside its fenced code blocks (including unclosed ones), which stay as they are. */
 function mapOutsideCode(content: string, rewrite: (text: string) => string): string {
   return content
-    .split(/(```[\s\S]*?```)/)
+    .split(/(```[\s\S]*?(?:```|$))/)
     .map((part, index) => (index % 2 === 1 ? part : rewrite(part)))
     .join('');
 }

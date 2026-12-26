@@ -87,7 +87,13 @@ describe('splitChatWidgets', () => {
 
   it('reads data that is closed twice', () => {
     expect(widgets(`<callout data='{"title":"T","body":"B"}'' /> it's`)).toEqual([
-      { name: 'callout', data: { title: 'T', body: 'B', tone: 'info' } },
+      { name: 'callout', data: { title: 'T', body: 'B' } },
+    ]);
+  });
+
+  it('reads single-quoted data containing an apostrophe before single-quoted name', () => {
+    expect(widgets(`<widget data='{"title":"Don't break"}' name='callout' />`)).toEqual([
+      { name: 'callout', data: { title: "Don't break" } },
     ]);
   });
 

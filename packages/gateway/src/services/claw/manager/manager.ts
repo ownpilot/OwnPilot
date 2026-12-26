@@ -411,23 +411,8 @@ export class ClawManager {
 
     // Schedule first cycle based on mode
     if (config.mode === 'single-shot') {
-      const run = async () => {
-        await this.executeCycle(clawId);
-        // Shutdown aborts the cycle; leave the session as it is so boot resumes it.
-        if (this.shuttingDown) return;
-        await this.stopClawInternal(clawId, managed, 'completed');
-      };
-      if (background) {
-        run().catch(async (err) => {
-          log.error(`[${clawId}] Single-shot run failed: ${getErrorMessage(err)}`);
-          managed.session.lastCycleError = getErrorMessage(err);
-          await this.stopClawInternal(clawId, managed, 'failed').catch((stopErr) => {
-            log.error(`[${clawId}] Failed to stop after error: ${getErrorMessage(stopErr)}`);
-          });
-        });
-      } else {
-        await run();
-      }
+      if (background) void this.runSingleShotSafely(clawId, managed);
+      else await this.runSingleShot(clawId, managed);
     } else {
       this.scheduleNext(clawId, managed);
     }
@@ -948,22 +933,7 @@ export class ClawManager {
     if (['running', 'waiting'].includes(managed.session.state) && !managed.cycleInProgress) {
       managed.session.state = config.mode === 'event' ? 'waiting' : 'running';
 
-      if (config.mode === 'single-shot') {
-        this.clearScheduling(managed);
-        managed.timer = setTimeout(() => {
-          this.executeCycle(clawId)
-            .then(async () => {
-              if (this.claws.has(clawId)) {
-                await this.stopClawInternal(clawId, managed, 'completed');
-              }
-            })
-            .catch((err) => {
-              log.error(`Single-shot config update cycle error: ${getErrorMessage(err)}`);
-            });
-        }, 0);
-      } else {
-        this.scheduleNext(clawId, managed);
-      }
+      this.scheduleNext(clawId, managed);
 
       this.persistSession(clawId, managed).catch((err) => {
         log.warn(
@@ -1273,7 +1243,47 @@ export class ClawManager {
     return shouldStopImpl(managed, result);
   }
 
+  /** One cycle, and then the claw is done: also after a pause or a decision of the operator. */
+  private async runSingleShot(clawId: string, managed: ManagedClaw): Promise<void> {
+    await this.executeCycle(clawId);
+    // A shutdown, a pause or a request to the operator is not the end, nor is a cycle that a pause
+    // aborted when the claw was resumed since: its timer starts the next one.
+    if (
+      !managed.timer &&
+      !this.shuttingDown &&
+      this.claws.get(clawId) === managed &&
+      this.isSchedulableState(managed.session.state)
+    ) {
+      await this.stopClawInternal(clawId, managed, 'completed');
+    }
+  }
+
+  private async runSingleShotSafely(clawId: string, managed: ManagedClaw): Promise<void> {
+    try {
+      await this.runSingleShot(clawId, managed);
+    } catch (err) {
+      log.error(`[${clawId}] Single-shot run failed: ${getErrorMessage(err)}`);
+      managed.session.lastCycleError = getErrorMessage(err);
+      await this.stopClawInternal(clawId, managed, 'failed').catch((stopErr) => {
+        log.error(`[${clawId}] Failed to stop after error: ${getErrorMessage(stopErr)}`);
+      });
+    }
+  }
+
   private scheduleNext(clawId: string, managed: ManagedClaw): void {
+    if (managed.session.config.mode === 'single-shot') {
+      this.clearScheduling(managed);
+      // A cycle that was aborted by a pause may still be ending.
+      managed.timer = setTimeout(
+        () => {
+          managed.timer = null;
+          if (managed.cycleInProgress) this.scheduleNext(clawId, managed);
+          else void this.runSingleShotSafely(clawId, managed);
+        },
+        managed.cycleInProgress ? 100 : 0
+      );
+      return;
+    }
     scheduleNextImpl(clawId, managed, this.executeCycleBound);
   }
 

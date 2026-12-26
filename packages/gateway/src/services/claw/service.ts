@@ -154,19 +154,17 @@ export class ClawServiceImpl implements IClawService {
   }
 
   async deleteClaw(clawId: string, userId: string): Promise<boolean> {
+    // Verify ownership before stopping — manager lookups are by clawId only, so
+    // stopping first would let another user interrupt a running claw.
+    const repo = getClawsRepository();
+    const config = await repo.getById(clawId, userId);
+    if (!config) return false;
+    const workspaceId = config.workspaceId;
+
     const manager = getClawManager();
     if (manager.isRunning(clawId)) {
       await manager.stopClaw(clawId, userId);
     }
-
-    // Capture workspaceId BEFORE delete so we can clean disk after the row is
-    // gone. Workspace dirs can hold installed packages, scripts, .claw/
-    // directives, and arbitrary files a runaway claw wrote — leaving them
-    // around after delete is a real disk leak (especially for users who
-    // create+delete claws in CI/automation).
-    const repo = getClawsRepository();
-    const config = await repo.getById(clawId, userId);
-    const workspaceId = config?.workspaceId;
 
     const deleted = await repo.delete(clawId, userId);
     if (!deleted) return false;

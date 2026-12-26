@@ -29,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- Deleting a claw checks who owns it before it stops the claw.
+- The email webhook no longer accepts a sender of a bare top-level domain, such as `admin@com`, because any other domain passed its check.
 - The workflow copilot no longer sends the token or password of an HTTP Request node to the model, and an exported workflow file no longer holds them. Values that are `{{templates}}` stay. Secrets typed into headers, a body, tool arguments or variables are still in both. An imported workflow needs its secrets typed in again; the editor names the HTTP nodes.
 - A workflow node whose output alias was the id of an approval node made the workflow skip that approval.
 - When an approval could not be asked for, a workflow with an error handler that continues ran the nodes after it. They are skipped now.
@@ -53,6 +55,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A single-shot claw that was paused, or that asked for a decision, was marked as completed. It stays paused now, and runs when you resume it or answer; it used to say `Running` forever without doing anything.
+- Widgets in a code block that is not closed yet stay as they are, and an apostrophe in the data of a widget no longer breaks it.
 - Claws page: the buttons for the number of LLM slots work. They sent their request to the wrong address.
 - Claws page: selecting a card with its checkbox no longer opens it, and a key press on a button of a row no longer does either. The list can deny an escalation, a paused claw can be stopped, and the actions of the list can be reached with the keyboard and on touch screens.
 - A cloned claw keeps the limits and the priority of the original. A bulk action that failed for some claws says so.
