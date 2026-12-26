@@ -718,6 +718,12 @@ export class ClawManager {
     const repo = getClawsRepository();
     await repo.appendToInbox(clawId, steerMsg);
 
+    // Re-check ownership and state after the await: pausing, stopping, or
+    // escalating during the DB write must prevent aborting or scheduling.
+    if (this.claws.get(clawId) !== managed || !this.isSchedulableState(managed.session.state)) {
+      return false;
+    }
+
     this.emitEvent('claw.progress', { clawId, message: 'Steer received — redirecting' });
 
     if (managed.cycleInProgress) {

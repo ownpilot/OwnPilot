@@ -69,6 +69,11 @@ export function createSmsWebhookRoute(): Hono {
  */
 export async function handleSmsWebhook(c: Context): Promise<Response> {
   try {
+    if (!hasChannelService()) {
+      log.error('ChannelService not available');
+      return c.text('Service Unavailable', 503);
+    }
+
     const channelService = getChannelService();
     const api = channelService.getChannel('channel.sms') as SmsChannelAPI | undefined;
 

@@ -2064,6 +2064,23 @@ describe('ClawManager', () => {
       expect(reasons).toEqual([]);
     });
 
+    it('steerClaw returns false without scheduling if paused during appendToInbox', async () => {
+      const repo = setupRepo(makeConfig({ mode: 'interval', intervalMs: 60_000 }));
+      const gate = deferred();
+      repo.appendToInbox.mockImplementationOnce(async () => {
+        await gate.promise;
+      });
+      await manager.startClaw('claw-1', 'user-1');
+
+      const steering = manager.steerClaw('claw-1', 'user-1', 'redirect');
+      await manager.pauseClaw('claw-1', 'user-1');
+      gate.resolve();
+
+      expect(await steering).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(mockRunCycle).not.toHaveBeenCalled();
+    });
+
     it.each(['pause', 'pause and resume at once', 'escalation'])(
       'single-shot runs again and completes after a %s',
       async (how) => {
