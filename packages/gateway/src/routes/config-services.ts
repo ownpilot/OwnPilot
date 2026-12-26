@@ -26,9 +26,9 @@ import {
   ERROR_CODES,
   sanitizeId,
   notFoundError,
-  maskSecret,
   getErrorMessage,
 } from './helpers.js';
+import { dropMasked, maskEntryData } from '../utils/config-secrets.js';
 import { wsGateway } from '../ws/server.js';
 import {
   normalizeAndValidateEntryData,
@@ -57,33 +57,15 @@ function normalizeRequiredBy(
 }
 
 /**
- * Detect if a value looks like it was masked by maskSecret().
- * Matches patterns like "abcd...wxyz" or "****".
- */
-function isMaskedValue(value: string): boolean {
-  if (value === '****') return true;
-  // Matches: 4 chars + "..." + 4 chars (total 11 chars)
-  if (/^.{4}\.\.\..{4}$/.test(value)) return true;
-  return false;
-}
-
-/**
- * Sanitize an entry's data by masking fields with type='secret' in the schema.
+ * Sanitize an entry's data by masking its secrets.
  * Returns a new object with masked values and metadata about secret fields.
  */
 function sanitizeEntry(entry: ConfigEntry, schema: ConfigFieldDefinition[]) {
   const secretFields = schema.filter((f) => f.type === 'secret').map((f) => f.name);
 
-  const maskedData: Record<string, unknown> = { ...entry.data };
-  for (const field of secretFields) {
-    if (maskedData[field] !== undefined && maskedData[field] !== null && maskedData[field] !== '') {
-      maskedData[field] = maskSecret(maskedData[field]);
-    }
-  }
-
   return {
     ...entry,
-    data: maskedData,
+    data: maskEntryData(entry.data, schema),
     hasSecrets: secretFields.length > 0,
     secretFields,
   };
@@ -397,19 +379,8 @@ configServicesRoutes.put('/:name/entries/:entryId', async (c) => {
   }
 
   // Protect against masked secret values being written back to DB.
-  // If a secret field's value looks like a masked string, preserve the original.
   if (body.data) {
-    const secretFields = service.configSchema.filter((f) => f.type === 'secret').map((f) => f.name);
-
-    if (secretFields.length > 0) {
-      for (const field of secretFields) {
-        const incoming = body.data[field];
-        if (typeof incoming === 'string' && isMaskedValue(incoming)) {
-          // Restore original value — the client sent back a masked string
-          body.data[field] = existingEntry.data[field];
-        }
-      }
-    }
+    body.data = dropMasked(body.data, service.configSchema);
   }
 
   // Validate required fields (merge with existing data to allow partial updates)

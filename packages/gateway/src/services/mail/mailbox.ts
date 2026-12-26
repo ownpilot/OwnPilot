@@ -7,7 +7,7 @@
  */
 
 import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import type {
   FetchMessageObject,
   ImapFlow,
@@ -17,7 +17,7 @@ import type {
   SearchObject,
 } from 'imapflow';
 import { getConfigCenter } from '@ownpilot/core/services';
-import { htmlToText } from '@ownpilot/core/tools';
+import { htmlToText, resolveAllowedPath } from '@ownpilot/core/tools';
 import { getLog } from '../log.js';
 import { getErrorMessage } from '../../utils/common.js';
 
@@ -185,8 +185,12 @@ export class Folder {
     };
   }
 
-  /** `attachmentsTo`: the folder on disk to save the attachments in. */
-  async read(id: unknown, markAsRead: boolean, attachmentsTo?: string): Promise<Mail> {
+  /** `attachmentsTo.folder`: where in the workspace to save the attachments. */
+  async read(
+    id: unknown,
+    markAsRead: boolean,
+    attachmentsTo?: { folder: string; workspaceDir: string }
+  ): Promise<Mail> {
     const uid = parseId(id);
     const message = await this.get(uid);
     const parts = leaves(message.bodyStructure);
@@ -213,10 +217,14 @@ export class Folder {
         if (truncated) {
           entry.error = 'Larger than 25 MB, not saved';
         } else {
-          await mkdir(attachmentsTo, { recursive: true });
           // The number keeps two files with the same name apart.
-          entry.path = join(attachmentsTo, `${index + 1}-${safeFilename(filename)}`);
-          await writeFile(entry.path, content);
+          const target = join(attachmentsTo.folder, `${index + 1}-${safeFilename(filename)}`);
+          // The folder or the file may be a link to a place outside the workspace.
+          const path = await resolveAllowedPath(target, attachmentsTo.workspaceDir);
+          if (!path) throw new Error(`Access denied to path: ${target}`);
+          await mkdir(dirname(path), { recursive: true });
+          await writeFile(path, content);
+          entry.path = path;
         }
       }
       attachments.push(entry);

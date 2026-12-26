@@ -8,7 +8,8 @@
 
 import type { ToolDefinition, ToolExecutionResult } from '@ownpilot/core/tools';
 import { configServicesRepo } from '../db/repositories/config-services.js';
-import { maskSecret, getErrorMessage } from '../utils/common.js';
+import { getErrorMessage } from '../utils/common.js';
+import { dropMasked, maskEntryData } from '../utils/config-secrets.js';
 import { isBlockedUrl, isPrivateUrlAsync } from '../utils/ssrf.js';
 import {
   hasConfiguredData,
@@ -159,21 +160,12 @@ async function executeGetConfigService(
   }));
 
   const maskedEntries = entries.map((entry) => {
-    const maskedData: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(entry.data)) {
-      const fieldDef = svc.configSchema.find((f) => f.name === key);
-      if (fieldDef?.type === 'secret' && typeof value === 'string' && value.length > 0) {
-        maskedData[key] = maskSecret(value);
-      } else {
-        maskedData[key] = value;
-      }
-    }
     return {
       id: entry.id,
       label: entry.label,
       isDefault: entry.isDefault,
       isActive: entry.isActive,
-      data: maskedData,
+      data: maskEntryData(entry.data, svc.configSchema),
     };
   });
 
@@ -276,15 +268,7 @@ async function executeSetConfigEntry(
     if (existingEntry) {
       // Merge new data with existing data (don't wipe fields not provided)
       // Protect against masked secret values being merged in
-      const secretFieldNames = schema.filter((f) => f.type === 'secret').map((f) => f.name);
-      const cleanData = { ...normalized.data };
-      for (const field of secretFieldNames) {
-        const val = cleanData[field];
-        if (typeof val === 'string' && (val === '****' || /^.{4}\.\.\..{4}$/.test(val))) {
-          // This looks like a masked value — drop it so the original is preserved
-          delete cleanData[field];
-        }
-      }
+      const cleanData = dropMasked(normalized.data, schema);
       const mergedData = { ...existingEntry.data, ...cleanData };
       const missing = getMissingRequiredFields(schema, mergedData);
       if (missing.length > 0) {

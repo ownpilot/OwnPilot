@@ -374,15 +374,37 @@ export async function safeFetch(initialUrl: string, init: RequestInit = {}): Pro
 }
 
 /**
+ * The text without tags, scripts and styles. In one pass: a page or a mail can
+ * be made so that a regular expression with a search for the end of each tag
+ * takes minutes.
+ */
+function stripTags(html: string): string {
+  // Not toLowerCase() on its own: it can change the length, as with "İ".
+  const lower = html.replace(/[A-Z]+/g, (letters) => letters.toLowerCase());
+  const text: string[] = [];
+  let position = 0;
+  while (position < html.length) {
+    const start = html.indexOf('<', position);
+    if (start < 0) break;
+    text.push(html.slice(position, start), ' ');
+    const skipped = ['script', 'style'].find((name) => lower.startsWith(name, start + 1));
+    const isElement = skipped && !/[a-z0-9-]/.test(lower[start + 1 + skipped.length] ?? '');
+    const from = isElement ? lower.indexOf(`</${skipped}`, start) : start;
+    const end = from < 0 ? -1 : html.indexOf('>', from);
+    if (end < 0) {
+      // Never closed: no tag, or a script to the end of the page.
+      return text.join('') + (isElement ? '' : html.slice(start));
+    }
+    position = end + 1;
+  }
+  return text.join('') + html.slice(position);
+}
+
+/**
  * Parse HTML and extract text content
  */
 export function htmlToText(html: string): string {
-  // Remove script and style tags
-  let text = html.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '');
-  text = text.replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, '');
-
-  // Remove HTML tags
-  text = text.replace(/<[^>]+>/g, ' ');
+  let text = stripTags(html);
 
   // Decode HTML entities
   // `&amp;` last: decoding it first would turn the literal text "&amp;lt;" into "<".

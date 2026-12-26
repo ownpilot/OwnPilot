@@ -779,6 +779,27 @@ describe('fetchWebPageExecutor', () => {
 // htmlToText (tested through fetchWebPageExecutor)
 // =============================================================================
 
+describe('htmlToText', () => {
+  it('leaves out tags, scripts and styles', async () => {
+    const { htmlToText } = await import('./web-fetch.js');
+    expect(htmlToText('<STYLE a>b</STYLE ><p>İyi <b>1 &lt; 2</b></p><script>x<y</script>!')).toBe(
+      'İyi 1 < 2 !'
+    );
+    expect(htmlToText('<scripted>a</scripted> 1 < 2')).toBe('a 1 < 2');
+    expect(htmlToText('a<script>never closed')).toBe('a');
+  });
+
+  it.each(['<', '<script', '<script>', '<style><', '</script'])(
+    'takes no long time for many %s',
+    async (piece) => {
+      const { htmlToText } = await import('./web-fetch.js');
+      const start = performance.now();
+      htmlToText(piece.repeat(200_000));
+      expect(performance.now() - start).toBeLessThan(2000);
+    }
+  );
+});
+
 describe('htmlToText (via fetchWebPageExecutor)', () => {
   it('decodes &nbsp; entities', async () => {
     fetchMock.mockResolvedValue(

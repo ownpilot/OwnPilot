@@ -1,11 +1,11 @@
 /** Connects the mail tools of core with the owner's mail server. */
 
 import { join } from 'node:path';
-import type { ToolContext, ToolExecutionResult, ToolRegistry } from '@ownpilot/core/tools';
+import type { ToolRegistry } from '@ownpilot/core/tools';
 import { getLog } from '../../services/log.js';
 import { withFolder } from '../../services/mail/mailbox.js';
 import { getSmtpConfig, resolveAttachments, sendMail } from '../../services/mail/smtp.js';
-import { getErrorMessage } from '../../utils/common.js';
+import { replaceExecutors, type ExecutorTable } from './executors.js';
 
 const log = getLog('EmailTools');
 
@@ -42,10 +42,7 @@ function checkAddresses(addresses: string[]): string[] {
 
 const bodyOf = (args: Args) => ({ [args.html === true ? 'html' : 'text']: String(args.body) });
 
-export const EMAIL_EXECUTORS: Record<
-  string,
-  (args: Args, context: ToolContext) => Promise<unknown>
-> = {
+export const EMAIL_EXECUTORS: ExecutorTable = {
   async send_email(args, { workspaceDir }) {
     const to = checkAddresses(list(args.to));
     const cc = checkAddresses(list(args.cc));
@@ -117,11 +114,14 @@ export const EMAIL_EXECUTORS: Record<
         args.id,
         args.markAsRead !== false,
         save
-          ? join(
-              workspaceDir!,
-              'email_attachments',
-              `${folder.path.replace(/[^\p{L}\p{N}]+/gu, '_')}-${String(args.id).trim()}`
-            )
+          ? {
+              workspaceDir: workspaceDir!,
+              folder: join(
+                workspaceDir!,
+                'email_attachments',
+                `${folder.path.replace(/[^\p{L}\p{N}]+/gu, '_')}-${String(args.id).trim()}`
+              ),
+            }
           : undefined
       )),
     }));
@@ -181,14 +181,5 @@ export const EMAIL_EXECUTORS: Record<
 
 /** Call it after registerAllTools(), which registers the tools. */
 export function registerEmailOverrides(tools: ToolRegistry): void {
-  for (const [name, execute] of Object.entries(EMAIL_EXECUTORS)) {
-    tools.updateExecutor(name, async (args, context): Promise<ToolExecutionResult> => {
-      try {
-        const result = await execute(args, context);
-        return { content: { success: true, ...(result as object) }, isError: false };
-      } catch (error) {
-        return { content: { error: getErrorMessage(error) }, isError: true };
-      }
-    });
-  }
+  replaceExecutors(tools, EMAIL_EXECUTORS);
 }

@@ -89,6 +89,8 @@ const PERMISSION_GATED_TOOLS: Record<string, DynamicToolPermission> = {
   speech_to_text: 'filesystem',
   translate_audio: 'filesystem',
   get_audio_info: 'filesystem',
+  // Can save attachments.
+  read_email: 'filesystem',
   git_status: 'filesystem',
   git_diff: 'filesystem',
   git_log: 'filesystem',
