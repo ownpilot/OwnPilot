@@ -52,13 +52,16 @@ export async function getProviderEndpoint(
   // The settings form used to store the catalog values with every save, so a
   // value that equals the catalog is not a choice.
   let ownUrl = differs(trimUrl(settings?.baseUrl), catalog?.baseUrl);
-  let aggregatorUrl: string | undefined;
-  if (!ownUrl && !catalog && !NATIVE_PROVIDERS.has(providerId)) {
+  const aggregator = getAggregatorProvider(providerId);
+  if (!ownUrl) {
+    // Providers the owner added, and aggregators, keep their address here.
     const added = await modelConfigsRepo.getProvider(LOCAL_OWNER_ID, providerId);
-    ownUrl = trimUrl(added?.apiBaseUrl);
-    const aggregator = getAggregatorProvider(providerId);
-    if (aggregator?.type === 'openai_compatible') aggregatorUrl = aggregator.apiBase;
+    ownUrl = differs(
+      differs(trimUrl(added?.apiBaseUrl), trimUrl(catalog?.baseUrl)),
+      aggregator?.apiBase
+    );
   }
+  const aggregatorUrl = aggregator?.type === 'openai_compatible' ? aggregator.apiBase : undefined;
   const type = differs(settings?.providerType, catalog?.type);
   const ownType = type && CLIENT_TYPES.has(type) ? type : undefined;
 

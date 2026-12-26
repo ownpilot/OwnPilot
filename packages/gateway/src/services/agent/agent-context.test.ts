@@ -15,7 +15,7 @@ vi.mock('@ownpilot/core/agent', async (original) => ({
 }));
 vi.mock('../../db/repositories/index.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  modelConfigsRepo: { getUserProviderConfig: async () => null },
+  modelConfigsRepo: { getUserProviderConfig: async () => null, getProvider: async () => null },
 }));
 vi.mock('./cache.js', () => ({
   NATIVE_PROVIDERS: new Set(['openai']),

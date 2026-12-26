@@ -36,7 +36,7 @@ vi.mock('../../db/repositories/index.js', () => {
     baseUrl: 'http://127.0.0.1:1234',
   };
   return {
-    modelConfigsRepo: { getUserProviderConfig: async () => null },
+    modelConfigsRepo: { getUserProviderConfig: async () => null, getProvider: async () => null },
     localProvidersRepo: {
       getProvider: async (id: string) => (id === 'my-local-llm' ? local : null),
       getProviderSync: (id: string) => (id === 'my-local-llm' ? local : null),

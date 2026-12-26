@@ -153,7 +153,7 @@ vi.mock('@ownpilot/core/services', async (importOriginal) => {
 
 vi.mock('../../db/repositories/index.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  modelConfigsRepo: { getUserProviderConfig: async () => null },
+  modelConfigsRepo: { getUserProviderConfig: async () => null, getProvider: async () => null },
 }));
 vi.mock('../agent/cache.js', () => ({
   getProviderApiKey: vi.fn().mockResolvedValue('sk-test-key'),

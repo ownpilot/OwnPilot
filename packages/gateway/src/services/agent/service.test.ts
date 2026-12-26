@@ -115,7 +115,7 @@ const mockLocalProvidersRepo = {
 
 vi.mock('../../db/repositories/index.js', () => ({
   agentsRepo: mockAgentsRepo,
-  modelConfigsRepo: { getUserProviderConfig: async () => null },
+  modelConfigsRepo: { getUserProviderConfig: async () => null, getProvider: async () => null },
 }));
 
 // ChatRepository — only used by compactContext's DB mirror. Default to an

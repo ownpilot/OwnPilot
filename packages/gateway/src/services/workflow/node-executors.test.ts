@@ -140,7 +140,10 @@ const mockGetUserProviderConfig = vi.hoisted(() => vi.fn(async (): Promise<unkno
 vi.mock('../auth/oauth-flow.js', () => ({ resolveAuthForRequest: async () => undefined }));
 vi.mock('../../db/repositories/index.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  modelConfigsRepo: { getUserProviderConfig: mockGetUserProviderConfig },
+  modelConfigsRepo: {
+    getUserProviderConfig: mockGetUserProviderConfig,
+    getProvider: async () => null,
+  },
 }));
 
 vi.mock('../app-settings.js', () => ({

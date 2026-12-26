@@ -123,7 +123,7 @@ vi.mock('../llm/model-routing.js', () => ({
 
 vi.mock('../../db/repositories/index.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  modelConfigsRepo: { getUserProviderConfig: async () => null },
+  modelConfigsRepo: { getUserProviderConfig: async () => null, getProvider: async () => null },
 }));
 vi.mock('./cache.js', () => ({
   getProviderApiKey: mockGetProviderApiKey,

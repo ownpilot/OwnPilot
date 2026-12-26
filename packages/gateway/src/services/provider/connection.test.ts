@@ -120,6 +120,14 @@ describe('provider connection', () => {
     expect(await requestedUrl('together')).toBe('https://api.together.xyz/v1/chat/completions');
   });
 
+  it.each(['together', 'openrouter', 'openai'])(
+    'uses the address the owner gave %s in the provider list',
+    async (providerId) => {
+      h.getProvider.mockResolvedValue({ apiBaseUrl: 'https://proxy.example/v1' });
+      expect(await requestedUrl(providerId)).toBe('https://proxy.example/v1/chat/completions');
+    }
+  );
+
   it('reaches a local provider', async () => {
     h.getLocalProvider.mockReturnValue({ name: 'LM Studio', baseUrl: 'http://localhost:1234' });
     expect(await requestedUrl('local-1')).toBe('http://localhost:1234/v1/chat/completions');

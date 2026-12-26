@@ -70,10 +70,11 @@ vi.mock('../../services/auth/oauth-flow.js', () => ({
   resolveAuthForRequest: async () => undefined,
 }));
 vi.mock('../../db/repositories/index.js', () => ({
-  modelConfigsRepo: { getUserProviderConfig: async () => null },
+  modelConfigsRepo: { getUserProviderConfig: async () => null, getProvider: async () => null },
 }));
 
 vi.mock('@ownpilot/core/agent', () => ({
+  getAggregatorProvider: () => undefined,
   createProvider: (...args: unknown[]) => mockCreateProvider(...args),
   getDefaultModelForProvider: () => ({ id: 'catalog-default' }),
 }));
