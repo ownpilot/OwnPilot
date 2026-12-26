@@ -479,6 +479,42 @@ describe('executeDynamicTool', () => {
       expect(result).toEqual({ result: 42 });
     });
 
+    it('checks the same name and arguments that the tool gets', async () => {
+      const seen: unknown[] = [];
+      mockIsToolCallAllowed.mockImplementation((_name, _permissions, opts) => {
+        seen.push(opts?.args?.path);
+        return { allowed: true };
+      });
+      const reader = {
+        definition: {
+          name: 'read_pdf',
+          description: 'Reads',
+          parameters: { type: 'object' as const, properties: {} },
+        },
+        executor: vi.fn().mockResolvedValue({ content: 'text', isError: false }),
+      };
+      mockSandboxExecute.mockResolvedValue({
+        ok: true,
+        value: { success: true, value: null, executionTime: 1 },
+      });
+      await executeDynamicTool(makeTool(), {}, makeContext(), [reader]);
+      const { callTool } = mockCreateSandbox.mock.calls[0]![0].globals.utils;
+
+      let reads = 0;
+      const changing = {
+        get path() {
+          return reads++ === 0 ? 'a.pdf' : 'https://example.com/a.pdf';
+        },
+      };
+      await callTool('read_pdf', changing);
+      expect(seen).toEqual(['a.pdf']);
+      expect(reader.executor.mock.calls[0]![0]).toEqual({ path: 'a.pdf' });
+
+      const name = { lastIndexOf: () => -1, toString: () => 'read_pdf' };
+      await expect(callTool(name, {})).rejects.toThrow('must be a string');
+      expect(reader.executor).toHaveBeenCalledTimes(1);
+    });
+
     it('throws when tool is blocked', async () => {
       mockIsToolCallAllowed.mockReturnValue({
         allowed: false,

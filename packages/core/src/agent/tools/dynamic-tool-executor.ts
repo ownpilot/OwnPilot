@@ -17,6 +17,54 @@ import { isToolCallAllowed } from './dynamic-tool-permissions.js';
 import { getErrorMessage } from '../../services/error-utils.js';
 import { createSafeFetch, mapPermissions, createSandboxUtils } from './dynamic-tool-sandbox.js';
 
+type CallableTool = { definition: ToolDefinition; executor: ToolExecutor };
+
+/** `utils.callTool` and `utils.listTools` of the code of a tool, in both sandboxes. */
+function createToolBridge(
+  context: ToolContext,
+  permissions: DynamicToolPermission[],
+  callable: CallableTool[] = UTILITY_TOOLS
+) {
+  const allowed = () =>
+    callable.filter((t) => isToolCallAllowed(t.definition.name, permissions).allowed);
+
+  return {
+    async callTool(name: unknown, input?: unknown) {
+      // The code of the tool made both values. An object in place of the name, or a
+      // getter in the arguments, could show the check something else than the tool gets.
+      if (typeof name !== 'string') throw new Error('The name of a tool must be a string');
+      const args = structuredClone(input ?? {}) as Record<string, unknown>;
+
+      const check = isToolCallAllowed(name, permissions, { args });
+      if (!check.allowed) throw new Error(check.reason);
+
+      const found =
+        callable.find((t) => t.definition.name === name) ??
+        callable.find((t) => getBaseName(t.definition.name) === getBaseName(name));
+      if (!found) {
+        const available = allowed().map((t) => getBaseName(t.definition.name));
+        throw new Error(`Tool '${name}' not found. Available tools: ${available.join(', ')}`);
+      }
+
+      const { content, isError } = await found.executor(args, context);
+      if (isError) throw new Error(`Tool '${name}' failed: ${content}`);
+      if (typeof content !== 'string') return content;
+      try {
+        return JSON.parse(content);
+      } catch {
+        return content;
+      }
+    },
+
+    listTools: () =>
+      allowed().map(({ definition }) => ({
+        name: getBaseName(definition.name),
+        description: definition.description,
+        parameters: Object.keys(definition.parameters.properties || {}),
+      })),
+  };
+}
+
 /**
  * Execute dynamic tool code in sandbox
  */
@@ -24,7 +72,7 @@ export async function executeDynamicTool(
   tool: DynamicToolDefinition,
   args: Record<string, unknown>,
   context: ToolContext,
-  callableTools?: Array<{ definition: ToolDefinition; executor: ToolExecutor }>
+  callableTools?: CallableTool[]
 ): Promise<ToolExecutionResult> {
   const pluginId = `dynamic:${tool.name}` as PluginId;
   const toolPermissions = tool.permissions ?? [];
@@ -44,6 +92,8 @@ export async function executeDynamicTool(
       callableTools
     );
   }
+
+  const tools = createToolBridge(context, toolPermissions, callableTools);
 
   // Create sandbox with appropriate permissions
   const sandbox = createSandbox({
@@ -128,55 +178,12 @@ export async function executeDynamicTool(
          * file mutation, email, git) are blocked. Some tools require specific permissions.
          * Usage: const result = await utils.callTool('tool_name', { arg1: 'value' })
          */
-        callTool: async (toolName: string, toolArgs: Record<string, unknown> = {}) => {
-          // Security: Check if tool is allowed for this custom tool
-          const check = isToolCallAllowed(toolName, toolPermissions, { args: toolArgs });
-          if (!check.allowed) {
-            throw new Error(check.reason);
-          }
-
-          // Search callable tools first (all built-in tools), then fall back to utility tools
-          // Match by exact name first, then by base name (for qualified name resolution)
-          const allTools = callableTools ?? UTILITY_TOOLS;
-          const foundTool =
-            allTools.find((t) => t.definition.name === toolName) ??
-            allTools.find((t) => getBaseName(t.definition.name) === getBaseName(toolName));
-          if (!foundTool) {
-            // Only show allowed tools in the error message (show base names for readability)
-            const available = allTools
-              .filter((t) => isToolCallAllowed(t.definition.name, toolPermissions).allowed)
-              .map((t) => getBaseName(t.definition.name))
-              .join(', ');
-            throw new Error(`Tool '${toolName}' not found. Available tools: ${available}`);
-          }
-          const result = await foundTool.executor(toolArgs, context);
-          if (result.isError) {
-            throw new Error(`Tool '${toolName}' failed: ${result.content}`);
-          }
-          // Parse JSON content back to object if possible
-          if (typeof result.content === 'string') {
-            try {
-              return JSON.parse(result.content);
-            } catch {
-              return result.content;
-            }
-          }
-          return result.content;
-        },
+        callTool: tools.callTool,
         /**
          * List all available tools that can be called via callTool.
          * Only shows tools that this custom tool is allowed to call.
          */
-        listTools: () => {
-          const allTools = callableTools ?? UTILITY_TOOLS;
-          return allTools
-            .filter((t) => isToolCallAllowed(t.definition.name, toolPermissions).allowed)
-            .map((t) => ({
-              name: getBaseName(t.definition.name),
-              description: t.definition.description,
-              parameters: Object.keys(t.definition.parameters.properties || {}),
-            }));
-        },
+        listTools: tools.listTools,
       },
       // Common globals
       JSON,
@@ -281,8 +288,9 @@ async function executeDynamicToolInWorker(
   context: ToolContext,
   pluginId: PluginId,
   toolPermissions: DynamicToolPermission[],
-  callableTools?: Array<{ definition: ToolDefinition; executor: ToolExecutor }>
+  callableTools?: CallableTool[]
 ): Promise<ToolExecutionResult> {
+  const tools = createToolBridge(context, toolPermissions, callableTools);
   const hostHandlers: HostHandlers = {
     'config.get': (svc, field) => context.getFieldValue?.(svc as string, field as string),
     'utils.getApiKey': (svc) => context.getApiKey?.(svc as string),
@@ -292,44 +300,8 @@ async function executeDynamicToolInWorker(
     'utils.getConfigEntries': (svc) => context.getConfigEntries?.(svc as string) ?? [],
     'utils.getFieldValue': (svc, field, label) =>
       context.getFieldValue?.(svc as string, field as string, label as string | undefined),
-    'utils.callTool': async (toolName, toolArgs) => {
-      const name = toolName as string;
-      const check = isToolCallAllowed(name, toolPermissions, {
-        args: toolArgs as Record<string, unknown> | undefined,
-      });
-      if (!check.allowed) throw new Error(check.reason);
-      const allTools = callableTools ?? UTILITY_TOOLS;
-      const foundTool =
-        allTools.find((t) => t.definition.name === name) ??
-        allTools.find((t) => getBaseName(t.definition.name) === getBaseName(name));
-      if (!foundTool) {
-        const available = allTools
-          .filter((t) => isToolCallAllowed(t.definition.name, toolPermissions).allowed)
-          .map((t) => getBaseName(t.definition.name))
-          .join(', ');
-        throw new Error(`Tool '${name}' not found. Available tools: ${available}`);
-      }
-      const res = await foundTool.executor((toolArgs as Record<string, unknown>) ?? {}, context);
-      if (res.isError) throw new Error(`Tool '${name}' failed: ${res.content}`);
-      if (typeof res.content === 'string') {
-        try {
-          return JSON.parse(res.content);
-        } catch {
-          return res.content;
-        }
-      }
-      return res.content;
-    },
-    'utils.listTools': () => {
-      const allTools = callableTools ?? UTILITY_TOOLS;
-      return allTools
-        .filter((t) => isToolCallAllowed(t.definition.name, toolPermissions).allowed)
-        .map((t) => ({
-          name: getBaseName(t.definition.name),
-          description: t.definition.description,
-          parameters: Object.keys(t.definition.parameters.properties || {}),
-        }));
-    },
+    'utils.callTool': tools.callTool,
+    'utils.listTools': tools.listTools,
   };
 
   const wrappedCode = `
