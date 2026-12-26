@@ -16,6 +16,9 @@ export default defineConfig({
     environment: 'node',
     include: ['src/**/*.test.ts'],
     setupFiles: ['src/test-setup.ts'],
+    // A test that forgets to mock a repository must fail here as it does in CI,
+    // and must never reach the development database on this computer.
+    env: { DATABASE_URL: 'postgresql://test@127.0.0.1:1/unreachable' },
     // 30s, not 15s. Several suites here are import-bound rather than slow:
     // they pull in real module graphs (e.g. shutdown-cleanup dynamically
     // imports every service resetter; health.test.ts imports the app). Run

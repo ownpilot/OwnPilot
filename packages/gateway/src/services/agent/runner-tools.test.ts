@@ -4,6 +4,10 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+vi.mock('../../db/repositories/index.js', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  modelConfigsRepo: { getUserProviderConfig: async () => null },
+}));
 vi.mock('./cache.js', () => ({
   getProviderApiKey: async () => 'k',
   loadProviderConfig: () => null,

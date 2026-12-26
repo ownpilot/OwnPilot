@@ -13,6 +13,10 @@ vi.mock('@ownpilot/core/agent', async (original) => ({
   ...(await original<Record<string, unknown>>()),
   createProvider: () => ({ complete }),
 }));
+vi.mock('../../db/repositories/index.js', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  modelConfigsRepo: { getUserProviderConfig: async () => null },
+}));
 vi.mock('./cache.js', () => ({
   NATIVE_PROVIDERS: new Set(['openai']),
   chatAgentCache: cache,
