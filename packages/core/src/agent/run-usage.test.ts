@@ -1,7 +1,11 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { Agent } from './agent.js';
 import { ToolRegistry } from './tools.js';
-import { calculateCost } from '../costs/calculator.js';
+import {
+  calculateCost,
+  getModelPricing,
+  setModelPriceOverrideResolver,
+} from '../costs/calculator.js';
 
 const json = (body: unknown) =>
   new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
@@ -169,7 +173,20 @@ describe('calculateCost with cache tokens', () => {
   });
 
   it('bills cache reads at full price when the cache price is unknown', () => {
-    const full = calculateCost('openai', 'gpt-4o', 1_000_000, 0);
-    expect(calculateCost('openai', 'gpt-4o', 1_000_000, 0, undefined, usage)).toBe(full);
+    // The user's price has none for the cache.
+    setModelPriceOverrideResolver(() => ({ inputPricePerMillion: 2 }));
+    try {
+      expect(calculateCost('openai', 'gpt-4o', 1_000_000, 0, undefined, usage)).toBeCloseTo(2);
+    } finally {
+      setModelPriceOverrideResolver(null);
+    }
+  });
+
+  it('takes the cache price from the catalog', () => {
+    const { inputPricePerMillion, cacheReadPricePerMillion } = getModelPricing('openai', 'gpt-4o')!;
+    expect(cacheReadPricePerMillion).toBeLessThan(inputPricePerMillion);
+    expect(calculateCost('openai', 'gpt-4o', 1_000_000, 0, undefined, usage)).toBeCloseTo(
+      0.1 * inputPricePerMillion + 0.9 * cacheReadPricePerMillion!
+    );
   });
 });

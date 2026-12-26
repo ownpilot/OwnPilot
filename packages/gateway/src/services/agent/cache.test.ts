@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const mockGenerateId = vi.fn().mockReturnValue('agent_123_abc');
 const mockGetProviderConfig = vi.fn().mockReturnValue(null);
-const mockGetModelPricing = vi.fn().mockReturnValue(null);
+const mockFindModelConfig = vi.fn().mockReturnValue(null);
 const mockToolGroups: Record<string, { tools: string[] }> = {
   email: { tools: ['send_email', 'list_emails', 'read_email'] },
   memory: { tools: ['create_memory', 'search_memories'] },
@@ -39,6 +39,7 @@ vi.mock('@ownpilot/core/agent', async (importOriginal) => {
   return {
     ...actual,
     getProviderConfig: (...args: unknown[]) => mockGetProviderConfig(...args),
+    findModelConfig: (...args: unknown[]) => mockFindModelConfig(...args),
   };
 });
 
@@ -48,11 +49,6 @@ vi.mock('@ownpilot/core/tools', async (importOriginal) => {
     ...actual,
     TOOL_GROUPS: mockToolGroups,
   };
-});
-
-vi.mock('@ownpilot/core/costs', async (importOriginal) => {
-  const actual = await importOriginal<Record<string, unknown>>();
-  return { ...actual, getModelPricing: (...args: unknown[]) => mockGetModelPricing(...args) };
 });
 
 vi.mock('@ownpilot/core/events', async (importOriginal) => {
@@ -517,42 +513,14 @@ describe('loadProviderConfig', () => {
 describe('resolveContextWindow', () => {
   it('returns userOverride when provided', () => {
     expect(mod.resolveContextWindow('openai', 'gpt-4', 32_000)).toBe(32_000);
-    // Should not even call getProviderConfig
-    expect(mockGetProviderConfig).not.toHaveBeenCalled();
+    expect(mockFindModelConfig).not.toHaveBeenCalled();
   });
 
-  it('returns provider model contextWindow from provider config', () => {
-    mockGetProviderConfig.mockReturnValueOnce({
-      models: [
-        { id: 'gpt-4o', contextWindow: 200_000 },
-        { id: 'gpt-4', contextWindow: 8_192 },
-      ],
-    });
-
+  it('takes the window of the catalog, and 128K for a model that is not in it', () => {
+    mockFindModelConfig.mockReturnValueOnce({ contextWindow: 8_192 });
     expect(mod.resolveContextWindow('openai', 'gpt-4')).toBe(8_192);
-  });
-
-  it('falls back to pricing contextWindow', () => {
-    mockGetProviderConfig.mockReturnValueOnce({ models: [] });
-    mockGetModelPricing.mockReturnValueOnce({ contextWindow: 100_000 });
-
-    expect(mod.resolveContextWindow('anthropic', 'claude-3-opus')).toBe(100_000);
-  });
-
-  it('falls back to 128000 when no data', () => {
-    mockGetProviderConfig.mockReturnValueOnce(null);
-    mockGetModelPricing.mockReturnValueOnce(null);
-
+    expect(mockFindModelConfig).toHaveBeenCalledWith('openai', 'gpt-4');
     expect(mod.resolveContextWindow('unknown', 'unknown-model')).toBe(128_000);
-  });
-
-  it('returns pricing fallback when model not found in provider config', () => {
-    mockGetProviderConfig.mockReturnValueOnce({
-      models: [{ id: 'other-model', contextWindow: 4_096 }],
-    });
-    mockGetModelPricing.mockReturnValueOnce({ contextWindow: 64_000 });
-
-    expect(mod.resolveContextWindow('openai', 'gpt-4-turbo')).toBe(64_000);
   });
 
   it('uses the stored AI Models override when no explicit override is passed', () => {
@@ -560,7 +528,7 @@ describe('resolveContextWindow', () => {
 
     expect(mod.resolveContextWindow('openai', 'gpt-4o')).toBe(32_000);
     expect(mockGetRuntimeOverrideSync).toHaveBeenCalledWith('openai', 'gpt-4o');
-    expect(mockGetProviderConfig).not.toHaveBeenCalled();
+    expect(mockFindModelConfig).not.toHaveBeenCalled();
   });
 
   it('an explicit override still wins over the stored one', () => {
@@ -578,20 +546,19 @@ describe('resolveContextWindow', () => {
 // ---------------------------------------------------------------------------
 describe('resolveMaxOutput', () => {
   it('returns the catalog value when no override is stored', () => {
-    mockGetProviderConfig.mockReturnValueOnce({ models: [{ id: 'gpt-4o', maxOutput: 16_384 }] });
+    mockFindModelConfig.mockReturnValueOnce({ maxOutput: 16_384 });
     expect(mod.resolveMaxOutput('openai', 'gpt-4o')).toBe(16_384);
   });
 
   it('returns the stored Max Output override before the catalog', () => {
     mockGetRuntimeOverrideSync.mockReturnValueOnce({ maxOutput: 1024 });
     expect(mod.resolveMaxOutput('openai', 'gpt-4o')).toBe(1024);
-    expect(mockGetProviderConfig).not.toHaveBeenCalled();
+    expect(mockFindModelConfig).not.toHaveBeenCalled();
   });
 
   it('a stored override without maxOutput (e.g. pricing only) keeps the catalog value', () => {
     mockGetRuntimeOverrideSync.mockReturnValueOnce({ pricingInput: 1 });
-    mockGetProviderConfig.mockReturnValueOnce(null);
-    mockGetModelPricing.mockReturnValueOnce({ maxOutput: 8_000 });
+    mockFindModelConfig.mockReturnValueOnce({ maxOutput: 8_000 });
     expect(mod.resolveMaxOutput('openai', 'gpt-4o')).toBe(8_000);
   });
 });

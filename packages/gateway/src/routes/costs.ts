@@ -7,7 +7,8 @@
 import { LOCAL_OWNER_ID } from '../config/defaults.js';
 import { Hono } from 'hono';
 import { getLog } from '../services/log.js';
-import { estimateCost, MODEL_PRICING, formatCost } from '@ownpilot/core/costs';
+import { getAllProviderConfigs, loadProviderConfig } from '@ownpilot/core/agent';
+import { estimateCost, formatCost } from '@ownpilot/core/costs';
 import type { AIProvider } from '@ownpilot/core/costs';
 import type { BudgetConfig } from '@ownpilot/core/costs';
 import {
@@ -323,47 +324,28 @@ costRoutes.get('/breakdown', async (c) => {
 });
 
 /**
- * GET /costs/models - Get model pricing information
+ * GET /costs/models - Prices of the models in the catalog, by default of all providers
  */
 costRoutes.get('/models', (c) => {
-  const provider = validateQueryEnum(c.req.query('provider'), [
-    'openai',
-    'anthropic',
-    'google',
-    'deepseek',
-    'groq',
-    'mistral',
-    'zhipu',
-    'cohere',
-    'together',
-    'fireworks',
-    'perplexity',
-    'openrouter',
-    'xai',
-    'local',
-    'custom',
-  ] as const);
-
-  let models = MODEL_PRICING;
-
-  if (provider) {
-    models = models.filter((m) => m.provider === provider);
-  }
+  const provider = c.req.query('provider');
+  const one = provider ? loadProviderConfig(provider) : null;
+  const providers = provider ? (one ? [one] : []) : getAllProviderConfigs();
 
   return apiResponse(c, {
-    models: models.map((m) => ({
-      provider: m.provider,
-      modelId: m.modelId,
-      displayName: m.displayName,
-      inputPrice: m.inputPricePerMillion,
-      outputPrice: m.outputPricePerMillion,
-      contextWindow: m.contextWindow,
-      maxOutput: m.maxOutput,
-      supportsVision: m.supportsVision ?? false,
-      supportsFunctions: m.supportsFunctions ?? false,
-      updatedAt: m.updatedAt,
-    })),
-    providers: [...new Set(MODEL_PRICING.map((m) => m.provider))],
+    models: providers.flatMap(({ id, models }) =>
+      models.map((model) => ({
+        provider: id,
+        modelId: model.id,
+        displayName: model.name,
+        inputPrice: model.inputPrice,
+        outputPrice: model.outputPrice,
+        contextWindow: model.contextWindow,
+        maxOutput: model.maxOutput,
+        supportsVision: model.capabilities?.includes('vision') ?? false,
+        supportsFunctions: model.capabilities?.includes('function_calling') ?? false,
+      }))
+    ),
+    providers: providers.map(({ id }) => id),
   });
 });
 

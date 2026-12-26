@@ -52,6 +52,7 @@ import {
   loadProviderConfig,
   getProviderConfig,
   getDefaultModelForProvider,
+  findModelConfig,
   loadAllProviderConfigs,
   getAllProviderConfigs,
   getAvailableProviders,
@@ -368,6 +369,41 @@ describe('getProviderConfig', () => {
 // ===========================================================================
 // getDefaultModelForProvider
 // ===========================================================================
+
+describe('findModelConfig', () => {
+  beforeEach(() => {
+    clearConfigCache();
+    const ids = ['gpt-5', 'gpt-4o', 'gpt-4o-mini', 'llama3', 'o3'];
+    setupReadFileMock({
+      p1: makeProviderConfig({
+        id: 'p1',
+        models: [
+          ...ids.map((id) => makeModelConfig({ id })),
+          makeModelConfig({ id: 'big-1', aliases: ['big-latest'] }),
+        ],
+      }),
+    });
+  });
+
+  it.each([
+    ['gpt-4o', 'gpt-4o'],
+    ['big-latest', 'big-1'],
+    ['gpt-4o-2024-08-06', 'gpt-4o'],
+    ['gpt-4o-mini-2024-07-18', 'gpt-4o-mini'],
+    ['llama3:8b', 'llama3'],
+    ['ft:gpt-4o:me', 'gpt-4o'],
+    ['openai/gpt-5', 'gpt-5'],
+    ['gpt-5.5-pro', undefined],
+    ['turbo3', undefined],
+    ['unknown', undefined],
+  ])('%s is %s', (asked, found) => {
+    expect(findModelConfig('p1', asked)?.id).toBe(found);
+  });
+
+  it('knows nothing of a provider without a catalog', () => {
+    expect(findModelConfig('p2', 'gpt-5')).toBeNull();
+  });
+});
 
 describe('getDefaultModelForProvider', () => {
   beforeEach(() => {

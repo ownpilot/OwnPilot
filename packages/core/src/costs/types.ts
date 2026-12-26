@@ -57,8 +57,6 @@ export interface ModelPricing {
   supportsVision?: boolean;
   /** Supports function calling */
   supportsFunctions?: boolean;
-  /** Last updated */
-  updatedAt: string;
 }
 
 /** How much of a request's input went through the provider's prompt cache. */

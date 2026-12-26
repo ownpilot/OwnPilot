@@ -97,6 +97,27 @@ vi.mock('../db/repositories/costs/usage.js', () => ({
   getUsageRepository: () => mockUsageRepo,
 }));
 
+vi.mock('@ownpilot/core/agent', () => {
+  const provider = (id: string) => ({
+    id,
+    models: [
+      {
+        id: `${id}-model`,
+        name: 'Model',
+        inputPrice: 1,
+        outputPrice: 2,
+        contextWindow: 1000,
+        maxOutput: 100,
+        capabilities: ['vision'],
+      },
+    ],
+  });
+  return {
+    getAllProviderConfigs: () => [provider('openai'), provider('anthropic')],
+    loadProviderConfig: (id: string) => (id === 'openai' ? provider(id) : null),
+  };
+});
+
 vi.mock('@ownpilot/core/costs', async (importOriginal) => {
   const original = await importOriginal<Record<string, unknown>>();
   return {
@@ -118,32 +139,6 @@ vi.mock('@ownpilot/core/costs', async (importOriginal) => {
         estimatedCost: 0.02,
       })
     ),
-    MODEL_PRICING: [
-      {
-        provider: 'openai',
-        modelId: 'gpt-4',
-        displayName: 'GPT-4',
-        inputPricePerMillion: 30,
-        outputPricePerMillion: 60,
-        contextWindow: 8192,
-        maxOutput: 4096,
-        supportsVision: false,
-        supportsFunctions: true,
-        updatedAt: '2026-01-01',
-      },
-      {
-        provider: 'anthropic',
-        modelId: 'claude-3-opus',
-        displayName: 'Claude 3 Opus',
-        inputPricePerMillion: 15,
-        outputPricePerMillion: 75,
-        contextWindow: 200000,
-        maxOutput: 4096,
-        supportsVision: true,
-        supportsFunctions: true,
-        updatedAt: '2026-01-01',
-      },
-    ],
   };
 });
 
@@ -313,7 +308,20 @@ describe('Cost Routes', () => {
       expect(res.status).toBe(200);
       const json = await res.json();
       expect(json.data.models).toHaveLength(1);
-      expect(json.data.models[0].provider).toBe('openai');
+      expect(json.data.models[0]).toEqual({
+        provider: 'openai',
+        modelId: 'openai-model',
+        displayName: 'Model',
+        inputPrice: 1,
+        outputPrice: 2,
+        contextWindow: 1000,
+        maxOutput: 100,
+        supportsVision: true,
+        supportsFunctions: false,
+      });
+
+      const none = await (await app.request('/costs/models?provider=nobody')).json();
+      expect(none.data).toEqual({ models: [], providers: [] });
     });
   });
 

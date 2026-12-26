@@ -199,6 +199,7 @@ export {
   loadProviderConfig,
   getProviderConfig,
   getDefaultModelForProvider,
+  findModelConfig,
   getAvailableProviders,
   getAllProviderConfigs,
   resolveProviderConfig,

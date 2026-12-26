@@ -8,13 +8,13 @@
 
 import { fallbackModel } from '../services/llm/fallback-model.js';
 import { randomUUID } from 'node:crypto';
-import { pricingByExactKey } from '@ownpilot/core/costs';
 import type { Agent } from '@ownpilot/core/agent';
 import type { ChannelIncomingMessage, ChannelPluginAPI } from '@ownpilot/core/channels';
 import type { IMessageBus, NormalizedMessage } from '@ownpilot/core/services';
 import type { ToolCall } from '@ownpilot/core/tools';
 import type { StreamCallbacks } from '@ownpilot/core/services';
 import type { ChannelSessionsRepository } from '../db/repositories/channels/sessions.js';
+import { resolveContextWindow } from '../services/agent/cache.js';
 import { acquireAgentLane } from '../services/agent/agent-lane.js';
 import { truncate } from '../utils/common.js';
 
@@ -235,18 +235,13 @@ async function runChannelTurn(
     let responseText = channelNormalizer.normalizeOutgoing(stripped);
 
     // Context saturation warning — append if input tokens exceed 80% of the
-    // active model's actual context window. Uses pricingByExactKey directly
-    // (NOT getModelPricing) because the latter falls back to "any model from
-    // the same provider" which can return a 1M-window catalog entry for a
-    // 128K-window request, hiding the warning when the user is actually
-    // near the limit. Unknown models stay on a conservative 128K default.
+    // active model's context window.
     // `tokens.input` is summed over the whole tool loop; the window only has to
     // hold the last call's prompt.
     const tokens = result.response.metadata?.tokens;
     const inputTokens = tokens?.context ?? tokens?.input ?? 0;
     if (inputTokens > 0) {
-      const pricing = pricingByExactKey.get(`${effectiveProvider}:${effectiveModel}`);
-      const contextWindow = pricing?.contextWindow ?? 128_000;
+      const contextWindow = resolveContextWindow(effectiveProvider, effectiveModel);
       const fillPercent = Math.round((inputTokens / contextWindow) * 100);
       if (fillPercent >= 80) {
         responseText += `\n\n⚠️ Context is ${fillPercent}% full. Send /clear to start a fresh conversation.`;

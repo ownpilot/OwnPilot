@@ -129,6 +129,29 @@ export function getDefaultModelForProvider(providerId: string): ModelConfig | nu
 }
 
 /**
+ * The catalog entry of a model. A dated or tagged version ("gpt-4o-2024-08-06",
+ * "llama3:8b", "ft:gpt-4o:me") finds its model; "gpt-5.5-pro" never finds
+ * "gpt-5", because a dot goes on with the name.
+ */
+export function findModelConfig(providerId: string, modelId: string): ModelConfig | null {
+  const models = loadProviderConfig(providerId)?.models ?? [];
+  const exact =
+    models.find((model) => model.id === modelId) ??
+    models.find((model) => model.aliases?.includes(modelId));
+  if (exact) return exact;
+
+  let best: ModelConfig | null = null;
+  for (const model of models) {
+    const start = modelId.indexOf(model.id);
+    if (start < 0 || model.id.length <= (best?.id.length ?? 0)) continue;
+    const before = modelId[start - 1];
+    const after = modelId[start + model.id.length];
+    if ((!before || ':/'.includes(before)) && (!after || '-:@'.includes(after))) best = model;
+  }
+  return best;
+}
+
+/**
  * Load all provider configs
  */
 export function loadAllProviderConfigs(): ProviderConfig[] {

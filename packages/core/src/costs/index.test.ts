@@ -13,12 +13,47 @@ vi.mock('../services/id-utils.js', () => ({
   generateId: vi.fn((prefix: string) => `${prefix}_test_${++idCounter}`),
 }));
 
+// The real catalog changes with each sync.
+vi.mock('../agent/providers/configs/index.js', () => {
+  const model = (id: string, inputPrice: number, outputPrice: number) => ({
+    id,
+    name: id,
+    inputPrice,
+    outputPrice,
+    contextWindow: 128_000,
+    maxOutput: 8192,
+    capabilities: [],
+  });
+  const catalog: Record<string, Array<ReturnType<typeof model>>> = {
+    openai: [
+      model('gpt-5', 1.25, 10),
+      model('gpt-4o', 2.5, 10),
+      model('gpt-4o-mini', 0.15, 0.6),
+      model('gpt-4.1-nano', 0.1, 0.4),
+    ],
+    anthropic: [
+      model('claude-4.5-opus', 5, 25),
+      model('claude-4.5-sonnet', 3, 15),
+      model('claude-4-sonnet', 3, 15),
+    ],
+    google: [model('gemini-2.5-flash', 0.3, 2.5)],
+    deepseek: [model('deepseek-chat', 0.14, 0.28)],
+    cohere: [model('free', 0, 0), model('small', 1, 2), model('large', 3, 4)],
+  };
+  return {
+    findModelConfig: (provider: string, id: string) =>
+      catalog[provider]?.find((entry) => entry.id === id) ?? null,
+    loadProviderConfig: (provider: string) =>
+      catalog[provider] ? { models: catalog[provider] } : null,
+    getDefaultModelForProvider: (provider: string) => catalog[provider]?.[0] ?? null,
+  };
+});
+
 // ---------------------------------------------------------------------------
 // Imports (after mocks)
 // ---------------------------------------------------------------------------
 
 import {
-  MODEL_PRICING,
   getModelPricing,
   calculateCost,
   estimateCost,
@@ -60,200 +95,25 @@ function makeUsage(
   };
 }
 
-// ---------------------------------------------------------------------------
-// MODEL_PRICING
-// ---------------------------------------------------------------------------
-
-describe('MODEL_PRICING', () => {
-  it('is a non-empty array', () => {
-    expect(Array.isArray(MODEL_PRICING)).toBe(true);
-    expect(MODEL_PRICING.length).toBeGreaterThanOrEqual(30);
-  });
-
-  it('contains all expected providers', () => {
-    const providers = new Set(MODEL_PRICING.map((p) => p.provider));
-    expect(providers).toContain('openai');
-    expect(providers).toContain('anthropic');
-    expect(providers).toContain('google');
-    expect(providers).toContain('deepseek');
-    expect(providers).toContain('groq');
-    expect(providers).toContain('mistral');
-    expect(providers).toContain('xai');
-    expect(providers).toContain('local');
-  });
-
-  it('all entries have required fields', () => {
-    for (const entry of MODEL_PRICING) {
-      expect(entry.provider).toBeTruthy();
-      expect(typeof entry.modelId).toBe('string');
-      expect(entry.modelId.length).toBeGreaterThan(0);
-      expect(typeof entry.displayName).toBe('string');
-      expect(typeof entry.inputPricePerMillion).toBe('number');
-      expect(typeof entry.outputPricePerMillion).toBe('number');
-      expect(entry.contextWindow).toBeGreaterThan(0);
-      expect(entry.maxOutput).toBeGreaterThan(0);
-      expect(typeof entry.updatedAt).toBe('string');
-    }
-  });
-
-  it('local model has zero pricing', () => {
-    const local = MODEL_PRICING.find((p) => p.provider === 'local');
-    expect(local).toBeDefined();
-    expect(local!.inputPricePerMillion).toBe(0);
-    expect(local!.outputPricePerMillion).toBe(0);
-  });
-
-  it('contains specific expected models', () => {
-    const modelIds = MODEL_PRICING.map((p) => p.modelId);
-    expect(modelIds).toContain('gpt-5');
-    expect(modelIds).toContain('gpt-4o');
-    expect(modelIds).toContain('claude-4.5-opus');
-    expect(modelIds).toContain('claude-4.5-sonnet');
-    expect(modelIds).toContain('gemini-2.5-pro');
-    expect(modelIds).toContain('deepseek-r1');
-    expect(modelIds).toContain('grok-4');
-    expect(modelIds).toContain('mistral-large-3');
-  });
-
-  it('non-local models have positive pricing', () => {
-    const nonLocal = MODEL_PRICING.filter((p) => p.provider !== 'local');
-    for (const entry of nonLocal) {
-      expect(entry.inputPricePerMillion).toBeGreaterThan(0);
-      expect(entry.outputPricePerMillion).toBeGreaterThan(0);
-    }
-  });
-
-  it('output price is >= input price for all models', () => {
-    for (const entry of MODEL_PRICING) {
-      expect(entry.outputPricePerMillion).toBeGreaterThanOrEqual(entry.inputPricePerMillion);
-    }
-  });
-});
-
-// ---------------------------------------------------------------------------
-// getModelPricing
-// ---------------------------------------------------------------------------
-
 describe('getModelPricing', () => {
-  it('returns exact match for known model', () => {
-    const result = getModelPricing('openai', 'gpt-5');
-    expect(result).not.toBeNull();
-    expect(result!.modelId).toBe('gpt-5');
-    expect(result!.provider).toBe('openai');
+  it('takes the price from the catalog', () => {
+    expect(getModelPricing('openai', 'gpt-4o')).toMatchObject({
+      provider: 'openai',
+      modelId: 'gpt-4o',
+      inputPricePerMillion: 2.5,
+      outputPricePerMillion: 10,
+    });
   });
 
-  it('returns exact match for gpt-4o', () => {
-    const result = getModelPricing('openai', 'gpt-4o');
-    expect(result).not.toBeNull();
-    expect(result!.modelId).toBe('gpt-4o');
-    expect(result!.inputPricePerMillion).toBe(2.5);
-    expect(result!.outputPricePerMillion).toBe(10.0);
+  it('bills an unknown model as the default model of its provider', () => {
+    expect(getModelPricing('openai', 'unknown-future-model')?.modelId).toBe('gpt-5');
+    // At $0 the budget would not see it.
+    expect(getModelPricing('cohere', 'unknown')?.modelId).toBe('large');
+    expect(getModelPricing('cohere', 'free')?.inputPricePerMillion).toBe(0);
   });
 
-  it('returns exact match for claude-4.5-opus', () => {
-    const result = getModelPricing('anthropic', 'claude-4.5-opus');
-    expect(result).not.toBeNull();
-    expect(result!.modelId).toBe('claude-4.5-opus');
-  });
-
-  it('returns partial match for versioned models', () => {
-    // claude-3-5-sonnet-20241022 should match claude-3-5-sonnet
-    const result = getModelPricing('anthropic', 'claude-3-5-sonnet-20241022');
-    expect(result).not.toBeNull();
-    expect(result!.modelId).toBe('claude-3-5-sonnet');
-  });
-
-  it('prices versioned sibling models at their own rate, not the family head', () => {
-    // Regression: the old 3-segment-prefix partial match collapsed siblings
-    // (claude-3-5-haiku → "claude-3-5" → matched sonnet, listed first) and
-    // matched "gpt-4o" inside "gpt-4o-mini-*" — billing cheaper variants at
-    // head rates (up to 16.7x input / 30x output overcharge into
-    // calculateCost and budget enforcement).
-    expect(getModelPricing('anthropic', 'claude-3-5-haiku-20241022')?.modelId).toBe(
-      'claude-3-5-haiku'
-    );
-    expect(getModelPricing('openai', 'gpt-4o-mini-2024-07-18')?.modelId).toBe('gpt-4o-mini');
-    expect(getModelPricing('openai', 'gpt-4.1-nano-2025')?.modelId).toBe('gpt-4.1-nano');
-    expect(getModelPricing('openai', 'o3-mini-2025-04-16')?.modelId).toBe('o3-mini');
-    expect(getModelPricing('xai', 'grok-4-fast-non-commercial')?.modelId).toBe('grok-4-fast');
-  });
-
-  it('prefers the longest matching id when head and variant are both contained', () => {
-    // "gpt-4o-mini-2024-07-18" contains both "gpt-4o" and "gpt-4o-mini".
-    expect(getModelPricing('openai', 'gpt-4o-mini-2024-07-18')?.modelId).toBe('gpt-4o-mini');
-    // A versioned head keeps head pricing (no over-correction).
-    expect(getModelPricing('openai', 'gpt-4o-2024-08-13')?.modelId).toBe('gpt-4o');
-  });
-
-  it('calculateCost bills a versioned sibling at its own prices', () => {
-    // 1M input + 1M output ⇒ cost = inputPrice + outputPrice per million.
-    const mini = calculateCost('openai', 'gpt-4o-mini-2024-07-18', 1_000_000, 1_000_000);
-    expect(mini).toBeCloseTo(0.15 + 0.6, 10);
-    const haiku = calculateCost('anthropic', 'claude-3-5-haiku-20241022', 1_000_000, 1_000_000);
-    expect(haiku).toBeCloseTo(0.8 + 4.0, 10);
-  });
-
-  it('falls back to provider first model for unknown model', () => {
-    const result = getModelPricing('openai', 'unknown-future-model');
-    expect(result).not.toBeNull();
-    expect(result!.provider).toBe('openai');
-    // Should be the first openai entry (gpt-5)
-    expect(result!.modelId).toBe('gpt-5');
-  });
-
-  it('returns null for unknown provider with no entries', () => {
-    const result = getModelPricing('custom' as AIProvider, 'anything');
-    expect(result).toBeNull();
-  });
-
-  it('returns correct pricing for local model', () => {
-    const result = getModelPricing('local', 'local-model');
-    expect(result).not.toBeNull();
-    expect(result!.inputPricePerMillion).toBe(0);
-    expect(result!.outputPricePerMillion).toBe(0);
-  });
-
-  it('returns correct pricing for deepseek models', () => {
-    const result = getModelPricing('deepseek', 'deepseek-r1');
-    expect(result).not.toBeNull();
-    expect(result!.inputPricePerMillion).toBe(3.0);
-    expect(result!.outputPricePerMillion).toBe(7.0);
-  });
-
-  it('returns correct pricing for groq models', () => {
-    const result = getModelPricing('groq', 'llama-3.3-70b-versatile');
-    expect(result).not.toBeNull();
-    expect(result!.provider).toBe('groq');
-  });
-
-  it('returns correct pricing for xai models', () => {
-    const result = getModelPricing('xai', 'grok-4');
-    expect(result).not.toBeNull();
-    expect(result!.inputPricePerMillion).toBe(3.0);
-  });
-
-  it('returns correct pricing for mistral models', () => {
-    const result = getModelPricing('mistral', 'mistral-large-3');
-    expect(result).not.toBeNull();
-    expect(result!.inputPricePerMillion).toBe(2.0);
-  });
-
-  it('falls back to provider for unknown google model', () => {
-    const result = getModelPricing('google', 'gemini-99-turbo');
-    expect(result).not.toBeNull();
-    expect(result!.provider).toBe('google');
-  });
-
-  it('resolves pricing from synced provider config for a model absent from the static table', () => {
-    // cohere has a synced data/providers/cohere.json but no static MODEL_PRICING
-    // entry, so this exercises the synced-config fallback exclusively. Before the
-    // fallback existed this returned null and the model billed at $0.
-    const result = getModelPricing('cohere' as AIProvider, 'command-a-translate-08-2025');
-    expect(result).not.toBeNull();
-    expect(result!.provider).toBe('cohere');
-    expect(result!.modelId).toBe('command-a-translate-08-2025');
-    expect(result!.inputPricePerMillion).toBe(2.5);
-    expect(result!.outputPricePerMillion).toBe(10);
+  it('knows no price without a catalog', () => {
+    expect(getModelPricing('custom', 'anything')).toBeNull();
   });
 });
 
@@ -287,18 +147,6 @@ describe('calculateCost', () => {
   it('returns 0 cost for local model', () => {
     const cost = calculateCost('local', 'local-model', 100_000, 50_000);
     expect(cost).toBe(0);
-  });
-
-  it('calculates cost from synced provider config for a model absent from the static table', () => {
-    // cohere command-a-translate: input $2.5/M, output $10/M (from synced JSON).
-    // Previously billed at $0 because the static table has no cohere entry.
-    const cost = calculateCost(
-      'cohere' as AIProvider,
-      'command-a-translate-08-2025',
-      1_000_000,
-      1_000_000
-    );
-    expect(cost).toBeCloseTo(2.5 + 10, 6);
   });
 
   it('handles large token counts', () => {
@@ -1721,11 +1569,5 @@ describe('edge cases', () => {
 
   it('formatTokens at boundary 999999', () => {
     expect(formatTokens(999999)).toBe('1000.0K');
-  });
-
-  it('MODEL_PRICING entries all have updatedAt dates', () => {
-    for (const entry of MODEL_PRICING) {
-      expect(entry.updatedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    }
   });
 });

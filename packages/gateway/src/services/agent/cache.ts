@@ -8,12 +8,11 @@
 import {
   type Agent,
   type AgentConfig,
+  findModelConfig,
   getProviderConfig as coreGetProviderConfig,
 } from '@ownpilot/core/agent';
 import { TOOL_GROUPS } from '@ownpilot/core/tools';
 import { generateId } from '@ownpilot/core/services';
-import { getModelPricing } from '@ownpilot/core/costs';
-import type { AIProvider } from '@ownpilot/core/costs';
 import { generateId as _genId } from '@ownpilot/core/services';
 import { localProvidersRepo } from '../../db/repositories/index.js';
 import { modelConfigsRepo } from '../../db/repositories/model-configs.js';
@@ -337,9 +336,8 @@ export function loadProviderConfig(
 /**
  * Resolve context window size using the fallback chain:
  * 1. User model config override (explicit argument, else the stored AI Models override)
- * 2. Provider JSON config (accurate per-model data from models.dev)
- * 3. Static pricing database (may not have all models)
- * 4. Hardcoded fallback: 128K
+ * 2. The synced catalog (models.dev)
+ * 3. Hardcoded fallback: 128K
  */
 export function resolveContextWindow(
   provider: string,
@@ -350,22 +348,14 @@ export function resolveContextWindow(
   const stored = modelConfigsRepo.getRuntimeOverrideSync(provider, model)?.contextWindow;
   if (stored !== undefined) return stored;
 
-  // Provider config has accurate context windows for all models (loaded from JSON)
-  const providerConfig = coreGetProviderConfig(provider);
-  const modelConfig = providerConfig?.models?.find((m) => m.id === model);
-  if (modelConfig?.contextWindow) return modelConfig.contextWindow;
-
-  // Static pricing database (fallback — may match wrong model variant)
-  const pricing = getModelPricing(provider as AIProvider, model);
-  return pricing?.contextWindow ?? 128_000;
+  return findModelConfig(provider, model)?.contextWindow || 128_000;
 }
 
 /**
  * Resolve the model's max output token cap using the same fallback chain
  * as `resolveContextWindow`. Returned value is the absolute output ceiling
- * for the model: the user's AI Models override when set, else models.dev
- * when synced, falling back to the pricing database, then a conservative 4K
- * default.
+ * for the model: the user's AI Models override when set, else the synced
+ * catalog, then a conservative 4K default.
  *
  * Used to size the output buffer reserved inside the in-memory cap so we
  * never request more output tokens than the model can actually produce.
@@ -374,12 +364,7 @@ export function resolveMaxOutput(provider: string, model: string): number {
   const stored = modelConfigsRepo.getRuntimeOverrideSync(provider, model)?.maxOutput;
   if (stored !== undefined) return stored;
 
-  const providerConfig = coreGetProviderConfig(provider);
-  const modelConfig = providerConfig?.models?.find((m) => m.id === model);
-  if (modelConfig?.maxOutput) return modelConfig.maxOutput;
-
-  const pricing = getModelPricing(provider as AIProvider, model);
-  return pricing?.maxOutput ?? 4096;
+  return findModelConfig(provider, model)?.maxOutput || 4096;
 }
 
 /**

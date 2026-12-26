@@ -11,39 +11,21 @@ import type {
   CostEstimate,
   ModelPricing,
 } from './types.js';
-import { MODEL_PRICING } from './model-pricing.js';
-import { loadProviderConfig } from '../agent/providers/configs/index.js';
-
-// Pre-built lookup maps for O(1) exact-match pricing (built once at module load)
-export const pricingByExactKey = new Map<string, ModelPricing>();
-export const pricingByProvider = new Map<string, ModelPricing>();
-for (const p of MODEL_PRICING) {
-  pricingByExactKey.set(`${p.provider}:${p.modelId}`, p);
-  if (!pricingByProvider.has(p.provider)) {
-    pricingByProvider.set(p.provider, p);
-  }
-}
+import {
+  findModelConfig,
+  getDefaultModelForProvider,
+  loadProviderConfig,
+} from '../agent/providers/configs/index.js';
+import type { ModelConfig } from '../agent/providers/configs/types.js';
 
 /**
- * Build a ModelPricing from the synced provider config (data/providers/*.json).
- *
- * The static MODEL_PRICING table only covers a hand-maintained subset of
- * providers/models, but every provider JSON synced from models.dev already
- * carries per-model `inputPrice`/`outputPrice` (same per-million units). This
- * lets cost tracking cover models the static table never listed, instead of
- * silently billing them at $0. Exact-id or alias match only — loose substring
- * matching is intentionally avoided so a fake/unknown model still falls through
- * to the provider-level fallback rather than mispricing against a sibling model.
+ * The price of a model in the synced catalog. A model that the catalog does not
+ * know is billed as another one of its provider: a guess keeps the budget
+ * working, and $0 would not.
  */
-function pricingFromProviderConfig(provider: AIProvider, modelId: string): ModelPricing | null {
-  const config = loadProviderConfig(provider);
-  if (!config) return null;
-
-  const model =
-    config.models.find((m) => m.id === modelId) ??
-    config.models.find((m) => m.aliases?.includes(modelId));
+export function getModelPricing(provider: AIProvider, modelId: string): ModelPricing | null {
+  const model = findModelConfig(provider, modelId) ?? guessModel(provider);
   if (!model) return null;
-
   return {
     provider,
     modelId: model.id,
@@ -56,40 +38,15 @@ function pricingFromProviderConfig(provider: AIProvider, modelId: string): Model
     maxOutput: model.maxOutput,
     supportsVision: model.capabilities?.includes('vision'),
     supportsFunctions: model.capabilities?.includes('function_calling'),
-    updatedAt: '',
   };
 }
 
-/**
- * Get pricing for a model
- */
-export function getModelPricing(provider: AIProvider, modelId: string): ModelPricing | null {
-  // O(1) exact match
-  const exact = pricingByExactKey.get(`${provider}:${modelId}`);
-  if (exact) return exact;
-
-  // Partial match for versioned/suffixed model ids (e.g.
-  // claude-3-5-sonnet-20241022, gpt-4o-mini-2024-07-18). Match on the FULL
-  // table id and prefer the LONGEST match: slicing ids to 3 dash-segments
-  // collapsed sibling models into one prefix (claude-3-5-sonnet and
-  // claude-3-5-haiku both → "claude-3-5"; "gpt-4o" is contained in
-  // "gpt-4o-mini-*"), and first-table-entry-wins then billed the cheaper
-  // variant at its family head's price — up to 16.7x input / 30x output.
-  const candidates = MODEL_PRICING.filter(
-    (p) => p.provider === provider && modelId.includes(p.modelId)
-  );
-  if (candidates.length > 0) {
-    return candidates.reduce((best, p) => (p.modelId.length > best.modelId.length ? p : best));
-  }
-
-  // Synced provider data (models.dev) — exact/alias match for models the static
-  // table never listed. Preferred over the weak provider-level fallback below
-  // because it returns this model's real price, not an arbitrary sibling's.
-  const synced = pricingFromProviderConfig(provider, modelId);
-  if (synced) return synced;
-
-  // Fallback: any model from the same provider
-  return pricingByProvider.get(provider) ?? null;
+/** The default model, or the dearest one where the default is free. */
+function guessModel(provider: string): ModelConfig | null {
+  const usual = getDefaultModelForProvider(provider);
+  if (!usual || usual.inputPrice > 0) return usual;
+  const models = loadProviderConfig(provider)?.models ?? [];
+  return models.reduce((best, model) => (model.inputPrice > best.inputPrice ? model : best), usual);
 }
 
 /** Per-model price override (USD per 1M tokens); an omitted side keeps the catalog price. */

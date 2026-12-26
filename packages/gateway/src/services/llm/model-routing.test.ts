@@ -39,7 +39,6 @@ vi.mock('../log.js', () => ({
   }),
 }));
 
-import { pricingByExactKey } from '@ownpilot/core/costs';
 import { getDefaultModelForProvider } from '@ownpilot/core/agent';
 import {
   getProcessRouting,
@@ -92,38 +91,26 @@ describe('model-routing', () => {
   });
 
   // ── inferProviderForModel ───────────────────────────────────────────
-  // Uses the real pricing catalog (not mocked) — fixtures are derived from
-  // a live entry so the test stays valid as models.dev data changes.
+  // Uses the real catalog, so the names come from there and stay valid after a sync.
 
   describe('inferProviderForModel', () => {
-    const [sampleKey, samplePricing] = [...pricingByExactKey.entries()][0]!;
-    const sampleProvider = sampleKey.split(':')[0]!;
-    const sampleModel = samplePricing.modelId;
+    const claude = getDefaultModelForProvider('anthropic')!.id;
 
-    it('returns null for an empty model', () => {
+    it('returns null for an empty or unknown model', () => {
       expect(inferProviderForModel('')).toBeNull();
-      expect(inferProviderForModel('', sampleProvider)).toBeNull();
-    });
-
-    it('returns null for an unknown model', () => {
+      expect(inferProviderForModel('', 'anthropic')).toBeNull();
       expect(inferProviderForModel('definitely-not-a-real-model-zzz')).toBeNull();
     });
 
-    it('keeps the preferred provider when it owns the model', () => {
-      expect(inferProviderForModel(sampleModel, sampleProvider)).toBe(sampleProvider);
+    it('finds the maker of the model, not a reseller', () => {
+      expect(inferProviderForModel(claude)).toBe('anthropic');
+      expect(inferProviderForModel(claude, 'openai')).toBe('anthropic');
+      expect(inferProviderForModel(claude, 'nonexistent-provider-xyz')).toBe('anthropic');
     });
 
-    it('infers the owning provider from the catalog when no preference is given', () => {
-      const expected = [...pricingByExactKey.values()].find(
-        (p) => p.modelId === sampleModel
-      )?.provider;
-      expect(inferProviderForModel(sampleModel)).toBe(expected);
-    });
-
-    it('ignores a preferred provider that does not serve the model', () => {
-      const result = inferProviderForModel(sampleModel, 'nonexistent-provider-xyz');
-      expect(result).not.toBe('nonexistent-provider-xyz');
-      expect(result).toBeTruthy();
+    it('keeps the preferred provider when it serves the model', () => {
+      const routed = getDefaultModelForProvider('openrouter')!.id;
+      expect(inferProviderForModel(routed, 'openrouter')).toBe('openrouter');
     });
   });
 
