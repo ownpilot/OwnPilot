@@ -2,7 +2,7 @@
  * Module Resolver
  *
  * Solves the pnpm strict mode problem: tools in @ownpilot/core need packages
- * (sharp, pdf-parse, pdfkit, music-metadata, nodemailer, imapflow) that are
+ * (such as the optional coding agent SDKs) that are
  * installed in @ownpilot/gateway. In pnpm strict mode, each workspace package
  * has isolated node_modules and can only resolve its own dependencies.
  *

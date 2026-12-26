@@ -26,6 +26,7 @@ import {
   PLATFORM_MESSAGE_LIMITS,
   toPlatformMessageId,
 } from '../../utils/message-utils.js';
+import { downloadAttachments } from '../../utils/attachments.js';
 
 const log = getLog('Discord');
 
@@ -283,7 +284,10 @@ export class DiscordChannelAPI implements ChannelPluginAPI {
     };
 
     // Extract attachments
-    const attachments = this.extractAttachments(message);
+    const attachments = await downloadAttachments(this.extractAttachments(message), {
+      platform: 'discord',
+      userId: message.author.id,
+    });
 
     // Build text content (include embeds as text if no direct content)
     let text = message.content ?? '';

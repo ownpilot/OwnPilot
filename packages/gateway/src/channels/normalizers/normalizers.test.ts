@@ -1,5 +1,6 @@
 import type { ChannelAttachment, ChannelIncomingMessage } from '@ownpilot/core/channels';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createPdf } from '../../services/pdf/create.js';
 
 const voice = vi.hoisted(() => ({ getConfig: vi.fn(), transcribe: vi.fn() }));
 vi.mock('../../services/voice-service.js', () => ({ getVoiceService: () => voice }));
@@ -85,6 +86,25 @@ describe.each(PLATFORMS)('files on %s', (platform) => {
       text: '[Attachment you cannot open: a.pdf (application/pdf)]\n\nsum it up',
       attachments: undefined,
     });
+  });
+
+  it('gives the text of a PDF and of a text file to the model', async () => {
+    const content = await createPdf('# Fatura\n\nToplam: **ışğ 5**', { title: 'x' });
+    const invoice = { type: 'file', mimeType: 'application/pdf', filename: 'f.pdf' } as const;
+    expect((await read(platform, 'sum it up', [{ ...invoice, data: content }])).text).toBe(
+      '[File "f.pdf", 1 page]\nFatura\nToplam: ışğ 5\n[End of file]\n\nsum it up'
+    );
+    expect((await read(platform, '', [{ ...invoice, data }])).text).toContain('could not be read');
+
+    const csv = { type: 'file', mimeType: 'application/octet-stream', filename: 'a.csv' } as const;
+    const long = Buffer.from('ş'.repeat(50_000));
+    expect((await read(platform, '', [{ ...csv, data: Buffer.from('a;b') }])).text).toBe(
+      '[File "a.csv"]\na;b\n[End of file]'
+    );
+    expect((await read(platform, '', [{ ...csv, data: long }])).text).toContain(', cut after');
+    expect((await read(platform, '', [{ ...csv, data: Buffer.from('a\0b') }])).text).toContain(
+      'cannot open: a.csv'
+    );
   });
 
   it('writes down what was said', async () => {

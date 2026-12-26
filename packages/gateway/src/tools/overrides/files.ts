@@ -1,15 +1,15 @@
-/** The files that the image and audio tools read and write. */
+/** The files that the image, audio and PDF tools read and write. */
 
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, relative } from 'node:path';
 import { resolveAllowedPath } from '@ownpilot/core/tools';
-import { safeFetch } from '../../utils/safe-fetch.js';
-
-const megabytes = (bytes: number) => `${Math.round(bytes / 1024 / 1024)} MB`;
+import { download, megabytes } from '../../utils/download.js';
 
 export interface SourceFile {
   data: Buffer;
   filename: string;
+  /** Only of a file in the workspace. */
+  path?: string;
   mimeType?: string;
 }
 
@@ -20,7 +20,10 @@ export async function readSource(
   { workspaceDir, signal }: { workspaceDir?: string; signal?: AbortSignal }
 ): Promise<SourceFile> {
   if (typeof source !== 'string' || !source.trim()) throw new Error('source is required');
-  if (/^https?:\/\//i.test(source)) return download(source, maxBytes, signal);
+  if (/^https?:\/\//i.test(source)) {
+    const { data, mimeType } = await download(source, maxBytes, { signal });
+    return { data, mimeType, filename: basename(new URL(source).pathname) };
+  }
 
   const path = await resolveAllowedPath(source, workspaceDir);
   if (!path) throw new Error(`Access denied to path: ${source}`);
@@ -29,31 +32,7 @@ export async function readSource(
   if (info.size > maxBytes) {
     throw new Error(`File too large: ${megabytes(info.size)} (max ${megabytes(maxBytes)})`);
   }
-  return { data: await readFile(path), filename: basename(path) };
-}
-
-async function download(
-  url: string,
-  maxBytes: number,
-  signal: AbortSignal | undefined
-): Promise<SourceFile> {
-  const timeout = AbortSignal.timeout(60_000);
-  const response = await safeFetch(url, {
-    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-  });
-  if (!response.ok) throw new Error(`Download failed: HTTP ${response.status}`);
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for await (const chunk of response.body ?? []) {
-    size += chunk.length;
-    if (size > maxBytes) throw new Error(`File too large (max ${megabytes(maxBytes)})`);
-    chunks.push(chunk);
-  }
-  return {
-    data: Buffer.concat(chunks),
-    filename: basename(new URL(url).pathname),
-    mimeType: response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase(),
-  };
+  return { data: await readFile(path), filename: basename(path), path };
 }
 
 /** Before the work is done: it can cost money. */

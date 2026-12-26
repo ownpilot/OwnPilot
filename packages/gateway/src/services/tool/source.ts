@@ -5,7 +5,12 @@
  * functions for display in the UI. Caches results for performance.
  */
 
-import { AUDIO_TOOL_NAMES, EMAIL_TOOL_NAMES, IMAGE_TOOL_NAMES } from '@ownpilot/core/tools';
+import {
+  AUDIO_TOOL_NAMES,
+  EMAIL_TOOL_NAMES,
+  IMAGE_TOOL_NAMES,
+  PDF_TOOL_NAMES,
+} from '@ownpilot/core/tools';
 import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
@@ -221,7 +226,6 @@ const CORE_FILE_TOOLS: Record<string, string[]> = {
     'package_manager',
   ],
   'web-fetch': ['http_request', 'fetch_web_page', 'search_web', 'call_json_api'],
-  'pdf-tools': ['read_pdf', 'create_pdf', 'get_pdf_info'],
   'git-tools': [
     'git_status',
     'git_diff',
@@ -242,7 +246,6 @@ const CORE_EXECUTOR_OVERRIDES: Record<string, string> = {
   get_file_info: 'fileInfoExecutor',
   execute_javascript: 'executeJavaScriptExecutor',
   call_json_api: 'jsonApiExecutor',
-  get_pdf_info: 'pdfInfoExecutor',
 };
 
 /** Core only describes these; each executor is a method with the name of the tool. */
@@ -250,6 +253,7 @@ for (const [file, names] of [
   ['audio', AUDIO_TOOL_NAMES],
   ['email', EMAIL_TOOL_NAMES],
   ['image', IMAGE_TOOL_NAMES],
+  ['pdf', PDF_TOOL_NAMES],
 ] as const) {
   for (const name of names) addGatewayTools([name], `tools/overrides/${file}.ts`, name);
 }

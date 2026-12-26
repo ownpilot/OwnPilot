@@ -480,7 +480,7 @@ describe('Health Routes', () => {
       expect(packageNames).toContain('imapflow');
       expect(packageNames).toContain('nodemailer');
       expect(packageNames).toContain('sharp');
-      expect(packageNames).toContain('pdf-parse');
+      expect(packageNames).toContain('unpdf');
       expect(packageNames).toContain('pdfkit');
     });
 

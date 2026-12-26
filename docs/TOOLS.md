@@ -466,7 +466,7 @@ These require additional infrastructure (Docker, API keys, SMTP config) and must
 | `git`            | Version control operations              |
 | `image`          | Requires a vision model / image API key |
 | `audio`          | Requires Whisper/TTS API keys           |
-| `pdf`            | PDF processing libraries                |
+| `pdf`            | -                                       |
 | `translation`    | Requires translation API                |
 | `vectorSearch`   | Requires embedding API + vector store   |
 | `dataExtraction` | Requires AI extraction API              |
@@ -837,11 +837,11 @@ Comprehensive file operations within a sandboxed workspace directory. Includes s
 
 Tools for reading, creating, and extracting information from PDF documents.
 
-| Tool         | Description                                 | Required Params         |
-| ------------ | ------------------------------------------- | ----------------------- |
-| `read_pdf`   | Extract text content from a PDF file        | `path`                  |
-| `create_pdf` | Create a PDF document from content          | `content`, `outputPath` |
-| `pdf_info`   | Get PDF metadata (page count, author, etc.) | `path`                  |
+| Tool           | Description                                 | Required Params         |
+| -------------- | ------------------------------------------- | ----------------------- |
+| `read_pdf`     | Extract text content from a PDF file        | `path`                  |
+| `create_pdf`   | Create a PDF document from content          | `content`, `outputPath` |
+| `get_pdf_info` | Get PDF metadata (page count, author, etc.) | `path`                  |
 
 ---
 
@@ -1451,7 +1451,7 @@ All tool source files are located under `packages/core/src/agent/tools/`.
 | 5   | Contacts        | 5          | `add_contact`, `batch_add_contacts`, `list_contacts`, `update_contact`, `delete_contact`                                                                                                                                                                                                                                                                  |
 | 6   | Custom Data     | 11         | `list_custom_tables`, `describe_custom_table`, `create_custom_table`, `delete_custom_table`, `add_custom_record`, `batch_add_custom_records`, `list_custom_records`, `search_custom_records`, `get_custom_record`, `update_custom_record`, `delete_custom_record`                                                                                         |
 | 7   | File System     | 8          | `read_file`, `write_file`, `list_directory`, `search_files`, `download_file`, `file_info`, `delete_file`, `copy_file`                                                                                                                                                                                                                                     |
-| 8   | PDF             | 3          | `read_pdf`, `create_pdf`, `pdf_info`                                                                                                                                                                                                                                                                                                                      |
+| 8   | PDF             | 3          | `read_pdf`, `create_pdf`, `get_pdf_info`                                                                                                                                                                                                                                                                                                                  |
 | 9   | Code Execution  | 5          | `execute_javascript`, `execute_python`, `execute_shell`, `compile_code`, `package_manager`                                                                                                                                                                                                                                                                |
 | 10  | Git             | 7          | `git_status`, `git_diff`, `git_log`, `git_commit`, `git_add`, `git_branch`, `git_checkout`                                                                                                                                                                                                                                                                |
 | 11  | Web & API       | 4          | `http_request`, `fetch_web_page`, `search_web`, `json_api`                                                                                                                                                                                                                                                                                                |

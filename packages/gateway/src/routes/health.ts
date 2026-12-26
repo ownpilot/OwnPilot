@@ -288,7 +288,7 @@ healthRoutes.get('/tool-dependencies', async (c) => {
       description: 'Image processing (resize, convert, compress)',
     },
     {
-      package: 'pdf-parse',
+      package: 'unpdf',
       category: 'PDF',
       tools: ['read_pdf', 'get_pdf_info'],
       description: 'Parse and extract text from PDFs',
@@ -298,12 +298,6 @@ healthRoutes.get('/tool-dependencies', async (c) => {
       category: 'PDF',
       tools: ['create_pdf'],
       description: 'Create PDF documents',
-    },
-    {
-      package: 'music-metadata',
-      category: 'Audio',
-      tools: ['get_audio_info'],
-      description: 'Extract audio metadata (duration, codec, tags)',
     },
     {
       package: '@anthropic-ai/claude-agent-sdk',
@@ -356,7 +350,7 @@ healthRoutes.get('/tool-dependencies', async (c) => {
     {
       name: 'ffmpeg',
       category: 'Audio',
-      tools: ['split_audio'],
+      tools: ['split_audio', 'get_audio_info'],
       description: 'Audio splitting and processing',
     },
     {

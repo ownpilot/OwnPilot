@@ -153,6 +153,7 @@ vi.mock('../../tools/overrides/email.js', () => ({
 vi.mock('../../tools/overrides/audio.js', () => ({
   registerAudioOverrides: vi.fn(async () => {}),
 }));
+vi.mock('../../tools/overrides/pdf.js', () => ({ registerPdfOverrides: vi.fn() }));
 vi.mock('../../tools/overrides/expense.js', () => ({ registerExpenseOverrides: vi.fn() }));
 
 const mockIdempotencyRepo = {

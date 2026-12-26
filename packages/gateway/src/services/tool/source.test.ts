@@ -370,24 +370,24 @@ export const readFileExecutor = async (args: unknown, _context: ToolContext): Pr
     });
 
     it('extractFunction (core fallback): extracts a named function when const arrow not present', () => {
-      // 'read_pdf' maps to pdf-tools.ts with executor readPdfExecutor (not yet cached)
+      // 'extract_entities' maps to data-extraction-tools.ts with executor extractEntitiesExecutor (not yet cached)
       // Named function syntax → extractConstFunction returns null → extractFunction succeeds
       mockFiles.set(
-        'pdf-tools.ts',
+        'data-extraction-tools.ts',
         [
-          'export async function readPdfExecutor(',
+          'export async function extractEntitiesExecutor(',
           '  args: { path: string },',
           '  _context: unknown',
           '): Promise<{ content: string }> {',
-          '  const text = parsePdfFile(args.path);',
+          '  const text = parseFile(args.path);',
           '  return { content: text };',
           '}',
         ].join('\n')
       );
 
-      const source = getToolSource('read_pdf');
+      const source = getToolSource('extract_entities');
       expect(source).not.toBeNull();
-      expect(source).toContain('readPdfExecutor');
+      expect(source).toContain('extractEntitiesExecutor');
     });
 
     // F1249: the module sits in services/tool/, so the package root is three levels up. With two levels the

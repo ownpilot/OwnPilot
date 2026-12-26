@@ -22,6 +22,7 @@ import { ChannelEvents } from '@ownpilot/core/channels';
 import { getLog } from '../../../services/log.js';
 import { getErrorMessage } from '../../../utils/common.js';
 import { splitMessage, toPlatformMessageId } from '../../utils/message-utils.js';
+import { downloadAttachments } from '../../utils/attachments.js';
 
 const log = getLog('Slack');
 
@@ -282,8 +283,8 @@ export class SlackChannelAPI implements ChannelPluginAPI {
   private async handleSlackEvent(event: SlackMessageEvent): Promise<void> {
     // Ignore bot's own messages
     if (event.user === this.botUserId) return;
-    // Ignore subtypes (join, leave, etc.)
-    if (event.subtype) return;
+    // Ignore subtypes (join, leave, etc.), but not a message with a file
+    if (event.subtype && event.subtype !== 'file_share') return;
 
     // Channel filter
     if (this.allowedChannels.size > 0) {
@@ -303,7 +304,11 @@ export class SlackChannelAPI implements ChannelPluginAPI {
     }
 
     // Extract attachments from files
-    const attachments = this.extractAttachments(event);
+    const attachments = await downloadAttachments(this.extractAttachments(event), {
+      platform: 'slack',
+      userId: sender.platformUserId,
+      headers: { Authorization: `Bearer ${this.config.bot_token}` },
+    });
 
     const channelMessage: ChannelIncomingMessage = {
       id: `${this.pluginId}:${event.ts}`,
