@@ -1781,7 +1781,7 @@ describe('ClawManager', () => {
       const repo = setupRepo(makeConfig());
       await manager.startClaw('claw-1', 'user-1');
       repo.saveSession.mockRejectedValueOnce(new Error('db down'));
-      await manager.stopClaw('claw-1', 'user-1').catch(() => {});
+      await expect(manager.stopClaw('claw-1', 'user-1')).rejects.toThrow('could not be saved');
       expect(manager.getSession('claw-1')).toBeNull();
       await expect(manager.startClaw('claw-1', 'user-1')).resolves.toBeDefined();
     });

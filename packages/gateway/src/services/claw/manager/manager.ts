@@ -973,11 +973,8 @@ export class ClawManager {
     }
     managed.session.stoppedAt = new Date();
 
-    try {
-      await this.persistSession(clawId, managed);
-    } catch (err) {
-      log.error(`[${clawId}] Stopped, but not saved as stopped: ${getErrorMessage(err)}`);
-    }
+    const unsaved: unknown[] = [];
+    await this.persistSession(clawId, managed).catch((err: unknown) => unsaved.push(err));
     this.claws.delete(clawId);
 
     emitManagerEvent('claw.stopped', {
@@ -990,8 +987,16 @@ export class ClawManager {
 
     for (const [childId, child] of [...this.claws]) {
       if (child.session.config.parentClawId === clawId) {
-        await this.stopClawInternal(childId, child, 'parent_stopped');
+        await this.stopClawInternal(childId, child, 'parent_stopped').catch((err: unknown) =>
+          unsaved.push(err)
+        );
       }
+    }
+    if (unsaved.length > 0) {
+      // Everything is stopped, but the next start of the gateway would resume it.
+      throw new Error(
+        `Claw stopped, but this could not be saved: ${unsaved.map((err) => getErrorMessage(err)).join('; ')}`
+      );
     }
   }
 
