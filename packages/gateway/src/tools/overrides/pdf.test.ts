@@ -139,6 +139,21 @@ describe('read_pdf', () => {
     });
   });
 
+  it('counts the fields of a form against the limit', async () => {
+    const document = new PDFDocument();
+    const chunks: Buffer[] = [];
+    document.on('data', (chunk: Buffer) => chunks.push(chunk));
+    const done = new Promise((resolve) => document.on('end', resolve));
+    document.font('Helvetica').initForm();
+    document.formText('first', 50, 50, 200, 20, { value: 'short' });
+    document.formText('second', 50, 90, 200, 20, { value: 'x'.repeat(500) });
+    document.end();
+    await done;
+    const result = await readPdf(Buffer.concat(chunks), { maxChars: 100 });
+    expect(result.formFields).toEqual({ first: 'short' });
+    expect(result.fieldsCut).toBe(true);
+  });
+
   it('says why a file cannot be read', async () => {
     await writeFile(join(workspace, 'a.pdf'), 'no pdf');
     await writeFile(join(workspace, 'b.pdf'), await book(['x'], { userPassword: 'secret' }));

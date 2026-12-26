@@ -100,6 +100,16 @@ const PERMISSION_GATED_TOOLS: Record<string, DynamicToolPermission> = {
   text_to_speech: 'filesystem',
 };
 
+/** Arguments of the tools above that take a path or the address of a file. */
+const SOURCE_ARGUMENTS: Record<string, string> = {
+  read_pdf: 'path',
+  get_pdf_info: 'path',
+  analyze_image: 'source',
+  speech_to_text: 'source',
+  translate_audio: 'source',
+  get_audio_info: 'source',
+};
+
 /**
  * Verb prefixes that denote read-only / inspection tools. In strict mode these
  * remain callable without a declared permission; everything else (mutation,
@@ -138,12 +148,13 @@ function strictCallToolEnabled(): boolean {
 /**
  * Check if a custom tool is allowed to call a given built-in tool.
  *
+ * @param opts.args What the tool is called with: a file from the web needs `network` too.
  * @param opts.strict Force strict mode regardless of env (testing/explicit use).
  */
 export function isToolCallAllowed(
   toolName: string,
   permissions: DynamicToolPermission[],
-  opts?: { strict?: boolean }
+  opts?: { strict?: boolean; args?: Record<string, unknown> }
 ): { allowed: boolean; reason?: string } {
   // Use base name for security checks (lookup tables use base names)
   const baseName = getBaseName(toolName);
@@ -162,6 +173,18 @@ export function isToolCallAllowed(
     return {
       allowed: false,
       reason: `Tool '${toolName}' requires '${requiredPerm}' permission which this custom tool does not have`,
+    };
+  }
+
+  const source = opts?.args?.[SOURCE_ARGUMENTS[baseName] ?? ''];
+  if (
+    typeof source === 'string' &&
+    /^\s*https?:/i.test(source) &&
+    !permissions.includes('network')
+  ) {
+    return {
+      allowed: false,
+      reason: `Tool '${toolName}' requires 'network' permission to read a file from the web`,
     };
   }
 

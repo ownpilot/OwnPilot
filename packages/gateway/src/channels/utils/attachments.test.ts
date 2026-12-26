@@ -8,12 +8,13 @@ const { downloadAttachments } = await import('./attachments.js');
 
 const pdf = {
   type: 'file',
-  url: 'https://files.test/a',
+  url: 'https://files.slack.com/a',
   mimeType: 'application/pdf',
   filename: 'a.pdf',
   size: 4,
 } as const;
-const from = { platform: 'slack', userId: 'U1', headers: { Authorization: 'Bearer t' } };
+const auth = { domains: ['slack.com'], headers: { Authorization: 'Bearer t' } };
+const from = { platform: 'slack', userId: 'U1', auth };
 
 describe('downloadAttachments', () => {
   beforeEach(() => {
@@ -27,8 +28,18 @@ describe('downloadAttachments', () => {
     expect(Buffer.from(file!.data!).toString()).toBe('data');
     expect(h.fetch).toHaveBeenCalledWith(
       pdf.url,
-      expect.objectContaining({ headers: from.headers })
+      expect.objectContaining({ headers: auth.headers })
     );
+  });
+
+  it.each([
+    'https://files.example.com/a',
+    'https://evilslack.com/a',
+    'https://slack.com.example.com/a',
+    'http://files.slack.com/a',
+  ])('does not show the key to %s', async (url) => {
+    await downloadAttachments([{ ...pdf, url }], from);
+    expect(h.fetch).toHaveBeenCalledWith(url, expect.objectContaining({ headers: undefined }));
   });
 
   it('fetches nothing for a stranger, or beyond 20 MB', async () => {

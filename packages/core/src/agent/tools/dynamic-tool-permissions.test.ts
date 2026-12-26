@@ -176,6 +176,24 @@ describe('isToolCallAllowed', () => {
 
   // --- Strict opt-in default-deny mode (OWNPILOT_STRICT_CALLTOOL) ---
 
+  describe('files from the web', () => {
+    it.each([
+      ['read_pdf', 'path'],
+      ['core.get_pdf_info', 'path'],
+      ['analyze_image', 'source'],
+      ['speech_to_text', 'source'],
+      ['translate_audio', 'source'],
+      ['get_audio_info', 'source'],
+    ])('%s needs network for an address, not for a path', (tool, argument) => {
+      const web = { args: { [argument]: 'https://example.com/a' } };
+      expect(isToolCallAllowed(tool, ['filesystem'], web).reason).toContain("'network'");
+      expect(isToolCallAllowed(tool, ['filesystem', 'network'], web).allowed).toBe(true);
+      expect(isToolCallAllowed(tool, ['filesystem'], { args: { [argument]: 'a' } }).allowed).toBe(
+        true
+      );
+    });
+  });
+
   describe('strict callTool mode (opts.strict)', () => {
     it('still allows read-only-safe tools in strict mode', () => {
       for (const name of ['get_current_time', 'list_tasks', 'search_notes', 'read_setting']) {

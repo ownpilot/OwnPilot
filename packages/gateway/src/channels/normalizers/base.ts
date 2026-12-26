@@ -78,10 +78,12 @@ async function readDocument(
   if (mimeType === 'application/pdf' || /\.pdf$/i.test(name)) {
     try {
       const { readPdf } = await import('../../services/pdf/read.js');
-      const { text, pageCount, nextPage, formFields } = await readPdf(data, {
+      const { text, pageCount, nextPage, formFields, fieldsCut } = await readPdf(data, {
         maxChars: MAX_DOCUMENT_CHARS,
       });
-      const fields = formFields ? `\nForm fields: ${JSON.stringify(formFields)}` : '';
+      const fields = formFields
+        ? `\nForm fields${fieldsCut ? ' (not all)' : ''}: ${JSON.stringify(formFields)}`
+        : '';
       if (!text && !fields) return `[File "${name}": a PDF without text, maybe a scan]`;
       const facts = `, ${pageCount} page${pageCount === 1 ? '' : 's'}`;
       return open(text + fields, nextPage ? `${facts}, cut before page ${nextPage}` : facts);

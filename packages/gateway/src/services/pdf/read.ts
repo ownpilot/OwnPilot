@@ -28,6 +28,8 @@ export interface PdfText {
   text: string;
   /** What the text field of a form holds is not in the text of the page. */
   formFields?: Record<string, string>;
+  /** There were more fields than fit. */
+  fieldsCut?: boolean;
   /** The first page that did not fit. */
   nextPage?: number;
   /** A page was longer than all that fits. */
@@ -79,9 +81,18 @@ export async function readPdf(
       result.text += block;
     }
 
-    const fields = (await extractFormFields(pdf)).flatMap(({ name, value }) =>
-      value && value !== 'Off' ? [[name, value] as const] : []
-    );
+    signal?.throwIfAborted();
+    const fields: Array<[string, string]> = [];
+    let space = maxChars - result.text.length;
+    for (const { name, value } of await extractFormFields(pdf)) {
+      if (!value || value === 'Off') continue;
+      space -= name.length + value.length;
+      if (space < 0) {
+        result.fieldsCut = true;
+        break;
+      }
+      fields.push([name, value]);
+    }
     if (fields.length > 0) result.formFields = Object.fromEntries(fields);
     return result;
   });

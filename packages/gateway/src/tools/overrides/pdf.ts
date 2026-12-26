@@ -15,7 +15,7 @@ const text = (value: unknown) => (typeof value === 'string' && value.trim() ? va
 export const PDF_EXECUTORS: ExecutorTable = {
   async read_pdf(args, context) {
     const { data } = await readSource(args.path, MAX_PDF_BYTES, context);
-    const { nextPage, cut, ...result } = await readPdf(data, {
+    const { nextPage, cut, fieldsCut, ...result } = await readPdf(data, {
       pages: text(args.pages),
       maxChars: MAX_CHARS,
       signal: context.signal,
@@ -23,6 +23,7 @@ export const PDF_EXECUTORS: ExecutorTable = {
     const notes = [
       result.text ? '' : 'These pages hold no text. A scanned document is only pictures.',
       cut ? 'The page is too long and was cut.' : '',
+      fieldsCut ? 'Not all form fields fit; read fewer pages to see more of them.' : '',
       nextPage ? `There is more: go on with pages "${nextPage}-".` : '',
     ].filter(Boolean);
     return { ...result, ...(notes.length > 0 ? { note: notes.join(' ') } : {}) };

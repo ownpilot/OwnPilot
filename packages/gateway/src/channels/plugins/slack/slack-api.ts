@@ -307,7 +307,10 @@ export class SlackChannelAPI implements ChannelPluginAPI {
     const attachments = await downloadAttachments(this.extractAttachments(event), {
       platform: 'slack',
       userId: sender.platformUserId,
-      headers: { Authorization: `Bearer ${this.config.bot_token}` },
+      auth: {
+        domains: ['slack.com', 'slack-gov.com'],
+        headers: { Authorization: `Bearer ${this.config.bot_token}` },
+      },
     });
 
     const channelMessage: ChannelIncomingMessage = {

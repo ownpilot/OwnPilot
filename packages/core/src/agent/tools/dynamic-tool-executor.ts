@@ -130,7 +130,7 @@ export async function executeDynamicTool(
          */
         callTool: async (toolName: string, toolArgs: Record<string, unknown> = {}) => {
           // Security: Check if tool is allowed for this custom tool
-          const check = isToolCallAllowed(toolName, toolPermissions);
+          const check = isToolCallAllowed(toolName, toolPermissions, { args: toolArgs });
           if (!check.allowed) {
             throw new Error(check.reason);
           }
@@ -294,7 +294,9 @@ async function executeDynamicToolInWorker(
       context.getFieldValue?.(svc as string, field as string, label as string | undefined),
     'utils.callTool': async (toolName, toolArgs) => {
       const name = toolName as string;
-      const check = isToolCallAllowed(name, toolPermissions);
+      const check = isToolCallAllowed(name, toolPermissions, {
+        args: toolArgs as Record<string, unknown> | undefined,
+      });
       if (!check.allowed) throw new Error(check.reason);
       const allTools = callableTools ?? UTILITY_TOOLS;
       const foundTool =
