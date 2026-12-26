@@ -1168,9 +1168,9 @@ describe('ChatRepository', () => {
   describe('searchConversations', () => {
     it('looks for each word, and takes nothing else of the query as syntax', async () => {
       mockAdapter.query.mockResolvedValueOnce([]);
-      await repo.searchConversations("toplantı & 'x'; !notlar:*", { limit: 5, offset: 10 });
+      await repo.searchConversations("toplantı & 'हिन्दी'; !notlar:*", { limit: 5, offset: 10 });
       expect(mockAdapter.query).toHaveBeenCalledWith(expect.any(String), [
-        'toplantı:* & x:* & notlar:*',
+        'toplantı:* & हिन्दी:* & notlar:*',
         'user-1',
         5,
         10,

@@ -73,36 +73,44 @@ export function channelTimeline(channelMessages: ChannelMessage[], messages: Mes
  * Finds the row of `messages` for each channel message. Both sides of a turn are
  * stored in `messages` when the answer is ready: long after the question came in,
  * and just before the answer goes out.
+ *
+ * The same text goes first, as a slow delivery can end after the next turn. Only
+ * the rest goes by time: a channel gets widgets as text, for example.
  */
 function pair(channelMessages: ChannelMessage[], messages: Message[]) {
   const pairs = new Map<ChannelMessage, Message>();
+  const questions = channelMessages.filter((sent) => sent.direction === 'inbound');
+  const replies = channelMessages.filter((sent) => sent.direction === 'outbound');
   const answers = messages.filter((message) => message.role === 'assistant');
 
-  for (const message of messages) {
+  const match = (message: Message, sameText: boolean) => {
     const time = message.createdAt.getTime();
-    let match: ChannelMessage | undefined;
+    const isFree = (sent: ChannelMessage) =>
+      !pairs.has(sent) &&
+      (!sameText || sent.content.trim() === toMessageJson(message).content.trim());
+
     if (message.role === 'user') {
-      // The last question before it that has no row yet
-      match = channelMessages.findLast(
-        (sent) =>
-          sent.direction === 'inbound' &&
-          !pairs.has(sent) &&
-          sent.createdAt.getTime() <= time + SLACK_MS
+      // The last question before it
+      return questions.findLast(
+        (sent) => isFree(sent) && sent.createdAt.getTime() <= time + SLACK_MS
       );
-    } else if (message.role === 'assistant') {
-      // The first answer after it, but not one that came after the next answer
-      const next = answers[answers.indexOf(message) + 1]?.createdAt.getTime() ?? Infinity;
-      match = channelMessages.find((sent) => {
-        const sentAt = sent.createdAt.getTime();
-        return (
-          sent.direction === 'outbound' &&
-          !pairs.has(sent) &&
-          sentAt >= time - SLACK_MS &&
-          sentAt < next
-        );
-      });
     }
-    if (match) pairs.set(match, message);
+    // The first reply after it, but not one that came after the next answer
+    const next = answers[answers.indexOf(message) + 1]?.createdAt.getTime() ?? Infinity;
+    const end = sameText ? Infinity : next;
+    return replies.find((sent) => {
+      const sentAt = sent.createdAt.getTime();
+      return isFree(sent) && sentAt >= time - SLACK_MS && sentAt < end;
+    });
+  };
+
+  let open = messages.filter(({ role }) => role === 'user' || role === 'assistant');
+  for (const sameText of [true, false]) {
+    open = open.filter((message) => {
+      const sent = match(message, sameText);
+      if (sent) pairs.set(sent, message);
+      return !sent;
+    });
   }
   return pairs;
 }

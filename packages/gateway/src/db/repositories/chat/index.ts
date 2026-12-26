@@ -636,7 +636,7 @@ export class ChatRepository extends BaseRepository {
     query: string,
     options: { limit?: number; offset?: number } = {}
   ): Promise<Array<Conversation & { ftsRank: number; excerpt: string }>> {
-    const words = query.match(/[\p{L}\p{N}]+/gu);
+    const words = query.match(/[\p{L}\p{M}\p{N}]+/gu);
     if (!words) return [];
 
     const wanted = `to_tsquery('simple', $1)`;

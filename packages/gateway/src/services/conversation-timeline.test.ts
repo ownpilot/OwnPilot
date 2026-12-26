@@ -55,6 +55,24 @@ describe('channelTimeline', () => {
     expect(contents(timeline)).toEqual(['failed', 'a', 'b', 'A', 'B']);
   });
 
+  it('keeps the tools with their answer when it is delivered after the next one is ready', () => {
+    const timeline = channelTimeline(
+      [received(0, 'a'), received(1, 'b'), sent(20, 'A'), sent(21, 'B')],
+      [
+        stored(10, 'user', 'a'),
+        stored(10, 'assistant', 'A', { toolCalls: ['for A'] }),
+        stored(15, 'user', 'b'),
+        stored(15, 'assistant', 'B', { toolCalls: ['for B'] }),
+      ]
+    );
+    expect(timeline.map(({ content, toolCalls }) => [content, toolCalls?.[0]])).toEqual([
+      ['a', undefined],
+      ['b', undefined],
+      ['A', 'for A'],
+      ['B', 'for B'],
+    ]);
+  });
+
   it('keeps what never reached the channel', () => {
     const timeline = channelTimeline(
       [received(0, 'one'), received(60, 'two'), sent(71, 'TWO')],
