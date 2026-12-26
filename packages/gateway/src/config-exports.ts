@@ -17,6 +17,7 @@ export {
   isDemoModeFromSettings,
 } from './services/app-settings.js';
 
+export { getProviderEndpoint } from './services/provider/connection.js';
 export { getOwnerUserId } from './services/pairing-service.js';
 export { restoreBudget } from './services/usage-tracking.js';
 

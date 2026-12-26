@@ -923,6 +923,7 @@ export function createSimpleAgent(
     name?: string;
     systemPrompt?: string;
     model?: string;
+    baseUrl?: string;
   }
 ): Agent {
   const config: AgentConfig = {
@@ -931,6 +932,7 @@ export function createSimpleAgent(
     provider: {
       provider,
       apiKey,
+      baseUrl: options?.baseUrl,
     },
     model: {
       model: options?.model ?? getDefaultModelForProvider(provider)?.id ?? 'default',

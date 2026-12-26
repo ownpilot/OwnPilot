@@ -64,7 +64,10 @@ const ACTIVATION_NOTICE =
   `to get your pairing key, then send:\n/connect YOUR-KEY`;
 
 function errorReply(error: unknown): string {
-  return /provider|model|api.?key|unauthorized|401|no.*configured/i.test(getErrorMessage(error))
+  // Only the owner gets this far, and this one says which setting to change.
+  const reason = getErrorMessage(error);
+  if (reason.includes('OWNPILOT_ALLOW_LOCAL_LLM_URL')) return reason;
+  return /provider|model|api.?key|unauthorized|401|no.*configured/i.test(reason)
     ? 'No AI provider configured. Please set up an API key (e.g. OpenAI, Anthropic) in OwnPilot Settings or Config Center.'
     : 'Sorry, I encountered an internal error. Please try again.';
 }
@@ -315,6 +318,7 @@ export class ChannelInbound {
 
   private async answer(message: ChannelIncomingMessage, channelUserId: string): Promise<void> {
     let progress: ProgressMessage | null = null;
+    let delivered = false;
     try {
       if (!(await this.store(message))) return;
       this.show(message);
@@ -361,7 +365,12 @@ export class ChannelInbound {
       let sentId: string;
       if (progress) {
         sentId = await progress.finish(text);
-        api.trackMessage?.(sentId, message.platformChatId);
+        delivered = true;
+        try {
+          api.trackMessage?.(sentId, message.platformChatId);
+        } catch (trackErr) {
+          log.warn('Failed to track sent message', { error: trackErr });
+        }
       } else {
         sentId = await api.sendMessage({
           platformChatId: message.platformChatId,
@@ -369,12 +378,14 @@ export class ChannelInbound {
           replyToId: message.id,
           options: asVoice ? { telegram: { asVoice: true } } : undefined,
         });
+        delivered = true;
       }
 
       // Nothing from here on may throw: the catch below would replace the answer.
       await this.recordAnswer(message, session.conversationId, sentId, text);
     } catch (error) {
       log.error('Error answering message', { error });
+      if (delivered) return;
       const text = errorReply(error);
       // Into the "Thinking..." message if there is one, so that it does not stay behind.
       await (progress ? progress.finish(text) : this.replyTo(message, text)).catch(

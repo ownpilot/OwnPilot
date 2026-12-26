@@ -10,7 +10,7 @@
 import { createProvider, type IProvider, type ProviderConfig } from '@ownpilot/core/agent';
 import { modelConfigsRepo } from '../../db/repositories/index.js';
 import { LOCAL_OWNER_ID } from '../../config/defaults.js';
-import { isPrivateUrlAsync } from '../../utils/ssrf.js';
+import { isBlockedUrl, isPrivateUrlAsync } from '../../utils/ssrf.js';
 import { getProviderApiKey, loadProviderConfig, NATIVE_PROVIDERS } from '../agent/cache.js';
 import { resolveAuthForRequest } from '../auth/oauth-flow.js';
 
@@ -50,15 +50,31 @@ export async function getProviderEndpoint(
   const type = differs(settings?.providerType, catalog?.type);
   const ownType = type && CLIENT_TYPES.has(type) ? type : undefined;
 
-  if (
-    ownUrl &&
-    process.env.OWNPILOT_ALLOW_LOCAL_LLM_URL !== 'true' &&
-    (await isPrivateUrlAsync(ownUrl))
-  ) {
-    throw new Error(
-      `The base URL of provider "${providerId}" (${ownUrl}) is a private address. ` +
-        'Set OWNPILOT_ALLOW_LOCAL_LLM_URL=true to allow it, or change it in Settings → Providers.'
-    );
+  if (ownUrl) {
+    let parsed: URL;
+    try {
+      parsed = new URL(ownUrl);
+    } catch {
+      throw new Error(`The base URL of provider "${providerId}" (${ownUrl}) is invalid.`);
+    }
+    if (
+      (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') ||
+      parsed.username ||
+      parsed.password
+    ) {
+      throw new Error(
+        `The base URL of provider "${providerId}" must use http:// or https:// without embedded credentials.`
+      );
+    }
+    if (
+      process.env.OWNPILOT_ALLOW_LOCAL_LLM_URL !== 'true' &&
+      (isBlockedUrl(ownUrl) || (await isPrivateUrlAsync(ownUrl)))
+    ) {
+      throw new Error(
+        `The base URL of provider "${providerId}" (${ownUrl}) is a private address. ` +
+          'Set OWNPILOT_ALLOW_LOCAL_LLM_URL=true to allow it, or change it in Settings → Providers.'
+      );
+    }
   }
 
   const client =

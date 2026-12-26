@@ -23,6 +23,11 @@ const mockModelConfigsRepo = {
   upsertModel: vi.fn(async (input: Record<string, unknown>) => input),
 };
 
+const mockInvalidateAgentCache = vi.hoisted(() => vi.fn());
+vi.mock('../../services/agent/cache.js', () => ({
+  invalidateAgentCache: mockInvalidateAgentCache,
+}));
+
 vi.mock('../../db/repositories/index.js', () => ({
   modelConfigsRepo: mockModelConfigsRepo,
   localProvidersRepo: {
@@ -346,6 +351,7 @@ describe('Pricing Routes', () => {
       expect(json.data.stats.database.customProviders).toBe(2);
       expect(json.data.stats.synced).toBe(2);
       expect(mockModelConfigsRepo.fullReset).toHaveBeenCalledWith('default');
+      expect(mockInvalidateAgentCache).toHaveBeenCalled();
       expect(mockClearConfigCache).toHaveBeenCalled();
       expect(mockBroadcast).toHaveBeenCalled();
     });

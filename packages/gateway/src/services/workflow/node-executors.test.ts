@@ -136,10 +136,11 @@ vi.mock('../agent/cache.js', () => ({
   NATIVE_PROVIDERS: new Set(['openai', 'anthropic', 'google']),
 }));
 
+const mockGetUserProviderConfig = vi.hoisted(() => vi.fn(async (): Promise<unknown> => null));
 vi.mock('../auth/oauth-flow.js', () => ({ resolveAuthForRequest: async () => undefined }));
 vi.mock('../../db/repositories/index.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  modelConfigsRepo: { getUserProviderConfig: async () => null },
+  modelConfigsRepo: { getUserProviderConfig: mockGetUserProviderConfig },
 }));
 
 vi.mock('../app-settings.js', () => ({
@@ -1001,6 +1002,26 @@ describe('executeLlmNode', () => {
     expect(result.status).toBe('error');
     expect(result.error).toContain('Custom API Key');
     expect(createProvider).not.toHaveBeenCalled();
+  });
+
+  it('does not let a node send the stored key past the proxy of the owner', async () => {
+    const { loadProviderConfig } = await import('../agent/cache.js');
+    vi.mocked(loadProviderConfig).mockReturnValueOnce({
+      baseUrl: 'https://api.openai.com/v1',
+    } as never);
+    mockGetUserProviderConfig.mockResolvedValueOnce({ baseUrl: 'https://proxy.example/v1' });
+    vi.mocked(resolveTemplates).mockReturnValueOnce({ _msg: 'Hello' });
+
+    const node = makeNode('llm1', 'llmNode', {
+      provider: 'openai',
+      model: 'gpt-4',
+      userMessage: 'Hello',
+      baseUrl: 'https://api.openai.com/v1',
+    });
+
+    const result = await executeLlmNode(node, {}, {});
+    expect(result.status).toBe('error');
+    expect(result.error).toContain('Custom API Key');
   });
 
   it('allows a custom baseUrl with the node own API key', async () => {

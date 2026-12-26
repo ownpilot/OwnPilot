@@ -38,6 +38,10 @@ const mockGetDisabledProviderIds = vi.hoisted(() => vi.fn(async () => new Set<st
 vi.mock('../../services/app-settings.js', () => ({
   getDisabledProviderIds: mockGetDisabledProviderIds,
 }));
+const mockSafeFetch = vi.hoisted(() =>
+  vi.fn(async (url: string, init?: RequestInit): Promise<Response> => fetch(url, init))
+);
+vi.mock('../../utils/safe-fetch.js', () => ({ safeFetch: mockSafeFetch }));
 const mockGetProviderEndpoint = vi.hoisted(() =>
   vi.fn(async (_id: string) => ({ baseUrl: 'https://api.openai.com/v1' }))
 );
@@ -556,6 +560,20 @@ describe('Provider Routes', () => {
       await app.request('/prov/providers/openai/discover-models', { method: 'POST' });
 
       expect(fetchMock.mock.calls[0]![0]).toBe('https://proxy.example/v1/models');
+      vi.unstubAllGlobals();
+    });
+
+    it('sends a key only through the guard against private addresses', async () => {
+      mockSafeFetch.mockRejectedValue(new Error('SSRF blocked'));
+      const fetchMock = vi.fn();
+      vi.stubGlobal('fetch', fetchMock);
+      mockGetApiKey.mockResolvedValueOnce('key');
+
+      const res = await app.request('/prov/providers/openai/discover-models', { method: 'POST' });
+
+      expect(res.status).toBe(502);
+      expect(fetchMock).not.toHaveBeenCalled();
+      mockSafeFetch.mockImplementation(async (url, init) => fetch(url, init));
       vi.unstubAllGlobals();
     });
 

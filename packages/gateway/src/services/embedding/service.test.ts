@@ -12,6 +12,11 @@ import { EmbeddingService } from './service.js';
 // Mocks
 // ---------------------------------------------------------------------------
 
+const mockGetProviderEndpoint = vi.hoisted(() =>
+  vi.fn(async (): Promise<{ baseUrl?: string }> => ({ baseUrl: 'https://proxy.example/v1' }))
+);
+vi.mock('../provider/connection.js', () => ({ getProviderEndpoint: mockGetProviderEndpoint }));
+
 vi.mock('../log.js', () => ({
   getLog: () => ({
     info: vi.fn(),
@@ -646,6 +651,8 @@ describe('EmbeddingService', () => {
 
       const options = mockFetch.mock.calls[0]![1];
       expect(options.headers['Authorization']).toBe('Bearer sk-env-fallback');
+      // The key of the OpenAI provider goes where the owner sends that provider.
+      expect(mockFetch.mock.calls[0]![0]).toBe('https://proxy.example/v1/embeddings');
     });
 
     it('throws when neither Config Center nor env var has a key', async () => {

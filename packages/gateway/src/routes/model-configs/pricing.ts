@@ -14,6 +14,7 @@ import {
   syncProviders,
   clearConfigCache,
 } from '@ownpilot/core/agent';
+import { invalidateAgentCache } from '../../services/agent/cache.js';
 import { getLog } from '../../services/log.js';
 import { apiResponse, apiError, ERROR_CODES, sanitizeId, notFoundError } from '../helpers.js';
 import { wsGateway } from '../../ws/server.js';
@@ -183,6 +184,8 @@ pricingRoutes.post('/sync/reset', async (c) => {
     // 1. Clear database records first
     const userId = LOCAL_OWNER_ID;
     const dbResult = await modelConfigsRepo.fullReset(userId);
+    // Agents keep the client, and so the base URL, they were built with.
+    invalidateAgentCache();
 
     // 2. Delete all JSON config files
     const configsDir = path.join(

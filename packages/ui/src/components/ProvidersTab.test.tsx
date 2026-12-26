@@ -2,6 +2,7 @@
 import { act, StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, flushAsyncUpdates, render } from '../test-harness';
+import { ApiError } from '../api/client';
 import { ProvidersTab } from './ProvidersTab';
 
 const api = vi.hoisted(() => ({
@@ -122,6 +123,20 @@ describe('provider activation ownership', () => {
       commit(id, enabled);
       return {};
     });
+  });
+
+  it('says why the server refused an address', async () => {
+    api.getConfig.mockResolvedValue(config('openai'));
+    api.updateConfig.mockRejectedValueOnce(
+      new ApiError(400, 'INVALID_INPUT', 'The base URL is a private address.')
+    );
+    const container = render(<ProvidersTab />);
+    await flushAsyncUpdates();
+    await click(editButton(container, 'OpenAI'));
+    await click(button(container, 'Save Changes'));
+    expect(toast.error).toHaveBeenCalledWith(
+      'Failed to save provider config: The base URL is a private address.'
+    );
   });
 
   it('sends null for a cleared subscription cost, so that the server clears it', async () => {

@@ -56,6 +56,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Settings > Providers: the base URL and the provider type you set are used for every model call. They were stored and shown, but requests went to the address in the catalog. **Check your providers:** a base URL that was saved earlier takes effect now. If it cannot be read, the call fails instead of going to the provider itself, and a private address needs `OWNPILOT_ALLOW_LOCAL_LLM_URL=true`.
+- The search in memories and the CLI bot use the base URL of the OpenAI provider as well. An OpenAI key of its own in the Config Center keeps its own address.
+- The gateway no longer tries the API keys from its environment at every start.
+- A chat answer that was delivered is no longer replaced by an error message, and the end of a workflow run is shown when its last event has no line break.
 - A provider that is turned off no longer shows up in the model selection and is not picked as the default. What names it, such as a claw or a trigger, still works.
 - Natural-language schedules and the skills a claw learns work with a local provider. They sent the request to OpenAI.
 - Voice replies and transcription with the default provider use the right address; it had `/v1` twice.

@@ -66,6 +66,10 @@ vi.mock('@ownpilot/gateway/config', () => ({
   getDefaultProvider: mockGetDefaultProvider,
   getApiKey: mockGetApiKey,
   getDefaultModel: mockGetDefaultModel,
+  getProviderEndpoint: async (id: string) => ({
+    provider: id,
+    baseUrl: 'https://proxy.example/v1',
+  }),
   getOwnerUserId: mockGetOwnerUserId,
   restoreBudget: mockRestoreBudget,
 }));
@@ -157,6 +161,7 @@ describe('Bot CLI Command', () => {
         expect.objectContaining({
           name: 'Telegram Bot',
           model: 'gpt-4',
+          baseUrl: 'https://proxy.example/v1',
         })
       );
       expect(mockCreateTelegramBot).toHaveBeenCalledWith(

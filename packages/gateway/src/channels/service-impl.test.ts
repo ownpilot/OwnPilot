@@ -1540,6 +1540,26 @@ describe('ChannelServiceImpl', () => {
         expect(channelPlugin.api.sendMessage).not.toHaveBeenCalled();
       });
 
+      it('keeps a delivered answer when tracking its message fails', async () => {
+        const finish = vi.fn().mockResolvedValue('msg-1');
+        Object.assign(channelPlugin.api, {
+          createProgressManager: () => ({
+            start: vi.fn(),
+            update: vi.fn(),
+            finish,
+            cancel: vi.fn(),
+          }),
+          trackMessage: () => {
+            throw new Error('tracking failed');
+          },
+        });
+
+        await service.processIncomingMessage(message);
+
+        expect(finish).toHaveBeenCalledOnce();
+        expect(finish).toHaveBeenCalledWith('AI bus response');
+      });
+
       it('should route through MessageBus when available', async () => {
         await service.processIncomingMessage(message);
 
@@ -1859,6 +1879,17 @@ describe('ChannelServiceImpl', () => {
         await service.processIncomingMessage(incoming());
 
         expect(channelPlugin.api.sendMessage).not.toHaveBeenCalled();
+      });
+
+      it('tells the owner which setting blocks the provider', async () => {
+        const reason = 'Set OWNPILOT_ALLOW_LOCAL_LLM_URL=true to allow it.';
+        mockGetOrCreateChatAgent.mockRejectedValue(new Error(reason));
+
+        await service.processIncomingMessage(message);
+
+        expect(channelPlugin.api.sendMessage).toHaveBeenCalledWith(
+          expect.objectContaining({ text: reason })
+        );
       });
 
       it('should not throw if error reply also fails', async () => {

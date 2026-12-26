@@ -482,6 +482,15 @@ describe('resolveAudioConfig', () => {
     expect(mockFetch.mock.calls[0]![0]).toContain('https://my-proxy.com/v1/audio/speech');
   });
 
+  it('does not repeat the /v1 of a provider base URL', async () => {
+    setupDefaultProviderFallback({ baseUrl: 'https://api.openai.com/v1' });
+    mockFetch.mockResolvedValue(makeFetchResponse({ body: Buffer.from('audio').buffer }));
+    mockFsStat.mockResolvedValue({ size: 1024 });
+
+    await executors.text_to_speech!({ text: 'Hello' }, defaultContext);
+    expect(mockFetch.mock.calls[0]![0]).toBe('https://api.openai.com/v1/audio/speech');
+  });
+
   it('should default to https://api.openai.com when no config baseUrl', async () => {
     setupDefaultProviderFallback({ baseUrl: undefined });
     mockFetch.mockResolvedValue(makeFetchResponse({ body: Buffer.from('audio').buffer }));

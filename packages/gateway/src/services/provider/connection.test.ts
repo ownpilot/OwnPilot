@@ -123,4 +123,16 @@ describe('provider connection', () => {
     h.getProviderApiKey.mockResolvedValue(undefined);
     expect(await getProviderConnection('openai')).toBeNull();
   });
+
+  it('rejects non-http(s) schemes, invalid URLs, and embedded credentials even when local URLs are allowed', async () => {
+    for (const baseUrl of [
+      'file://example.com/etc/passwd',
+      'ftp://example.com/v1',
+      'https://user:pass@proxy.example.com/v1',
+      'not-a-url',
+    ]) {
+      h.getUserProviderConfig.mockResolvedValueOnce({ baseUrl });
+      await expect(getProviderEndpoint('openai')).rejects.toThrow();
+    }
+  });
 });

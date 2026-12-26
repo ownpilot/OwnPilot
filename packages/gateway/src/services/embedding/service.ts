@@ -9,6 +9,7 @@ import { checkModelCall, recordModelCall } from '@ownpilot/core/costs';
 import type { IEmbeddingService } from '@ownpilot/core/services';
 import { getConfigCenter } from '@ownpilot/core/services';
 import { getLog } from '../log.js';
+import { getProviderEndpoint } from '../provider/connection.js';
 import { safeFetch } from '../../utils/safe-fetch.js';
 import {
   EmbeddingCacheRepository,
@@ -74,12 +75,18 @@ export class EmbeddingService implements IEmbeddingService {
   }
 
   /**
-   * Get the API base URL (for custom endpoints / Azure).
+   * The base URL that belongs to the key. Without a key of its own in the
+   * Config Center this service uses the one of the OpenAI provider, and then
+   * the text must go where the owner sends that provider.
    */
-  private getBaseUrl(): string {
-    const customUrl = getConfigCenter().getFieldValue('openai', 'base_url');
+  private async getBaseUrl(): Promise<string> {
+    const config = getConfigCenter();
+    const customUrl = config.getFieldValue('openai', 'base_url');
     if (typeof customUrl === 'string' && customUrl.length > 0) return customUrl;
-    return 'https://api.openai.com/v1';
+    const providerUrl = config.getApiKey('openai')
+      ? undefined
+      : (await getProviderEndpoint('openai')).baseUrl;
+    return providerUrl ?? 'https://api.openai.com/v1';
   }
 
   /**
@@ -173,7 +180,7 @@ export class EmbeddingService implements IEmbeddingService {
    */
   private async callEmbeddingAPI(inputs: string[], retried = false): Promise<number[][]> {
     const apiKey = this.getApiKey();
-    const baseUrl = this.getBaseUrl();
+    const baseUrl = await this.getBaseUrl();
 
     // SSRF: base_url is operator/AI-settable (e.g. via the config_set_entry tool),
     // and this request carries the provider key in the Authorization header. Route

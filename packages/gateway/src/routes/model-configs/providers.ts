@@ -23,6 +23,7 @@ import {
 import { getDisabledProviderIds } from '../../services/app-settings.js';
 import { getApiKey } from '../settings.js';
 import { getProviderEndpoint } from '../../services/provider/connection.js';
+import { safeFetch } from '../../utils/safe-fetch.js';
 import { getLog } from '../../services/log.js';
 import {
   apiResponse,
@@ -351,6 +352,8 @@ providerRoutes.patch('/providers/:id/toggle', async (c) => {
 // Provider Model Discovery (fetch /v1/models from local or remote provider)
 // =============================================================================
 
+const DISCOVERY_TIMEOUT_MS = 8000;
+
 /**
  * POST /api/v1/providers/:id/discover-models
  * Fetches models from the provider's OpenAI-compatible /v1/models endpoint
@@ -401,6 +404,10 @@ providerRoutes.post('/providers/:id/discover-models', async (c) => {
     headers['Authorization'] = `Bearer ${apiKey}`;
   }
 
+  // The key must not reach a private address, also not through a redirect. A
+  // local server without a key, such as LM Studio, stays reachable.
+  const guarded = Boolean(apiKey) && process.env.OWNPILOT_ALLOW_LOCAL_LLM_URL !== 'true';
+
   // Build candidate URLs — different providers use different path patterns
   const origin = baseUrl.replace(/\/v\d+\/?$/, '').replace(/\/+$/, '');
   const candidateUrls = [`${origin}/v1/models`, `${origin}/api/v1/models`, `${origin}/models`];
@@ -412,13 +419,10 @@ providerRoutes.post('/providers/:id/discover-models', async (c) => {
   let lastError = '';
 
   for (const url of candidateUrls) {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 8000);
     try {
-      const response = await fetch(url, {
-        headers,
-        signal: controller.signal,
-      });
+      const response = guarded
+        ? await safeFetch(url, { headers, timeoutMs: DISCOVERY_TIMEOUT_MS })
+        : await fetch(url, { headers, signal: AbortSignal.timeout(DISCOVERY_TIMEOUT_MS) });
 
       if (!response.ok) {
         lastError = `HTTP ${response.status} from ${url}`;
@@ -436,7 +440,7 @@ providerRoutes.post('/providers/:id/discover-models', async (c) => {
       try {
         json = JSON.parse(text);
       } catch {
-        lastError = `Non-JSON response from ${url}: ${text.slice(0, 200)}`;
+        lastError = `Non-JSON response from ${url}`;
         continue;
       }
 
@@ -458,11 +462,9 @@ providerRoutes.post('/providers/:id/discover-models', async (c) => {
       lastError = `No models in response from ${url}`;
     } catch (err) {
       const msg = getErrorMessage(err);
-      lastError = msg.includes('abort')
+      lastError = /abort|timed? ?out/i.test(msg)
         ? `Timeout connecting to ${url}`
         : `Fetch error for ${url}: ${msg}`;
-    } finally {
-      clearTimeout(timeoutId);
     }
   }
 

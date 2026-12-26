@@ -20,6 +20,7 @@ import {
 } from './icons';
 import { useToast } from './ToastProvider';
 import { providersApi } from '../api';
+import { ApiError } from '../api/client';
 import type { ProviderInfo, UserOverride } from '../types';
 import { EmptyState } from './EmptyState';
 import { safeHref } from '../utils/safe-url';
@@ -204,8 +205,10 @@ export function ProvidersTab() {
           ? 'Provider config saved; newer edits are still unsaved'
           : 'Provider config saved'
       );
-    } catch {
-      if (mountedRef.current) toast.error('Failed to save provider config');
+    } catch (err) {
+      // The server says what is wrong with an address.
+      const reason = err instanceof ApiError && err.status === 400 ? `: ${err.message}` : '';
+      if (mountedRef.current) toast.error(`Failed to save provider config${reason}`);
     } finally {
       finishWrite(providerId);
     }

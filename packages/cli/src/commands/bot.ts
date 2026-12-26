@@ -12,6 +12,7 @@ import {
   getDefaultProvider,
   getApiKey,
   getDefaultModel,
+  getProviderEndpoint,
   getOwnerUserId,
   restoreBudget,
 } from '@ownpilot/gateway/config';
@@ -59,10 +60,11 @@ export async function startBot(options: BotOptions): Promise<void> {
   const model = await getDefaultModel(provider);
 
   // Validate provider is supported by createSimpleAgent
+  const endpoint = await getProviderEndpoint(provider);
   const supportedProviders = ['openai', 'anthropic'] as const;
   type SupportedProvider = (typeof supportedProviders)[number];
 
-  if (!supportedProviders.includes(provider as SupportedProvider)) {
+  if (!supportedProviders.includes(endpoint.provider as SupportedProvider)) {
     console.error(`❌ Error: Provider "${provider}" is not supported for CLI bot`);
     console.error(`   Supported providers: ${supportedProviders.join(', ')}`);
     console.error('   For other providers, use the gateway server and configure via web UI');
@@ -70,9 +72,10 @@ export async function startBot(options: BotOptions): Promise<void> {
   }
 
   // Create agent with database-configured settings
-  const agent = createSimpleAgent(provider as SupportedProvider, apiKey, {
+  const agent = createSimpleAgent(endpoint.provider as SupportedProvider, apiKey, {
     name: 'Telegram Bot',
     model: model ?? undefined,
+    baseUrl: endpoint.baseUrl,
     systemPrompt: 'You are a helpful AI assistant on Telegram. Be concise and friendly.',
   });
 
