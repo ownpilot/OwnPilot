@@ -255,7 +255,8 @@ describe('usage-tracking', () => {
   );
 
   it('limits and counts a call by its known cost, where tokens do not say it', async () => {
-    billing.getSync.mockReturnValue(undefined);
+    // The name of the provider does not make a known cost free.
+    billing.getSync.mockReturnValue('subscription');
     const image = (cost: number) =>
       checkModelCall({ provider: 'fal', model: 'flux', inputTokens: 0, cost });
     const before = (await budgetManager.getStatus()).daily.spent;
@@ -265,6 +266,9 @@ describe('usage-tracking', () => {
     await recordModelCall({ provider: 'fal', model: 'flux', latencyMs: 1, cost: 0.08 });
     expect((await budgetManager.getStatus()).daily.spent).toBeCloseTo(before + 0.08, 6);
     expect((await image(0.08))?.message).toContain('Daily budget exceeded');
+    await recordModelCall({ provider: 'fal', model: 'flux', latencyMs: 1, cost: 0.08 });
+    expect(await image(0)).toBeDefined();
+    billing.getSync.mockReturnValue(undefined);
 
     await saveBudget({ dailyLimit: undefined, limitAction: 'warn' });
   });

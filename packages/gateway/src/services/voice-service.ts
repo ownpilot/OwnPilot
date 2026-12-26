@@ -1,5 +1,6 @@
 /** Speech to text and back, for the tools, the API and the channels. */
 
+import { extname } from 'node:path';
 import { AUDIO_NOT_CONFIGURED, resolveAudioConfig, type AudioConfig } from './voice/config.js';
 import { diagnoseAudioSetup, type AudioDiagnostics } from './voice/diagnostics.js';
 import {
@@ -93,6 +94,10 @@ export const TTS_MODELS = { openai: 'tts-1', elevenlabs: 'eleven_multilingual_v2
 /** Slow speech: rather too much than too little. */
 const CHARACTERS_PER_SECOND = 12;
 
+/** Bytes of a second of speech at a low bit rate, so that the estimate is not too short. */
+const BYTES_PER_SECOND: Record<string, number> = { '.wav': 16_000, '.flac': 12_000, '.mp3': 4000 };
+const COMPRESSED_BYTES_PER_SECOND = 2000;
+
 /** A local server has no key and costs nothing. */
 async function hear(
   kind: 'transcriptions' | 'translations',
@@ -102,6 +107,8 @@ async function hear(
 ): Promise<Transcript> {
   const config = await recognizer();
   if (config.providerType === 'local') return recognize(config, kind, audio, filename, options);
+  const rate = BYTES_PER_SECOND[extname(filename).toLowerCase()] ?? COMPRESSED_BYTES_PER_SECOND;
+  const expected = { seconds: audio.length / rate };
   return meterMedia(
     {
       baseUrl: config.baseUrl,
@@ -109,10 +116,13 @@ async function hear(
       provider: config.account ?? config.providerType,
       account: config.account,
       requestType: 'audio',
-      // How long it is shows only the answer.
-      expected: {},
+      expected,
     },
-    (answered) => recognize(config, kind, audio, filename, options, answered)
+    (answered) =>
+      recognize(config, kind, audio, filename, options, (use) =>
+        // Not every server says how long it was.
+        answered(use.seconds || use.audioTokens ? use : expected)
+      )
   );
 }
 

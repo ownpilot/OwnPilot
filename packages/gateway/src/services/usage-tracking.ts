@@ -114,18 +114,18 @@ export async function checkBudget(
   outputTokens = 1000
 ): ReturnType<BudgetManager['canSpend']> {
   const cost = calculateCost(provider as AIProvider, model, inputTokens, outputTokens);
-  return checkSpend(provider, cost);
-}
-
-async function checkSpend(provider: string, cost: number): ReturnType<BudgetManager['canSpend']> {
   // No cost can also mean an unknown price: that call may well cost money.
   if (cost === 0 && isFree(provider)) return { allowed: true };
+  return checkSpend(cost);
+}
+
+async function checkSpend(cost: number): ReturnType<BudgetManager['canSpend']> {
   await restoreBudget();
   return budgetManager.canSpend(cost);
 }
 
 /** Runs on your own machine, or is marked free or subscription. */
-function isFree(provider: string): boolean {
+export function isFree(provider: string): boolean {
   const billing = resolveProviderBillingType(provider);
   if (billing) return billing !== 'pay-per-use';
   try {
@@ -140,7 +140,7 @@ setModelCallMeter({
   async check({ provider, model, inputTokens, cost }) {
     const decision = await (cost === undefined
       ? checkBudget(provider, model, inputTokens)
-      : checkSpend(provider, cost));
+      : checkSpend(cost));
     return decision.allowed ? undefined : (decision.reason ?? 'Stopped by the spending limit');
   },
   async record({ provider, model, usage, latencyMs, error, cost: known, requestType = 'chat' }) {

@@ -7,7 +7,7 @@ import {
   recordModelCall,
   type MediaUse,
 } from '@ownpilot/core/costs';
-import { resolveProviderBillingType } from '../usage-tracking.js';
+import { isFree } from '../usage-tracking.js';
 
 /**
  * Prices are those of the provider itself. Behind any other address the same model
@@ -42,16 +42,18 @@ export async function meterMedia<T>(
   run: (answered: (use: MediaUse) => void) => Promise<T>
 ): Promise<T> {
   const { provider, model, expected, requestType } = call;
-  const priceOf = (use: MediaUse) => {
-    const billing = call.account && resolveProviderBillingType(call.account);
-    if (billing && billing !== 'pay-per-use') return 0;
-    const host = PRICED_HOSTS[new URL(call.baseUrl).hostname];
-    return host && mediaCost(findMediaPrice(host, call.listedAs ?? model), use);
-  };
-  const costOf = (use: MediaUse) => priceOf(use) || 0;
+  // Who pays decides, not the name: a key of its own is paid for, even when the AI
+  // provider of the same name is a subscription.
+  const free = call.account !== undefined && isFree(call.account);
+  const host = PRICED_HOSTS[new URL(call.baseUrl).hostname];
+  const price = free || !host ? undefined : findMediaPrice(host, call.listedAs ?? model);
+  const costOf = (use: MediaUse) => mediaCost(price, use) ?? 0;
 
-  const blocked = await checkModelCall({ provider, model, inputTokens: 0, cost: costOf(expected) });
-  if (blocked) throw blocked;
+  if (!free) {
+    const cost = costOf(expected);
+    const blocked = await checkModelCall({ provider, model, inputTokens: 0, cost });
+    if (blocked) throw blocked;
+  }
 
   const startedAt = performance.now();
   let cost: number | undefined;

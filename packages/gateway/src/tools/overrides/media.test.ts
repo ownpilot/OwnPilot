@@ -17,6 +17,7 @@ const h = vi.hoisted(() => ({
   connections: {} as Record<string, unknown>,
   defaultProvider: 'openai',
   record: vi.fn(),
+  check: vi.fn(),
 }));
 
 vi.mock('../../services/provider/connection.js', () => ({
@@ -27,7 +28,7 @@ vi.mock('../../services/app-settings.js', () => ({
   resolveDefaultProviderAndModel: async () => ({ provider: h.defaultProvider, model: 'm' }),
 }));
 vi.mock('../../services/usage-tracking.js', () => ({
-  resolveProviderBillingType: () => undefined,
+  isFree: () => false,
 }));
 vi.mock('../../services/provider/media-fetch.js', () => ({ fetchProviderEndpoint: h.fetch }));
 vi.mock('../../utils/safe-fetch.js', () => ({ safeFetch: h.download }));
@@ -81,7 +82,7 @@ const request = (call = 0) => {
 
 beforeEach(async () => {
   vi.resetAllMocks();
-  setModelCallMeter({ check: async () => undefined, record: h.record });
+  setModelCallMeter({ check: h.check, record: h.record });
   h.complete.mockResolvedValue({ ok: true, value: { content: 'a cat' } });
   h.config = { image_generation: { provider_type: 'openai', api_key: 'k' } };
   h.connections = { openai: { provider: 'openai', apiKey: 'ok' } };
@@ -382,6 +383,16 @@ describe('speech', () => {
     await run('speech_to_text', { source: 'voice.mp3' });
     expect(request().body).toMatchObject({ model: 'gpt-transcribe', response_format: 'json' });
     expect(bills()).toEqual([['openai', 'audio', 0, 4.5]]);
+  });
+
+  it('estimates the length for the budget, and where the server does not say it', async () => {
+    h.config.audio_service = { api_key: 'k' };
+    await writeFile(join(workspace, 'long.ogg'), Buffer.alloc(120_000));
+    h.fetch.mockResolvedValue(Response.json({ text: 'hello' }));
+    await run('speech_to_text', { source: 'long.ogg' });
+    // A minute.
+    expect(h.check.mock.calls[0]![0].cost).toBeCloseTo(0.006);
+    expect(bills()).toEqual([['openai', 'audio', 0, 6]]);
   });
 
   it('names a download by its type', async () => {

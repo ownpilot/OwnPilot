@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { findMediaPrice, setModelCallMeter } from '@ownpilot/core/costs';
 
-const h = vi.hoisted(() => ({ billing: undefined as string | undefined }));
-vi.mock('../usage-tracking.js', () => ({ resolveProviderBillingType: () => h.billing }));
+const h = vi.hoisted(() => ({ free: false }));
+vi.mock('../usage-tracking.js', () => ({ isFree: () => h.free }));
 
 const { meterMedia } = await import('./media-meter.js');
 const { IMAGE_PROVIDERS } = await import('../image-generation.js');
@@ -21,7 +21,7 @@ const recorded = () => meter.record.mock.calls[0]![0];
 
 beforeEach(() => {
   vi.resetAllMocks();
-  h.billing = undefined;
+  h.free = false;
   setModelCallMeter(meter);
 });
 
@@ -75,10 +75,13 @@ describe('meterMedia', () => {
       return recorded().cost;
     };
     expect(await costOf({ baseUrl: 'https://proxy.example.com' })).toBe(0);
-    h.billing = 'subscription';
+    h.free = true;
+    meter.check.mockClear();
     expect(await costOf({ account: 'openai' })).toBe(0);
+    expect(meter.check).not.toHaveBeenCalled();
     // A key of its own is paid for, whatever the AI provider is.
     expect(await costOf({})).toBeGreaterThan(0);
+    expect(meter.check).toHaveBeenCalledTimes(1);
   });
 });
 
