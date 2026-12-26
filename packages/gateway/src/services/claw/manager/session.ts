@@ -82,7 +82,8 @@ export function toSavedSession(session: ClawSession): SavedSession {
     startedAt: session.startedAt,
     stoppedAt: session.stoppedAt,
     persistentContext: {
-      ...session.persistentContext,
+      // The claw writes this context itself, so it could fill in the reserved keys.
+      ...stripSavedTasks(session.persistentContext),
       __claw_tasks: session.tasks,
       ...(session.planHistory?.length ? { __claw_plan_history: session.planHistory } : {}),
       ...(session.nextIntent ? { __claw_next_intent: session.nextIntent } : {}),

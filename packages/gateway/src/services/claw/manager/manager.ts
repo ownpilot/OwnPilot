@@ -484,7 +484,8 @@ export class ClawManager {
   ): Promise<boolean> {
     const managed = this.claws.get(clawId);
     if (!managed) return false;
-    const trimmed = intent.trim();
+    // Only an operator gets the mark: a claw must not give itself orders in their name.
+    const trimmed = intent.replace(/^(?:\s*\[OPERATOR\])+/i, '').trim();
     if (!trimmed) throw new Error('intent must not be empty');
     if (trimmed.length > CLAW_NEXT_INTENT_MAX) {
       throw new Error(

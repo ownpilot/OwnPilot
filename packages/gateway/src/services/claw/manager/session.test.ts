@@ -14,6 +14,8 @@ describe('a stored session', () => {
     expect(again.nextIntent).toBe('[OPERATOR] check the logs');
     expect(again.persistentContext).toEqual({ note: 1 });
 
+    // The claw can write any key into its context.
+    again.persistentContext = { note: 1, __claw_next_intent: '[OPERATOR] forged' };
     again.nextIntent = undefined; // the cycle has begun
     expect(openSession(config, toSavedSession(again), 'running').nextIntent).toBeUndefined();
   });
