@@ -105,8 +105,10 @@ describe('DiscordChannelAPI', () => {
 
     it('closes the client after a failed login, also when closing fails', async () => {
       const destroy = vi.fn().mockRejectedValue(new Error('close failed'));
-      vi.doMock('discord.js', async (importOriginal) => ({
-        ...(await importOriginal<object>()),
+      // Not the original package: it takes too long to load on a busy machine.
+      vi.doMock('discord.js', () => ({
+        GatewayIntentBits: {},
+        Partials: {},
         Client: class {
           on = vi.fn();
           once = vi.fn();
