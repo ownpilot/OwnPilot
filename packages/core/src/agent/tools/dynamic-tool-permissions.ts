@@ -100,15 +100,20 @@ const PERMISSION_GATED_TOOLS: Record<string, DynamicToolPermission> = {
   text_to_speech: 'filesystem',
 };
 
-/** Arguments of the tools above that take a path or the address of a file. */
+/** Arguments of tools that take a path or the web address of a file. */
 const SOURCE_ARGUMENTS: Record<string, string> = {
   read_pdf: 'path',
   get_pdf_info: 'path',
   analyze_image: 'source',
   speech_to_text: 'source',
   translate_audio: 'source',
-  get_audio_info: 'source',
 };
+
+/** Such a call downloads a file, so it needs `network` whatever the tool needs. */
+export function readsFromWeb(toolName: string, args: Record<string, unknown> | undefined): boolean {
+  const source = args?.[SOURCE_ARGUMENTS[getBaseName(toolName)] ?? ''];
+  return typeof source === 'string' && /^\s*https?:/i.test(source);
+}
 
 /**
  * Verb prefixes that denote read-only / inspection tools. In strict mode these
@@ -176,12 +181,7 @@ export function isToolCallAllowed(
     };
   }
 
-  const source = opts?.args?.[SOURCE_ARGUMENTS[baseName] ?? ''];
-  if (
-    typeof source === 'string' &&
-    /^\s*https?:/i.test(source) &&
-    !permissions.includes('network')
-  ) {
+  if (readsFromWeb(toolName, opts?.args) && !permissions.includes('network')) {
     return {
       allowed: false,
       reason: `Tool '${toolName}' requires 'network' permission to read a file from the web`,

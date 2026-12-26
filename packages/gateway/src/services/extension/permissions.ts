@@ -5,6 +5,7 @@
  * whether a tool call is allowed by an extension's granted permissions.
  */
 
+import { readsFromWeb } from '@ownpilot/core/tools';
 import type { SkillPermission } from './types.js';
 import { getLog } from '../log.js';
 
@@ -135,7 +136,11 @@ for (const [perm, tools] of Object.entries(PERMISSION_TOOL_MAP)) {
  * Get the permission required to call a given tool.
  * Returns null if the tool doesn't require any specific permission.
  */
-export function getRequiredPermission(toolName: string): SkillPermission | null {
+export function getRequiredPermission(
+  toolName: string,
+  args?: Record<string, unknown>
+): SkillPermission | null {
+  if (readsFromWeb(toolName, args)) return 'network';
   // Strip namespace prefix (e.g. "core.create_task" → "create_task")
   const baseName = toolName.includes('.') ? toolName.split('.').pop()! : toolName;
   return _toolToPermission.get(baseName) ?? null;
@@ -148,9 +153,10 @@ export function getRequiredPermission(toolName: string): SkillPermission | null 
  */
 export function checkPermission(
   toolName: string,
-  grantedPermissions: SkillPermission[] | undefined
+  grantedPermissions: SkillPermission[] | undefined,
+  args?: Record<string, unknown>
 ): boolean {
-  const required = getRequiredPermission(toolName);
+  const required = getRequiredPermission(toolName, args);
   // Tool doesn't need a specific permission → allowed
   if (!required) return true;
 

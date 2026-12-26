@@ -16,6 +16,9 @@ import {
   isPrivateUrlAsync,
   resolvePublicAddressesFresh,
 } from './dynamic-tool-permissions.js';
+import { AUDIO_TOOLS } from './audio-tools.js';
+import { IMAGE_TOOLS } from './image-tools.js';
+import { PDF_TOOLS } from './pdf-tools.js';
 import type { DynamicToolPermission } from './dynamic-tool-types.js';
 
 // =============================================================================
@@ -183,8 +186,11 @@ describe('isToolCallAllowed', () => {
       ['analyze_image', 'source'],
       ['speech_to_text', 'source'],
       ['translate_audio', 'source'],
-      ['get_audio_info', 'source'],
     ])('%s needs network for an address, not for a path', (tool, argument) => {
+      const { definition } = [...PDF_TOOLS, ...IMAGE_TOOLS, ...AUDIO_TOOLS].find(
+        (known) => known.definition.name === tool.replace('core.', '')
+      )!;
+      expect(definition.parameters.properties).toHaveProperty(argument);
       const web = { args: { [argument]: 'https://example.com/a' } };
       expect(isToolCallAllowed(tool, ['filesystem'], web).reason).toContain("'network'");
       expect(isToolCallAllowed(tool, ['filesystem', 'network'], web).allowed).toBe(true);

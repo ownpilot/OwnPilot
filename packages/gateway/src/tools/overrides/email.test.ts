@@ -9,7 +9,9 @@ import { EMAIL_TOOLS, ToolRegistry, registerAllTools } from '@ownpilot/core/tool
 
 const h = vi.hoisted(() => ({
   config: {} as Record<string, Record<string, unknown>>,
-  sendMail: vi.fn(async (_mail: Record<string, unknown>) => ({ messageId: '<sent@test>' })),
+  sendMail: vi.fn(async (_mail: Record<string, unknown>): Promise<object> => ({
+    messageId: '<sent@test>',
+  })),
   createTransport: vi.fn((_options: Record<string, unknown>) => ({ sendMail: h.sendMail })),
 }));
 
@@ -470,6 +472,19 @@ describe('mail tools', () => {
       const result = await run('send_email', { ...letter, ...args });
       expect(result.error).toMatch(message);
       expect(h.sendMail).not.toHaveBeenCalled();
+    });
+
+    it('names the addresses that the server refused', async () => {
+      h.sendMail.mockResolvedValueOnce({ messageId: '<x@test>', rejected: ['b@test.com'] });
+      expect(
+        await run('send_email', { ...letter, to: ['a@test.com', 'b@test.com'] })
+      ).toMatchObject({ isError: false, notSentTo: ['b@test.com'] });
+    });
+
+    it('asks for an address when the user name is none', async () => {
+      h.config.smtp!.user = 'apikey';
+      h.config.smtp!.from = '';
+      expect((await run('send_email', letter)).error).toMatch(/"apikey" is not an email address/);
     });
 
     it('reports what the server said', async () => {

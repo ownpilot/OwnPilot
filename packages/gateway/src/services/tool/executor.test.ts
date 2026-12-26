@@ -189,12 +189,6 @@ vi.mock('./permission.js', () => ({
   checkToolPermission: vi.fn(async () => ({ allowed: true, reason: '' })),
 }));
 
-vi.mock('../extension/permissions.js', () => ({
-  checkPermission: vi.fn(() => true),
-  getRequiredPermission: vi.fn(() => null),
-  logPermissionDenied: vi.fn(),
-}));
-
 const mockMemoryProvider = { name: 'memory', getTools: vi.fn(() => []) };
 const mockGoalProvider = { name: 'goal', getTools: vi.fn(() => []) };
 const mockCustomDataProvider = { name: 'custom-data', getTools: vi.fn(() => []) };
@@ -1263,6 +1257,25 @@ describe('Tool Executor', () => {
         { arg: 'value' },
         { userId: 'default', conversationId: 'sandbox' }
       );
+    });
+
+    it('sandbox handler lets an extension read a file from the web only with network', async () => {
+      mockExtensionService.getToolDefinitions.mockReturnValue([]);
+      mockToolRegistry.execute.mockResolvedValue({ ok: true, value: { content: 'text' } });
+      getSharedToolRegistry('user-1');
+      const handler = vi.mocked(mockSandbox.setCallToolHandler).mock.calls[0][0];
+      const read = (path: string, grantedPermissions: string[]) =>
+        handler(
+          'core.read_pdf',
+          { path },
+          { extensionId: 'ext', ownerUserId: 'default', grantedPermissions }
+        );
+
+      const refused = await read('https://example.com/a.pdf', []);
+      expect(refused.error).toContain('requires "network" permission');
+      expect(mockToolRegistry.execute).not.toHaveBeenCalled();
+      expect((await read('https://example.com/a.pdf', ['network'])).success).toBe(true);
+      expect((await read('a.pdf', [])).success).toBe(true);
     });
 
     it('sandbox handler returns failure when registry execute fails', async () => {

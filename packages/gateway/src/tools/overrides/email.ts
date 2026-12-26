@@ -53,7 +53,7 @@ export const EMAIL_EXECUTORS: ExecutorTable = {
     const priority = args.priority === 'high' || args.priority === 'low' ? args.priority : 'normal';
     const subject = String(args.subject ?? '').replace(/[\r\n]+/g, ' ');
 
-    const messageId = await sendMail({
+    const sent = await sendMail({
       to,
       cc,
       bcc,
@@ -63,8 +63,8 @@ export const EMAIL_EXECUTORS: ExecutorTable = {
       attachments,
       ...bodyOf(args),
     });
-    log.info(`Email sent: ${messageId}`);
-    return { messageId, to, cc, bcc, subject, attachmentCount: attachments.length };
+    log.info(`Email sent: ${sent.messageId}`);
+    return { ...sent, to, cc, bcc, subject, attachmentCount: attachments.length };
   },
 
   async list_emails(args, { signal }) {
@@ -151,7 +151,7 @@ export const EMAIL_EXECUTORS: ExecutorTable = {
         : [];
     const subject = /^re:/i.test(original.subject) ? original.subject : `Re: ${original.subject}`;
 
-    const messageId = await sendMail({
+    const sent = await sendMail({
       to: checkAddresses(to),
       cc: checkAddresses(cc),
       subject: subject.replace(/[\r\n]+/g, ' '),
@@ -164,8 +164,8 @@ export const EMAIL_EXECUTORS: ExecutorTable = {
           }
         : {}),
     });
-    log.info(`Reply sent: ${messageId}`);
-    return { messageId, to, cc, subject, attachmentCount: attachments.length };
+    log.info(`Reply sent: ${sent.messageId}`);
+    return { ...sent, to, cc, subject, attachmentCount: attachments.length };
   },
 
   async delete_email(args, { signal }) {

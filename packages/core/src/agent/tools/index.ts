@@ -75,7 +75,11 @@ export { createPluginSecurityMiddleware } from '../middleware/plugin-security.js
 // =============================================================================
 
 export { setModuleResolver, tryImport } from './module-resolver.js';
-export { isCallToolHardBlocked, isToolCallAllowed } from './dynamic-tool-permissions.js';
+export {
+  isCallToolHardBlocked,
+  isToolCallAllowed,
+  readsFromWeb,
+} from './dynamic-tool-permissions.js';
 
 // =============================================================================
 // IMPORTS - Tool sets

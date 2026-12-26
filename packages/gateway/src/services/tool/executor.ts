@@ -487,8 +487,8 @@ function setupSandboxCallToolHandler(registry: ToolRegistry): void {
       };
     }
 
-    const allowed = checkPermission(toolName, grantedPermissions as SkillPermission[]);
-    const requiredPermission = getRequiredPermission(toolName);
+    const allowed = checkPermission(toolName, grantedPermissions as SkillPermission[], args);
+    const requiredPermission = getRequiredPermission(toolName, args);
 
     if (!allowed) {
       logPermissionDenied(extensionId, toolName, requiredPermission ?? 'network');

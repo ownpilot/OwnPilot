@@ -26,12 +26,19 @@ export function getSmtpConfig(): SmtpConfig {
       'SMTP not configured. Go to Settings → Config Center → SMTP and enter host, username and password.'
     );
   }
+  const from = String(field('from') || user);
+  // With some providers the user name is not an address.
+  if (!from.includes('@')) {
+    throw new Error(
+      `"${from}" is not an email address to send from. Enter one in Settings → Config Center → SMTP.`
+    );
+  }
   return {
     host: String(host),
     port: Number(field('port') ?? 587) || 587,
     user: String(user),
     pass: String(pass),
-    from: String(field('from') || user),
+    from,
     encrypted: String(field('secure') ?? true) !== 'false',
   };
 }
@@ -47,7 +54,11 @@ export function smtpEncryption({ port, encrypted }: Pick<SmtpConfig, 'port' | 'e
   return { secure, requireTLS: encrypted && !secure };
 }
 
-export async function sendMail(mail: Omit<SendMailOptions, 'from'>): Promise<string> {
+export async function sendMail(mail: Omit<SendMailOptions, 'from'>): Promise<{
+  messageId: string;
+  /** The server took the mail, but not for these addresses. */
+  notSentTo?: string[];
+}> {
   const config = getSmtpConfig();
   const { default: nodemailer } = await import('nodemailer');
   const transport = nodemailer.createTransport({
@@ -56,8 +67,8 @@ export async function sendMail(mail: Omit<SendMailOptions, 'from'>): Promise<str
     ...smtpEncryption(config),
     auth: { user: config.user, pass: config.pass },
   });
-  const { messageId } = await transport.sendMail({ from: config.from, ...mail });
-  return messageId;
+  const { messageId, rejected } = await transport.sendMail({ from: config.from, ...mail });
+  return { messageId, ...(rejected?.length ? { notSentTo: rejected } : {}) };
 }
 
 /** The files to attach. Without the check, any file could be mailed away. */
