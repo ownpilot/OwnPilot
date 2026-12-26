@@ -408,14 +408,15 @@ export function generateFallbackBriefing(data: DailyBriefingData): AIBriefing {
     priorities.push(`Maintain ${data.habits.streaksAtRisk.length} habit streak(s) at risk`);
   }
 
+  const now = Date.now();
   return {
-    id: `briefing_fallback_${Date.now()}`,
+    id: `briefing_fallback_${now}`,
     summary: `Today you have ${data.tasks.counts.dueToday} tasks due, ${data.calendar.counts.today} events, and ${data.habits.todayProgress.total} habits to complete.`,
     priorities,
     insights: ['AI briefing generation is currently unavailable.'],
     suggestedFocusAreas: ['Complete your most urgent tasks first.'],
-    generatedAt: new Date().toISOString(),
-    expiresAt: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
+    generatedAt: new Date(now).toISOString(),
+    expiresAt: new Date(now + 5 * 60 * 1000).toISOString(),
     modelUsed: 'fallback',
     cached: false,
   };
