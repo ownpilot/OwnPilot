@@ -1708,6 +1708,27 @@ describe('ChannelServiceImpl', () => {
         expect(mockSessionsRepo.linkConversation).not.toHaveBeenCalled();
       });
 
+      it('starts a new chat in the conversation it created for it', async () => {
+        const agent = createMockAgent({ memoryHas: false });
+        const memory = { ...agent.getMemory(), createWithId: vi.fn() };
+        agent.getMemory.mockReturnValue(memory);
+        mockGetOrCreateChatAgent.mockResolvedValue(agent);
+        mockSessionsRepo.findActive.mockResolvedValue(null);
+        mockSessionsRepo.create.mockImplementationOnce(async (data: object) => ({
+          id: 'session-new',
+          ...data,
+        }));
+        mockGetConversationWithMessages.mockResolvedValueOnce({ conversation: {}, messages: [] });
+
+        await service.processIncomingMessage(message);
+
+        expect(mockConversationsRepo.create).toHaveBeenCalledOnce();
+        const { id } = mockConversationsRepo.create.mock.calls[0]![0];
+        expect(memory.createWithId).toHaveBeenCalledWith(id, 'You are helpful');
+        expect(agent.loadConversation).toHaveBeenCalledWith(id);
+        expect(mockSessionsRepo.linkConversation).not.toHaveBeenCalled();
+      });
+
       it('should create new conversation when neither memory nor database has it', async () => {
         // Agent memory does NOT have the session's conversation
         const agent = createMockAgent({ memoryHas: false, newConvId: 'recovered-conv-id' });
