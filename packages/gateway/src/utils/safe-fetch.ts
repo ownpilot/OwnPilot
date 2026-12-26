@@ -14,16 +14,17 @@ const log = getLog('safeFetch');
 
 const DEFAULT_MAX_REDIRECTS = 5;
 
-/** Credentials that must never follow a redirect to a different origin (fetch spec behaviour). */
-const CROSS_ORIGIN_STRIPPED_HEADERS = [
-  'authorization',
-  'cookie',
-  'proxy-authorization',
-  'x-api-key',
-  'api-key',
-  'x-goog-api-key',
-  'xi-api-key',
-];
+/** All that another origin gets after a redirect: a key can be in a header of any name. */
+const CROSS_ORIGIN_HEADERS = new Set([
+  'accept',
+  'accept-encoding',
+  'accept-language',
+  'content-encoding',
+  'content-language',
+  'content-type',
+  'range',
+  'user-agent',
+]);
 /** Entity headers that describe a request body; dropped when a redirect turns the request into a GET. */
 const BODY_HEADERS = [
   'content-type',
@@ -197,7 +198,11 @@ export async function safeFetch(url: string, options: SafeFetchOptions = {}): Pr
       const crossOrigin = next.origin !== base.origin;
       if (dropBody || crossOrigin) {
         const headers = new Headers(fetchOptions.headers);
-        if (crossOrigin) for (const name of CROSS_ORIGIN_STRIPPED_HEADERS) headers.delete(name);
+        if (crossOrigin) {
+          for (const name of [...headers.keys()]) {
+            if (!CROSS_ORIGIN_HEADERS.has(name)) headers.delete(name);
+          }
+        }
         if (dropBody) for (const name of BODY_HEADERS) headers.delete(name);
         fetchOptions = { ...fetchOptions, headers };
         if (dropBody) {

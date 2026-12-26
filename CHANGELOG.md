@@ -31,7 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The Config Center API and tool masked only the secrets that the current form knows. A password stored by an earlier form was returned in plain text.
 - A model can no longer choose the program that the gateway runs for local speech; only the user can, in Settings.
-- API keys in headers other than `Authorization` are left out when a provider redirects to another host.
+- After a redirect to another host, a request keeps only headers that hold no secret. Before, keys in headers other than `Authorization` went along, also those of an HTTP Request node.
 - A web page or a mail made for it could stop the gateway for minutes while its HTML was turned into text.
 - Deleting a claw checks who owns it before it stops the claw.
 - The email webhook no longer accepts a sender of a bare top-level domain, such as `admin@com`, because any other domain passed its check.

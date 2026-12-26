@@ -1,7 +1,8 @@
 /** Connects the audio tools of core with the voice service and ffmpeg. */
 
 import { execFile } from 'node:child_process';
-import { access, mkdir, readFile, rm, stat } from 'node:fs/promises';
+import { access, mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { basename, extname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { resolveAllowedPath, type ToolContext, type ToolRegistry } from '@ownpilot/core/tools';
@@ -176,34 +177,32 @@ export const AUDIO_EXECUTORS: ExecutorTable = {
       throw new Error(`Unsupported format: ${format}. Supported: ${INPUT_FORMATS.join(', ')}`);
     }
     const directory = await resolveOutput(args.outputDir, context.workspaceDir, 'audio_segments');
-    await mkdir(directory, { recursive: true });
 
-    // ffmpeg writes down what it made: the folder can hold parts of an earlier run.
-    const base = `${basename(source, extname(source))}_segment_`;
-    const list = join(directory, `.${base}${Date.now()}.txt`);
+    // In a folder of its own: the other one can hold parts of an earlier run, or links.
+    const temporary = await mkdtemp(join(tmpdir(), 'ownpilot-split-'));
     try {
       await runTool(
         'ffmpeg',
         [
           ...['-v', 'error', '-y', ...AUDIO_ONLY, '-i', source, '-map', '0:a:0'],
           ...['-f', 'segment', '-segment_time', String(seconds), '-reset_timestamps', '1'],
-          ...['-segment_list', list, '-segment_list_type', 'flat'],
           // A copy keeps the encoding, so it only fits a file of the same format.
           ...(format === sourceFormat ? ['-c', 'copy'] : []),
-          join(directory, `${base.replaceAll('%', '%%')}%03d.${format}`),
+          join(temporary, `%05d.${format}`),
         ],
         context.signal
       );
-      const names = (await readFile(list, 'utf8')).split(/\r?\n/).filter(Boolean);
-      return {
-        segments: names.map((name) =>
-          displayPath(join(directory, basename(name)), context.workspaceDir)
-        ),
-        segmentDurationSeconds: seconds,
-        format,
-      };
+      const segments: string[] = [];
+      const base = basename(source, extname(source));
+      for (const [index, name] of (await readdir(temporary)).sort().entries()) {
+        const number = String(index).padStart(3, '0');
+        const path = join(directory, `${base}_segment_${number}.${format}`);
+        await save(path, await readFile(join(temporary, name)), context.workspaceDir);
+        segments.push(displayPath(path, context.workspaceDir));
+      }
+      return { segments, segmentDurationSeconds: seconds, format };
     } finally {
-      await rm(list, { force: true });
+      await rm(temporary, { recursive: true, force: true });
     }
   },
 };

@@ -76,7 +76,14 @@ describe('safeFetch redirect semantics', () => {
     expect(hop.headers['authorization']).toBeUndefined();
     expect(hop.headers['cookie']).toBeUndefined();
     expect(hop.headers['proxy-authorization']).toBeUndefined();
-    expect(hop.headers['x-trace']).toBe('t');
+    // Its name does not tell whether it holds a key.
+    expect(hop.headers['x-trace']).toBeUndefined();
+  });
+
+  it('keeps the headers that hold no secret', async () => {
+    script([{ status: 302, location: 'https://cdn.example.net/file' }, { status: 200 }]);
+    await safeFetch('https://api.example.com/start', { headers: { Accept: 'image/png' } });
+    expect(calls[1]!.headers['accept']).toBe('image/png');
   });
 
   it('F1269: a 303 after POST becomes a GET without body or entity headers', async () => {
