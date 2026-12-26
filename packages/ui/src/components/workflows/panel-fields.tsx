@@ -190,6 +190,12 @@ export function NumberField({
   const id = useId();
   // While it is typed, the text can be empty or out of range; the value has a default then.
   const [text, setText] = useState<string>();
+  const [shown, setShown] = useState(value);
+  if (!Object.is(value, shown)) {
+    setShown(value);
+    const parsed = text === undefined || text === '' ? undefined : Number(text);
+    if (!Object.is(parsed, value)) setText(undefined);
+  }
   return (
     <Field {...field} htmlFor={id}>
       <input

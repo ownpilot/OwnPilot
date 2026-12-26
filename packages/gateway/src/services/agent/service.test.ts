@@ -232,6 +232,7 @@ const mockResolveMaxOutput = vi.fn(() => 8192);
 const mockResolveRecordTools = vi.fn(() => ({ tools: [], configuredToolGroups: [] }));
 const mockResolveToolGroups = vi.fn(() => []);
 const mockEvictAgentFromCache = vi.fn();
+let mockCacheGeneration = 0;
 const mockCreateApprovalCallback = vi.fn(() => vi.fn());
 
 vi.mock('./cache.js', () => ({
@@ -252,6 +253,10 @@ vi.mock('./cache.js', () => ({
   chatAgentCache,
   pendingAgents,
   pendingChatAgents,
+  getAgentCacheGeneration: () => mockCacheGeneration,
+  bumpAgentCacheGeneration: () => {
+    mockCacheGeneration++;
+  },
   lruGet: (...args: unknown[]) => mockLruGet(...(args as [Map<string, unknown>, string])),
   createApprovalCallback: (...args: unknown[]) => mockCreateApprovalCallback(...args),
   createSoulAwareApprovalCallback: vi.fn(() => vi.fn()),
@@ -2770,5 +2775,66 @@ describe('extended branch coverage', () => {
     await mod.getOrCreateChatAgent('openai', 'gpt-4o');
     // Evicted one, added one → still at 20
     expect(chatAgentCache.size).toBe(20);
+  });
+
+  it('drops stale in-flight chat agent when cache generation advances mid-build', async () => {
+    let entered!: () => void;
+    const inFlight = new Promise<void>((r) => (entered = r));
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+
+    const { agent } = makeMockAgent();
+    mockLruGet.mockReturnValue(undefined);
+    mockCreateAgent.mockReturnValue(agent);
+    mockGetProviderApiKey.mockImplementationOnce(async () => {
+      entered();
+      await gate;
+      return 'test-api-key';
+    });
+
+    const p = mod.getOrCreateChatAgent('openai', 'gpt-4o');
+    await inFlight;
+    mod.clearAllChatAgentCaches();
+    release();
+    await p;
+
+    expect(chatAgentCache.size).toBe(0);
+  });
+
+  it('keeps getOrCreateDefaultAgent() isolated from nullable getAgent("default") lookups', async () => {
+    let entered!: () => void;
+    const started = new Promise<void>((r) => (entered = r));
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+
+    const { agent } = makeMockAgent();
+    mockLruGet.mockReturnValue(undefined);
+    mockCreateAgent.mockReturnValue(agent);
+    mockGetDefaultProvider.mockResolvedValue('openai');
+    mockGetDefaultModel.mockResolvedValue('gpt-4o');
+    mockAgentsRepo.getById
+      .mockImplementationOnce(async () => {
+        entered();
+        await gate;
+        return null;
+      })
+      .mockResolvedValue(null);
+    mockAgentsRepo.create.mockResolvedValue({
+      id: 'default',
+      name: 'Personal Assistant',
+      systemPrompt: 'hi',
+      provider: 'openai',
+      model: 'gpt-4o',
+      config: {},
+    });
+
+    const lookupP = mod.getAgent('default');
+    await started;
+    const createP = mod.getOrCreateDefaultAgent();
+    release();
+
+    const [lookedUp, created] = await Promise.all([lookupP, createP]);
+    expect(lookedUp).toBeUndefined();
+    expect(created).toBe(agent);
   });
 });

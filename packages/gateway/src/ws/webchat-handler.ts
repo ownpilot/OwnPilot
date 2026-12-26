@@ -72,16 +72,25 @@ export async function handleWebChatMessage(
   // effective behaviour.
   const effectiveSessionId = wsSessionId;
 
-  if (!text?.trim()) {
-    log.debug('Empty webchat message ignored', { sessionId: effectiveSessionId });
+  const trimmedText = typeof text === 'string' ? text.trim() : '';
+  if (!trimmedText) {
+    log.debug('Empty or non-string webchat message ignored', { sessionId: effectiveSessionId });
     return;
   }
+
+  if (!hasChannelService()) {
+    log.error('ChannelService not available, cannot process webchat message');
+    return;
+  }
+
+  const safeDisplayName = typeof displayName === 'string' ? displayName : 'Web Visitor';
+  const safeReplyToId = typeof replyToId === 'string' ? replyToId : undefined;
 
   // Get webchat API and register/update session
   const channelService = getChannelService();
   const api = channelService.getChannel('channel.webchat') as WebChatChannelAPI | undefined;
   if (api) {
-    api.registerSession(effectiveSessionId, displayName);
+    api.registerSession(effectiveSessionId, safeDisplayName);
   }
 
   const messageId = `channel.webchat:${randomUUID()}`;
@@ -94,10 +103,10 @@ export async function handleWebChatMessage(
     sender: {
       platformUserId: effectiveSessionId,
       platform: 'webchat',
-      displayName,
+      displayName: safeDisplayName,
     },
-    text: text.trim(),
-    replyToId,
+    text: trimmedText,
+    replyToId: safeReplyToId,
     timestamp: new Date(),
     metadata: {
       source: 'webchat-widget',
@@ -106,11 +115,7 @@ export async function handleWebChatMessage(
   };
 
   try {
-    if (hasChannelService()) {
-      await getChannelService().processIncomingMessage(incomingMessage);
-    } else {
-      log.error('ChannelService not available, cannot process webchat message');
-    }
+    await channelService.processIncomingMessage(incomingMessage);
   } catch (error) {
     log.error('Failed to process webchat message', { error, sessionId: effectiveSessionId });
   }

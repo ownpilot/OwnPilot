@@ -15,6 +15,7 @@ import type {
   WebhookResponseNodeData,
   NodeResult,
 } from '../../../db/repositories/workflows/index.js';
+import { silentCatch } from '@ownpilot/core/utils';
 import { getErrorMessage } from '../../../utils/common.js';
 import { safeFetch, DEFAULT_MAX_REQUEST_BODY_SIZE } from '../../../utils/safe-fetch.js';
 import { resolveTemplates } from '../template-resolver.js';
@@ -22,6 +23,40 @@ import { nodeDataRecord } from '../node-data.js';
 import { log } from './utils.js';
 
 const MAX_RESPONSE_SIZE = 1_048_576; // 1MB default
+
+async function readResponseTextWithLimit(
+  response: Response,
+  maxSize: number
+): Promise<{ ok: true; text: string } | { ok: false; bytesRead: number }> {
+  if (!response.body) {
+    const text = await response.text();
+    const bytesRead = Buffer.byteLength(text, 'utf8');
+    if (bytesRead > maxSize) return { ok: false, bytesRead };
+    return { ok: true, text };
+  }
+
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let bytesRead = 0;
+
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      bytesRead += value.byteLength;
+      if (bytesRead > maxSize) {
+        await reader.cancel().catch(silentCatch('workflow.http.cancelOversizedBody'));
+        return { ok: false, bytesRead };
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  return { ok: true, text: Buffer.concat(chunks, bytesRead).toString('utf8') };
+}
 
 /**
  * Execute an HTTP Request node: make an API call with configurable method, headers, auth, body.
@@ -109,7 +144,9 @@ export async function executeHttpRequestNode(
 
     const maxSize = data.maxResponseSize ?? MAX_RESPONSE_SIZE;
     const contentLength = response.headers.get('content-length');
-    if (contentLength && parseInt(contentLength, 10) > maxSize) {
+    const parsedLength = contentLength ? Number(contentLength) : NaN;
+    if (Number.isFinite(parsedLength) && parsedLength > maxSize) {
+      await response.body?.cancel().catch(silentCatch('workflow.http.cancelOversizedBody'));
       return {
         nodeId: node.id,
         status: 'error',
@@ -120,7 +157,18 @@ export async function executeHttpRequestNode(
       };
     }
 
-    const responseText = await response.text();
+    const bodyRead = await readResponseTextWithLimit(response, maxSize);
+    if (!bodyRead.ok) {
+      return {
+        nodeId: node.id,
+        status: 'error',
+        error: `Response too large: ${bodyRead.bytesRead} bytes (max: ${maxSize})`,
+        durationMs: Date.now() - startTime,
+        startedAt: new Date(startTime).toISOString(),
+        completedAt: new Date().toISOString(),
+      };
+    }
+    const responseText = bodyRead.text;
 
     let responseBody: unknown = responseText;
     const contentType = response.headers.get('content-type') ?? '';

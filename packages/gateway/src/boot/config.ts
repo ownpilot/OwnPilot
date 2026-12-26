@@ -26,7 +26,15 @@ export function loadConfig(): Partial<GatewayConfig> {
   const authType = (dbAuthType ?? process.env.AUTH_TYPE ?? 'api-key') as 'none' | 'api-key' | 'jwt';
 
   // API keys and JWT secret from database or ENV
-  const apiKeys = dbApiKeys?.split(',').filter(Boolean) ?? process.env.API_KEYS?.split(',');
+  const parseKeys = (raw: string | null | undefined): string[] | undefined => {
+    if (raw == null) return undefined;
+    const keys = raw
+      .split(',')
+      .map((k) => k.trim())
+      .filter(Boolean);
+    return keys.length > 0 ? keys : undefined;
+  };
+  const apiKeys = parseKeys(dbApiKeys) ?? parseKeys(process.env.API_KEYS);
   const jwtSecret = dbJwtSecret ?? process.env.JWT_SECRET;
 
   // Rate limit settings from database or ENV

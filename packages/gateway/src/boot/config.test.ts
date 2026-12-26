@@ -1,0 +1,51 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+
+const mockSettingsGet = vi.hoisted(() => vi.fn());
+
+vi.mock('../db/repositories/settings/index.js', () => ({
+  settingsRepo: {
+    get: mockSettingsGet,
+  },
+}));
+
+import { loadConfig } from './config.js';
+
+describe('boot/config loadConfig', () => {
+  const origApiKeys = process.env.API_KEYS;
+
+  beforeEach(() => {
+    mockSettingsGet.mockReturnValue(undefined);
+  });
+
+  afterEach(() => {
+    if (origApiKeys === undefined) delete process.env.API_KEYS;
+    else process.env.API_KEYS = origApiKeys;
+  });
+
+  it('treats empty and whitespace-only API_KEYS as undefined instead of [""]', () => {
+    process.env.API_KEYS = '';
+    expect(loadConfig().auth?.apiKeys).toBeUndefined();
+
+    process.env.API_KEYS = ' , , ';
+    expect(loadConfig().auth?.apiKeys).toBeUndefined();
+  });
+
+  it('starts when the database has a null for the keys', () => {
+    mockSettingsGet.mockReturnValue(null);
+    process.env.API_KEYS = 'env-key';
+    expect(loadConfig().auth?.apiKeys).toEqual(['env-key']);
+  });
+
+  it('trims whitespace and filters empty entries from comma-separated API_KEYS', () => {
+    process.env.API_KEYS = ' key-1 , , key-2 , ';
+    expect(loadConfig().auth?.apiKeys).toEqual(['key-1', 'key-2']);
+  });
+
+  it('falls back to env API_KEYS when DB gateway_api_keys is empty', () => {
+    mockSettingsGet.mockImplementation((key: string) =>
+      key === 'gateway_api_keys' ? ' , ' : undefined
+    );
+    process.env.API_KEYS = 'env-key';
+    expect(loadConfig().auth?.apiKeys).toEqual(['env-key']);
+  });
+});

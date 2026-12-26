@@ -217,6 +217,35 @@ describe('executeHttpRequestNode', () => {
     expect(result.error).toContain('too large');
   });
 
+  it('rejects chunked/streamed response exceeding maxResponseSize without Content-Length', async () => {
+    const encoder = new TextEncoder();
+    let pulls = 0;
+    let cancelled = false;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulls++;
+        controller.enqueue(encoder.encode('a'.repeat(60)));
+        if (pulls >= 5) controller.close();
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    mockFetch.mockResolvedValue(new Response(stream, { status: 200 }));
+    const { executeHttpRequestNode } = await import('./io.js');
+    const node = makeNode({
+      type: 'http_request',
+      data: { url: 'https://api.example.com/chunked', method: 'GET', maxResponseSize: 100 },
+    });
+
+    const result = await executeHttpRequestNode(node, {}, {});
+
+    expect(result.status).toBe('error');
+    expect(result.error).toContain('too large');
+    expect(cancelled).toBe(true);
+    expect(pulls).toBeLessThan(5);
+  });
+
   it('adds query params from node data', async () => {
     const { executeHttpRequestNode } = await import('./io.js');
     const node = makeNode({

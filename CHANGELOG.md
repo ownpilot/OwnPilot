@@ -53,6 +53,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A Claw node of a workflow that waits for its agent ends when the agent does. It waited forever in every mode but single-shot.
+- A workflow step that finishes after its run was cancelled no longer changes the result of the run.
+- An HTTP Request node stops reading an answer that is too large, also when the server does not say how large it is.
+- An agent that was being built while its settings changed is not kept with the old settings.
+- Workflow editor: adding a node can be undone, and an HTTP Request node made by the copilot shows its authentication.
 - Live updates work when you open a server that asks for a login by its LAN address, its domain or another published port, without `WS_ALLOWED_ORIGINS`.
 - The first start with Docker works (#122). `docker-compose.yml` needs only a `POSTGRES_PASSWORD`, passes every setting of `.env` on, no longer turns authentication off, and no longer depends on the file permissions of the checkout.
 - Applying an answer of the workflow copilot no longer removes API keys, tokens and the maximum response size from the nodes. A node that now calls another host or provider, or a host that comes from a template, does not get the old secret; the editor names the HTTP nodes that need theirs again, and the copilot cannot replace a token or password that it cannot see; change those in the panel. Applying, importing or using a template can be undone, and a template asks before it replaces your nodes.

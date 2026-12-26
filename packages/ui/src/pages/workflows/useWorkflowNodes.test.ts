@@ -48,6 +48,7 @@ function mountHook(updateNodeData = vi.fn()) {
       setSelectedNodeId: vi.fn(),
       setHasUnsavedChanges: vi.fn(),
       nodeIdCounter: { current: 0 },
+      pushHistory: vi.fn(),
       updateNodeData,
       toast: { warning: vi.fn(), success: vi.fn() },
     });

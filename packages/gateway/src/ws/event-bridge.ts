@@ -41,6 +41,7 @@ const PUBLISH_TYPE_PATTERN = /^(external|client)\.[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_
 export class EventBusBridge {
   private sessionManager: SessionManager;
   private running = false;
+  private readonly activeSubscriptions = new Map<string, Set<string>>();
 
   constructor(sessionManager: SessionManager) {
     this.sessionManager = sessionManager;
@@ -53,10 +54,16 @@ export class EventBusBridge {
     log.info('EventBusBridge started');
   }
 
-  /** Stop the bridge */
+  /** Stop the bridge and unsubscribe all active bridge subscriptions */
   stop(): void {
     if (!this.running) return;
     this.running = false;
+    for (const [sessionId, patterns] of this.activeSubscriptions) {
+      for (const pattern of patterns) {
+        this.sessionManager.removeEventSubscription(sessionId, pattern);
+      }
+    }
+    this.activeSubscriptions.clear();
     log.info('EventBusBridge stopped');
   }
 
@@ -98,6 +105,7 @@ export class EventBusBridge {
     // Create the EventBus subscription — when events match, forward to WS
     const eventSystem = getEventSystem();
     const unsub: Unsubscribe = eventSystem.onPattern(pattern, (event: TypedEvent) => {
+      if (!this.running) return;
       this.sessionManager.send(sessionId, 'event:message', {
         type: event.type,
         source: event.source,
@@ -107,7 +115,14 @@ export class EventBusBridge {
     });
 
     // Track in session manager (handles old subscription cleanup if duplicate pattern)
-    const added = this.sessionManager.addEventSubscription(sessionId, pattern, unsub);
+    const added = this.sessionManager.addEventSubscription(sessionId, pattern, () => {
+      unsub();
+      const patterns = this.activeSubscriptions.get(sessionId);
+      if (patterns) {
+        patterns.delete(pattern);
+        if (patterns.size === 0) this.activeSubscriptions.delete(sessionId);
+      }
+    });
     if (!added) {
       unsub();
       this.sessionManager.send(sessionId, 'event:subscribed', {
@@ -117,6 +132,13 @@ export class EventBusBridge {
       });
       return false;
     }
+
+    let tracked = this.activeSubscriptions.get(sessionId);
+    if (!tracked) {
+      tracked = new Set();
+      this.activeSubscriptions.set(sessionId, tracked);
+    }
+    tracked.add(pattern);
 
     log.debug(`Session ${sessionId} subscribed to pattern: ${pattern}`);
     this.sessionManager.send(sessionId, 'event:subscribed', { pattern, success: true });

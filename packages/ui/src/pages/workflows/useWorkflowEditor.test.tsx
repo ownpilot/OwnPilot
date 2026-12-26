@@ -327,4 +327,47 @@ describe('useWorkflowEditor', () => {
     ]);
     expect(ref.current!.nodes[2]!.data).toMatchObject({ cases: [{ label: 'case_1', value: '' }] });
   });
+
+  it('hydrates gateway-canonical httpRequestNode auth into panel fields on load', async () => {
+    seed([
+      {
+        id: 'node_1',
+        type: 'httpRequestNode',
+        position: { x: 0, y: 0 },
+        data: {
+          label: 'Call',
+          method: 'GET',
+          url: 'https://api.example.com',
+          auth: { type: 'bearer', token: 'sk-canonical' },
+        },
+      },
+    ]);
+    const ref = await mountEditor();
+    expect(ref.current!.nodes[0]!.data).toMatchObject({
+      authType: 'bearer',
+      authToken: 'sk-canonical',
+    });
+  });
+
+  it('undoes nodes added via handleAddNode and addToolNode with Ctrl+Z', async () => {
+    seed([toolNode]);
+    const ref = await mountEditor();
+    await step(() => ref.current!.handleAddNode('llmNode'));
+    await step(() => ref.current!.addToolNode('web_fetch'));
+    expect(ref.current!.nodes).toHaveLength(3);
+
+    await step(() =>
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true })
+      )
+    );
+    expect(ref.current!.nodes).toHaveLength(2);
+
+    await step(() =>
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true })
+      )
+    );
+    expect(ref.current!.nodes).toHaveLength(1);
+  });
 });

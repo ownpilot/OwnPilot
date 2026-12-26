@@ -210,11 +210,12 @@ export function useWorkflowCanvas(params: WorkflowCanvasParams) {
         },
       };
 
+      pushHistory();
       setNodes((nds) => [...nds, newNode]);
       setSelectedNodeId(newNodeId);
       setHasUnsavedChanges(true);
     },
-    [setNodes, nodeIdCounter, setSelectedNodeId, setHasUnsavedChanges]
+    [pushHistory, setNodes, nodeIdCounter, setSelectedNodeId, setHasUnsavedChanges]
   );
 
   // Node CRUD

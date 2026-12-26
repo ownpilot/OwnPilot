@@ -386,6 +386,23 @@ describe('EventBusBridge', () => {
         timestamp: expect.any(String),
       });
     });
+
+    it('unsubscribes active subscriptions and stops forwarding when stop() is called', () => {
+      bridge.subscribe('sess-A', 'external.*');
+      const handler = mockOnPattern.mock.calls[0]![1];
+      mockSM.send.mockClear();
+
+      bridge.stop();
+
+      expect(mockSM.removeEventSubscription).toHaveBeenCalledWith('sess-A', 'external.*');
+      handler({
+        type: 'external.afterstop',
+        source: 'test',
+        data: {},
+        timestamp: new Date().toISOString(),
+      });
+      expect(mockSM.send).not.toHaveBeenCalled();
+    });
   });
 });
 

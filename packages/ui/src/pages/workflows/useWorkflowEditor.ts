@@ -14,7 +14,7 @@ import { workflowsApi, toolsApi } from '../../api';
 import type { Workflow } from '../../api';
 import type { ToolNodeType } from '../../components/workflows/ToolNode';
 import type { TriggerNodeData } from '../../components/workflows/TriggerNode';
-import { NODE_KINDS } from '../../components/workflows/node-kinds';
+import { httpAuthFields, NODE_KINDS } from '../../components/workflows/node-kinds';
 import {
   convertDefinitionToReactFlow,
   maxNodeNumber,
@@ -134,6 +134,7 @@ export function useWorkflowEditor() {
     setSelectedNodeId,
     setHasUnsavedChanges,
     nodeIdCounter,
+    pushHistory,
     updateNodeData: updateNodeDataRecordingTriggerId,
     toast,
   });
@@ -220,11 +221,17 @@ export function useWorkflowEditor() {
         const rfNodes: Node[] = wf.nodes.map((n) => {
           // Keep every stored field: rebuilding the data from toolName/toolArgs/label/description
           // dropped outputAlias / retryCount / timeoutMs, and the next save erased them.
+          const type = n.type in NODE_KINDS ? n.type : 'toolNode';
+          const rawData = { ...(n.data as Record<string, unknown>) };
+          const data =
+            type === 'httpRequestNode' && rawData.authType === undefined
+              ? { ...httpAuthFields(rawData.auth), ...rawData }
+              : rawData;
           return {
             id: n.id,
-            type: n.type in NODE_KINDS ? n.type : 'toolNode',
+            type,
             position: n.position,
-            data: { ...(n.data as Record<string, unknown>) },
+            data,
           };
         });
 

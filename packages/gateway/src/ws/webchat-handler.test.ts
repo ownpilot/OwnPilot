@@ -80,5 +80,12 @@ describe('webchat-handler', () => {
       await handleWebChatMessage({ text: '   ', sessionId: '' }, 'ws-a');
       expect(mockChannelService.processIncomingMessage).not.toHaveBeenCalled();
     });
+
+    it('ignores non-string text payloads without throwing', async () => {
+      await expect(
+        handleWebChatMessage({ text: 123 as unknown as string, sessionId: 's1' }, 'ws-a')
+      ).resolves.toBeUndefined();
+      expect(mockChannelService.processIncomingMessage).not.toHaveBeenCalled();
+    });
   });
 });

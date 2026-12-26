@@ -3,6 +3,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { getEventSystem } from '@ownpilot/core/events';
 import type { WorkflowNode, NodeResult } from '../../../db/repositories/workflows/index.js';
 
 // ---------------------------------------------------------------------------
@@ -155,5 +156,55 @@ describe('executeClawNode', () => {
     expect(mockCreateClaw).toHaveBeenCalledWith(
       expect.objectContaining({ mission: 'Resolved mission' })
     );
+  });
+
+  it('settles cyclic claw wait when terminal claw.update event fires', async () => {
+    mockGetHistory.mockResolvedValue({
+      entries: [{ success: true, cycleNumber: 2, outputMessage: 'finished', costUsd: 0.02 }],
+    });
+    const { executeClawNode } = await import('./claw.js');
+    const node = makeNode({
+      type: 'clawNode',
+      data: {
+        name: 'Cyclic',
+        mission: 'Monitor',
+        mode: 'interval',
+        waitForCompletion: true,
+        timeoutMs: 2000,
+      },
+    });
+
+    const execPromise = executeClawNode(node, {}, {}, 'user-1');
+    await new Promise((r) => setTimeout(r, 10));
+    getEventSystem().emit('claw.update' as never, 'claw-manager', {
+      clawId: 'claw-1',
+      state: 'completed',
+    } as never);
+
+    const result = await execPromise;
+    expect(result.status).toBe('success');
+    expect((result.output as { state: string }).state).toBe('completed');
+    expect(mockStopClaw).toHaveBeenCalledWith('claw-1', 'user-1');
+    expect(mockDeleteClaw).toHaveBeenCalledWith('claw-1', 'user-1');
+  });
+
+  it('settles immediately as stopped when AbortSignal is already aborted', async () => {
+    const { executeClawNode } = await import('./claw.js');
+    const ac = new AbortController();
+    ac.abort();
+    const node = makeNode({
+      type: 'clawNode',
+      data: {
+        name: 'Cyclic',
+        mission: 'Monitor',
+        mode: 'continuous',
+        waitForCompletion: true,
+        timeoutMs: 5000,
+      },
+    });
+
+    const result = await executeClawNode(node, {}, {}, 'user-1', ac.signal);
+    expect(result.status).toBe('error');
+    expect((result.output as { state: string }).state).toBe('stopped');
   });
 });

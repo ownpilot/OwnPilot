@@ -247,6 +247,35 @@ describe('executeWorkflowNodeJob (via the registered worker handler)', () => {
     expect(result).toMatchObject({ nodeId: 'a', status: 'success' });
     expect(mockToolExecute).toHaveBeenCalledTimes(1);
   });
+
+  it.each(['cancelled', 'failed', 'completed'] as const)(
+    'drops stale node output when run transitions to %s while job is in-flight',
+    async (finalStatus) => {
+      const handler = await getHandler();
+      mockRunLogs.set('run-1', { status: 'running', nodeResults: {} });
+
+      let enteredResolve!: () => void;
+      const entered = new Promise<void>((r) => (enteredResolve = r));
+      let releaseTool!: () => void;
+      const toolGate = new Promise<void>((r) => (releaseTool = r));
+
+      mockToolExecute.mockImplementationOnce(async () => {
+        enteredResolve();
+        await toolGate;
+        return { content: JSON.stringify('stale'), isError: false };
+      });
+
+      const pending = handler(job('a'));
+      await entered;
+      mockRunLogs.set('run-1', { status: finalStatus, nodeResults: {} });
+      releaseTool();
+
+      const result = await pending;
+      expect(result).toMatchObject({ nodeId: 'a', status: 'skipped' });
+      expect(mockRunRepo.persistNodeOutputs).not.toHaveBeenCalled();
+      expect(mockRunLogs.get('run-1')!.nodeResults).toEqual({});
+    }
+  );
 });
 
 describe('resumeInterrupted (crash recovery at startup)', () => {

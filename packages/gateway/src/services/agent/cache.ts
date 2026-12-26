@@ -86,11 +86,23 @@ export function lruGet<V>(cache: Map<string, V>, key: string): V | undefined {
 export const pendingAgents = new Map<string, Promise<Agent>>();
 export const pendingChatAgents = new Map<string, Promise<Agent>>();
 
+/** Monotonic generation bumped on cache invalidation so stale in-flight builds are not cached. */
+let agentCacheGeneration = 0;
+
+export function getAgentCacheGeneration(): number {
+  return agentCacheGeneration;
+}
+
+export function bumpAgentCacheGeneration(): void {
+  agentCacheGeneration++;
+}
+
 /**
  * Clear all agent caches
  * Call this when custom tools, plugins, or other dynamic resources change
  */
 export function invalidateAgentCache(): void {
+  agentCacheGeneration++;
   agentCache.clear();
   agentConfigCache.clear();
   chatAgentCache.clear();
@@ -500,6 +512,7 @@ export function buildAgentConfigResponse(
 
 /** Invalidate both agent caches for a given agent ID */
 export function evictAgentFromCache(id: string): void {
+  agentCacheGeneration++;
   agentCache.delete(id);
   agentConfigCache.delete(id);
 }

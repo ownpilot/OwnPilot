@@ -152,15 +152,30 @@ async function executeWorkflowNodeJob(job: JobRecord): Promise<Record<string, un
   });
 
   // Merged with what is stored by now: nodes of the same level run at the same
-  // time, each with the outputs from before the level.
+  // time, each with the outputs from before the level. Re-check run status
+  // inside the lock so a stale in-flight job never overwrites a finalized run.
+  let persisted = true;
   await withRunPersistLock(workflowRunId, async () => {
     const current = await repo.getLog(workflowRunId);
+    if (!current || FINALIZED_RUN_STATUSES.has(current.status)) {
+      persisted = false;
+      log.info('Dropping workflow node job output — run finalized while in-flight', {
+        jobId: job.id,
+        nodeId,
+        workflowRunId,
+        runStatus: current?.status ?? 'missing',
+      });
+      return;
+    }
     await repo.persistNodeOutputs(workflowRunId, {
       ...nodeOutputs,
-      ...(current?.nodeResults ?? {}),
+      ...(current.nodeResults ?? {}),
       [nodeId]: result,
     });
   });
+  if (!persisted) {
+    return { ...skippedResult(nodeId) };
+  }
   log.debug('Workflow node job completed', { jobId: job.id, nodeId, status: result.status });
   return { ...result };
 }

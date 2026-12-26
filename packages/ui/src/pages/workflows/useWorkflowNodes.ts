@@ -16,6 +16,7 @@ interface WorkflowNodesParams {
   setSelectedNodeId: (id: string | null) => void;
   setHasUnsavedChanges: (v: boolean) => void;
   nodeIdCounter: React.MutableRefObject<number>;
+  pushHistory: () => void;
   updateNodeData: (nodeId: string, data: Record<string, unknown>) => void;
   toast: { warning: (msg: string) => void; success: (msg: string) => void };
 }
@@ -40,6 +41,7 @@ export function useWorkflowNodes(params: WorkflowNodesParams) {
     setSelectedNodeId,
     setHasUnsavedChanges,
     nodeIdCounter,
+    pushHistory,
     updateNodeData,
     toast,
   } = params;
@@ -48,6 +50,7 @@ export function useWorkflowNodes(params: WorkflowNodesParams) {
 
   const append = useCallback(
     (type: string, data: Record<string, unknown>) => {
+      pushHistory();
       nodeIdCounter.current += 1;
       const id = `node_${nodeIdCounter.current}`;
       const position = type === 'triggerNode' ? { x: 300, y: 50 } : calcNewNodePosition(nodes);
@@ -55,7 +58,7 @@ export function useWorkflowNodes(params: WorkflowNodesParams) {
       setSelectedNodeId(id);
       setHasUnsavedChanges(true);
     },
-    [nodes, setNodes, nodeIdCounter, setSelectedNodeId, setHasUnsavedChanges]
+    [nodes, setNodes, nodeIdCounter, pushHistory, setSelectedNodeId, setHasUnsavedChanges]
   );
 
   const addToolNode = useCallback(

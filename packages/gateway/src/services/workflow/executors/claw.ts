@@ -104,7 +104,8 @@ export async function executeClawNode(
     // modes (continuous/interval/event) we use EventBus push-based subscription
     // instead of polling every 2s.
     let finalState = session.state;
-    if (mode !== 'single-shot') {
+    const terminalStates = new Set<ClawState>(['completed', 'stopped', 'failed']);
+    if (mode !== 'single-shot' && !terminalStates.has(session.state as ClawState)) {
       finalState = await waitForClawTerminal({
         clawId: config.id,
         userId,
@@ -214,17 +215,33 @@ async function waitForClawTerminal({
   timeoutMs,
   signal,
 }: WaitForClawTerminalOptions): Promise<ClawState> {
-  const deadline = Date.now() + timeoutMs;
   const terminalStates = new Set<ClawState>(['completed', 'stopped', 'failed']);
 
-  return new Promise<ClawState>((_resolve) => {
+  if (signal?.aborted) return 'stopped';
+  if (timeoutMs <= 0) return 'running';
+
+  return new Promise<ClawState>((resolve) => {
     let resolved = false;
-    let state: ClawState = 'running';
+    let off: (() => void) | null = null;
+    let onTimeout: ReturnType<typeof setTimeout> | null = null;
+
+    const cleanup = () => {
+      if (onTimeout !== null) {
+        clearTimeout(onTimeout);
+        onTimeout = null;
+      }
+      if (off) {
+        off();
+        off = null;
+      }
+      signal?.removeEventListener('abort', onAbort);
+    };
 
     const resolveOnce = (s: ClawState) => {
       if (resolved) return;
       resolved = true;
-      state = s;
+      cleanup();
+      resolve(s);
     };
 
     // AbortSignal: race the EventBus listener against cancellation
@@ -232,26 +249,15 @@ async function waitForClawTerminal({
     signal?.addEventListener('abort', onAbort, { once: true });
 
     // Timeout: hard deadline
-    const onTimeout = setTimeout(() => resolveOnce(state), timeoutMs);
+    onTimeout = setTimeout(() => resolveOnce('running'), timeoutMs);
 
     // EventBus: push-based notification instead of 2-second polling
-    const off = getEventSystem().onAny('claw.update', (event) => {
+    off = getEventSystem().onAny('claw.update', (event) => {
       const data = event.data as { clawId: string; state: ClawState } | undefined;
       if (!data || data.clawId !== clawId) return;
       if (terminalStates.has(data.state)) {
-        clearTimeout(onTimeout);
-        off();
-        signal?.removeEventListener('abort', onAbort);
         resolveOnce(data.state);
       }
     });
-
-    // If already past deadline, clean up and return current state
-    if (Date.now() >= deadline) {
-      clearTimeout(onTimeout);
-      off();
-      signal?.removeEventListener('abort', onAbort);
-      resolveOnce(state);
-    }
   });
 }

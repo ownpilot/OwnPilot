@@ -74,6 +74,8 @@ import {
   resolveRecordTools,
   resolveToolGroups,
   evictAgentFromCache,
+  getAgentCacheGeneration,
+  bumpAgentCacheGeneration,
   MAX_AGENT_CACHE_SIZE,
   MAX_CHAT_AGENT_CACHE_SIZE,
 } from './cache.js';
@@ -115,10 +117,16 @@ export function getCliCorrelationId(agent: Agent): string | undefined {
 // Agent creation
 // =============================================================================
 
+/** Separate deduplication map for nullable getAgent() lookups so pendingAgents only holds Promise<Agent>. */
+const pendingAgentLookups = new Map<string, Promise<Agent | undefined>>();
+
 /**
  * Create runtime Agent instance from database record
  */
-async function createAgentFromRecord(record: AgentRecord): Promise<Agent> {
+async function createAgentFromRecord(
+  record: AgentRecord,
+  generation: number = getAgentCacheGeneration()
+): Promise<Agent> {
   // Resolve "default" provider/model to actual values via IProviderService
   const providerSvc = hasProviderService() ? getProviderService() : null;
 
@@ -303,16 +311,19 @@ async function createAgentFromRecord(record: AgentRecord): Promise<Agent> {
     provider: createProvider(config.provider),
   });
 
-  // Evict oldest entry if cache is at capacity
-  if (agentCache.size >= MAX_AGENT_CACHE_SIZE) {
-    const oldestKey = agentCache.keys().next().value;
-    if (oldestKey) {
-      evictAgentFromCache(oldestKey);
+  // Only publish into the cache if no invalidation occurred while building.
+  if (getAgentCacheGeneration() === generation) {
+    // Evict oldest entry if cache is at capacity
+    if (agentCache.size >= MAX_AGENT_CACHE_SIZE) {
+      const oldestKey = agentCache.keys().next().value;
+      if (oldestKey) {
+        evictAgentFromCache(oldestKey);
+      }
     }
-  }
 
-  agentCache.set(record.id, agent);
-  agentConfigCache.set(record.id, config);
+    agentCache.set(record.id, agent);
+    agentConfigCache.set(record.id, config);
+  }
 
   return agent;
 }
@@ -329,8 +340,9 @@ export async function getOrCreateAgentInstance(record: AgentRecord): Promise<Age
   const pending = pendingAgents.get(record.id);
   if (pending) return pending;
 
-  const promise = createAgentFromRecord(record).finally(() => {
-    pendingAgents.delete(record.id);
+  const generation = getAgentCacheGeneration();
+  const promise = createAgentFromRecord(record, generation).finally(() => {
+    if (pendingAgents.get(record.id) === promise) pendingAgents.delete(record.id);
   });
   pendingAgents.set(record.id, promise);
 
@@ -355,23 +367,33 @@ export async function getAgent(id: string): Promise<Agent | undefined> {
   const cached = lruGet(agentCache, id);
   if (cached) return cached;
 
-  const pending = pendingAgents.get(id);
-  if (pending) {
+  const pendingCreate = pendingAgents.get(id);
+  if (pendingCreate) {
     try {
-      return await pending;
+      return await pendingCreate;
     } catch {
       return undefined;
     }
   }
 
+  const pendingLookup = pendingAgentLookups.get(id);
+  if (pendingLookup) {
+    try {
+      return await pendingLookup;
+    } catch {
+      return undefined;
+    }
+  }
+
+  const generation = getAgentCacheGeneration();
   const promise = (async () => {
     const record = await agentsRepo.getById(id);
     if (!record) return undefined;
-    return createAgentFromRecord(record);
+    return createAgentFromRecord(record, generation);
   })().finally(() => {
-    pendingAgents.delete(id);
+    if (pendingAgentLookups.get(id) === promise) pendingAgentLookups.delete(id);
   });
-  pendingAgents.set(id, promise as Promise<Agent>);
+  pendingAgentLookups.set(id, promise);
 
   try {
     return await promise;
@@ -392,6 +414,7 @@ export async function getOrCreateDefaultAgent(): Promise<Agent> {
   const pending = pendingAgents.get(defaultId);
   if (pending) return pending;
 
+  const generation = getAgentCacheGeneration();
   const promise = (async () => {
     let record = await agentsRepo.getById(defaultId);
 
@@ -423,9 +446,9 @@ export async function getOrCreateDefaultAgent(): Promise<Agent> {
       });
     }
 
-    return createAgentFromRecord(record);
+    return createAgentFromRecord(record, generation);
   })().finally(() => {
-    pendingAgents.delete(defaultId);
+    if (pendingAgents.get(defaultId) === promise) pendingAgents.delete(defaultId);
   });
   pendingAgents.set(defaultId, promise);
 
@@ -472,15 +495,17 @@ export async function getOrCreateChatAgent(
   const pending = pendingChatAgents.get(cacheKey);
   if (pending) return pending;
 
+  const generation = getAgentCacheGeneration();
   const promise = createChatAgentInstance(
     provider,
     model,
     cacheKey,
     fallback,
     pageContext,
-    gatewayUrl
+    gatewayUrl,
+    generation
   ).finally(() => {
-    pendingChatAgents.delete(cacheKey);
+    if (pendingChatAgents.get(cacheKey) === promise) pendingChatAgents.delete(cacheKey);
   });
   pendingChatAgents.set(cacheKey, promise);
 
@@ -498,7 +523,8 @@ async function createChatAgentInstance(
   cacheKey: string,
   fallback?: { provider: string; model: string },
   _pageContext?: { path?: string } | null,
-  gatewayUrl?: string
+  gatewayUrl?: string,
+  generation: number = getAgentCacheGeneration()
 ): Promise<Agent> {
   // ── CLI Chat Provider path ──
   // CLI providers (cli-claude, cli-codex, cli-gemini) use login-based auth
@@ -725,11 +751,6 @@ async function createChatAgentInstance(
     }
   }
 
-  if (chatAgentCache.size >= MAX_CHAT_AGENT_CACHE_SIZE) {
-    const oldestKey = chatAgentCache.keys().next().value;
-    if (oldestKey) chatAgentCache.delete(oldestKey);
-  }
-
   const agent = createAgent(config, { tools, provider: providerInstance });
   // A CLI provider manages its own context; a summary would start another process.
   if (!isCliProvider) {
@@ -745,7 +766,11 @@ async function createChatAgentInstance(
     cliCorrelationIds.set(agent, correlationId);
   }
 
-  if (!isCliProvider) {
+  if (!isCliProvider && getAgentCacheGeneration() === generation) {
+    if (chatAgentCache.size >= MAX_CHAT_AGENT_CACHE_SIZE) {
+      const oldestKey = chatAgentCache.keys().next().value;
+      if (oldestKey) chatAgentCache.delete(oldestKey);
+    }
     chatAgentCache.set(cacheKey, agent);
   }
 
@@ -787,8 +812,10 @@ export { getSessionInfo } from './session-info.js';
  * Clear all chat agent caches - useful for full reset
  */
 export function clearAllChatAgentCaches(): number {
+  bumpAgentCacheGeneration();
   const count = chatAgentCache.size;
   chatAgentCache.clear();
+  pendingChatAgents.clear();
   log.info(`Cleared ${count} cached chat agents`);
   return count;
 }
