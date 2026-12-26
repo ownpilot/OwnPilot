@@ -686,15 +686,26 @@ const compileCodeTool: ToolDefinition = {
 /** Allowed compilers — prevents arbitrary command injection */
 const ALLOWED_COMPILERS = new Set(['tsc', 'gcc', 'g++', 'rustc', 'go', 'javac']);
 
-/** No quote, variable or wildcard: a shell could turn those into another path or command. */
+/**
+ * The options that compile_code takes. A list of what is allowed: compilers have
+ * many options that run another program (-wrapper, -Wl, -toolexec, -C linker=).
+ */
+const ALLOWED_OPTION = new RegExp(
+  `^(${[
+    '-[cgvwEOS]',
+    '-[OW][\\w=-]*', // not -Wl,<linker option>: it has a comma
+    '-[ILod].*',
+    '-l\\w+',
+    '-[DU]\\w+(=\\w*)?',
+    '-(std|m|f)(=?[\\w+-]+)',
+    '-(shared|static|pthread|race|trimpath|tags)',
+    '--(edition|crate-type|emit|release|outDir|outFile|rootDir|target|module|moduleResolution)(=.*)?',
+    '--(lib|jsx|strict|noEmit|declaration|sourceMap|esModuleInterop|skipLibCheck)',
+  ].join('|')})$`
+);
+
+/** Nothing that a shell would turn into something else */
 const PLAIN_ARG = /^[\w.,=+/-]+$/;
-
-/** A path in an option comes after `=`, or directly after -I, -L or -o; it starts with a name. */
-const OPTION_WITH_PATH = /^(-[ILo]|--?[\w-]+=)[\w.][^,]*$/;
-
-/** Options that make a compiler start or load another program */
-const RUNS_PROGRAM =
-  /^--?(wrapper|B|fplugin|specs|toolexec|exec|C|codegen|ld-path|fuse-ld|processor|A|J|vettool|Z)/;
 
 function sanitizeArgs(args: string): string[] {
   const tokens = args.trim().split(/\s+/).filter(Boolean);
@@ -702,16 +713,13 @@ function sanitizeArgs(args: string): string[] {
     if (!PLAIN_ARG.test(token)) {
       throw new Error(`Extra argument contains blocked shell character: ${token}`);
     }
-    const isOption = token.startsWith('-');
-    if (
-      token.startsWith('/') ||
-      token.includes('..') ||
-      (isOption && token.includes('/') && !OPTION_WITH_PATH.test(token))
-    ) {
-      throw new Error(`Extra argument points outside the workspace: ${token}`);
+    if (token.startsWith('-') && (!ALLOWED_OPTION.test(token) || /^-f(plugin|use)/.test(token))) {
+      throw new Error(`Compiler option is not supported: ${token}`);
     }
-    if (isOption && RUNS_PROGRAM.test(token)) {
-      throw new Error(`Extra argument can run another program: ${token}`);
+    // The path in `x`, `-ox` and `--outDir=x`
+    const path = token.replace(/^(-[ILod]|--?[\w-]+=)/, '');
+    if (path.startsWith('/') || /\.\.|(^|[/=,])\.git(\.*\/|\.*$)/i.test(path)) {
+      throw new Error(`Extra argument points outside the workspace: ${token}`);
     }
   }
   return tokens;
@@ -762,6 +770,8 @@ const compileCodeExecutor: ToolExecutor = async (params, context): Promise<ToolE
     const safeFilePath = sanitizeFilePath(filePath);
     args =
       compiler === 'go' ? ['build', ...extraTokens, safeFilePath] : [safeFilePath, ...extraTokens];
+    // javac runs the annotation processors that it finds in the current directory.
+    if (compiler === 'javac') args.unshift('-proc:none');
   } catch (err) {
     return { content: { error: (err as Error).message }, isError: true };
   }
