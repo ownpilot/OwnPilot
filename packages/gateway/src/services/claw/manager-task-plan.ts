@@ -16,6 +16,8 @@ import type { ClawTask, ClawPlanHistoryEntry } from '@ownpilot/core/services/cla
 const SAVED_TASKS_KEY = '__claw_tasks';
 /** Reserved key inside persistentContext for serialized plan history */
 const SAVED_PLAN_HISTORY_KEY = '__claw_plan_history';
+/** Reserved key for what the next cycle has to begin with */
+const SAVED_NEXT_INTENT_KEY = '__claw_next_intent';
 
 // ============================================================================
 // Priority delay multipliers
@@ -75,19 +77,26 @@ export function extractSavedPlanHistory(
   );
 }
 
+export function extractSavedNextIntent(
+  ctx: Record<string, unknown> | undefined
+): string | undefined {
+  const raw = ctx?.[SAVED_NEXT_INTENT_KEY];
+  return typeof raw === 'string' ? raw : undefined;
+}
+
 // ============================================================================
 // Strip
 // ============================================================================
 
 /**
- * Remove saved-tasks and saved-plan-history entries from persistentContext.
+ * Remove the reserved entries from persistentContext.
  * Used before passing context to the agent so internal keys don't leak into
  * the prompt.
  */
 export function stripSavedTasks(ctx: Record<string, unknown>): Record<string, unknown> {
-  if (!(SAVED_TASKS_KEY in ctx) && !(SAVED_PLAN_HISTORY_KEY in ctx)) return ctx;
+  const reserved = [SAVED_TASKS_KEY, SAVED_PLAN_HISTORY_KEY, SAVED_NEXT_INTENT_KEY];
+  if (!reserved.some((key) => key in ctx)) return ctx;
   const next: Record<string, unknown> = { ...ctx };
-  delete next[SAVED_TASKS_KEY];
-  delete next[SAVED_PLAN_HISTORY_KEY];
+  for (const key of reserved) delete next[key];
   return next;
 }

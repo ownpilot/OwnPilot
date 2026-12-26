@@ -13,6 +13,7 @@ import { safeDuration } from '@ownpilot/core/utils';
 import type { ClawsRepository } from '../../../db/repositories/claws.js';
 import { stringifyToolResult, truncateForFailureLog } from '../manager-failure.js';
 import {
+  extractSavedNextIntent,
   extractSavedPlanHistory,
   extractSavedTasks,
   stripSavedTasks,
@@ -64,10 +65,11 @@ export function openSession(
     recentFailures: [],
     tasks: extractSavedTasks(saved?.persistentContext),
     planHistory: extractSavedPlanHistory(saved?.persistentContext),
+    nextIntent: extractSavedNextIntent(saved?.persistentContext),
   };
 }
 
-/** The columns of the session. The plan has none and goes into the context. */
+/** The columns of the session. The plan and the next intent have none and go into the context. */
 export function toSavedSession(session: ClawSession): SavedSession {
   return {
     state: session.state,
@@ -83,6 +85,7 @@ export function toSavedSession(session: ClawSession): SavedSession {
       ...session.persistentContext,
       __claw_tasks: session.tasks,
       ...(session.planHistory?.length ? { __claw_plan_history: session.planHistory } : {}),
+      ...(session.nextIntent ? { __claw_next_intent: session.nextIntent } : {}),
     },
     inbox: session.inbox,
     artifacts: session.artifacts,
