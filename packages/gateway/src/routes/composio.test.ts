@@ -141,6 +141,15 @@ describe('Composio Routes', () => {
   // ========================================================================
 
   describe('POST /composio/connections', () => {
+    it.each(['{', 'null', '{"appName":1}'])('answers 400 to the body %s', async (body) => {
+      const res = await app.request('/composio/connections', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+      });
+      expect(res.status).toBe(400);
+    });
+
     it('initiates OAuth connection', async () => {
       mockComposioService.initiateConnection.mockResolvedValue({
         redirectUrl: 'https://composio.dev/auth/github',

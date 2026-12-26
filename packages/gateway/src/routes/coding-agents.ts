@@ -95,6 +95,22 @@ codingAgentsRoutes.post('/run', async (c) => {
     );
   }
 
+  if (
+    timeout_seconds !== undefined &&
+    (typeof timeout_seconds !== 'number' ||
+      !Number.isFinite(timeout_seconds) ||
+      timeout_seconds <= 0)
+  ) {
+    return apiError(
+      c,
+      {
+        code: ERROR_CODES.VALIDATION_ERROR,
+        message: 'timeout_seconds must be a positive finite number',
+      },
+      400
+    );
+  }
+
   try {
     const service = getCodingAgentService();
     const timeoutSec = timeout_seconds as number | undefined;
@@ -219,6 +235,22 @@ codingAgentsRoutes.post('/sessions', async (c) => {
     return apiError(
       c,
       { code: ERROR_CODES.VALIDATION_ERROR, message: 'mode must be "auto" or "interactive"' },
+      400
+    );
+  }
+
+  if (
+    timeout_seconds !== undefined &&
+    (typeof timeout_seconds !== 'number' ||
+      !Number.isFinite(timeout_seconds) ||
+      timeout_seconds <= 0)
+  ) {
+    return apiError(
+      c,
+      {
+        code: ERROR_CODES.VALIDATION_ERROR,
+        message: 'timeout_seconds must be a positive finite number',
+      },
       400
     );
   }

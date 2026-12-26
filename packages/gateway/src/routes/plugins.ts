@@ -315,10 +315,23 @@ pluginsRoutes.put('/:id/config', async (c) => {
     return notFoundError(c, 'Plugin', id);
   }
 
-  const body = await c.req.json<{ settings: Record<string, unknown> }>();
+  const body = await c.req.json<{ settings?: unknown }>().catch(() => null);
+  if (
+    !body ||
+    !body.settings ||
+    typeof body.settings !== 'object' ||
+    Array.isArray(body.settings)
+  ) {
+    return apiError(
+      c,
+      { code: ERROR_CODES.VALIDATION_ERROR, message: 'settings must be a plain object' },
+      400
+    );
+  }
+  const settings = body.settings as Record<string, unknown>;
 
   // Update settings
-  plugin.config.settings = { ...plugin.config.settings, ...body.settings };
+  plugin.config.settings = { ...plugin.config.settings, ...settings };
   plugin.config.updatedAt = new Date().toISOString();
 
   // Call onConfigChange if available
@@ -333,7 +346,7 @@ pluginsRoutes.put('/:id/config', async (c) => {
   // tokens, and webhook secrets. Listing keys is enough for forensics
   // ("the slack token was changed at 14:23 from 1.2.3.4") without
   // shipping the secret to wherever the audit log ends up.
-  const changedKeys = Object.keys(body.settings ?? {});
+  const changedKeys = Object.keys(settings);
   getEventSystem().emit('audit.plugin.configChanged', 'plugins', {
     ip: getClientIp(c.req),
     pluginId: id,
@@ -359,10 +372,22 @@ pluginsRoutes.post('/:id/permissions', async (c) => {
     return notFoundError(c, 'Plugin', id);
   }
 
-  const body = await c.req.json<{ permissions: PluginPermission[] }>();
+  const body = await c.req.json<{ permissions?: unknown }>().catch(() => null);
+  if (
+    !body ||
+    !Array.isArray(body.permissions) ||
+    !body.permissions.every((p): p is PluginPermission => typeof p === 'string')
+  ) {
+    return apiError(
+      c,
+      { code: ERROR_CODES.VALIDATION_ERROR, message: 'permissions must be an array of strings' },
+      400
+    );
+  }
+  const requestedPermissions = body.permissions;
 
   // Validate permissions
-  for (const perm of body.permissions) {
+  for (const perm of requestedPermissions) {
     if (!plugin.manifest.permissions.includes(perm)) {
       return apiError(
         c,
@@ -375,10 +400,10 @@ pluginsRoutes.post('/:id/permissions', async (c) => {
     }
   }
 
-  plugin.config.grantedPermissions = body.permissions;
+  plugin.config.grantedPermissions = requestedPermissions;
   plugin.config.updatedAt = new Date().toISOString();
 
-  await pluginsRepo.updatePermissions(id, body.permissions);
+  await pluginsRepo.updatePermissions(id, requestedPermissions);
 
   wsGateway.broadcast('data:changed', { entity: 'plugin', action: 'updated', id });
 

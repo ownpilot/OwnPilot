@@ -303,11 +303,11 @@ settingsRoutes.post('/sandbox', async (c) => {
             'maxWorkspacesPerUser',
             'maxStoragePerUserGB',
           ].includes(key) &&
-          typeof value !== 'number'
+          (typeof value !== 'number' || !Number.isFinite(value) || value <= 0)
         ) {
           return apiError(
             c,
-            { code: ERROR_CODES.INVALID_VALUE, message: `${key} must be a number` },
+            { code: ERROR_CODES.INVALID_VALUE, message: `${key} must be a positive finite number` },
             400
           );
         }
@@ -326,7 +326,10 @@ settingsRoutes.post('/sandbox', async (c) => {
           );
         }
 
-        if (key === 'allowedImages' && !Array.isArray(value)) {
+        if (
+          key === 'allowedImages' &&
+          (!Array.isArray(value) || !value.every((v) => typeof v === 'string'))
+        ) {
           return apiError(
             c,
             { code: ERROR_CODES.INVALID_VALUE, message: `${key} must be an array of strings` },

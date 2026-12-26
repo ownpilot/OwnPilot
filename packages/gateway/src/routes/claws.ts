@@ -760,6 +760,7 @@ clawRoutes.put('/:id/plan', async (c) => {
     const tasks = await service.replacePlan(id, userId, body.tasks);
     return apiResponse(c, { tasks });
   } catch (err) {
+    if (err instanceof ValidationError) return zodValidationError(c, err.issues);
     const msg = getErrorMessage(err);
     // Validation errors carry actionable messages — surface them as 400.
     if (msg.includes('must ') || msg.includes('exceeds ') || msg.includes('duplicates')) {
@@ -785,6 +786,7 @@ clawRoutes.patch('/:id/tasks/:taskId', async (c) => {
     const result = await service.updateTask(id, userId, { ...body, id: taskId });
     return apiResponse(c, result);
   } catch (err) {
+    if (err instanceof ValidationError) return zodValidationError(c, err.issues);
     const msg = getErrorMessage(err);
     if (msg.includes('not found')) {
       return apiError(c, { code: ERROR_CODES.NOT_FOUND, message: msg }, 404);
@@ -814,6 +816,7 @@ clawRoutes.post('/:id/tasks/:taskId/split', async (c) => {
     const result = await service.splitTask(id, userId, { ...body, task_id: taskId });
     return apiResponse(c, result);
   } catch (err) {
+    if (err instanceof ValidationError) return zodValidationError(c, err.issues);
     const msg = getErrorMessage(err);
     if (msg.includes('not found')) {
       return apiError(c, { code: ERROR_CODES.NOT_FOUND, message: msg }, 404);

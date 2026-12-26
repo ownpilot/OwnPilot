@@ -313,6 +313,15 @@ describe('Plugins Routes', () => {
   // ========================================================================
 
   describe('PUT /plugins/:id/config', () => {
+    it.each(['{', 'null', '{}', '{"settings":[]}'])('answers 400 to the body %s', async (body) => {
+      const res = await app.request('/plugins/plugin-test/config', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+      });
+      expect(res.status).toBe(400);
+    });
+
     it('updates plugin configuration', async () => {
       const res = await app.request('/plugins/plugin-test/config', {
         method: 'PUT',
@@ -342,6 +351,18 @@ describe('Plugins Routes', () => {
   // ========================================================================
 
   describe('POST /plugins/:id/permissions', () => {
+    it.each(['{', 'null', '{}', '{"permissions":[1]}'])(
+      'answers 400 to the body %s',
+      async (body) => {
+        const res = await app.request('/plugins/plugin-test/permissions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body,
+        });
+        expect(res.status).toBe(400);
+      }
+    );
+
     it('grants permissions to plugin', async () => {
       const res = await app.request('/plugins/plugin-test/permissions', {
         method: 'POST',

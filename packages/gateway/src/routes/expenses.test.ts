@@ -144,6 +144,11 @@ describe('Expenses Routes', () => {
   });
 
   describe('GET /expenses/monthly', () => {
+    it('answers 400 to a year that is not one', async () => {
+      const res = await createApp().request('/expenses/monthly?year=last');
+      expect(res.status).toBe(400);
+    });
+
     it('returns 12 months', async () => {
       const app = createApp();
       const res = await app.request('/expenses/monthly?year=2026');

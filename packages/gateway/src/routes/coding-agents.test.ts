@@ -140,6 +140,18 @@ describe('Coding Agents Routes', () => {
   // ─── POST /run — run task ────────────────────────────────────────────────
 
   describe('POST /coding-agents/run - Run coding task', () => {
+    it.each([
+      '{"provider":"claude-code","prompt":"x","timeout_seconds":-1}',
+      '{"provider":"claude-code","prompt":"x","timeout_seconds":"9"}',
+    ])('answers 400 to the body %s', async (body) => {
+      const res = await app.request('/coding-agents/run', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+      });
+      expect(res.status).toBe(400);
+    });
+
     it('should run a task successfully', async () => {
       const taskResult = {
         success: true,

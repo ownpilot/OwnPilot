@@ -960,7 +960,7 @@ describe('Settings Routes', () => {
 
       expect(res.status).toBe(400);
       const json = await res.json();
-      expect(json.error.message).toContain('must be a number');
+      expect(json.error.message).toContain('must be a positive finite number');
     });
 
     it('returns 500 when getSandboxSettings throws', async () => {

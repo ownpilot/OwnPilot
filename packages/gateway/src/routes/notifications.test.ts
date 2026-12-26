@@ -47,6 +47,14 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
+it.each(['send', 'channel', 'broadcast'])(
+  'POST /notifications/%s answers 400 to a body that is not JSON',
+  async (path) => {
+    const res = await createApp().request(`/notifications/${path}`, { method: 'POST', body: '{' });
+    expect(res.status).toBe(400);
+  }
+);
+
 describe('POST /notifications/send', () => {
   it('sends notification and returns result', async () => {
     const app = createApp();

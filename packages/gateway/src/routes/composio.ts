@@ -97,10 +97,13 @@ composioRoutes.get('/connections', async (c) => {
 
 composioRoutes.post('/connections', async (c) => {
   try {
-    const body = await c.req.json<{ appName: string; redirectUrl?: string }>();
+    const body = await c.req.json<{ appName?: unknown; redirectUrl?: string }>().catch(() => null);
+    if (!body || typeof body !== 'object') {
+      return apiError(c, { code: ERROR_CODES.VALIDATION_ERROR, message: 'Invalid JSON body' }, 400);
+    }
     const { appName, redirectUrl } = body;
 
-    if (!appName) {
+    if (!appName || typeof appName !== 'string') {
       return apiError(
         c,
         { code: ERROR_CODES.VALIDATION_ERROR, message: 'Missing required field: appName' },

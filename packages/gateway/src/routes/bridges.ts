@@ -83,7 +83,11 @@ bridgeRoutes.post('/', async (c) => {
       );
     }
 
-    const body = validateBody(createBridgeSchema, await c.req.json());
+    const rawBody = await c.req.json().catch(() => null);
+    if (rawBody === null) {
+      return apiError(c, { code: ERROR_CODES.VALIDATION_ERROR, message: 'Invalid JSON body' }, 400);
+    }
+    const body = validateBody(createBridgeSchema, rawBody);
 
     const repo = getRepo();
     const bridge = await repo.save({
@@ -131,7 +135,11 @@ bridgeRoutes.patch('/:id', async (c) => {
       return apiError(c, { code: ERROR_CODES.FORBIDDEN, message: 'Access denied' }, 403);
     }
 
-    const body = validateBody(updateBridgeSchema, await c.req.json());
+    const rawBody = await c.req.json().catch(() => null);
+    if (rawBody === null) {
+      return apiError(c, { code: ERROR_CODES.VALIDATION_ERROR, message: 'Invalid JSON body' }, 400);
+    }
+    const body = validateBody(updateBridgeSchema, rawBody);
 
     await repo.update(id, body);
     await reloadChannelBridges();

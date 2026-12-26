@@ -157,7 +157,10 @@ pomodoroRoutes.get('/settings', async (c) => {
  */
 pomodoroRoutes.patch('/settings', async (c) => {
   const userId = LOCAL_OWNER_ID;
-  const body = await c.req.json<UpdateSettingsInput>();
+  const body = await c.req.json<UpdateSettingsInput>().catch(() => null);
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return apiError(c, { code: ERROR_CODES.VALIDATION_ERROR, message: 'Invalid JSON body' }, 400);
+  }
 
   const repo = getPomodoroRepo(userId);
   const settings = await repo.updateSettings(body);

@@ -620,6 +620,7 @@ export class GoogleProvider implements IProvider {
    * Cancel ongoing request
    */
   cancel(): void {
+    this.clearAbortTimeout();
     if (this.abortController) {
       this.abortController.abort();
       this.abortController = null;

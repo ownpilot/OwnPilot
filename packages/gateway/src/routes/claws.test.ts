@@ -894,6 +894,15 @@ describe('Claws Routes', () => {
   // ---- Plan editing ----
 
   describe('PUT /claws/:id/plan', () => {
+    it.each(['{"tasks":1}'])('answers 400 to the body %s', async (body) => {
+      const res = await app.request('/claws/claw-1/plan', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+      });
+      expect(res.status).toBe(400);
+    });
+
     it('replaces the plan with a valid task list', async () => {
       service.replacePlan.mockResolvedValue([
         {

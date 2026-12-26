@@ -220,6 +220,13 @@ expensesRoutes.get('/monthly', async (c) => {
     const userId = LOCAL_OWNER_ID;
     const repo = new ExpensesRepository(userId);
     const year = c.req.query('year') ?? String(new Date().getFullYear());
+    if (!/^\d{4}$/.test(year)) {
+      return apiError(
+        c,
+        { code: ERROR_CODES.VALIDATION_ERROR, message: 'year must be a 4-digit year (YYYY)' },
+        400
+      );
+    }
 
     const months = await Promise.all(
       Array.from({ length: 12 }, async (_, m) => {

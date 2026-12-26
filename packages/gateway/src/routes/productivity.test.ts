@@ -346,6 +346,15 @@ describe('Productivity Routes', () => {
     });
 
     describe('PATCH /productivity/pomodoro/settings', () => {
+      it.each(['{', 'null', '[]'])('answers 400 to the body %s', async (body) => {
+        const res = await app.request('/productivity/pomodoro/settings', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body,
+        });
+        expect(res.status).toBe(400);
+      });
+
       it('updates pomodoro settings', async () => {
         const res = await app.request('/productivity/pomodoro/settings', {
           method: 'PATCH',

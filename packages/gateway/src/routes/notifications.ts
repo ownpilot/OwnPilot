@@ -26,7 +26,11 @@ const app = new Hono();
  */
 app.post('/send', async (c) => {
   try {
-    const body = validateBody(sendNotificationSchema, await c.req.json());
+    const rawBody = await c.req.json().catch(() => null);
+    if (rawBody === null) {
+      return apiError(c, { code: ERROR_CODES.VALIDATION_ERROR, message: 'Invalid JSON body' }, 400);
+    }
+    const body = validateBody(sendNotificationSchema, rawBody);
 
     const notification = createNotification(body.title, body.body, {
       priority: body.priority,
@@ -63,7 +67,11 @@ app.post('/send', async (c) => {
  */
 app.post('/channel', async (c) => {
   try {
-    const body = validateBody(sendChannelNotificationSchema, await c.req.json());
+    const rawBody = await c.req.json().catch(() => null);
+    if (rawBody === null) {
+      return apiError(c, { code: ERROR_CODES.VALIDATION_ERROR, message: 'Invalid JSON body' }, 400);
+    }
+    const body = validateBody(sendChannelNotificationSchema, rawBody);
 
     const notification = createNotification(body.title, body.body, {
       priority: body.priority,
@@ -95,7 +103,11 @@ app.post('/channel', async (c) => {
  */
 app.post('/broadcast', async (c) => {
   try {
-    const body = validateBody(broadcastNotificationSchema, await c.req.json());
+    const rawBody = await c.req.json().catch(() => null);
+    if (rawBody === null) {
+      return apiError(c, { code: ERROR_CODES.VALIDATION_ERROR, message: 'Invalid JSON body' }, 400);
+    }
+    const body = validateBody(broadcastNotificationSchema, rawBody);
 
     const notification = createNotification(body.title, body.body, {
       priority: body.priority,
@@ -152,7 +164,11 @@ app.put('/preferences/:userId', async (c) => {
     // any user could overwrite another user's notification preferences (e.g.
     // raise minPriority to silence their alerts). See GET handler above.
     const userId = LOCAL_OWNER_ID;
-    const body = validateBody(notificationPreferencesSchema, await c.req.json());
+    const rawBody = await c.req.json().catch(() => null);
+    if (rawBody === null) {
+      return apiError(c, { code: ERROR_CODES.VALIDATION_ERROR, message: 'Invalid JSON body' }, 400);
+    }
+    const body = validateBody(notificationPreferencesSchema, rawBody);
 
     const router = getNotificationRouter();
 

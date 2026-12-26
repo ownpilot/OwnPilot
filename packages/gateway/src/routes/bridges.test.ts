@@ -210,6 +210,11 @@ describe('Bridge Routes', () => {
   // =========================================================================
 
   describe('POST /bridges', () => {
+    it('answers 400 to a body that is not JSON', async () => {
+      const res = await app.request('/bridges', { method: 'POST', body: '{' });
+      expect(res.status).toBe(400);
+    });
+
     it('creates a bridge with required fields and returns 201', async () => {
       const saved = makeBridge({ id: 'bridge-new', direction: 'both', enabled: true });
       mockRepo.save.mockResolvedValue(saved);

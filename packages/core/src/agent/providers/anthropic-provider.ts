@@ -519,6 +519,7 @@ export class AnthropicProvider extends BaseProvider {
         }
       }
     } catch (error) {
+      this.clearRequestTimeout();
       yield err(
         new InternalError(`Anthropic stream failed: ${getErrorMessage(error)}`, { cause: error })
       );
