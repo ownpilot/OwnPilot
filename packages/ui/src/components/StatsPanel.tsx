@@ -47,7 +47,11 @@ import { LoadingSpinner } from './LoadingSpinner';
 import { QuickAddGrid } from './QuickAddModal';
 import { useSidebarChat } from '../hooks/useSidebarChat';
 import { usePageCopilotContext } from '../hooks/usePageCopilotContext';
-import { cleanStreamingChatContent, stripChatInternalTags } from '../utils/chat-content';
+import {
+  cleanStreamingChatContent,
+  stripChatInternalTags,
+  stripHiddenBlocks,
+} from '../utils/chat-content';
 import { silentCatch } from '../utils/ignore-error';
 
 // QuickAddSection is now extracted to QuickAddModal.tsx (shared with DashboardPage)
@@ -477,9 +481,7 @@ function CompactChat() {
                 }`}
               >
                 {isUser ? (
-                  msg.content
-                    .replace(/\n---\n\[ATTACHED CONTEXT[\s\S]*$/, '')
-                    .replace(/\n---\n\[TOOL CATALOG[\s\S]*$/, '')
+                  stripHiddenBlocks(msg.content)
                 ) : (
                   <MarkdownContent content={cleanAssistantContent} compact />
                 )}

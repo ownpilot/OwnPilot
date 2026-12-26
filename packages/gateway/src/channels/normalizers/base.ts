@@ -4,10 +4,10 @@
  * is too long for one message is split by the channel that sends it.
  */
 
+import { readDocument } from '../../services/documents.js';
 import { AUDIO_EXTENSIONS } from '../../services/voice/formats.js';
 import type { ChannelAttachment, ChannelIncomingMessage } from '@ownpilot/core/channels';
 import type { NormalizedAttachment } from '@ownpilot/core/services';
-import { getErrorMessage } from '../../utils/common.js';
 import { flattenChatWidgetsToText } from '../../utils/chat-widgets.js';
 import type { ChannelNormalizer } from './types.js';
 
@@ -61,45 +61,6 @@ async function describeFile(file: ChannelAttachment): Promise<string | null> {
     if (content !== null) return content;
   }
   return `[Attachment you cannot open: ${file.filename ?? file.type} (${file.mimeType})]`;
-}
-
-/** About 10,000 tokens: it stays in the conversation. */
-const MAX_DOCUMENT_CHARS = 40_000;
-const TEXT_FILE = /\.(txt|md|csv|tsv|json|xml|ya?ml|log|html?|ics|vcf)$/i;
-
-/** The text of a PDF or a text file; null for any other file. */
-async function readDocument(
-  data: Uint8Array,
-  { filename, mimeType }: Pick<ChannelAttachment, 'filename' | 'mimeType'>
-): Promise<string | null> {
-  const name = filename ?? 'document';
-  const open = (content: string, facts: string) =>
-    `[File "${name}"${facts}]\n${content}\n[End of file]`;
-  if (mimeType === 'application/pdf' || /\.pdf$/i.test(name)) {
-    try {
-      const { readPdf } = await import('../../services/pdf/read.js');
-      const { text, pageCount, nextPage, formFields, fieldsCut } = await readPdf(data, {
-        maxChars: MAX_DOCUMENT_CHARS,
-      });
-      const fields = formFields
-        ? `\nForm fields${fieldsCut ? ' (not all)' : ''}: ${JSON.stringify(formFields)}`
-        : '';
-      if (!text && !fields) return `[File "${name}": a PDF without text, maybe a scan]`;
-      const facts = `, ${pageCount} page${pageCount === 1 ? '' : 's'}`;
-      return open(text + fields, nextPage ? `${facts}, cut before page ${nextPage}` : facts);
-    } catch (error) {
-      return `[File "${name}" could not be read: ${getErrorMessage(error)}]`;
-    }
-  }
-  if (mimeType.startsWith('text/') || mimeType === 'application/json' || TEXT_FILE.test(name)) {
-    const content = new TextDecoder().decode(data);
-    // A binary file with a wrong name.
-    if (content.includes('\0')) return null;
-    return content.length > MAX_DOCUMENT_CHARS
-      ? open(content.slice(0, MAX_DOCUMENT_CHARS), ', cut after its first part')
-      : open(content, '');
-  }
-  return null;
 }
 
 function toDataUri({

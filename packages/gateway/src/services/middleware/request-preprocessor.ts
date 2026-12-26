@@ -24,6 +24,7 @@ import type { IExtensionService } from '@ownpilot/core/services';
 import { getExtensionService, getMcpClientService } from '@ownpilot/core/services';
 import { getSharedToolRegistry } from '../tool/executor.js';
 import { CustomDataRepository } from '../../db/repositories/index.js';
+import { withoutDocuments } from '../documents.js';
 import { getLog } from '../log.js';
 
 const log = getLog('Middleware:RequestPreprocessor');
@@ -697,7 +698,7 @@ export function createRequestPreprocessorMiddleware(): MessageMiddleware {
     }
 
     try {
-      const content = message.content?.trim();
+      const content = withoutDocuments(message.content ?? '');
       if (!content) {
         return next();
       }

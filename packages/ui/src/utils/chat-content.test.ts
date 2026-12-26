@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  stripHiddenBlocks,
   cleanStreamingChatContent,
   hideIncompleteStreamingWidgets,
   parseMarkers,
@@ -153,5 +154,22 @@ describe('parseMarkers', () => {
       { title: 'A', detail: '' },
       { title: 'B', detail: '' },
     ]);
+  });
+});
+
+describe('stripHiddenBlocks', () => {
+  it('shows what the user wrote, without files and context', () => {
+    const files =
+      '[File "a.pdf", 2 pages, saved as uploads/a.pdf]\nPage\n\ntext\n[End of file]\n\n[File "b.csv"]\n1;2\n[End of file]\n\n';
+    expect(stripHiddenBlocks(`${files}sum it up\n---\n[ATTACHED CONTEXT - x]\ny`)).toBe(
+      'sum it up'
+    );
+    expect(stripHiddenBlocks('plain [File "x"] text')).toBe('plain [File "x"] text');
+  });
+
+  it('names a file that came without a word', () => {
+    expect(stripHiddenBlocks('[File "a.pdf", 1 page]\ntext\n[End of file]')).toBe(
+      '[File "a.pdf", 1 page]'
+    );
   });
 });

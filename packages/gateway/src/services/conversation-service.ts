@@ -12,6 +12,7 @@ import { debugLog } from '@ownpilot/core/agent';
 import { ChatRepository, LogsRepository } from '../db/repositories/index.js';
 import { channelSessionsRepo } from '../db/repositories/channels/sessions.js';
 import { wsGateway } from '../ws/server.js';
+import { withoutDocuments } from './documents.js';
 import { getLog } from './log.js';
 import { truncate } from '../utils/common.js';
 import { buildStreamTrace } from './chat/trace.js';
@@ -176,7 +177,7 @@ export class ConversationService {
   private async _persist(params: SaveChatParams, logOnly: boolean): Promise<void> {
     try {
       const conv = await this.getOrCreate(params.conversationId, {
-        title: truncate(params.userMessage),
+        title: truncate(withoutDocuments(params.userMessage)),
         agentId: params.agentId,
         agentName: params.agentId ? undefined : 'Chat',
         provider: params.provider,

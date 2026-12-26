@@ -237,9 +237,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           : typeof isRetryOrAttachments === 'boolean'
             ? isRetryOrAttachments
             : false;
-      const imageAttachments = Array.isArray(isRetryOrAttachments)
-        ? isRetryOrAttachments
-        : retryAttachments;
+      const files = Array.isArray(isRetryOrAttachments) ? isRetryOrAttachments : retryAttachments;
       if (abortControllerRef.current) {
         abortControllerRef.current.abort();
       }
@@ -307,7 +305,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
             role: 'user',
             content,
             timestamp: new Date().toISOString(),
-            ...(imageAttachments?.length && { attachments: imageAttachments }),
+            ...(files?.length && { attachments: files }),
           };
           return [...prev, userMessage];
         }
@@ -359,8 +357,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
             ...(workspaceId && { workspaceId }),
             ...(directTools?.length && { directTools }),
             ...(thinkingConfig && { thinking: thinkingConfig }),
-            ...(imageAttachments?.length && {
-              attachments: imageAttachments.map((a) => ({
+            ...(files?.length && {
+              attachments: files.map((a) => ({
                 type: a.type,
                 data: a.data,
                 mimeType: a.mimeType,
@@ -612,8 +610,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         const failedRequest: FailedChatRequest = {
           content,
           ...(directTools?.length && { directTools: [...directTools] }),
-          ...(imageAttachments?.length && {
-            imageAttachments: imageAttachments.map((attachment) => ({ ...attachment })),
+          ...(files?.length && {
+            files: files.map((attachment) => ({ ...attachment })),
           }),
         };
         const errorMessage: Message = {
@@ -657,7 +655,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     const request =
       lastFailedRequest ?? (lastFailedMessage ? { content: lastFailedMessage } : null);
     if (!request) return;
-    await sendMessage(request.content, request.directTools, true, request.imageAttachments);
+    await sendMessage(request.content, request.directTools, true, request.files);
   }, [lastFailedMessage, lastFailedRequest, sendMessage]);
 
   const clearMessages = useCallback(() => {

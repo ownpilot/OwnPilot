@@ -41,6 +41,7 @@ import {
   HSTS_MAX_AGE_PRELOAD,
   HSTS_MAX_AGE,
   DEFAULT_BODY_LIMIT_BYTES,
+  UPLOAD_BODY_LIMIT_BYTES,
   HTTP_PAYLOAD_TOO_LARGE,
   STATIC_ASSET_MAX_AGE,
 } from './config/defaults.js';
@@ -52,6 +53,9 @@ import { isSecureRequest } from './utils/trusted-proxy.js';
 const __appDirname = dirname(fileURLToPath(import.meta.url));
 const UI_DIST_PATH = resolve(__appDirname, '../../ui/dist');
 const UI_AVAILABLE = existsSync(resolve(UI_DIST_PATH, 'index.html'));
+/** Chat with attachments, a voice recording, an extension or an import. */
+const TAKES_FILES =
+  /^\/api\/v\d+\/(?:chat|voice\/transcribe|extensions\/upload|database\/import(?:\/.*)?)\/?$/;
 const INDEX_HTML = UI_AVAILABLE ? readFileSync(resolve(UI_DIST_PATH, 'index.html'), 'utf-8') : '';
 
 /**
@@ -217,20 +221,22 @@ export function createApp(config: Partial<GatewayConfig> = {}): Hono {
   const maxBodySize =
     parseInt(process.env.BODY_SIZE_LIMIT ?? String(DEFAULT_BODY_LIMIT_BYTES), 10) ||
     DEFAULT_BODY_LIMIT_BYTES;
-  const bodyLimiter = bodyLimit({
-    maxSize: maxBodySize,
-    onError: (c) =>
-      c.json(
-        {
-          error: {
-            code: 'PAYLOAD_TOO_LARGE',
-            message: `Request body exceeds ${Math.round(maxBodySize / 1024 / 1024)} MB limit`,
+  const limitBody = (maxSize: number) =>
+    bodyLimit({
+      maxSize,
+      onError: (c) =>
+        c.json(
+          {
+            error: {
+              code: 'PAYLOAD_TOO_LARGE',
+              message: `Request body exceeds ${Math.round(maxSize / 1024 / 1024)} MB limit`,
+            },
           },
-        },
-        HTTP_PAYLOAD_TOO_LARGE
-      ),
-  });
-  app.use('/api/*', bodyLimiter);
+          HTTP_PAYLOAD_TOO_LARGE
+        ),
+    });
+  const bodyLimiter = limitBody(maxBodySize);
+  app.use('/api/*', (c, next) => (TAKES_FILES.test(c.req.path) ? next() : bodyLimiter(c, next)));
   app.use('/webhooks/*', bodyLimiter);
 
   // Request ID
@@ -274,6 +280,10 @@ export function createApp(config: Partial<GatewayConfig> = {}): Hono {
   if (fullConfig.auth && fullConfig.auth.type !== 'none') {
     app.use('/api/*', createAuthMiddleware(fullConfig.auth));
   }
+
+  // Only after authentication: nobody else may send that much.
+  const uploadLimiter = limitBody(Math.max(maxBodySize, UPLOAD_BODY_LIMIT_BYTES));
+  app.use('/api/*', (c, next) => (TAKES_FILES.test(c.req.path) ? uploadLimiter(c, next) : next()));
 
   // Audit logging (fire-and-forget, logs method/path/status/duration)
   app.use('/api/*', auditMiddleware);

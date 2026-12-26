@@ -34,7 +34,7 @@ import { LoadingSpinner } from '../components/LoadingSpinner';
 import { MarkdownContent } from '../components/MarkdownContent';
 import { TraceDisplay } from '../components/TraceDisplay';
 import type { MessageAttachment, TraceInfo } from '../types';
-import { stripChatInternalTags } from '../utils/chat-content';
+import { stripChatInternalTags, stripHiddenBlocks } from '../utils/chat-content';
 
 function formatAttachmentSize(size: number | undefined): string | null {
   if (!size || size <= 0) return null;
@@ -883,7 +883,9 @@ export function ChatHistoryPage() {
 
                             <MarkdownContent
                               content={
-                                isAssistant ? stripChatInternalTags(msg.content) : msg.content
+                                isAssistant
+                                  ? stripChatInternalTags(msg.content)
+                                  : stripHiddenBlocks(msg.content)
                               }
                               compact
                               className="text-sm"

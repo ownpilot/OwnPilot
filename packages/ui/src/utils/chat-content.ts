@@ -107,6 +107,19 @@ export function stripMarkerTags(content: string): string {
   return content.replace(MARKER_WIDGET_REGEX, '').replace(MARKER_SUGGESTIONS_REGEX, '').trim();
 }
 
+/**
+ * What the user wrote, without what the app added for the model: the context of
+ * the picked tools, and the text of files (see `services/documents.ts` of the gateway).
+ */
+export function stripHiddenBlocks(content: string): string {
+  const own = content
+    .replace(/\n---\n\[ATTACHED CONTEXT[\s\S]*$/, '')
+    .replace(/\n---\n\[TOOL CATALOG[\s\S]*$/, '')
+    .replace(/^\[File "[^\n]*\]\n[\s\S]*?\n\[End of file\]\n*/gm, '')
+    .trim();
+  return own || (content.split('\n', 1)[0] ?? '');
+}
+
 export function stripChatInternalTags(content: string): string {
   return content
     .replace(/<(?:think|thinking)>[\s\S]*?<\/(?:think|thinking)>\s*/gi, '')

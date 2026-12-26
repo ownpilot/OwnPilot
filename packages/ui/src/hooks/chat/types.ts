@@ -178,7 +178,7 @@ export interface ChatSessionSnapshot {
 export interface FailedChatRequest {
   content: string;
   directTools?: string[];
-  imageAttachments?: MessageAttachment[];
+  files?: MessageAttachment[];
 }
 
 // ============================================================================
@@ -193,7 +193,7 @@ export interface ChatStore extends ChatState {
   sendMessage: (
     content: string,
     directTools?: string[],
-    imageAttachments?: MessageAttachment[]
+    files?: MessageAttachment[]
   ) => Promise<void>;
   retryLastMessage: () => Promise<void>;
   clearMessages: () => void;

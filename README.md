@@ -1452,7 +1452,7 @@ UI_PORT=8199                    # UI dev server port
 HOST=127.0.0.1
 NODE_ENV=development
 # CORS_ORIGINS=                 # Additional origins (localhost:UI_PORT auto-included)
-# BODY_SIZE_LIMIT=1048576       # Max request body size in bytes (default: 1MB)
+# BODY_SIZE_LIMIT=1048576       # Max request body size in bytes (default: 1MB; routes that take files: 30MB)
 
 # ─── Database (PostgreSQL) ─────────────────────────
 # Option 1: Full connection URL

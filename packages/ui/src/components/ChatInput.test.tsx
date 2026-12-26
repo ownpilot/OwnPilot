@@ -52,8 +52,9 @@ vi.mock('./icons', () => ({
     createElement('svg', { 'data-testid': 'stop-icon', className }),
   X: ({ className }: { className?: string }) =>
     createElement('svg', { 'data-testid': 'x-icon', className }),
-  Image: ({ className }: { className?: string }) =>
-    createElement('svg', { 'data-testid': 'image-icon', className }),
+  FileText: () => createElement('svg'),
+  Paperclip: ({ className }: { className?: string }) =>
+    createElement('svg', { 'data-testid': 'attach-icon', className }),
 }));
 
 // --- Helpers ---
@@ -225,7 +226,7 @@ describe('ChatInput', () => {
     it('disables image upload button when isLoading', () => {
       render(createElement(ChatInput, { onSend: vi.fn(), isLoading: true }));
       const imgBtn = document.querySelector(
-        'button[aria-label="Attach image"]'
+        'button[aria-label="Attach files"]'
       ) as HTMLButtonElement;
       expect(imgBtn.disabled).toBe(true);
     });
@@ -244,7 +245,7 @@ describe('ChatInput', () => {
   describe('file upload', () => {
     it('renders image upload button', () => {
       render(createElement(ChatInput, { onSend: vi.fn() }));
-      expect(document.querySelector('button[aria-label="Attach image"]')).not.toBeNull();
+      expect(document.querySelector('button[aria-label="Attach files"]')).not.toBeNull();
     });
 
     it('shows attachment error for oversized image', async () => {
@@ -266,7 +267,68 @@ describe('ChatInput', () => {
       const status = container.querySelector('[role="status"]');
       expect(status?.getAttribute('aria-live')).toBe('polite');
       expect(status?.textContent).toContain('huge.png is too large');
-      expect(status?.textContent).toContain('Max image size is 14.0 MB');
+      expect(status?.textContent).toContain('Max file size is 14.0 MB');
+    });
+  });
+
+  describe('files', () => {
+    async function choose(container: HTMLElement, chosen: File[]) {
+      const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+      Object.defineProperty(input, 'files', { configurable: true, value: chosen });
+      await act(async () => {
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      // The files are read one after another.
+      for (let i = 0; i < 50 && !/Remove/.test(container.innerHTML); i++) await flush();
+    }
+    const send = () =>
+      act(() => {
+        document
+          .querySelector('form')!
+          .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      });
+
+    it('sends an image as one, and any other file as a file', async () => {
+      URL.createObjectURL = vi.fn(() => 'blob:x');
+      URL.revokeObjectURL = vi.fn();
+      const onSend = vi.fn();
+      const container = render(createElement(ChatInput, { onSend }));
+      await choose(container, [
+        new File(['png'], 'a.png', { type: 'image/png' }),
+        new File(['# hi'], 'notes.md', { type: '' }),
+        new File(['<svg/>'], 'b.svg', { type: 'image/svg+xml' }),
+      ]);
+      expect(container.textContent).toContain('notes.md');
+      send();
+      expect(onSend).toHaveBeenCalledWith('Summarize these files.', undefined, [
+        { type: 'image', data: btoa('png'), mimeType: 'image/png', filename: 'a.png', size: 3 },
+        {
+          type: 'file',
+          data: btoa('# hi'),
+          mimeType: 'application/octet-stream',
+          filename: 'notes.md',
+          size: 4,
+        },
+        expect.objectContaining({ type: 'file', mimeType: 'image/svg+xml' }),
+      ]);
+      expect(container.textContent).not.toContain('notes.md');
+    });
+
+    it('takes no more than a request can hold, and lets a file go again', async () => {
+      const container = render(createElement(ChatInput, { onSend: vi.fn() }));
+      const big = (name: string) => {
+        const file = new File(['x'], name, { type: 'application/pdf' });
+        Object.defineProperty(file, 'size', { value: 12 * 1024 * 1024 });
+        return file;
+      };
+      await choose(container, [big('one.pdf'), big('two.pdf')]);
+      expect(container.querySelector('[role="status"]')?.textContent).toContain(
+        'two.pdf does not fit'
+      );
+      act(() => {
+        (container.querySelector('[aria-label="Remove one.pdf"]') as HTMLButtonElement).click();
+      });
+      expect(container.textContent).not.toContain('one.pdf');
     });
   });
 
@@ -397,12 +459,12 @@ describe('ChatInput', () => {
       const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
       const clickSpy = vi.spyOn(fileInput, 'click');
 
-      const imgBtn = container.querySelector('button[aria-label="Attach image"]')!;
+      const imgBtn = container.querySelector('button[aria-label="Attach files"]')!;
       act(() => {
         imgBtn.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       });
 
-      // handleImageSelect calls fileInputRef.current?.click()
+      // handleFileSelect calls fileInputRef.current?.click()
       expect(clickSpy).toHaveBeenCalledOnce();
     });
   });

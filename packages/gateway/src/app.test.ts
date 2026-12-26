@@ -316,6 +316,19 @@ describe('createApp', () => {
       expect(res.status).toBe(200);
     });
 
+    it('takes files only on the routes for them', async () => {
+      const app = createApp();
+      const post = async (path: string, megabytes: number) =>
+        (await app.request(path, { method: 'POST', body: 'x'.repeat(megabytes * 1024 * 1024) }))
+          .status;
+      expect(await post('/api/v1/agents', 2)).toBe(413);
+      expect(await post('/api/v1/chat/other', 2)).toBe(413);
+      for (const path of ['chat', 'voice/transcribe', 'extensions/upload', 'database/import']) {
+        expect(await post(`/api/v1/${path}`, 2)).not.toBe(413);
+      }
+      expect(await post('/api/v1/chat', 31)).toBe(413);
+    });
+
     it('respects BODY_SIZE_LIMIT env var', async () => {
       process.env.BODY_SIZE_LIMIT = '2097152'; // 2MB
       const app = createApp();

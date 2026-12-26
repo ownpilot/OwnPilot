@@ -78,6 +78,7 @@ export {
   MonitorCheck,
   Moon,
   PanelRight,
+  Paperclip,
   Palette,
   Pause,
   Phone,

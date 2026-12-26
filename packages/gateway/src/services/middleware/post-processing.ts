@@ -9,6 +9,7 @@
 import type { MessageMiddleware } from '@ownpilot/core/services';
 import type { ToolCall } from '@ownpilot/core/tools';
 import { extractMemories, updateGoalProgress, evaluateTriggers } from '../../assistant/index.js';
+import { withoutDocuments } from '../documents.js';
 import { getLog } from '../log.js';
 
 const log = getLog('Middleware:PostProcess');
@@ -35,6 +36,9 @@ export function createPostProcessingMiddleware(): MessageMiddleware {
 
     const userId = ctx.get<string>('userId') ?? 'default';
     const content = result.response.content;
+    // The text of a file is not what the user says, so it must not start a trigger
+    // or become a memory.
+    const asked = withoutDocuments(message.content);
 
     // Fire-and-forget post-processing
     // Memory extraction only runs for channel messages (web UI handles accept/reject in frontend)
@@ -43,16 +47,16 @@ export function createPostProcessingMiddleware(): MessageMiddleware {
 
     if (isChannel) {
       tasks.push(
-        extractMemories(userId, message.content, content).catch((e) =>
+        extractMemories(userId, asked, content).catch((e) =>
           log.warn('Memory extraction failed', { error: e })
         )
       );
     }
     tasks.push(
-      updateGoalProgress(userId, message.content, content, agentResult.value?.toolCalls).catch(
-        (e) => log.warn('Goal progress update failed', { error: e })
+      updateGoalProgress(userId, asked, content, agentResult.value?.toolCalls).catch((e) =>
+        log.warn('Goal progress update failed', { error: e })
       ),
-      evaluateTriggers(userId, message.content, content).catch((e) =>
+      evaluateTriggers(userId, asked, content).catch((e) =>
         log.warn('Trigger evaluation failed', { error: e })
       )
     );

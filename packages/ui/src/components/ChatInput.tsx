@@ -7,28 +7,31 @@ import {
   type KeyboardEvent,
   type FormEvent,
 } from 'react';
-import { Send, StopCircle, X, Image } from './icons';
+import { Send, StopCircle, X, FileText, Paperclip } from './icons';
 import { ToolPicker, type ResourceAttachment, type ResourceType } from './ToolPicker';
 import { VoiceButton } from './VoiceButton';
 import type { MessageAttachment } from '../types';
 
-/** File attachment being previewed (with base64 data) */
-interface ImagePreview {
+/** A file that goes with the next message */
+interface PickedFile {
   file: File;
   data: string; // base64
-  mimeType: string;
-  previewUrl: string; // object URL for thumbnail
+  isImage: boolean;
+  /** For the thumbnail of an image */
+  previewUrl?: string;
 }
 
 interface ChatInputProps {
-  onSend: (message: string, directTools?: string[], imageAttachments?: MessageAttachment[]) => void;
+  onSend: (message: string, directTools?: string[], files?: MessageAttachment[]) => void;
   onStop?: () => void;
   isLoading?: boolean;
   placeholder?: string;
 }
 
-const MAX_IMAGE_ATTACHMENTS = 5;
-const MAX_IMAGE_BYTES = 14 * 1024 * 1024;
+const MAX_FILES = 5;
+const MAX_FILE_BYTES = 14 * 1024 * 1024;
+/** The gateway accepts a request of 30 MB, and base64 makes files a third larger. */
+const MAX_TOTAL_BYTES = 20 * 1024 * 1024;
 
 export interface ChatInputHandle {
   setValue: (text: string) => void;
@@ -97,6 +100,29 @@ function formatFileSize(bytes: number): string {
   return `${bytes} B`;
 }
 
+/** The images that every vision model takes; any other goes as a file. */
+const MODEL_IMAGES = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp']);
+
+function readAsBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    // Without "data:<type>;base64,"
+    reader.onload = () => resolve((reader.result as string).split(',')[1] ?? '');
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}
+
+function release({ previewUrl }: PickedFile): void {
+  if (previewUrl) URL.revokeObjectURL(previewUrl);
+}
+
+function defaultRequest(files: PickedFile[]): string {
+  if (files.length === 0) return '';
+  if (files.every((file) => file.isImage)) return 'Analyze this image.';
+  return files.length === 1 ? 'Summarize this file.' : 'Summarize these files.';
+}
+
 // --- Build hidden context block from attachments ---
 
 function buildContextBlock(attachments: ResourceAttachment[]): string {
@@ -125,7 +151,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
 ) {
   const [value, setValue] = useState('');
   const [attachments, setAttachments] = useState<ResourceAttachment[]>([]);
-  const [imagePreviews, setImagePreviews] = useState<ImagePreview[]>([]);
+  const [files, setFiles] = useState<PickedFile[]>([]);
   const [attachmentError, setAttachmentError] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -150,79 +176,82 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
     }
   }, [value]);
 
-  // Cleanup object URLs on unmount — use ref to access latest imagePreviews
-  const imagePreviewsRef = useRef(imagePreviews);
-  imagePreviewsRef.current = imagePreviews;
+  // Cleanup object URLs on unmount — use ref to access the latest files
+  const filesRef = useRef(files);
+  filesRef.current = files;
   useEffect(() => {
     return () => {
-      for (const p of imagePreviewsRef.current) URL.revokeObjectURL(p.previewUrl);
+      for (const picked of filesRef.current) release(picked);
     };
   }, []);
 
-  const handleImageSelect = () => {
+  const handleFileSelect = () => {
     fileInputRef.current?.click();
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files) return;
+    const chosen = e.target.files;
+    if (!chosen) return;
 
-    const newPreviews: ImagePreview[] = [];
+    const added: PickedFile[] = [];
     let nextError: string | null = null;
-    for (const file of Array.from(files)) {
-      if (!file.type.startsWith('image/')) continue;
-      if (imagePreviews.length + newPreviews.length >= MAX_IMAGE_ATTACHMENTS) {
-        nextError = `You can attach up to ${MAX_IMAGE_ATTACHMENTS} images.`;
+    let total = files.reduce((sum, { file }) => sum + file.size, 0);
+    for (const file of Array.from(chosen)) {
+      if (files.length + added.length >= MAX_FILES) {
+        nextError = `You can attach up to ${MAX_FILES} files.`;
         break;
       }
-      if (file.size > MAX_IMAGE_BYTES) {
-        nextError = `${file.name} is too large (${formatFileSize(file.size)}). Max image size is ${formatFileSize(MAX_IMAGE_BYTES)}.`;
+      if (file.size > MAX_FILE_BYTES) {
+        nextError = `${file.name} is too large (${formatFileSize(file.size)}). Max file size is ${formatFileSize(MAX_FILE_BYTES)}.`;
+        continue;
+      }
+      if (file.size === 0) {
+        nextError = `${file.name} is empty.`;
+        continue;
+      }
+      if (total + file.size > MAX_TOTAL_BYTES) {
+        nextError = `${file.name} does not fit: all files together can have ${formatFileSize(MAX_TOTAL_BYTES)}.`;
         continue;
       }
 
-      const base64 = await new Promise<string>((resolve) => {
-        const reader = new FileReader();
-        reader.onload = () => {
-          const result = reader.result as string;
-          // Strip "data:image/xxx;base64," prefix
-          resolve(result.split(',')[1] ?? '');
-        };
-        reader.readAsDataURL(file);
-      });
-
-      newPreviews.push({
+      const data = await readAsBase64(file).catch(() => null);
+      if (data === null) {
+        nextError = `${file.name} could not be read.`;
+        continue;
+      }
+      total += file.size;
+      const isImage = MODEL_IMAGES.has(file.type);
+      added.push({
         file,
-        data: base64,
-        mimeType: file.type,
-        previewUrl: URL.createObjectURL(file),
+        data,
+        isImage,
+        previewUrl: isImage ? URL.createObjectURL(file) : undefined,
       });
     }
 
-    setImagePreviews((prev) => [...prev, ...newPreviews]);
+    setFiles((prev) => [...prev, ...added]);
     setAttachmentError(nextError);
     // Reset input so the same file can be re-selected
     e.target.value = '';
     setTimeout(() => textareaRef.current?.focus(), 0);
   };
 
-  const removeImage = (index: number) => {
-    setImagePreviews((prev) => {
-      URL.revokeObjectURL(prev[index]!.previewUrl);
-      return prev.filter((_, i) => i !== index);
-    });
+  const removeFile = (index: number) => {
+    release(files[index]!);
+    setFiles((prev) => prev.filter((_, i) => i !== index));
     setAttachmentError(null);
   };
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    const hasContent = value.trim() || imagePreviews.length > 0;
+    const hasContent = value.trim() || files.length > 0;
     if (hasContent && !isLoading) {
       // Prompt attachments prepend their text before the user's message
       const promptPrefixes = attachments
         .filter((a) => a.type === 'prompt' && a.promptText)
         .map((a) => a.promptText!)
         .join('\n\n');
-      const rawUserText = value.trim() || (imagePreviews.length > 0 ? 'Analyze this image.' : '');
+      const rawUserText = value.trim() || defaultRequest(files);
       const userText = promptPrefixes ? `${promptPrefixes}\n\n${rawUserText}` : rawUserText;
       const contextBlock = buildContextBlock(attachments);
       const finalMessage = userText + contextBlock;
@@ -232,25 +261,25 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
         .filter((a) => a.type === 'tool' || a.type === 'custom-tool')
         .map((a) => a.name);
 
-      // Convert image previews to MessageAttachment[]
-      const imageAttachments: MessageAttachment[] = imagePreviews.map((p) => ({
-        type: 'image' as const,
-        data: p.data,
-        mimeType: p.mimeType,
-        filename: p.file.name,
+      const sent: MessageAttachment[] = files.map(({ file, data, isImage }) => ({
+        type: isImage ? 'image' : 'file',
+        data,
+        mimeType: file.type || 'application/octet-stream',
+        filename: file.name,
+        size: file.size,
       }));
 
       onSend(
         finalMessage,
         directToolNames.length > 0 ? directToolNames : undefined,
-        imageAttachments.length > 0 ? imageAttachments : undefined
+        sent.length > 0 ? sent : undefined
       );
       setValue('');
       setAttachments([]);
       setAttachmentError(null);
       // Cleanup previews
-      for (const p of imagePreviews) URL.revokeObjectURL(p.previewUrl);
-      setImagePreviews([]);
+      files.forEach(release);
+      setFiles([]);
     }
   };
 
@@ -283,7 +312,6 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
       <input
         ref={fileInputRef}
         type="file"
-        accept="image/*"
         multiple
         onChange={handleFileChange}
         className="hidden"
@@ -291,24 +319,32 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
       />
 
       <div className="flex-1 relative">
-        {/* Image previews */}
-        {imagePreviews.length > 0 && (
-          <div className="flex gap-2 mb-2 px-1">
-            {imagePreviews.map((preview, index) => (
+        {/* Files of the next message */}
+        {files.length > 0 && (
+          <div className="flex flex-wrap gap-2 mb-2 px-1">
+            {files.map(({ file, previewUrl }, index) => (
               <div
-                key={preview.previewUrl}
-                className="relative group/img w-16 h-16 rounded-lg overflow-hidden border border-border dark:border-dark-border"
+                key={previewUrl ?? `${file.name}-${index}`}
+                className={`relative group/file h-16 rounded-lg overflow-hidden border border-border dark:border-dark-border ${previewUrl ? 'w-16' : 'flex max-w-[200px] items-center gap-2 pl-3 pr-6'}`}
               >
-                <img
-                  src={preview.previewUrl}
-                  alt={preview.file.name}
-                  className="w-full h-full object-cover"
-                />
+                {previewUrl ? (
+                  <img src={previewUrl} alt={file.name} className="w-full h-full object-cover" />
+                ) : (
+                  <>
+                    <FileText className="w-5 h-5 flex-shrink-0 text-text-muted dark:text-dark-text-muted" />
+                    <span className="min-w-0 text-xs text-text-primary dark:text-dark-text-primary">
+                      <span className="block truncate">{file.name}</span>
+                      <span className="text-text-muted dark:text-dark-text-muted">
+                        {formatFileSize(file.size)}
+                      </span>
+                    </span>
+                  </>
+                )}
                 <button
                   type="button"
-                  onClick={() => removeImage(index)}
-                  className="absolute top-0 right-0 p-0.5 bg-black/60 text-white rounded-bl-lg opacity-0 group-hover/img:opacity-100 transition-opacity"
-                  aria-label={`Remove ${preview.file.name}`}
+                  onClick={() => removeFile(index)}
+                  className="absolute top-0 right-0 p-0.5 bg-black/60 text-white rounded-bl-lg opacity-0 group-hover/file:opacity-100 focus:opacity-100 transition-opacity"
+                  aria-label={`Remove ${file.name}`}
                 >
                   <X className="w-3 h-3" />
                 </button>
@@ -350,16 +386,16 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
           {/* Resource Picker Button */}
           <ToolPicker onSelect={handleResourceSelect} disabled={isLoading} />
 
-          {/* Image Upload Button */}
+          {/* File Upload Button */}
           <button
             type="button"
-            onClick={handleImageSelect}
-            disabled={isLoading || imagePreviews.length >= MAX_IMAGE_ATTACHMENTS}
+            onClick={handleFileSelect}
+            disabled={isLoading || files.length >= MAX_FILES}
             className="p-2.5 text-text-muted dark:text-dark-text-muted hover:text-primary dark:hover:text-primary hover:bg-bg-secondary dark:hover:bg-dark-bg-secondary rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-            aria-label="Attach image"
-            title={`Attach image (max ${MAX_IMAGE_ATTACHMENTS})`}
+            aria-label="Attach files"
+            title={`Attach images or files (max ${MAX_FILES})`}
           >
-            <Image className="w-5 h-5" />
+            <Paperclip className="w-5 h-5" />
           </button>
 
           {/* Voice Input Button */}
@@ -379,8 +415,8 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
               onChange={(e) => setValue(e.target.value)}
               onKeyDown={handleKeyDown}
               placeholder={
-                imagePreviews.length > 0
-                  ? 'Describe what you want to know about the image...'
+                files.length > 0
+                  ? 'What do you want to know about it?'
                   : attachments.length > 0
                     ? 'Ask about the attached context...'
                     : placeholder
@@ -407,7 +443,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
       ) : (
         <button
           type="submit"
-          disabled={!value.trim() && imagePreviews.length === 0}
+          disabled={!value.trim() && files.length === 0}
           className="px-4 py-3 bg-primary hover:bg-primary-dark text-white rounded-xl disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center justify-center"
           aria-label="Send message"
         >

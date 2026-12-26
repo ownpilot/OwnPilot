@@ -25,6 +25,7 @@ import { getErrorMessage } from '../../utils/common.js';
 import type { RequestRouting } from './request-preprocessor.js';
 import { buildPageContextSection, type PageContext } from './page-context-section.js';
 import { truncate } from '../../utils/common.js';
+import { withoutDocuments } from '../documents.js';
 import { getLog } from '../log.js';
 import { SoulsRepository } from '../../db/repositories/souls.js';
 
@@ -202,7 +203,7 @@ export function createContextInjectionMiddleware(): MessageMiddleware {
       const extensionSuffix = buildExtensionSections(ctx, history);
       const relevantMemorySuffix = await buildRelevantMemorySection(
         userId,
-        message.content ?? '',
+        withoutDocuments(message.content ?? ''),
         orchestratorSuffix + history
       );
       const toolSuggestionSuffix = buildToolSuggestionSection(routing);

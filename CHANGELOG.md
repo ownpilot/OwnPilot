@@ -64,6 +64,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Files in the web chat**: besides images you can attach PDF and text files, and the assistant reads them. Each file is also saved in the workspace of the conversation (`uploads/`), where the tools find the rest of a long one and files such as spreadsheets.
+- **Images above about 750 KB can be sent in the web chat**: the server refused every request over 1 MB, although the page offered up to 14 MB. The same limit stopped longer voice recordings, larger extension packages and database imports.
+- **The text of a file no longer names a conversation, starts a trigger or becomes a memory**, also in channels.
+- **What a claw is to do next survives a restart**, whether you or the claw itself wrote it.
 - **A copy of a workflow works**: it got new node ids, but templates such as `{{node_2.output}}` still named the old ones, and two branches to the same node became one.
 - **Replaying a run** uses the inputs that it had then.
 - **The history of a channel conversation** shows each message once, also when the answer took longer than two seconds, with the tools that the assistant used; a long one shows its latest messages.

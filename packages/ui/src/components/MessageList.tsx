@@ -20,6 +20,7 @@ import { SuggestionChips } from './SuggestionChips';
 import { VoicePlayButton } from './VoicePlayButton';
 import {
   stripChatInternalTags,
+  stripHiddenBlocks,
   parseMarkers,
   type ParsedMarkerWidget,
 } from '../utils/chat-content';
@@ -149,23 +150,13 @@ function MessageBubble({
   const isUser = message.role === 'user';
   const isError = message.isError;
 
-  // Strip hidden context blocks from display (attached context + tool catalog)
-  const hasAttachedContext =
-    isUser &&
-    (message.content.includes('\n---\n[ATTACHED CONTEXT') ||
-      message.content.includes('\n---\n[TOOL CATALOG'));
-  const strippedContent = hasAttachedContext
-    ? message.content
-        .replace(/\n---\n\[ATTACHED CONTEXT[\s\S]*$/, '')
-        .replace(/\n---\n\[TOOL CATALOG[\s\S]*$/, '')
-        .trim()
-    : message.content;
-
   // Parse markers from assistant messages — extract interactive widgets and suggestions
   const { widgets, suggestions } = !isUser
-    ? parseMarkers(strippedContent)
+    ? parseMarkers(message.content)
     : { widgets: [], suggestions: [] };
-  const displayContent = isUser ? strippedContent : stripChatInternalTags(strippedContent);
+  const displayContent = isUser
+    ? stripHiddenBlocks(message.content)
+    : stripChatInternalTags(message.content);
 
   const copyToClipboard = async () => {
     try {
@@ -263,7 +254,7 @@ function MessageBubble({
         )}
 
         {/* Attached context indicator */}
-        {hasAttachedContext && (
+        {isUser && /\n---\n\[(?:ATTACHED CONTEXT|TOOL CATALOG)/.test(message.content) && (
           <div
             className={`mt-1 text-[11px] text-text-muted/60 dark:text-dark-text-muted/60 ${isUser ? 'text-right' : ''}`}
           >

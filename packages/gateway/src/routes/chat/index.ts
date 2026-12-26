@@ -349,13 +349,12 @@ async function runChatTurn(
   turn: ChatTurn,
   lane: { release: () => void; streaming: boolean }
 ): Promise<Response> {
-  const { c, agent, body, provider, model } = turn;
-  if (!(await prepareTurn(agent, body, { provider, model }))) {
-    return notFoundError(c, 'Conversation', body.conversationId!);
-  }
-  if (!body.stream) return answerTurn(turn);
+  const { c, agent, provider, model } = turn;
+  const body = await prepareTurn(agent, turn.body, { provider, model });
+  if (!body) return notFoundError(c, 'Conversation', turn.body.conversationId!);
+  if (!body.stream) return answerTurn({ ...turn, body });
   lane.streaming = true;
-  return streamTurn(turn, lane.release);
+  return streamTurn({ ...turn, body }, lane.release);
 }
 
 /** Forward the MCP tool events of a CLI provider; returns the function that stops it. */

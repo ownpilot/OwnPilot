@@ -11,6 +11,7 @@ import { truncate } from '../../utils/common.js';
 import { wsGateway } from '../../ws/server.js';
 import { getLog } from '../log.js';
 import { toAttachmentMeta } from '../conversation-service.js';
+import { withoutDocuments } from '../documents.js';
 
 const log = getLog('Middleware:Persistence');
 
@@ -64,7 +65,7 @@ export function createPersistenceMiddleware(): MessageMiddleware {
       const chatRepo = new ChatRepository(userId);
 
       const dbConversation = await chatRepo.getOrCreateConversation(conversationId, {
-        title: truncate(message.content),
+        title: truncate(withoutDocuments(message.content)),
         agentId,
         agentName: agentId ? undefined : 'Chat',
         provider,

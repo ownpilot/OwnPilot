@@ -18,7 +18,11 @@ import { MessageSquare, X, ExternalLink, Maximize2, Minimize2, Plus } from './ic
 import { STORAGE_KEYS } from '../constants/storage-keys';
 import { chatApi } from '../api';
 import { formatNumber } from '../utils/formatters';
-import { cleanStreamingChatContent, stripChatInternalTags } from '../utils/chat-content';
+import {
+  cleanStreamingChatContent,
+  stripChatInternalTags,
+  stripHiddenBlocks,
+} from '../utils/chat-content';
 import { ignoreError } from '../utils/ignore-error';
 import type { Message } from '../types';
 
@@ -72,13 +76,6 @@ function maxHeight(): number {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-/** Strip hidden context blocks from user messages (same logic as MessageList) */
-function stripHiddenBlocks(content: string): string {
-  return content
-    .replace(/\n---\n\[ATTACHED CONTEXT[\s\S]*$/, '')
-    .replace(/\n---\n\[TOOL CATALOG[\s\S]*$/, '');
-}
 
 function getFillColor(percent: number): string {
   if (percent >= 80) return 'bg-red-500';

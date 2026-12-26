@@ -155,6 +155,17 @@ describe('ChatHistoryPage', () => {
     );
   });
 
+  it('shows the question without the text of the file that came with it', async () => {
+    mockGetUnified.mockResolvedValue(
+      unified(convA, '[File "a.pdf", 1 page]\nsecret page\n[End of file]\n\nsum it up')
+    );
+    const container = await mountHistoryTab();
+    await click(button(container, 'Alice chat'));
+    await flushAsyncUpdates();
+    expect(hasText(container, 'sum it up')).toBe(true);
+    expect(hasText(container, 'secret page')).toBe(false);
+  });
+
   it('ignores a late response for a previously clicked conversation', async () => {
     const pending = new Map<string, ReturnType<typeof deferred<unknown>>>();
     mockGetUnified.mockImplementation((id: string) => {

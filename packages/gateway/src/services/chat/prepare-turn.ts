@@ -16,6 +16,7 @@ import { wsGateway } from '../../ws/server.js';
 import { restoreHistory } from '../agent/restore-history.js';
 import { getWorkspaceContext, type getAgent } from '../agent/service.js';
 import { toAttachmentMeta } from '../conversation-service.js';
+import { addDocuments, withoutDocuments } from '../documents.js';
 import { getLog } from '../log.js';
 import { buildExecutionSystemPrompt, buildToolCatalog } from './prompt.js';
 import { execPermHash, lastExecPermHash, promptInitializedConversations } from './state.js';
@@ -25,18 +26,24 @@ const log = getLog('Chat');
 export type ChatAgent = NonNullable<Awaited<ReturnType<typeof getAgent>>>;
 export type ChatBody = ChatRequest & { provider?: string; model?: string; workspaceId?: string };
 
-/** False when the conversation cannot be opened; then the turn must not run. */
+/**
+ * The body to run the turn with: its message holds the text of the files. Null when
+ * the conversation cannot be opened; then the turn must not run.
+ */
 export async function prepareTurn(
   agent: ChatAgent,
   body: ChatBody,
   use: { provider: string; model: string }
-): Promise<boolean> {
+): Promise<ChatBody | null> {
   // Without this check the turn would run in the conversation of the turn before.
-  if (body.conversationId && !(await openConversation(agent, body.conversationId))) return false;
-  await completeSystemPrompt(agent, body);
+  if (body.conversationId && !(await openConversation(agent, body.conversationId))) return null;
+  const workspaceDir = await completeSystemPrompt(agent, body);
   if (body.maxToolCalls !== undefined) agent.setMaxToolCalls(body.maxToolCalls); // 0 = no limit
-  await saveUserMessage(agent, body, use);
-  return true;
+  const turn = workspaceDir
+    ? { ...body, message: await addDocuments(body.message, body.attachments, workspaceDir) }
+    : body;
+  await saveUserMessage(agent, turn, use);
+  return turn;
 }
 
 /** Take back what the turn set on the shared agent. */
@@ -77,8 +84,10 @@ async function openConversation(agent: ChatAgent, conversationId: string): Promi
 /**
  * The sections are added with the first message and then left alone: providers
  * cache a conversation by its prefix. Changed permissions must reach the model.
+ * Returns the folder of the workspace.
  */
-async function completeSystemPrompt(agent: ChatAgent, body: ChatBody): Promise<void> {
+async function completeSystemPrompt(agent: ChatAgent, body: ChatBody): Promise<string | undefined> {
+  let workspaceDir: string | undefined;
   const conversationId = agent.getConversation().id;
   const isNew = !promptInitializedConversations.has(conversationId);
 
@@ -89,12 +98,12 @@ async function completeSystemPrompt(agent: ChatAgent, body: ChatBody): Promise<v
       body.agentId
     );
     agent.setWorkspaceDir(path);
+    workspaceDir = path;
     if (isNew) {
-      const { workspaceDir } = getWorkspaceContext(path);
       setPromptSection(
         agent,
         'File Operations',
-        `\n\n## File Operations\nWorkspace: \`${workspaceDir}\`. Use relative paths for new files.`
+        `\n\n## File Operations\nWorkspace: \`${getWorkspaceContext(path).workspaceDir}\`. Use relative paths for new files.`
       );
     }
   } catch (err) {
@@ -114,9 +123,10 @@ async function completeSystemPrompt(agent: ChatAgent, body: ChatBody): Promise<v
     setPromptSection(agent, 'Code Execution', buildExecutionSystemPrompt(permissions));
   }
 
-  if (!isNew) return;
+  if (!isNew) return workspaceDir;
   if (body.includeToolList) await addToolCatalog(agent);
   boundedSetAdd(promptInitializedConversations, conversationId, 1000);
+  return workspaceDir;
 }
 
 /** Replace the `## heading` section of the system prompt, or append it. */
@@ -152,7 +162,7 @@ async function saveUserMessage(
     const conversation = await chatRepo.getOrCreateConversation(
       body.conversationId || agent.getConversation().id,
       {
-        title: truncate(body.message),
+        title: truncate(withoutDocuments(body.message)),
         agentId: body.agentId,
         agentName: body.agentId ? undefined : 'Chat',
         ...use,
