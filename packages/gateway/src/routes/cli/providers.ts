@@ -6,10 +6,13 @@
  */
 
 import { LOCAL_OWNER_ID } from '../../config/defaults.js';
-import { execFileSync } from 'node:child_process';
 import { Hono } from 'hono';
 import { cliProvidersRepo } from '../../db/repositories/cli/providers.js';
-import { validateCliBinaryPath } from '../../services/binary-utils.js';
+import {
+  getBinaryVersion,
+  isBinaryInstalled,
+  validateCliBinaryPath,
+} from '../../services/binary-utils.js';
 import { clearDiscoveryCache } from '../../services/cli/tools-discovery.js';
 import { apiResponse, apiError, ERROR_CODES, getErrorMessage, parseJsonBody } from '../helpers.js';
 
@@ -234,29 +237,8 @@ cliProvidersRoutes.post('/:id/test', async (c) => {
       return apiError(c, { code: ERROR_CODES.NOT_FOUND, message: 'Provider not found' }, 404);
     }
 
-    let installed = false;
-    let version: string | undefined;
-
-    try {
-      const cmd = process.platform === 'win32' ? 'where' : 'which';
-      execFileSync(cmd, [provider.binary], { stdio: 'pipe', timeout: 5000 });
-      installed = true;
-    } catch {
-      // Not installed
-    }
-
-    if (installed) {
-      try {
-        const output = execFileSync(provider.binary, ['--version'], {
-          stdio: 'pipe',
-          timeout: 10000,
-          encoding: 'utf8',
-        });
-        version = output.trim().split('\n')[0];
-      } catch {
-        // Version check failed — binary exists but no --version flag
-      }
-    }
+    const installed = isBinaryInstalled(provider.binary);
+    const version = installed ? getBinaryVersion(provider.binary) : undefined;
 
     return apiResponse(c, { installed, version, binary: provider.binary });
   } catch (err) {

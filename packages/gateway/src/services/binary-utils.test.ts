@@ -136,24 +136,10 @@ describe('validateCliBinaryPath', () => {
 // ============================================================================
 
 describe('isBinaryInstalled', () => {
-  it('returns true when binary is found', () => {
-    mockExecFileSync.mockReturnValue(Buffer.from('/usr/bin/node\n'));
-    expect(isBinaryInstalled('node')).toBe(true);
-  });
-
-  it('returns false when binary is not found', () => {
-    mockExecFileSync.mockImplementation(() => {
-      throw new Error('not found');
-    });
+  it('looks the binary up without starting a process', () => {
+    expect(isBinaryInstalled(process.execPath)).toBe(true);
     expect(isBinaryInstalled('nonexistent-binary')).toBe(false);
-  });
-
-  it('calls execFileSync with where on windows or which on other platforms', () => {
-    mockExecFileSync.mockReturnValue(Buffer.from(''));
-    isBinaryInstalled('git');
-    const cmd = mockExecFileSync.mock.calls[0]![0] as string;
-    expect(['where', 'which']).toContain(cmd);
-    expect(mockExecFileSync.mock.calls[0]![1]).toEqual(['git']);
+    expect(mockExecFileSync).not.toHaveBeenCalled();
   });
 });
 

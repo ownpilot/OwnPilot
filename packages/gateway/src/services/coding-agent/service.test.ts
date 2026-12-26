@@ -21,6 +21,18 @@ vi.mock('../../db/repositories/config-services.js', () => ({
 // Mock child_process — use importOriginal to preserve all exports
 const mockSpawn = vi.fn();
 const mockExecFileSync = vi.fn();
+// Installed unless the mocked process call throws, in the order the tests set up.
+vi.mock('../../utils/find-binary.js', () => ({
+  findBinary: (binary: string) => {
+    try {
+      mockExecFileSync('which', [binary]);
+      return binary;
+    } catch {
+      return null;
+    }
+  },
+}));
+
 vi.mock('node:child_process', async (importOriginal) => {
   const actual = (await importOriginal()) as Record<string, unknown>;
   return {

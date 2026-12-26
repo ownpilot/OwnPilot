@@ -12,7 +12,7 @@
  * binary and caches the result for the process lifetime.
  */
 
-import { spawnSync } from 'node:child_process';
+import { findBinary } from '../../utils/find-binary.js';
 import type { ExtensionRequirements } from './types.js';
 
 export interface ExtensionGateResult {
@@ -26,29 +26,9 @@ interface GateDeps {
   hasBinary: (bin: string) => boolean;
 }
 
-const binaryCache = new Map<string, boolean>();
-
-/** Default PATH lookup — `which` (POSIX) / `where` (Windows), cached. */
+/** Requirements name commands, never paths. */
 function defaultHasBinary(bin: string): boolean {
-  const cached = binaryCache.get(bin);
-  if (cached !== undefined) return cached;
-
-  // Only allow safe executable names — never pass shell metacharacters.
-  if (!/^[A-Za-z0-9._-]+$/.test(bin)) {
-    binaryCache.set(bin, false);
-    return false;
-  }
-
-  const cmd = process.platform === 'win32' ? 'where' : 'which';
-  let ok = false;
-  try {
-    const res = spawnSync(cmd, [bin], { stdio: 'ignore', timeout: 3000, shell: false });
-    ok = res.status === 0;
-  } catch {
-    ok = false;
-  }
-  binaryCache.set(bin, ok);
-  return ok;
+  return /^[A-Za-z0-9._-]+$/.test(bin) && findBinary(bin) !== null;
 }
 
 /**

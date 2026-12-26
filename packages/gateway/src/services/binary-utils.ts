@@ -11,6 +11,7 @@
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
 import { resolve, isAbsolute } from 'node:path';
+import { findBinary } from '../utils/find-binary.js';
 import { isBuiltinProvider } from '@ownpilot/core/services/coding-agent';
 
 // =============================================================================
@@ -56,17 +57,9 @@ export function validateCliBinaryPath(binary: string): string {
   return trimmed;
 }
 
-/**
- * Check if a CLI binary is installed using execFileSync (safe, no shell injection).
- */
+/** Check if a CLI binary is installed. */
 export function isBinaryInstalled(binary: string): boolean {
-  try {
-    const cmd = process.platform === 'win32' ? 'where' : 'which';
-    execFileSync(cmd, [binary], { stdio: 'pipe', timeout: 5000 });
-    return true;
-  } catch {
-    return false;
-  }
+  return findBinary(binary) !== null;
 }
 
 /**

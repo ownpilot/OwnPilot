@@ -31,6 +31,18 @@ vi.mock('../../db/repositories/cli/providers.js', () => ({
   cliProvidersRepo: mockRepo,
 }));
 
+// Installed unless the mocked process call throws, in the order the tests set up.
+vi.mock('../../utils/find-binary.js', () => ({
+  findBinary: (binary: string) => {
+    try {
+      mockExecFileSync('which', [binary]);
+      return binary;
+    } catch {
+      return null;
+    }
+  },
+}));
+
 vi.mock('node:child_process', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return { ...actual, execFileSync: mockExecFileSync };
