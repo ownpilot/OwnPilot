@@ -28,6 +28,19 @@ afterAll(async () => {
   await fs.rm(tmpDir, { recursive: true, force: true });
 });
 
+describe('the .git folder', () => {
+  it.each(['.git', 'repo/.git/config', '.GIT/hooks/pre-commit', '.git./config', '.git::$DATA'])(
+    'is closed to the file tools: %s',
+    async (file) => {
+      expect(await isPathAllowedAsync(file, tmpDir)).toBe(false);
+    }
+  );
+
+  it.each(['.gitignore', '.github/ci.yml', 'repo.git/readme'])('is not %s', async (file) => {
+    expect(await isPathAllowedAsync(file, tmpDir)).toBe(true);
+  });
+});
+
 describe('realpathNearestExistingAncestor', () => {
   it('returns the realpath itself for an existing path', async () => {
     const real = await realpathNearestExistingAncestor(tmpDir);

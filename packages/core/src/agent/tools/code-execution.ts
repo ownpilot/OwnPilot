@@ -686,20 +686,32 @@ const compileCodeTool: ToolDefinition = {
 /** Allowed compilers — prevents arbitrary command injection */
 const ALLOWED_COMPILERS = new Set(['tsc', 'gcc', 'g++', 'rustc', 'go', 'javac']);
 
-/** Block shell metacharacters that could inject additional commands */
-const SHELL_META = /[;&|<>$`!\\]/;
+/** No quote, variable or wildcard: a shell could turn those into another path or command. */
+const PLAIN_ARG = /^[\w.,=+/-]+$/;
 
-/** An argument that names a place outside the workspace, such as -o/tmp/x or --outDir=../x */
-const OUTSIDE_PATH = /\.\.|(^|[=:,@]|^-[A-Za-z])(\/|~|[A-Za-z]:\/)/;
+/** A path in an option comes after `=`, or directly after -I, -L or -o; it starts with a name. */
+const OPTION_WITH_PATH = /^(-[ILo]|--?[\w-]+=)[\w.][^,]*$/;
+
+/** Options that make a compiler start or load another program */
+const RUNS_PROGRAM =
+  /^--?(wrapper|B|fplugin|specs|toolexec|exec|C|codegen|ld-path|fuse-ld|processor|A|J|vettool|Z)/;
 
 function sanitizeArgs(args: string): string[] {
   const tokens = args.trim().split(/\s+/).filter(Boolean);
   for (const token of tokens) {
-    if (SHELL_META.test(token)) {
+    if (!PLAIN_ARG.test(token)) {
       throw new Error(`Extra argument contains blocked shell character: ${token}`);
     }
-    if (OUTSIDE_PATH.test(token)) {
+    const isOption = token.startsWith('-');
+    if (
+      token.startsWith('/') ||
+      token.includes('..') ||
+      (isOption && token.includes('/') && !OPTION_WITH_PATH.test(token))
+    ) {
       throw new Error(`Extra argument points outside the workspace: ${token}`);
+    }
+    if (isOption && RUNS_PROGRAM.test(token)) {
+      throw new Error(`Extra argument can run another program: ${token}`);
     }
   }
   return tokens;

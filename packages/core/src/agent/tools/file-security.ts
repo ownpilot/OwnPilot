@@ -22,6 +22,9 @@ import { isOwnPilotPath } from '../../security/self-protection.js';
 /** Dangling-symlink chain length at which resolution fails closed (matches the usual OS ELOOP bound). */
 const MAX_SYMLINK_HOPS = 40;
 
+/** `.git`, also as Windows reads it: in any case, with dots or spaces after it, or a stream. */
+const GIT_FOLDER = /^\.git[. ]*(:.*)?$/i;
+
 /**
  * Get allowed base directories for file operations (security)
  * For self-hosted single-user setups, workspace and temp dirs are allowed
@@ -126,6 +129,11 @@ export async function isPathAllowedAsync(
 
     // Reject null bytes and other injection attempts
     if (resolvedPath.includes('\0')) {
+      return false;
+    }
+
+    // The config and the hooks of a repository can run commands.
+    if (resolvedPath.split(/[\\/]/).some((name) => GIT_FOLDER.test(name))) {
       return false;
     }
 

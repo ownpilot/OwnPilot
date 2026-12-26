@@ -22,3 +22,8 @@ const candidates = new Set([
 export const loadedEnvFiles = [...candidates].filter(existsSync);
 
 for (const path of loadedEnvFiles) config({ path, quiet: true });
+
+// Windows looks for a program in the current directory first, and tools start
+// programs in the workspace, where an agent can put a git.exe or an npm.cmd.
+// Every process that the gateway starts gets this as well.
+process.env.NoDefaultCurrentDirectoryInExePath = '1';

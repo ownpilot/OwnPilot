@@ -630,7 +630,7 @@ describe('compile_code executor', () => {
     expect(content.error).toContain('blocked shell character');
   });
 
-  it.each(['-o /etc/x', '-o/etc/x', '--outDir=../x', '-I C:/x', '@/etc/x', '~/x'])(
+  it.each(['-o /etc/x', '-o/etc/x', '--outDir=../x', '-include/etc/x', '-Wl,-rpath,/x'])(
     'keeps %s inside the workspace',
     async (args) => {
       const result = await compileCodeExecutor(
@@ -650,6 +650,24 @@ describe('compile_code executor', () => {
       expect(mocks.executeShellLocal).not.toHaveBeenCalled();
     }
   );
+
+  it.each([
+    ['-I "/etc"', /blocked shell/],
+    ['-I C:/x', /blocked shell/],
+    ['%USERPROFILE%', /blocked shell/],
+    ['@/etc/x', /blocked shell/],
+    ['~/x', /blocked shell/],
+    ['-wrapper ./evil', /run another program/],
+    ['-fplugin=./evil.so', /run another program/],
+    ['-toolexec=evil', /run another program/],
+    ['-C linker=evil', /run another program/],
+  ])('refuses %s', async (args, error) => {
+    const result = await compileCodeExecutor(
+      { filePath: 'a.c', compiler: 'gcc', args },
+      createContext()
+    );
+    expect((result.content as { error: string }).error).toMatch(error);
+  });
 
   it('runs in the workspace', async () => {
     await compileCodeExecutor(

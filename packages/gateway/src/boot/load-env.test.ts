@@ -32,7 +32,7 @@ it('has loaded every file when the next import runs', () => {
     writeFileSync(join(gateway, '.env'), 'ENV_TEST_B=gateway');
     writeFileSync(
       join(gateway, 'src/next.mjs'),
-      'console.log(process.env.ENV_TEST_A, process.env.ENV_TEST_B);'
+      'console.log(process.env.ENV_TEST_A, process.env.ENV_TEST_B, process.env.NoDefaultCurrentDirectoryInExePath);'
     );
     writeFileSync(
       join(gateway, 'src/main.mjs'),
@@ -43,7 +43,7 @@ it('has loaded every file when the next import runs', () => {
       cwd: root,
       encoding: 'utf8',
     });
-    expect(run.stdout.trim(), run.stderr).toBe('root gateway');
+    expect(run.stdout.trim(), run.stderr).toBe('root gateway 1');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

@@ -27,7 +27,9 @@ type Git = (args: string[]) => Promise<string>;
 
 /**
  * An executor that runs git in a repository of the workspace: the given `path`,
- * else the workspace itself. Git does not look for a repository above it either.
+ * else the workspace itself. Git does not look for a repository above it either, and
+ * takes no plain folder for a bare one: the config of a repository can run commands,
+ * and the file tools could write it there (they cannot write in .git).
  * Arguments go to execFile as an array, there is no shell.
  */
 function inRepository(
@@ -49,7 +51,15 @@ function inRepository(
       const { stdout } = await execFileAsync('git', args, {
         cwd: repoPath,
         maxBuffer: MAX_OUTPUT_SIZE,
-        env: { ...process.env, GIT_CEILING_DIRECTORIES: above },
+        env: {
+          ...process.env,
+          GIT_DIR: undefined,
+          GIT_WORK_TREE: undefined,
+          GIT_CEILING_DIRECTORIES: above,
+          GIT_CONFIG_COUNT: '1',
+          GIT_CONFIG_KEY_0: 'safe.bareRepository',
+          GIT_CONFIG_VALUE_0: 'explicit',
+        },
       });
       return stdout;
     };
