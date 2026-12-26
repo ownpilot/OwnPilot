@@ -48,7 +48,6 @@ const mockService = {
   broadcast: vi.fn(),
   broadcastAll: vi.fn(),
   getByPlatform: vi.fn(() => []),
-  resolveUser: vi.fn(),
 };
 
 vi.mock('@ownpilot/core/channels', async (importOriginal) => {

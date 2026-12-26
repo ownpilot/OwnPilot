@@ -2,6 +2,14 @@
  * Shared message utilities for channel plugins.
  */
 
+/**
+ * The id that the platform gave a message. Ours has the plugin in front, as in
+ * `channel.discord:123`, and an id of a platform may have a colon itself (Matrix).
+ */
+export function toPlatformMessageId(id: string): string {
+  return id.replace(/^channel\.[\w-]+:/, '');
+}
+
 // ============================================================================
 // Platform message length limits
 // ============================================================================

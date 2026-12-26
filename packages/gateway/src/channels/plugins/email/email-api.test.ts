@@ -108,6 +108,26 @@ describe('EmailChannelAPI', () => {
     });
   });
 
+  // ── sendMessage ─────────────────────────────────────────────────────
+
+  it.each([
+    ['channel.email:<1@mail.example>', '<1@mail.example>'],
+    ['channel.email:0f8f-made-up', undefined],
+  ])('answers %s in its thread', async (replyToId, header) => {
+    const api = createAPI();
+    Object.assign(api, { status: 'connected', transporter: mockTransporter });
+    mockSendMail.mockResolvedValue({ messageId: 'x' });
+    await api.sendMessage({ platformChatId: 'a@b.c', text: 'a < b', replyToId });
+    expect(mockSendMail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        inReplyTo: header,
+        references: header,
+        text: 'a < b',
+        html: expect.stringContaining('a &lt; b'),
+      })
+    );
+  });
+
   // ── connect ──────────────────────────────────────────────────────────
 
   describe('connect', () => {

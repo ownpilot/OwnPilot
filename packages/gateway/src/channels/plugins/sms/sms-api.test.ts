@@ -36,4 +36,19 @@ describe('SmsChannelAPI', () => {
       `https://api.twilio.com/2010-04-01/Accounts/${encoded}/Messages.json`
     );
   });
+
+  it('sends a long text in several messages', async () => {
+    const api = new SmsChannelAPI(
+      { account_sid: 'AC1', auth_token: 'tok', from_number: '+15550001111' },
+      'channel.sms'
+    );
+    await api.connect();
+    vi.mocked(fetch).mockClear();
+    const text = `${'a'.repeat(1590)}\n${'b'.repeat(1590)}`;
+    await api.sendMessage({ platformChatId: '+15550002222', text } as never);
+    const bodies = vi
+      .mocked(fetch)
+      .mock.calls.map(([, init]) => (init!.body as URLSearchParams).get('Body'));
+    expect(bodies.join('\n')).toBe(text);
+  });
 });

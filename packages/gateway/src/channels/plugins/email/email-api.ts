@@ -12,6 +12,8 @@ import type {
   ChannelPlatform,
 } from '@ownpilot/core/channels';
 import { getLog } from '../../../services/log.js';
+import { escapeHtml } from '../../utils/markdown-telegram.js';
+import { toPlatformMessageId } from '../../utils/message-utils.js';
 
 const log = getLog('Email');
 
@@ -140,6 +142,9 @@ export class EmailChannelAPI implements ChannelPluginAPI {
     const toAddress = message.platformChatId; // email address is the chat ID
     const subject = (message.options?.subject as string) ?? 'Re: OwnPilot';
     const text = message.text;
+    const messageId = message.replyToId && toPlatformMessageId(message.replyToId);
+    // Not the id that we made up for an email without one
+    const replyTo = messageId?.includes('@') ? messageId : undefined;
 
     try {
       const result = await this.transporter.sendMail({
@@ -147,9 +152,9 @@ export class EmailChannelAPI implements ChannelPluginAPI {
         to: toAddress,
         subject,
         text,
-        html: `<div style="font-family: sans-serif; line-height: 1.5;">${text.replace(/\n/g, '<br>')}</div>`,
-        inReplyTo: message.replyToId,
-        references: message.replyToId,
+        html: `<div style="font-family: sans-serif; line-height: 1.5;">${escapeHtml(text).replace(/\n/g, '<br>')}</div>`,
+        inReplyTo: replyTo,
+        references: replyTo,
       });
 
       log.info('Email sent', { to: toAddress, messageId: result.messageId });

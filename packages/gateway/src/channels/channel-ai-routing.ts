@@ -229,11 +229,10 @@ async function runChannelTurn(
     });
 
     // Normalize outgoing response via channel normalizer
-    // (strips internal tags, decodes entities, splits if needed — markdown→HTML is done by sender)
+    // (the plugin that sends it splits a long text)
     const { extractMemoriesFromResponse } = await import('../utils/memory-extraction.js');
     const { content: stripped } = extractMemoriesFromResponse(result.response.content);
-    const parts = channelNormalizer.normalizeOutgoing(stripped);
-    let responseText = parts.join('\n\n');
+    let responseText = channelNormalizer.normalizeOutgoing(stripped);
 
     // Context saturation warning — append if input tokens exceed 80% of the
     // active model's actual context window. Uses pricingByExactKey directly

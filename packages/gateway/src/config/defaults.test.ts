@@ -62,7 +62,6 @@ import {
   // In-Memory Cache Limits
   MAX_TOOL_SOURCE_FILE_CACHE,
   MAX_TOOL_SOURCE_EXTRACTION_CACHE,
-  MAX_MESSAGE_CHAT_MAP_SIZE,
   // Embedding Service
   EMBEDDING_MODEL,
   EMBEDDING_DIMENSIONS,
@@ -262,10 +261,6 @@ describe('defaults — exact values', () => {
     it('MAX_TOOL_SOURCE_EXTRACTION_CACHE equals 500', () => {
       expect(MAX_TOOL_SOURCE_EXTRACTION_CACHE).toBe(500);
     });
-
-    it('MAX_MESSAGE_CHAT_MAP_SIZE equals 1_000', () => {
-      expect(MAX_MESSAGE_CHAT_MAP_SIZE).toBe(1_000);
-    });
   });
 
   describe('Embedding Service', () => {
@@ -361,7 +356,6 @@ describe('defaults — types', () => {
       ['IMAP_CONNECT_TIMEOUT_MS', IMAP_CONNECT_TIMEOUT_MS],
       ['MAX_TOOL_SOURCE_FILE_CACHE', MAX_TOOL_SOURCE_FILE_CACHE],
       ['MAX_TOOL_SOURCE_EXTRACTION_CACHE', MAX_TOOL_SOURCE_EXTRACTION_CACHE],
-      ['MAX_MESSAGE_CHAT_MAP_SIZE', MAX_MESSAGE_CHAT_MAP_SIZE],
       ['EMBEDDING_DIMENSIONS', EMBEDDING_DIMENSIONS],
       ['EMBEDDING_MAX_BATCH_SIZE', EMBEDDING_MAX_BATCH_SIZE],
       ['EMBEDDING_RATE_LIMIT_DELAY_MS', EMBEDDING_RATE_LIMIT_DELAY_MS],
@@ -438,7 +432,6 @@ describe('defaults — types', () => {
       IMAP_CONNECT_TIMEOUT_MS,
       MAX_TOOL_SOURCE_FILE_CACHE,
       MAX_TOOL_SOURCE_EXTRACTION_CACHE,
-      MAX_MESSAGE_CHAT_MAP_SIZE,
       EMBEDDING_DIMENSIONS,
       EMBEDDING_MAX_BATCH_SIZE,
       EMBEDDING_RATE_LIMIT_DELAY_MS,
@@ -574,7 +567,6 @@ describe('defaults — sensible ranges', () => {
       ['MAX_BATCH_TOOL_CALLS', MAX_BATCH_TOOL_CALLS],
       ['MAX_TOOL_SOURCE_FILE_CACHE', MAX_TOOL_SOURCE_FILE_CACHE],
       ['MAX_TOOL_SOURCE_EXTRACTION_CACHE', MAX_TOOL_SOURCE_EXTRACTION_CACHE],
-      ['MAX_MESSAGE_CHAT_MAP_SIZE', MAX_MESSAGE_CHAT_MAP_SIZE],
       ['EMBEDDING_DIMENSIONS', EMBEDDING_DIMENSIONS],
       ['EMBEDDING_MAX_BATCH_SIZE', EMBEDDING_MAX_BATCH_SIZE],
       ['EMBEDDING_MAX_CHUNK_CHARS', EMBEDDING_MAX_CHUNK_CHARS],
@@ -861,7 +853,6 @@ describe('defaults — export completeness', () => {
     // In-Memory Cache Limits
     ['MAX_TOOL_SOURCE_FILE_CACHE', MAX_TOOL_SOURCE_FILE_CACHE],
     ['MAX_TOOL_SOURCE_EXTRACTION_CACHE', MAX_TOOL_SOURCE_EXTRACTION_CACHE],
-    ['MAX_MESSAGE_CHAT_MAP_SIZE', MAX_MESSAGE_CHAT_MAP_SIZE],
     // Embedding Service
     ['EMBEDDING_MODEL', EMBEDDING_MODEL],
     ['EMBEDDING_DIMENSIONS', EMBEDDING_DIMENSIONS],
@@ -876,8 +867,8 @@ describe('defaults — export completeness', () => {
     ['EMBEDDING_QUEUE_MAX_SIZE', EMBEDDING_QUEUE_MAX_SIZE],
   ];
 
-  it('exports exactly 52 constants', () => {
-    expect(allExports).toHaveLength(52);
+  it('exports exactly 51 constants', () => {
+    expect(allExports).toHaveLength(51);
   });
 
   allExports.forEach(([name, value]) => {

@@ -1,212 +1,110 @@
-/**
- * Telegram File Download Handler
- *
- * Downloads files from Telegram (photos, documents, audio, voice)
- * and converts them to base64-encoded data for AI processing.
- */
+/** The files of a Telegram message: what they are, and their content for the model. */
 
 import type { Bot } from 'grammy';
-import type { Message, PhotoSize } from 'grammy/types';
+import type { Message } from 'grammy/types';
 import type { ChannelAttachment } from '@ownpilot/core/channels';
 import { silentCatch } from '@ownpilot/core/utils';
 import { getLog } from '../../../services/log.js';
 
 const log = getLog('TelegramFile');
 
-/** Max file size for download (20 MB — Telegram Bot API limit). */
+/** Bots cannot download more (20 MB). */
 const MAX_FILE_SIZE = 20 * 1024 * 1024;
 
-/** MIME types we support for AI analysis. */
-const ANALYZABLE_MIME_TYPES = new Set([
-  // Images
-  'image/jpeg',
-  'image/png',
-  'image/gif',
-  'image/webp',
-  // Documents
-  'application/pdf',
-  // Audio
-  'audio/ogg',
-  'audio/mpeg',
-  'audio/mp4',
-  'audio/wav',
-  'audio/webm',
-]);
+/** Of a document, only these are of use to a model. */
+const READABLE_DOCUMENT =
+  /^(image\/(jpeg|png|gif|webp)|application\/pdf|audio\/(ogg|mpeg|mp4|wav|webm))$/;
 
-/**
- * Download a file from Telegram and return its data as base64.
- */
-async function downloadTelegramFile(
-  bot: Bot,
-  fileId: string
-): Promise<{ buffer: Buffer; filePath: string } | null> {
+interface TelegramFile {
+  fileId: string;
+  attachment: ChannelAttachment;
+  download: boolean;
+}
+
+export function hasFiles(message: Message): boolean {
+  return listFiles(message).length > 0;
+}
+
+/** What the files are, without their content. */
+export function describeFiles(message: Message): ChannelAttachment[] {
+  return listFiles(message).map((file) => file.attachment);
+}
+
+/** With the content. A file that cannot be downloaded stays in the list without it. */
+export async function downloadFiles(bot: Bot, message: Message): Promise<ChannelAttachment[]> {
+  return Promise.all(
+    listFiles(message).map(async ({ fileId, attachment, download }) => {
+      const data = download ? await downloadFile(bot, fileId, attachment.size) : null;
+      return data ? { ...attachment, size: data.length, data } : attachment;
+    })
+  );
+}
+
+function listFiles(message: Message): TelegramFile[] {
+  const files: TelegramFile[] = [];
+  const add = (
+    type: ChannelAttachment['type'],
+    file: { file_id: string; file_size?: number; mime_type?: string; file_name?: string },
+    mimeType: string,
+    defaultName: string,
+    download = true
+  ) => {
+    const attachment = {
+      type,
+      mimeType,
+      filename: file.file_name ?? defaultName,
+      size: file.file_size,
+    };
+    files.push({ fileId: file.file_id, attachment, download });
+  };
+
+  const { document, audio, voice, video } = message;
+  const photo = message.photo?.at(-1); // the largest size is the last
+  if (photo) add('image', photo, 'image/jpeg', `photo_${photo.file_id}.jpg`);
+  if (document) {
+    const mimeType = document.mime_type ?? 'application/octet-stream';
+    const kind = /^(image|audio|video)\//.exec(mimeType)?.[1] as 'image' | 'audio' | 'video';
+    const readable = READABLE_DOCUMENT.test(mimeType);
+    add(kind ?? 'file', document, mimeType, `doc_${document.file_id}`, readable);
+  }
+  if (audio) add('audio', audio, audio.mime_type ?? 'audio/mpeg', `audio_${audio.file_id}`);
+  if (voice) add('audio', voice, voice.mime_type ?? 'audio/ogg', `voice_${voice.file_id}.ogg`);
+  if (video) add('video', video, video.mime_type ?? 'video/mp4', `video_${video.file_id}`);
+  return files;
+}
+
+async function downloadFile(bot: Bot, fileId: string, size = 0): Promise<Buffer | null> {
+  const tooLarge = (bytes: number) => {
+    if (bytes <= MAX_FILE_SIZE) return false;
+    log.warn('File exceeds size limit', { fileId, size: bytes, max: MAX_FILE_SIZE });
+    return true;
+  };
+
   try {
+    if (tooLarge(size)) return null;
     const file = await bot.api.getFile(fileId);
     if (!file.file_path) {
       log.warn('Telegram getFile returned no file_path', { fileId });
       return null;
     }
+    if (tooLarge(file.file_size ?? 0)) return null;
 
-    // Pre-download size check (avoid buffering huge files)
-    if (file.file_size && file.file_size > MAX_FILE_SIZE) {
-      log.warn('File exceeds size limit (pre-download)', {
-        size: file.file_size,
-        max: MAX_FILE_SIZE,
-      });
-      return null;
-    }
-
-    // Construct download URL
-    const token = bot.token;
-    const url = `https://api.telegram.org/file/bot${token}/${file.file_path}`;
-
-    const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
-    if (!response.ok) {
-      log.warn('Telegram file download failed', { status: response.status, fileId });
-      return null;
-    }
-
-    const contentLengthHeader = response.headers.get('content-length');
-    if (contentLengthHeader) {
-      const contentLength = Number.parseInt(contentLengthHeader, 10);
-      if (Number.isFinite(contentLength) && contentLength > MAX_FILE_SIZE) {
-        log.warn('File exceeds size limit (Content-Length)', {
-          size: contentLength,
-          max: MAX_FILE_SIZE,
-        });
-        await response.body?.cancel().catch(silentCatch('telegram.fileDownload.cancel'));
-        return null;
+    const response = await fetch(
+      `https://api.telegram.org/file/bot${bot.token}/${file.file_path}`,
+      {
+        signal: AbortSignal.timeout(30_000),
       }
-    }
-
-    const arrayBuffer = await response.arrayBuffer();
-    const buffer = Buffer.from(arrayBuffer);
-
-    if (buffer.length > MAX_FILE_SIZE) {
-      log.warn('File exceeds size limit', { size: buffer.length, max: MAX_FILE_SIZE });
+    );
+    if (!response.ok || tooLarge(Number(response.headers.get('content-length')))) {
+      if (!response.ok)
+        log.warn('Telegram file download failed', { fileId, status: response.status });
+      await response.body?.cancel().catch(silentCatch('telegram.fileDownload.cancel'));
       return null;
     }
-
-    return { buffer, filePath: file.file_path };
-  } catch (err) {
-    log.warn('Failed to download file from Telegram', { fileId, error: err });
+    const data = Buffer.from(await response.arrayBuffer());
+    return tooLarge(data.length) ? null : data;
+  } catch (error) {
+    log.warn('Failed to download file from Telegram', { fileId, error });
     return null;
   }
-}
-
-/**
- * Process all attachments from a Telegram message.
- * Downloads analyzable files and returns enriched ChannelAttachment array.
- */
-export async function downloadTelegramAttachments(
-  bot: Bot,
-  message: Message
-): Promise<ChannelAttachment[]> {
-  const attachments: ChannelAttachment[] = [];
-
-  // Photos — pick the largest version
-  if (message.photo && message.photo.length > 0) {
-    const largest: PhotoSize = message.photo[message.photo.length - 1]!;
-    if (!largest.file_size || largest.file_size <= MAX_FILE_SIZE) {
-      const result = await downloadTelegramFile(bot, largest.file_id);
-      if (result) {
-        attachments.push({
-          type: 'image',
-          mimeType: 'image/jpeg',
-          filename: `photo_${largest.file_id}.jpg`,
-          size: result.buffer.length,
-          data: result.buffer,
-        });
-      }
-    }
-  }
-
-  // Documents
-  if (message.document) {
-    const mime = message.document.mime_type ?? 'application/octet-stream';
-    if (ANALYZABLE_MIME_TYPES.has(mime)) {
-      if (!message.document.file_size || message.document.file_size <= MAX_FILE_SIZE) {
-        const result = await downloadTelegramFile(bot, message.document.file_id);
-        if (result) {
-          attachments.push({
-            type: mime.startsWith('image/') ? 'image' : 'file',
-            mimeType: mime,
-            filename: message.document.file_name ?? `doc_${message.document.file_id}`,
-            size: result.buffer.length,
-            data: result.buffer,
-          });
-        }
-      }
-    } else {
-      // Non-analyzable document — metadata only
-      attachments.push({
-        type: 'file',
-        mimeType: mime,
-        filename: message.document.file_name ?? `doc_${message.document.file_id}`,
-        size: message.document.file_size,
-      });
-    }
-  }
-
-  // Audio files
-  if (message.audio) {
-    const mime = message.audio.mime_type ?? 'audio/mpeg';
-    if (!message.audio.file_size || message.audio.file_size <= MAX_FILE_SIZE) {
-      const result = await downloadTelegramFile(bot, message.audio.file_id);
-      if (result) {
-        attachments.push({
-          type: 'audio',
-          mimeType: mime,
-          filename: message.audio.file_name ?? `audio_${message.audio.file_id}`,
-          size: result.buffer.length,
-          data: result.buffer,
-        });
-      }
-    }
-  }
-
-  // Voice messages
-  if (message.voice) {
-    const mime = message.voice.mime_type ?? 'audio/ogg';
-    if (!message.voice.file_size || message.voice.file_size <= MAX_FILE_SIZE) {
-      const result = await downloadTelegramFile(bot, message.voice.file_id);
-      if (result) {
-        attachments.push({
-          type: 'audio',
-          mimeType: mime,
-          filename: `voice_${message.voice.file_id}.ogg`,
-          size: result.buffer.length,
-          data: result.buffer,
-        });
-      }
-    }
-  }
-
-  // Video
-  if (message.video) {
-    const mime = message.video.mime_type ?? 'video/mp4';
-    // Videos are large — only download if under limit
-    if (message.video.file_size && message.video.file_size <= MAX_FILE_SIZE) {
-      const result = await downloadTelegramFile(bot, message.video.file_id);
-      if (result) {
-        attachments.push({
-          type: 'video',
-          mimeType: mime,
-          filename: message.video.file_name ?? `video_${message.video.file_id}`,
-          size: result.buffer.length,
-          data: result.buffer,
-        });
-      }
-    } else {
-      // Too large — metadata only
-      attachments.push({
-        type: 'video',
-        mimeType: mime,
-        filename: message.video.file_name ?? `video_${message.video.file_id}`,
-        size: message.video.file_size,
-      });
-    }
-  }
-
-  return attachments;
 }

@@ -8,9 +8,9 @@
 
 import { createChannelPlugin } from '@ownpilot/core/channels';
 import type { PluginCapability, PluginPermission } from '@ownpilot/core/plugins';
-import { getConfigCenter } from '@ownpilot/core/services';
 import { getChannelService } from '@ownpilot/core/channels';
 import { TelegramChannelAPI } from './telegram-api.js';
+import { synthesizeSpeech } from './voice.js';
 
 export function buildTelegramChannelPlugin() {
   return createChannelPlugin()
@@ -43,7 +43,8 @@ export function buildTelegramChannelPlugin() {
               name: 'allowed_users',
               label: 'Allowed User IDs',
               type: 'string',
-              description: 'Comma-separated Telegram user IDs (empty = all)',
+              description:
+                'Comma-separated Telegram user IDs. Only the owner gets an answer, also when this is empty',
               placeholder: '123456789,987654321',
               order: 1,
             },
@@ -51,21 +52,10 @@ export function buildTelegramChannelPlugin() {
               name: 'allowed_chats',
               label: 'Allowed Chat IDs',
               type: 'string',
-              description: 'Comma-separated Telegram chat IDs (empty = all)',
+              description:
+                'Comma-separated Telegram chat IDs in which the owner gets an answer (empty = all)',
               placeholder: '-1001234567890',
               order: 2,
-            },
-            {
-              name: 'parse_mode',
-              label: 'Message Parse Mode',
-              type: 'select',
-              defaultValue: 'HTML',
-              options: [
-                { value: 'HTML', label: 'HTML' },
-                { value: 'Markdown', label: 'Markdown' },
-                { value: 'MarkdownV2', label: 'MarkdownV2' },
-              ],
-              order: 3,
             },
             {
               name: 'webhook_url',
@@ -119,35 +109,7 @@ export function buildTelegramChannelPlugin() {
       ],
     })
     .platform('telegram')
-    .channelApi((config) => {
-      const cc = getConfigCenter();
-      const resolvedConfig = {
-        ...config,
-        bot_token:
-          config.bot_token ?? (cc.getFieldValue('telegram_bot', 'bot_token') as string) ?? '',
-        webhook_url:
-          (config.webhook_url as string) ??
-          (cc.getFieldValue('telegram_bot', 'webhook_url') as string) ??
-          '',
-        webhook_secret:
-          (config.webhook_secret as string) ??
-          (cc.getFieldValue('telegram_bot', 'webhook_secret') as string) ??
-          '',
-        voice_reply_mode:
-          (config.voice_reply_mode as string) ??
-          (cc.getFieldValue('telegram_bot', 'voice_reply_mode') as string) ??
-          'never',
-        voice_reply_voice:
-          (config.voice_reply_voice as string) ??
-          (cc.getFieldValue('telegram_bot', 'voice_reply_voice') as string) ??
-          '',
-        voice_reply_speed:
-          (config.voice_reply_speed as number) ??
-          (cc.getFieldValue('telegram_bot', 'voice_reply_speed') as number) ??
-          undefined,
-      };
-      return new TelegramChannelAPI(resolvedConfig, 'channel.telegram');
-    })
+    .channelApi((config) => new TelegramChannelAPI(config, 'channel.telegram'))
     .tool(
       {
         name: 'channel_telegram_send',
@@ -213,8 +175,6 @@ export function buildTelegramChannelPlugin() {
         },
       },
       async (params) => {
-        const { getVoiceService } = await import('../../../services/voice-service.js');
-
         const service = getChannelService();
         const api = service.getChannel('channel.telegram');
         if (!api || api.getStatus() !== 'connected') {
@@ -228,34 +188,22 @@ export function buildTelegramChannelPlugin() {
           return { content: 'Text is required to synthesize a Telegram voice message.' };
         }
 
-        const voiceService = getVoiceService();
-        const config = await voiceService.getConfig();
-        if (!config.available || !(config.ttsSupported || config.ttsAvailable)) {
+        const speech = await synthesizeSpeech(text, {
+          voice: typeof params.voice === 'string' ? params.voice : undefined,
+          speed: typeof params.speed === 'number' ? params.speed : undefined,
+        });
+        if (!speech) {
           return {
             content:
               'Voice service is not configured. Configure an AI provider or Audio Service first.',
           };
         }
 
-        const result = await voiceService.synthesize(text, {
-          voice: typeof params.voice === 'string' ? params.voice : undefined,
-          speed: typeof params.speed === 'number' ? params.speed : undefined,
-          format: 'opus',
-        });
-
         const msgId = await api.sendMessage({
           platformChatId: String(params.chat_id),
           text: '',
           options: { telegram: { asVoice: true } },
-          attachments: [
-            {
-              type: 'audio',
-              mimeType: result.contentType,
-              filename: `ownpilot_voice_${Date.now()}.opus`,
-              size: result.audio.length,
-              data: result.audio,
-            },
-          ],
+          attachments: [speech],
         });
 
         return {

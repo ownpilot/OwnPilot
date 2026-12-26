@@ -13,11 +13,9 @@ import type {
   ChannelPlatform,
 } from '@ownpilot/core/channels';
 import { getLog } from '../../../services/log.js';
+import { PLATFORM_MESSAGE_LIMITS, splitMessage } from '../../utils/message-utils.js';
 
 const log = getLog('SMS');
-
-/** Maximum SMS body length (Twilio concatenates longer messages). */
-const SMS_MAX_BODY_LENGTH = 1600;
 
 export class SmsChannelAPI implements ChannelPluginAPI {
   private status: ChannelConnectionStatus = 'disconnected';
@@ -75,14 +73,20 @@ export class SmsChannelAPI implements ChannelPluginAPI {
     log.info('SMS channel disconnected');
   }
 
+  /** Returns the id of the last message. */
   async sendMessage(message: ChannelOutgoingMessage): Promise<string> {
     if (this.status !== 'connected') {
       throw new Error('SMS channel not connected');
     }
+    let lastId = '';
+    for (const body of splitMessage(message.text, PLATFORM_MESSAGE_LIMITS.sms!)) {
+      lastId = await this.sendPart(message.platformChatId, body);
+    }
+    return lastId;
+  }
 
-    const toNumber = message.platformChatId; // E.164 phone number
-    const body = message.text.slice(0, SMS_MAX_BODY_LENGTH);
-
+  /** `toNumber` is in E.164 form. */
+  private async sendPart(toNumber: string, body: string): Promise<string> {
     try {
       const encodedSid = encodeURIComponent(this.accountSid);
       const res = await fetch(

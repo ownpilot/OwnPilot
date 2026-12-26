@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { splitMessage, PLATFORM_MESSAGE_LIMITS } from './message-utils.js';
+import { splitMessage, PLATFORM_MESSAGE_LIMITS, toPlatformMessageId } from './message-utils.js';
 
 describe('message-utils', () => {
   describe('PLATFORM_MESSAGE_LIMITS', () => {
@@ -86,3 +86,11 @@ describe('message-utils', () => {
     });
   });
 });
+
+it.each([
+  ['channel.discord:123', '123'],
+  ['channel.matrix:$abc:server.org', '$abc:server.org'],
+  ['channel.email:<a:b@c>', '<a:b@c>'],
+  ['1700000000.000001', '1700000000.000001'],
+  ['$abc:server.org', '$abc:server.org'],
+])('toPlatformMessageId(%s)', (id, expected) => expect(toPlatformMessageId(id)).toBe(expected));

@@ -32,7 +32,10 @@ vi.mock('../../../services/pairing-service.js', () => ({
   getOwnerUserId: async () => h.owner,
   isOwner: async (_platform: string, user: string) => h.owner !== null && h.owner === user,
 }));
-vi.mock('./file-handler.js', () => ({ downloadTelegramAttachments: h.download }));
+vi.mock('./file-handler.js', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  downloadFiles: h.download,
+}));
 vi.mock('../../../services/channel-asset-store.js', () => ({
   channelAssetStore: { persistIncomingAttachments: h.persist },
 }));

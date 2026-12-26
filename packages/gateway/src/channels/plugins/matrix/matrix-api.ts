@@ -24,7 +24,7 @@ import { getEventBus, createEvent } from '@ownpilot/core/events';
 import { ChannelEvents } from '@ownpilot/core/channels';
 import { getLog } from '../../../services/log.js';
 import { getErrorMessage } from '../../../utils/common.js';
-import { splitMessage } from '../../utils/message-utils.js';
+import { splitMessage, toPlatformMessageId } from '../../utils/message-utils.js';
 
 const log = getLog('Matrix');
 
@@ -174,7 +174,7 @@ export class MatrixChannelAPI implements ChannelPluginAPI {
       if (i === 0 && message.replyToId) {
         content['m.relates_to'] = {
           'm.in_reply_to': {
-            event_id: message.replyToId,
+            event_id: toPlatformMessageId(message.replyToId),
           },
         };
       }

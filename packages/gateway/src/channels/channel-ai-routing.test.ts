@@ -23,7 +23,7 @@ vi.mock('../services/llm/model-routing.js', () => ({
 vi.mock('./normalizers/index.js', () => ({
   getNormalizer: () => ({
     normalizeIncoming: async (m: { text: string }) => ({ text: m.text, attachments: undefined }),
-    normalizeOutgoing: (t: string) => [t],
+    normalizeOutgoing: (t: string) => t,
   }),
 }));
 

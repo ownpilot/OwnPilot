@@ -21,8 +21,11 @@ import { getEventBus, createEvent } from '@ownpilot/core/events';
 import { ChannelEvents } from '@ownpilot/core/channels';
 import { getLog } from '../../../services/log.js';
 import { getErrorMessage } from '../../../utils/common.js';
-import { MAX_MESSAGE_CHAT_MAP_SIZE } from '../../../config/defaults.js';
-import { splitMessage, PLATFORM_MESSAGE_LIMITS } from '../../utils/message-utils.js';
+import {
+  splitMessage,
+  PLATFORM_MESSAGE_LIMITS,
+  toPlatformMessageId,
+} from '../../utils/message-utils.js';
 
 const log = getLog('Discord');
 
@@ -58,7 +61,6 @@ export class DiscordChannelAPI implements ChannelPluginAPI {
   private readonly pluginId: string;
   private allowedGuilds: Set<string> = new Set();
   private allowedChannels: Set<string> = new Set();
-  private messageChatMap = new Map<string, string>();
 
   constructor(config: Record<string, unknown>, pluginId: string) {
     this.config = {
@@ -223,14 +225,14 @@ export class DiscordChannelAPI implements ChannelPluginAPI {
 
       // Reply to a specific message (first part only)
       if (i === 0 && message.replyToId) {
-        options.reply = { messageReference: message.replyToId };
+        options.reply = {
+          messageReference: toPlatformMessageId(message.replyToId),
+          failIfNotExists: false, // it may be deleted by now
+        };
       }
 
       const sent = await textChannel.send(options);
       lastMessageId = sent.id;
-
-      // Track for edit/delete
-      this.trackMessage(sent.id, message.platformChatId);
 
       // Small delay between split messages
       if (i < parts.length - 1) {
@@ -263,85 +265,6 @@ export class DiscordChannelAPI implements ChannelPluginAPI {
     } catch {
       // Non-fatal
     }
-  }
-
-  async editMessage(platformMessageId: string, newText: string): Promise<void> {
-    if (!this.client) return;
-
-    const channelId = this.messageChatMap.get(platformMessageId);
-    if (!channelId) {
-      log.warn(`Cannot edit Discord message ${platformMessageId}: channel not tracked`);
-      return;
-    }
-
-    try {
-      const channel = await this.client.channels.fetch(channelId);
-      if (channel && 'messages' in channel) {
-        const textChannel = channel as import('discord.js').TextBasedChannel & {
-          messages: import('discord.js').MessageManager;
-        };
-        const msg = await textChannel.messages.fetch(platformMessageId);
-        await msg.edit(newText);
-      }
-    } catch (error) {
-      log.warn(`Failed to edit Discord message: ${getErrorMessage(error)}`);
-    }
-  }
-
-  async deleteMessage(platformMessageId: string): Promise<void> {
-    if (!this.client) return;
-
-    const channelId = this.messageChatMap.get(platformMessageId);
-    if (!channelId) {
-      log.warn(`Cannot delete Discord message ${platformMessageId}: channel not tracked`);
-      return;
-    }
-
-    try {
-      const channel = await this.client.channels.fetch(channelId);
-      if (channel && 'messages' in channel) {
-        const textChannel = channel as import('discord.js').TextBasedChannel & {
-          messages: import('discord.js').MessageManager;
-        };
-        const msg = await textChannel.messages.fetch(platformMessageId);
-        await msg.delete();
-      }
-      this.messageChatMap.delete(platformMessageId);
-    } catch (error) {
-      log.warn(`Failed to delete Discord message: ${getErrorMessage(error)}`);
-    }
-  }
-
-  async reactToMessage(platformMessageId: string, emoji: string): Promise<void> {
-    if (!this.client) return;
-
-    const channelId = this.messageChatMap.get(platformMessageId);
-    if (!channelId) return;
-
-    try {
-      const channel = await this.client.channels.fetch(channelId);
-      if (channel && 'messages' in channel) {
-        const textChannel = channel as import('discord.js').TextBasedChannel & {
-          messages: import('discord.js').MessageManager;
-        };
-        const msg = await textChannel.messages.fetch(platformMessageId);
-        await msg.react(emoji);
-      }
-    } catch (error) {
-      log.warn(`Failed to react to Discord message: ${getErrorMessage(error)}`);
-    }
-  }
-
-  // ==========================================================================
-  // Message Tracking
-  // ==========================================================================
-
-  trackMessage(platformMessageId: string, channelId: string): void {
-    if (this.messageChatMap.size >= MAX_MESSAGE_CHAT_MAP_SIZE) {
-      const first = this.messageChatMap.keys().next().value;
-      if (first !== undefined) this.messageChatMap.delete(first);
-    }
-    this.messageChatMap.set(platformMessageId, channelId);
   }
 
   // ==========================================================================
@@ -391,9 +314,6 @@ export class DiscordChannelAPI implements ChannelPluginAPI {
         isDM: message.channel.isDMBased(),
       },
     };
-
-    // Track message for edit/delete
-    this.trackMessage(message.id, message.channel.id);
 
     // Emit event
     try {

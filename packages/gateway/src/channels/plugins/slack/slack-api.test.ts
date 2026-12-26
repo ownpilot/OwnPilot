@@ -239,7 +239,7 @@ describe('SlackChannelAPI', () => {
       const result = await api.sendMessage({
         platformChatId: 'C123',
         text: 'Hello',
-        replyToId: '1700000000.000000',
+        replyToId: 'channel.slack:1700000000.000000', // as the inbound path gives it
       });
 
       expect(mockWebClient.chat.postMessage).toHaveBeenCalledWith(
@@ -274,102 +274,6 @@ describe('SlackChannelAPI', () => {
       const api = await createAPI();
       await api.sendTyping('C123');
       expect(api.getPlatform()).toBe('slack');
-    });
-  });
-
-  // ── editMessage ─────────────────────────────────────────────────────
-
-  describe('editMessage', () => {
-    it('is no-op when no webClient', async () => {
-      const api = await createAPI();
-      await api.editMessage('msg-1', 'new text');
-    });
-
-    it('is safe to call when message not tracked (no crash)', async () => {
-      const api = await createAPI({ bot_token: 'xoxb-token', signing_secret: 'secret' });
-      (api as unknown as { webClient: typeof mockWebClient }).webClient = mockWebClient;
-
-      await api.editMessage('unknown', 'new text');
-      // Internal log.warn is called but doesn't throw
-      expect(api.getStatus()).toBe('disconnected');
-    });
-
-    it('calls chat.update when message is tracked', async () => {
-      const api = await createAPI({ bot_token: 'xoxb-token', signing_secret: 'secret' });
-      (api as unknown as { webClient: typeof mockWebClient }).webClient = mockWebClient;
-      (api as unknown as { messageChatMap: Map<string, string> }).messageChatMap.set(
-        'msg-1',
-        'C123'
-      );
-
-      await api.editMessage('msg-1', 'updated text');
-      expect(mockWebClient.chat.update).toHaveBeenCalledWith({
-        channel: 'C123',
-        ts: 'msg-1',
-        text: 'updated text',
-      });
-    });
-  });
-
-  // ── deleteMessage ───────────────────────────────────────────────────
-
-  describe('deleteMessage', () => {
-    it('is no-op when no webClient', async () => {
-      const api = await createAPI();
-      await api.deleteMessage('msg-1');
-    });
-
-    it('calls chat.delete when message is tracked', async () => {
-      const api = await createAPI({ bot_token: 'xoxb-token', signing_secret: 'secret' });
-      (api as unknown as { webClient: typeof mockWebClient }).webClient = mockWebClient;
-      (api as unknown as { messageChatMap: Map<string, string> }).messageChatMap.set(
-        'msg-1',
-        'C123'
-      );
-
-      await api.deleteMessage('msg-1');
-      expect(mockWebClient.chat.delete).toHaveBeenCalledWith({
-        channel: 'C123',
-        ts: 'msg-1',
-      });
-    });
-  });
-
-  // ── reactToMessage ──────────────────────────────────────────────────
-
-  describe('reactToMessage', () => {
-    it('is no-op when no webClient', async () => {
-      const api = await createAPI();
-      await api.reactToMessage('msg-1', '👍');
-    });
-
-    it('calls reactions.add when message is tracked', async () => {
-      const api = await createAPI({ bot_token: 'xoxb-token', signing_secret: 'secret' });
-      (api as unknown as { webClient: typeof mockWebClient }).webClient = mockWebClient;
-      (api as unknown as { messageChatMap: Map<string, string> }).messageChatMap.set(
-        'msg-1',
-        'C123'
-      );
-
-      await api.reactToMessage('msg-1', 'thumbsup');
-      expect(mockWebClient.reactions.add).toHaveBeenCalledWith({
-        channel: 'C123',
-        timestamp: 'msg-1',
-        name: 'thumbsup',
-      });
-    });
-  });
-
-  // ── trackMessage ────────────────────────────────────────────────────
-
-  describe('trackMessage', () => {
-    it('stores messageId -> channelId mapping', async () => {
-      const api = await createAPI({ bot_token: 'xoxb-token', signing_secret: 'secret' });
-      const messageChatMap = (api as unknown as { messageChatMap: Map<string, string> })
-        .messageChatMap;
-
-      api.trackMessage('ts-1', 'C123');
-      expect(messageChatMap.get('ts-1')).toBe('C123');
     });
   });
 

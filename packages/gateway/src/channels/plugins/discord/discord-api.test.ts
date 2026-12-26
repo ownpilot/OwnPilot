@@ -166,6 +166,19 @@ describe('DiscordChannelAPI', () => {
   // ── sendMessage ────────────────────────────────────────────────────────
 
   describe('sendMessage', () => {
+    it('answers a message by the id that Discord gave it', async () => {
+      const api = createAPI({ bot_token: 'tok' });
+      const send = vi.fn().mockResolvedValue({ id: '9' });
+      Object.assign(api, { client: { channels: { fetch: async () => ({ send }) } } });
+
+      const message = { platformChatId: 'ch-1', text: 'hi', replyToId: 'channel.discord:123' };
+      expect(await api.sendMessage(message)).toBe('9');
+      expect(send).toHaveBeenCalledWith({
+        content: 'hi',
+        reply: { messageReference: '123', failIfNotExists: false },
+      });
+    });
+
     it('throws when client is not connected', async () => {
       const api = createAPI();
       await expect(api.sendMessage({ platformChatId: 'ch-1', text: 'hello' })).rejects.toThrow(
@@ -222,68 +235,6 @@ describe('DiscordChannelAPI', () => {
       (api as unknown as { client: typeof client }).client = client;
 
       await api.sendTyping('ch-1'); // Should not throw
-    });
-  });
-
-  // ── editMessage ────────────────────────────────────────────────────────
-
-  describe('editMessage', () => {
-    it('is no-op when no client', async () => {
-      const api = createAPI();
-      await api.editMessage('msg-1', 'new text');
-    });
-
-    it('is safe to call when message not tracked (no crash)', async () => {
-      const api = createAPI({ bot_token: 'tok' });
-      const client = { channels: { fetch: vi.fn() } } as never;
-      (api as unknown as { client: typeof client }).client = client;
-
-      await api.editMessage('unknown-msg', 'new text');
-      // Internal log.warn is called but doesn't throw
-      expect(api.getStatus()).toBe('disconnected');
-    });
-  });
-
-  // ── deleteMessage ──────────────────────────────────────────────────────
-
-  describe('deleteMessage', () => {
-    it('is no-op when no client', async () => {
-      const api = createAPI();
-      await api.deleteMessage('msg-1');
-    });
-  });
-
-  // ── reactToMessage ─────────────────────────────────────────────────────
-
-  describe('reactToMessage', () => {
-    it('is no-op when no client', async () => {
-      const api = createAPI();
-      await api.reactToMessage('msg-1', '👍');
-    });
-  });
-
-  // ── trackMessage ───────────────────────────────────────────────────────
-
-  describe('trackMessage', () => {
-    it('stores messageId -> channelId mapping', () => {
-      const api = createAPI({ bot_token: 'tok' });
-      const messageChatMap = (api as unknown as { messageChatMap: Map<string, string> })
-        .messageChatMap;
-
-      api.trackMessage('msg-1', 'ch-1');
-      expect(messageChatMap.get('msg-1')).toBe('ch-1');
-    });
-
-    it('evicts oldest entry when at capacity (MAX_MESSAGE_CHAT_MAP_SIZE=1000)', () => {
-      // We can't easily test eviction at 1000 entries in a unit test,
-      // but we can verify the method doesn't throw when called many times
-      const api = createAPI({ bot_token: 'tok' });
-      for (let i = 0; i < 10; i++) {
-        api.trackMessage(`msg-${i}`, `ch-${i}`);
-      }
-      const messageChatMap = (api as unknown as { messageChatMap: Map<string, string> })
-        .messageChatMap;
-      expect(messageChatMap.size).toBeGreaterThan(0);
     });
   });
 

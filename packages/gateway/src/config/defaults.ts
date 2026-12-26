@@ -251,9 +251,6 @@ export const MAX_TOOL_SOURCE_FILE_CACHE = 200;
 /** Maximum cached tool source extractions (tool-source.ts) */
 export const MAX_TOOL_SOURCE_EXTRACTION_CACHE = 500;
 
-/** Maximum outgoing message→chat mappings kept for edit/delete support */
-export const MAX_MESSAGE_CHAT_MAP_SIZE = 1_000;
-
 // ============================================================================
 // Embedding Service
 // ============================================================================

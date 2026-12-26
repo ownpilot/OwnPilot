@@ -49,7 +49,6 @@ function createMockService(): IChannelService {
     connect: vi.fn(),
     disconnect: vi.fn(),
     logout: vi.fn(),
-    resolveUser: vi.fn(),
   };
 }
 

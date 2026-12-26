@@ -36,7 +36,7 @@ import { boundedMapSet, boundedSetAdd } from '../../../utils/bounded.js';
 import { getErrorMessage } from '../../../utils/common.js';
 import { SimpleTTLCache } from '../../../utils/simple-ttl-cache.js';
 import { wsGateway } from '../../../ws/server.js';
-import { splitMessage } from '../../utils/message-utils.js';
+import { splitMessage, toPlatformMessageId } from '../../utils/message-utils.js';
 import { GroupList, toGroup, type WhatsAppGroup } from './groups.js';
 import { toHistoryRows } from './history.js';
 import { isGroupJid, jidUser, ownChatJid, toJid, type OwnAccount } from './jid.js';
@@ -372,7 +372,7 @@ export class WhatsAppChannelAPI implements ChannelPluginAPI {
   private async sendParts(message: ChannelOutgoingMessage): Promise<string> {
     const jid = toJid(message.platformChatId);
     const isOwnChat = ownChatJid({ remoteJid: jid }, this.ownAccount()) !== null;
-    const replyToId = message.replyToId?.split(':').pop();
+    const replyToId = message.replyToId && toPlatformMessageId(message.replyToId);
     let quoted = replyToId
       ? { key: { remoteJid: jid, id: replyToId, fromMe: isOwnChat }, message: {} }
       : undefined;

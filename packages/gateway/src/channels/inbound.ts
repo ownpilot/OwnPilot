@@ -47,7 +47,6 @@ interface ProgressMessage {
 /** What some channels can do beyond ChannelPluginAPI. */
 interface ReplyApi extends ChannelPluginAPI {
   createProgressManager?(chatId: string): ProgressMessage | null;
-  trackMessage?(platformMessageId: string, chatId: string): void;
   shouldReplyWithVoice?(message: ChannelIncomingMessage): Promise<boolean> | boolean;
 }
 
@@ -366,11 +365,6 @@ export class ChannelInbound {
       if (progress) {
         sentId = await progress.finish(text);
         delivered = true;
-        try {
-          api.trackMessage?.(sentId, message.platformChatId);
-        } catch (trackErr) {
-          log.warn('Failed to track sent message', { error: trackErr });
-        }
       } else {
         sentId = await api.sendMessage({
           platformChatId: message.platformChatId,

@@ -133,18 +133,6 @@ export interface ChannelPluginAPI {
   /** Send typing indicator (optional) */
   sendTyping?(platformChatId: string): Promise<void>;
 
-  /** Edit a sent message (optional) */
-  editMessage?(platformMessageId: string, newText: string): Promise<void>;
-
-  /** Delete a message (optional) */
-  deleteMessage?(platformMessageId: string): Promise<void>;
-
-  /** React to a message with an emoji (optional) */
-  reactToMessage?(platformMessageId: string, emoji: string): Promise<void>;
-
-  /** Resolve user info from platform (optional) */
-  resolveUser?(platformUserId: string): Promise<ChannelUser | null>;
-
   /** Logout and clear session data (optional — forces re-authentication on next connect) */
   logout?(): Promise<void>;
 

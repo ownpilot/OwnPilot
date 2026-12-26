@@ -21,8 +21,7 @@ import { getEventBus, createEvent } from '@ownpilot/core/events';
 import { ChannelEvents } from '@ownpilot/core/channels';
 import { getLog } from '../../../services/log.js';
 import { getErrorMessage } from '../../../utils/common.js';
-import { MAX_MESSAGE_CHAT_MAP_SIZE } from '../../../config/defaults.js';
-import { splitMessage } from '../../utils/message-utils.js';
+import { splitMessage, toPlatformMessageId } from '../../utils/message-utils.js';
 
 const log = getLog('Slack');
 
@@ -88,7 +87,6 @@ export class SlackChannelAPI implements ChannelPluginAPI {
   private readonly config: SlackChannelConfig;
   private readonly pluginId: string;
   private allowedChannels: Set<string> = new Set();
-  private messageChatMap = new Map<string, string>();
   private botUserId: string | null = null;
 
   constructor(config: Record<string, unknown>, pluginId: string) {
@@ -242,17 +240,13 @@ export class SlackChannelAPI implements ChannelPluginAPI {
         text: parts[i]!,
       };
 
-      // Reply in thread if replyToId is provided (Slack uses thread_ts)
-      if (i === 0 && message.replyToId) {
-        options.thread_ts = message.replyToId;
+      // In the thread of the message, every part of the answer
+      if (message.replyToId) {
+        options.thread_ts = toPlatformMessageId(message.replyToId);
       }
 
       const result = await this.webClient.chat.postMessage(options);
       lastTs = (result.ts as string) ?? '';
-
-      if (lastTs) {
-        this.trackMessage(lastTs, message.platformChatId);
-      }
 
       // Small delay between split messages
       if (i < parts.length - 1) {
@@ -279,75 +273,6 @@ export class SlackChannelAPI implements ChannelPluginAPI {
     // Slack doesn't have a direct typing indicator API for bots
     // This is a no-op
     void platformChatId;
-  }
-
-  async editMessage(platformMessageId: string, newText: string): Promise<void> {
-    if (!this.webClient) return;
-
-    const channelId = this.messageChatMap.get(platformMessageId);
-    if (!channelId) {
-      log.warn(`Cannot edit Slack message ${platformMessageId}: channel not tracked`);
-      return;
-    }
-
-    try {
-      await this.webClient.chat.update({
-        channel: channelId,
-        ts: platformMessageId,
-        text: newText,
-      });
-    } catch (error) {
-      log.warn(`Failed to edit Slack message: ${getErrorMessage(error)}`);
-    }
-  }
-
-  async deleteMessage(platformMessageId: string): Promise<void> {
-    if (!this.webClient) return;
-
-    const channelId = this.messageChatMap.get(platformMessageId);
-    if (!channelId) {
-      log.warn(`Cannot delete Slack message ${platformMessageId}: channel not tracked`);
-      return;
-    }
-
-    try {
-      await this.webClient.chat.delete({
-        channel: channelId,
-        ts: platformMessageId,
-      });
-      this.messageChatMap.delete(platformMessageId);
-    } catch (error) {
-      log.warn(`Failed to delete Slack message: ${getErrorMessage(error)}`);
-    }
-  }
-
-  async reactToMessage(platformMessageId: string, emoji: string): Promise<void> {
-    if (!this.webClient) return;
-
-    const channelId = this.messageChatMap.get(platformMessageId);
-    if (!channelId) return;
-
-    try {
-      await this.webClient.reactions.add({
-        channel: channelId,
-        timestamp: platformMessageId,
-        name: emoji.replace(/:/g, ''), // Slack expects emoji name without colons
-      });
-    } catch (error) {
-      log.warn(`Failed to react to Slack message: ${getErrorMessage(error)}`);
-    }
-  }
-
-  // ==========================================================================
-  // Message Tracking
-  // ==========================================================================
-
-  trackMessage(platformMessageId: string, channelId: string): void {
-    if (this.messageChatMap.size >= MAX_MESSAGE_CHAT_MAP_SIZE) {
-      const first = this.messageChatMap.keys().next().value;
-      if (first !== undefined) this.messageChatMap.delete(first);
-    }
-    this.messageChatMap.set(platformMessageId, channelId);
   }
 
   // ==========================================================================
@@ -395,8 +320,6 @@ export class SlackChannelAPI implements ChannelPluginAPI {
         threadTs: event.thread_ts,
       },
     };
-
-    this.trackMessage(event.ts, event.channel);
 
     try {
       const eventBus = getEventBus();

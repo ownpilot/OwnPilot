@@ -1540,26 +1540,6 @@ describe('ChannelServiceImpl', () => {
         expect(channelPlugin.api.sendMessage).not.toHaveBeenCalled();
       });
 
-      it('keeps a delivered answer when tracking its message fails', async () => {
-        const finish = vi.fn().mockResolvedValue('msg-1');
-        Object.assign(channelPlugin.api, {
-          createProgressManager: () => ({
-            start: vi.fn(),
-            update: vi.fn(),
-            finish,
-            cancel: vi.fn(),
-          }),
-          trackMessage: () => {
-            throw new Error('tracking failed');
-          },
-        });
-
-        await service.processIncomingMessage(message);
-
-        expect(finish).toHaveBeenCalledOnce();
-        expect(finish).toHaveBeenCalledWith('AI bus response');
-      });
-
       it('should route through MessageBus when available', async () => {
         await service.processIncomingMessage(message);
 

@@ -40,6 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Telegram answers are always formatted as HTML; the setting "Message Parse Mode" is gone. `/clear` does the same as `/new`, and `/history` the same as `/status`.
 - A new server on the network asks for its first password when you open the web UI. The setup code for it is in the server log; `BOOTSTRAP_TOKEN` still works. `JWT_SECRET` is only needed for `AUTH_TYPE=jwt`.
 - `docker-compose.yml` reads settings for OwnPilot from `.env` only, no longer from the variables of your shell.
 - Workflow editor: all config panels look and work the same. Every node that runs shows its result, duration and error; filter, map, merge, approval, claw and seven others showed little or nothing.
@@ -55,6 +56,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Answers on Discord and Slack**: they were sent as an answer to a message id that the platform does not know, and refused. Email answers stay in their thread.
+- **Telegram loses no messages**: what you write while the bot is disconnected waits for the next connection, long answers are no longer cut inside their formatting, a part that Telegram refuses or slows down is sent again, and a late "tool done" cannot replace the answer.
+- **Disconnecting Telegram** also works while it waits to reconnect.
+- **SMS sends long answers whole**, in several messages; the rest after 1600 characters was dropped. On every channel, a long answer gets no extra blank lines.
+- **Files on channels**: the assistant is told of a file that it cannot open; before, it got an empty message.
 - **The file tools work in the Docker image**: the workspace is below the folder of the app there, and the protection of the app's own files refused all of it.
 - **The assistant cannot install extensions for itself**: it could write one into the folder of the workspace from which they are loaded at startup. Extensions and custom tools can no longer write files through the download, PDF, image and audio tools.
 - **Git, the compiler, the shell and the package manager run in the workspace**: the git tools accepted a repository anywhere on the computer, and the others ran in the folder of the gateway. Extensions and custom tools need the filesystem permission to read PDF, image and audio files, to search files and to read a repository.
