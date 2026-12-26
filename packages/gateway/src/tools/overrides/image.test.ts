@@ -907,6 +907,7 @@ describe('image-overrides', () => {
 
       it('falls back to openai for non-native providers', async () => {
         setupAnalysisProvider('custom-llm', 'custom-model');
+        mockLoadProviderConfig.mockReturnValue({ baseUrl: 'https://llm.example/v1' });
         createMockProviderInstance();
 
         await analyze({ source: 'https://example.com/img.jpg' }, defaultContext);

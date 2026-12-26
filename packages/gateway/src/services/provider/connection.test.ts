@@ -105,6 +105,11 @@ describe('provider connection', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('does not send the key of an unknown provider to OpenAI', async () => {
+    await expect(connectProvider('no-such-provider')).rejects.toThrow('no base URL');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('refuses a private base URL unless it is allowed', async () => {
     h.getUserProviderConfig.mockResolvedValue({ baseUrl: 'http://localhost:4000' });
     h.isPrivateUrlAsync.mockResolvedValue(true);

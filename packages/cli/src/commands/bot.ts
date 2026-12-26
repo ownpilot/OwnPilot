@@ -64,7 +64,12 @@ export async function startBot(options: BotOptions): Promise<void> {
   const supportedProviders = ['openai', 'anthropic'] as const;
   type SupportedProvider = (typeof supportedProviders)[number];
 
-  if (!supportedProviders.includes(endpoint.provider as SupportedProvider)) {
+  // Without an address the client falls back to OpenAI's, which must not get
+  // the key of another provider.
+  if (
+    !supportedProviders.includes(endpoint.provider as SupportedProvider) ||
+    (!endpoint.baseUrl && endpoint.provider !== provider)
+  ) {
     console.error(`❌ Error: Provider "${provider}" is not supported for CLI bot`);
     console.error(`   Supported providers: ${supportedProviders.join(', ')}`);
     console.error('   For other providers, use the gateway server and configure via web UI');

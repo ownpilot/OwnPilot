@@ -1380,6 +1380,7 @@ describe('getOrCreateChatAgent', () => {
     mockLruGet.mockReturnValue(undefined);
     mockCreateAgent.mockReturnValue(agent);
 
+    mockLoadProviderConfig.mockReturnValue({ baseUrl: 'https://llm.example/v1' } as never);
     await mod.getOrCreateChatAgent('my|provider', 'my|model');
     expect(mockLruGet).toHaveBeenCalledWith(chatAgentCache, 'chat|my_provider|my_model');
   });
@@ -1438,6 +1439,7 @@ describe('getOrCreateChatAgent', () => {
     mockLruGet.mockReturnValue(undefined);
     mockCreateAgent.mockReturnValue(agent);
 
+    mockLoadProviderConfig.mockReturnValue({ baseUrl: 'https://llm.example/v1' } as never);
     await mod.getOrCreateChatAgent('custom-local', 'my-model');
     expect(mockCreateAgent).toHaveBeenCalledWith(
       expect.objectContaining({

@@ -108,7 +108,16 @@ export async function getProviderConnection(
   const resolvedAuth = await resolveAuthForRequest(providerId);
   const apiKey = resolvedAuth?.value ?? (await getProviderApiKey(providerId));
   if (!apiKey) return null;
-  return { ...(await getProviderEndpoint(providerId, options)), apiKey, resolvedAuth };
+  const endpoint = await getProviderEndpoint(providerId, options);
+  // Without an address the client would use its own default, and the key of an
+  // unknown provider would go to OpenAI.
+  if (!endpoint.baseUrl && !NATIVE_PROVIDERS.has(providerId)) {
+    throw new Error(
+      `Provider "${providerId}" is not configured: it has no base URL. ` +
+        'Set one in Settings → Providers, or choose another provider.'
+    );
+  }
+  return { ...endpoint, apiKey, resolvedAuth };
 }
 
 /** A client for a single request outside an agent; null when no credentials are stored. */

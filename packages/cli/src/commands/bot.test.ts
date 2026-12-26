@@ -61,15 +61,18 @@ vi.mock('../telegram/index.js', () => ({
   createTelegramBot: mockCreateTelegramBot,
 }));
 
+const mockGetProviderEndpoint = vi.hoisted(() =>
+  vi.fn(async (id: string): Promise<{ provider: string; baseUrl?: string }> => ({
+    provider: id,
+    baseUrl: 'https://proxy.example/v1',
+  }))
+);
 vi.mock('@ownpilot/gateway/config', () => ({
   loadApiKeysToEnvironment: mockLoadApiKeysToEnvironment,
   getDefaultProvider: mockGetDefaultProvider,
   getApiKey: mockGetApiKey,
   getDefaultModel: mockGetDefaultModel,
-  getProviderEndpoint: async (id: string) => ({
-    provider: id,
-    baseUrl: 'https://proxy.example/v1',
-  }),
+  getProviderEndpoint: mockGetProviderEndpoint,
   getOwnerUserId: mockGetOwnerUserId,
   restoreBudget: mockRestoreBudget,
 }));
@@ -143,6 +146,18 @@ describe('Bot CLI Command', () => {
       expect(errorSpy).toHaveBeenCalledWith(
         expect.stringContaining('unsupported-provider" is not supported')
       );
+      expect(exitSpy).toHaveBeenCalledWith(1);
+    });
+
+    it('does not send the key of a provider without an address to OpenAI', async () => {
+      mockSettingsRepo.get.mockResolvedValue('test-token');
+      mockGetDefaultProvider.mockResolvedValue('mystery');
+      mockGetApiKey.mockResolvedValue('test-key');
+      mockGetProviderEndpoint.mockResolvedValueOnce({ provider: 'openai' });
+
+      await startBot({ token: 'test-token' });
+
+      expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('mystery" is not supported'));
       expect(exitSpy).toHaveBeenCalledWith(1);
     });
 
