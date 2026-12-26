@@ -661,19 +661,19 @@ describe('ChannelMessagesRepository', () => {
   // ---- getByConversation ----
 
   describe('getByConversation', () => {
-    it('returns messages for a conversation ordered by created_at ASC', async () => {
+    it('returns the latest messages, oldest first', async () => {
       mockAdapter.query.mockResolvedValueOnce([
-        makeMessageRow({ id: 'msg-1', conversation_id: 'conv-1' }),
-        makeMessageRow({ id: 'msg-2', conversation_id: 'conv-1' }),
+        makeMessageRow({ id: 'newer', conversation_id: 'conv-1' }),
+        makeMessageRow({ id: 'older', conversation_id: 'conv-1' }),
       ]);
 
       const result = await repo.getByConversation('conv-1');
 
-      expect(result).toHaveLength(2);
-      const sql = mockAdapter.query.mock.calls[0][0] as string;
-      expect(sql).toContain('WHERE conversation_id = $1');
-      expect(sql).toContain('ORDER BY created_at ASC');
-      expect(mockAdapter.query).toHaveBeenCalledWith(expect.any(String), ['conv-1', 100, 0]);
+      expect(result.map((message) => message.id)).toEqual(['older', 'newer']);
+      expect(mockAdapter.query).toHaveBeenCalledWith(
+        expect.stringContaining('ORDER BY created_at DESC'),
+        ['conv-1', 100, 0]
+      );
     });
 
     it('applies custom limit and offset', async () => {

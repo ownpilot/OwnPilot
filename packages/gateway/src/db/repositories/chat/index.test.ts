@@ -1080,41 +1080,36 @@ describe('ChatRepository', () => {
   // =========================================================================
 
   describe('deleteOldConversations', () => {
-    it('should return 0 when no old conversations exist', async () => {
-      mockAdapter.query.mockResolvedValueOnce([]);
-
-      const result = await repo.deleteOldConversations(30);
-
-      expect(result).toBe(0);
-    });
-
-    it('should find old IDs and delegate to deleteConversations', async () => {
-      // SELECT old conversation IDs
-      mockAdapter.query.mockResolvedValueOnce([{ id: 'old-1' }, { id: 'old-2' }]);
-      // DELETE messages
-      mockAdapter.execute.mockResolvedValueOnce({ changes: 3 });
-      // DELETE conversations
+    it('deletes what was not used for that long', async () => {
       mockAdapter.execute.mockResolvedValueOnce({ changes: 2 });
 
-      const result = await repo.deleteOldConversations(30);
+      expect(await repo.deleteOldConversations(30)).toBe(2);
+      expect(mockAdapter.execute).toHaveBeenCalledWith(
+        expect.stringContaining('updated_at < NOW() - MAKE_INTERVAL(days => $2)'),
+        ['user-1', 30]
+      );
+    });
 
-      expect(result).toBe(2);
-      const selectSql = mockAdapter.query.mock.calls[0]![0] as string;
-      expect(selectSql).toContain('MAKE_INTERVAL(days => $2)');
-      const selectParams = mockAdapter.query.mock.calls[0]![1] as unknown[];
-      expect(selectParams).toContain(30);
+    it('deletes all, of this user only', async () => {
+      mockAdapter.execute.mockResolvedValueOnce({ changes: 12_000 });
+
+      expect(await repo.deleteAllConversations()).toBe(12_000);
+      expect(mockAdapter.execute).toHaveBeenCalledWith(
+        'DELETE FROM conversations WHERE user_id = $1',
+        ['user-1']
+      );
     });
 
     it('should return 0 for invalid input: zero days (line 347)', async () => {
       const result = await repo.deleteOldConversations(0);
       expect(result).toBe(0);
-      expect(mockAdapter.query).not.toHaveBeenCalled();
+      expect(mockAdapter.execute).not.toHaveBeenCalled();
     });
 
     it('should return 0 for invalid input: NaN days (line 347)', async () => {
       const result = await repo.deleteOldConversations(NaN);
       expect(result).toBe(0);
-      expect(mockAdapter.query).not.toHaveBeenCalled();
+      expect(mockAdapter.execute).not.toHaveBeenCalled();
     });
   });
 
@@ -1167,6 +1162,24 @@ describe('ChatRepository', () => {
       const { createChatRepository } = await import('./index.js');
       const r = createChatRepository();
       expect(r).toBeInstanceOf(ChatRepository);
+    });
+  });
+
+  describe('searchConversations', () => {
+    it('looks for each word, and takes nothing else of the query as syntax', async () => {
+      mockAdapter.query.mockResolvedValueOnce([]);
+      await repo.searchConversations("toplantı & 'x'; !notlar:*", { limit: 5, offset: 10 });
+      expect(mockAdapter.query).toHaveBeenCalledWith(expect.any(String), [
+        'toplantı:* & x:* & notlar:*',
+        'user-1',
+        5,
+        10,
+      ]);
+    });
+
+    it('finds nothing without a word', async () => {
+      expect(await repo.searchConversations(' ?! ')).toEqual([]);
+      expect(mockAdapter.query).not.toHaveBeenCalled();
     });
   });
 });

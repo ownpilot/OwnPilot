@@ -9,7 +9,7 @@ import { getLog } from '../../../services/log.js';
 
 const log = getLog('ChannelMessagesRepo');
 
-interface ChannelMessage {
+export interface ChannelMessage {
   id: string;
   channelId: string;
   externalId?: string;
@@ -173,6 +173,7 @@ export class ChannelMessagesRepository extends BaseRepository {
     return rows.map(rowToChannelMessage);
   }
 
+  /** The latest messages, oldest first. */
   async getByConversation(
     conversationId: string,
     limit = 100,
@@ -181,11 +182,11 @@ export class ChannelMessagesRepository extends BaseRepository {
     const rows = await this.query<ChannelMessageRow>(
       `SELECT * FROM channel_messages
        WHERE conversation_id = $1
-       ORDER BY created_at ASC
+       ORDER BY created_at DESC
        LIMIT $2 OFFSET $3`,
       [conversationId, limit, offset]
     );
-    return rows.map(rowToChannelMessage);
+    return rows.reverse().map(rowToChannelMessage);
   }
 
   async getInbox(limit = 100, offset = 0): Promise<ChannelMessage[]> {

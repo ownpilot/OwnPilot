@@ -125,14 +125,14 @@ export const CHANNEL_TOOLS: ToolDefinition[] = [
   {
     name: 'search_conversations',
     description:
-      'Search conversation history using natural language. Returns matching conversations ranked by relevance. Use this to find past discussions — e.g. "did we discuss X last week?"',
+      'Search the past conversations with the user, on the web and on channels. Finds messages that have every word of the query, or a longer form of it, and returns each conversation with the matching passage. Use it for "did we discuss X last week?"',
     category: 'channels',
     parameters: {
       type: 'object',
       properties: {
         query: {
           type: 'string',
-          description: 'Search query (natural language)',
+          description: 'One to three words that were said, in the language of the conversation',
         },
         limit: {
           type: 'number',
@@ -345,6 +345,7 @@ async function handleSearch(
         createdAt: conv.createdAt.toISOString(),
         updatedAt: conv.updatedAt.toISOString(),
         ftsRank: conv.ftsRank,
+        excerpt: conv.excerpt,
       })),
     },
   };

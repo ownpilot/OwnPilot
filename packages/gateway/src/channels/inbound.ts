@@ -62,6 +62,11 @@ const ACTIVATION_NOTICE =
   `If you are the owner, open the OwnPilot console or web UI (Channels) ` +
   `to get your pairing key, then send:\n/connect YOUR-KEY`;
 
+/** The platform knows no message that was written in the web UI. */
+function answeredId(message: ChannelIncomingMessage): string | undefined {
+  return message.metadata?.fromWebUI ? undefined : message.id;
+}
+
 function errorReply(error: unknown): string {
   // Only the owner gets this far, and this one says which setting to change.
   const reason = getErrorMessage(error);
@@ -105,7 +110,8 @@ export class ChannelInbound {
     const channelUser = await this.deps.usersRepo.findOrCreate({
       platform: message.platform,
       platformUserId: message.sender.platformUserId,
-      displayName: message.sender.displayName,
+      // From the web UI the sender is "Web UI", which is not the name of the owner.
+      displayName: message.metadata?.fromWebUI ? undefined : message.sender.displayName,
       platformUsername: message.sender.username,
       avatarUrl: message.sender.avatarUrl,
     });
@@ -246,7 +252,7 @@ export class ChannelInbound {
     await this.deps.getChannel(message.channelPluginId)?.sendMessage({
       platformChatId: message.platformChatId,
       text,
-      replyToId: message.id,
+      replyToId: answeredId(message),
     });
   }
 
@@ -369,7 +375,7 @@ export class ChannelInbound {
         sentId = await api.sendMessage({
           platformChatId: message.platformChatId,
           text,
-          replyToId: message.id,
+          replyToId: answeredId(message),
           options: asVoice ? { telegram: { asVoice: true } } : undefined,
         });
         delivered = true;

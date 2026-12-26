@@ -249,6 +249,7 @@ describe('channel-tools', () => {
           createdAt: new Date('2026-01-01T00:00:00Z'),
           updatedAt: new Date('2026-01-15T00:00:00Z'),
           ftsRank: 0.9,
+          excerpt: 'the project starts in May',
         },
       ]);
 
@@ -258,9 +259,12 @@ describe('channel-tools', () => {
         'user_a'
       );
       expect(mockSearchConversations).toHaveBeenCalledWith('project', { limit: 20 });
-      const payload = result.result as { count: number; conversations: Array<{ id: string }> };
+      const payload = result.result as { count: number; conversations: unknown[] };
       expect(payload.count).toBe(1);
-      expect(payload.conversations[0].id).toBe('conv-1');
+      expect(payload.conversations[0]).toMatchObject({
+        id: 'conv-1',
+        excerpt: 'the project starts in May',
+      });
     });
 
     it('rejects missing query', async () => {

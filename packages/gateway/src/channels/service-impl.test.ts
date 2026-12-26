@@ -1056,6 +1056,24 @@ describe('ChannelServiceImpl', () => {
         });
       });
 
+      it('keeps the name of the owner, and quotes nothing, for a message from the web UI', async () => {
+        message = {
+          ...message,
+          id: 'webui:1',
+          sender: { ...message.sender, displayName: 'Web UI' },
+          metadata: { fromWebUI: true },
+        };
+
+        await service.processIncomingMessage(message);
+
+        expect(mockUsersRepo.findOrCreate).toHaveBeenCalledWith(
+          expect.objectContaining({ displayName: undefined })
+        );
+        expect(channelPlugin.api.sendMessage).toHaveBeenCalledWith(
+          expect.objectContaining({ replyToId: undefined })
+        );
+      });
+
       it('should return early if user is blocked', async () => {
         mockUsersRepo.findOrCreate.mockResolvedValue(createChannelUser({ isBlocked: true }));
 

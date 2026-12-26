@@ -27,7 +27,7 @@ export interface Conversation {
   metadata: Record<string, unknown>;
 }
 
-interface MessageAttachment {
+export interface MessageAttachment {
   type: 'image' | 'file';
   mimeType?: string;
   filename?: string;
@@ -36,7 +36,7 @@ interface MessageAttachment {
   path?: string;
 }
 
-interface Message {
+export interface Message {
   id: string;
   conversationId: string;
   role: 'system' | 'user' | 'assistant' | 'tool';
@@ -177,6 +177,9 @@ function rowToMessage(row: MessageRow): Message {
 // =====================================================
 // REPOSITORY
 // =====================================================
+
+/** The same expression as the index idx_messages_words. A tsvector has a limit of 1 MB. */
+const MESSAGE_WORDS = `to_tsvector('simple', left(m.content, 100000))`;
 
 export class ChatRepository extends BaseRepository {
   private userId: string;
@@ -398,20 +401,23 @@ export class ChatRepository extends BaseRepository {
     return result.changes;
   }
 
+  /** Messages go with their conversation (ON DELETE CASCADE). */
+  async deleteAllConversations(): Promise<number> {
+    const result = await this.execute(`DELETE FROM conversations WHERE user_id = $1`, [
+      this.userId,
+    ]);
+    return result.changes;
+  }
+
   async deleteOldConversations(olderThanDays: number): Promise<number> {
-    // Validate input to prevent SQL injection via INTERVAL interpolation
-    const days = Math.floor(Math.abs(olderThanDays));
-    if (!Number.isFinite(days) || days <= 0) {
-      return 0;
-    }
-    // Find old conversation IDs — use MAKE_INTERVAL for parameterized query
-    const rows = await this.query<{ id: string }>(
-      `SELECT id FROM conversations WHERE user_id = $1 AND updated_at < NOW() - MAKE_INTERVAL(days => $2)`,
+    const days = Math.floor(olderThanDays);
+    if (!Number.isFinite(days) || days <= 0) return 0;
+    const result = await this.execute(
+      `DELETE FROM conversations
+       WHERE user_id = $1 AND updated_at < NOW() - MAKE_INTERVAL(days => $2)`,
       [this.userId, days]
     );
-    const ids = rows.map((r) => r.id);
-    if (ids.length === 0) return 0;
-    return this.deleteConversations(ids);
+    return result.changes;
   }
 
   async archiveConversations(ids: string[], archived: boolean): Promise<number> {
@@ -622,38 +628,55 @@ export class ChatRepository extends BaseRepository {
   // =====================================================
 
   /**
-   * Full-text search across conversations using PostgreSQL tsvector/tsquery.
-   * Searches title, agent_name, and metadata fields.
-   * Returns conversations ranked by relevance score.
+   * Conversations in which a message, or the title, has every word of the query.
+   * A word also finds longer ones: `meeting` finds `meetings`. The dictionary is
+   * `simple`, as the conversations can be in any language.
    */
   async searchConversations(
     query: string,
     options: { limit?: number; offset?: number } = {}
-  ): Promise<Array<Conversation & { ftsRank: number }>> {
-    const limit = options.limit ?? 50;
-    const offset = options.offset ?? 0;
+  ): Promise<Array<Conversation & { ftsRank: number; excerpt: string }>> {
+    const words = query.match(/[\p{L}\p{N}]+/gu);
+    if (!words) return [];
 
-    const sql = `
-      SELECT *,
-        ts_rank_cd(search_vector, websearch_to_tsquery('english', $1)) AS fts_rank
-      FROM conversations
-      WHERE user_id = $2
-        AND search_vector IS NOT NULL
-        AND search_vector @@ websearch_to_tsquery('english', $1)
-      ORDER BY fts_rank DESC
-      LIMIT $3 OFFSET $4
-    `;
-
-    const rows = await this.query<ConversationRow & { fts_rank: number }>(sql, [
-      query,
-      this.userId,
-      limit,
-      offset,
-    ]);
-
+    const wanted = `to_tsquery('simple', $1)`;
+    const rows = await this.query<ConversationRow & { fts_rank: number; excerpt: string }>(
+      `WITH hits AS (
+         SELECT m.conversation_id AS id, left(m.content, 100000) AS text, m.created_at,
+                ts_rank_cd(${MESSAGE_WORDS}, ${wanted}) AS rank
+         FROM messages m
+         JOIN conversations c ON c.id = m.conversation_id
+         WHERE c.user_id = $2 AND m.role IN ('user', 'assistant')
+           AND ${MESSAGE_WORDS} @@ ${wanted}
+         UNION ALL
+         SELECT id, title, updated_at, 1
+         FROM conversations
+         WHERE user_id = $2 AND to_tsvector('simple', title) @@ ${wanted}
+       ),
+       best AS (
+         SELECT DISTINCT ON (id) * FROM hits ORDER BY id, rank DESC, created_at DESC
+       ),
+       page AS (
+         SELECT c.*, best.rank AS fts_rank, best.text
+         FROM best JOIN conversations c ON c.id = best.id
+         ORDER BY best.rank DESC, c.updated_at DESC
+         LIMIT $3 OFFSET $4
+       )
+       SELECT page.*, ts_headline('simple', page.text, ${wanted},
+         'MaxFragments=2, MinWords=10, MaxWords=30, StartSel="", StopSel=""') AS excerpt
+       FROM page
+       ORDER BY fts_rank DESC, updated_at DESC`,
+      [
+        words.map((word) => `${word}:*`).join(' & '),
+        this.userId,
+        options.limit ?? 50,
+        options.offset ?? 0,
+      ]
+    );
     return rows.map((row) => ({
       ...rowToConversation(row),
       ftsRank: Number(row.fts_rank),
+      excerpt: row.excerpt,
     }));
   }
 }

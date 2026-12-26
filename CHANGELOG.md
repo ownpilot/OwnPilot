@@ -56,6 +56,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A copy of a workflow works**: it got new node ids, but templates such as `{{node_2.output}}` still named the old ones, and two branches to the same node became one.
+- **Replaying a run** uses the inputs that it had then.
+- **The history of a channel conversation** shows each message once, also when the answer took longer than two seconds, with the tools that the assistant used; a long one shows its latest messages.
+- **Writing to a channel from the web UI** no longer renames you to "Web UI" there, and also works for Discord and Slack.
+- **The assistant can search past conversations**: the search failed in every installation. It now looks in the messages, in any language, and gives the passage that it found.
+- **Deleting all conversations** deletes more than the first 10,000.
 - **Answers on Discord and Slack**: they were sent as an answer to a message id that the platform does not know, and refused. Email answers stay in their thread.
 - **Telegram loses no messages**: what you write while the bot is disconnected waits for the next connection, long answers are no longer cut inside their formatting, a part that Telegram refuses or slows down is sent again, and a late "tool done" cannot replace the answer.
 - **Disconnecting Telegram** also works while it waits to reconnect.
