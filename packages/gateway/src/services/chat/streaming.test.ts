@@ -68,13 +68,8 @@ vi.mock('@ownpilot/core/agent', async (importOriginal) => ({
 // Dynamic import AFTER vi.mock
 // ---------------------------------------------------------------------------
 
-const {
-  extractToolDisplay,
-  wireStreamApproval,
-  createStreamCallbacks,
-  processStreamingViaBus,
-  stripThinkOrRecover,
-} = await import('./streaming.js');
+const { extractToolDisplay, wireStreamApproval, createStreamCallbacks, processStreamingViaBus } =
+  await import('./streaming.js');
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -137,44 +132,6 @@ beforeEach(() => {
     estimatedTokens: 1000,
     maxContextTokens: 128000,
     contextFillPercent: 0.78,
-  });
-});
-
-// =====================================================================
-// stripThinkOrRecover
-// =====================================================================
-
-describe('stripThinkOrRecover', () => {
-  it('returns the post-tag content when both reasoning and final answer are present', () => {
-    expect(stripThinkOrRecover('<think>reasoning here</think>final answer')).toBe('final answer');
-  });
-
-  it('handles <thinking> tags too', () => {
-    expect(stripThinkOrRecover('<thinking>step 1</thinking>\n\nthe answer is 42')).toBe(
-      'the answer is 42'
-    );
-  });
-
-  it('returns recovered inner text when the model put the entire answer inside <think>', () => {
-    expect(stripThinkOrRecover('<think>the answer is 42</think>')).toBe('the answer is 42');
-  });
-
-  it('joins multiple think blocks with a blank line when no outer text exists', () => {
-    expect(stripThinkOrRecover('<think>first</think><think>second</think>')).toBe(
-      'first\n\nsecond'
-    );
-  });
-
-  it('prefers outer text when present, even if think blocks have content', () => {
-    expect(stripThinkOrRecover('<think>noise</think>signal')).toBe('signal');
-  });
-
-  it('returns empty string when raw input is empty', () => {
-    expect(stripThinkOrRecover('')).toBe('');
-  });
-
-  it('returns input as-is when there are no think tags', () => {
-    expect(stripThinkOrRecover('just plain text')).toBe('just plain text');
   });
 });
 
@@ -926,7 +883,7 @@ describe('createStreamCallbacks', () => {
       const config = makeStreamingConfig({ provider: 'anthropic', model: 'claude-3' });
       const { callbacks, state } = createStreamCallbacks(config as never);
       state.lastUsage = { promptTokens: 200, completionTokens: 100, totalTokens: 300 };
-      callbacks.onChunk!(makeDoneChunk());
+      callbacks.onChunk!(makeDoneChunk({ usage: undefined }));
       const { data } = parseWrittenSSE(config.sseStream.writeSSE);
       const trace = data.trace as Record<string, unknown>;
       const modelCalls = trace.modelCalls as Array<Record<string, unknown>>;
@@ -1108,6 +1065,30 @@ describe('createStreamCallbacks', () => {
       const doneData = JSON.parse((doneCall![0] as { data: string }).data);
       expect(doneData.delta).toBe('the answer is 42');
       expect(state.streamedContent).toBe('the answer is 42');
+    });
+
+    it('keeps the reasoning before a tool call out of the answer', () => {
+      const config = makeStreamingConfig();
+      const { callbacks, state } = createStreamCallbacks(config as never);
+      callbacks.onChunk!({ id: 'c1', content: '<think>I should search</think>', done: false });
+      callbacks.onChunk!(makeDoneChunk({ finishReason: 'tool_calls' }));
+      callbacks.onChunk!({ id: 'c2', content: '<think>Done</think>Found it', done: false });
+      callbacks.onChunk!(makeDoneChunk());
+
+      const sent = config.sseStream.writeSSE.mock.calls.map((c) => JSON.parse(c[0].data));
+      expect(sent.map((d) => d.delta ?? '').join('')).toBe('Found it');
+      expect(state.streamedContent).toBe('Found it');
+      expect(state.thinkingContent).toBe('I should search\n\nDone');
+    });
+
+    it('counts the usage that arrives with the last chunk in the trace', () => {
+      const config = makeStreamingConfig();
+      const { callbacks } = createStreamCallbacks(config as never);
+      callbacks.onChunk!(makeDoneChunk());
+      const trace = parseWrittenSSE(config.sseStream.writeSSE).data.trace as {
+        modelCalls: Array<{ tokens: number }>;
+      };
+      expect(trace.modelCalls.map((call) => call.tokens)).toEqual([150]);
     });
 
     it('does not double-recover when clean delta already flowed', () => {
@@ -1448,6 +1429,19 @@ describe('createStreamCallbacks', () => {
       const tc = makeToolCall({ name: 'unknown' });
       expect(() => callbacks.onToolEnd!(tc, { content: 'ok' })).not.toThrow();
       expect(state.traceToolCalls).toHaveLength(0);
+    });
+
+    it('gives each of two parallel calls of one tool its own result', () => {
+      const { callbacks, state } = createStreamCallbacks(makeStreamingConfig() as never);
+      const [a, b] = ['a', 'b'].map((id) => makeToolCall({ id }));
+      callbacks.onToolStart!(a as never);
+      callbacks.onToolStart!(b as never);
+      callbacks.onToolEnd!(b as never, { content: 'result b' } as never);
+      callbacks.onToolEnd!(a as never, { content: 'result a' } as never);
+      expect(state.traceToolCalls.map((call) => [call.id, call.result])).toEqual([
+        ['a', 'result a'],
+        ['b', 'result b'],
+      ]);
     });
 
     it('matches the correct trace entry among multiple', () => {

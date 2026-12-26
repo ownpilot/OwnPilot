@@ -105,6 +105,19 @@ function resolveLegacyWorkspaceImagePath(path: string): string | undefined {
   return safePath ? `/api/v1/files/workspace/${safePath}` : undefined;
 }
 
+/**
+ * The trace of a tool call. Old messages have no ids there, and a CLI provider
+ * gives a call another id: then the calls of one tool are matched in order.
+ */
+function findToolTrace(message: Message, call: { id: string; name: string }) {
+  const traces = message.trace?.toolCalls ?? [];
+  const byId = traces.find((trace) => trace.id === call.id);
+  if (byId) return byId;
+  const calls = message.toolCalls?.filter(({ name }) => name === call.name) ?? [];
+  const index = calls.findIndex(({ id }) => id === call.id);
+  return traces.filter(({ name }) => name === call.name)[index];
+}
+
 export function resolveAttachmentImageSrc(
   attachment: MessageAttachment,
   workspaceId?: string | null
@@ -347,7 +360,7 @@ function MessageBubble({
           // Merge tool calls from message.toolCalls and trace
           const toolCallItems = message.toolCalls?.length
             ? message.toolCalls.map((call) => {
-                const traceInfo = message.trace?.toolCalls?.find((tc) => tc.name === call.name);
+                const traceInfo = findToolTrace(message, call);
                 let args: Record<string, unknown>;
                 try {
                   args =

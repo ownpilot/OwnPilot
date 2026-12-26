@@ -11,6 +11,7 @@ import type { ContentPart, TokenUsage } from '@ownpilot/core/agent';
 import type { NormalizedMessage, MessageProcessingResult } from '@ownpilot/core/services';
 import { checkToolCallApproval } from '../../assistant/index.js';
 import { withTurnContext } from '../agent/turn-context.js';
+import { stripThinkOrRecover } from '../../utils/think-tags.js';
 import { getLog } from '../log.js';
 
 const log = getLog('Middleware:AgentExecution');
@@ -192,7 +193,8 @@ export function createAgentExecutionMiddleware(): MessageMiddleware {
         id: result.value?.id ?? randomUUID(),
         sessionId: message.sessionId,
         role: 'assistant',
-        content: result.value?.content ?? '',
+        // Without streaming, the providers put the reasoning in front of the answer.
+        content: stripThinkOrRecover(result.value?.content ?? ''),
         metadata: {
           source: message.metadata.source,
           provider,

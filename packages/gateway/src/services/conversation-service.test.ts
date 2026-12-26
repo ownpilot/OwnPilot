@@ -197,10 +197,8 @@ function makeStreamState(overrides: Partial<StreamState> = {}): StreamState {
     lastUsage: { promptTokens: 100, completionTokens: 50, totalTokens: 150 },
     traceToolCalls: [],
     startTime: performance.now() - 1000,
-    rawContent: 'streamed response',
-    sentContentLength: 0,
-    isThinking: false,
     thinkingContent: '',
+    mcpToolEvents: [],
     ...overrides,
   };
 }
@@ -625,7 +623,7 @@ describe('ConversationService', () => {
 
       const state = makeStreamState({
         lastUsage: { promptTokens: 200, completionTokens: 100, totalTokens: 300 },
-        traceToolCalls: [{ name: 'search', success: true, duration: 500 }],
+        traceToolCalls: [{ id: 'tc-1', name: 'search', success: true, duration: 500 }],
       });
       const params: SaveStreamingParams = {
         conversationId: 'conv-1',
@@ -680,7 +678,13 @@ describe('ConversationService', () => {
 
       const state = makeStreamState({
         traceToolCalls: [
-          { name: 'get_weather', arguments: { city: 'Paris' }, success: true, duration: 250 },
+          {
+            id: 'tc-1',
+            name: 'get_weather',
+            arguments: { city: 'Paris' },
+            success: true,
+            duration: 250,
+          },
         ],
       });
       const params: SaveStreamingParams = {

@@ -55,6 +55,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Reasoning no longer ends up in the answer**: when a model writes it as `<think>` text, it stayed in the chat before a tool call, in answers without streaming, and when it was cut off.
+- **Tool calls that run side by side show their own results**: two calls of the same tool could show each other's result and duration.
 - **The model and provider lists open without a pause**: they asked the database once per provider, and started a process for each AI command-line tool, which stopped the whole gateway for about a second.
 - **Providers you added yourself, and aggregators, are reached at their own address**; their models were offered but could not be used.
 - **A provider you signed in to counts as configured**, and three provider endpoints no longer report every provider as configured.

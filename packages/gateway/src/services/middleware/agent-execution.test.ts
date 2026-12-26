@@ -994,6 +994,20 @@ describe('createAgentExecutionMiddleware', () => {
   // thinking config
   // =========================================================================
 
+  it('takes the reasoning a provider put in front of the answer out of it', async () => {
+    const agent = createAgent({
+      chat: vi.fn().mockResolvedValue({
+        ok: true,
+        value: { id: 'r', content: '<thinking>\nplan\n</thinking>\n\nHello' },
+      }),
+    });
+    const ctx = createContext({ store: { agent } });
+
+    const result = await middleware(createMessage(), ctx, vi.fn());
+
+    expect(result.response.content).toBe('Hello');
+  });
+
   describe('thinking config', () => {
     it('passes thinking config to agent.chat when present in context', async () => {
       const agent = createAgent();

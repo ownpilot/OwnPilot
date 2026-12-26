@@ -4,6 +4,8 @@
  * Implementation split (Hono handlers live in routes/, pure logic in services/):
  * - services/chat/state.ts:     Shared module-level state (breaks circular dep)
  * - services/chat/streaming.ts: SSE streaming types, callbacks, processing
+ * - services/chat/prepare-turn.ts: Conversation, system prompt and user message before the model runs
+ * - services/chat/trace.ts:     Trace ("debug info") of a turn
  * - services/chat/prompt.ts:    System prompt init, execution context, demo mode
  * - services/conversation-service.ts: DB save, logging, post-chat processing
  * - routes/chat-fetch-url.ts:   URL content extraction endpoint
@@ -11,12 +13,11 @@
  */
 
 import { fallbackModel } from '../../services/llm/fallback-model.js';
-import { restoreHistory } from '../../services/agent/restore-history.js';
 import { stripTurnContext } from '../../services/agent/turn-context.js';
 import { LOCAL_OWNER_ID } from '../../config/defaults.js';
 import { Hono, type Context } from 'hono';
 import { streamSSE } from 'hono/streaming';
-import type { ChatRequest, ToolCallResponse } from '../../types/index.js';
+import type { ToolCallResponse } from '../../types/index.js';
 import {
   apiResponse,
   apiError,
@@ -24,16 +25,13 @@ import {
   notFoundError,
   getErrorMessage,
   parseJsonBody,
-  truncate,
 } from '../helpers.js';
-import { wsGateway } from '../../ws/server.js';
 import {
   getAgent,
   getOrCreateDefaultAgent,
   getOrCreateChatAgent,
   isDemoMode,
   getDefaultModel,
-  getWorkspaceContext,
   getSessionInfo,
   getCliCorrelationId,
 } from '../agents/index.js';
@@ -42,10 +40,7 @@ import { getLLMRouter, getMessageBus } from '@ownpilot/core/services';
 import { ChatRepository } from '../../db/repositories/index.js';
 import { modelConfigsRepo } from '../../db/repositories/model-configs.js';
 import { validateBody, chatMessageSchema } from '../../middleware/validation.js';
-import type { NormalizedMessage, MessageProcessingResult } from '@ownpilot/core/services';
-import { DEFAULT_EXECUTION_PERMISSIONS, type ExecutionPermissions } from '@ownpilot/core/tools';
-import { getOrCreateSessionWorkspacePath } from '../../workspace/file-workspace.js';
-import { executionPermissionsRepo } from '../../db/repositories/execution-permissions.js';
+import type { MessageProcessingResult } from '@ownpilot/core/services';
 import {
   extractSuggestions,
   extractMemoriesFromResponse,
@@ -78,40 +73,22 @@ if (typeof chatThrottleCleanup === 'object' && 'unref' in chatThrottleCleanup) {
 }
 
 // Import from split modules
-import {
-  promptInitializedConversations,
-  lastExecPermHash,
-  execPermHash,
-  boundedSetAdd,
-  boundedMapSet,
-} from '../../services/chat/state.js';
+import { promptInitializedConversations } from '../../services/chat/state.js';
 import { processStreamingViaBus, wireStreamApproval } from '../../services/chat/streaming.js';
+import { toBusRequest } from '../../services/chat/bus-request.js';
 import {
-  buildExecutionSystemPrompt,
-  buildToolCatalog,
-  generateDemoResponse,
-} from '../../services/chat/prompt.js';
-import { acquireAgentLane } from '../../services/agent/agent-lane.js';
-import { ConversationService, toAttachmentMeta } from '../../services/conversation-service.js';
+  clearTurnOverrides,
+  prepareTurn,
+  type ChatAgent,
+  type ChatBody,
+} from '../../services/chat/prepare-turn.js';
 import type { McpToolEvent } from '../../mcp/mcp-events.js';
+import { generateDemoResponse } from '../../services/chat/prompt.js';
+import { acquireAgentLane } from '../../services/agent/agent-lane.js';
+import { ConversationService } from '../../services/conversation-service.js';
+import { mcpEventsForTrace, toMcpTraceEvent } from '../../services/chat/trace.js';
 
 const log = getLog('Chat');
-
-function toMcpTraceEvent(event: McpToolEvent): {
-  type: McpToolEvent['type'];
-  toolName: string;
-  arguments?: Record<string, unknown>;
-  result?: McpToolEvent['result'];
-  timestamp: string;
-} {
-  return {
-    type: event.type,
-    toolName: event.toolName,
-    arguments: event.arguments,
-    result: event.result,
-    timestamp: event.timestamp,
-  };
-}
 
 // =============================================================================
 // Routes
@@ -154,73 +131,11 @@ import { chatFetchUrlRoutes } from './fetch-url.js';
 chatRoutes.route('/', chatFetchUrlRoutes);
 
 /**
- * Process a non-streaming chat message through the MessageBus pipeline.
- */
-async function processNonStreamingViaBus(params: {
-  agent: NonNullable<Awaited<ReturnType<typeof getAgent>>>;
-  chatMessage: string;
-  body: ChatRequest & { provider?: string; model?: string; workspaceId?: string };
-  provider: string;
-  model: string;
-  userId: string;
-  agentId: string;
-  requestId: string;
-  conversationId?: string;
-}): Promise<MessageProcessingResult> {
-  const { agent, chatMessage, body, provider, model, userId, agentId, requestId, conversationId } =
-    params;
-
-  const message: NormalizedMessage = {
-    id: crypto.randomUUID(),
-    sessionId: conversationId ?? agent.getConversation().id,
-    role: 'user',
-    content: chatMessage,
-    ...(body.attachments?.length && {
-      attachments: body.attachments.map(
-        (a: { type: string; data: string; mimeType: string; filename?: string }) => ({
-          type: a.type as 'image' | 'file',
-          data: a.data,
-          mimeType: a.mimeType,
-          filename: a.filename,
-        })
-      ),
-    }),
-    metadata: {
-      source: 'web',
-      provider,
-      model,
-      conversationId: conversationId ?? agent.getConversation().id,
-      agentId,
-    },
-    timestamp: new Date(),
-  };
-
-  return getMessageBus().process(message, {
-    context: {
-      agent,
-      userId,
-      agentId,
-      provider,
-      model,
-      conversationId: conversationId ?? agent.getConversation().id,
-      requestId,
-      directTools: body.directTools,
-      thinking: body.thinking,
-      pageContext: body.pageContext,
-    },
-  });
-}
-
-/**
  * Send a chat message
  */
 chatRoutes.post('/', async (c) => {
   const rawBody = await parseJsonBody(c);
-  const body = validateBody(chatMessageSchema, rawBody) as ChatRequest & {
-    provider?: string;
-    model?: string;
-    workspaceId?: string;
-  };
+  const body = validateBody(chatMessageSchema, rawBody) as ChatBody;
 
   // Idempotency: deduplicate retried requests via Idempotency-Key header.
   // Namespaced by userId in the repo so two users sending the same key value
@@ -406,320 +321,125 @@ chatRoutes.post('/', async (c) => {
   try {
     // The client left while its message was waiting: do not pay for an answer.
     if (c.req.raw.signal.aborted) return c.body(null);
-    return await runChatTurn({
-      c,
-      agent,
-      body,
-      provider,
-      model,
-      userContextWindow,
-      idempotencyKey,
-      lane,
-    });
+    return await runChatTurn(
+      { c, agent, body, provider, model, userContextWindow, idempotencyKey },
+      lane
+    );
   } finally {
     if (!lane.streaming) lane.release();
   }
 });
 
-/**
- * One chat turn on `agent`: load the conversation, prepare the prompt, run the
- * message pipeline and answer. The caller holds the agent's lane; a streamed
- * answer outlives this call, so it takes the lane over and releases it itself.
- */
-async function runChatTurn(params: {
+interface ChatTurn {
   c: Context;
-  agent: NonNullable<Awaited<ReturnType<typeof getAgent>>>;
-  body: ChatRequest & { provider?: string; model?: string; workspaceId?: string };
+  agent: ChatAgent;
+  body: ChatBody;
   provider: string;
   model: string;
   userContextWindow?: number;
   idempotencyKey?: string;
-  lane: { release: () => void; streaming: boolean };
-}): Promise<Response> {
-  const { c, agent, body, provider, model, userContextWindow, idempotencyKey, lane } = params;
+}
 
-  // Load conversation if specified
-  if (body.conversationId) {
-    // Capture agent's initial systemPrompt BEFORE any loadConversation switching.
-    // Without this, switching to a conversation without a stored systemPrompt causes
-    // identity drift — the rich OwnPilot prompt is replaced by a generic fallback.
-    const agentInitialPrompt = agent.getConversation().systemPrompt;
-
-    let loaded = agent.loadConversation(body.conversationId);
-
-    // DB fallback: if conversation exists in DB but not in agent memory
-    // (agent was reset/evicted), reconstruct it from database messages.
-    // Pattern reference: LibreChat BaseClient.loadHistory() + Chatwoot session_registry
-    if (!loaded) {
-      const chatRepo = new ChatRepository(LOCAL_OWNER_ID);
-      const dbData = await chatRepo.getConversationWithMessages(body.conversationId);
-      if (dbData) {
-        // Create conversation in agent memory with the ORIGINAL DB ID.
-        // FIX: fall back to agent's rich init prompt if DB stored NULL — otherwise
-        // ContextInjection middleware hits its generic "helpful AI assistant" fallback.
-        agent
-          .getMemory()
-          .createWithId(
-            dbData.conversation.id,
-            dbData.conversation.systemPrompt || agentInitialPrompt,
-            { restoredFromDb: true, restoredAt: new Date().toISOString() }
-          );
-        // This agent's prompt does not have the sections added below yet, even if
-        // the agent that held the conversation before did.
-        promptInitializedConversations.delete(dbData.conversation.id);
-        // Replay messages from DB into agent memory
-        restoreHistory(agent.getMemory(), dbData.conversation.id, dbData.messages);
-        // Now loadConversation should find it in memory
-        loaded = agent.loadConversation(body.conversationId);
-      }
-      if (!loaded) {
-        // Accept client-generated conversation IDs (multi-session pattern).
-        // The client pre-generates a UUID at createSession() time and sends it
-        // with the first message. This follows the industry-standard pattern
-        // used by NextChat, LobeChat, big-AGI, and Vercel AI SDK.
-        const source = body.conversationId.startsWith('sidebar-')
-          ? 'sidebar-chat'
-          : 'client-generated';
-        // FIX: use agent's rich init prompt instead of undefined so the new
-        // conversation inherits the configured OwnPilot identity + tool docs.
-        agent.getMemory().createWithId(body.conversationId, agentInitialPrompt, {
-          source,
-          createdAt: new Date().toISOString(),
-        });
-        loaded = agent.loadConversation(body.conversationId);
-        if (!loaded) {
-          return notFoundError(c, 'Conversation', body.conversationId);
-        }
-      }
-    }
+/**
+ * One chat turn: prepare the agent, run the message pipeline and answer. The
+ * caller holds the agent's lane; a streamed answer outlives this call, so it
+ * takes the lane over and releases it itself.
+ */
+async function runChatTurn(
+  turn: ChatTurn,
+  lane: { release: () => void; streaming: boolean }
+): Promise<Response> {
+  const { c, agent, body, provider, model } = turn;
+  if (!(await prepareTurn(agent, body, { provider, model }))) {
+    return notFoundError(c, 'Conversation', body.conversationId!);
   }
+  if (!body.stream) return answerTurn(turn);
+  lane.streaming = true;
+  return streamTurn(turn, lane.release);
+}
 
-  // ── System prompt initialization ──────────────────────────────────────────
-  const conversationId = agent.getConversation().id;
-  const isPromptInitialized = promptInitializedConversations.has(conversationId);
-  const chatUserId = LOCAL_OWNER_ID;
+/** Forward the MCP tool events of a CLI provider; returns the function that stops it. */
+function forwardMcpEvents(agent: ChatAgent, listener: (event: McpToolEvent) => void): () => void {
+  const correlationId = getCliCorrelationId(agent);
+  return correlationId ? onMcpToolEvents(correlationId, listener) : () => {};
+}
 
-  // Workspace — set on every request, but prompt section only on first.
-  // Path-only resolution: the full getOrCreateSessionWorkspace() computes
-  // size/fileCount via a recursive synchronous walk of the whole workspace
-  // tree, which would run on every message and block the event loop for a
-  // duration that grows with the session's file count. Only the directory is
-  // needed here.
-  const sessionId = body.workspaceId || body.conversationId || conversationId;
-  try {
-    const sessionWorkspacePath = getOrCreateSessionWorkspacePath(sessionId, body.agentId);
-    agent.setWorkspaceDir(sessionWorkspacePath);
-
-    if (!isPromptInitialized) {
-      const currentPrompt = agent.getConversation().systemPrompt || '';
-      const wsContext = getWorkspaceContext(sessionWorkspacePath);
-      const workspaceInfo = `\n\n## File Operations\nWorkspace: \`${wsContext.workspaceDir}\`. Use relative paths for new files.`;
-      if (!currentPrompt.includes(workspaceInfo)) {
-        const promptWithoutOldWs = currentPrompt.replace(
-          /\n\n## File Operations[\s\S]*?(?=\n\n## [^#]|$)/g,
-          ''
-        );
-        agent.updateSystemPrompt(promptWithoutOldWs + workspaceInfo);
-      }
-    }
-  } catch (err) {
-    log.warn(`Failed to create session workspace:`, err);
-  }
-
-  // Execution permissions — DB query only on first message or when hash differs
-  let execPermissions: ExecutionPermissions;
-  try {
-    execPermissions = await executionPermissionsRepo.get(chatUserId);
-  } catch (err) {
-    log.warn('[ExecSecurity] Failed to load permissions, using all-blocked defaults:', err);
-    execPermissions = { ...DEFAULT_EXECUTION_PERMISSIONS };
-  }
-  agent.setExecutionPermissions(execPermissions);
-
-  // Apply per-request tool call limit (0 = unlimited)
-  if (body.maxToolCalls !== undefined) {
-    agent.setMaxToolCalls(body.maxToolCalls);
-  }
-
-  const currentHash = execPermHash(execPermissions);
-  const previousHash = lastExecPermHash.get(chatUserId);
-  if (!isPromptInitialized || currentHash !== previousHash) {
-    boundedMapSet(lastExecPermHash, chatUserId, currentHash, 200);
-    const execSection = buildExecutionSystemPrompt(execPermissions);
-    const currentPrompt = agent.getConversation().systemPrompt || '';
-    if (!currentPrompt.includes(execSection)) {
-      const promptWithoutExec = currentPrompt.replace(
-        /\n\n## Code Execution[\s\S]*?(?=\n\n## [^#]|$)/g,
-        ''
-      );
-      agent.updateSystemPrompt(promptWithoutExec + execSection);
-      log.info(`[ExecSecurity] Updated execution context (enabled=${execPermissions.enabled})`);
-    }
-  }
-
-  // Tool catalog — system prompt, first message only
-  const chatMessage = body.message;
-  if (body.includeToolList && !isPromptInitialized) {
+function streamTurn(turn: ChatTurn, releaseLane: () => void): Response {
+  const { c, agent, body, provider, model } = turn;
+  return streamSSE(c, async (stream) => {
+    // A closed browser tab stops the model instead of paying for the rest.
+    const clientSignal = c.req.raw.signal;
+    const onAbort = () => agent.cancel();
+    clientSignal.addEventListener('abort', onAbort);
+    let stopMcpEvents = () => {};
     try {
-      const allToolDefs = agent.getAllToolDefinitions();
-      const catalog = await buildToolCatalog(allToolDefs);
-      if (catalog) {
-        const currentPrompt = agent.getConversation().systemPrompt || '';
-        if (
-          !currentPrompt.includes('## Active Custom Tools') &&
-          !currentPrompt.includes('## Custom Data Tables')
-        ) {
-          agent.updateSystemPrompt(currentPrompt + catalog);
-          log.info('Tool catalog injected into system prompt');
-        }
-      }
-    } catch (err) {
-      log.warn('Failed to build tool catalog:', err);
+      wireStreamApproval(agent, stream, LOCAL_OWNER_ID);
+      await processStreamingViaBus(getMessageBus(), stream, {
+        agent,
+        chatMessage: body.message,
+        body,
+        provider,
+        model,
+        userId: LOCAL_OWNER_ID,
+        agentId: body.agentId ?? `chat-${provider}`,
+        conversationId: agent.getConversation().id,
+        contextWindowOverride: turn.userContextWindow,
+        onStateReady: (state) => {
+          stopMcpEvents = forwardMcpEvents(agent, (event) => {
+            state.mcpToolEvents.push(toMcpTraceEvent(event));
+            void stream
+              .writeSSE({
+                data: JSON.stringify({
+                  type: event.type,
+                  tool: {
+                    id: `mcp-${event.toolName}-${Date.now()}`,
+                    name: event.toolName,
+                    ...(event.arguments && { arguments: event.arguments }),
+                  },
+                  ...(event.result && { result: event.result }),
+                  timestamp: event.timestamp,
+                }),
+                event: 'progress',
+              })
+              .catch((err: unknown) => {
+                log.warn(`[chat] MCP tool event SSE write failed: ${getErrorMessage(err)}`);
+              });
+          });
+        },
+      });
+    } finally {
+      clientSignal.removeEventListener('abort', onAbort);
+      stopMcpEvents();
+      clearTurnOverrides(agent);
+      releaseLane();
     }
-  }
+  });
+}
 
-  // Mark prompt as initialized for this conversation
-  if (!isPromptInitialized) {
-    boundedSetAdd(promptInitializedConversations, conversationId, 1000);
-  }
-
-  // ── Early persistence: create conversation in DB NOW so it appears in sidebar
-  // recents IMMEDIATELY (before AI responds). Without this, users who click
-  // "New Chat" before the response arrives lose the conversation from recents
-  // because the optimistic React entry is cleared and DB save hasn't happened.
-  // The later full save (saveStreamingChat/persistence middleware) is idempotent
-  // via getOrCreateConversation — it will find this row and add messages to it.
-  try {
-    const chatRepo = new ChatRepository(chatUserId);
-    const earlyConvId = body.conversationId || conversationId;
-    const attachmentMeta = toAttachmentMeta(body.attachments);
-    const earlyConv = await chatRepo.getOrCreateConversation(earlyConvId, {
-      title: truncate(chatMessage),
-      agentId: body.agentId,
-      agentName: body.agentId ? undefined : 'Chat',
-      provider,
-      model,
-    });
-    // Persist user message NOW so it survives even if AI stream fails/aborts.
-    // The later saveStreamingChat is idempotent — it won't duplicate this message.
-    await chatRepo.addMessage({
-      conversationId: earlyConv.id,
-      role: 'user',
-      content: chatMessage,
-      provider,
-      model,
-      ...(attachmentMeta?.length && { attachments: attachmentMeta }),
-    });
-    wsGateway.broadcast('chat:history:updated', {
-      conversationId: earlyConv.id,
-      title: earlyConv.title,
-      source: 'web',
-      messageCount: 1,
-    });
-  } catch (err) {
-    log.warn('Early conversation persist failed (non-fatal):', err);
-  }
-
-  // Handle streaming
-  if (body.stream) {
-    lane.streaming = true;
-    return streamSSE(c, async (stream) => {
-      // Propagate client disconnect to the provider so a closed browser tab
-      // stops the LLM stream instead of letting it run to natural completion
-      // and burn tokens.
-      const reqSignal = c.req.raw.signal;
-      const onAbort = () => {
-        agent.cancel();
-      };
-      reqSignal.addEventListener('abort', onAbort);
-
-      // MCP tool event forwarding for CLI providers
-      let unsubMcp: (() => void) | undefined;
-      try {
-        const conversationId = agent.getConversation().id;
-        const streamAgentId = body.agentId ?? `chat-${provider}`;
-        const streamUserId = LOCAL_OWNER_ID;
-        wireStreamApproval(agent, stream, streamUserId);
-
-        await processStreamingViaBus(getMessageBus(), stream, {
-          agent,
-          chatMessage,
-          body,
-          provider,
-          model,
-          userId: streamUserId,
-          agentId: streamAgentId,
-          conversationId,
-          contextWindowOverride: userContextWindow,
-          onStateReady: (state) => {
-            const cliCorrelationId = getCliCorrelationId(agent);
-            if (!cliCorrelationId) return;
-            unsubMcp = onMcpToolEvents(cliCorrelationId, (event) => {
-              state.mcpToolEvents.push(toMcpTraceEvent(event));
-              void stream
-                .writeSSE({
-                  data: JSON.stringify({
-                    type: event.type,
-                    tool: {
-                      id: `mcp-${event.toolName}-${Date.now()}`,
-                      name: event.toolName,
-                      ...(event.arguments && { arguments: event.arguments }),
-                    },
-                    ...(event.result && { result: event.result }),
-                    timestamp: event.timestamp,
-                  }),
-                  event: 'progress',
-                })
-                .catch((err: unknown) => {
-                  const msg = err instanceof Error ? err.message : String(err);
-                  log.warn(`[chat] MCP tool event SSE write failed: ${msg}`);
-                });
-            });
-          },
-        });
-      } finally {
-        reqSignal.removeEventListener('abort', onAbort);
-        unsubMcp?.();
-        agent.setRequestApproval(undefined);
-        agent.setExecutionPermissions(undefined);
-        agent.setMaxToolCalls(undefined);
-        lane.release();
-      }
-    });
-  }
-
-  // Non-streaming response
+async function answerTurn(turn: ChatTurn): Promise<Response> {
+  const { c, agent, body, provider, model, userContextWindow, idempotencyKey } = turn;
   const startTime = performance.now();
   const requestId = c.get('requestId') ?? crypto.randomUUID();
-  const agentId = body.agentId ?? `chat-${provider}`;
   const userId = LOCAL_OWNER_ID;
 
-  let busResult;
   const mcpToolEvents: Array<ReturnType<typeof toMcpTraceEvent>> = [];
-  let unsubMcp: (() => void) | undefined;
+  const stopMcpEvents = forwardMcpEvents(agent, (event) => {
+    mcpToolEvents.push(toMcpTraceEvent(event));
+  });
+  let busResult: MessageProcessingResult;
   try {
-    const cliCorrelationId = getCliCorrelationId(agent);
-    if (cliCorrelationId) {
-      unsubMcp = onMcpToolEvents(cliCorrelationId, (event) => {
-        mcpToolEvents.push(toMcpTraceEvent(event));
-      });
-    }
-    busResult = await processNonStreamingViaBus({
+    const { message, context } = toBusRequest({
       agent,
-      chatMessage,
+      chatMessage: body.message,
       body,
       provider,
       model,
       userId,
-      agentId,
-      requestId,
+      agentId: body.agentId ?? `chat-${provider}`,
       conversationId: body.conversationId ?? agent.getConversation().id,
     });
+    busResult = await getMessageBus().process(message, { context: { ...context, requestId } });
   } catch (busError) {
-    agent.setExecutionPermissions(undefined);
-    agent.setRequestApproval(undefined);
-    agent.setMaxToolCalls(undefined);
-    unsubMcp?.();
     return apiError(
       c,
       {
@@ -728,13 +448,10 @@ async function runChatTurn(params: {
       },
       500
     );
+  } finally {
+    stopMcpEvents();
+    clearTurnOverrides(agent);
   }
-
-  // Reset per-request overrides
-  agent.setExecutionPermissions(undefined);
-  agent.setRequestApproval(undefined);
-  agent.setMaxToolCalls(undefined);
-  unsubMcp?.();
 
   const processingTime = Math.round(performance.now() - startTime);
 
@@ -749,6 +466,11 @@ async function runChatTurn(params: {
   const conversation = agent.getConversation();
   const busUsage = busResult.response.metadata.tokens as
     { input: number; output: number; context?: number } | undefined;
+  const usage = busUsage && {
+    promptTokens: busUsage.input,
+    completionTokens: busUsage.output,
+    totalTokens: busUsage.input + busUsage.output,
+  };
   const { content: busMemStripped, memories: busMemories } = extractMemoriesFromResponse(
     busResult.response.content
   );
@@ -769,13 +491,7 @@ async function runChatTurn(params: {
     errors: busResult.warnings ?? [],
     events: [
       ...busResult.stages.map((s) => ({ type: 'stage', name: s })),
-      ...mcpToolEvents.map((event) => ({
-        type: event.type,
-        name: event.toolName,
-        arguments: event.arguments,
-        result: event.result,
-        timestamp: event.timestamp,
-      })),
+      ...mcpEventsForTrace(mcpToolEvents),
     ],
     routing: busResult.response.metadata.routing ?? undefined,
   };
@@ -792,13 +508,7 @@ async function runChatTurn(params: {
       assistantContent: busCleanContent,
       toolCalls: busToolCalls,
       trace: busTrace as Record<string, unknown>,
-      usage: busUsage
-        ? {
-            promptTokens: busUsage.input,
-            completionTokens: busUsage.output,
-            totalTokens: busUsage.input + busUsage.output,
-          }
-        : undefined,
+      usage,
       historyLength: body.historyLength,
       ipAddress: c.req.header('x-forwarded-for') || c.req.header('x-real-ip'),
       userAgent: c.req.header('user-agent'),
@@ -815,13 +525,7 @@ async function runChatTurn(params: {
     response: busCleanContent,
     model,
     toolCalls: busToolCalls,
-    usage: busUsage
-      ? {
-          promptTokens: busUsage.input,
-          completionTokens: busUsage.output,
-          totalTokens: busUsage.input + busUsage.output,
-        }
-      : undefined,
+    usage,
     finishReason: 'stop',
     // Use real prompt token count from the provider when available so the
     // UI context bar shows ground truth, not a char/4 estimate.

@@ -14,6 +14,7 @@ import { channelSessionsRepo } from '../db/repositories/channels/sessions.js';
 import { wsGateway } from '../ws/server.js';
 import { getLog } from './log.js';
 import { truncate } from '../utils/common.js';
+import { buildStreamTrace } from './chat/trace.js';
 import type { StreamState } from './streaming-types.js';
 import type { CreateConversationInput, Conversation } from '../db/repositories/chat/index.js';
 
@@ -259,51 +260,9 @@ export class ConversationService {
     state: StreamState,
     params: { provider: string; model: string; historyLength?: number; finishReason?: string }
   ): { trace: Record<string, unknown>; usage?: SaveChatParams['usage'] } {
-    const streamLatency = Math.round(performance.now() - state.startTime);
-    const mcpToolEvents = state.mcpToolEvents ?? [];
     const usage = state.runUsage ?? state.lastUsage;
     return {
-      trace: {
-        duration: streamLatency,
-        toolCalls: state.traceToolCalls.map((tc) => ({
-          name: tc.name,
-          arguments: tc.arguments,
-          result: tc.result,
-          success: tc.success,
-          duration: tc.duration,
-        })),
-        modelCalls: usage
-          ? [
-              {
-                provider: params.provider,
-                model: params.model,
-                inputTokens: usage.promptTokens,
-                outputTokens: usage.completionTokens,
-                tokens: usage.totalTokens,
-                duration: streamLatency,
-              },
-            ]
-          : [],
-        mcpToolEvents,
-        events: mcpToolEvents.map((event) => ({
-          type: event.type,
-          name: event.toolName,
-          arguments: event.arguments,
-          result: event.result,
-          timestamp: event.timestamp,
-        })),
-        request: {
-          provider: params.provider,
-          model: params.model,
-          endpoint: '/api/v1/chat',
-          messageCount: (params.historyLength ?? 0) + 1,
-          streaming: true,
-        },
-        response: {
-          status: 'success' as const,
-          finishReason: params.finishReason,
-        },
-      },
+      trace: buildStreamTrace(state, params),
       usage: usage
         ? {
             promptTokens: usage.promptTokens,

@@ -240,6 +240,38 @@ describe('MessageList', () => {
     expect(html).toContain('Tool Calls');
   });
 
+  it.each([
+    ['the same ids', 'first', 'second'],
+    ['other ids', 'x', 'y'],
+    ['no ids', undefined, undefined],
+  ])('shows the result of each of two calls of one tool, traced with %s', (_case, a, b) => {
+    const call = (id: string) => ({ id, name: 'search', arguments: { q: id } });
+    const html = renderToStaticMarkup(
+      <MessageList
+        messages={[
+          message({
+            toolCalls: [call('first'), call('second')],
+            trace: {
+              duration: 1,
+              toolCalls: [
+                { ...call('first'), id: a, success: true, duration: 111 },
+                { ...call('second'), id: b, success: false, duration: 222 },
+              ],
+              modelCalls: [],
+              autonomyChecks: [],
+              dbOperations: { reads: 0, writes: 0 },
+              memoryOps: { adds: 0, recalls: 0 },
+              triggersFired: [],
+              errors: [],
+              events: [],
+            },
+          }),
+        ]}
+      />
+    );
+    expect(html).toContain('1 failed');
+  });
+
   it('shows trace display when trace is present', () => {
     const html = renderToStaticMarkup(
       <MessageList

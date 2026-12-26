@@ -34,6 +34,7 @@ export interface StreamState {
   /** Usage of the whole run, once it has finished. */
   runUsage?: TokenUsage;
   traceToolCalls: Array<{
+    id: string;
     name: string;
     arguments?: Record<string, unknown>;
     result?: string;
@@ -43,15 +44,7 @@ export interface StreamState {
     reason?: string;
   }>;
   startTime: number;
-  /** Raw content before think-tag stripping (for think-tag state detection) */
-  rawContent: string;
-  /** Length of clean content already sent to the client */
-  sentContentLength: number;
-  /** Length of inline-<think> inner text already emitted as thinkingDelta */
-  sentThinkLength: number;
-  /** Model is currently producing thinking content */
-  isThinking: boolean;
-  /** Accumulated thinking content from extended thinking (Anthropic) */
+  /** All reasoning so far, from reasoning chunks and from <think> tags. */
   thinkingContent: string;
   mcpToolEvents: Array<{
     type: McpToolEvent['type'];

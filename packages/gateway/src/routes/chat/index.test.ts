@@ -70,6 +70,10 @@ const mockAgent = {
   getAllToolDefinitions: vi.fn(() => []),
 };
 
+vi.mock('../../services/agent/service.js', () => ({
+  getWorkspaceContext: vi.fn((workspaceDir: string) => ({ workspaceDir })),
+}));
+
 vi.mock('../agents/index.js', () => ({
   getAgent: vi.fn(),
   getCliCorrelationId: vi.fn(() => undefined),
@@ -1525,6 +1529,22 @@ describe('Chat Routes', () => {
       expect(data.meta.processingTime).toBeDefined();
     });
 
+    it('does not run in another conversation when the asked one cannot be opened', async () => {
+      mockAgent.loadConversation.mockReturnValueOnce(false).mockReturnValueOnce(false);
+      mockAgent.getMemory.mockReturnValueOnce({ createWithId: vi.fn() });
+      mockChatRepo.getConversationWithMessages.mockResolvedValueOnce(null);
+      mockBus.process.mockClear();
+
+      const res = await app.request('/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: 'Hello', conversationId: 'conv-x' }),
+      });
+
+      expect(res.status).toBe(404);
+      expect(mockBus.process).not.toHaveBeenCalled();
+    });
+
     it('sets the prompt up again for a conversation reloaded into another agent', async () => {
       // Set up earlier by an agent that has been evicted since
       promptInitializedConversations.add('conv-1');
@@ -1534,7 +1554,6 @@ describe('Chat Routes', () => {
         messages: [],
       });
       mockAgent.getMemory.mockReturnValueOnce({ createWithId: vi.fn() });
-      mockAgent.getMemory.mockReturnValueOnce({});
       mockAgent.updateSystemPrompt.mockClear();
 
       const res = await app.request('/chat', {

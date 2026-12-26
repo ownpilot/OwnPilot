@@ -60,6 +60,8 @@ export interface ToolCall {
 export interface TraceInfo {
   duration: number;
   toolCalls: Array<{
+    /** Missing in messages saved before 2026-12-26. */
+    id?: string;
     name: string;
     success: boolean;
     duration?: number;
