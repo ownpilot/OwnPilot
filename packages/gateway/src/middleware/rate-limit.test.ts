@@ -766,31 +766,35 @@ describe('createRateLimitMiddleware', () => {
   // -------------------------------------------------------------------------
 
   describe('store overflow', () => {
-    it('evicts oldest entry and admits new client when the store is at capacity', async () => {
-      vi.useFakeTimers();
-      const now = Date.now();
-      vi.setSystemTime(now);
+    it(
+      'evicts oldest entry and admits new client when the store is at capacity',
+      async () => {
+        vi.useFakeTimers();
+        const now = Date.now();
+        vi.setSystemTime(now);
 
-      const windowMs = 60_000;
-      const mw = createRateLimitMiddleware({ windowMs, maxRequests: 100 });
-      const app = new Hono();
-      app.use('*', mw);
-      app.get('/test', (c) => c.json({ ok: true }));
+        const windowMs = 60_000;
+        const mw = createRateLimitMiddleware({ windowMs, maxRequests: 100 });
+        const app = new Hono();
+        app.use('*', mw);
+        app.get('/test', (c) => c.json({ ok: true }));
 
-      // Fill the store with 10_000 unique IPs.
-      // We TRUST_PROXY=true so X-Forwarded-For keys are ip:<value>.
-      for (let i = 0; i < 10_000; i++) {
-        const ip = `10.${Math.floor(i / 65536) % 256}.${Math.floor(i / 256) % 256}.${i % 256}`;
-        await app.request('/test', { headers: { 'X-Forwarded-For': ip } });
-      }
+        // Fill the store with 10_000 unique IPs.
+        // We TRUST_PROXY=true so X-Forwarded-For keys are ip:<value>.
+        for (let i = 0; i < 10_000; i++) {
+          const ip = `10.${Math.floor(i / 65536) % 256}.${Math.floor(i / 256) % 256}.${i % 256}`;
+          await app.request('/test', { headers: { 'X-Forwarded-For': ip } });
+        }
 
-      // A brand-new IP must be admitted (oldest entry is evicted, not the new client rejected).
-      // This prevents DoS where an attacker fills the store to block all new legitimate IPs.
-      const res = await app.request('/test', {
-        headers: { 'X-Forwarded-For': '99.99.99.99' },
-      });
-      expect(res.status).toBe(200);
-    }, 60_000 /* generous timeout for 10k requests */);
+        // A brand-new IP must be admitted (oldest entry is evicted, not the new client rejected).
+        // This prevents DoS where an attacker fills the store to block all new legitimate IPs.
+        const res = await app.request('/test', {
+          headers: { 'X-Forwarded-For': '99.99.99.99' },
+        });
+        expect(res.status).toBe(200);
+      },
+      60_000 /* generous timeout for 10k requests */
+    );
 
     it('allows an existing client to continue when store is full', async () => {
       vi.useFakeTimers();
