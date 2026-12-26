@@ -17,7 +17,7 @@ type BillingType = 'pay-per-use' | 'subscription' | 'free';
 // Types
 // ============================================================================
 
-interface UserModelConfig {
+export interface UserModelConfig {
   id: string;
   userId: string;
   providerId: string;
@@ -516,19 +516,6 @@ export class ModelConfigsRepository extends BaseRepository {
       [userId]
     );
     return new Set(rows.map((r) => `${r.provider_id}/${r.model_id}`));
-  }
-
-  /**
-   * Get custom models only
-   */
-  async getCustomModels(userId: string = 'default'): Promise<UserModelConfig[]> {
-    const rows = await this.query<ModelConfigRow>(
-      `SELECT * FROM user_model_configs
-       WHERE user_id = $1 AND is_custom = true
-       ORDER BY provider_id, model_id`,
-      [userId]
-    );
-    return rows.map(rowToModelConfig);
   }
 
   // ==========================================================================

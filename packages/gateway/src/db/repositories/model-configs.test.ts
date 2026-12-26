@@ -358,35 +358,6 @@ describe('ModelConfigsRepository', () => {
     });
   });
 
-  describe('getCustomModels', () => {
-    it('should return only custom models', async () => {
-      const row = makeModelConfigRow({ is_custom: true });
-      mockAdapter.query.mockResolvedValueOnce([row]);
-
-      const result = await repo.getCustomModels();
-
-      expect(result).toHaveLength(1);
-      expect(result[0].isCustom).toBe(true);
-    });
-
-    it('should filter by is_custom = true', async () => {
-      mockAdapter.query.mockResolvedValueOnce([]);
-
-      await repo.getCustomModels();
-
-      const sql = mockAdapter.query.mock.calls[0]![0] as string;
-      expect(sql).toContain('is_custom = true');
-    });
-
-    it('should return empty array when no custom models', async () => {
-      mockAdapter.query.mockResolvedValueOnce([]);
-
-      const result = await repo.getCustomModels();
-
-      expect(result).toEqual([]);
-    });
-  });
-
   // =========================================================================
   // Custom Providers CRUD
   // =========================================================================

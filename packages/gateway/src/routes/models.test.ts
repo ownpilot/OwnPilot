@@ -74,7 +74,7 @@ const mockLocalProvidersRepo = {
 };
 
 vi.mock('./settings.js', () => ({
-  hasApiKey: vi.fn(async (provider: string) => provider === 'openai'),
+  getConfiguredProviderIds: vi.fn(async () => new Set(['openai'])),
 }));
 
 vi.mock('@ownpilot/core/agent', async (importOriginal) => {
@@ -206,6 +206,7 @@ describe('Models Routes', () => {
       mockLocalProvidersRepo.listProviders.mockResolvedValue([{ id: 'lmstudio', isEnabled: true }]);
       mockLocalProvidersRepo.listModels.mockResolvedValue([
         {
+          localProviderId: 'lmstudio',
           modelId: 'llama-3',
           displayName: 'Llama 3',
           isEnabled: true,

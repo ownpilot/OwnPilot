@@ -18,7 +18,6 @@ const mockModelConfigsRepo = {
   listModels: vi.fn(async () => []),
   getDisabledModelIds: vi.fn(async () => new Set<string>()),
   getProvider: vi.fn(async () => null),
-  getCustomModels: vi.fn(async () => []),
   listProviders: vi.fn(async () => []),
   upsertModel: vi.fn(async (input: Record<string, unknown>) => input),
 };

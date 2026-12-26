@@ -3,16 +3,14 @@
  */
 
 import { modelConfigsRepo, localProvidersRepo } from '../../db/repositories/index.js';
+import type { UserModelConfig } from '../../db/repositories/model-configs.js';
 import {
   getAllProviderConfigs,
-  getProviderConfig,
   getAllAggregatorProviders,
-  getAggregatorProvider,
-  isAggregatorProvider,
   type ModelCapability,
 } from '@ownpilot/core/agent';
 import { getDisabledProviderIds } from '../../services/app-settings.js';
-import { hasApiKey, getConfiguredProviderIds } from '../settings.js';
+import { getConfiguredProviderIds } from '../settings.js';
 
 // =============================================================================
 // Types
@@ -54,290 +52,225 @@ interface MergedProvider {
 // Helper Functions
 // =============================================================================
 
-/**
- * Check if a provider has an API key configured (in database or environment)
- */
-export async function isProviderConfigured(providerId: string): Promise<boolean> {
-  return await hasApiKey(providerId);
+/** Everything the lists are merged from. The catalog has hundreds of providers: never query per provider. */
+async function loadSources(userId: string) {
+  const [modelSettings, addedProviders, configured, localProviders, localModels] =
+    await Promise.all([
+      modelConfigsRepo.listModels(userId),
+      modelConfigsRepo.listProviders(userId),
+      getConfiguredProviderIds(),
+      localProvidersRepo.listProviders(userId),
+      localProvidersRepo.listModels(userId),
+    ]);
+  return {
+    modelSettings,
+    addedProviders,
+    addedById: new Map(addedProviders.map((p) => [p.providerId, p])),
+    configured,
+    localProviders,
+    localModels,
+  };
+}
+
+/** Configured first, then by name. */
+function sortConfiguredFirst<T extends { isConfigured: boolean }>(
+  items: T[],
+  name: (item: T) => string
+): T[] {
+  return items.sort((a, b) =>
+    a.isConfigured === b.isConfigured
+      ? name(a).localeCompare(name(b))
+      : Number(b.isConfigured) - Number(a.isConfigured)
+  );
+}
+
+type ModelDefaults = Omit<MergedModel, 'isCustom' | 'hasOverride'>;
+
+/** A model with the owner's settings on top. */
+function withSettings(model: ModelDefaults, settings: UserModelConfig | undefined): MergedModel {
+  return {
+    ...model,
+    displayName: settings?.displayName || model.displayName,
+    capabilities: settings?.capabilities?.length ? settings.capabilities : model.capabilities,
+    pricingInput: settings?.pricingInput ?? model.pricingInput,
+    pricingOutput: settings?.pricingOutput ?? model.pricingOutput,
+    contextWindow: settings?.contextWindow ?? model.contextWindow,
+    maxOutput: settings?.maxOutput ?? model.maxOutput,
+    isEnabled: model.isEnabled && settings?.isEnabled !== false,
+    isCustom: false,
+    hasOverride: settings !== undefined,
+  };
 }
 
 /**
- * Get merged models from all sources (builtin + aggregators + custom)
- * Includes ALL models, with isConfigured flag based on API key presence
+ * The models of all sources: catalog, enabled aggregators, models the owner
+ * added or discovered, and local providers. A model two sources have is listed
+ * once, from the first of them.
  */
 export async function getMergedModels(userId: string): Promise<MergedModel[]> {
-  const models: MergedModel[] = [];
-  const seenKeys = new Set<string>();
-  const [userConfigs, disabledSet, configuredProviders] = await Promise.all([
-    modelConfigsRepo.listModels(userId),
-    modelConfigsRepo.getDisabledModelIds(userId),
-    getConfiguredProviderIds(),
-  ]);
-  const userConfigMap = new Map(userConfigs.map((c) => [`${c.providerId}/${c.modelId}`, c]));
+  const { modelSettings, addedById, configured, localProviders, localModels } =
+    await loadSources(userId);
+  const settingsByKey = new Map(modelSettings.map((s) => [`${s.providerId}/${s.modelId}`, s]));
+  const models = new Map<string, MergedModel>();
+  const add = (model: ModelDefaults) => {
+    const key = `${model.providerId}/${model.modelId}`;
+    if (!models.has(key)) models.set(key, withSettings(model, settingsByKey.get(key)));
+  };
 
-  // 1. Built-in providers from models.dev (ALL providers)
-  const builtinProviders = getAllProviderConfigs();
-  for (const provider of builtinProviders) {
-    const configured = configuredProviders.has(provider.id);
-
+  const catalog = getAllProviderConfigs();
+  for (const provider of catalog) {
     for (const model of provider.models) {
-      const key = `${provider.id}/${model.id}`;
-      seenKeys.add(key);
-      const userConfig = userConfigMap.get(key);
-      const isDisabled = disabledSet.has(key);
-
-      models.push({
+      add({
         providerId: provider.id,
         providerName: provider.name,
         modelId: model.id,
-        displayName: userConfig?.displayName || model.name,
-        capabilities: userConfig?.capabilities?.length
-          ? userConfig.capabilities
-          : model.capabilities,
-        pricingInput: userConfig?.pricingInput ?? model.inputPrice,
-        pricingOutput: userConfig?.pricingOutput ?? model.outputPrice,
-        contextWindow: userConfig?.contextWindow ?? model.contextWindow,
-        maxOutput: userConfig?.maxOutput ?? model.maxOutput,
-        isEnabled: !isDisabled,
-        isCustom: false,
-        hasOverride: !!userConfig,
-        isConfigured: configured,
+        displayName: model.name,
+        capabilities: model.capabilities,
+        pricingInput: model.inputPrice,
+        pricingOutput: model.outputPrice,
+        contextWindow: model.contextWindow,
+        maxOutput: model.maxOutput,
+        isEnabled: true,
+        isConfigured: configured.has(provider.id),
         source: 'builtin',
       });
     }
   }
 
-  // 2. Aggregator providers (only if user has added them with API key)
   const aggregators = getAllAggregatorProviders();
-  for (const agg of aggregators) {
-    // Aggregators require explicit user addition
-    const userProvider = await modelConfigsRepo.getProvider(userId, agg.id);
-    if (!userProvider?.isEnabled) continue;
-
-    // Check if API key is configured (from batch-loaded set)
-    const configured = configuredProviders.has(agg.id);
-
-    for (const model of agg.defaultModels) {
-      const key = `${agg.id}/${model.id}`;
-      seenKeys.add(key);
-      const userConfig = userConfigMap.get(key);
-      const isDisabled = disabledSet.has(key);
-
-      models.push({
-        providerId: agg.id,
-        providerName: agg.name,
+  for (const aggregator of aggregators) {
+    if (!addedById.get(aggregator.id)?.isEnabled) continue;
+    for (const model of aggregator.defaultModels) {
+      add({
+        providerId: aggregator.id,
+        providerName: aggregator.name,
         modelId: model.id,
-        displayName: userConfig?.displayName || model.name,
-        capabilities: userConfig?.capabilities?.length
-          ? userConfig.capabilities
-          : model.capabilities,
-        pricingInput: userConfig?.pricingInput ?? model.pricingInput,
-        pricingOutput: userConfig?.pricingOutput ?? model.pricingOutput,
+        displayName: model.name,
+        capabilities: model.capabilities,
+        pricingInput: model.pricingInput,
+        pricingOutput: model.pricingOutput,
         pricingPerRequest: model.pricingPerRequest,
-        contextWindow: userConfig?.contextWindow ?? model.contextWindow,
-        maxOutput: userConfig?.maxOutput ?? model.maxOutput,
-        isEnabled: !isDisabled,
-        isCustom: false,
-        hasOverride: !!userConfig,
-        isConfigured: configured,
+        contextWindow: model.contextWindow,
+        maxOutput: model.maxOutput,
+        isEnabled: true,
+        isConfigured: configured.has(aggregator.id),
         source: 'aggregator',
       });
     }
   }
 
-  // 3. Custom models (user-added, including discovered models)
-  const customModels = await modelConfigsRepo.getCustomModels(userId);
-  for (const custom of customModels) {
-    // Avoid duplicates - skip if already in list
-    const key = `${custom.providerId}/${custom.modelId}`;
-    if (seenKeys.has(key)) continue;
-    seenKeys.add(key);
-
-    // Resolve provider display name from built-in, aggregator, or user provider
-    let resolvedProviderName = custom.providerId;
-    const builtinProv = getProviderConfig(custom.providerId);
-    if (builtinProv) {
-      resolvedProviderName = builtinProv.name;
-    } else {
-      const aggProv = isAggregatorProvider(custom.providerId)
-        ? getAggregatorProvider(custom.providerId)
-        : null;
-      if (aggProv) {
-        resolvedProviderName = aggProv.name;
-      } else {
-        const userProv = await modelConfigsRepo.getProvider(userId, custom.providerId);
-        if (userProv?.displayName) resolvedProviderName = userProv.displayName;
-      }
-    }
-
-    models.push({
-      providerId: custom.providerId,
-      providerName: resolvedProviderName,
-      modelId: custom.modelId,
-      displayName: custom.displayName || custom.modelId,
-      capabilities: custom.capabilities,
-      pricingInput: custom.pricingInput,
-      pricingOutput: custom.pricingOutput,
-      contextWindow: custom.contextWindow,
-      maxOutput: custom.maxOutput,
-      isEnabled: custom.isEnabled,
+  const providerNames = new Map([
+    ...[...addedById.values()].map((p) => [p.providerId, p.displayName] as const),
+    ...aggregators.map((p) => [p.id, p.name] as const),
+    ...catalog.map((p) => [p.id, p.name] as const),
+  ]);
+  for (const model of modelSettings) {
+    const key = `${model.providerId}/${model.modelId}`;
+    if (!model.isCustom || models.has(key)) continue;
+    models.set(key, {
+      providerId: model.providerId,
+      providerName: providerNames.get(model.providerId) || model.providerId,
+      modelId: model.modelId,
+      displayName: model.displayName || model.modelId,
+      capabilities: model.capabilities,
+      pricingInput: model.pricingInput,
+      pricingOutput: model.pricingOutput,
+      contextWindow: model.contextWindow,
+      maxOutput: model.maxOutput,
+      isEnabled: model.isEnabled,
       isCustom: true,
       hasOverride: true,
-      isConfigured: true, // Custom models are always "configured" by user
+      isConfigured: true, // the owner added it
       source: 'custom',
     });
   }
 
-  // 4. Local providers (LM Studio, Ollama, etc.)
-  const localProviders = await localProvidersRepo.listProviders(userId);
-  // Batch-load all local models at once (avoids N+1 per-provider queries)
-  const allLocalModels =
-    localProviders.length > 0 ? await localProvidersRepo.listModels(userId) : [];
-  const localModelsByProvider = new Map<string, typeof allLocalModels>();
-  for (const lm of allLocalModels) {
-    const list = localModelsByProvider.get(lm.localProviderId);
-    if (list) list.push(lm);
-    else localModelsByProvider.set(lm.localProviderId, [lm]);
-  }
-  for (const lp of localProviders) {
-    if (!lp.isEnabled) continue;
-    const localModels = localModelsByProvider.get(lp.id) ?? [];
-    for (const lm of localModels) {
-      // Skip duplicates (local provider ID + model ID)
-      const key = `${lp.id}/${lm.modelId}`;
-      if (seenKeys.has(key)) continue;
-      seenKeys.add(key);
-      const userConfig = userConfigMap.get(key);
-
-      // Disabled local models stay listed (as disabled) so they can be
-      // re-enabled here; AI Models edits are stored as user overrides.
-      models.push({
-        providerId: lp.id,
-        providerName: lp.name,
-        modelId: lm.modelId,
-        displayName: userConfig?.displayName || lm.displayName,
-        capabilities: userConfig?.capabilities?.length
-          ? userConfig.capabilities
-          : (lm.capabilities as ModelCapability[]),
-        pricingInput: userConfig?.pricingInput ?? 0,
-        pricingOutput: userConfig?.pricingOutput ?? 0,
-        contextWindow: userConfig?.contextWindow ?? lm.contextWindow,
-        maxOutput: userConfig?.maxOutput ?? lm.maxOutput,
-        isEnabled: lm.isEnabled && !disabledSet.has(key),
-        isCustom: false,
-        hasOverride: !!userConfig,
-        isConfigured: true, // local = always configured
-        source: 'local',
-      });
-    }
+  const enabledLocal = new Map(localProviders.filter((p) => p.isEnabled).map((p) => [p.id, p]));
+  for (const model of localModels) {
+    const provider = enabledLocal.get(model.localProviderId);
+    if (!provider) continue;
+    // A disabled local model stays listed, so that it can be enabled here again.
+    add({
+      providerId: provider.id,
+      providerName: provider.name,
+      modelId: model.modelId,
+      displayName: model.displayName,
+      capabilities: model.capabilities as ModelCapability[],
+      pricingInput: 0,
+      pricingOutput: 0,
+      contextWindow: model.contextWindow,
+      maxOutput: model.maxOutput,
+      isEnabled: model.isEnabled,
+      isConfigured: true,
+      source: 'local',
+    });
   }
 
-  // Sort: configured first, then by provider name
-  models.sort((a, b) => {
-    if (a.isConfigured !== b.isConfigured) return a.isConfigured ? -1 : 1;
-    return a.providerName.localeCompare(b.providerName);
-  });
-
-  return models;
+  return sortConfiguredFirst([...models.values()], (m) => m.providerName);
 }
 
-/**
- * Get merged providers from all sources (ALL providers with isConfigured flag)
- */
+/** The providers of all sources, also those without credentials. */
 export async function getMergedProviders(userId: string): Promise<MergedProvider[]> {
-  const providers: MergedProvider[] = [];
-  const customProviders = await modelConfigsRepo.listProviders(userId);
-  const customProviderMap = new Map(customProviders.map((p) => [p.providerId, p]));
-  const disabledProviders = await getDisabledProviderIds();
+  const [sources, disabledProviders] = await Promise.all([
+    loadSources(userId),
+    getDisabledProviderIds(),
+  ]);
+  const { modelSettings, addedProviders, addedById, configured, localProviders, localModels } =
+    sources;
+  const aggregators = getAllAggregatorProviders();
+  const aggregatorIds = new Set(aggregators.map((a) => a.id));
 
-  // 1. Built-in providers (ALL from models.dev)
-  const builtinProviders = getAllProviderConfigs();
-  for (const provider of builtinProviders) {
-    const configured = await isProviderConfigured(provider.id);
-    const userDisabled = disabledProviders.has(provider.id);
-
-    providers.push({
+  const providers: MergedProvider[] = [
+    ...getAllProviderConfigs().map((provider) => ({
       id: provider.id,
       name: provider.name,
-      type: 'builtin',
+      type: 'builtin' as const,
       apiBase: provider.baseUrl,
       apiKeyEnv: provider.apiKeyEnv,
-      isEnabled: !userDisabled,
-      isConfigured: configured,
+      isEnabled: !disabledProviders.has(provider.id),
+      isConfigured: configured.has(provider.id),
       modelCount: provider.models.length,
       docsUrl: provider.docsUrl,
-    });
-  }
+    })),
+    ...aggregators.map((aggregator) => {
+      const added = addedById.get(aggregator.id);
+      return {
+        id: aggregator.id,
+        name: added?.displayName || aggregator.name,
+        type: 'aggregator' as const,
+        apiBase: added?.apiBaseUrl || aggregator.apiBase,
+        apiKeyEnv: aggregator.apiKeyEnv,
+        apiKeySetting: added?.apiKeySetting,
+        isEnabled: added?.isEnabled ?? false,
+        isConfigured: configured.has(aggregator.id),
+        modelCount: aggregator.defaultModels.length,
+        description: aggregator.description,
+        docsUrl: aggregator.docsUrl,
+      };
+    }),
+    ...addedProviders
+      .filter((provider) => !aggregatorIds.has(provider.providerId))
+      .map((provider) => ({
+        id: provider.providerId,
+        name: provider.displayName,
+        type: 'custom' as const,
+        apiBase: provider.apiBaseUrl,
+        apiKeySetting: provider.apiKeySetting,
+        isEnabled: provider.isEnabled,
+        isConfigured: true,
+        modelCount: modelSettings.filter((m) => m.providerId === provider.providerId).length,
+      })),
+    ...localProviders.map((provider) => ({
+      id: provider.id,
+      name: provider.name,
+      type: 'local' as const,
+      apiBase: provider.baseUrl,
+      isEnabled: provider.isEnabled,
+      isConfigured: true,
+      modelCount: localModels.filter((m) => m.isEnabled && m.localProviderId === provider.id)
+        .length,
+    })),
+  ];
 
-  // 2. Aggregator providers (all, with enabled status if user has added them)
-  const aggregators = getAllAggregatorProviders();
-  for (const agg of aggregators) {
-    const customConfig = customProviderMap.get(agg.id);
-    const configured = await isProviderConfigured(agg.id);
-
-    providers.push({
-      id: agg.id,
-      name: customConfig?.displayName || agg.name,
-      type: 'aggregator',
-      apiBase: customConfig?.apiBaseUrl || agg.apiBase,
-      apiKeyEnv: agg.apiKeyEnv,
-      apiKeySetting: customConfig?.apiKeySetting,
-      isEnabled: customConfig?.isEnabled ?? false,
-      isConfigured: configured,
-      modelCount: agg.defaultModels.length,
-      description: agg.description,
-      docsUrl: agg.docsUrl,
-    });
-  }
-
-  // 3. Custom providers (not matching any aggregator)
-  for (const custom of customProviders) {
-    if (isAggregatorProvider(custom.providerId)) continue; // Already included
-
-    const modelCount = (await modelConfigsRepo.listModels(userId, custom.providerId)).length;
-    providers.push({
-      id: custom.providerId,
-      name: custom.displayName,
-      type: 'custom',
-      apiBase: custom.apiBaseUrl,
-      apiKeySetting: custom.apiKeySetting,
-      isEnabled: custom.isEnabled,
-      isConfigured: true, // Custom providers are configured by definition
-      modelCount,
-    });
-  }
-
-  // 4. Local providers (LM Studio, Ollama, etc.)
-  const localProviders = await localProvidersRepo.listProviders(userId);
-  // Batch-load all local models at once (avoids N+1 per-provider queries)
-  const allLocalModelsForProviders =
-    localProviders.length > 0 ? await localProvidersRepo.listModels(userId) : [];
-  const localModelCountByProvider = new Map<string, number>();
-  for (const lm of allLocalModelsForProviders) {
-    if (lm.isEnabled) {
-      localModelCountByProvider.set(
-        lm.localProviderId,
-        (localModelCountByProvider.get(lm.localProviderId) ?? 0) + 1
-      );
-    }
-  }
-  for (const lp of localProviders) {
-    providers.push({
-      id: lp.id,
-      name: lp.name,
-      type: 'local',
-      apiBase: lp.baseUrl,
-      isEnabled: lp.isEnabled,
-      isConfigured: true, // local = always configured
-      modelCount: localModelCountByProvider.get(lp.id) ?? 0,
-    });
-  }
-
-  // Sort: configured first, then by name
-  providers.sort((a, b) => {
-    if (a.isConfigured !== b.isConfigured) return a.isConfigured ? -1 : 1;
-    return a.name.localeCompare(b.name);
-  });
-
-  return providers;
+  return sortConfiguredFirst(providers, (p) => p.name);
 }

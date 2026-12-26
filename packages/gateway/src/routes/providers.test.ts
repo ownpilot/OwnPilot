@@ -41,8 +41,7 @@ vi.mock('../services/agent/cache.js', () => ({
 }));
 
 vi.mock('./settings.js', () => ({
-  hasApiKey: vi.fn(async () => false),
-  getApiKeySource: vi.fn(async () => null),
+  getConfiguredProviderIds: vi.fn(async () => new Set<string>()),
 }));
 
 const mockDetectCliChatProviders = vi.fn((): unknown[] => []);
@@ -102,7 +101,7 @@ vi.mock('@ownpilot/core/agent', async (importOriginal) => {
 
 // Import after mocks
 const { providersRoutes } = await import('./providers.js');
-const { getApiKeySource, hasApiKey: _hasApiKey } = await import('./settings.js');
+const { getConfiguredProviderIds } = await import('./settings.js');
 const { loadProviderConfig } = await import('@ownpilot/core/agent');
 
 // ---------------------------------------------------------------------------
@@ -146,7 +145,7 @@ describe('Providers Routes', () => {
     });
 
     it('includes configured status from API key source', async () => {
-      vi.mocked(getApiKeySource).mockResolvedValue('database');
+      vi.mocked(getConfiguredProviderIds).mockResolvedValueOnce(new Set(['openai']));
 
       const res = await app.request('/providers');
       const json = await res.json();
@@ -155,6 +154,15 @@ describe('Providers Routes', () => {
       expect(openai.isConfigured).toBe(true);
       expect(openai.configSource).toBe('database');
     });
+
+    it.each(['/providers/openai', '/providers/openai/models'])(
+      '%s says whether the provider has credentials',
+      async (path) => {
+        expect((await (await app.request(path)).json()).data.isConfigured).toBe(false);
+        vi.mocked(getConfiguredProviderIds).mockResolvedValueOnce(new Set(['openai']));
+        expect((await (await app.request(path)).json()).data.isConfigured).toBe(true);
+      }
+    );
 
     it('includes local providers', async () => {
       mockLocalProvidersRepo.listProviders.mockResolvedValue([
@@ -167,7 +175,12 @@ describe('Providers Routes', () => {
         },
       ]);
       mockLocalProvidersRepo.listModels.mockResolvedValue([
-        { modelId: 'llama2', displayName: 'Llama 2', isEnabled: true },
+        {
+          localProviderId: 'ollama-local',
+          modelId: 'llama2',
+          displayName: 'Llama 2',
+          isEnabled: true,
+        },
       ]);
 
       const res = await app.request('/providers');

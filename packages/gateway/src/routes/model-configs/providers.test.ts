@@ -19,7 +19,6 @@ const mockModelConfigsRepo = {
   listModels: vi.fn(async () => []),
   getDisabledModelIds: vi.fn(async () => new Set<string>()),
   getProvider: vi.fn(async () => null),
-  getCustomModels: vi.fn(async () => []),
   listProviders: vi.fn(async () => []),
   upsertModel: vi.fn(async (input: Record<string, unknown>) => input),
   upsertProvider: vi.fn(async (input: Record<string, unknown>) => ({ id: 'test', ...input })),
@@ -148,7 +147,6 @@ describe('Provider Routes', () => {
     mockModelConfigsRepo.listModels.mockResolvedValue([]);
     mockModelConfigsRepo.getDisabledModelIds.mockResolvedValue(new Set<string>());
     mockModelConfigsRepo.getProvider.mockResolvedValue(null);
-    mockModelConfigsRepo.getCustomModels.mockResolvedValue([]);
     mockModelConfigsRepo.listProviders.mockResolvedValue([]);
     mockLocalProvidersRepo.listProviders.mockResolvedValue([]);
     mockLocalProvidersRepo.listModels.mockResolvedValue([]);
@@ -423,10 +421,9 @@ describe('Provider Routes', () => {
     });
 
     it('marks aggregator as enabled when user has enabled it', async () => {
-      mockModelConfigsRepo.getProvider.mockImplementation(async (_uid: string, pid: string) => {
-        if (pid === 'openrouter') return { isEnabled: true };
-        return null;
-      });
+      mockModelConfigsRepo.listProviders.mockResolvedValueOnce([
+        { providerId: 'openrouter', isEnabled: true },
+      ]);
 
       const res = await app.request('/prov/providers/available');
       const json = await res.json();

@@ -8,7 +8,7 @@
 import { LOCAL_OWNER_ID } from '../config/defaults.js';
 import { Hono } from 'hono';
 import { getDisabledProviderIds } from '../services/app-settings.js';
-import { hasApiKey } from './settings.js';
+import { getConfiguredProviderIds } from './settings.js';
 import {
   getAllProviderConfigs,
   getProviderConfig,
@@ -130,9 +130,11 @@ app.get('/', async (c) => {
     : new Set<string>();
   const disabledProviders = enabledOnly ? await getDisabledProviderIds() : new Set<string>();
 
+  const withCredentials = await getConfiguredProviderIds();
+
   // Check all available providers
   for (const provider of availableProviders) {
-    if (!disabledProviders.has(provider) && (await hasApiKey(provider))) {
+    if (!disabledProviders.has(provider) && withCredentials.has(provider)) {
       configuredProviders.push(provider);
       let models = convertToModelInfo(provider);
 
@@ -146,7 +148,10 @@ app.get('/', async (c) => {
   }
 
   // Include models from local providers (LM Studio, Ollama, bridge-*, etc.)
-  const localProviders = await localProvidersRepo.listProviders();
+  const [localProviders, allLocalModels] = await Promise.all([
+    localProvidersRepo.listProviders(),
+    localProvidersRepo.listModels(),
+  ]);
   for (const lp of localProviders) {
     if (!lp.isEnabled) continue;
     configuredProviders.push(lp.id);
@@ -173,9 +178,8 @@ app.get('/', async (c) => {
       // Fall through to DB models if bridge is unreachable
     }
 
-    const localModels = await localProvidersRepo.listModels(undefined, lp.id);
-    for (const lm of localModels) {
-      if (!lm.isEnabled) continue;
+    for (const lm of allLocalModels) {
+      if (lm.localProviderId !== lp.id || !lm.isEnabled) continue;
       allModels.push({
         id: lm.modelId,
         name: lm.displayName || lm.modelId,
@@ -297,7 +301,7 @@ app.get('/:provider', async (c) => {
   }
 
   const models = convertToModelInfo(provider);
-  const isConfigured = hasApiKey(provider);
+  const isConfigured = (await getConfiguredProviderIds()).has(provider);
 
   return apiResponse(c, {
     provider,

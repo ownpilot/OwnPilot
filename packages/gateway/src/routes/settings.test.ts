@@ -504,11 +504,13 @@ describe('Settings Routes', () => {
         { key: 'api_key:openai', value: 'key1' },
         { key: 'api_key:anthropic', value: 'key2' },
       ]);
+      mockSettingsRepo.getByPrefix.mockResolvedValueOnce([
+        { key: 'provider_auth:github-copilot', value: '{}' },
+      ]);
 
       const result = await getConfiguredProviderIds();
 
-      expect(result).toContain('openai');
-      expect(result).toContain('anthropic');
+      expect([...result]).toEqual(['openai', 'anthropic', 'github-copilot']);
     });
 
     it('should test loadApiKeysToEnvironment', async () => {
@@ -764,30 +766,6 @@ describe('Settings Routes', () => {
       const result = await isDemoModeFromSettings();
 
       expect(result).toBe(true);
-    });
-  });
-
-  // ========================================================================
-  // getApiKeySource
-  // ========================================================================
-
-  describe('getApiKeySource', () => {
-    it('returns "database" when key exists', async () => {
-      const { getApiKeySource } = await import('./settings.js');
-      mockSettingsRepo.has.mockResolvedValueOnce(true);
-
-      const result = await getApiKeySource('openai');
-
-      expect(result).toBe('database');
-    });
-
-    it('returns null when key does not exist', async () => {
-      const { getApiKeySource } = await import('./settings.js');
-      mockSettingsRepo.has.mockResolvedValueOnce(false);
-
-      const result = await getApiKeySource('unknown');
-
-      expect(result).toBeNull();
     });
   });
 

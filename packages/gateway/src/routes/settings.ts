@@ -58,7 +58,6 @@ export {
   setDefaultModel,
   resolveDefaultProviderAndModel,
   isDemoModeFromSettings,
-  getApiKeySource,
   getSandboxSettings,
   setSandboxSetting,
   isSandboxEnabled,

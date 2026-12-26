@@ -66,12 +66,18 @@ export async function getApiKey(provider: string): Promise<string | undefined> {
 }
 
 /**
- * Get all configured provider IDs in one query (batch version of hasApiKey).
- * Returns a Set of provider IDs that have API keys configured.
+ * The providers with stored credentials, an API key or a login, in one query
+ * per kind. Use this instead of asking for each provider of the catalog.
  */
 export async function getConfiguredProviderIds(): Promise<Set<string>> {
-  const apiKeySettings = await settingsRepo.getByPrefix(API_KEY_PREFIX);
-  return new Set(apiKeySettings.map((s) => s.key.replace(API_KEY_PREFIX, '')));
+  const [apiKeys, logins] = await Promise.all([
+    settingsRepo.getByPrefix(API_KEY_PREFIX),
+    settingsRepo.getByPrefix(AUTH_PREFIX),
+  ]);
+  return new Set([
+    ...apiKeys.map((s) => s.key.slice(API_KEY_PREFIX.length)),
+    ...logins.map((s) => s.key.slice(AUTH_PREFIX.length)),
+  ]);
 }
 
 /**
@@ -89,15 +95,6 @@ export async function loadApiKeysToEnvironment(): Promise<void> {
       process.env[envVarName] = setting.value as string;
     }
   }
-}
-
-/**
- * Get the source of an API key.
- * Returns 'database' if key exists, null otherwise.
- */
-export async function getApiKeySource(provider: string): Promise<'database' | null> {
-  const key = `${API_KEY_PREFIX}${provider}`;
-  return (await settingsRepo.has(key)) ? 'database' : null;
 }
 
 /**
@@ -260,10 +257,9 @@ export async function getDefaultProvider(): Promise<string | null> {
   const localDefault = await localProvidersRepo.getDefault('default');
   if (localDefault?.isEnabled) return localDefault.id;
 
-  const apiKeySettings = await settingsRepo.getByPrefix(API_KEY_PREFIX);
-  const disabled = apiKeySettings.length > 0 ? await getDisabledProviderIds() : new Set();
-  const withKey = apiKeySettings.map((setting) => setting.key.replace(API_KEY_PREFIX, ''));
-  return withKey.find((id) => !disabled.has(id)) ?? null;
+  const configured = await getConfiguredProviderIds();
+  const disabled = configured.size > 0 ? await getDisabledProviderIds() : new Set();
+  return [...configured].find((id) => !disabled.has(id)) ?? null;
 }
 
 /**
@@ -333,8 +329,7 @@ export async function resolveDefaultProviderAndModel(
 
 /** Check if demo mode (no providers configured). */
 export async function isDemoModeFromSettings(): Promise<boolean> {
-  const apiKeySettings = await settingsRepo.getByPrefix(API_KEY_PREFIX);
-  if (apiKeySettings.length > 0) return false;
+  if ((await getConfiguredProviderIds()).size > 0) return false;
 
   const localProviders = await localProvidersRepo.listProviders();
   if (localProviders.some((p) => p.isEnabled)) return false;

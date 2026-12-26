@@ -10,33 +10,19 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const {
   mockListModels,
-  mockGetDisabledModelIds,
-  mockGetCustomModels,
-  mockGetProvider,
   mockListProviders: mockListProvidersModels,
   mockLocalListProviders,
   mockLocalListModels,
   mockGetAllProviderConfigs,
-  mockGetProviderConfig,
   mockGetAllAggregatorProviders,
-  mockGetAggregatorProvider,
-  mockIsAggregatorProvider,
-  mockHasApiKey,
   mockGetConfiguredProviderIds,
 } = vi.hoisted(() => ({
   mockListModels: vi.fn(),
-  mockGetDisabledModelIds: vi.fn(),
-  mockGetCustomModels: vi.fn(),
-  mockGetProvider: vi.fn(),
   mockListProviders: vi.fn(),
   mockLocalListProviders: vi.fn(),
   mockLocalListModels: vi.fn(),
   mockGetAllProviderConfigs: vi.fn(),
-  mockGetProviderConfig: vi.fn(),
   mockGetAllAggregatorProviders: vi.fn(),
-  mockGetAggregatorProvider: vi.fn(),
-  mockIsAggregatorProvider: vi.fn(),
-  mockHasApiKey: vi.fn(),
   mockGetConfiguredProviderIds: vi.fn(),
 }));
 
@@ -48,9 +34,6 @@ vi.mock('../../services/app-settings.js', () => ({
 vi.mock('../../db/repositories/index.js', () => ({
   modelConfigsRepo: {
     listModels: mockListModels,
-    getDisabledModelIds: mockGetDisabledModelIds,
-    getCustomModels: mockGetCustomModels,
-    getProvider: mockGetProvider,
     listProviders: mockListProvidersModels,
   },
   localProvidersRepo: {
@@ -61,18 +44,14 @@ vi.mock('../../db/repositories/index.js', () => ({
 
 vi.mock('@ownpilot/core/agent', () => ({
   getAllProviderConfigs: mockGetAllProviderConfigs,
-  getProviderConfig: mockGetProviderConfig,
   getAllAggregatorProviders: mockGetAllAggregatorProviders,
-  getAggregatorProvider: mockGetAggregatorProvider,
-  isAggregatorProvider: mockIsAggregatorProvider,
 }));
 
 vi.mock('../settings.js', () => ({
-  hasApiKey: mockHasApiKey,
   getConfiguredProviderIds: mockGetConfiguredProviderIds,
 }));
 
-import { getMergedModels, getMergedProviders, isProviderConfigured } from './shared.js';
+import { getMergedModels, getMergedProviders } from './shared.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -125,23 +104,6 @@ function makeAggregator(id: string, name: string) {
 }
 
 // ---------------------------------------------------------------------------
-// isProviderConfigured
-// ---------------------------------------------------------------------------
-
-describe('isProviderConfigured', () => {
-  it('returns true when hasApiKey returns true', async () => {
-    mockHasApiKey.mockResolvedValue(true);
-    expect(await isProviderConfigured('openai')).toBe(true);
-    expect(mockHasApiKey).toHaveBeenCalledWith('openai');
-  });
-
-  it('returns false when hasApiKey returns false', async () => {
-    mockHasApiKey.mockResolvedValue(false);
-    expect(await isProviderConfigured('anthropic')).toBe(false);
-  });
-});
-
-// ---------------------------------------------------------------------------
 // getMergedModels
 // ---------------------------------------------------------------------------
 
@@ -150,16 +112,12 @@ describe('getMergedModels', () => {
     vi.clearAllMocks();
     // Default: empty everywhere
     mockListModels.mockResolvedValue([]);
-    mockGetDisabledModelIds.mockResolvedValue(new Set());
     mockGetConfiguredProviderIds.mockResolvedValue(new Set());
     mockGetAllProviderConfigs.mockReturnValue([]);
     mockGetAllAggregatorProviders.mockReturnValue([]);
-    mockGetCustomModels.mockResolvedValue([]);
     mockLocalListProviders.mockResolvedValue([]);
     mockLocalListModels.mockResolvedValue([]);
-    mockGetProvider.mockResolvedValue(null);
-    mockGetProviderConfig.mockReturnValue(null);
-    mockIsAggregatorProvider.mockReturnValue(false);
+    mockListProvidersModels.mockResolvedValue([]);
   });
 
   it('returns empty array when no providers or models', async () => {
@@ -191,7 +149,9 @@ describe('getMergedModels', () => {
 
   it('marks disabled models correctly', async () => {
     mockGetAllProviderConfigs.mockReturnValue([makeBuiltinProvider('openai', 'OpenAI')]);
-    mockGetDisabledModelIds.mockResolvedValue(new Set(['openai/openai-model-1']));
+    mockListModels.mockResolvedValue([
+      { providerId: 'openai', modelId: 'openai-model-1', isEnabled: false },
+    ]);
     const result = await getMergedModels('user-1');
     expect(result[0].isEnabled).toBe(false);
   });
@@ -217,7 +177,7 @@ describe('getMergedModels', () => {
   it('includes aggregator models when provider is enabled', async () => {
     const agg = makeAggregator('openrouter', 'OpenRouter');
     mockGetAllAggregatorProviders.mockReturnValue([agg]);
-    mockGetProvider.mockResolvedValue({ isEnabled: true });
+    mockListProvidersModels.mockResolvedValue([{ providerId: 'openrouter', isEnabled: true }]);
     mockGetConfiguredProviderIds.mockResolvedValue(new Set(['openrouter']));
 
     const result = await getMergedModels('user-1');
@@ -228,7 +188,7 @@ describe('getMergedModels', () => {
   it('skips aggregator models when provider is not enabled', async () => {
     const agg = makeAggregator('openrouter', 'OpenRouter');
     mockGetAllAggregatorProviders.mockReturnValue([agg]);
-    mockGetProvider.mockResolvedValue({ isEnabled: false });
+    mockListProvidersModels.mockResolvedValue([{ providerId: 'openrouter', isEnabled: false }]);
 
     const result = await getMergedModels('user-1');
     expect(result.filter((m) => m.source === 'aggregator')).toHaveLength(0);
@@ -237,15 +197,15 @@ describe('getMergedModels', () => {
   it('skips aggregator models when no user provider record', async () => {
     const agg = makeAggregator('openrouter', 'OpenRouter');
     mockGetAllAggregatorProviders.mockReturnValue([agg]);
-    mockGetProvider.mockResolvedValue(null);
 
     const result = await getMergedModels('user-1');
     expect(result.filter((m) => m.source === 'aggregator')).toHaveLength(0);
   });
 
   it('includes custom models', async () => {
-    mockGetCustomModels.mockResolvedValue([
+    mockListModels.mockResolvedValue([
       {
+        isCustom: true,
         providerId: 'my-provider',
         modelId: 'my-model',
         displayName: 'My Model',
@@ -268,8 +228,9 @@ describe('getMergedModels', () => {
         { id: 'gpt-4', name: 'GPT-4', capabilities: ['chat'], inputPrice: 10, outputPrice: 30 },
       ]),
     ]);
-    mockGetCustomModels.mockResolvedValue([
+    mockListModels.mockResolvedValue([
       {
+        isCustom: true,
         providerId: 'openai',
         modelId: 'gpt-4',
         displayName: 'GPT-4 Duplicate',
@@ -283,9 +244,10 @@ describe('getMergedModels', () => {
   });
 
   it('resolves custom model provider name from builtin', async () => {
-    mockGetProviderConfig.mockReturnValue({ id: 'openai', name: 'OpenAI (Builtin)' });
-    mockGetCustomModels.mockResolvedValue([
+    mockGetAllProviderConfigs.mockReturnValue([makeBuiltinProvider('openai', 'OpenAI (Builtin)')]);
+    mockListModels.mockResolvedValue([
       {
+        isCustom: true,
         providerId: 'openai',
         modelId: 'custom-gpt',
         displayName: 'Custom GPT',
@@ -341,8 +303,8 @@ describe('getMergedModels', () => {
       lm('phi', false),
       lm('plain'),
     ]);
-    mockGetDisabledModelIds.mockResolvedValue(new Set(['ollama/llama3']));
     mockListModels.mockResolvedValue([
+      { providerId: 'ollama', modelId: 'llama3', isEnabled: false },
       {
         providerId: 'ollama',
         modelId: 'qwen',
@@ -414,10 +376,9 @@ describe('getMergedProviders', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockListProvidersModels.mockResolvedValue([]);
+    mockGetConfiguredProviderIds.mockResolvedValue(new Set());
     mockGetAllProviderConfigs.mockReturnValue([]);
     mockGetAllAggregatorProviders.mockReturnValue([]);
-    mockIsAggregatorProvider.mockReturnValue(false);
-    mockHasApiKey.mockResolvedValue(false);
     mockListModels.mockResolvedValue([]);
     mockLocalListProviders.mockResolvedValue([]);
     mockLocalListModels.mockResolvedValue([]);
@@ -434,9 +395,9 @@ describe('getMergedProviders', () => {
     expect(result.some((p) => p.id === 'openai' && p.type === 'builtin')).toBe(true);
   });
 
-  it('marks builtin provider as configured when hasApiKey returns true', async () => {
+  it('marks builtin provider as configured when it has credentials', async () => {
     mockGetAllProviderConfigs.mockReturnValue([makeBuiltinProvider('openai', 'OpenAI')]);
-    mockHasApiKey.mockResolvedValue(true);
+    mockGetConfiguredProviderIds.mockResolvedValue(new Set(['openai']));
     const result = await getMergedProviders('user-1');
     expect(result.find((p) => p.id === 'openai')?.isConfigured).toBe(true);
   });
@@ -481,7 +442,6 @@ describe('getMergedProviders', () => {
   });
 
   it('includes custom providers (not aggregator)', async () => {
-    mockIsAggregatorProvider.mockReturnValue(false);
     mockListProvidersModels.mockResolvedValue([
       {
         providerId: 'my-custom',
@@ -498,7 +458,6 @@ describe('getMergedProviders', () => {
   });
 
   it('skips custom provider that is an aggregator', async () => {
-    mockIsAggregatorProvider.mockImplementation((id: string) => id === 'openrouter');
     mockListProvidersModels.mockResolvedValue([
       { providerId: 'openrouter', isEnabled: true, displayName: 'OpenRouter', apiBaseUrl: '' },
     ]);
@@ -530,10 +489,31 @@ describe('getMergedProviders', () => {
       makeBuiltinProvider('anthropic', 'Anthropic'),
       makeBuiltinProvider('openai', 'OpenAI'),
     ]);
-    mockHasApiKey.mockImplementation((id: string) => id === 'openai');
+    mockGetConfiguredProviderIds.mockResolvedValue(new Set(['openai']));
     const result = await getMergedProviders('user-1');
     const openaiIdx = result.findIndex((p) => p.id === 'openai');
     const anthropicIdx = result.findIndex((p) => p.id === 'anthropic');
     expect(openaiIdx).toBeLessThan(anthropicIdx);
   });
+});
+
+it('asks the database the same number of times for one provider as for many', async () => {
+  const lists = [
+    mockListModels,
+    mockListProvidersModels,
+    mockGetConfiguredProviderIds,
+    mockLocalListProviders,
+    mockLocalListModels,
+  ];
+  lists.forEach((list) => list.mockResolvedValue([]));
+  mockGetConfiguredProviderIds.mockResolvedValue(new Set());
+  const ids = ['a', 'b', 'c'];
+  mockGetAllProviderConfigs.mockReturnValue(ids.map((id) => makeBuiltinProvider(id, id)));
+  mockGetAllAggregatorProviders.mockReturnValue(ids.map((id) => makeAggregator(`agg-${id}`, id)));
+
+  for (const read of [getMergedModels, getMergedProviders]) {
+    lists.forEach((list) => list.mockClear());
+    await read('user-1');
+    lists.forEach((list) => expect(list).toHaveBeenCalledOnce());
+  }
 });

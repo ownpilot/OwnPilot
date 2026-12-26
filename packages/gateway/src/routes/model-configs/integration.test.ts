@@ -18,7 +18,6 @@ const mockModelConfigsRepo = {
   listModels: vi.fn(async () => []),
   getDisabledModelIds: vi.fn(async () => new Set<string>()),
   getProvider: vi.fn(async () => null),
-  getCustomModels: vi.fn(async () => []),
   listProviders: vi.fn(async () => []),
   upsertModel: vi.fn(async (input: Record<string, unknown>) => input),
   upsertProvider: vi.fn(async (input: Record<string, unknown>) => input),
@@ -176,7 +175,6 @@ describe('Model Configs Routes', () => {
     mockModelConfigsRepo.listModels.mockResolvedValue([]);
     mockModelConfigsRepo.getDisabledModelIds.mockResolvedValue(new Set<string>());
     mockModelConfigsRepo.getProvider.mockResolvedValue(null);
-    mockModelConfigsRepo.getCustomModels.mockResolvedValue([]);
     mockModelConfigsRepo.listProviders.mockResolvedValue([]);
     mockLocalProvidersRepo.listProviders.mockResolvedValue([]);
     mockLocalProvidersRepo.listModels.mockResolvedValue([]);
@@ -249,7 +247,9 @@ describe('Model Configs Routes', () => {
     });
 
     it('respects disabled model IDs', async () => {
-      mockModelConfigsRepo.getDisabledModelIds.mockResolvedValue(new Set(['openai/gpt-4']));
+      mockModelConfigsRepo.listModels.mockResolvedValue([
+        { providerId: 'openai', modelId: 'gpt-4', isEnabled: false },
+      ]);
 
       const res = await app.request('/models?enabled=true');
       const json = await res.json();
@@ -258,10 +258,9 @@ describe('Model Configs Routes', () => {
     });
 
     it('includes aggregator models when user has enabled the provider', async () => {
-      mockModelConfigsRepo.getProvider.mockImplementation(async (_uid: string, pid: string) => {
-        if (pid === 'openrouter') return { isEnabled: true };
-        return null;
-      });
+      mockModelConfigsRepo.listProviders.mockResolvedValue([
+        { providerId: 'openrouter', isEnabled: true },
+      ]);
 
       const res = await app.request('/models');
       const json = await res.json();
@@ -272,10 +271,11 @@ describe('Model Configs Routes', () => {
     });
 
     it('includes custom models', async () => {
-      mockModelConfigsRepo.getCustomModels.mockResolvedValue([
+      mockModelConfigsRepo.listModels.mockResolvedValue([
         {
           providerId: 'custom-provider',
           modelId: 'my-model',
+          isCustom: true,
           displayName: 'My Custom Model',
           capabilities: ['chat'],
           isEnabled: true,
@@ -749,7 +749,7 @@ describe('Model Configs Routes', () => {
 
   describe('DELETE /models/:provider/:model', () => {
     it('deletes a custom model', async () => {
-      mockModelConfigsRepo.getCustomModels.mockResolvedValue([
+      mockModelConfigsRepo.listModels.mockResolvedValue([
         {
           providerId: 'custom',
           modelId: 'my-model',
@@ -760,7 +760,7 @@ describe('Model Configs Routes', () => {
       ]);
 
       // Need the model to be in custom source to avoid "cannot delete builtin" error
-      // Since getCustomModels returns it, it will appear as source=custom
+      // Since listModels returns it as custom, it will appear as source=custom
       // But we also need it to not appear in builtin list, so use a different provider
       const res = await app.request('/models/custom/my-model', { method: 'DELETE' });
 

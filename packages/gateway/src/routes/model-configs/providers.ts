@@ -13,14 +13,11 @@ import {
   type UpdateProviderInput,
 } from '../../db/repositories/index.js';
 import {
-  getAllProviderConfigs,
   getProviderConfig,
-  getAllAggregatorProviders,
   getAggregatorProvider,
   isAggregatorProvider,
   type ModelCapability,
 } from '@ownpilot/core/agent';
-import { getDisabledProviderIds } from '../../services/app-settings.js';
 import { getApiKey } from '../settings.js';
 import { getProviderEndpoint } from '../../services/provider/connection.js';
 import { safeFetch } from '../../utils/safe-fetch.js';
@@ -35,7 +32,7 @@ import {
   notFoundError,
 } from '../helpers.js';
 import { wsGateway } from '../../ws/server.js';
-import { getMergedModels, getMergedProviders, isProviderConfigured } from './shared.js';
+import { getMergedModels, getMergedProviders } from './shared.js';
 
 const log = getLog('ModelConfigs');
 
@@ -67,68 +64,12 @@ providerRoutes.get('/providers/list', async (c) => {
  */
 providerRoutes.get('/providers/available', async (c) => {
   const userId = LOCAL_OWNER_ID;
-  const disabledProviders = await getDisabledProviderIds();
-
-  interface AvailableProvider {
-    id: string;
-    name: string;
-    type: 'builtin' | 'aggregator';
-    description?: string;
-    apiBase?: string;
-    apiKeyEnv: string;
-    docsUrl?: string;
-    modelCount: number;
-    isEnabled: boolean;
-    isConfigured: boolean;
-  }
-
-  const available: AvailableProvider[] = [];
-
-  // 1. Built-in providers from models.dev (ALL providers)
-  const builtinProviders = getAllProviderConfigs();
-  for (const provider of builtinProviders) {
-    const configured = await isProviderConfigured(provider.id);
-    const userDisabled = disabledProviders.has(provider.id);
-
-    available.push({
-      id: provider.id,
-      name: provider.name,
-      type: 'builtin',
-      apiBase: provider.baseUrl,
-      apiKeyEnv: provider.apiKeyEnv,
-      docsUrl: provider.docsUrl,
-      modelCount: provider.models.length,
-      isEnabled: !userDisabled,
-      isConfigured: configured,
-    });
-  }
-
-  // 2. Aggregator providers
-  const aggregators = getAllAggregatorProviders();
-  for (const agg of aggregators) {
-    const userProvider = await modelConfigsRepo.getProvider(userId, agg.id);
-    const configured = await isProviderConfigured(agg.id);
-
-    available.push({
-      id: agg.id,
-      name: agg.name,
-      type: 'aggregator',
-      description: agg.description,
-      apiBase: agg.apiBase,
-      apiKeyEnv: agg.apiKeyEnv,
-      docsUrl: agg.docsUrl,
-      modelCount: agg.defaultModels.length,
-      isEnabled: userProvider?.isEnabled ?? false,
-      isConfigured: configured,
-    });
-  }
-
-  // Sort: configured first, then enabled, then by name
-  available.sort((a, b) => {
-    if (a.isConfigured !== b.isConfigured) return a.isConfigured ? -1 : 1;
-    if (a.isEnabled !== b.isEnabled) return a.isEnabled ? -1 : 1;
-    return a.name.localeCompare(b.name);
-  });
+  const available = (await getMergedProviders(userId))
+    .filter((p) => p.type === 'builtin' || p.type === 'aggregator')
+    .sort(
+      (a, b) =>
+        Number(b.isConfigured) - Number(a.isConfigured) || Number(b.isEnabled) - Number(a.isEnabled)
+    );
 
   return apiResponse(c, available);
 });

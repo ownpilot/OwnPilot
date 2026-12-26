@@ -55,6 +55,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The model and provider lists open without a pause**: they asked the database once per provider, and started a process for each AI command-line tool, which stopped the whole gateway for about a second.
+- **Providers you added yourself, and aggregators, are reached at their own address**; their models were offered but could not be used.
+- **A provider you signed in to counts as configured**, and three provider endpoints no longer report every provider as configured.
 - **Event data no longer overrides what a trigger is configured to do**: a field of the trigger's action, such as the workflow or tool to run, wins over a field of the same name in the event.
 - **A trigger fired by hand does not run twice at the same time**.
 - **Approvals**: a remembered approval no longer covers an action at the highest risk, and a blocked action stays blocked when it is also in the allowed list.

@@ -18,7 +18,7 @@ import {
   getErrorMessage,
   parseJsonBody,
 } from './helpers.js';
-import { hasApiKey, getApiKeySource } from './settings.js';
+import { getConfiguredProviderIds } from './settings.js';
 import { modelConfigsRepo } from '../db/repositories/model-configs.js';
 import { localProvidersRepo } from '../db/repositories/index.js';
 import { detectCliChatProviders } from '../services/cli/chat-provider.js';
@@ -236,20 +236,20 @@ app.get('/', async (c) => {
   const userId = LOCAL_OWNER_ID;
   const providerIds = getProviderIds();
 
-  // Get all user overrides at once for efficiency
-  const userOverrides = await modelConfigsRepo.listUserProviderConfigs(userId);
+  const [userOverrides, configuredProviders] = await Promise.all([
+    modelConfigsRepo.listUserProviderConfigs(userId),
+    getConfiguredProviderIds(),
+  ]);
   const overrideMap = new Map(userOverrides.map((o) => [o.providerId, o]));
 
-  // Build provider list with async API key checks
-  const providerPromises = providerIds.map(async (id) => {
+  const providersWithNulls = providerIds.map((id) => {
     const config = loadProviderConfig(id);
     if (!config) return null;
 
     // Get UI metadata
     const uiMeta = PROVIDER_UI_METADATA[config.id] ?? DEFAULT_UI_METADATA;
 
-    // Await the async function properly
-    const configSource = await getApiKeySource(config.id);
+    const isConfigured = configuredProviders.has(config.id);
 
     // Get user override if exists
     const override = overrideMap.get(id);
@@ -265,7 +265,7 @@ app.get('/', async (c) => {
       docsUrl: config.docsUrl,
       features: config.features,
       modelCount: config.models.length,
-      isConfigured: configSource !== null,
+      isConfigured,
       // Is provider enabled (default: true, can be disabled by user)
       isEnabled: override?.isEnabled !== false,
       // Has user override
@@ -274,15 +274,13 @@ app.get('/', async (c) => {
       billingType: override?.billingType ?? 'pay-per-use',
       subscriptionCostUsd: override?.subscriptionCostUsd,
       subscriptionPlan: override?.subscriptionPlan,
-      // Configuration source: 'database' = set via UI, 'environment' = set via env var
-      configSource,
+      configSource: isConfigured ? ('database' as const) : null,
       // UI metadata
       color: uiMeta.color,
       apiKeyPlaceholder: uiMeta.apiKeyPlaceholder,
     };
   });
 
-  const providersWithNulls = await Promise.all(providerPromises);
   const providers = providersWithNulls.filter((p): p is NonNullable<typeof p> => p !== null);
 
   // Include local providers (LM Studio, Ollama, etc.)
@@ -293,10 +291,12 @@ app.get('/', async (c) => {
     vllm: '#f97316',
     custom: '#666666',
   };
-  const dbLocalProviders = await localProvidersRepo.listProviders();
+  const [dbLocalProviders, allLocalModels] = await Promise.all([
+    localProvidersRepo.listProviders(),
+    localProvidersRepo.listModels(),
+  ]);
   for (const lp of dbLocalProviders) {
     if (!lp.isEnabled) continue;
-    const localModels = await localProvidersRepo.listModels(undefined, lp.id);
     providers.push({
       id: lp.id,
       name: lp.name,
@@ -311,7 +311,7 @@ app.get('/', async (c) => {
         jsonMode: true,
         systemMessage: true,
       },
-      modelCount: localModels.length,
+      modelCount: allLocalModels.filter((m) => m.localProviderId === lp.id).length,
       isConfigured: true,
       isEnabled: true,
       hasOverride: false,
@@ -447,7 +447,7 @@ app.get('/:id', async (c) => {
     // Effective baseUrl (user override > base config)
     baseUrl: override?.baseUrl || config.baseUrl,
     apiKeyEnv: override?.apiKeyEnv || config.apiKeyEnv,
-    isConfigured: hasApiKey(config.id),
+    isConfigured: (await getConfiguredProviderIds()).has(config.id),
     isEnabled: override?.isEnabled !== false,
     hasOverride: !!override,
     // Include user override details if present
@@ -475,7 +475,7 @@ app.get('/:id', async (c) => {
 /**
  * GET /providers/:id/models - Get models for a provider
  */
-app.get('/:id/models', (c) => {
+app.get('/:id/models', async (c) => {
   const id = c.req.param('id');
 
   // Check CLI chat providers first (cli-claude, cli-codex, cli-gemini)
@@ -504,7 +504,7 @@ app.get('/:id/models', (c) => {
     provider: config.id,
     providerName: config.name,
     models: config.models,
-    isConfigured: hasApiKey(config.id),
+    isConfigured: (await getConfiguredProviderIds()).has(config.id),
   });
 });
 
