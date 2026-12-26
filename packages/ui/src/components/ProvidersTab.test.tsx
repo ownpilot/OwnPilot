@@ -124,6 +124,31 @@ describe('provider activation ownership', () => {
     });
   });
 
+  it('sends null for a cleared subscription cost, so that the server clears it', async () => {
+    api.getConfig.mockResolvedValue({
+      userOverride: {
+        billingType: 'subscription',
+        subscriptionCostUsd: 20,
+        subscriptionPlan: 'Pro',
+      },
+      baseConfig: {},
+    });
+    api.updateConfig.mockResolvedValue({});
+    const container = render(<ProvidersTab />);
+    await flushAsyncUpdates();
+    await click(editButton(container, 'OpenAI'));
+    const cost = container.querySelector<HTMLInputElement>('input[type="number"]')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(cost, '');
+      cost.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await click(button(container, 'Save Changes'));
+    expect(api.updateConfig).toHaveBeenCalledWith(
+      'openai',
+      expect.objectContaining({ subscriptionCostUsd: null, subscriptionPlan: 'Pro' })
+    );
+  });
+
   it('keeps ordinary disable and enable requests working', async () => {
     const container = await mount();
     await click(toggle(container, 'OpenAI'));

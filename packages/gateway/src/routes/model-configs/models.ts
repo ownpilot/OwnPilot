@@ -212,10 +212,10 @@ modelRoutes.put('/:provider/:model', async (c) => {
 
     // Create or update override
     const config = await modelConfigsRepo.upsertModel({
+      ...body,
       userId,
       providerId,
       modelId,
-      ...body,
       isCustom: existingModel.isCustom,
     });
     if (existingModel.source === 'local' && typeof body.isEnabled === 'boolean') {

@@ -187,7 +187,9 @@ export function ProvidersTab() {
         notes: editForm.notes,
         billingType: editForm.billingType,
         subscriptionCostUsd:
-          editForm.billingType === 'subscription' ? editForm.subscriptionCostUsd : undefined,
+          editForm.billingType === 'subscription'
+            ? (editForm.subscriptionCostUsd ?? null)
+            : undefined,
         subscriptionPlan:
           editForm.billingType === 'subscription' ? (editForm.subscriptionPlan ?? '') : undefined,
       });

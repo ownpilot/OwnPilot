@@ -82,6 +82,18 @@ function makeUserProviderConfigRow(overrides: Record<string, unknown> = {}) {
   };
 }
 
+/** The columns the last INSERT … ON CONFLICT wrote, and the ones it updates on conflict. */
+function lastUpsert() {
+  const [sql, params] = mockAdapter.queryOne.mock.calls.at(-1)! as unknown as [string, unknown[]];
+  const [, table, columns] = /INSERT INTO (\w+) \(([^)]*)\)/.exec(sql)!;
+  return {
+    table,
+    key: /ON CONFLICT \(([^)]*)\)/.exec(sql)![1],
+    values: Object.fromEntries(columns!.split(', ').map((column, i) => [column, params[i]])),
+    updated: [...sql.matchAll(/(\w+) = EXCLUDED\.\1/g)].map((m) => m[1]),
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
@@ -233,12 +245,7 @@ describe('ModelConfigsRepository', () => {
   });
 
   describe('upsertModel', () => {
-    it('should insert a new model config when none exists', async () => {
-      // getModel returns null (no existing)
-      mockAdapter.queryOne.mockResolvedValueOnce(null);
-      // execute insert
-      mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
-      // getModel after insert
+    it('writes the given values in one statement and returns the row', async () => {
       mockAdapter.queryOne.mockResolvedValueOnce(makeModelConfigRow());
 
       const result = await repo.upsertModel({
@@ -246,171 +253,57 @@ describe('ModelConfigsRepository', () => {
         modelId: 'gpt-4',
         displayName: 'GPT-4',
         capabilities: ['chat', 'code'],
-        pricingInput: 30,
-        pricingOutput: 60,
-      });
-
-      expect(result.modelId).toBe('gpt-4');
-      expect(mockAdapter.execute).toHaveBeenCalledOnce();
-      const sql = mockAdapter.execute.mock.calls[0]![0] as string;
-      expect(sql).toContain('INSERT INTO user_model_configs');
-    });
-
-    it('should update an existing model config', async () => {
-      // getModel returns existing
-      mockAdapter.queryOne.mockResolvedValueOnce(makeModelConfigRow());
-      // execute update
-      mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
-      // getModel after update
-      mockAdapter.queryOne.mockResolvedValueOnce(
-        makeModelConfigRow({ display_name: 'Updated GPT-4' })
-      );
-
-      const result = await repo.upsertModel({
-        providerId: 'openai',
-        modelId: 'gpt-4',
-        displayName: 'Updated GPT-4',
-      });
-
-      expect(result.displayName).toBe('Updated GPT-4');
-      const sql = mockAdapter.execute.mock.calls[0]![0] as string;
-      expect(sql).toContain('UPDATE user_model_configs');
-    });
-
-    it('should use default userId when not provided', async () => {
-      mockAdapter.queryOne.mockResolvedValueOnce(null);
-      mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
-      mockAdapter.queryOne.mockResolvedValueOnce(makeModelConfigRow());
-
-      await repo.upsertModel({ providerId: 'openai', modelId: 'gpt-4' });
-
-      const params = mockAdapter.execute.mock.calls[0]![1] as unknown[];
-      expect(params[1]).toBe('default');
-    });
-
-    it('should throw when getModel returns null after insert', async () => {
-      mockAdapter.queryOne.mockResolvedValueOnce(null); // no existing
-      mockAdapter.execute.mockResolvedValueOnce({ changes: 1 }); // insert
-      mockAdapter.queryOne.mockResolvedValueOnce(null); // getModel fails
-
-      await expect(repo.upsertModel({ providerId: 'openai', modelId: 'gpt-4' })).rejects.toThrow(
-        'Failed to upsert model config'
-      );
-    });
-
-    it('should throw when getModel returns null after update', async () => {
-      mockAdapter.queryOne.mockResolvedValueOnce(makeModelConfigRow()); // existing found
-      mockAdapter.execute.mockResolvedValueOnce({ changes: 1 }); // update
-      mockAdapter.queryOne.mockResolvedValueOnce(null); // getModel fails
-
-      await expect(repo.upsertModel({ providerId: 'openai', modelId: 'gpt-4' })).rejects.toThrow(
-        'Failed to upsert model config'
-      );
-    });
-
-    it('should serialize capabilities and config as JSON', async () => {
-      mockAdapter.queryOne.mockResolvedValueOnce(null);
-      mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
-      mockAdapter.queryOne.mockResolvedValueOnce(makeModelConfigRow());
-
-      await repo.upsertModel({
-        providerId: 'openai',
-        modelId: 'gpt-4',
-        capabilities: ['chat', 'vision'],
+        pricingInput: 0,
+        isEnabled: false,
         config: { temperature: 0.5 },
       });
 
-      const params = mockAdapter.execute.mock.calls[0]![1] as unknown[];
-      expect(params[5]).toBe('["chat","vision"]');
-      expect(params[12]).toBe('{"temperature":0.5}');
+      expect(result.modelId).toBe('gpt-4');
+      expect(mockAdapter.queryOne).toHaveBeenCalledOnce();
+      const { table, key, values } = lastUpsert();
+      expect(table).toBe('user_model_configs');
+      expect(key).toBe('user_id, provider_id, model_id');
+      expect(values).toMatchObject({
+        user_id: 'default',
+        provider_id: 'openai',
+        model_id: 'gpt-4',
+        display_name: 'GPT-4',
+        capabilities: '["chat","code"]',
+        pricing_input: 0,
+        is_enabled: false,
+        config: '{"temperature":0.5}',
+      });
     });
 
-    it('should default capabilities to empty array and config to empty object', async () => {
+    it('leaves an omitted value alone and clears one that is null', async () => {
+      mockAdapter.queryOne.mockResolvedValueOnce(makeModelConfigRow());
+
+      await repo.upsertModel({ providerId: 'openai', modelId: 'gpt-4', contextWindow: null });
+
+      const { values, updated } = lastUpsert();
+      expect(updated).toEqual(['context_window', 'updated_at']);
+      expect(values.context_window).toBeNull();
+      expect(values).not.toHaveProperty('max_output');
+      // the column defaults apply on insert
+      expect(values).not.toHaveProperty('capabilities');
+      expect(values).not.toHaveProperty('is_enabled');
+    });
+
+    it('sets id, creation time and isCustom only when the row is created', async () => {
+      mockAdapter.queryOne.mockResolvedValueOnce(makeModelConfigRow());
+
+      await repo.upsertModel({ providerId: 'openai', modelId: 'gpt-4', isCustom: true });
+
+      const { values, updated } = lastUpsert();
+      expect(values).toMatchObject({ id: expect.any(String), is_custom: true });
+      expect(updated).toEqual(['updated_at']);
+    });
+
+    it('throws when no row comes back', async () => {
       mockAdapter.queryOne.mockResolvedValueOnce(null);
-      mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
-      mockAdapter.queryOne.mockResolvedValueOnce(
-        makeModelConfigRow({ capabilities: '[]', config: '{}' })
+      await expect(repo.upsertModel({ providerId: 'openai', modelId: 'gpt-4' })).rejects.toThrow(
+        'Failed to save'
       );
-
-      await repo.upsertModel({ providerId: 'openai', modelId: 'gpt-4' });
-
-      const params = mockAdapter.execute.mock.calls[0]![1] as unknown[];
-      expect(params[5]).toBe('[]');
-      expect(params[12]).toBe('{}');
-    });
-
-    it('should default isEnabled to true and isCustom to false', async () => {
-      mockAdapter.queryOne.mockResolvedValueOnce(null);
-      mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
-      mockAdapter.queryOne.mockResolvedValueOnce(makeModelConfigRow());
-
-      await repo.upsertModel({ providerId: 'openai', modelId: 'gpt-4' });
-
-      const params = mockAdapter.execute.mock.calls[0]![1] as unknown[];
-      // isEnabled !== false => true (index 10)
-      expect(params[10]).toBe(true);
-      // isCustom || false => false (index 11)
-      expect(params[11]).toBe(false);
-    });
-  });
-
-  describe('updateModel', () => {
-    it('should update and return the updated model config', async () => {
-      // getModel existing
-      mockAdapter.queryOne.mockResolvedValueOnce(makeModelConfigRow());
-      // execute
-      mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
-      // getModel after update
-      mockAdapter.queryOne.mockResolvedValueOnce(makeModelConfigRow({ display_name: 'New Name' }));
-
-      const result = await repo.updateModel('default', 'openai', 'gpt-4', {
-        displayName: 'New Name',
-      });
-
-      expect(result).not.toBeNull();
-      expect(result!.displayName).toBe('New Name');
-    });
-
-    it('should return null if model does not exist', async () => {
-      mockAdapter.queryOne.mockResolvedValueOnce(null);
-
-      const result = await repo.updateModel('default', 'openai', 'gpt-4', {
-        displayName: 'x',
-      });
-
-      expect(result).toBeNull();
-      expect(mockAdapter.execute).not.toHaveBeenCalled();
-    });
-
-    it('should pass COALESCE values for partial updates', async () => {
-      mockAdapter.queryOne.mockResolvedValueOnce(makeModelConfigRow());
-      mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
-      mockAdapter.queryOne.mockResolvedValueOnce(makeModelConfigRow());
-
-      await repo.updateModel('default', 'openai', 'gpt-4', {
-        pricingInput: 50,
-      });
-
-      const sql = mockAdapter.execute.mock.calls[0]![0] as string;
-      expect(sql).toContain('COALESCE');
-      const params = mockAdapter.execute.mock.calls[0]![1] as unknown[];
-      // pricingInput is at index 2
-      expect(params[2]).toBe(50);
-    });
-
-    it('should serialize capabilities and config when provided', async () => {
-      mockAdapter.queryOne.mockResolvedValueOnce(makeModelConfigRow());
-      mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
-      mockAdapter.queryOne.mockResolvedValueOnce(makeModelConfigRow());
-
-      await repo.updateModel('default', 'openai', 'gpt-4', {
-        capabilities: ['chat'],
-        config: { k: 'v' },
-      });
-
-      const params = mockAdapter.execute.mock.calls[0]![1] as unknown[];
-      expect(params[1]).toBe('["chat"]');
-      expect(params[7]).toBe('{"k":"v"}');
     });
   });
 
@@ -443,70 +336,6 @@ describe('ModelConfigsRepository', () => {
       expect(sql).toContain('model_id = $3');
       const params = mockAdapter.execute.mock.calls[0]![1] as unknown[];
       expect(params).toEqual(['user-1', 'anthropic', 'claude-3']);
-    });
-  });
-
-  describe('toggleModel', () => {
-    it('should update is_enabled and return true', async () => {
-      mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
-
-      const result = await repo.toggleModel('default', 'openai', 'gpt-4', false);
-
-      expect(result).toBe(true);
-      const params = mockAdapter.execute.mock.calls[0]![1] as unknown[];
-      expect(params[0]).toBe(false);
-    });
-
-    it('should return false when model not found', async () => {
-      mockAdapter.execute.mockResolvedValueOnce({ changes: 0 });
-
-      const result = await repo.toggleModel('default', 'openai', 'nonexistent', true);
-
-      expect(result).toBe(false);
-    });
-  });
-
-  describe('getEnabledModelIds', () => {
-    it('should return a Set of "provider/model" strings', async () => {
-      mockAdapter.query.mockResolvedValueOnce([
-        { provider_id: 'openai', model_id: 'gpt-4' },
-        { provider_id: 'anthropic', model_id: 'claude-3' },
-      ]);
-
-      const result = await repo.getEnabledModelIds();
-
-      expect(result).toBeInstanceOf(Set);
-      expect(result.has('openai/gpt-4')).toBe(true);
-      expect(result.has('anthropic/claude-3')).toBe(true);
-      expect(result.size).toBe(2);
-    });
-
-    it('should return empty Set when no enabled models', async () => {
-      mockAdapter.query.mockResolvedValueOnce([]);
-
-      const result = await repo.getEnabledModelIds();
-
-      expect(result.size).toBe(0);
-    });
-
-    it('should filter by is_enabled = true', async () => {
-      mockAdapter.query.mockResolvedValueOnce([]);
-
-      await repo.getEnabledModelIds('user-1');
-
-      const sql = mockAdapter.query.mock.calls[0]![0] as string;
-      expect(sql).toContain('is_enabled = true');
-      const params = mockAdapter.query.mock.calls[0]![1] as unknown[];
-      expect(params).toEqual(['user-1']);
-    });
-
-    it('should use default userId', async () => {
-      mockAdapter.query.mockResolvedValueOnce([]);
-
-      await repo.getEnabledModelIds();
-
-      const params = mockAdapter.query.mock.calls[0]![1] as unknown[];
-      expect(params).toEqual(['default']);
     });
   });
 
@@ -634,137 +463,78 @@ describe('ModelConfigsRepository', () => {
   });
 
   describe('upsertProvider', () => {
-    it('should insert a new provider when none exists', async () => {
-      // getProvider returns null
-      mockAdapter.queryOne.mockResolvedValueOnce(null);
-      // execute insert
-      mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
-      // getProvider after insert
+    it('writes the given values in one statement and returns the row', async () => {
       mockAdapter.queryOne.mockResolvedValueOnce(makeCustomProviderRow());
 
       const result = await repo.upsertProvider({
         providerId: 'together-ai',
         displayName: 'Together AI',
         apiBaseUrl: 'https://api.together.xyz/v1',
+        config: { key: 'value' },
       });
 
       expect(result.providerId).toBe('together-ai');
-      const sql = mockAdapter.execute.mock.calls[0]![0] as string;
-      expect(sql).toContain('INSERT INTO custom_providers');
-    });
-
-    it('should update an existing provider', async () => {
-      // getProvider returns existing
-      mockAdapter.queryOne.mockResolvedValueOnce(makeCustomProviderRow());
-      // execute update
-      mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
-      // getProvider after update
-      mockAdapter.queryOne.mockResolvedValueOnce(
-        makeCustomProviderRow({ display_name: 'Updated' })
-      );
-
-      const result = await repo.upsertProvider({
-        providerId: 'together-ai',
-        displayName: 'Updated',
+      expect(mockAdapter.queryOne).toHaveBeenCalledOnce();
+      const { table, key, values, updated } = lastUpsert();
+      expect(table).toBe('custom_providers');
+      expect(key).toBe('user_id, provider_id');
+      expect(values).toMatchObject({
+        user_id: 'default',
+        display_name: 'Together AI',
+        api_base_url: 'https://api.together.xyz/v1',
+        config: '{"key":"value"}',
       });
-
-      expect(result.displayName).toBe('Updated');
-      const sql = mockAdapter.execute.mock.calls[0]![0] as string;
-      expect(sql).toContain('UPDATE custom_providers');
+      expect(updated).toEqual(['display_name', 'api_base_url', 'config', 'updated_at']);
     });
 
-    it('should throw when getProvider returns null after insert', async () => {
-      mockAdapter.queryOne.mockResolvedValueOnce(null); // no existing
-      mockAdapter.execute.mockResolvedValueOnce({ changes: 1 }); // insert
-      mockAdapter.queryOne.mockResolvedValueOnce(null); // getProvider fails
-
-      await expect(repo.upsertProvider({ providerId: 'x', displayName: 'X' })).rejects.toThrow(
-        'Failed to upsert provider'
-      );
-    });
-
-    it('should default providerType to openai_compatible', async () => {
-      mockAdapter.queryOne.mockResolvedValueOnce(null);
-      mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
-      mockAdapter.queryOne.mockResolvedValueOnce(makeCustomProviderRow());
-
-      await repo.upsertProvider({ providerId: 'test', displayName: 'Test' });
-
-      const params = mockAdapter.execute.mock.calls[0]![1] as unknown[];
-      expect(params[6]).toBe('openai_compatible');
-    });
-
-    it('should default isEnabled to true', async () => {
-      mockAdapter.queryOne.mockResolvedValueOnce(null);
-      mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
-      mockAdapter.queryOne.mockResolvedValueOnce(makeCustomProviderRow());
-
-      await repo.upsertProvider({ providerId: 'test', displayName: 'Test' });
-
-      const params = mockAdapter.execute.mock.calls[0]![1] as unknown[];
-      expect(params[7]).toBe(true);
-    });
-
-    it('should serialize config as JSON', async () => {
-      mockAdapter.queryOne.mockResolvedValueOnce(null);
-      mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
+    it('never writes an empty value to a column that needs one', async () => {
       mockAdapter.queryOne.mockResolvedValueOnce(makeCustomProviderRow());
 
       await repo.upsertProvider({
         providerId: 'test',
         displayName: 'Test',
-        config: { key: 'value' },
+        providerType: '' as never,
+        billingType: null as never,
+        isEnabled: null as never,
       });
 
-      const params = mockAdapter.execute.mock.calls[0]![1] as unknown[];
-      expect(params[12]).toBe('{"key":"value"}');
+      expect(lastUpsert().updated).toEqual(['display_name', 'updated_at']);
     });
   });
 
   describe('updateProvider', () => {
-    it('should update and return the provider', async () => {
-      mockAdapter.queryOne.mockResolvedValueOnce(makeCustomProviderRow());
-      mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
+    it('updates only the given values and returns the provider', async () => {
       mockAdapter.queryOne.mockResolvedValueOnce(
         makeCustomProviderRow({ display_name: 'Renamed' })
       );
 
       const result = await repo.updateProvider('default', 'together-ai', {
         displayName: 'Renamed',
-      });
-
-      expect(result).not.toBeNull();
-      expect(result!.displayName).toBe('Renamed');
-    });
-
-    it('should return null if provider does not exist', async () => {
-      mockAdapter.queryOne.mockResolvedValueOnce(null);
-
-      const result = await repo.updateProvider('default', 'missing', {
-        displayName: 'x',
-      });
-
-      expect(result).toBeNull();
-      expect(mockAdapter.execute).not.toHaveBeenCalled();
-    });
-
-    // Regression (F961): billing fields in the update input were silently dropped.
-    it('should write billing fields', async () => {
-      mockAdapter.queryOne.mockResolvedValueOnce(makeCustomProviderRow());
-      mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
-      mockAdapter.queryOne.mockResolvedValueOnce(makeCustomProviderRow());
-
-      await repo.updateProvider('default', 'together-ai', {
         billingType: 'subscription',
         subscriptionCostUsd: 9,
-        subscriptionPlan: 'Pro',
-        billingNotes: 'n',
+        billingNotes: null,
       });
 
-      const [sql, params] = mockAdapter.execute.mock.calls[0]! as [string, unknown[]];
-      expect(sql).toContain('billing_type = COALESCE($10, billing_type)');
-      expect(sql).toContain('billing_notes = COALESCE($13, billing_notes)');
-      expect(params.slice(9)).toEqual(['subscription', 9, 'Pro', 'n']);
+      expect(result!.displayName).toBe('Renamed');
+      const [sql, params] = mockAdapter.queryOne.mock.calls[0]! as unknown as [string, unknown[]];
+      expect(sql).toContain('UPDATE custom_providers SET');
+      expect(sql).toContain(
+        'display_name = $3, billing_type = $4, subscription_cost_usd = $5, billing_notes = $6, updated_at = $7'
+      );
+      expect(params).toEqual([
+        'default',
+        'together-ai',
+        'Renamed',
+        'subscription',
+        9,
+        null,
+        expect.any(String),
+      ]);
+    });
+
+    it('returns null if the provider does not exist', async () => {
+      mockAdapter.queryOne.mockResolvedValueOnce(null);
+      expect(await repo.updateProvider('default', 'missing', { displayName: 'x' })).toBeNull();
     });
   });
 
@@ -797,45 +567,15 @@ describe('ModelConfigsRepository', () => {
   });
 
   describe('toggleProvider', () => {
-    it('should toggle provider enabled status', async () => {
-      mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
+    it('reports whether there was a provider to switch', async () => {
+      mockAdapter.queryOne.mockResolvedValueOnce(makeCustomProviderRow({ is_enabled: false }));
+      expect(await repo.toggleProvider('default', 'together-ai', false)).toBe(true);
+      const [sql, params] = mockAdapter.queryOne.mock.calls[0]! as unknown as [string, unknown[]];
+      expect(sql).toContain('is_enabled = $3');
+      expect(params[2]).toBe(false);
 
-      const result = await repo.toggleProvider('default', 'together-ai', false);
-
-      expect(result).toBe(true);
-      const params = mockAdapter.execute.mock.calls[0]![1] as unknown[];
-      expect(params[0]).toBe(false);
-    });
-
-    it('should return false when provider not found', async () => {
-      mockAdapter.execute.mockResolvedValueOnce({ changes: 0 });
-
-      const result = await repo.toggleProvider('default', 'missing', true);
-
-      expect(result).toBe(false);
-    });
-  });
-
-  describe('getEnabledProviderIds', () => {
-    it('should return a Set of enabled provider IDs', async () => {
-      mockAdapter.query.mockResolvedValueOnce([
-        { provider_id: 'together-ai' },
-        { provider_id: 'fal-ai' },
-      ]);
-
-      const result = await repo.getEnabledProviderIds();
-
-      expect(result).toBeInstanceOf(Set);
-      expect(result.has('together-ai')).toBe(true);
-      expect(result.has('fal-ai')).toBe(true);
-    });
-
-    it('should return empty Set when none enabled', async () => {
-      mockAdapter.query.mockResolvedValueOnce([]);
-
-      const result = await repo.getEnabledProviderIds();
-
-      expect(result.size).toBe(0);
+      mockAdapter.queryOne.mockResolvedValueOnce(null);
+      expect(await repo.toggleProvider('default', 'missing', true)).toBe(false);
     });
   });
 
@@ -902,144 +642,31 @@ describe('ModelConfigsRepository', () => {
   });
 
   describe('upsertUserProviderConfig', () => {
-    it('should insert when no existing config', async () => {
-      mockAdapter.queryOne.mockResolvedValueOnce(null); // no existing
-      mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
+    // Regression (F961): billing edits from PUT /providers/:id/config were never written.
+    it('writes the given values in one statement and returns the row', async () => {
       mockAdapter.queryOne.mockResolvedValueOnce(makeUserProviderConfigRow());
 
       const result = await repo.upsertUserProviderConfig({
         providerId: 'openai',
-        baseUrl: 'https://custom.openai.example.com',
+        baseUrl: '',
+        billingType: 'subscription',
+        subscriptionCostUsd: null,
+        subscriptionPlan: 'Plus',
       });
 
       expect(result.providerId).toBe('openai');
-      const sql = mockAdapter.execute.mock.calls[0]![0] as string;
-      expect(sql).toContain('INSERT INTO user_provider_configs');
-    });
-
-    it('should update when existing config found', async () => {
-      mockAdapter.queryOne.mockResolvedValueOnce(makeUserProviderConfigRow());
-      mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
-      mockAdapter.queryOne.mockResolvedValueOnce(
-        makeUserProviderConfigRow({ base_url: 'https://new.url' })
-      );
-
-      const result = await repo.upsertUserProviderConfig({
-        providerId: 'openai',
-        baseUrl: 'https://new.url',
+      expect(mockAdapter.queryOne).toHaveBeenCalledOnce();
+      const { table, key, values, updated } = lastUpsert();
+      expect(table).toBe('user_provider_configs');
+      expect(key).toBe('user_id, provider_id');
+      expect(values).toMatchObject({
+        user_id: 'default',
+        base_url: '',
+        billing_type: 'subscription',
+        subscription_cost_usd: null,
+        subscription_plan: 'Plus',
       });
-
-      expect(result.baseUrl).toBe('https://new.url');
-      const sql = mockAdapter.execute.mock.calls[0]![0] as string;
-      expect(sql).toContain('UPDATE user_provider_configs');
-    });
-
-    it('should throw when config not found after upsert', async () => {
-      mockAdapter.queryOne.mockResolvedValueOnce(null);
-      mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
-      mockAdapter.queryOne.mockResolvedValueOnce(null);
-
-      await expect(repo.upsertUserProviderConfig({ providerId: 'openai' })).rejects.toThrow(
-        'Failed to upsert user provider config'
-      );
-    });
-
-    it('should default isEnabled to true', async () => {
-      mockAdapter.queryOne.mockResolvedValueOnce(null);
-      mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
-      mockAdapter.queryOne.mockResolvedValueOnce(makeUserProviderConfigRow());
-
-      await repo.upsertUserProviderConfig({ providerId: 'openai' });
-
-      const params = mockAdapter.execute.mock.calls[0]![1] as unknown[];
-      expect(params[5]).toBe(true); // isEnabled !== false
-    });
-
-    // Regression (F961): billing edits from PUT /providers/:id/config were never written.
-    it('should write billing fields on insert (defaulting to pay-per-use)', async () => {
-      mockAdapter.queryOne.mockResolvedValueOnce(null);
-      mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
-      mockAdapter.queryOne.mockResolvedValueOnce(makeUserProviderConfigRow());
-      mockAdapter.queryOne.mockResolvedValueOnce(null);
-      mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
-      mockAdapter.queryOne.mockResolvedValueOnce(makeUserProviderConfigRow());
-
-      await repo.upsertUserProviderConfig({
-        providerId: 'openai',
-        billingType: 'subscription',
-        subscriptionCostUsd: 20,
-        subscriptionPlan: 'Plus',
-      });
-      await repo.upsertUserProviderConfig({ providerId: 'anthropic' });
-
-      const [sql, params] = mockAdapter.execute.mock.calls[0]! as [string, unknown[]];
-      expect(sql).toContain('billing_type, subscription_cost_usd, subscription_plan');
-      expect(params.slice(11)).toEqual(['subscription', 20, 'Plus']);
-      const defaults = mockAdapter.execute.mock.calls[1]![1] as unknown[];
-      expect(defaults.slice(11)).toEqual(['pay-per-use', null, null]);
-    });
-
-    it('should write billing fields on update and keep them when omitted', async () => {
-      mockAdapter.queryOne.mockResolvedValueOnce(makeUserProviderConfigRow());
-      mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
-      mockAdapter.queryOne.mockResolvedValueOnce(makeUserProviderConfigRow());
-      mockAdapter.queryOne.mockResolvedValueOnce(makeUserProviderConfigRow());
-      mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
-      mockAdapter.queryOne.mockResolvedValueOnce(makeUserProviderConfigRow());
-
-      await repo.upsertUserProviderConfig({ providerId: 'openai', billingType: 'free' });
-      await repo.upsertUserProviderConfig({ providerId: 'openai', notes: 'only notes' });
-
-      const [sql, params] = mockAdapter.execute.mock.calls[0]! as [string, unknown[]];
-      expect(sql).toContain('billing_type = COALESCE($10, billing_type)');
-      expect(params.slice(9)).toEqual(['free', null, null]);
-      const omitted = mockAdapter.execute.mock.calls[1]![1] as unknown[];
-      expect(omitted.slice(9)).toEqual([null, null, null]);
-    });
-  });
-
-  describe('updateUserProviderConfig', () => {
-    it('should update and return the config', async () => {
-      mockAdapter.queryOne.mockResolvedValueOnce(makeUserProviderConfigRow());
-      mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
-      mockAdapter.queryOne.mockResolvedValueOnce(
-        makeUserProviderConfigRow({ notes: 'Updated notes' })
-      );
-
-      const result = await repo.updateUserProviderConfig('default', 'openai', {
-        notes: 'Updated notes',
-      });
-
-      expect(result).not.toBeNull();
-      expect(result!.notes).toBe('Updated notes');
-    });
-
-    it('should return null if config does not exist', async () => {
-      mockAdapter.queryOne.mockResolvedValueOnce(null);
-
-      const result = await repo.updateUserProviderConfig('default', 'missing', {
-        notes: 'x',
-      });
-
-      expect(result).toBeNull();
-      expect(mockAdapter.execute).not.toHaveBeenCalled();
-    });
-
-    // Regression (F961)
-    it('should write billing fields', async () => {
-      mockAdapter.queryOne.mockResolvedValueOnce(makeUserProviderConfigRow());
-      mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
-      mockAdapter.queryOne.mockResolvedValueOnce(makeUserProviderConfigRow());
-
-      await repo.updateUserProviderConfig('default', 'openai', {
-        billingType: 'subscription',
-        subscriptionCostUsd: 12.5,
-        subscriptionPlan: 'Team',
-      });
-
-      const [sql, params] = mockAdapter.execute.mock.calls[0]! as [string, unknown[]];
-      expect(sql).toContain('subscription_plan = COALESCE($12, subscription_plan)');
-      expect(params.slice(9)).toEqual(['subscription', 12.5, 'Team']);
+      expect(updated).not.toContain('notes');
     });
   });
 
@@ -1062,144 +689,20 @@ describe('ModelConfigsRepository', () => {
   });
 
   describe('toggleUserProviderConfig', () => {
-    it('should toggle existing config', async () => {
-      // getUserProviderConfig returns existing
-      mockAdapter.queryOne.mockResolvedValueOnce(makeUserProviderConfigRow());
-      // execute update
-      mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
-
-      const result = await repo.toggleUserProviderConfig('default', 'openai', false);
-
-      expect(result).toBe(true);
-      const sql = mockAdapter.execute.mock.calls[0]![0] as string;
-      expect(sql).toContain('UPDATE user_provider_configs');
-    });
-
-    it('should create config when not existing and toggle', async () => {
-      // getUserProviderConfig returns null (no existing)
-      mockAdapter.queryOne.mockResolvedValueOnce(null);
-      // upsertUserProviderConfig: getUserProviderConfig again (inside upsert)
-      mockAdapter.queryOne.mockResolvedValueOnce(null);
-      // execute insert
-      mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
-      // getUserProviderConfig after insert
+    it('writes the state and nothing else, with or without a row', async () => {
       mockAdapter.queryOne.mockResolvedValueOnce(makeUserProviderConfigRow({ is_enabled: false }));
 
-      const result = await repo.toggleUserProviderConfig('default', 'openai', false);
+      await repo.toggleUserProviderConfig('default', 'openai', false);
 
-      expect(result).toBe(true);
-    });
-
-    it('should return false when update changes nothing', async () => {
-      mockAdapter.queryOne.mockResolvedValueOnce(makeUserProviderConfigRow());
-      mockAdapter.execute.mockResolvedValueOnce({ changes: 0 });
-
-      const result = await repo.toggleUserProviderConfig('default', 'openai', true);
-
-      expect(result).toBe(false);
-    });
-  });
-
-  describe('getDisabledBuiltinProviderIds', () => {
-    it('should return disabled provider IDs as a Set', async () => {
-      mockAdapter.query.mockResolvedValueOnce([
-        { provider_id: 'google' },
-        { provider_id: 'anthropic' },
-      ]);
-
-      const result = await repo.getDisabledBuiltinProviderIds();
-
-      expect(result).toBeInstanceOf(Set);
-      expect(result.has('google')).toBe(true);
-      expect(result.has('anthropic')).toBe(true);
-    });
-
-    it('should filter by is_enabled = false', async () => {
-      mockAdapter.query.mockResolvedValueOnce([]);
-
-      await repo.getDisabledBuiltinProviderIds();
-
-      const sql = mockAdapter.query.mock.calls[0]![0] as string;
-      expect(sql).toContain('is_enabled = false');
-    });
-  });
-
-  describe('getProviderOverride', () => {
-    it('should return override when config exists', async () => {
-      mockAdapter.queryOne.mockResolvedValueOnce(makeUserProviderConfigRow());
-
-      const result = await repo.getProviderOverride('default', 'openai');
-
-      expect(result).not.toBeNull();
-      expect(result!.baseUrl).toBe('https://custom.openai.example.com');
-      expect(result!.providerType).toBe('openai_compatible');
-    });
-
-    it('should return null when no config exists', async () => {
-      mockAdapter.queryOne.mockResolvedValueOnce(null);
-
-      const result = await repo.getProviderOverride('default', 'nonexistent');
-
-      expect(result).toBeNull();
+      const { values, updated } = lastUpsert();
+      expect(values.is_enabled).toBe(false);
+      expect(updated).toEqual(['is_enabled', 'updated_at']);
     });
   });
 
   // =========================================================================
   // Bulk delete / Reset
   // =========================================================================
-
-  describe('deleteAllUserProviderConfigs', () => {
-    it('should return count of deleted rows', async () => {
-      mockAdapter.execute.mockResolvedValueOnce({ changes: 5 });
-
-      const result = await repo.deleteAllUserProviderConfigs();
-
-      expect(result).toBe(5);
-      const sql = mockAdapter.execute.mock.calls[0]![0] as string;
-      expect(sql).toContain('DELETE FROM user_provider_configs');
-    });
-
-    it('should return 0 when none deleted', async () => {
-      mockAdapter.execute.mockResolvedValueOnce({ changes: 0 });
-
-      const result = await repo.deleteAllUserProviderConfigs();
-
-      expect(result).toBe(0);
-    });
-
-    it('should use default userId', async () => {
-      mockAdapter.execute.mockResolvedValueOnce({ changes: 0 });
-
-      await repo.deleteAllUserProviderConfigs();
-
-      const params = mockAdapter.execute.mock.calls[0]![1] as unknown[];
-      expect(params).toEqual(['default']);
-    });
-  });
-
-  describe('deleteAllUserModelConfigs', () => {
-    it('should return count of deleted rows', async () => {
-      mockAdapter.execute.mockResolvedValueOnce({ changes: 10 });
-
-      const result = await repo.deleteAllUserModelConfigs();
-
-      expect(result).toBe(10);
-      const sql = mockAdapter.execute.mock.calls[0]![0] as string;
-      expect(sql).toContain('DELETE FROM user_model_configs');
-    });
-  });
-
-  describe('deleteAllCustomProviders', () => {
-    it('should return count of deleted rows', async () => {
-      mockAdapter.execute.mockResolvedValueOnce({ changes: 3 });
-
-      const result = await repo.deleteAllCustomProviders();
-
-      expect(result).toBe(3);
-      const sql = mockAdapter.execute.mock.calls[0]![0] as string;
-      expect(sql).toContain('DELETE FROM custom_providers');
-    });
-  });
 
   describe('fullReset', () => {
     it('should delete all configs and return counts', async () => {
@@ -1244,10 +747,6 @@ describe('ModelConfigsRepository', () => {
       }
     });
   });
-
-  // =========================================================================
-  // Factory
-  // =========================================================================
 
   // =========================================================================
   // Runtime override snapshot (sync reads for the LLM router / cost calc)
@@ -1298,20 +797,17 @@ describe('ModelConfigsRepository', () => {
       expect(mockAdapter.query).not.toHaveBeenCalled();
     });
 
-    it('upsert/update write through; another user does not', async () => {
-      mockAdapter.queryOne.mockResolvedValueOnce(null);
+    it('writes go through; another user does not', async () => {
       mockAdapter.queryOne.mockResolvedValueOnce(
         makeModelConfigRow({ provider_id: 'anthropic', model_id: 'claude', max_output: 2048 })
       );
       await repo.upsertModel({ providerId: 'anthropic', modelId: 'claude', maxOutput: 2048 });
       expect(repo.getRuntimeOverrideSync('anthropic', 'claude')?.maxOutput).toBe(2048);
 
-      mockAdapter.queryOne.mockResolvedValueOnce(makeModelConfigRow());
       mockAdapter.queryOne.mockResolvedValueOnce(makeModelConfigRow({ max_output: 4000 }));
-      await repo.updateModel('default', 'openai', 'gpt-4', { maxOutput: 4000 });
+      await repo.upsertModel({ providerId: 'openai', modelId: 'gpt-4', maxOutput: 4000 });
       expect(repo.getRuntimeOverrideSync('openai', 'gpt-4')?.maxOutput).toBe(4000);
 
-      mockAdapter.queryOne.mockResolvedValueOnce(null);
       mockAdapter.queryOne.mockResolvedValueOnce(
         makeModelConfigRow({ user_id: 'other', max_output: 1 })
       );
@@ -1325,7 +821,6 @@ describe('ModelConfigsRepository', () => {
     });
 
     it('delete, provider delete and full reset drop overrides', async () => {
-      mockAdapter.queryOne.mockResolvedValueOnce(null);
       mockAdapter.queryOne.mockResolvedValueOnce(
         makeModelConfigRow({ provider_id: 'proxy', model_id: 'm', max_output: 10 })
       );
@@ -1356,6 +851,26 @@ describe('ModelConfigsRepository', () => {
 
       expect(repo.getRuntimeOverrideSync('openai', 'gpt-4')).toBeUndefined();
       expect(mockAdapter.query).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not ask a database that is down again on every read', async () => {
+      vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 6 * 60_000 });
+      try {
+        mockAdapter.query.mockRejectedValue(new Error('db down'));
+        for (let i = 0; i < 3; i++) {
+          repo.getRuntimeOverrideSync('openai', 'gpt-4');
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        }
+        expect(mockAdapter.query).toHaveBeenCalledTimes(1);
+
+        vi.setSystemTime(Date.now() + 31_000);
+        repo.getRuntimeOverrideSync('openai', 'gpt-4');
+        await repo.loadRuntimeOverrides();
+        expect(mockAdapter.query).toHaveBeenCalledTimes(2);
+      } finally {
+        mockAdapter.query.mockReset().mockResolvedValue([]);
+        vi.useRealTimers();
+      }
     });
 
     it('does not touch the DB while the adapter is not connected, and a failed load never throws', async () => {
@@ -1406,25 +921,22 @@ describe('ModelConfigsRepository', () => {
     });
 
     it('provider writes go through; another user does not', async () => {
-      mockAdapter.queryOne.mockResolvedValueOnce(makeUserProviderConfigRow());
       mockAdapter.queryOne.mockResolvedValueOnce(
         makeUserProviderConfigRow({ billing_type: 'free' })
       );
-      await repo.updateUserProviderConfig('default', 'openai', { billingType: 'free' });
+      await repo.upsertUserProviderConfig({ providerId: 'openai', billingType: 'free' });
       expect(repo.getProviderBillingTypeSync('openai')).toBe('free');
 
       await repo.deleteUserProviderConfig('default', 'openai');
       // falls back to the custom_providers row for the same id
       expect(repo.getProviderBillingTypeSync('openai')).toBe('free');
 
-      mockAdapter.queryOne.mockResolvedValueOnce(makeCustomProviderRow());
       mockAdapter.queryOne.mockResolvedValueOnce(
         makeCustomProviderRow({ billing_type: 'pay-per-use' })
       );
       await repo.updateProvider('default', 'together-ai', { billingType: 'pay-per-use' });
       expect(repo.getProviderBillingTypeSync('together-ai')).toBe('pay-per-use');
 
-      mockAdapter.queryOne.mockResolvedValueOnce(null);
       mockAdapter.queryOne.mockResolvedValueOnce(
         makeUserProviderConfigRow({ user_id: 'other', provider_id: 'google', billing_type: 'free' })
       );
@@ -1463,14 +975,6 @@ describe('ModelConfigsRepository', () => {
       mockAdapter.query.mockRejectedValueOnce(new Error('db down'));
       await expect(repo.loadProviderBillingTypes()).resolves.toBeUndefined();
       expect(repo.getProviderBillingTypeSync('openai')).toBe('subscription');
-    });
-  });
-
-  describe('createModelConfigsRepository', () => {
-    it('should be importable and return a ModelConfigsRepository', async () => {
-      const { createModelConfigsRepository } = await import('./model-configs.js');
-      const r = createModelConfigsRepository();
-      expect(r).toBeInstanceOf(ModelConfigsRepository);
     });
   });
 });

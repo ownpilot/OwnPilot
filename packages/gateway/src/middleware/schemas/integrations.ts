@@ -294,7 +294,7 @@ export const providerConfigSchema = z.object({
   apiKeyEnv: z.string().max(200).optional(),
   notes: z.string().max(2000).optional(),
   billingType: z.enum(['pay-per-use', 'subscription', 'free']).optional(),
-  subscriptionCostUsd: z.number().min(0).max(10000).optional(),
+  subscriptionCostUsd: z.number().min(0).max(10000).nullable().optional(),
   subscriptionPlan: z.string().max(200).optional(),
 });
 

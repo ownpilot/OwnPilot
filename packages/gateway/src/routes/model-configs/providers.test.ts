@@ -651,6 +651,27 @@ describe('Provider Routes', () => {
       const json = await res.json();
       expect(json.data.data.existingModels).toBe(1);
       expect(json.data.data.newModels).toBe(1);
+      // the known model keeps the limits, prices and state it has
+      expect(mockModelConfigsRepo.upsertModel).toHaveBeenCalledOnce();
+      expect(mockModelConfigsRepo.upsertModel.mock.calls[0]![0].modelId).toBe('new-model');
+
+      vi.unstubAllGlobals();
+    });
+
+    it('does not overrule what the catalog knows about a built-in model', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => ({
+          ok: true,
+          text: async () => JSON.stringify({ data: [{ id: 'gpt-4' }] }),
+        }))
+      );
+
+      const res = await app.request('/prov/providers/openai/discover-models', { method: 'POST' });
+
+      const json = await res.json();
+      expect(json.data.data.existingModels).toBe(1);
+      expect(mockModelConfigsRepo.upsertModel).not.toHaveBeenCalled();
 
       vi.unstubAllGlobals();
     });

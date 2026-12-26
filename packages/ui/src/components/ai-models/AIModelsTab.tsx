@@ -22,7 +22,7 @@ import type {
   LocalProvider,
   LocalProviderTemplate,
 } from '../../api';
-import { EditModelModal } from '../EditModelModal';
+import { EditModelModal, type ModelUpdates } from '../EditModelModal';
 import { AddLocalProviderDialog } from '../AddLocalProviderDialog';
 import { ModelCard } from './constants';
 import { safeHref } from '../../utils/safe-url';
@@ -196,18 +196,7 @@ export function AIModelsTab() {
   };
 
   // Handle save edit
-  const handleSaveEdit = async (
-    model: MergedModel,
-    updates: {
-      displayName?: string;
-      capabilities?: ModelCapability[];
-      pricingInput?: number;
-      pricingOutput?: number;
-      contextWindow?: number;
-      maxOutput?: number;
-      isEnabled?: boolean;
-    }
-  ) => {
+  const handleSaveEdit = async (model: MergedModel, updates: ModelUpdates) => {
     setError(null);
 
     try {

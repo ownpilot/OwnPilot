@@ -8,10 +8,10 @@
 import { BaseRepository, parseJsonField } from './base.js';
 import { randomUUID } from 'node:crypto';
 import type { ModelCapability } from '@ownpilot/core/agent';
-import { getAdapterSync } from '../adapters/index.js';
-import { getLog } from '../../services/log.js';
+import { OwnerSnapshot } from './owner-snapshot.js';
+import { LOCAL_OWNER_ID } from '../../config/defaults.js';
 
-const log = getLog('ModelConfigsRepo');
+type BillingType = 'pay-per-use' | 'subscription' | 'free';
 
 // ============================================================================
 // Types
@@ -44,7 +44,7 @@ interface CustomProvider {
   apiKeySetting?: string;
   providerType: 'openai_compatible' | 'custom';
   isEnabled: boolean;
-  billingType: 'pay-per-use' | 'subscription' | 'free';
+  billingType: BillingType;
   subscriptionCostUsd?: number;
   subscriptionPlan?: string;
   billingNotes?: string;
@@ -53,44 +53,39 @@ interface CustomProvider {
   updatedAt: Date;
 }
 
+/** In every input: an omitted field keeps its stored value, `null` clears it. */
 export interface CreateModelConfigInput {
   userId?: string;
   providerId: string;
   modelId: string;
-  displayName?: string;
+  displayName?: string | null;
   capabilities?: ModelCapability[];
-  pricingInput?: number;
-  pricingOutput?: number;
-  contextWindow?: number;
-  maxOutput?: number;
+  pricingInput?: number | null;
+  pricingOutput?: number | null;
+  contextWindow?: number | null;
+  maxOutput?: number | null;
   isEnabled?: boolean;
   isCustom?: boolean;
   config?: Record<string, unknown>;
 }
 
-export interface UpdateModelConfigInput {
-  displayName?: string;
-  capabilities?: ModelCapability[];
-  pricingInput?: number;
-  pricingOutput?: number;
-  contextWindow?: number;
-  maxOutput?: number;
-  isEnabled?: boolean;
-  config?: Record<string, unknown>;
-}
+export type UpdateModelConfigInput = Omit<
+  CreateModelConfigInput,
+  'userId' | 'providerId' | 'modelId' | 'isCustom'
+>;
 
 export interface CreateProviderInput {
   userId?: string;
   providerId: string;
   displayName: string;
-  apiBaseUrl?: string;
-  apiKeySetting?: string;
+  apiBaseUrl?: string | null;
+  apiKeySetting?: string | null;
   providerType?: 'openai_compatible' | 'custom';
   isEnabled?: boolean;
-  billingType?: 'pay-per-use' | 'subscription' | 'free';
-  subscriptionCostUsd?: number;
-  subscriptionPlan?: string;
-  billingNotes?: string;
+  billingType?: BillingType;
+  subscriptionCostUsd?: number | null;
+  subscriptionPlan?: string | null;
+  billingNotes?: string | null;
   config?: Record<string, unknown>;
 }
 
@@ -104,7 +99,7 @@ interface UserProviderConfig {
   isEnabled: boolean;
   apiKeyEnv?: string;
   notes?: string;
-  billingType: 'pay-per-use' | 'subscription' | 'free';
+  billingType: BillingType;
   subscriptionCostUsd?: number;
   subscriptionPlan?: string;
   config: Record<string, unknown>;
@@ -115,41 +110,18 @@ interface UserProviderConfig {
 interface CreateUserProviderConfigInput {
   userId?: string;
   providerId: string;
-  baseUrl?: string;
-  providerType?: string;
+  baseUrl?: string | null;
+  providerType?: string | null;
   isEnabled?: boolean;
-  apiKeyEnv?: string;
-  notes?: string;
-  billingType?: 'pay-per-use' | 'subscription' | 'free';
-  subscriptionCostUsd?: number;
-  subscriptionPlan?: string;
+  apiKeyEnv?: string | null;
+  notes?: string | null;
+  billingType?: BillingType;
+  subscriptionCostUsd?: number | null;
+  subscriptionPlan?: string | null;
   config?: Record<string, unknown>;
 }
 
-interface UpdateUserProviderConfigInput {
-  baseUrl?: string;
-  providerType?: string;
-  isEnabled?: boolean;
-  apiKeyEnv?: string;
-  notes?: string;
-  billingType?: 'pay-per-use' | 'subscription' | 'free';
-  subscriptionCostUsd?: number;
-  subscriptionPlan?: string;
-  config?: Record<string, unknown>;
-}
-
-export interface UpdateProviderInput {
-  displayName?: string;
-  apiBaseUrl?: string;
-  apiKeySetting?: string;
-  providerType?: 'openai_compatible' | 'custom';
-  isEnabled?: boolean;
-  billingType?: 'pay-per-use' | 'subscription' | 'free';
-  subscriptionCostUsd?: number;
-  subscriptionPlan?: string;
-  billingNotes?: string;
-  config?: Record<string, unknown>;
-}
+export type UpdateProviderInput = Partial<Omit<CreateProviderInput, 'userId' | 'providerId'>>;
 
 // ============================================================================
 // Database Row Types
@@ -236,7 +208,7 @@ function rowToModelConfig(row: ModelConfigRow): UserModelConfig {
 }
 
 function rowToProvider(row: CustomProviderRow): CustomProvider {
-  const billingType = row.billing_type as CustomProvider['billingType'] | null;
+  const billingType = row.billing_type as BillingType | null;
   return {
     id: row.id,
     userId: row.user_id,
@@ -257,7 +229,7 @@ function rowToProvider(row: CustomProviderRow): CustomProvider {
 }
 
 function rowToUserProviderConfig(row: UserProviderConfigRow): UserProviderConfig {
-  const billingType = row.billing_type as UserProviderConfig['billingType'] | null;
+  const billingType = row.billing_type as BillingType | null;
   return {
     id: row.id,
     userId: row.user_id,
@@ -277,7 +249,64 @@ function rowToUserProviderConfig(row: UserProviderConfigRow): UserProviderConfig
 }
 
 // ============================================================================
-// Runtime override snapshot
+// Column values of an input
+// ============================================================================
+
+/** undefined = not given, keep the stored value (or the column default on insert). */
+type ColumnValues = Record<string, unknown>;
+
+const json = (value: unknown): string | undefined => (value ? JSON.stringify(value) : undefined);
+
+// `?? undefined` / `|| undefined`: these columns are NOT NULL, there is nothing to clear.
+
+function modelColumns(input: UpdateModelConfigInput): ColumnValues {
+  return {
+    display_name: input.displayName,
+    capabilities: json(input.capabilities),
+    pricing_input: input.pricingInput,
+    pricing_output: input.pricingOutput,
+    context_window: input.contextWindow,
+    max_output: input.maxOutput,
+    is_enabled: input.isEnabled ?? undefined,
+    config: json(input.config),
+  };
+}
+
+function providerColumns(input: UpdateProviderInput): ColumnValues {
+  return {
+    display_name: input.displayName ?? undefined,
+    api_base_url: input.apiBaseUrl,
+    api_key_setting: input.apiKeySetting,
+    provider_type: input.providerType || undefined,
+    is_enabled: input.isEnabled ?? undefined,
+    billing_type: input.billingType || undefined,
+    subscription_cost_usd: input.subscriptionCostUsd,
+    subscription_plan: input.subscriptionPlan,
+    billing_notes: input.billingNotes,
+    config: json(input.config),
+  };
+}
+
+function userProviderColumns(input: CreateUserProviderConfigInput): ColumnValues {
+  return {
+    base_url: input.baseUrl,
+    provider_type: input.providerType,
+    is_enabled: input.isEnabled ?? undefined,
+    api_key_env: input.apiKeyEnv,
+    notes: input.notes,
+    billing_type: input.billingType || undefined,
+    subscription_cost_usd: input.subscriptionCostUsd,
+    subscription_plan: input.subscriptionPlan,
+    config: json(input.config),
+  };
+}
+
+function given(values: ColumnValues): Array<[column: string, value: unknown]> {
+  return Object.entries(values).filter(([, value]) => value !== undefined);
+}
+
+// ============================================================================
+// Snapshots for synchronous reads
 // ============================================================================
 
 /** The per-model "Edit Model" values the LLM runtime honours (limits + pricing). */
@@ -288,26 +317,6 @@ export interface ModelRuntimeOverride {
   pricingInput?: number;
   /** USD per 1M output tokens */
   pricingOutput?: number;
-}
-
-/**
- * Runtime callers (LLM router, cost calculation) are synchronous and carry no
- * user context, so they read an in-memory snapshot of the local owner's
- * overrides. The repository's own write methods keep it current; a periodic
- * background reload picks up writes that bypass the repository (DB restore).
- */
-const RUNTIME_OVERRIDE_OWNER = 'default';
-const RUNTIME_OVERRIDE_RETRY_MS = 30_000;
-const RUNTIME_OVERRIDE_RELOAD_MS = 5 * 60_000;
-
-let runtimeOverrides = new Map<string, ModelRuntimeOverride>();
-let runtimeOverridesLoadedAt = 0; // 0 = never loaded
-let runtimeOverridesLastAttempt = 0;
-let runtimeOverridesLoading: Promise<void> | null = null;
-let runtimeOverridesGeneration = 0;
-
-function runtimeOverrideKey(providerId: string, modelId: string): string {
-  return `${providerId}/${modelId}`;
 }
 
 function finiteNumber(value: unknown, min: number): number | undefined {
@@ -325,84 +334,31 @@ function toRuntimeOverride(config: UserModelConfig): ModelRuntimeOverride | unde
   return Object.values(override).some((v) => v !== undefined) ? override : undefined;
 }
 
-/** Mirror a committed write into the snapshot (and void any in-flight load that may predate it). */
-function noteRuntimeOverrideWrite(
-  userId: string,
-  providerId: string,
-  modelId: string,
-  config: UserModelConfig | null
-): void {
-  if (userId !== RUNTIME_OVERRIDE_OWNER) return;
-  runtimeOverridesGeneration++;
-  const override = config ? toRuntimeOverride(config) : undefined;
-  if (override) runtimeOverrides.set(runtimeOverrideKey(providerId, modelId), override);
-  else runtimeOverrides.delete(runtimeOverrideKey(providerId, modelId));
-}
-
-function noteRuntimeOverridesCleared(userId: string, providerId?: string): void {
-  if (userId !== RUNTIME_OVERRIDE_OWNER) return;
-  runtimeOverridesGeneration++;
-  if (providerId === undefined) {
-    runtimeOverrides.clear();
-    return;
-  }
-  for (const key of runtimeOverrides.keys()) {
-    if (key.startsWith(`${providerId}/`)) runtimeOverrides.delete(key);
-  }
-}
-
-/** Loading is only attempted once the app initialized the DB — never auto-connect from a hot-path read. */
-function isAdapterReady(): boolean {
-  try {
-    return getAdapterSync().isConnected();
-  } catch {
-    return false;
-  }
-}
-
-// ============================================================================
-// Provider billing snapshot
-// ============================================================================
-
-type ProviderBillingType = CustomProvider['billingType'];
-
-/**
- * Billing type per provider for cost calculation (core `calculateCost` asks
- * synchronously, with no user context). Same discipline as the runtime
- * override snapshot: write-through from this repository, background reload.
- * A built-in override row (user_provider_configs, Settings → Providers) wins
- * over a custom_providers row for the same id — what the provider listings show.
- */
-let billingByOverride = new Map<string, ProviderBillingType>();
-let billingByCustom = new Map<string, ProviderBillingType>();
-let billingLoadedAt = 0; // 0 = never loaded
-let billingLastAttempt = 0;
-let billingLoading: Promise<void> | null = null;
-let billingGeneration = 0;
-
-function toBillingType(value: unknown): ProviderBillingType {
+function toBillingType(value: unknown): BillingType {
   return value === 'subscription' || value === 'free' ? value : 'pay-per-use';
 }
 
-/** Mirror a committed provider row (null = row deleted) into the billing snapshot. */
-function noteProviderBillingWrite(
-  userId: string,
-  source: 'override' | 'custom',
-  providerId: string,
-  row: { billingType?: unknown } | null
-): void {
-  if (userId !== RUNTIME_OVERRIDE_OWNER) return;
-  billingGeneration++;
-  const map = source === 'override' ? billingByOverride : billingByCustom;
-  if (row) map.set(providerId, toBillingType(row.billingType));
-  else map.delete(providerId);
+type OverrideMap = Map<string, ModelRuntimeOverride>;
+
+function putOverride(map: OverrideMap, config: UserModelConfig): void {
+  const key = `${config.providerId}/${config.modelId}`;
+  const override = toRuntimeOverride(config);
+  if (override) map.set(key, override);
+  else map.delete(key);
 }
 
-function noteProviderBillingCleared(userId: string, source: 'override' | 'custom'): void {
-  if (userId !== RUNTIME_OVERRIDE_OWNER) return;
-  billingGeneration++;
-  (source === 'override' ? billingByOverride : billingByCustom).clear();
-}
+/** Limits and prices per `provider/model`, for the LLM router and the cost calculation. */
+const runtimeOverrides = new OwnerSnapshot<OverrideMap>('model runtime overrides', new Map());
+
+/**
+ * Billing type per provider, for the cost calculation. A built-in override row
+ * (user_provider_configs, Settings → Providers) wins over a custom_providers
+ * row for the same id, as in the provider lists.
+ */
+const billingTypes = new OwnerSnapshot('provider billing types', {
+  override: new Map<string, BillingType>(),
+  custom: new Map<string, BillingType>(),
+});
 
 // ============================================================================
 // Repository
@@ -410,118 +366,82 @@ function noteProviderBillingCleared(userId: string, source: 'override' | 'custom
 
 export class ModelConfigsRepository extends BaseRepository {
   // ==========================================================================
-  // Runtime overrides (sync snapshot for the LLM router / cost calculation)
+  // Synchronous reads (local owner only, from the snapshots)
+  // ==========================================================================
+
+  private readonly readRuntimeOverrides = async (): Promise<OverrideMap> => {
+    const map: OverrideMap = new Map();
+    for (const config of await this.listModels(LOCAL_OWNER_ID)) putOverride(map, config);
+    return map;
+  };
+
+  private readonly readBillingTypes = async () => {
+    const byProvider = (rows: Array<{ providerId: string; billingType: unknown }>) =>
+      new Map(rows.map((row) => [row.providerId, toBillingType(row.billingType)]));
+    return {
+      override: byProvider(await this.listUserProviderConfigs(LOCAL_OWNER_ID)),
+      custom: byProvider(await this.listProviders(LOCAL_OWNER_ID)),
+    };
+  };
+
+  /** The runtime override of a model; undefined = none, or not loaded yet. */
+  getRuntimeOverrideSync(providerId: string, modelId: string): ModelRuntimeOverride | undefined {
+    return runtimeOverrides.get(this.readRuntimeOverrides).get(`${providerId}/${modelId}`);
+  }
+
+  /** Called at startup, so the first request already sees the overrides. Never rejects. */
+  loadRuntimeOverrides(): Promise<void> {
+    return runtimeOverrides.load(this.readRuntimeOverrides);
+  }
+
+  /** The billing type of a provider; undefined = no row, or not loaded yet. */
+  getProviderBillingTypeSync(providerId: string): BillingType | undefined {
+    const { override, custom } = billingTypes.get(this.readBillingTypes);
+    return override.get(providerId) ?? custom.get(providerId);
+  }
+
+  /** Resolves once the billing types have loaded, or a load failed. Never rejects. */
+  ensureProviderBillingTypesLoaded(): Promise<void> {
+    return billingTypes.ensureLoaded(this.readBillingTypes);
+  }
+
+  loadProviderBillingTypes(): Promise<void> {
+    return billingTypes.load(this.readBillingTypes);
+  }
+
+  // ==========================================================================
+  // Writing a row
   // ==========================================================================
 
   /**
-   * Sync read of the local owner's runtime override for a model. Returns
-   * undefined when there is none or the snapshot has not loaded yet; a read
-   * that finds the snapshot missing or stale starts a background (re)load.
+   * Insert a row, or update the one with the same key, in one statement.
+   * Only given values are written: on insert the others get the column's
+   * default, on update they keep what is stored. Table and column names come
+   * from this file, never from a caller.
    */
-  getRuntimeOverrideSync(providerId: string, modelId: string): ModelRuntimeOverride | undefined {
-    const now = Date.now();
-    const due =
-      runtimeOverridesLoadedAt === 0
-        ? now - runtimeOverridesLastAttempt >= RUNTIME_OVERRIDE_RETRY_MS
-        : now - runtimeOverridesLoadedAt >= RUNTIME_OVERRIDE_RELOAD_MS;
-    if (due && !runtimeOverridesLoading) void this.loadRuntimeOverrides();
-    return runtimeOverrides.get(runtimeOverrideKey(providerId, modelId));
-  }
-
-  /**
-   * (Re)load the runtime override snapshot. Never rejects; a no-op until the
-   * DB adapter is initialized. Called at startup so the first request after
-   * boot already sees the overrides.
-   */
-  loadRuntimeOverrides(): Promise<void> {
-    if (runtimeOverridesLoading) return runtimeOverridesLoading;
-    if (!isAdapterReady()) return Promise.resolve();
-    runtimeOverridesLastAttempt = Date.now();
-
-    const load = async (): Promise<void> => {
-      for (let attempt = 0; attempt < 3; attempt++) {
-        const generation = runtimeOverridesGeneration;
-        const configs = await this.listModels(RUNTIME_OVERRIDE_OWNER);
-        // A write landed while this SELECT was in flight — its result may predate it.
-        if (generation !== runtimeOverridesGeneration) continue;
-        const next = new Map<string, ModelRuntimeOverride>();
-        for (const config of configs) {
-          const override = toRuntimeOverride(config);
-          if (override) next.set(runtimeOverrideKey(config.providerId, config.modelId), override);
-        }
-        runtimeOverrides = next;
-        runtimeOverridesLoadedAt = Date.now();
-        return;
-      }
-    };
-
-    runtimeOverridesLoading = load()
-      .catch((err) => {
-        log.warn('Failed to load model runtime overrides', { error: String(err) });
-      })
-      .finally(() => {
-        runtimeOverridesLoading = null;
-      });
-    return runtimeOverridesLoading;
-  }
-
-  /**
-   * Sync read of the local owner's billing type for a provider (undefined =
-   * no provider row / snapshot not loaded yet). A read that finds the snapshot
-   * missing or stale starts a background (re)load.
-   */
-  getProviderBillingTypeSync(providerId: string): ProviderBillingType | undefined {
-    const now = Date.now();
-    const due =
-      billingLoadedAt === 0
-        ? now - billingLastAttempt >= RUNTIME_OVERRIDE_RETRY_MS
-        : now - billingLoadedAt >= RUNTIME_OVERRIDE_RELOAD_MS;
-    if (due && !billingLoading) void this.loadProviderBillingTypes();
-    return billingByOverride.get(providerId) ?? billingByCustom.get(providerId);
-  }
-
-  /**
-   * Resolve once the billing snapshot has loaded (joins an in-flight load; a
-   * never-loaded snapshot loads now, rate-limited after a failed attempt).
-   * Never rejects.
-   */
-  ensureProviderBillingTypesLoaded(): Promise<void> {
-    if (billingLoading) return billingLoading;
-    if (billingLoadedAt !== 0) return Promise.resolve();
-    if (Date.now() - billingLastAttempt < RUNTIME_OVERRIDE_RETRY_MS) return Promise.resolve();
-    return this.loadProviderBillingTypes();
-  }
-
-  /** (Re)load the provider billing snapshot. Never rejects; a no-op until the DB adapter is initialized. */
-  loadProviderBillingTypes(): Promise<void> {
-    if (billingLoading) return billingLoading;
-    if (!isAdapterReady()) return Promise.resolve();
-    billingLastAttempt = Date.now();
-
-    const load = async (): Promise<void> => {
-      for (let attempt = 0; attempt < 3; attempt++) {
-        const generation = billingGeneration;
-        const overrides = await this.listUserProviderConfigs(RUNTIME_OVERRIDE_OWNER);
-        const customs = await this.listProviders(RUNTIME_OVERRIDE_OWNER);
-        // A provider write landed while these SELECTs were in flight — their result may predate it.
-        if (generation !== billingGeneration) continue;
-        billingByOverride = new Map(
-          overrides.map((c) => [c.providerId, toBillingType(c.billingType)])
-        );
-        billingByCustom = new Map(customs.map((p) => [p.providerId, toBillingType(p.billingType)]));
-        billingLoadedAt = Date.now();
-        return;
-      }
-    };
-
-    billingLoading = load()
-      .catch((err) => {
-        log.warn('Failed to load provider billing types', { error: String(err) });
-      })
-      .finally(() => {
-        billingLoading = null;
-      });
-    return billingLoading;
+  private async upsertRow<Row extends object>(
+    table: string,
+    key: Record<string, string>,
+    values: ColumnValues,
+    insertOnly: ColumnValues = {}
+  ): Promise<Row> {
+    const now = new Date().toISOString();
+    const updates = given({ ...values, updated_at: now });
+    const inserts = [
+      ...Object.entries({ id: randomUUID(), ...key }),
+      ...given({ ...insertOnly, created_at: now }),
+      ...updates,
+    ];
+    const row = await this.queryOne<Row>(
+      `INSERT INTO ${table} (${inserts.map(([column]) => column).join(', ')})
+       VALUES (${inserts.map((_, i) => `$${i + 1}`).join(', ')})
+       ON CONFLICT (${Object.keys(key).join(', ')}) DO UPDATE SET
+         ${updates.map(([column]) => `${column} = EXCLUDED.${column}`).join(', ')}
+       RETURNING *`,
+      inserts.map(([, value]) => value)
+    );
+    if (!row) throw new Error(`Failed to save a row of ${table}`);
+    return row;
   }
 
   // ==========================================================================
@@ -532,21 +452,11 @@ export class ModelConfigsRepository extends BaseRepository {
    * List all model configs for a user
    */
   async listModels(userId: string = 'default', providerId?: string): Promise<UserModelConfig[]> {
-    if (providerId) {
-      const rows = await this.query<ModelConfigRow>(
-        `SELECT * FROM user_model_configs
-         WHERE user_id = $1 AND provider_id = $2
-         ORDER BY provider_id, model_id`,
-        [userId, providerId]
-      );
-      return rows.map(rowToModelConfig);
-    }
-
     const rows = await this.query<ModelConfigRow>(
       `SELECT * FROM user_model_configs
-       WHERE user_id = $1
+       WHERE user_id = $1${providerId ? ' AND provider_id = $2' : ''}
        ORDER BY provider_id, model_id`,
-      [userId]
+      providerId ? [userId, providerId] : [userId]
     );
     return rows.map(rowToModelConfig);
   }
@@ -568,126 +478,18 @@ export class ModelConfigsRepository extends BaseRepository {
   }
 
   /**
-   * Create or update a model config
+   * Create or update a model config. `isCustom` counts only when it is created.
    */
   async upsertModel(input: CreateModelConfigInput): Promise<UserModelConfig> {
     const userId = input.userId || 'default';
-    const existing = await this.getModel(userId, input.providerId, input.modelId);
-    const now = new Date().toISOString();
-
-    if (existing) {
-      // Update existing
-      await this.execute(
-        `UPDATE user_model_configs SET
-          display_name = COALESCE($1, display_name),
-          capabilities = COALESCE($2, capabilities),
-          pricing_input = COALESCE($3, pricing_input),
-          pricing_output = COALESCE($4, pricing_output),
-          context_window = COALESCE($5, context_window),
-          max_output = COALESCE($6, max_output),
-          is_enabled = COALESCE($7, is_enabled),
-          config = COALESCE($8, config),
-          updated_at = $9
-        WHERE user_id = $10 AND provider_id = $11 AND model_id = $12`,
-        [
-          input.displayName ?? null,
-          input.capabilities ? JSON.stringify(input.capabilities) : null,
-          input.pricingInput ?? null,
-          input.pricingOutput ?? null,
-          input.contextWindow ?? null,
-          input.maxOutput ?? null,
-          input.isEnabled !== undefined ? input.isEnabled : null,
-          input.config ? JSON.stringify(input.config) : null,
-          now,
-          userId,
-          input.providerId,
-          input.modelId,
-        ]
-      );
-
-      const model = await this.getModel(userId, input.providerId, input.modelId);
-      if (!model) throw new Error('Failed to upsert model config');
-      noteRuntimeOverrideWrite(userId, input.providerId, input.modelId, model);
-      return model;
-    } else {
-      // Insert new
-      const id = randomUUID();
-      await this.execute(
-        `INSERT INTO user_model_configs (
-          id, user_id, provider_id, model_id, display_name,
-          capabilities, pricing_input, pricing_output,
-          context_window, max_output, is_enabled, is_custom, config, created_at, updated_at
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
-        [
-          id,
-          userId,
-          input.providerId,
-          input.modelId,
-          input.displayName || null,
-          JSON.stringify(input.capabilities || []),
-          input.pricingInput ?? null,
-          input.pricingOutput ?? null,
-          input.contextWindow ?? null,
-          input.maxOutput ?? null,
-          input.isEnabled !== false,
-          input.isCustom || false,
-          JSON.stringify(input.config || {}),
-          now,
-          now,
-        ]
-      );
-
-      const model = await this.getModel(userId, input.providerId, input.modelId);
-      if (!model) throw new Error('Failed to upsert model config');
-      noteRuntimeOverrideWrite(userId, input.providerId, input.modelId, model);
-      return model;
-    }
-  }
-
-  /**
-   * Update a model config
-   */
-  async updateModel(
-    userId: string,
-    providerId: string,
-    modelId: string,
-    input: UpdateModelConfigInput
-  ): Promise<UserModelConfig | null> {
-    const existing = await this.getModel(userId, providerId, modelId);
-    if (!existing) return null;
-
-    const now = new Date().toISOString();
-
-    await this.execute(
-      `UPDATE user_model_configs SET
-        display_name = COALESCE($1, display_name),
-        capabilities = COALESCE($2, capabilities),
-        pricing_input = COALESCE($3, pricing_input),
-        pricing_output = COALESCE($4, pricing_output),
-        context_window = COALESCE($5, context_window),
-        max_output = COALESCE($6, max_output),
-        is_enabled = COALESCE($7, is_enabled),
-        config = COALESCE($8, config),
-        updated_at = $9
-      WHERE user_id = $10 AND provider_id = $11 AND model_id = $12`,
-      [
-        input.displayName ?? null,
-        input.capabilities ? JSON.stringify(input.capabilities) : null,
-        input.pricingInput ?? null,
-        input.pricingOutput ?? null,
-        input.contextWindow ?? null,
-        input.maxOutput ?? null,
-        input.isEnabled !== undefined ? input.isEnabled : null,
-        input.config ? JSON.stringify(input.config) : null,
-        now,
-        userId,
-        providerId,
-        modelId,
-      ]
+    const row = await this.upsertRow<ModelConfigRow>(
+      'user_model_configs',
+      { user_id: userId, provider_id: input.providerId, model_id: input.modelId },
+      modelColumns(input),
+      { is_custom: input.isCustom ?? undefined }
     );
-
-    const model = await this.getModel(userId, providerId, modelId);
-    noteRuntimeOverrideWrite(userId, providerId, modelId, model);
+    const model = rowToModelConfig(row);
+    runtimeOverrides.noteWrite(userId, (map) => putOverride(map, model));
     return model;
   }
 
@@ -700,39 +502,8 @@ export class ModelConfigsRepository extends BaseRepository {
        WHERE user_id = $1 AND provider_id = $2 AND model_id = $3`,
       [userId, providerId, modelId]
     );
-    noteRuntimeOverrideWrite(userId, providerId, modelId, null);
+    runtimeOverrides.noteWrite(userId, (map) => map.delete(`${providerId}/${modelId}`));
     return result.changes > 0;
-  }
-
-  /**
-   * Toggle model enabled status
-   */
-  async toggleModel(
-    userId: string,
-    providerId: string,
-    modelId: string,
-    enabled: boolean
-  ): Promise<boolean> {
-    const result = await this.execute(
-      `UPDATE user_model_configs SET
-        is_enabled = $1,
-        updated_at = NOW()
-      WHERE user_id = $2 AND provider_id = $3 AND model_id = $4`,
-      [enabled, userId, providerId, modelId]
-    );
-    return result.changes > 0;
-  }
-
-  /**
-   * Get all enabled model IDs for a user
-   */
-  async getEnabledModelIds(userId: string = 'default'): Promise<Set<string>> {
-    const rows = await this.query<{ provider_id: string; model_id: string }>(
-      `SELECT provider_id, model_id FROM user_model_configs
-       WHERE user_id = $1 AND is_enabled = true`,
-      [userId]
-    );
-    return new Set(rows.map((r) => `${r.provider_id}/${r.model_id}`));
   }
 
   /**
@@ -794,128 +565,38 @@ export class ModelConfigsRepository extends BaseRepository {
    */
   async upsertProvider(input: CreateProviderInput): Promise<CustomProvider> {
     const userId = input.userId || 'default';
-    const existing = await this.getProvider(userId, input.providerId);
-    const now = new Date().toISOString();
-
-    if (existing) {
-      // Update existing
-      await this.execute(
-        `UPDATE custom_providers SET
-          display_name = COALESCE($1, display_name),
-          api_base_url = COALESCE($2, api_base_url),
-          api_key_setting = COALESCE($3, api_key_setting),
-          provider_type = COALESCE($4, provider_type),
-          is_enabled = COALESCE($5, is_enabled),
-          config = COALESCE($6, config),
-          billing_type = COALESCE($10, billing_type),
-          subscription_cost_usd = COALESCE($11, subscription_cost_usd),
-          subscription_plan = COALESCE($12, subscription_plan),
-          billing_notes = COALESCE($13, billing_notes),
-          updated_at = $7
-        WHERE user_id = $8 AND provider_id = $9`,
-        [
-          input.displayName ?? null,
-          input.apiBaseUrl ?? null,
-          input.apiKeySetting ?? null,
-          input.providerType ?? null,
-          input.isEnabled !== undefined ? input.isEnabled : null,
-          input.config ? JSON.stringify(input.config) : null,
-          now,
-          userId,
-          input.providerId,
-          input.billingType ?? null,
-          input.subscriptionCostUsd ?? null,
-          input.subscriptionPlan ?? null,
-          input.billingNotes ?? null,
-        ]
-      );
-
-      const provider = await this.getProvider(userId, input.providerId);
-      if (!provider) throw new Error('Failed to upsert provider');
-      noteProviderBillingWrite(userId, 'custom', input.providerId, provider);
-      return provider;
-    } else {
-      // Insert new
-      const id = randomUUID();
-      await this.execute(
-        `INSERT INTO custom_providers (
-          id, user_id, provider_id, display_name,
-          api_base_url, api_key_setting, provider_type, is_enabled,
-          billing_type, subscription_cost_usd, subscription_plan, billing_notes,
-          config, created_at, updated_at
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
-        [
-          id,
-          userId,
-          input.providerId,
-          input.displayName,
-          input.apiBaseUrl || null,
-          input.apiKeySetting || null,
-          input.providerType || 'openai_compatible',
-          input.isEnabled !== false,
-          input.billingType || 'pay-per-use',
-          input.subscriptionCostUsd ?? null,
-          input.subscriptionPlan ?? null,
-          input.billingNotes ?? null,
-          JSON.stringify(input.config || {}),
-          now,
-          now,
-        ]
-      );
-
-      const provider = await this.getProvider(userId, input.providerId);
-      if (!provider) throw new Error('Failed to upsert provider');
-      noteProviderBillingWrite(userId, 'custom', input.providerId, provider);
-      return provider;
-    }
+    const row = await this.upsertRow<CustomProviderRow>(
+      'custom_providers',
+      { user_id: userId, provider_id: input.providerId },
+      providerColumns(input)
+    );
+    return this.noteProvider(row);
   }
 
   /**
-   * Update a custom provider
+   * Update a custom provider; null when there is none
    */
   async updateProvider(
     userId: string,
     providerId: string,
     input: UpdateProviderInput
   ): Promise<CustomProvider | null> {
-    const existing = await this.getProvider(userId, providerId);
-    if (!existing) return null;
-
-    const now = new Date().toISOString();
-
-    await this.execute(
+    const updates = given({ ...providerColumns(input), updated_at: new Date().toISOString() });
+    const row = await this.queryOne<CustomProviderRow>(
       `UPDATE custom_providers SET
-        display_name = COALESCE($1, display_name),
-        api_base_url = COALESCE($2, api_base_url),
-        api_key_setting = COALESCE($3, api_key_setting),
-        provider_type = COALESCE($4, provider_type),
-        is_enabled = COALESCE($5, is_enabled),
-        config = COALESCE($6, config),
-        billing_type = COALESCE($10, billing_type),
-        subscription_cost_usd = COALESCE($11, subscription_cost_usd),
-        subscription_plan = COALESCE($12, subscription_plan),
-        billing_notes = COALESCE($13, billing_notes),
-        updated_at = $7
-      WHERE user_id = $8 AND provider_id = $9`,
-      [
-        input.displayName ?? null,
-        input.apiBaseUrl ?? null,
-        input.apiKeySetting ?? null,
-        input.providerType ?? null,
-        input.isEnabled !== undefined ? input.isEnabled : null,
-        input.config ? JSON.stringify(input.config) : null,
-        now,
-        userId,
-        providerId,
-        input.billingType ?? null,
-        input.subscriptionCostUsd ?? null,
-        input.subscriptionPlan ?? null,
-        input.billingNotes ?? null,
-      ]
+         ${updates.map(([column], i) => `${column} = $${i + 3}`).join(', ')}
+       WHERE user_id = $1 AND provider_id = $2
+       RETURNING *`,
+      [userId, providerId, ...updates.map(([, value]) => value)]
     );
+    return row && this.noteProvider(row);
+  }
 
-    const provider = await this.getProvider(userId, providerId);
-    noteProviderBillingWrite(userId, 'custom', providerId, provider);
+  private noteProvider(row: CustomProviderRow): CustomProvider {
+    const provider = rowToProvider(row);
+    billingTypes.noteWrite(provider.userId, ({ custom }) =>
+      custom.set(provider.providerId, toBillingType(provider.billingType))
+    );
     return provider;
   }
 
@@ -923,48 +604,31 @@ export class ModelConfigsRepository extends BaseRepository {
    * Delete a custom provider and its models
    */
   async deleteProvider(userId: string, providerId: string): Promise<boolean> {
-    // First delete all models for this provider
-    await this.execute(
-      `DELETE FROM user_model_configs
-       WHERE user_id = $1 AND provider_id = $2`,
-      [userId, providerId]
-    );
-    noteRuntimeOverridesCleared(userId, providerId);
-
-    // Then delete the provider
-    const result = await this.execute(
-      `DELETE FROM custom_providers
-       WHERE user_id = $1 AND provider_id = $2`,
-      [userId, providerId]
-    );
-    noteProviderBillingWrite(userId, 'custom', providerId, null);
-    return result.changes > 0;
+    const deleted = await this.transaction(async () => {
+      await this.execute(
+        `DELETE FROM user_model_configs
+         WHERE user_id = $1 AND provider_id = $2`,
+        [userId, providerId]
+      );
+      const result = await this.execute(
+        `DELETE FROM custom_providers
+         WHERE user_id = $1 AND provider_id = $2`,
+        [userId, providerId]
+      );
+      return result.changes > 0;
+    });
+    runtimeOverrides.noteWrite(userId, (map) => {
+      for (const key of map.keys()) if (key.startsWith(`${providerId}/`)) map.delete(key);
+    });
+    billingTypes.noteWrite(userId, ({ custom }) => custom.delete(providerId));
+    return deleted;
   }
 
   /**
    * Toggle provider enabled status
    */
   async toggleProvider(userId: string, providerId: string, enabled: boolean): Promise<boolean> {
-    const result = await this.execute(
-      `UPDATE custom_providers SET
-        is_enabled = $1,
-        updated_at = NOW()
-      WHERE user_id = $2 AND provider_id = $3`,
-      [enabled, userId, providerId]
-    );
-    return result.changes > 0;
-  }
-
-  /**
-   * Get all enabled provider IDs for a user
-   */
-  async getEnabledProviderIds(userId: string = 'default'): Promise<Set<string>> {
-    const rows = await this.query<{ provider_id: string }>(
-      `SELECT provider_id FROM custom_providers
-       WHERE user_id = $1 AND is_enabled = true`,
-      [userId]
-    );
-    return new Set(rows.map((r) => r.provider_id));
+    return (await this.updateProvider(userId, providerId, { isEnabled: enabled })) !== null;
   }
 
   // ==========================================================================
@@ -1006,122 +670,15 @@ export class ModelConfigsRepository extends BaseRepository {
     input: CreateUserProviderConfigInput
   ): Promise<UserProviderConfig> {
     const userId = input.userId || 'default';
-    const existing = await this.getUserProviderConfig(userId, input.providerId);
-    const now = new Date().toISOString();
-
-    if (existing) {
-      // Update existing
-      await this.execute(
-        `UPDATE user_provider_configs SET
-          base_url = COALESCE($1, base_url),
-          provider_type = COALESCE($2, provider_type),
-          is_enabled = COALESCE($3, is_enabled),
-          api_key_env = COALESCE($4, api_key_env),
-          notes = COALESCE($5, notes),
-          config = COALESCE($6, config),
-          billing_type = COALESCE($10, billing_type),
-          subscription_cost_usd = COALESCE($11, subscription_cost_usd),
-          subscription_plan = COALESCE($12, subscription_plan),
-          updated_at = $7
-        WHERE user_id = $8 AND provider_id = $9`,
-        [
-          input.baseUrl ?? null,
-          input.providerType ?? null,
-          input.isEnabled !== undefined ? input.isEnabled : null,
-          input.apiKeyEnv ?? null,
-          input.notes ?? null,
-          input.config ? JSON.stringify(input.config) : null,
-          now,
-          userId,
-          input.providerId,
-          input.billingType ?? null,
-          input.subscriptionCostUsd ?? null,
-          input.subscriptionPlan ?? null,
-        ]
-      );
-
-      const config = await this.getUserProviderConfig(userId, input.providerId);
-      if (!config) throw new Error('Failed to upsert user provider config');
-      noteProviderBillingWrite(userId, 'override', input.providerId, config);
-      return config;
-    } else {
-      // Insert new
-      const id = randomUUID();
-      await this.execute(
-        `INSERT INTO user_provider_configs (
-          id, user_id, provider_id, base_url, provider_type,
-          is_enabled, api_key_env, notes, config, created_at, updated_at,
-          billing_type, subscription_cost_usd, subscription_plan
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
-        [
-          id,
-          userId,
-          input.providerId,
-          input.baseUrl || null,
-          input.providerType || null,
-          input.isEnabled !== false,
-          input.apiKeyEnv || null,
-          input.notes || null,
-          JSON.stringify(input.config || {}),
-          now,
-          now,
-          input.billingType || 'pay-per-use',
-          input.subscriptionCostUsd ?? null,
-          input.subscriptionPlan ?? null,
-        ]
-      );
-
-      const config = await this.getUserProviderConfig(userId, input.providerId);
-      if (!config) throw new Error('Failed to upsert user provider config');
-      noteProviderBillingWrite(userId, 'override', input.providerId, config);
-      return config;
-    }
-  }
-
-  /**
-   * Update a user provider config
-   */
-  async updateUserProviderConfig(
-    userId: string,
-    providerId: string,
-    input: UpdateUserProviderConfigInput
-  ): Promise<UserProviderConfig | null> {
-    const existing = await this.getUserProviderConfig(userId, providerId);
-    if (!existing) return null;
-
-    const now = new Date().toISOString();
-
-    await this.execute(
-      `UPDATE user_provider_configs SET
-        base_url = COALESCE($1, base_url),
-        provider_type = COALESCE($2, provider_type),
-        is_enabled = COALESCE($3, is_enabled),
-        api_key_env = COALESCE($4, api_key_env),
-        notes = COALESCE($5, notes),
-        config = COALESCE($6, config),
-        billing_type = COALESCE($10, billing_type),
-        subscription_cost_usd = COALESCE($11, subscription_cost_usd),
-        subscription_plan = COALESCE($12, subscription_plan),
-        updated_at = $7
-      WHERE user_id = $8 AND provider_id = $9`,
-      [
-        input.baseUrl ?? null,
-        input.providerType ?? null,
-        input.isEnabled !== undefined ? input.isEnabled : null,
-        input.apiKeyEnv ?? null,
-        input.notes ?? null,
-        input.config ? JSON.stringify(input.config) : null,
-        now,
-        userId,
-        providerId,
-        input.billingType ?? null,
-        input.subscriptionCostUsd ?? null,
-        input.subscriptionPlan ?? null,
-      ]
+    const row = await this.upsertRow<UserProviderConfigRow>(
+      'user_provider_configs',
+      { user_id: userId, provider_id: input.providerId },
+      userProviderColumns(input)
     );
-
-    const config = await this.getUserProviderConfig(userId, providerId);
-    noteProviderBillingWrite(userId, 'override', providerId, config);
+    const config = rowToUserProviderConfig(row);
+    billingTypes.noteWrite(userId, ({ override }) =>
+      override.set(config.providerId, toBillingType(config.billingType))
+    );
     return config;
   }
 
@@ -1134,96 +691,19 @@ export class ModelConfigsRepository extends BaseRepository {
        WHERE user_id = $1 AND provider_id = $2`,
       [userId, providerId]
     );
-    noteProviderBillingWrite(userId, 'override', providerId, null);
+    billingTypes.noteWrite(userId, ({ override }) => override.delete(providerId));
     return result.changes > 0;
   }
 
   /**
-   * Toggle user provider config enabled status
+   * Turn a built-in provider on or off
    */
   async toggleUserProviderConfig(
     userId: string,
     providerId: string,
     enabled: boolean
-  ): Promise<boolean> {
-    // First check if config exists, if not create it
-    const existing = await this.getUserProviderConfig(userId, providerId);
-    if (!existing) {
-      await this.upsertUserProviderConfig({
-        userId,
-        providerId,
-        isEnabled: enabled,
-      });
-      return true;
-    }
-
-    const result = await this.execute(
-      `UPDATE user_provider_configs SET
-        is_enabled = $1,
-        updated_at = NOW()
-      WHERE user_id = $2 AND provider_id = $3`,
-      [enabled, userId, providerId]
-    );
-    return result.changes > 0;
-  }
-
-  /**
-   * Get all disabled built-in provider IDs for a user
-   */
-  async getDisabledBuiltinProviderIds(userId: string = 'default'): Promise<Set<string>> {
-    const rows = await this.query<{ provider_id: string }>(
-      `SELECT provider_id FROM user_provider_configs
-       WHERE user_id = $1 AND is_enabled = false`,
-      [userId]
-    );
-    return new Set(rows.map((r) => r.provider_id));
-  }
-
-  /**
-   * Get provider override (baseUrl, type) for a built-in provider
-   * Returns null if no override exists
-   */
-  async getProviderOverride(
-    userId: string,
-    providerId: string
-  ): Promise<{ baseUrl?: string; providerType?: string } | null> {
-    const config = await this.getUserProviderConfig(userId, providerId);
-    if (!config) return null;
-    return {
-      baseUrl: config.baseUrl,
-      providerType: config.providerType,
-    };
-  }
-
-  /**
-   * Delete ALL user provider configs (for full reset)
-   */
-  async deleteAllUserProviderConfigs(userId: string = 'default'): Promise<number> {
-    const result = await this.execute(`DELETE FROM user_provider_configs WHERE user_id = $1`, [
-      userId,
-    ]);
-    noteProviderBillingCleared(userId, 'override');
-    return result.changes;
-  }
-
-  /**
-   * Delete ALL user model configs (for full reset)
-   */
-  async deleteAllUserModelConfigs(userId: string = 'default'): Promise<number> {
-    const result = await this.execute(`DELETE FROM user_model_configs WHERE user_id = $1`, [
-      userId,
-    ]);
-    noteRuntimeOverridesCleared(userId);
-    return result.changes;
-  }
-
-  /**
-   * Delete ALL custom providers (for full reset)
-   */
-  async deleteAllCustomProviders(userId: string = 'default'): Promise<number> {
-    const result = await this.execute(`DELETE FROM custom_providers WHERE user_id = $1`, [userId]);
-    noteProviderBillingCleared(userId, 'custom');
-    return result.changes;
+  ): Promise<void> {
+    await this.upsertUserProviderConfig({ userId, providerId, isEnabled: enabled });
   }
 
   /**
@@ -1232,17 +712,22 @@ export class ModelConfigsRepository extends BaseRepository {
   async fullReset(
     userId: string = 'default'
   ): Promise<{ providerConfigs: number; modelConfigs: number; customProviders: number }> {
-    const providerConfigs = await this.deleteAllUserProviderConfigs(userId);
-    const modelConfigs = await this.deleteAllUserModelConfigs(userId);
-    const customProviders = await this.deleteAllCustomProviders(userId);
-    return { providerConfigs, modelConfigs, customProviders };
+    const deleteAll = async (table: string) =>
+      (await this.execute(`DELETE FROM ${table} WHERE user_id = $1`, [userId])).changes;
+
+    const deleted = await this.transaction(async () => ({
+      providerConfigs: await deleteAll('user_provider_configs'),
+      modelConfigs: await deleteAll('user_model_configs'),
+      customProviders: await deleteAll('custom_providers'),
+    }));
+    runtimeOverrides.noteWrite(userId, (map) => map.clear());
+    billingTypes.noteWrite(userId, ({ override, custom }) => {
+      override.clear();
+      custom.clear();
+    });
+    return deleted;
   }
 }
 
 // Singleton instance
 export const modelConfigsRepo = new ModelConfigsRepository();
-
-// Factory function
-export function createModelConfigsRepository(): ModelConfigsRepository {
-  return new ModelConfigsRepository();
-}

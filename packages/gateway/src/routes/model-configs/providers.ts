@@ -508,14 +508,17 @@ providerRoutes.post('/providers/:id/discover-models', async (c) => {
   // Save each discovered model as a custom model
   try {
     const discovered: Array<{ modelId: string; displayName: string; isNew: boolean }> = [];
-    const existingModels = await modelConfigsRepo.listModels(userId);
-    const existingSet = new Set(existingModels.map((m) => `${m.providerId}/${m.modelId}`));
+    // Models that are already known keep their limits, prices and on/off state:
+    // the values below are only a guess for a model nobody has described yet.
+    const known = new Set([
+      ...(await modelConfigsRepo.listModels(userId, providerId)).map((m) => m.modelId),
+      ...(getProviderConfig(providerId)?.models ?? []).map((m) => m.id),
+      ...(getAggregatorProvider(providerId)?.defaultModels ?? []).map((m) => m.id),
+    ]);
 
     for (const model of modelList) {
       if (!model.id) continue;
-
-      const key = `${providerId}/${model.id}`;
-      const isNew = !existingSet.has(key);
+      const isNew = !known.has(model.id);
 
       // Create a readable display name from model ID
       const displayName = model.id
@@ -523,19 +526,21 @@ providerRoutes.post('/providers/:id/discover-models', async (c) => {
         .replace(/-/g, ' ')
         .replace(/\b\w/g, (ch: string) => ch.toUpperCase());
 
-      await modelConfigsRepo.upsertModel({
-        userId,
-        providerId,
-        modelId: model.id,
-        displayName,
-        capabilities: ['chat', 'streaming'] as ModelCapability[],
-        contextWindow: 32768,
-        maxOutput: 4096,
-        pricingInput: 0,
-        pricingOutput: 0,
-        isEnabled: true,
-        isCustom: true,
-      });
+      if (isNew) {
+        await modelConfigsRepo.upsertModel({
+          userId,
+          providerId,
+          modelId: model.id,
+          displayName,
+          capabilities: ['chat', 'streaming'] as ModelCapability[],
+          contextWindow: 32768,
+          maxOutput: 4096,
+          pricingInput: 0,
+          pricingOutput: 0,
+          isEnabled: true,
+          isCustom: true,
+        });
+      }
 
       discovered.push({ modelId: model.id, displayName, isNew });
     }

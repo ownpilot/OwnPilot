@@ -34,10 +34,21 @@ const CAPABILITY_ICONS: Record<ModelCapability, React.ReactNode> = {
 // Types
 // ============================================================================
 
+/** Only what was changed; null = back to the default of the model. */
+export interface ModelUpdates {
+  displayName?: string | null;
+  capabilities?: ModelCapability[];
+  pricingInput?: number | null;
+  pricingOutput?: number | null;
+  contextWindow?: number | null;
+  maxOutput?: number | null;
+  isEnabled?: boolean;
+}
+
 interface EditModelModalProps {
   model: MergedModel;
   capabilities: CapabilityDef[];
-  onSave: (model: MergedModel, updates: Record<string, unknown>) => void;
+  onSave: (model: MergedModel, updates: ModelUpdates) => Promise<void>;
   onClose: () => void;
 }
 
@@ -70,16 +81,31 @@ export function EditModelModal({ model, capabilities, onSave, onClose }: EditMod
   };
 
   const handleSave = async () => {
+    // A stored value overrules the synced model data for good, so a field that
+    // was not touched must not be sent.
+    const updates: ModelUpdates = {};
+    if (displayName !== model.displayName) updates.displayName = displayName || null;
+    if (
+      selectedCaps.size !== model.capabilities.length ||
+      model.capabilities.some((cap) => !selectedCaps.has(cap))
+    ) {
+      updates.capabilities = Array.from(selectedCaps);
+    }
+    const numbers = { pricingInput, pricingOutput, contextWindow, maxOutput };
+    for (const field of Object.keys(numbers) as Array<keyof typeof numbers>) {
+      const text = numbers[field].trim();
+      const isTokens = field === 'contextWindow' || field === 'maxOutput';
+      const value = text ? (isTokens ? Math.trunc(Number(text)) : Number(text)) : null;
+      if (value !== (model[field] ?? null)) updates[field] = value;
+    }
+    if (isEnabled !== model.isEnabled) updates.isEnabled = isEnabled;
+
+    if (Object.keys(updates).length === 0) {
+      onClose();
+      return;
+    }
     setIsSaving(true);
-    await onSave(model, {
-      displayName: displayName || undefined,
-      capabilities: Array.from(selectedCaps),
-      pricingInput: pricingInput ? parseFloat(pricingInput) : undefined,
-      pricingOutput: pricingOutput ? parseFloat(pricingOutput) : undefined,
-      contextWindow: contextWindow ? parseInt(contextWindow) : undefined,
-      maxOutput: maxOutput ? parseInt(maxOutput) : undefined,
-      isEnabled,
-    });
+    await onSave(model, updates);
     setIsSaving(false);
   };
 
