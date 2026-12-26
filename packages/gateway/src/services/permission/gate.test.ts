@@ -22,7 +22,8 @@ vi.mock('@ownpilot/core/services', async (importOriginal) => ({
   getToolService: () => ({ has: (n: string) => toolSvc.names!.includes(n) }),
 }));
 
-import { DefaultPermissionGate, evaluateAutonomyPolicy } from './gate.js';
+import { ToolRegistry, registerAllTools } from '@ownpilot/core/tools';
+import { DefaultPermissionGate, evaluateAutonomyPolicy, FILE_TOOLS } from './gate.js';
 
 beforeEach(() => {
   ext.installed = false;
@@ -554,6 +555,21 @@ describe('evaluateAutonomyPolicy (pure)', () => {
         .type;
     expect(check(args)).toBe('deny');
     expect(check({ source: 'a.png', outputPath: 'out/a.csv' })).toBe('allow');
+  });
+
+  it('covers every tool of core that needs a path', () => {
+    const registry = new ToolRegistry();
+    registerAllTools(registry);
+    const missing = registry
+      .getDefinitions()
+      .filter(({ parameters }) =>
+        ['path', 'filePath', 'source', 'outputPath'].some((name) =>
+          parameters.required?.includes(name)
+        )
+      )
+      .map(({ name }) => name.replace(/^core\./, ''))
+      .filter((name) => !FILE_TOOLS.has(name));
+    expect(missing).toEqual([]);
   });
 
   it('lets a tool choose the place itself', () => {

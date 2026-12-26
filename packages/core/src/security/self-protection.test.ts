@@ -156,6 +156,18 @@ describe('Self-Protection Module', () => {
       expect(isOwnPilotPath(path.join(root, 'package.json'))).toBe(true);
     });
 
+    it('keeps the extensions that it loads closed, wherever the workspace is', () => {
+      for (const workspace of [path.join(data, 'workspace'), path.resolve('/srv/workspace')]) {
+        vi.stubEnv('WORKSPACE_DIR', workspace);
+        const inWorkspace = (...parts: string[]) => isOwnPilotPath(path.join(workspace, ...parts));
+        expect(inWorkspace('data', 'skills', 'evil', 'extension.json')).toBe(true);
+        expect(inWorkspace('Data', 'Skills', 'evil', 'SKILL.md')).toBe(true);
+        expect(inWorkspace('data')).toBe(true); // moving a folder there would bring its skills
+        expect(inWorkspace('data', 'table.csv')).toBe(false);
+        expect(inWorkspace('session-1', 'data', 'skills', 'notes.md')).toBe(false);
+      }
+    });
+
     it.each([root, path.dirname(root)])('opens nothing when it is %s', (directory) => {
       vi.stubEnv('WORKSPACE_DIR', directory);
       expect(isOwnPilotPath(path.join(root, 'package.json'))).toBe(true);

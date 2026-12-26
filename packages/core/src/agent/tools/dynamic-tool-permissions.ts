@@ -29,7 +29,12 @@ const BLOCKED_CALLABLE_TOOLS = new Set([
   'copy_file',
   'move_file',
   'create_directory',
-  'export_expenses', // writes a file
+  // These write files as well.
+  'export_expenses',
+  'download_file',
+  'create_pdf',
+  'resize_image',
+  'split_audio',
   'send_email',
   'reply_email',
   'delete_email',
@@ -78,6 +83,8 @@ const PERMISSION_GATED_TOOLS: Record<string, DynamicToolPermission> = {
   read_file: 'filesystem',
   list_directory: 'filesystem',
   get_file_info: 'filesystem',
+  generate_image: 'filesystem',
+  text_to_speech: 'filesystem',
 };
 
 /**

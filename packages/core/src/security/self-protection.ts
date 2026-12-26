@@ -63,16 +63,13 @@ export function getOwnPilotRoot(): string | null {
   return null;
 }
 
-/** True for the directory itself and what is in it. Both are absolute and case-folded. */
+/** True for the directory itself and what is in it. */
 function isInside(target: string, directory: string): boolean {
   return target === directory || target.startsWith(directory + path.sep);
 }
 
-/**
- * The workspace of the agents, when it is below the OwnPilot root: in the Docker
- * image it is /app/data/workspace. The gateway sets WORKSPACE_DIR at startup.
- */
-function workspaceInRoot(root: string): string | null {
+/** The workspace of the agents. The gateway sets WORKSPACE_DIR at startup. */
+function getWorkspace(): string | null {
   const configured = process.env.WORKSPACE_DIR;
   if (!configured) return null;
   let workspace = path.resolve(configured);
@@ -81,23 +78,36 @@ function workspaceInRoot(root: string): string | null {
   } catch {
     // not created yet
   }
-  workspace = foldCase(workspace);
-  return workspace !== root && isInside(workspace, root) ? workspace : null;
+  return foldCase(workspace);
+}
+
+/**
+ * The gateway installs the extensions it finds in data/skills of the workspace
+ * when it starts. An agent that could write there could give itself new code, so
+ * neither the folder nor the one it is in may be the target of a file tool.
+ */
+function isExtensionFolder(target: string, workspace: string): boolean {
+  const relative = path.relative(workspace, target).toLowerCase(); // macOS ignores the case too
+  const skills = path.join('data', 'skills');
+  return relative === 'data' || isInside(relative, skills);
 }
 
 /**
  * Check if a path is one of OwnPilot's own files: anything below its root,
- * node_modules and .git included, except for the workspace of the agents.
+ * node_modules and .git included, and the extensions that it loads. Not the
+ * workspace: in the Docker image that is /app/data/workspace, below the root.
  */
 export function isOwnPilotPath(targetPath: string): boolean {
+  const target = foldCase(path.resolve(targetPath));
+  const workspace = getWorkspace();
+  if (workspace && isExtensionFolder(target, workspace)) return true;
+
   const ownRoot = getOwnPilotRoot();
   if (!ownRoot) return false;
-
-  const target = foldCase(path.resolve(targetPath));
   const root = foldCase(path.resolve(ownRoot));
   if (!isInside(target, root)) return false;
-  const workspace = workspaceInRoot(root);
-  return !workspace || !isInside(target, workspace);
+  const isOpen = workspace && workspace !== root && isInside(workspace, root);
+  return !isOpen || !isInside(target, workspace);
 }
 
 /**

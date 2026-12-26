@@ -56,6 +56,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **The file tools work in the Docker image**: the workspace is below the folder of the app there, and the protection of the app's own files refused all of it.
+- **The assistant cannot install extensions for itself**: it could write one into the folder of the workspace from which they are loaded at startup. Extensions and custom tools can no longer write files through the download, PDF, image and audio tools.
 - **Image, audio and mail tools keep to the workspace**: `analyze_image` and `translate_audio` sent any image or audio file of the computer to the provider, and `generate_image` could write anywhere. All of them now also find relative paths in the workspace of the chat or claw.
 - **The assistant answers for the dates you ask about**: when it looked up expenses, it left out the dates and answered for all of them. It also checks what it saves, and an export has all expenses instead of the first 100.
 - **Expenses in different currencies are no longer added up** in totals, averages and charts. A click on a month from January to September shows that month.

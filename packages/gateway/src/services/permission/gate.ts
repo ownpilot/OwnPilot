@@ -150,7 +150,7 @@ const SHELL_TOOLS = new Set<string>([
 ]);
 
 /** File tools whose path args are subject to `filesystemScopes` containment. */
-const FILE_TOOLS = new Set<string>([
+export const FILE_TOOLS = new Set<string>([
   'read_file',
   'write_file',
   'edit_file',
@@ -161,8 +161,19 @@ const FILE_TOOLS = new Set<string>([
   'move_file',
   'rename_file',
   'copy_file',
+  'list_directory',
+  'search_files',
+  'get_file_info',
+  'download_file',
+  'create_directory',
+  'compile_code',
+  'read_pdf',
+  'create_pdf',
+  'get_pdf_info',
   'export_expenses',
   'analyze_image',
+  'resize_image',
+  'get_audio_info',
   'speech_to_text',
   'translate_audio',
   'split_audio',
@@ -262,6 +273,7 @@ const PATH_ARG_KEYS = [
   'path',
   'file_path',
   'filepath',
+  'filePath',
   'target_path',
   'target',
   'destination',
