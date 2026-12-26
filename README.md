@@ -1661,18 +1661,18 @@ Before publishing the next version, run `pnpm version:minor` (or `:patch`), rena
 
 | Layer          | Technology                                    |
 | -------------- | --------------------------------------------- |
-| **Monorepo**   | pnpm 10.29 workspaces + Turborepo 2.10        |
-| **Language**   | TypeScript 5.9 (strict, ES2023, NodeNext)     |
+| **Monorepo**   | pnpm 12 workspaces + Turborepo 2              |
+| **Language**   | TypeScript 7 (strict, ES2023, NodeNext)       |
 | **Runtime**    | Node.js 22+                                   |
-| **API Server** | Hono 4.12                                     |
+| **API Server** | Hono 5                                        |
 | **Web UI**     | React 19 + Vite 8 + Tailwind CSS 4            |
 | **Database**   | PostgreSQL (with pgvector)                    |
-| **Telegram**   | Grammy 1.41                                   |
-| **CLI**        | Commander.js 14                               |
+| **Telegram**   | Grammy 1                                      |
+| **CLI**        | Commander.js 15                               |
 | **MCP**        | @modelcontextprotocol/sdk                     |
-| **Testing**    | Vitest 4.1 (729 test files)                   |
+| **Testing**    | Vitest 5                                      |
 | **Linting**    | ESLint 10 (flat config)                       |
-| **Formatting** | Prettier 3.9                                  |
+| **Formatting** | Prettier 3                                    |
 | **Container**  | Docker multi-arch (ghcr.io/ownpilot/ownpilot) |
 | **Git Hooks**  | Husky (pre-commit: lint + typecheck)          |
 | **CI**         | GitHub Actions (Node 22, Ubuntu)              |

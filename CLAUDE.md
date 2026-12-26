@@ -21,6 +21,7 @@ packages/
 - **Mail tools**: `gateway/src/services/mail/` has the mailbox (IMAP) and SMTP. A mail is named by its UID, so each imapflow call takes `{ uid: true }` as its last argument. The fields of a Config Center service are defined only in `db/seeds/config-services-seed.ts`; a core tool names the service in `configRequirements` without a schema
 - **Speech and images**: tools, API and channels speak and listen through `services/voice-service.ts` (`services/voice/` has the providers); `services/image-generation.ts` creates images. A file of these tools goes through `readSource()` and `resolveOutput()` in `tools/overrides/files.ts`
 - **PDF**: `gateway/src/services/pdf/` reads (`unpdf`) and writes (`pdfkit`, with a font of the system, because its own have no "ğ" or "ş"). A channel that only gives the address of a file calls `downloadAttachments()` in `channels/utils/attachments.ts`; the shared normalizer turns PDF and text files into text
+- **Versions**: always the newest release of every package, major ones too. `pnpm-workspace.yaml` pins many of them in `overrides`, so change the pin together with the `package.json`; the Node image and pnpm are in `Dockerfile`, the actions in `.github/workflows` are pinned by commit, and `website/` has its own npm lockfile
 - **Error codes**: `ERROR_CODES` constants in `packages/gateway/src/routes/helpers.ts`
 - **Pagination**: `parsePagination(c)` and `paginatedResponse(c, items, total, page, limit)` helpers
 - **Event system**: EventBus, HookBus, ScopedBus in `packages/core/src/events/`
@@ -108,11 +109,11 @@ pnpm run typecheck    # TypeScript type checking
 
 ## Tech Stack
 
-- **Runtime**: Node.js 22+, pnpm 10+
-- **Language**: TypeScript 5.9
-- **Server**: Hono 4.x
-- **Frontend**: React 19, Vite 7, Tailwind CSS 4
-- **Testing**: Vitest 4.x
+- **Runtime**: Node.js 22+, pnpm 12+
+- **Language**: TypeScript 7
+- **Server**: Hono 5.x
+- **Frontend**: React 19, Vite 8, Tailwind CSS 4
+- **Testing**: Vitest 5.x
 - **Build**: Turborepo 2.x
 - **Linting**: ESLint 10 (flat config), Prettier
 

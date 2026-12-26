@@ -12,8 +12,8 @@ import {
   type Connection,
   type Edge,
   type Node,
-  type NodeChange,
-  type EdgeChange,
+  type OnNodesChange,
+  type OnEdgesChange,
 } from '@xyflow/react';
 
 import { formatToolName } from '../../utils/formatters';
@@ -25,8 +25,8 @@ interface WorkflowCanvasParams {
   edges: Edge[];
   setNodes: React.Dispatch<React.SetStateAction<Node[]>>;
   setEdges: React.Dispatch<React.SetStateAction<Edge[]>>;
-  onNodesChange: (changes: NodeChange<Node>[]) => void;
-  onEdgesChange: (changes: EdgeChange<Edge>[]) => void;
+  onNodesChange: OnNodesChange<Node>;
+  onEdgesChange: OnEdgesChange<Edge>;
   setSelectedNodeId: (id: string | null) => void;
   setHasUnsavedChanges: (v: boolean) => void;
   nodeIdCounter: React.MutableRefObject<number>;
@@ -119,27 +119,29 @@ export function useWorkflowCanvas(params: WorkflowCanvasParams) {
     [setEdges, pushHistory, setHasUnsavedChanges]
   );
 
-  const onNodesChangeWrapped = useCallback(
-    (changes: Parameters<typeof onNodesChange>[0]) => {
+  const onNodesChangeWrapped = useCallback<OnNodesChange<Node>>(
+    (changes) => {
+      const types = new Set([...changes].map((change) => change.type));
       // Push history only for meaningful changes (not every drag pixel)
-      if (changes.some((c) => c.type === 'remove' || c.type === 'add')) {
+      if (types.has('remove') || types.has('add')) {
         pushHistory();
       }
       onNodesChange(changes);
-      if (changes.some((c) => c.type === 'position' || c.type === 'remove' || c.type === 'add')) {
+      if (types.has('position') || types.has('remove') || types.has('add')) {
         setHasUnsavedChanges(true);
       }
     },
     [onNodesChange, pushHistory, setHasUnsavedChanges]
   );
 
-  const onEdgesChangeWrapped = useCallback(
-    (changes: Parameters<typeof onEdgesChange>[0]) => {
-      if (changes.some((c) => c.type === 'remove' || c.type === 'add')) {
+  const onEdgesChangeWrapped = useCallback<OnEdgesChange<Edge>>(
+    (changes) => {
+      const types = new Set([...changes].map((change) => change.type));
+      if (types.has('remove') || types.has('add')) {
         pushHistory();
       }
       onEdgesChange(changes);
-      if (changes.some((c) => c.type === 'remove' || c.type === 'add')) {
+      if (types.has('remove') || types.has('add')) {
         setHasUnsavedChanges(true);
       }
     },
@@ -162,7 +164,7 @@ export function useWorkflowCanvas(params: WorkflowCanvasParams) {
     setNodes(arranged);
     setHasUnsavedChanges(true);
     requestAnimationFrame(() => {
-      reactFlow.fitView({ padding: 0.15, duration: 300 });
+      reactFlow.fitView({ padding: '7%', duration: 300 });
     });
   }, [nodes, edges, setNodes, reactFlow, setHasUnsavedChanges]);
 

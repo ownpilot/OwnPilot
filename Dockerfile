@@ -4,10 +4,10 @@
 # ============================================
 # Stage 1: Build
 # ============================================
-FROM node:26.12.1-alpine AS builder
+FROM node:26.15.1-alpine AS builder
 
 # Install pnpm (pinned to match packageManager field)
-RUN npm install --global pnpm@12.15.0
+RUN npm install --global pnpm@12.31.0
 RUN apk add --no-cache python3 make g++
 
 WORKDIR /app
@@ -38,13 +38,13 @@ RUN pnpm build \
 # ============================================
 # Stage 2: Production
 # ============================================
-FROM node:26.12.1-alpine AS production
+FROM node:26.15.1-alpine AS production
 
 # Install Chromium for headless browser automation (puppeteer-core)
 RUN apk add --no-cache chromium nss freetype harfbuzz ca-certificates ttf-freefont
 
 # Install pnpm (pinned to match packageManager field)
-RUN npm install --global pnpm@12.15.0
+RUN npm install --global pnpm@12.31.0
 
 WORKDIR /app
 

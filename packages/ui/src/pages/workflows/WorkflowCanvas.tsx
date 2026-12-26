@@ -47,6 +47,9 @@ export function WorkflowCanvas({
     <div className="flex-1 relative" onDragOver={onDragOver} onDrop={onDrop}>
       <ReactFlow
         nodes={nodes}
+        // It would add the class `dark` when the system is dark, whatever the theme of
+        // the app is. The colors come from the classes of the app.
+        forceColorMode="light"
         edges={edges}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}

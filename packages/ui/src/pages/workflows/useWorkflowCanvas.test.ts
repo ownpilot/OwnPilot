@@ -13,7 +13,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
-import type { Edge, Node, Connection, NodeChange, EdgeChange } from '@xyflow/react';
+import { EdgeChangeset, NodeChangeset, type Connection, type Edge, type Node } from '@xyflow/react';
 import { reconcileSwitchCaseEdges, useWorkflowCanvas } from './useWorkflowCanvas';
 
 // ─── Mocks ────────────────────────────────────────────────────────────────
@@ -22,7 +22,8 @@ const mockAddEdge = vi.fn((edge, edges) => [...edges, edge]);
 const mockFitView = vi.fn();
 const mockUpdateNodeInternals = vi.fn();
 
-vi.mock('@xyflow/react', () => ({
+vi.mock('@xyflow/react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@xyflow/react')>()),
   addEdge: (edge: any, edges: any[]) => mockAddEdge(edge, edges),
   useReactFlow: () => ({ fitView: mockFitView }),
   useUpdateNodeInternals: () => mockUpdateNodeInternals,
@@ -336,7 +337,7 @@ describe('useWorkflowCanvas', () => {
 
   it('pushes history and sets unsaved on node remove', () => {
     const t = mountCanvas();
-    const changes = [{ type: 'remove', id: 'n1' }] as NodeChange[];
+    const changes = new NodeChangeset([{ type: 'remove', id: 'n1' }]);
     act(() => t.hook().onNodesChangeWrapped(changes));
     expect(t.mocks.pushHistory).toHaveBeenCalledTimes(1);
     expect(t.mocks.setHasUnsavedChanges).toHaveBeenCalledWith(true);
@@ -346,7 +347,9 @@ describe('useWorkflowCanvas', () => {
 
   it('pushes history and sets unsaved on node add', () => {
     const t = mountCanvas();
-    const changes = [{ type: 'add', item: makeNode('n1', 'toolNode') }] as NodeChange[];
+    const changes = new NodeChangeset([
+      { type: 'add', id: 'n1', item: makeNode('n1', 'toolNode') },
+    ]);
     act(() => t.hook().onNodesChangeWrapped(changes));
     expect(t.mocks.pushHistory).toHaveBeenCalledTimes(1);
     expect(t.mocks.setHasUnsavedChanges).toHaveBeenCalledWith(true);
@@ -355,9 +358,9 @@ describe('useWorkflowCanvas', () => {
 
   it('does NOT push history on position-only change', () => {
     const t = mountCanvas();
-    const changes = [
+    const changes = new NodeChangeset([
       { type: 'position', id: 'n1', position: { x: 10, y: 20 }, dragging: true },
-    ] as NodeChange[];
+    ]);
     act(() => t.hook().onNodesChangeWrapped(changes));
     expect(t.mocks.pushHistory).not.toHaveBeenCalled();
     expect(t.mocks.setHasUnsavedChanges).toHaveBeenCalledWith(true); // position still marks unsaved
@@ -366,7 +369,7 @@ describe('useWorkflowCanvas', () => {
 
   it('calls the original onNodesChange', () => {
     const t = mountCanvas();
-    const changes = [{ type: 'select', id: 'n1', selected: true }] as NodeChange[];
+    const changes = new NodeChangeset([{ type: 'select', id: 'n1', selected: true }]);
     act(() => t.hook().onNodesChangeWrapped(changes));
     expect(t.mocks.onNodesChange).toHaveBeenCalledWith(changes);
     t.cleanup();
@@ -376,7 +379,7 @@ describe('useWorkflowCanvas', () => {
 
   it('pushes history and sets unsaved on edge remove', () => {
     const t = mountCanvas();
-    const changes = [{ type: 'remove', id: 'e1' }] as EdgeChange[];
+    const changes = new EdgeChangeset([{ type: 'remove', id: 'e1' }]);
     act(() => t.hook().onEdgesChangeWrapped(changes));
     expect(t.mocks.pushHistory).toHaveBeenCalledTimes(1);
     expect(t.mocks.setHasUnsavedChanges).toHaveBeenCalledWith(true);
@@ -385,7 +388,7 @@ describe('useWorkflowCanvas', () => {
 
   it('does NOT push history or mark unsaved on non-remove/add edge changes', () => {
     const t = mountCanvas();
-    const changes = [{ type: 'select', id: 'e1', selected: true }] as EdgeChange[];
+    const changes = new EdgeChangeset([{ type: 'select', id: 'e1', selected: true }]);
     act(() => t.hook().onEdgesChangeWrapped(changes));
     expect(t.mocks.pushHistory).not.toHaveBeenCalled();
     expect(t.mocks.setHasUnsavedChanges).not.toHaveBeenCalled();

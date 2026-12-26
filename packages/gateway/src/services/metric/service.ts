@@ -88,7 +88,7 @@ let overflowWarned = false;
  * Record an HTTP request completion.
  *
  * `route` MUST be a route *template* (`/api/v1/agents/:id`), never a raw
- * request URL. Callers get this from Hono's `c.req.routePath` — see
+ * request URL. Callers get this from Hono's `matchedRoutes()` — see
  * `middleware/audit.ts`. Passing raw paths creates one permanent series per
  * distinct URL, which leaks memory and makes the scrape payload grow without
  * bound.

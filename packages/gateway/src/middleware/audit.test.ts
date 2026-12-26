@@ -175,6 +175,23 @@ describe('auditMiddleware', () => {
     expect(mockLogAudit).toHaveBeenCalledWith(expect.objectContaining({ ip: 'direct' }));
   });
 
+  it('names the route that answered, and one name for all that is not found', async () => {
+    const app = new Hono();
+    const agents = new Hono();
+    agents.use('*', async (_c, next) => next());
+    agents.get('/:id', (c) => c.json({ ok: true }));
+    app.use('/api/*', auditMiddleware);
+    app.route('/api/v1/agents', agents);
+    const routes = async (path: string) => {
+      mockLogAudit.mockClear();
+      await app.request(path);
+      return mockLogAudit.mock.calls[0]![0].details.route;
+    };
+    expect(await routes('/api/v1/agents/42')).toBe('/api/v1/agents/:id');
+    expect(await routes('/api/v1/agents/42/nothing')).toBe('/api/*');
+    expect(await routes('/api/wp-admin.php')).toBe('/api/*');
+  });
+
   // F142: only read-only health probes are excluded; operator mutations mounted
   // on the health router must still leave an audit row.
   it('audits mutating requests under /api/v1/health', async () => {

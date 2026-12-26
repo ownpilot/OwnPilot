@@ -15,6 +15,7 @@
  */
 
 import type { MiddlewareHandler } from 'hono';
+import { matchedRoutes, routePath } from 'hono/route';
 import { hasAuditService, getAuditService } from '@ownpilot/core/services';
 import { recordHttpRequest } from '../services/metric/service.js';
 import { getClientIp } from '../utils/client-ip.js';
@@ -39,17 +40,12 @@ export const auditMiddleware: MiddlewareHandler = async (c, next) => {
 
   // The matched route template (`/api/v1/agents/:id`), not the raw URL.
   //
-  // Read *after* `await next()` — before it, routeIndex still points at this
-  // middleware and the getter returns its own pattern (`/api/*`). Afterwards
-  // it resolves to the handler that matched; on a 404 it falls back to
-  // `/api/*`, which conveniently collapses all unmatched/scanner traffic into
-  // one series. Metric cardinality is therefore bounded by the number of
-  // registered routes rather than by the number of distinct URLs.
-  //
-  // NOTE: `c.req.routePath` is deprecated in favour of the `routePath()`
-  // helper from `hono/route`, but that module does not exist in hono 4.12.x.
-  // Switch when hono is upgraded to a version that ships it.
-  const routeTemplate = c.req.routePath;
+  // `routePath(c)` would name this middleware (`/api/*`), so take the first match
+  // that is not a middleware (those have the method ALL). Without one it is a 404,
+  // which counts under the pattern of this middleware: the number of series depends
+  // on the registered routes, not on the URLs that somebody tries.
+  const routeTemplate =
+    matchedRoutes(c).find((route) => route.method !== 'ALL')?.path ?? routePath(c);
 
   // Skip logging health checks and the metrics scrape endpoint. Without the
   // latter, every Prometheus scrape writes an audit row and counts itself.

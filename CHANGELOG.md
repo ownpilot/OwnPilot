@@ -29,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- Slack: the bot token goes only to Slack when a file of a message is downloaded. A file that is kept on another host got it too.
+- A custom tool without the `network` permission can no longer have a PDF, image or audio file read from a web address.
 - The Config Center API and tool masked only the secrets that the current form knows. A password stored by an earlier form was returned in plain text.
 - A model can no longer choose the program that the gateway runs for local speech; only the user can, in Settings.
 - After a redirect to another host, a request keeps only headers that hold no secret. Before, keys in headers other than `Authorization` went along, also those of an HTTP Request node.
@@ -44,6 +46,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- All packages are at their newest release, among them Hono 5, Nodemailer 11, puppeteer-core 26, React Flow 13 and Inquirer 10. Node.js 22 must be 22.22.2 or later.
+- Sending mail refuses an address that is not valid; before, Nodemailer tried to repair it. The browser tool reports an element that is covered by another one and does not click the one on top.
 - Telegram answers are always formatted as HTML; the setting "Message Parse Mode" is gone. `/clear` does the same as `/new`, and `/history` the same as `/status`.
 - A new server on the network asks for its first password when you open the web UI. The setup code for it is in the server log; `BOOTSTRAP_TOKEN` still works. `JWT_SECRET` is only needed for `AUTH_TYPE=jwt`.
 - `docker-compose.yml` reads settings for OwnPilot from `.env` only, no longer from the variables of your shell.
