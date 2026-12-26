@@ -306,7 +306,10 @@ export const executeJavaScriptExecutor: ToolExecutor = async (
       false
     );
     if (!permCheck.allowed) return permCheck.error!;
-    const localResult = await executeJavaScriptLocal(code, { timeout });
+    const localResult = await executeJavaScriptLocal(code, {
+      timeout,
+      workspaceDir: context.workspaceDir,
+    });
     logSandboxExecution({
       tool: 'execute_javascript',
       language: 'javascript',
@@ -430,7 +433,10 @@ export const executePythonExecutor: ToolExecutor = async (
       false
     );
     if (!permCheck.allowed) return permCheck.error!;
-    const localResult = await executePythonLocal(code, { timeout });
+    const localResult = await executePythonLocal(code, {
+      timeout,
+      workspaceDir: context.workspaceDir,
+    });
     logSandboxExecution({
       tool: 'execute_python',
       language: 'python',
@@ -564,7 +570,10 @@ export const executeShellExecutor: ToolExecutor = async (
       false
     );
     if (!permCheck.allowed) return permCheck.error!;
-    const localResult = await executeShellLocal(command, { timeout });
+    const localResult = await executeShellLocal(command, {
+      timeout,
+      workspaceDir: context.workspaceDir,
+    });
     logSandboxExecution({
       tool: 'execute_shell',
       language: 'shell',
@@ -653,7 +662,7 @@ const compileCodeTool: ToolDefinition = {
     properties: {
       filePath: {
         type: 'string',
-        description: 'Path to the source file to compile',
+        description: 'Name of the source file, in the workspace',
       },
       compiler: {
         type: 'string',
@@ -680,8 +689,8 @@ const ALLOWED_COMPILERS = new Set(['tsc', 'gcc', 'g++', 'rustc', 'go', 'javac'])
 /** Block shell metacharacters that could inject additional commands */
 const SHELL_META = /[;&|<>$`!\\]/;
 
-/** Block path separators and other hazardous chars in file paths */
-const PATH_SHELL_META = /[;&|<>$`!\\\/]/;
+/** An argument that names a place outside the workspace, such as -o/tmp/x or --outDir=../x */
+const OUTSIDE_PATH = /\.\.|(^|[=:,@]|^-[A-Za-z])(\/|~|[A-Za-z]:\/)/;
 
 function sanitizeArgs(args: string): string[] {
   const tokens = args.trim().split(/\s+/).filter(Boolean);
@@ -689,16 +698,17 @@ function sanitizeArgs(args: string): string[] {
     if (SHELL_META.test(token)) {
       throw new Error(`Extra argument contains blocked shell character: ${token}`);
     }
+    if (OUTSIDE_PATH.test(token)) {
+      throw new Error(`Extra argument points outside the workspace: ${token}`);
+    }
   }
   return tokens;
 }
 
+/** The compiler runs in the workspace, and the file is one directly in it. */
 function sanitizeFilePath(filePath: string): string {
-  if (PATH_SHELL_META.test(filePath)) {
-    throw new Error('filePath contains blocked shell character');
-  }
-  if (filePath.includes('..') || filePath.startsWith('/')) {
-    throw new Error('filePath must be a relative filename');
+  if (!/^\w[\w.-]*$/.test(filePath) || filePath.includes('..')) {
+    throw new Error('filePath contains blocked shell character: only a file name is allowed');
   }
   return filePath;
 }
@@ -752,7 +762,10 @@ const compileCodeExecutor: ToolExecutor = async (params, context): Promise<ToolE
   );
   if (!permCheck.allowed) return permCheck.error!;
 
-  const localResult = await executeShellLocal(`${compiler} ${args.join(' ')}`, { timeout });
+  const localResult = await executeShellLocal(`${compiler} ${args.join(' ')}`, {
+    timeout,
+    workspaceDir: context.workspaceDir,
+  });
   const commandStr = `${compiler} ${args.join(' ')}`;
   logSandboxExecution({
     tool: 'compile_code',
@@ -878,7 +891,10 @@ const packageManagerExecutor: ToolExecutor = async (
   const permCheck = await checkExecutionPermission('package_manager', command, 'shell', context);
   if (!permCheck.allowed) return permCheck.error!;
 
-  const localResult = await executeShellLocal(command, { timeout });
+  const localResult = await executeShellLocal(command, {
+    timeout,
+    workspaceDir: context.workspaceDir,
+  });
   logSandboxExecution({
     tool: 'package_manager',
     language: 'shell',

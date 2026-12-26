@@ -557,19 +557,27 @@ describe('evaluateAutonomyPolicy (pure)', () => {
     expect(check({ source: 'a.png', outputPath: 'out/a.csv' })).toBe('allow');
   });
 
-  it('covers every tool of core that needs a path', () => {
+  it('covers every tool of core that takes a path', () => {
     const registry = new ToolRegistry();
     registerAllTools(registry);
     const missing = registry
       .getDefinitions()
       .filter(({ parameters }) =>
-        ['path', 'filePath', 'source', 'outputPath'].some((name) =>
-          parameters.required?.includes(name)
+        ['path', 'filePath', 'source', 'outputPath', 'outputDir'].some(
+          (name) => name in parameters.properties
         )
       )
       .map(({ name }) => name.replace(/^core\./, ''))
       .filter((name) => !FILE_TOOLS.has(name));
-    expect(missing).toEqual([]);
+    expect(missing).toEqual(['format_json']); // its path is one in the data
+  });
+
+  it('keeps git in the workspace, which it uses without a path', () => {
+    const check = (args: Record<string, unknown>) =>
+      evaluateAutonomyPolicy('core.git_commit', args, policy(), '/ws').type;
+    expect(check({ message: 'x' })).toBe('allow');
+    expect(check({ message: 'x', path: 'repo' })).toBe('allow');
+    expect(check({ message: 'x', path: '/other/repo' })).toBe('deny');
   });
 
   it('lets a tool choose the place itself', () => {

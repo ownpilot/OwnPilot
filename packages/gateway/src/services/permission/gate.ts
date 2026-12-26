@@ -17,6 +17,7 @@
  */
 
 import { getLog } from '@ownpilot/core/services';
+import { GIT_TOOL_NAMES } from '@ownpilot/core/tools';
 import type {
   IPermissionGate,
   PermissionRequest,
@@ -179,10 +180,15 @@ export const FILE_TOOLS = new Set<string>([
   'split_audio',
   'generate_image',
   'text_to_speech',
+  ...GIT_TOOL_NAMES,
 ]);
 
-/** These choose a place in the workspace themselves when they get no path. */
-const OPTIONAL_PATH_TOOLS = new Set<string>(['generate_image', 'text_to_speech']);
+/** These use the workspace, or a place in it that they choose, when they get no path. */
+const OPTIONAL_PATH_TOOLS = new Set<string>([
+  'generate_image',
+  'text_to_speech',
+  ...GIT_TOOL_NAMES,
+]);
 
 /** Tools gated by `allowSelfModify`. */
 const SELF_MODIFY_TOOLS = new Set<string>(['claw_update_config', 'update_config']);

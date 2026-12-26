@@ -7,6 +7,7 @@ import type { ToolContext, ToolDefinition, ToolExecutor, ToolExecutionResult } f
 import { execFile } from 'node:child_process';
 import * as path from 'node:path';
 import { promisify } from 'node:util';
+import { getWorkspaceDir, resolveAllowedPath } from './file-security.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -22,37 +23,38 @@ function cancelledResult(context: ToolContext | undefined): ToolExecutionResult 
   return null;
 }
 
-/**
- * Repository directory for a git call: an explicit `path` (anchored to the session
- * workspace when relative), else the session workspace, else the process cwd.
- * Mirrors the file tools, which resolve against ToolContext.workspaceDir; without
- * this a session's git_commit / git_checkout / git_stash would hit whatever
- * repository the gateway process happened to start in.
- */
-function resolveRepoPath(
-  params: Record<string, unknown>,
-  context: ToolContext | undefined
-): string {
-  const workspaceDir = context?.workspaceDir;
-  const requested = params.path as string | undefined;
-  if (requested) {
-    return workspaceDir && !path.isAbsolute(requested)
-      ? path.resolve(workspaceDir, requested)
-      : requested;
-  }
-  return workspaceDir || process.cwd();
-}
+type Git = (args: string[]) => Promise<string>;
 
 /**
- * Safely run a git command using execFile (no shell interpolation).
- * All arguments are passed as an array to avoid command injection.
+ * An executor that runs git in a repository of the workspace: the given `path`,
+ * else the workspace itself. Git does not look for a repository above it either.
+ * Arguments go to execFile as an array, there is no shell.
  */
-async function gitExec(args: string[], cwd: string): Promise<string> {
-  const { stdout } = await execFileAsync('git', args, {
-    cwd,
-    maxBuffer: MAX_OUTPUT_SIZE,
-  });
-  return stdout;
+function inRepository(
+  run: (params: Record<string, unknown>, git: Git, repoPath: string) => Promise<ToolExecutionResult>
+): ToolExecutor {
+  return async (params, context) => {
+    const cancelled = cancelledResult(context);
+    if (cancelled) return cancelled;
+
+    const workspaceDir = context?.workspaceDir;
+    const requested = (params.path as string | undefined) || '.';
+    const repoPath = await resolveAllowedPath(requested, workspaceDir);
+    if (!repoPath) {
+      return { content: { error: `Access denied to path: ${requested}` }, isError: true };
+    }
+
+    const above = path.dirname(path.resolve(getWorkspaceDir(workspaceDir)));
+    const git: Git = async (args) => {
+      const { stdout } = await execFileAsync('git', args, {
+        cwd: repoPath,
+        maxBuffer: MAX_OUTPUT_SIZE,
+        env: { ...process.env, GIT_CEILING_DIRECTORIES: above },
+      });
+      return stdout;
+    };
+    return run(params, git, repoPath);
+  };
 }
 
 // Maximum output size
@@ -103,20 +105,13 @@ export const gitStatusTool: ToolDefinition = {
   },
 };
 
-export const gitStatusExecutor: ToolExecutor = async (
-  params,
-  _context
-): Promise<ToolExecutionResult> => {
-  const cancelled = cancelledResult(_context);
-  if (cancelled) return cancelled;
-
-  const repoPath = resolveRepoPath(params, _context);
+export const gitStatusExecutor = inRepository(async (params, git, repoPath) => {
   const short = params.short === true;
 
   try {
     const args = ['status'];
     if (short) args.push('-s');
-    const stdout = await gitExec(args, repoPath);
+    const stdout = await git(args);
 
     // Parse status for structured output
     const status = parseGitStatus(stdout, short);
@@ -140,7 +135,7 @@ export const gitStatusExecutor: ToolExecutor = async (
       isError: true,
     };
   }
-};
+});
 
 /**
  * Parse git status output
@@ -239,14 +234,7 @@ export const gitDiffTool: ToolDefinition = {
   },
 };
 
-export const gitDiffExecutor: ToolExecutor = async (
-  params,
-  _context
-): Promise<ToolExecutionResult> => {
-  const cancelled = cancelledResult(_context);
-  if (cancelled) return cancelled;
-
-  const repoPath = resolveRepoPath(params, _context);
+export const gitDiffExecutor = inRepository(async (params, git) => {
   const file = params.file as string | undefined;
   const staged = params.staged === true;
   const commit = params.commit as string | undefined;
@@ -264,7 +252,7 @@ export const gitDiffExecutor: ToolExecutor = async (
       args.push('--', validateGitFile(file, 'file'));
     }
 
-    const stdout = await gitExec(args, repoPath);
+    const stdout = await git(args);
 
     // Parse diff stats
     const stats = parseDiffStats(stdout);
@@ -284,7 +272,7 @@ export const gitDiffExecutor: ToolExecutor = async (
       isError: true,
     };
   }
-};
+});
 
 /**
  * Parse diff statistics
@@ -344,13 +332,7 @@ export const gitLogTool: ToolDefinition = {
   },
 };
 
-export const gitLogExecutor: ToolExecutor = async (
-  params,
-  _context
-): Promise<ToolExecutionResult> => {
-  const cancelled = cancelledResult(_context);
-  if (cancelled) return cancelled;
-  const repoPath = resolveRepoPath(params, _context);
+export const gitLogExecutor = inRepository(async (params, git) => {
   const limit = (params.limit as number) || 10;
   const oneline = params.oneline === true;
   const author = params.author as string | undefined;
@@ -372,7 +354,7 @@ export const gitLogExecutor: ToolExecutor = async (
       args.push('--', validateGitFile(file, 'file'));
     }
 
-    const stdout = await gitExec(args, repoPath);
+    const stdout = await git(args);
 
     // Parse commits
     const commits = oneline
@@ -414,7 +396,7 @@ export const gitLogExecutor: ToolExecutor = async (
       isError: true,
     };
   }
-};
+});
 
 // ============================================================================
 // GIT COMMIT TOOL
@@ -448,14 +430,7 @@ export const gitCommitTool: ToolDefinition = {
   },
 };
 
-export const gitCommitExecutor: ToolExecutor = async (
-  params,
-  _context
-): Promise<ToolExecutionResult> => {
-  const cancelled = cancelledResult(_context);
-  if (cancelled) return cancelled;
-
-  const repoPath = resolveRepoPath(params, _context);
+export const gitCommitExecutor = inRepository(async (params, git) => {
   const message = params.message as string;
   const all = params.all === true;
   const amend = params.amend === true;
@@ -475,10 +450,10 @@ export const gitCommitExecutor: ToolExecutor = async (
     if (message) args.push('-m', message);
     else if (amend) args.push('--no-edit');
 
-    const stdout = await gitExec(args, repoPath);
+    const stdout = await git(args);
 
     // Get commit hash
-    const hash = await gitExec(['rev-parse', 'HEAD'], repoPath);
+    const hash = await git(['rev-parse', 'HEAD']);
 
     return {
       content: {
@@ -497,7 +472,7 @@ export const gitCommitExecutor: ToolExecutor = async (
       isError: true,
     };
   }
-};
+});
 
 // ============================================================================
 // GIT ADD TOOL
@@ -527,14 +502,7 @@ export const gitAddTool: ToolDefinition = {
   },
 };
 
-export const gitAddExecutor: ToolExecutor = async (
-  params,
-  _context
-): Promise<ToolExecutionResult> => {
-  const cancelled = cancelledResult(_context);
-  if (cancelled) return cancelled;
-
-  const repoPath = resolveRepoPath(params, _context);
+export const gitAddExecutor = inRepository(async (params, git) => {
   const files = params.files as string[] | undefined;
   const all = params.all === true;
 
@@ -548,10 +516,10 @@ export const gitAddExecutor: ToolExecutor = async (
       args.push(...validFiles);
     }
 
-    await gitExec(args, repoPath);
+    await git(args);
 
     // Get status after adding
-    const status = await gitExec(['status', '-s'], repoPath);
+    const status = await git(['status', '-s']);
 
     return {
       content: {
@@ -571,7 +539,7 @@ export const gitAddExecutor: ToolExecutor = async (
       isError: true,
     };
   }
-};
+});
 
 // ============================================================================
 // GIT BRANCH TOOL
@@ -609,14 +577,7 @@ export const gitBranchTool: ToolDefinition = {
   },
 };
 
-export const gitBranchExecutor: ToolExecutor = async (
-  params,
-  _context
-): Promise<ToolExecutionResult> => {
-  const cancelled = cancelledResult(_context);
-  if (cancelled) return cancelled;
-
-  const repoPath = resolveRepoPath(params, _context);
+export const gitBranchExecutor = inRepository(async (params, git) => {
   const action = (params.action as string) || 'list';
   const name = params.name as string | undefined;
   const newName = params.newName as string | undefined;
@@ -629,7 +590,7 @@ export const gitBranchExecutor: ToolExecutor = async (
       case 'list': {
         const branchArgs = ['branch'];
         if (remote) branchArgs.push('-a');
-        const branchOutput = await gitExec(branchArgs, repoPath);
+        const branchOutput = await git(branchArgs);
 
         const branches = branchOutput
           .trim()
@@ -651,7 +612,7 @@ export const gitBranchExecutor: ToolExecutor = async (
         if (!name) {
           return { content: { error: 'Branch name required' }, isError: true };
         }
-        await gitExec(['branch', validateGitRef(name, 'name')], repoPath);
+        await git(['branch', validateGitRef(name, 'name')]);
         result = { success: true, created: name };
         break;
       }
@@ -660,7 +621,7 @@ export const gitBranchExecutor: ToolExecutor = async (
         if (!name) {
           return { content: { error: 'Branch name required' }, isError: true };
         }
-        await gitExec(['branch', '-d', validateGitRef(name, 'name')], repoPath);
+        await git(['branch', '-d', validateGitRef(name, 'name')]);
         result = { success: true, deleted: name };
         break;
       }
@@ -669,10 +630,12 @@ export const gitBranchExecutor: ToolExecutor = async (
         if (!name || !newName) {
           return { content: { error: 'Both name and newName required' }, isError: true };
         }
-        await gitExec(
-          ['branch', '-m', validateGitRef(name, 'name'), validateGitRef(newName, 'newName')],
-          repoPath
-        );
+        await git([
+          'branch',
+          '-m',
+          validateGitRef(name, 'name'),
+          validateGitRef(newName, 'newName'),
+        ]);
         result = { success: true, renamed: { from: name, to: newName } };
         break;
       }
@@ -689,7 +652,7 @@ export const gitBranchExecutor: ToolExecutor = async (
       isError: true,
     };
   }
-};
+});
 
 // ============================================================================
 // GIT CHECKOUT TOOL
@@ -722,13 +685,7 @@ export const gitCheckoutTool: ToolDefinition = {
   },
 };
 
-export const gitCheckoutExecutor: ToolExecutor = async (
-  params,
-  _context
-): Promise<ToolExecutionResult> => {
-  const cancelled = cancelledResult(_context);
-  if (cancelled) return cancelled;
-  const repoPath = resolveRepoPath(params, _context);
+export const gitCheckoutExecutor = inRepository(async (params, git) => {
   const branch = params.branch as string | undefined;
   const file = params.file as string | undefined;
   const createBranch = params.createBranch === true;
@@ -750,7 +707,7 @@ export const gitCheckoutExecutor: ToolExecutor = async (
       args.push('--', validateGitFile(file, 'file'));
     }
 
-    const stdout = await gitExec(args, repoPath);
+    const stdout = await git(args);
 
     return {
       content: {
@@ -768,7 +725,7 @@ export const gitCheckoutExecutor: ToolExecutor = async (
       isError: true,
     };
   }
-};
+});
 
 // ============================================================================
 // GIT SHOW TOOL — inspect a specific commit
@@ -804,14 +761,7 @@ const gitShowTool: ToolDefinition = {
   },
 };
 
-export const gitShowExecutor: ToolExecutor = async (
-  params,
-  _context
-): Promise<ToolExecutionResult> => {
-  const cancelled = cancelledResult(_context);
-  if (cancelled) return cancelled;
-
-  const repoPath = resolveRepoPath(params, _context);
+export const gitShowExecutor = inRepository(async (params, git) => {
   const file = params.file as string | undefined;
   const statOnly = params.statOnly === true;
   let ref: string;
@@ -833,7 +783,7 @@ export const gitShowExecutor: ToolExecutor = async (
       if (statOnly) args.push('--stat');
       args.push(ref);
     }
-    const stdout = await gitExec(args, repoPath);
+    const stdout = await git(args);
     return {
       content: { ref, file: file ?? null, output: stdout },
       isError: false,
@@ -842,7 +792,7 @@ export const gitShowExecutor: ToolExecutor = async (
     const err = error as Error & { stderr?: string };
     return { content: { error: err.message, stderr: err.stderr }, isError: true };
   }
-};
+});
 
 // ============================================================================
 // GIT BLAME TOOL — line-by-line authorship
@@ -877,14 +827,7 @@ const gitBlameTool: ToolDefinition = {
   },
 };
 
-export const gitBlameExecutor: ToolExecutor = async (
-  params,
-  _context
-): Promise<ToolExecutionResult> => {
-  const cancelled = cancelledResult(_context);
-  if (cancelled) return cancelled;
-
-  const repoPath = resolveRepoPath(params, _context);
+export const gitBlameExecutor = inRepository(async (params, git) => {
   let file: string;
   let ref: string | undefined;
   try {
@@ -908,13 +851,13 @@ export const gitBlameExecutor: ToolExecutor = async (
     if (ref) args.push(ref);
     args.push('--', file);
 
-    const stdout = await gitExec(args, repoPath);
+    const stdout = await git(args);
     return { content: { file, output: stdout }, isError: false };
   } catch (error: unknown) {
     const err = error as Error & { stderr?: string };
     return { content: { error: err.message, stderr: err.stderr }, isError: true };
   }
-};
+});
 
 // ============================================================================
 // GIT STASH TOOL — save / restore / list WIP
@@ -953,14 +896,7 @@ const gitStashTool: ToolDefinition = {
   },
 };
 
-export const gitStashExecutor: ToolExecutor = async (
-  params,
-  _context
-): Promise<ToolExecutionResult> => {
-  const cancelled = cancelledResult(_context);
-  if (cancelled) return cancelled;
-
-  const repoPath = resolveRepoPath(params, _context);
+export const gitStashExecutor = inRepository(async (params, git) => {
   const action = (params.action as string) || 'save';
   const message = params.message as string | undefined;
   const ref = params.ref as string | undefined;
@@ -1011,7 +947,7 @@ export const gitStashExecutor: ToolExecutor = async (
         return { content: { error: 'unreachable' }, isError: true };
     }
 
-    const stdout = await gitExec(args, repoPath);
+    const stdout = await git(args);
     return {
       content: { action, output: stdout || `${action} completed` },
       isError: false,
@@ -1020,7 +956,7 @@ export const gitStashExecutor: ToolExecutor = async (
     const err = error as Error & { stderr?: string };
     return { content: { error: err.message, stderr: err.stderr }, isError: true };
   }
-};
+});
 
 // ============================================================================
 // EXPORT ALL GIT TOOLS

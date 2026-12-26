@@ -48,9 +48,8 @@ const BLOCKED_CALLABLE_TOOLS = new Set([
   // outside the block list — they belong with status/diff/log.
   'git_stash',
   // H-S11: git_branch supports create/delete/rename actions — it's a mutation
-  // tool and was missed in the original block list. Read-only git tools
-  // (git_status, git_diff, git_log) are intentionally left allowed since
-  // filesystem permission already lets the extension read the same content.
+  // tool and was missed in the original block list. The git tools that only
+  // read need the filesystem permission instead.
   'git_branch',
   'create_tool',
   'delete_custom_tool',
@@ -83,6 +82,18 @@ const PERMISSION_GATED_TOOLS: Record<string, DynamicToolPermission> = {
   read_file: 'filesystem',
   list_directory: 'filesystem',
   get_file_info: 'filesystem',
+  search_files: 'filesystem',
+  read_pdf: 'filesystem',
+  get_pdf_info: 'filesystem',
+  analyze_image: 'filesystem',
+  speech_to_text: 'filesystem',
+  translate_audio: 'filesystem',
+  get_audio_info: 'filesystem',
+  git_status: 'filesystem',
+  git_diff: 'filesystem',
+  git_log: 'filesystem',
+  git_show: 'filesystem',
+  git_blame: 'filesystem',
   generate_image: 'filesystem',
   text_to_speech: 'filesystem',
 };

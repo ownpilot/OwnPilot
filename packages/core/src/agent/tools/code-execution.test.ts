@@ -630,6 +630,38 @@ describe('compile_code executor', () => {
     expect(content.error).toContain('blocked shell character');
   });
 
+  it.each(['-o /etc/x', '-o/etc/x', '--outDir=../x', '-I C:/x', '@/etc/x', '~/x'])(
+    'keeps %s inside the workspace',
+    async (args) => {
+      const result = await compileCodeExecutor(
+        { filePath: 'a.c', compiler: 'gcc', args },
+        createContext()
+      );
+      expect((result.content as { error: string }).error).toMatch(/outside the workspace/);
+      expect(mocks.executeShellLocal).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(['a.c\nwhoami', 'a.c -o x', '-version', 'a"b.c'])(
+    'takes no more than a name: %j',
+    async (filePath) => {
+      const result = await compileCodeExecutor({ filePath, compiler: 'gcc' }, createContext());
+      expect(result.isError).toBe(true);
+      expect(mocks.executeShellLocal).not.toHaveBeenCalled();
+    }
+  );
+
+  it('runs in the workspace', async () => {
+    await compileCodeExecutor(
+      { filePath: 'a.c', compiler: 'gcc', args: '-Isrc/include -o build/a' },
+      createContext({ workspaceDir: '/ws' })
+    );
+    expect(mocks.executeShellLocal).toHaveBeenCalledWith(
+      'gcc a.c -Isrc/include -o build/a',
+      expect.objectContaining({ workspaceDir: '/ws' })
+    );
+  });
+
   it('should reject path traversal in filePath', async () => {
     const result = await compileCodeExecutor(
       { filePath: '../../../etc/passwd', compiler: 'gcc' },

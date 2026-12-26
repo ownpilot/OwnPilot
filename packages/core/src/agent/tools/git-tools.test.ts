@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as path from 'node:path';
 
 // ---------------------------------------------------------------------------
@@ -78,7 +78,9 @@ function failWith(message: string, stderr = ''): void {
 // ---------------------------------------------------------------------------
 beforeEach(() => {
   mockExecFile.mockReset();
+  vi.stubEnv('WORKSPACE_DIR', path.resolve('/ws')); // for calls without a context
 });
+afterEach(() => vi.unstubAllEnvs());
 
 // ===========================================================================
 // GIT_TOOLS / GIT_TOOL_NAMES exports
@@ -260,20 +262,20 @@ describe('gitStatusExecutor', () => {
 
   it('uses the provided path as cwd', async () => {
     succeedWith('');
-    await gitStatusExecutor({ path: '/my/repo' });
+    await gitStatusExecutor({ path: '/ws/my/repo' });
 
     const callArgs = mockExecFile.mock.calls[0] as unknown[];
     const opts = callArgs[2] as { cwd: string };
-    expect(opts.cwd).toBe('/my/repo');
+    expect(opts.cwd).toBe(path.resolve('/ws/my/repo'));
   });
 
-  it('uses process.cwd() when no path given', async () => {
+  it('uses the workspace when no path given', async () => {
     succeedWith('');
     await gitStatusExecutor({});
 
     const callArgs = mockExecFile.mock.calls[0] as unknown[];
     const opts = callArgs[2] as { cwd: string };
-    expect(opts.cwd).toBe(process.cwd());
+    expect(opts.cwd).toBe(path.resolve('/ws'));
   });
 
   it('reports clean=true for empty short output', async () => {
@@ -715,11 +717,11 @@ describe('gitCommitExecutor', () => {
     succeedWith('ok');
     succeedWith('hash\n');
 
-    await gitCommitExecutor({ message: 'msg', path: '/custom/path' });
+    await gitCommitExecutor({ message: 'msg', path: '/ws/custom/path' });
 
     const callArgs = mockExecFile.mock.calls[0] as unknown[];
     const opts = callArgs[2] as { cwd: string };
-    expect(opts.cwd).toBe('/custom/path');
+    expect(opts.cwd).toBe(path.resolve('/ws/custom/path'));
   });
 
   it('fetches HEAD hash after successful commit', async () => {
@@ -1059,11 +1061,11 @@ describe('gitCheckoutExecutor', () => {
 
   it('uses provided path as cwd', async () => {
     succeedWith('');
-    await gitCheckoutExecutor({ branch: 'main', path: '/repos/myproject' });
+    await gitCheckoutExecutor({ branch: 'main', path: '/ws/repos/myproject' });
 
     const callArgs = mockExecFile.mock.calls[0] as unknown[];
     const opts = callArgs[2] as { cwd: string };
-    expect(opts.cwd).toBe('/repos/myproject');
+    expect(opts.cwd).toBe(path.resolve('/ws/repos/myproject'));
   });
 
   it('createBranch without branch name just runs checkout', async () => {
@@ -1329,7 +1331,7 @@ describe('git tools anchor to ToolContext.workspaceDir (F1215)', () => {
         (args[args.length - 1] as (e: null, o: string, s: string) => void)(null, '', '');
       });
       await run(params, ctx);
-      expect(cwdOfFirstCall()).toBe('/ws/project');
+      expect(cwdOfFirstCall()).toBe(path.resolve('/ws/project'));
     }
   );
 
@@ -1341,13 +1343,25 @@ describe('git tools anchor to ToolContext.workspaceDir (F1215)', () => {
     expect(cwdOfFirstCall()).toBe(path.resolve('/ws/project', 'sub'));
 
     mockExecFile.mockClear();
-    await gitStatusExecutor({ path: '/my/repo' }, ctx);
-    expect(cwdOfFirstCall()).toBe('/my/repo');
+    await gitStatusExecutor({ path: '/ws/project/repo' }, ctx);
+    expect(cwdOfFirstCall()).toBe(path.resolve('/ws/project/repo'));
   });
 
-  it('falls back to process.cwd() when the context carries no workspaceDir', async () => {
+  it.each(calls)('%s runs in no repository outside the workspace', async (_name, run, params) => {
+    for (const outside of ['/elsewhere/repo', '../other', process.cwd()]) {
+      const result = await run({ ...params, path: outside }, ctx);
+      expect(result).toMatchObject({
+        isError: true,
+        content: { error: expect.stringContaining('Access denied') },
+      });
+    }
+    expect(mockExecFile).not.toHaveBeenCalled();
+  });
+
+  it('does not let git find a repository above the workspace', async () => {
     succeedWith('');
-    await gitStatusExecutor({}, {} as never);
-    expect(cwdOfFirstCall()).toBe(process.cwd());
+    await gitStatusExecutor({}, ctx);
+    const { env } = (mockExecFile.mock.calls[0] as unknown[])[2] as { env: NodeJS.ProcessEnv };
+    expect(env.GIT_CEILING_DIRECTORIES).toBe(path.resolve('/ws'));
   });
 });
