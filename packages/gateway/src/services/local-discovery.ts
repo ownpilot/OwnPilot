@@ -125,15 +125,21 @@ async function discoverLMStudio(provider: LocalProvider): Promise<DiscoveryResul
   }
 
   try {
-    const body = (await response.json()) as LMStudioModelsResponse;
-    const models: DiscoveredModel[] = (body.data ?? []).map((entry) => ({
-      modelId: entry.id,
-      displayName: buildDisplayName(entry.id),
-      metadata: {
-        object: entry.object,
-        owned_by: entry.owned_by,
-      },
-    }));
+    const body = (await response.json()) as Partial<LMStudioModelsResponse>;
+    const rawList = Array.isArray(body.data) ? body.data : [];
+    const models: DiscoveredModel[] = rawList
+      .filter(
+        (entry): entry is LMStudioModelEntry =>
+          !!entry && typeof entry.id === 'string' && entry.id.length > 0
+      )
+      .map((entry) => ({
+        modelId: entry.id,
+        displayName: buildDisplayName(entry.id),
+        metadata: {
+          object: entry.object,
+          owned_by: entry.owned_by,
+        },
+      }));
 
     return { models, sourceUrl: modelsUrl };
   } catch {

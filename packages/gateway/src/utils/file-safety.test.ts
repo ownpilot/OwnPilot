@@ -42,4 +42,9 @@ describe('file-safety utilities', () => {
   it('builds an attachment disposition with a sanitized filename', () => {
     expect(attachmentDisposition('../bad"\r\n.txt')).toBe('attachment; filename="bad-.txt"');
   });
+
+  it('normalizes a leading "./" and refuses "." inside the path', () => {
+    expect(normalizeArchiveEntryPath('././a/b.txt')).toBe('a/b.txt');
+    expect(normalizeArchiveEntryPath('a/./b.txt')).toBeNull();
+  });
 });

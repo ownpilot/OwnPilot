@@ -22,7 +22,7 @@ export class TTLCache<K = string, V = unknown> {
   get(key: K): V | null {
     const entry = this.cache.get(key);
     if (!entry) return null;
-    if (Date.now() > entry.expiresAt) {
+    if (Date.now() >= entry.expiresAt) {
       this.cache.delete(key);
       return null;
     }
@@ -58,7 +58,7 @@ export class TTLCache<K = string, V = unknown> {
   private prune(): void {
     const now = Date.now();
     for (const [key, entry] of this.cache) {
-      if (now > entry.expiresAt) {
+      if (now >= entry.expiresAt) {
         this.cache.delete(key);
       }
     }

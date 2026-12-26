@@ -43,7 +43,7 @@ const DEFAULT_BACKOFF: Required<BackoffOptions> = {
 
 export function calculateBackoffDelay(attempt: number, opts: BackoffOptions = {}): number {
   const cfg = { ...DEFAULT_BACKOFF, ...opts };
-  const attemptIdx = Math.max(0, Math.floor(attempt));
+  const attemptIdx = Number.isFinite(attempt) ? Math.max(0, Math.floor(attempt)) : 0;
 
   const exponentialDelay = cfg.baseDelayMs * Math.pow(cfg.multiplier, attemptIdx);
   const cappedDelay = Math.min(exponentialDelay, cfg.maxDelayMs);

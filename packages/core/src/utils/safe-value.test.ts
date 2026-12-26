@@ -124,6 +124,10 @@ describe('calculateBackoffDelay', () => {
     expect(delay).toBe(1000); // baseDelayMs = 1000
   });
 
+  it('starts from the base delay without a usable attempt number', () => {
+    expect(calculateBackoffDelay(Number.NaN, { jitterFactor: 0 })).toBe(1000);
+  });
+
   it('returns base * multiplier^1 for attempt 1', () => {
     const delay = calculateBackoffDelay(1, { jitterFactor: 0 });
     // attemptIdx = Math.max(0, Math.floor(1)) = 1 → 1000 * 2^1 = 2000

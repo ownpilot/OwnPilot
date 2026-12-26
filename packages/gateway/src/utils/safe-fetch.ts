@@ -34,13 +34,13 @@ export const DEFAULT_MAX_REQUEST_BODY_SIZE = 10 * 1024 * 1024;
  * Options for safeFetch.
  *
  * `redirect` is forced to `'manual'` internally and cannot be overridden.
- * `signal` is honored when provided; otherwise safeFetch installs its own
- * AbortController tied to `timeoutMs`.
+ * A `signal` and `timeoutMs` both apply. With a `signal` alone there is no
+ * default timeout: the caller sets how long it may take.
  */
 interface SafeFetchOptions extends Omit<RequestInit, 'redirect'> {
   /** Maximum redirects to follow (default 5). 0 = no redirects. */
   maxRedirects?: number;
-  /** Request timeout in ms (default 30000). */
+  /** Request timeout in ms (default 30000, or none with a `signal`). */
   timeoutMs?: number;
   /** Outbound request body size cap in bytes (default 10MB). */
   maxRequestBodySize?: number;
@@ -60,7 +60,7 @@ interface RedirectChain {
 export async function safeFetch(url: string, options: SafeFetchOptions = {}): Promise<Response> {
   const {
     maxRedirects = DEFAULT_MAX_REDIRECTS,
-    timeoutMs = DEFAULT_TIMEOUT_MS,
+    timeoutMs = options.signal ? undefined : DEFAULT_TIMEOUT_MS,
     maxRequestBodySize = DEFAULT_MAX_REQUEST_BODY_SIZE,
     ...initialFetchOptions
   } = options;
@@ -79,12 +79,15 @@ export async function safeFetch(url: string, options: SafeFetchOptions = {}): Pr
   }
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), timeoutMs).unref?.() ?? undefined;
+  const timeout =
+    timeoutMs === undefined ? undefined : setTimeout(() => controller.abort(), timeoutMs).unref();
 
   let currentUrl = url;
   const chain: RedirectChain = { urls: [url] };
 
-  const signal = fetchOptions.signal ?? controller.signal;
+  const signal = fetchOptions.signal
+    ? AbortSignal.any([fetchOptions.signal, controller.signal])
+    : controller.signal;
 
   try {
     for (let attempt = 0; attempt <= maxRedirects; attempt++) {

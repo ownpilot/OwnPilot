@@ -73,6 +73,7 @@ export function getErrorMessage(error: unknown, fallback = 'Unknown error'): str
  * Truncate a string to maxLength, appending '...' if truncated.
  */
 export function truncate(text: string, maxLength = 50): string {
+  if (!Number.isFinite(maxLength) || maxLength <= 0) return '';
   return text.length > maxLength ? text.slice(0, maxLength) + '...' : text;
 }
 

@@ -31,11 +31,11 @@ export function normalizeArchiveEntryPath(entryName: string): string | null {
     return null;
   }
 
-  const normalized = unified.replace(/^\.\/+/, '').replace(/\/+$/, '');
+  const normalized = unified.replace(/^(?:\.\/+)+/, '').replace(/\/+$/, '');
   if (
     !normalized ||
     normalized === '.' ||
-    normalized.split('/').some((part) => part === '..' || part === '')
+    normalized.split('/').some((part) => part === '..' || part === '.' || part === '')
   ) {
     return null;
   }

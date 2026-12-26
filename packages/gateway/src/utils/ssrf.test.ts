@@ -357,4 +357,13 @@ describe('hex-form IPv4-mapped IPv6 DNS answers (round 20260917-ssrf)', () => {
       [{ address: '2606:4700:4700::1111', family: 6 }]
     );
   });
+
+  it.each([
+    ['http://100.64.0.1/', true],
+    ['http://100.127.255.254/', true],
+    ['http://100.63.0.1/', false],
+    ['http://100.128.0.1/', false],
+  ])('blocks carrier-grade NAT addresses: %s', (url, blocked) => {
+    expect(isBlockedUrl(url)).toBe(blocked);
+  });
 });

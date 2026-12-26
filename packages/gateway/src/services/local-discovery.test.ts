@@ -378,6 +378,13 @@ describe('local-discovery', () => {
       expect(result.error).toBe('LM Studio returned HTTP 404');
     });
 
+    it('skips entries without an ID', async () => {
+      const { discoverModels } = await loadModule();
+      mockFetch.mockResolvedValueOnce(jsonResponse({ data: [null, {}, { id: 'a-model' }] }));
+      const result = await discoverModels(makeProvider());
+      expect(result.models.map((model) => model.modelId)).toEqual(['a-model']);
+    });
+
     it('returns error on invalid JSON', async () => {
       const { discoverModels } = await loadModule();
       mockFetch.mockResolvedValueOnce({

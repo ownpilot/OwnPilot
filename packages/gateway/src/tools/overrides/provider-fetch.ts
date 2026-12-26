@@ -60,8 +60,7 @@ export async function fetchProviderEndpoint(
       body,
       headers,
       timeoutMs: PROVIDER_REQUEST_TIMEOUT_MS,
-      // safeFetch only arms its own timeout when no signal is given, so keep the
-      // provider timeout alongside a caller's cancellation signal.
+      // The timeout of safeFetch ends with the headers; this one includes the body.
       ...(init.signal
         ? {
             signal: AbortSignal.any([

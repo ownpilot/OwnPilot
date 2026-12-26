@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { stableStringify } from './common.js';
+import { stableStringify, truncate } from './common.js';
 
 describe('stableStringify', () => {
   it('produces identical output for permuted object keys', () => {
@@ -56,5 +56,12 @@ describe('stableStringify', () => {
   it('handles empty containers', () => {
     expect(stableStringify({})).toBe('{}');
     expect(stableStringify([])).toBe('[]');
+  });
+});
+
+describe('truncate', () => {
+  it('has nothing to show without room', () => {
+    expect(truncate('hello', 0)).toBe('');
+    expect(truncate('hello', 4)).toBe('hell...');
   });
 });

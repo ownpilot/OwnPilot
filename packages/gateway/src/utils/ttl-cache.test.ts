@@ -132,4 +132,11 @@ describe('TTLCache', () => {
     expect(cache.get('empty')).toBe('');
     expect(cache.get('false')).toBe(false);
   });
+
+  it('has expired once its time is over', () => {
+    const cache = new TTLCache<string, number>({ defaultTtlMs: 1000 });
+    cache.set('a', 1);
+    vi.advanceTimersByTime(1000);
+    expect(cache.get('a')).toBeNull();
+  });
 });

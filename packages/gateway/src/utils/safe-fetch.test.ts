@@ -160,4 +160,28 @@ describe('safeFetch', () => {
       expect(e.code).toBe(code);
     }
   });
+
+  it.each([
+    ['its signal alone', undefined, false],
+    ['a timeout as well', 50, true],
+  ])('a request with %s', async (_case, timeoutMs, timesOut) => {
+    vi.useFakeTimers();
+    try {
+      let signal!: AbortSignal;
+      const spy = vi.spyOn(globalThis, 'fetch').mockImplementationOnce((_url, init) => {
+        signal = init!.signal!;
+        return new Promise(() => {});
+      });
+      const caller = new AbortController();
+      void safeFetch('https://93.184.215.14/', { signal: caller.signal, timeoutMs });
+      await vi.waitFor(() => expect(signal).toBeDefined());
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(signal.aborted).toBe(timesOut);
+      caller.abort();
+      expect(signal.aborted).toBe(true);
+      spy.mockRestore();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

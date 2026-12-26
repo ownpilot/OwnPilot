@@ -46,8 +46,15 @@ export function isBlockedUrl(url: string): boolean {
     if (/^\d{1,3}(\.\d{1,3})+$/.test(h)) {
       const octets = h.split('.').map((o) => Number(o));
       // Block any octet >= 224 ( multicast / reserved ) or leading-zero forms
-      // that survived the regex. Also block 127.x (loopback shorthand).
-      if (octets.some((o) => o > 255) || octets[0] === 127) return true;
+      // that survived the regex. Also block 127.x (loopback shorthand) and
+      // 100.64.0.0/10 (RFC 6598 CGNAT, matching isPrivateAddress).
+      if (
+        octets.some((o) => o > 255) ||
+        octets[0] === 127 ||
+        (octets[0] === 100 && octets[1] !== undefined && octets[1] >= 64 && octets[1] <= 127)
+      ) {
+        return true;
+      }
     }
     // Block 172.16.0.0/12 range — parse octets to avoid zero-padding bypass:
     // "016" → Number("016") = 14 (not >= 16), but 172.016.0.0 is still 172.16.0.0.
