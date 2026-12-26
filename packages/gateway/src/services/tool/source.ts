@@ -5,6 +5,7 @@
  * functions for display in the UI. Caches results for performance.
  */
 
+import { AUDIO_TOOL_NAMES, EMAIL_TOOL_NAMES, IMAGE_TOOL_NAMES } from '@ownpilot/core/tools';
 import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
@@ -134,6 +135,8 @@ function extractFunction(source: string, funcName: string): string | null {
     `export function ${funcName}`,
     `async function ${funcName}`,
     `function ${funcName}`,
+    // A method, as in the tables of tools/overrides/.
+    `async ${funcName}(`,
   ];
 
   let startIdx = -1;
@@ -219,7 +222,6 @@ const CORE_FILE_TOOLS: Record<string, string[]> = {
   ],
   'web-fetch': ['http_request', 'fetch_web_page', 'search_web', 'call_json_api'],
   'pdf-tools': ['read_pdf', 'create_pdf', 'get_pdf_info'],
-  'image-tools': ['analyze_image', 'generate_image', 'resize_image'],
   'git-tools': [
     'git_status',
     'git_diff',
@@ -228,13 +230,6 @@ const CORE_FILE_TOOLS: Record<string, string[]> = {
     'git_add',
     'git_branch',
     'git_checkout',
-  ],
-  'audio-tools': [
-    'text_to_speech',
-    'speech_to_text',
-    'translate_audio',
-    'get_audio_info',
-    'split_audio',
   ],
   'data-extraction-tools': ['extract_entities', 'extract_table_data'],
   'weather-tools': ['get_weather', 'get_weather_forecast'],
@@ -248,8 +243,16 @@ const CORE_EXECUTOR_OVERRIDES: Record<string, string> = {
   execute_javascript: 'executeJavaScriptExecutor',
   call_json_api: 'jsonApiExecutor',
   get_pdf_info: 'pdfInfoExecutor',
-  get_audio_info: 'audioInfoExecutor',
 };
+
+/** Core only describes these; each executor is a method with the name of the tool. */
+for (const [file, names] of [
+  ['audio', AUDIO_TOOL_NAMES],
+  ['email', EMAIL_TOOL_NAMES],
+  ['image', IMAGE_TOOL_NAMES],
+] as const) {
+  for (const name of names) addGatewayTools([name], `tools/overrides/${file}.ts`, name);
+}
 
 // Build CORE_TOOL_MAP
 for (const [file, toolNames] of Object.entries(CORE_FILE_TOOLS)) {

@@ -1433,7 +1433,7 @@ Configure media providers for image generation, vision/OCR, text-to-speech, spee
 ```json
 {
   "provider": "openai",
-  "model": "dall-e-3"
+  "model": "gpt-image-2.5-sunburst"
 }
 ```
 

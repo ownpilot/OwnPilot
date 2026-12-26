@@ -47,7 +47,9 @@ describe('KNOWN_CONFIG_SERVICES', () => {
   it('contains media services', () => {
     const names = KNOWN_CONFIG_SERVICES.map((s) => s.name);
     expect(names).toContain('audio_service');
-    expect(names).toContain('elevenlabs');
+    expect(names).toContain('image_generation');
+    // Semantic memory reads its key from this one.
+    expect(names).toContain('openai');
   });
 
   it('openweathermap has api_key and base_url fields', () => {
@@ -83,13 +85,6 @@ describe('KNOWN_CONFIG_SERVICES', () => {
     expect(fieldNames).toContain('port');
     expect(fieldNames).toContain('user');
     expect(fieldNames).toContain('pass');
-  });
-
-  it('elevenlabs has model_id field with select type', () => {
-    const svc = KNOWN_CONFIG_SERVICES.find((s) => s.name === 'elevenlabs');
-    const modelField = svc!.configSchema.find((f) => f.name === 'model_id');
-    expect(modelField?.type).toBe('select');
-    expect(modelField?.options).toBeDefined();
   });
 
   it('audio_service supports local Whisper/Piper configuration', () => {
@@ -167,11 +162,21 @@ describe('seedConfigServices', () => {
 
   it('does not remove stale service that has requiredBy dependents', async () => {
     mockConfigServicesRepo.list.mockReturnValue([
-      { name: 'stale-service', requiredBy: ['some-extension'] },
+      { name: 'stale-service', requiredBy: [{ type: 'plugin', name: 'x', id: 'x' }] },
     ]);
 
     await seedConfigServices();
     expect(mockConfigServicesRepo.delete).not.toHaveBeenCalled();
+  });
+
+  it('removes the services that only the media tools of earlier versions asked for', async () => {
+    const tool = (name: string) => ({ type: 'tool', name, id: name });
+    mockConfigServicesRepo.list.mockReturnValue([
+      { name: 'stability', requiredBy: [tool('core.generate_image')] },
+      { name: 'elevenlabs', requiredBy: [tool('text_to_speech'), tool('my_podcast')] },
+    ]);
+    await seedConfigServices();
+    expect(mockConfigServicesRepo.delete.mock.calls).toEqual([['stability']]);
   });
 
   it('does not remove known services', async () => {

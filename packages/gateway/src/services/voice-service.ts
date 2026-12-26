@@ -1,24 +1,14 @@
-/**
- * Voice Service
- *
- * Lightweight gateway-only service wrapping the existing audio-overrides
- * (OpenAI Whisper STT, OpenAI/ElevenLabs TTS) for programmatic use by
- * REST routes and channel normalizers.
- *
- * No core ServiceToken — the existing audio tools handle LLM-callable
- * operations. This service provides a clean API for non-tool consumers.
- */
+/** Speech to text and back, for the tools, the API and the channels. */
 
+import { AUDIO_NOT_CONFIGURED, resolveAudioConfig, type AudioConfig } from './voice/config.js';
+import { diagnoseAudioSetup, type AudioDiagnostics } from './voice/diagnostics.js';
 import {
-  resolveAudioConfig,
-  callWhisperTranscribe,
-  callOpenAITTS,
-  callElevenLabsTTS,
-  callLocalPiperTTS,
-  diagnoseAudioSetup,
-  type WhisperResult,
-  type AudioDiagnostics,
-} from '../tools/overrides/audio.js';
+  recognize,
+  speakWithElevenLabs,
+  speakWithOpenAI,
+  speakWithPiper,
+  type Transcript,
+} from './voice/providers.js';
 import { getLog } from './log.js';
 
 const log = getLog('VoiceService');
@@ -30,13 +20,7 @@ const log = getLog('VoiceService');
 interface TranscribeOptions {
   language?: string;
   prompt?: string;
-}
-
-interface TranscribeResult {
-  text: string;
-  language?: string;
-  duration?: number;
-  segments?: Array<{ start: number; end: number; text: string }>;
+  signal?: AbortSignal;
 }
 
 interface SynthesizeOptions {
@@ -86,92 +70,60 @@ const FORMAT_CONTENT_TYPE: Record<string, string> = {
 // Service
 // =============================================================================
 
-export class VoiceService {
-  /**
-   * Transcribe audio to text using Whisper.
-   */
-  async transcribe(
-    audioBuffer: Buffer,
-    filename: string,
-    opts?: TranscribeOptions
-  ): Promise<TranscribeResult> {
-    const config = await resolveAudioConfig();
-    if (!config) {
-      throw new Error(
-        'Voice service not configured. Set up an AI provider or Audio Service in Config Center.'
-      );
-    }
+async function requireConfig(): Promise<AudioConfig> {
+  const config = await resolveAudioConfig();
+  if (!config) throw new Error(AUDIO_NOT_CONFIGURED);
+  return config;
+}
 
-    // ElevenLabs has no Whisper-compatible STT endpoint, and its stored key must
-    // never be sent to another vendor's API (getConfig reports sttSupported=false).
-    if (config.providerType === 'elevenlabs') {
-      throw new Error(
-        'Speech-to-text is not supported by the ElevenLabs audio provider. Configure an OpenAI-compatible or local Audio Service for transcription.'
-      );
-    }
-
-    const result: WhisperResult = await callWhisperTranscribe(
-      config.apiKey,
-      config.baseUrl,
-      audioBuffer,
-      filename,
-      {
-        language: opts?.language,
-        prompt: opts?.prompt,
-        responseFormat: 'verbose_json',
-      }
+async function recognizer(): Promise<AudioConfig> {
+  const config = await requireConfig();
+  if (config.providerType === 'elevenlabs') {
+    throw new Error(
+      'Speech-to-text is not supported by the ElevenLabs audio provider. Configure an OpenAI-compatible or local Audio Service for transcription.'
     );
+  }
+  return config;
+}
 
+export class VoiceService {
+  async transcribe(
+    audio: Buffer,
+    filename: string,
+    options: TranscribeOptions = {}
+  ): Promise<Transcript> {
+    const result = await recognize(await recognizer(), 'transcriptions', audio, filename, options);
     log.info(`Transcribed ${filename}: ${result.text.length} chars`);
     return result;
   }
 
-  /**
-   * Synthesize text to audio using TTS.
-   */
-  async synthesize(text: string, opts?: SynthesizeOptions): Promise<SynthesizeResult> {
-    const config = await resolveAudioConfig();
-    if (!config) {
-      throw new Error(
-        'Voice service not configured. Set up an AI provider or Audio Service in Config Center.'
-      );
-    }
+  /** What was said, in English. */
+  async translate(
+    audio: Buffer,
+    filename: string,
+    options: Omit<TranscribeOptions, 'language'> = {}
+  ): Promise<Transcript> {
+    return recognize(await recognizer(), 'translations', audio, filename, options);
+  }
 
-    const voice = opts?.voice || 'alloy';
-    const model = opts?.model || 'tts-1';
-    const speed = Math.min(Math.max(opts?.speed || 1.0, 0.25), 4.0);
-    // Local Piper always emits WAV and callElevenLabsTTS always requests MP3
-    // (Accept: audio/mpeg), so the label must follow the provider, not the request.
-    const format =
-      config.providerType === 'local'
-        ? 'wav'
-        : config.providerType === 'elevenlabs'
-          ? 'mp3'
-          : opts?.format || 'mp3';
-
+  /** The format in the result follows the provider: only OpenAI's API has a choice. */
+  async synthesize(text: string, options: SynthesizeOptions = {}): Promise<SynthesizeResult> {
+    const config = await requireConfig();
+    const speed = Math.min(Math.max(options.speed || 1, 0.25), 4);
+    const speech = { ...options, text, speed };
+    let format = options.format || 'mp3';
     let audio: Buffer;
-
     if (config.providerType === 'local') {
-      audio = await callLocalPiperTTS(config, text, voice, speed, opts?.signal);
+      format = 'wav';
+      audio = await speakWithPiper(config, speech);
     } else if (config.providerType === 'elevenlabs') {
-      audio = await callElevenLabsTTS(config.apiKey, config.baseUrl, text, voice, opts?.signal);
+      format = 'mp3';
+      audio = await speakWithElevenLabs(config, speech);
     } else {
-      audio = await callOpenAITTS(
-        config.apiKey,
-        config.baseUrl,
-        text,
-        voice,
-        model,
-        speed,
-        format,
-        opts?.signal
-      );
+      audio = await speakWithOpenAI(config, speech, format);
     }
-
-    const contentType = FORMAT_CONTENT_TYPE[format] || 'audio/mpeg';
     log.info(`Synthesized ${text.length} chars -> ${Math.round(audio.length / 1024)}KB ${format}`);
-
-    return { audio, format, contentType };
+    return { audio, format, contentType: FORMAT_CONTENT_TYPE[format] || 'audio/mpeg' };
   }
 
   /**

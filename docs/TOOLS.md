@@ -457,19 +457,19 @@ These groups are active out of the box for a personal assistant setup:
 
 These require additional infrastructure (Docker, API keys, SMTP config) and must be explicitly enabled:
 
-| Group            | Reason Disabled                       |
-| ---------------- | ------------------------------------- |
-| `codeExecution`  | Requires Docker sandbox               |
-| `webFetch`       | Sends HTTP requests to any site       |
-| `email`          | Requires SMTP/IMAP configuration      |
-| `weather`        | Requires weather API key              |
-| `git`            | Version control operations            |
-| `image`          | Requires Vision/DALL-E API keys       |
-| `audio`          | Requires Whisper/TTS API keys         |
-| `pdf`            | PDF processing libraries              |
-| `translation`    | Requires translation API              |
-| `vectorSearch`   | Requires embedding API + vector store |
-| `dataExtraction` | Requires AI extraction API            |
+| Group            | Reason Disabled                         |
+| ---------------- | --------------------------------------- |
+| `codeExecution`  | Requires Docker sandbox                 |
+| `webFetch`       | Sends HTTP requests to any site         |
+| `email`          | Requires SMTP/IMAP configuration        |
+| `weather`        | Requires weather API key                |
+| `git`            | Version control operations              |
+| `image`          | Requires a vision model / image API key |
+| `audio`          | Requires Whisper/TTS API keys           |
+| `pdf`            | PDF processing libraries                |
+| `translation`    | Requires translation API                |
+| `vectorSearch`   | Requires embedding API + vector store   |
+| `dataExtraction` | Requires AI extraction API              |
 
 ### Helper Functions
 
@@ -941,18 +941,18 @@ Full email management via SMTP (sending) and IMAP (reading).
 ### 13. Image
 
 **Source:** `packages/core/src/agent/tools/image-tools.ts`
-**Executor:** Built-in (requires Vision/DALL-E API keys)
+**Executor:** Built-in (requires a vision model and an image API key)
 **Default Enabled:** No
 
-Image analysis (Vision API) and generation (DALL-E).
+Image analysis (vision model) and generation (OpenAI, Stability AI, fal.ai, Replicate or a compatible API).
 
-| Tool              | Description                          | Required Params            |
-| ----------------- | ------------------------------------ | -------------------------- |
-| `analyze_image`   | Analyze an image using Vision API    | `image`                    |
-| `generate_image`  | Generate an image from text (DALL-E) | `prompt`                   |
-| `edit_image`      | Edit an existing image               | `image`, `prompt`          |
-| `image_variation` | Create variations of an image        | `image`                    |
-| `resize_image`    | Resize an image                      | `image`, `width`, `height` |
+| Tool              | Description                       | Required Params            |
+| ----------------- | --------------------------------- | -------------------------- |
+| `analyze_image`   | Analyze an image using Vision API | `image`                    |
+| `generate_image`  | Generate an image from text       | `prompt`                   |
+| `edit_image`      | Edit an existing image            | `image`, `prompt`          |
+| `image_variation` | Create variations of an image     | `image`                    |
+| `resize_image`    | Resize an image                   | `image`, `width`, `height` |
 
 ---
 

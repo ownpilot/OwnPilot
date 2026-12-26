@@ -4,6 +4,7 @@
  * is too long for one message is split by the channel that sends it.
  */
 
+import { AUDIO_EXTENSIONS } from '../../services/voice/formats.js';
 import type { ChannelAttachment, ChannelIncomingMessage } from '@ownpilot/core/channels';
 import type { NormalizedAttachment } from '@ownpilot/core/services';
 import { flattenChatWidgetsToText } from '../../utils/chat-widgets.js';
@@ -79,17 +80,6 @@ const INTERNAL_TAG_PATTERNS = INTERNAL_TAGS.flatMap((tag) => [
 export function stripInternalTags(text: string): string {
   return INTERNAL_TAG_PATTERNS.reduce((rest, pattern) => rest.replace(pattern, ''), text).trim();
 }
-
-const AUDIO_EXTENSIONS: Record<string, string> = {
-  'audio/mpeg': 'mp3',
-  'audio/mp4': 'm4a',
-  'audio/x-m4a': 'm4a',
-  'audio/wav': 'wav',
-  'audio/wave': 'wav',
-  'audio/x-wav': 'wav',
-  'audio/webm': 'webm',
-  'audio/flac': 'flac',
-};
 
 /** Null when no voice service is set up, or when it fails. */
 export async function transcribeAudioAttachment(

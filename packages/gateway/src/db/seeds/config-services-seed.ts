@@ -210,6 +210,30 @@ export const KNOWN_CONFIG_SERVICES: CreateConfigServiceInput[] = [
         order: 2,
       },
       {
+        name: 'stt_model',
+        label: 'Speech-to-Text Model',
+        type: 'string',
+        required: false,
+        placeholder: 'whisper-1',
+        order: 3,
+      },
+      {
+        name: 'tts_model',
+        label: 'Text-to-Speech Model',
+        type: 'string',
+        required: false,
+        placeholder: 'tts-1 or eleven_multilingual_v2',
+        order: 4,
+      },
+      {
+        name: 'tts_voice',
+        label: 'Voice',
+        type: 'string',
+        required: false,
+        placeholder: 'alloy, or the ID of an ElevenLabs voice',
+        order: 5,
+      },
+      {
         name: 'local_tts_command',
         label: 'Local TTS Command',
         type: 'string',
@@ -217,7 +241,7 @@ export const KNOWN_CONFIG_SERVICES: CreateConfigServiceInput[] = [
         defaultValue: 'piper',
         placeholder: 'piper',
         description: 'Piper executable path or command name.',
-        order: 3,
+        order: 6,
       },
       {
         name: 'local_tts_model',
@@ -226,54 +250,66 @@ export const KNOWN_CONFIG_SERVICES: CreateConfigServiceInput[] = [
         required: false,
         placeholder: 'D:\\models\\piper\\tr_TR-voice.onnx',
         description: 'Path to a Piper .onnx voice model.',
-        order: 4,
+        order: 7,
       },
     ],
   },
   {
-    name: 'elevenlabs',
-    displayName: 'ElevenLabs',
-    category: 'media',
-    description: 'Text-to-speech with natural, expressive voices.',
-    docsUrl: 'https://elevenlabs.io/docs',
+    name: 'image_generation',
+    displayName: 'Image Generation',
+    category: 'ai',
+    description: 'Creates images from text for the generate_image tool.',
     configSchema: [
       {
-        name: 'api_key',
-        label: 'API Key',
-        type: 'secret',
+        name: 'provider_type',
+        label: 'Provider',
+        type: 'select',
         required: true,
-        envVar: 'ELEVENLABS_API_KEY',
+        options: [
+          { value: 'openai', label: 'OpenAI' },
+          { value: 'openai-compatible', label: 'OpenAI-compatible API' },
+          { value: 'stability', label: 'Stability AI' },
+          { value: 'fal', label: 'fal.ai' },
+          { value: 'replicate', label: 'Replicate' },
+        ],
         order: 0,
       },
+      { name: 'api_key', label: 'API Key', type: 'secret', required: true, order: 1 },
       {
         name: 'base_url',
         label: 'Base URL',
         type: 'url',
-        defaultValue: 'https://api.elevenlabs.io/v1',
-        placeholder: 'https://api.elevenlabs.io/v1',
-        order: 1,
-      },
-      {
-        name: 'voice_id',
-        label: 'Default Voice ID',
-        type: 'string',
         required: false,
-        placeholder: 'e.g. 21m00Tcm4TlvDq8ikWAM',
-        description: 'Default voice for TTS requests',
+        description: 'Only for an OpenAI-compatible API or a proxy.',
         order: 2,
       },
       {
-        name: 'model_id',
+        name: 'model',
         label: 'Model',
-        type: 'select',
+        type: 'string',
         required: false,
-        defaultValue: 'eleven_multilingual_v2',
-        options: [
-          { value: 'eleven_multilingual_v2', label: 'Multilingual v2' },
-          { value: 'eleven_turbo_v2_5', label: 'Turbo v2.5' },
-          { value: 'eleven_monolingual_v1', label: 'Monolingual v1' },
-        ],
+        placeholder: 'gpt-image-2.5-sunburst',
+        description: 'Empty: the default of the provider.',
         order: 3,
+      },
+    ],
+  },
+  {
+    name: 'openai',
+    displayName: 'OpenAI (Embeddings)',
+    category: 'ai',
+    description:
+      'Key for semantic memory search. Empty: the key of the OpenAI provider or OPENAI_API_KEY.',
+    docsUrl: 'https://platform.openai.com/docs/api-reference/embeddings',
+    configSchema: [
+      ...apiKeySchema('OPENAI_API_KEY'),
+      {
+        name: 'base_url',
+        label: 'Base URL',
+        type: 'url',
+        required: false,
+        placeholder: 'https://api.openai.com/v1',
+        order: 1,
       },
     ],
   },
@@ -342,6 +378,10 @@ export const KNOWN_CONFIG_SERVICES: CreateConfigServiceInput[] = [
 // SEED FUNCTION
 // =============================================================================
 
+/** Up to 0.8 these tools asked for services that they never read, such as `stability`. */
+const MEDIA_TOOLS =
+  /(^|\.)(text_to_speech|speech_to_text|translate_audio|analyze_image|generate_image)$/;
+
 /**
  * Seed known config services into the database.
  * Uses idempotent upsert — metadata and schema are always refreshed
@@ -368,7 +408,7 @@ export async function seedConfigServices(): Promise<number> {
   for (const service of allServices) {
     if (
       !knownNames.has(service.name) &&
-      (!service.requiredBy || service.requiredBy.length === 0) &&
+      (service.requiredBy ?? []).every((by) => by.type === 'tool' && MEDIA_TOOLS.test(by.name)) &&
       configServicesRepo.getEntries(service.name).length === 0
     ) {
       try {
