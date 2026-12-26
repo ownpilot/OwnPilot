@@ -64,6 +64,8 @@ import {
   codingAgentsApi,
 } from '../api';
 import { habitsApi } from '../api/endpoints/personal-data';
+import type { ClawConfig } from '../api/endpoints/claws';
+import { attentionScore, clawPlan, clawStatus } from '../utils/claw-status';
 import { NAV_ITEM_MAP } from './nav-items';
 import { SIDEBAR_SECTION_LABELS } from '../types/layout-config';
 
@@ -189,45 +191,22 @@ export const SIDEBAR_DATA_SECTIONS: Record<string, SidebarDataSectionDef> = {
         // Sort by attention priority so reflecting / stalled / escalation
         // bubble to the top of the 5 visible rows — matches the dashboard
         // widget ordering so the same claw is "first" in both surfaces.
-        const REFLECT_THRESHOLD = 2;
-        const STALL_THRESHOLD = 5;
-        const priority = (c: (typeof res.claws)[number]): number => {
-          if (c.session?.state === 'escalation_pending') return 0;
-          if ((c.session?.consecutiveErrors ?? 0) >= REFLECT_THRESHOLD) return 1;
-          if (c.session?.state === 'failed') return 2;
-          const focus = c.session?.tasks?.find((t) => t.status === 'in_progress');
-          if (focus && (focus.cyclesInProgress ?? 0) >= STALL_THRESHOLD) return 3;
-          if (c.session?.state === 'running' || c.session?.state === 'starting') return 4;
-          if (c.session?.state === 'waiting' || c.session?.state === 'paused') return 5;
-          return 6;
-        };
-        const computeBadge = (c: (typeof res.claws)[number]): SidebarItemBadge | undefined => {
-          if (!c.session) return { tone: 'idle', title: 'stopped' };
-          const state = c.session.state;
-          if (state === 'escalation_pending') {
-            return { tone: 'escalation', title: 'escalation pending' };
-          }
-          if ((c.session.consecutiveErrors ?? 0) >= REFLECT_THRESHOLD) {
-            return {
-              tone: 'reflection',
-              title: `reflection required (${c.session.consecutiveErrors} consecutive errors)`,
-            };
-          }
-          if (state === 'failed') return { tone: 'failed', title: 'failed' };
-          const focus = c.session.tasks?.find((t) => t.status === 'in_progress');
-          if (focus && (focus.cyclesInProgress ?? 0) >= STALL_THRESHOLD) {
-            return { tone: 'stalled', title: `stalled (${focus.cyclesInProgress} cycles)` };
-          }
-          if (state === 'running' || state === 'starting') {
-            return { tone: 'running', title: `running · ${c.session.cyclesCompleted} cycles` };
-          }
-          if (state === 'paused' || state === 'waiting') {
-            return { tone: 'pending', title: state };
-          }
-          return { tone: 'idle', title: state };
+        const badge = (c: ClawConfig): SidebarItemBadge => {
+          const tone = clawStatus(c);
+          const { focus } = clawPlan(c.session?.tasks);
+          const titles: Record<SidebarItemBadgeTone, string> = {
+            escalation: 'escalation pending',
+            reflection: `reflection required (${c.session?.consecutiveErrors} consecutive errors)`,
+            failed: 'failed',
+            stalled: `stalled (${focus?.cyclesInProgress} cycles)`,
+            running: `running · ${c.session?.cyclesCompleted} cycles`,
+            pending: c.session?.state ?? '',
+            idle: c.session?.state ?? 'stopped',
+          };
+          return { tone, title: titles[tone] };
         };
         return [...res.claws]
-          .sort((a, b) => priority(a) - priority(b))
+          .sort((a, b) => attentionScore(a) - attentionScore(b))
           .slice(0, 5)
           .map((c) => ({
             id: c.id,
@@ -235,7 +214,7 @@ export const SIDEBAR_DATA_SECTIONS: Record<string, SidebarDataSectionDef> = {
             // Deep-link via the ?claw= param honored by ClawsPage so the
             // sidebar row opens the right detail panel directly.
             route: `/claws?claw=${encodeURIComponent(c.id)}`,
-            badge: computeBadge(c),
+            badge: badge(c),
           }));
       }),
   },

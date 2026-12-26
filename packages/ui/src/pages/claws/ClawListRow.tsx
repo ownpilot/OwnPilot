@@ -1,310 +1,124 @@
-/**
- * ClawListRow — compact one-line row for the Claws page list view.
- *
- * Trade-off vs ClawCard: less visual weight per claw, more density. Same
- * state-accent + focus + cycles/cost + inline lifecycle controls.
- * Live state dot mirrors the sidebar accordion tones so users learn one rule.
- */
+/** One line per claw: less about each than ClawCard, but more of them on the screen. */
 
 import { Link } from 'react-router';
-import type { ClawConfig } from '../../api/endpoints/claws';
+import { Target } from '../../components/icons';
+import { ClawFocusLine } from '../../components/ClawFocusLine';
+import { clawPlan, clawStatus, needsReflection, STATUS_COLOR } from '../../utils/claw-status';
 import {
-  Play,
-  Pause,
-  Square,
-  Copy,
-  Trash2,
-  Wrench,
-  Target,
-  AlertCircle,
-} from '../../components/icons';
-import { formatCost, timeAgo } from './utils';
+  borderClass,
+  ClawControls,
+  openOnClick,
+  SelectBox,
+  type ClawItemProps,
+} from './ClawItemParts';
+import { formatCost, getStateBadge, timeAgo } from './utils';
 
-// Mirrors backend thresholds.
-const ROW_STALL_THRESHOLD = 5;
-const ROW_REFLECT_THRESHOLD = 2;
+const PILL_CLS = 'px-1.5 py-0.5 rounded font-mono font-semibold';
+const OPERATOR_PREFIX = '[OPERATOR] ';
 
-function stateDotClass(claw: ClawConfig): string {
-  const s = claw.session?.state;
-  if (s === 'escalation_pending') return 'bg-purple-500 animate-pulse';
-  if ((claw.session?.consecutiveErrors ?? 0) >= ROW_REFLECT_THRESHOLD)
-    return 'bg-purple-500 animate-pulse';
-  if (s === 'failed') return 'bg-amber-500';
-  if (s === 'running' || s === 'starting') return 'bg-green-500';
-  if (s === 'paused' || s === 'waiting') return 'bg-amber-500';
-  return 'bg-gray-400 dark:bg-gray-600';
-}
-
-function stateLabel(claw: ClawConfig): string {
-  const s = claw.session?.state ?? 'stopped';
-  if (s === 'escalation_pending') return 'escalation';
-  if ((claw.session?.consecutiveErrors ?? 0) >= ROW_REFLECT_THRESHOLD) return 'reflect';
-  return s;
-}
-
-export function ClawListRow({
-  claw,
-  isChecked,
-  onToggleCheck,
-  onSelect,
-  isSelected,
-  onStart,
-  onPause,
-  onResume,
-  onStop,
-  onClone,
-  onDoctor,
-  onDelete,
-  onApproveEscalation,
-}: {
-  claw: ClawConfig;
-  isChecked: boolean;
-  onToggleCheck?: () => void;
-  onSelect: () => void;
-  isSelected: boolean;
-  onStart: () => void;
-  onPause: () => void;
-  onResume: () => void;
-  onStop: () => void;
-  onClone: () => void;
-  onDoctor: () => void;
-  onDelete: () => void;
-  onApproveEscalation: () => void;
-}) {
-  const state = claw.session?.state ?? null;
-  const isRunning = state === 'running' || state === 'starting' || state === 'waiting';
-  const isPaused = state === 'paused';
-  const isEscalation = state === 'escalation_pending';
-  const tasks = claw.session?.tasks ?? [];
-  const focus = tasks.find((t) => t.status === 'in_progress');
-  const stalled = focus !== undefined && (focus.cyclesInProgress ?? 0) >= ROW_STALL_THRESHOLD;
-  const totalTasks = tasks.length;
-  const completedTasks = tasks.filter((t) => t.status === 'completed').length;
-  const blockedTasks = tasks.filter((t) => t.status === 'blocked').length;
-  const planPct = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
+export function ClawListRow(props: ClawItemProps) {
+  const { claw, actions } = props;
+  const { session } = claw;
+  const { total, completed, blocked, percent, focus } = clawPlan(session?.tasks);
+  const reflects = needsReflection(claw);
+  const label = reflects ? 'Reflection required' : getStateBadge(session?.state ?? null).text;
+  const byOperator = session?.nextIntent?.startsWith(OPERATOR_PREFIX);
 
   return (
     <div
-      role="button"
-      tabIndex={0}
-      onClick={onSelect}
-      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onSelect()}
-      className={`group flex items-center gap-3 px-3 py-2 rounded-lg border bg-bg-primary dark:bg-dark-bg-primary transition-all cursor-pointer hover:bg-bg-secondary dark:hover:bg-dark-bg-secondary ${
-        isSelected
-          ? 'border-primary ring-1 ring-primary/30'
-          : isEscalation
-            ? 'border-purple-500/30'
-            : (claw.session?.consecutiveErrors ?? 0) >= ROW_REFLECT_THRESHOLD
-              ? 'border-purple-500/30'
-              : 'border-border dark:border-dark-border'
-      }`}
+      {...openOnClick(() => actions.open(claw))}
+      className={`group flex items-center gap-3 px-3 py-2 rounded-lg border bg-bg-primary dark:bg-dark-bg-primary transition-all cursor-pointer hover:bg-bg-secondary dark:hover:bg-dark-bg-secondary ${borderClass(props)}`}
     >
-      {/* Checkbox */}
-      {onToggleCheck && (
-        <input
-          type="checkbox"
-          checked={isChecked}
-          onChange={(e) => {
-            e.stopPropagation();
-            onToggleCheck();
-          }}
-          onClick={(e) => e.stopPropagation()}
-          className="w-3.5 h-3.5 rounded accent-primary shrink-0"
-        />
-      )}
-
-      {/* State dot */}
+      <SelectBox {...props} />
       <span
-        className={`w-2.5 h-2.5 rounded-full shrink-0 ${stateDotClass(claw)}`}
-        title={stateLabel(claw)}
-        aria-label={stateLabel(claw)}
+        className={`w-2.5 h-2.5 rounded-full shrink-0 ${STATUS_COLOR[clawStatus(claw)]}`}
+        title={label}
+        role="img"
+        aria-label={label}
       />
 
-      {/* Name + meta */}
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 min-w-0">
           <span className="text-sm font-medium text-text-primary dark:text-dark-text-primary truncate">
             {claw.name}
           </span>
-          <span className="text-[10px] uppercase tracking-wider text-text-muted shrink-0">
+          <span className="text-[10px] uppercase tracking-wider text-text-muted dark:text-dark-text-muted shrink-0">
             {claw.mode}
             {claw.depth > 0 && ` · d${claw.depth}`}
           </span>
-          {claw.session?.nextIntent && (
+          {session?.nextIntent && (
             <span
               className={`text-[10px] px-1.5 rounded shrink-0 ${
-                claw.session.nextIntent.startsWith('[OPERATOR] ')
-                  ? 'bg-purple-500/15 text-purple-500'
-                  : 'bg-blue-500/15 text-blue-500'
+                byOperator ? 'bg-purple-500/15 text-purple-500' : 'bg-blue-500/15 text-blue-500'
               }`}
-              title={claw.session.nextIntent}
+              title={session.nextIntent}
             >
-              {claw.session.nextIntent.startsWith('[OPERATOR] ') ? '↳ op-queued' : '↻ next'}
+              {byOperator ? '↳ op-queued' : '↻ next'}
             </span>
           )}
         </div>
-        {focus && (
-          <div className="flex items-center gap-1 text-[11px] min-w-0">
-            <Target className={`w-3 h-3 shrink-0 ${stalled ? 'text-red-500' : 'text-blue-500'}`} />
-            <span
-              className={`truncate ${stalled ? 'text-red-500' : 'text-text-muted'}`}
-              title={focus.title}
-            >
-              {focus.title}
+        {focus ? (
+          <ClawFocusLine task={focus} />
+        ) : (
+          session?.lastCycleAt && (
+            <span className="text-[11px] text-text-muted dark:text-dark-text-muted">
+              last cycle {timeAgo(session.lastCycleAt)}
             </span>
-            {stalled && (
-              <span className="text-[10px] text-red-500 shrink-0">⚠ {focus.cyclesInProgress}c</span>
-            )}
-          </div>
-        )}
-        {!focus && claw.session?.lastCycleAt && (
-          <span className="text-[11px] text-text-muted">
-            last cycle {timeAgo(claw.session.lastCycleAt)}
-          </span>
+          )
         )}
       </div>
 
-      {/* Stat mini-pills */}
-      {claw.session && (
+      {session && (
         <div className="hidden sm:flex items-center gap-2 shrink-0 text-[11px]">
-          {totalTasks > 0 && (
+          {total > 0 && (
             <span
               className="flex items-center gap-1.5"
-              title={`${completedTasks} of ${totalTasks} tasks completed${blockedTasks > 0 ? `, ${blockedTasks} blocked` : ''}`}
+              title={`${completed} of ${total} tasks completed${blocked > 0 ? `, ${blocked} blocked` : ''}`}
             >
               <span className="w-14 h-1.5 rounded-full bg-bg-tertiary dark:bg-dark-bg-tertiary overflow-hidden">
                 <span
-                  className={`block h-full rounded-full transition-all ${
-                    blockedTasks > 0
-                      ? 'bg-amber-500'
-                      : planPct === 100
-                        ? 'bg-emerald-500'
-                        : 'bg-green-500'
-                  }`}
-                  style={{ width: `${planPct}%` }}
+                  className={`block h-full rounded-full transition-all ${blocked > 0 ? 'bg-amber-500' : 'bg-green-500'}`}
+                  style={{ width: `${percent}%` }}
                 />
               </span>
-              <span className="font-mono text-text-muted tabular-nums">
-                {completedTasks}/{totalTasks}
+              <span className="font-mono text-text-muted dark:text-dark-text-muted tabular-nums">
+                {completed}/{total}
               </span>
             </span>
           )}
           <span
-            className="px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-500 font-mono font-semibold"
-            title={`${claw.session.cyclesCompleted} cycles`}
+            className={`${PILL_CLS} bg-blue-500/10 text-blue-500`}
+            title={`${session.cyclesCompleted} cycles`}
           >
-            {claw.session.cyclesCompleted}c
+            {session.cyclesCompleted}c
           </span>
-          {claw.session.consecutiveErrors >= ROW_REFLECT_THRESHOLD ? (
+          {reflects ? (
             <span
-              className="px-1.5 py-0.5 rounded bg-red-500/15 text-red-500 font-mono font-semibold"
-              title={`${claw.session.consecutiveErrors} consecutive errors`}
+              className={`${PILL_CLS} bg-red-500/15 text-red-500`}
+              title={`${session.consecutiveErrors} consecutive errors`}
             >
-              ⚠ {claw.session.consecutiveErrors}
+              ⚠ {session.consecutiveErrors}
             </span>
           ) : (
             <span
-              className="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-500 font-mono font-semibold"
-              title={`Total spend: ${formatCost(claw.session.totalCostUsd)}`}
+              className={`${PILL_CLS} bg-emerald-500/10 text-emerald-500`}
+              title={`Total spend: ${formatCost(session.totalCostUsd)}`}
             >
-              {formatCost(claw.session.totalCostUsd)}
+              {formatCost(session.totalCostUsd)}
             </span>
           )}
         </div>
       )}
 
-      {/* Inline lifecycle actions */}
-      <div className="flex items-center gap-0.5 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
-        {isEscalation && (
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onApproveEscalation();
-            }}
-            className="p-1.5 rounded hover:bg-purple-500/10 transition-colors"
-            title="Approve escalation"
-          >
-            <AlertCircle className="w-3.5 h-3.5 text-purple-500" />
-          </button>
-        )}
-        {!isRunning && !isPaused && !isEscalation && (
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onStart();
-            }}
-            className="p-1.5 rounded hover:bg-green-500/10 transition-colors"
-            title="Start"
-          >
-            <Play className="w-3.5 h-3.5 text-green-600 dark:text-green-400" />
-          </button>
-        )}
-        {isRunning && (
-          <>
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onPause();
-              }}
-              className="p-1.5 rounded hover:bg-amber-500/10 transition-colors"
-              title="Pause"
-            >
-              <Pause className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-            </button>
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onStop();
-              }}
-              className="p-1.5 rounded hover:bg-red-500/10 transition-colors"
-              title="Stop"
-            >
-              <Square className="w-3.5 h-3.5 text-red-600 dark:text-red-400" />
-            </button>
-          </>
-        )}
-        {isPaused && (
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onResume();
-            }}
-            className="p-1.5 rounded hover:bg-green-500/10 transition-colors"
-            title="Resume"
-          >
-            <Play className="w-3.5 h-3.5 text-green-600 dark:text-green-400" />
-          </button>
-        )}
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            onDoctor();
-          }}
-          className="p-1.5 rounded hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary transition-colors"
-          title="Doctor"
-        >
-          <Wrench className="w-3.5 h-3.5 text-text-muted" />
-        </button>
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            onClone();
-          }}
-          className="p-1.5 rounded hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary transition-colors"
-          title="Clone"
-        >
-          <Copy className="w-3.5 h-3.5 text-text-muted" />
-        </button>
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            onDelete();
-          }}
-          className="p-1.5 rounded hover:bg-red-500/10 transition-colors"
-          title="Delete"
-        >
-          <Trash2 className="w-3.5 h-3.5 text-text-muted" />
-        </button>
+      {/* Hidden until needed, except for a decision and where there is no pointer to hover with. */}
+      <div
+        className={`flex items-center gap-0.5 shrink-0 transition-opacity ${
+          clawStatus(claw) === 'escalation'
+            ? ''
+            : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100'
+        }`}
+      >
+        <ClawControls claw={claw} actions={actions} />
         <Link
           to={`/claws?claw=${encodeURIComponent(claw.id)}&tab=plan`}
           onClick={(e) => e.stopPropagation()}

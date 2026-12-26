@@ -13,6 +13,8 @@ import { LoadingSpinner } from '../components/LoadingSpinner';
 import { EmptyState } from '../components/EmptyState';
 import { clawsApi } from '../api/endpoints/claws';
 import type { ClawConfig, ClawRecommendation } from '../api/endpoints/claws';
+import { settingsApi } from '../api/endpoints/settings';
+import type { ClawActions } from './claws/ClawItemParts';
 import {
   Plus,
   RefreshCw,
@@ -119,20 +121,10 @@ export function ClawsPage() {
 
   const updateLlmConcurrency = async (newMax: number) => {
     try {
-      const res = await fetch('/settings/max-llm-concurrency', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ maxConcurrency: newMax }),
-      });
-      if (!res.ok) return;
-      const data = await res.json();
-      if (data.data?.llmConcurrency) {
-        setLlmConcurrency(data.data.llmConcurrency);
-      } else if (llmConcurrency) {
-        setLlmConcurrency({ ...llmConcurrency, max: newMax });
-      }
+      await settingsApi.setMaxLlmConcurrency(newMax);
+      fetchClaws();
     } catch {
-      /* ignore */
+      toast.error('Failed to change the number of LLM slots');
     }
   };
 
@@ -273,6 +265,20 @@ export function ClawsPage() {
   const openClawDetail = (claw: ClawConfig, tab: DetailTab = 'overview') => {
     setSelectedClaw(claw);
     setSelectedDetailTab(tab);
+  };
+
+  const clawActions: ClawActions = {
+    start: ({ id }) => startClaw(id),
+    pause: ({ id }) => pauseClaw(id),
+    resume: ({ id }) => resumeClaw(id),
+    stop: ({ id }) => stopClaw(id),
+    remove: ({ id, name }) => deleteClaw(id, name),
+    clone: cloneClaw,
+    approve: ({ id }) => approveEscalation(id),
+    deny: ({ id }) => denyEscalation(id),
+    openDoctor: (claw) => openClawDetail(claw, 'doctor'),
+    open: (claw) => openClawDetail(claw),
+    toggleCheck: ({ id }) => toggleSelect(id),
   };
 
   const filteredClaws = filterClaws(claws, { searchQuery, filterMode, filterState });
@@ -703,51 +709,25 @@ export function ClawsPage() {
                 bulkDelete={bulkDelete}
               />
 
-              {/* Claw Grid / List — visual show vs scan-friendly density. */}
-              {viewMode === 'grid' ? (
-                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                  {filteredClaws.map((claw) => (
-                    <ClawCard
+              {/* Cards say more about each claw, rows show more claws. */}
+              <div
+                className={
+                  viewMode === 'grid' ? 'grid gap-4 md:grid-cols-2 lg:grid-cols-3' : 'space-y-1.5'
+                }
+              >
+                {filteredClaws.map((claw) => {
+                  const Item = viewMode === 'grid' ? ClawCard : ClawListRow;
+                  return (
+                    <Item
                       key={claw.id}
                       claw={claw}
-                      onStart={() => startClaw(claw.id)}
-                      onPause={() => pauseClaw(claw.id)}
-                      onResume={() => resumeClaw(claw.id)}
-                      onStop={() => stopClaw(claw.id)}
-                      onDelete={() => deleteClaw(claw.id, claw.name)}
-                      onClone={() => cloneClaw(claw)}
-                      onDoctor={() => openClawDetail(claw, 'doctor')}
-                      onApproveEscalation={() => approveEscalation(claw.id)}
-                      onDenyEscalation={() => denyEscalation(claw.id)}
-                      onSelect={() => openClawDetail(claw)}
+                      actions={clawActions}
                       isSelected={selectedClaw?.id === claw.id}
                       isChecked={selectedIds.has(claw.id)}
-                      onToggleCheck={() => toggleSelect(claw.id)}
                     />
-                  ))}
-                </div>
-              ) : (
-                <div className="space-y-1.5">
-                  {filteredClaws.map((claw) => (
-                    <ClawListRow
-                      key={claw.id}
-                      claw={claw}
-                      onStart={() => startClaw(claw.id)}
-                      onPause={() => pauseClaw(claw.id)}
-                      onResume={() => resumeClaw(claw.id)}
-                      onStop={() => stopClaw(claw.id)}
-                      onDelete={() => deleteClaw(claw.id, claw.name)}
-                      onClone={() => cloneClaw(claw)}
-                      onDoctor={() => openClawDetail(claw, 'doctor')}
-                      onApproveEscalation={() => approveEscalation(claw.id)}
-                      onSelect={() => openClawDetail(claw)}
-                      isSelected={selectedClaw?.id === claw.id}
-                      isChecked={selectedIds.has(claw.id)}
-                      onToggleCheck={() => toggleSelect(claw.id)}
-                    />
-                  ))}
-                </div>
-              )}
+                  );
+                })}
+              </div>
 
               {/* Pagination */}
               {totalClaws > pageSize && (

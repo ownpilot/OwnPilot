@@ -11,16 +11,14 @@
 
 import { describe, it, expect } from 'vitest';
 import {
-  attentionScore,
   matchesFilter,
   matchesSearch,
   selectVisibleClaws,
   buildActivityFeed,
   selectEscalations,
-  REFLECT_THRESHOLD,
-  STALL_THRESHOLD,
   ACTIVITY_FEED_LIMIT,
 } from './derive';
+import { REFLECT_THRESHOLD, STALL_THRESHOLD, attentionScore } from '../../utils/claw-status';
 import type { ClawConfig } from '../../api';
 
 function claw(id: string, session?: Record<string, unknown>): ClawConfig {

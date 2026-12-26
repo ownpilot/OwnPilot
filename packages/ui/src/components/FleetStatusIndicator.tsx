@@ -18,12 +18,7 @@ import { Link, useNavigate } from 'react-router';
 import { Zap } from './icons';
 import { clawsApi, type ClawConfig } from '../api';
 import { useGateway } from '../hooks/useWebSocket';
-
-// Mirrors backend thresholds — kept hardcoded in the small set of UI files
-// that need them rather than piped through the DTO. If the backend
-// constants move, search for these.
-const REFLECT_THRESHOLD = 2;
-const STALL_THRESHOLD = 5;
+import { clawPlan, clawStatus, STATUS_COLOR } from '../utils/claw-status';
 
 type AttentionReason = 'escalation' | 'reflection' | 'stalled' | 'failed';
 
@@ -48,36 +43,14 @@ interface AttentionEntry {
  * subscribe + render.
  */
 export function summarizeFleetAttention(claws: ClawConfig[]): AttentionBreakdown {
-  let escalation = 0;
-  let reflection = 0;
-  let stalled = 0;
-  let failed = 0;
-  for (const c of claws) {
-    if (!c.session) continue;
-    const sess = c.session;
-    if (sess.state === 'escalation_pending') {
-      escalation += 1;
-      continue;
-    }
-    if ((sess.consecutiveErrors ?? 0) >= REFLECT_THRESHOLD) {
-      reflection += 1;
-      continue;
-    }
-    if (sess.state === 'failed') {
-      failed += 1;
-      continue;
-    }
-    const focus = sess.tasks?.find((t) => t.status === 'in_progress');
-    if (focus && (focus.cyclesInProgress ?? 0) >= STALL_THRESHOLD) {
-      stalled += 1;
-    }
-  }
+  const entries = listFleetAttention(claws);
+  const having = (reason: AttentionReason) => entries.filter((e) => e.reason === reason).length;
   return {
-    escalation,
-    reflection,
-    stalled,
-    failed,
-    total: escalation + reflection + stalled + failed,
+    escalation: having('escalation'),
+    reflection: having('reflection'),
+    stalled: having('stalled'),
+    failed: having('failed'),
+    total: entries.length,
   };
 }
 
@@ -87,45 +60,33 @@ export function summarizeFleetAttention(claws: ClawConfig[]): AttentionBreakdown
  * matches the header count semantics. Exported for tests.
  */
 export function listFleetAttention(claws: ClawConfig[]): AttentionEntry[] {
-  const out: AttentionEntry[] = [];
-  for (const c of claws) {
-    if (!c.session) continue;
-    const sess = c.session;
-    if (sess.state === 'escalation_pending') {
-      out.push({
-        claw: c,
-        reason: 'escalation',
-        detail: sess.pendingEscalation?.reason
-          ? sess.pendingEscalation.reason.slice(0, 60)
-          : 'awaiting decision',
-      });
-      continue;
+  const out = claws.flatMap((claw): AttentionEntry[] => {
+    const reason = clawStatus(claw);
+    const { session } = claw;
+    const { focus } = clawPlan(session?.tasks);
+    switch (reason) {
+      case 'escalation':
+        return [
+          {
+            claw,
+            reason,
+            detail: session?.pendingEscalation?.reason?.slice(0, 60) || 'awaiting decision',
+          },
+        ];
+      case 'reflection':
+        return [{ claw, reason, detail: `${session?.consecutiveErrors} consecutive errors` }];
+      case 'failed':
+        return [
+          { claw, reason, detail: session?.lastCycleError?.slice(0, 60) || 'terminal failure' },
+        ];
+      case 'stalled':
+        return [
+          { claw, reason, detail: `${focus?.cyclesInProgress}c on "${focus?.title.slice(0, 32)}"` },
+        ];
+      default:
+        return [];
     }
-    if ((sess.consecutiveErrors ?? 0) >= REFLECT_THRESHOLD) {
-      out.push({
-        claw: c,
-        reason: 'reflection',
-        detail: `${sess.consecutiveErrors} consecutive errors`,
-      });
-      continue;
-    }
-    if (sess.state === 'failed') {
-      out.push({
-        claw: c,
-        reason: 'failed',
-        detail: sess.lastCycleError ? sess.lastCycleError.slice(0, 60) : 'terminal failure',
-      });
-      continue;
-    }
-    const focus = sess.tasks?.find((t) => t.status === 'in_progress');
-    if (focus && (focus.cyclesInProgress ?? 0) >= STALL_THRESHOLD) {
-      out.push({
-        claw: c,
-        reason: 'stalled',
-        detail: `${focus.cyclesInProgress}c on "${focus.title.slice(0, 32)}"`,
-      });
-    }
-  }
+  });
   // Priority order: escalation > reflection > stalled > failed.
   const rank: Record<AttentionReason, number> = {
     escalation: 0,
@@ -141,13 +102,6 @@ const REASON_LABEL: Record<AttentionReason, string> = {
   reflection: 'Reflection required',
   stalled: 'Stalled',
   failed: 'Failed',
-};
-
-const REASON_TONE: Record<AttentionReason, string> = {
-  escalation: 'bg-purple-500 animate-pulse',
-  reflection: 'bg-purple-500 animate-pulse',
-  stalled: 'bg-red-500 animate-pulse',
-  failed: 'bg-amber-500',
 };
 
 export function FleetStatusIndicator() {
@@ -267,7 +221,7 @@ export function FleetStatusIndicator() {
                 className="w-full text-left px-3 py-2 hover:bg-bg-secondary dark:hover:bg-dark-bg-secondary transition-colors flex items-start gap-2"
               >
                 <span
-                  className={`w-2 h-2 rounded-full shrink-0 mt-1.5 ${REASON_TONE[reason]}`}
+                  className={`w-2 h-2 rounded-full shrink-0 mt-1.5 ${STATUS_COLOR[reason]}`}
                   aria-label={reason}
                 />
                 <div className="flex-1 min-w-0">

@@ -10,6 +10,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { cleanup, flushAsyncUpdates, hasText, render } from '../test-harness';
+import { clawsApi } from '../api/endpoints/claws';
 import { ClawsPage } from './ClawsPage';
 
 // ─── Mocks ────────────────────────────────────────────────────────────────
@@ -34,6 +35,11 @@ vi.mock('../api/endpoints/claws', () => ({
     applyRecommendations: vi.fn().mockResolvedValue({}),
     applyRecommendationBatch: vi.fn().mockResolvedValue({}),
   },
+}));
+
+const setSlots = vi.hoisted(() => vi.fn());
+vi.mock('../api/endpoints/settings', () => ({
+  settingsApi: { setMaxLlmConcurrency: setSlots },
 }));
 
 vi.mock('react-router', async () => {
@@ -167,5 +173,42 @@ describe('ClawsPage', () => {
 
     cleanup();
     expect(unsubscribe, 'every subscription must be torn down').toHaveBeenCalled();
+  });
+
+  it('changes the number of LLM slots', async () => {
+    setSlots.mockResolvedValue({ maxConcurrency: 4 });
+    mockStats.mockResolvedValue({
+      needsAttention: 0,
+      llmConcurrency: { max: 3, active: 0, queued: 0, slots: [] },
+    });
+    const container = render(<ClawsPage />);
+    await flushAsyncUpdates();
+    const before = mockStats.mock.calls.length;
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[title="Increase max slots"]')!.click();
+    });
+    expect(setSlots).toHaveBeenCalledWith(4);
+    expect(mockStats.mock.calls.length).toBeGreaterThan(before);
+  });
+
+  it('says so when a bulk action failed for some claws', async () => {
+    mockList.mockResolvedValue({
+      claws: [sampleClaw, { ...sampleClaw, id: 'claw-2', name: 'Second' }],
+      total: 2,
+    });
+    vi.mocked(clawsApi.stop).mockRejectedValueOnce(new Error('boom'));
+    const container = render(<ClawsPage />);
+    await flushAsyncUpdates();
+    act(() =>
+      container
+        .querySelectorAll<HTMLInputElement>('input[aria-label^="Select "]')
+        .forEach((box) => box.click())
+    );
+    const stopAll = [...container.querySelectorAll('button')].find((b) =>
+      b.textContent?.includes('Stop All')
+    )!;
+    await act(async () => stopAll.click());
+    expect(mockToast.error).toHaveBeenCalledWith('Stopped 1/2 claws');
+    expect(mockToast.success).not.toHaveBeenCalled();
   });
 });

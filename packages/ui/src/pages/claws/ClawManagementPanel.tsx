@@ -4,6 +4,7 @@ import { useToast } from '../../components/ToastProvider';
 import { clawsApi } from '../../api/endpoints/claws';
 import type { ClawConfig, ClawDoctorResponse, ClawHistoryEntry } from '../../api/endpoints/claws';
 import { silentCatch } from '../../utils/ignore-error';
+import { clawPlan, needsReflection } from '../../utils/claw-status';
 import {
   Activity,
   Settings,
@@ -102,10 +103,6 @@ const DETAIL_TABS: {
   { id: 'conversation', label: 'Chat', icon: Bot },
 ];
 
-// Mirror backend stall threshold so we can flag a stuck focus on the tab.
-const PANEL_STALL_THRESHOLD = 5;
-const PANEL_REFLECT_THRESHOLD = 2;
-
 type TabBadge = {
   count?: number;
   tone: 'neutral' | 'info' | 'warn' | 'danger' | 'attention';
@@ -194,7 +191,7 @@ export function ClawManagementPanel({
     const consecErrors = session?.consecutiveErrors ?? 0;
     if (session?.state === 'escalation_pending') {
       out.overview = { tone: 'attention', pulse: true, title: 'Escalation pending' };
-    } else if (consecErrors >= PANEL_REFLECT_THRESHOLD) {
+    } else if (needsReflection(claw)) {
       out.overview = {
         tone: 'attention',
         pulse: true,
@@ -207,10 +204,7 @@ export function ClawManagementPanel({
 
     // Plan — shows total open work; warns if focus task has stalled.
     if (tasks.length > 0) {
-      const inProgress = tasks.filter((t) => t.status === 'in_progress').length;
-      const blocked = tasks.filter((t) => t.status === 'blocked').length;
-      const focus = tasks.find((t) => t.status === 'in_progress');
-      const stalled = focus !== undefined && (focus.cyclesInProgress ?? 0) >= PANEL_STALL_THRESHOLD;
+      const { inProgress, blocked, focus, stalled } = clawPlan(tasks);
       const open = inProgress + blocked;
       if (stalled) {
         out.plan = {

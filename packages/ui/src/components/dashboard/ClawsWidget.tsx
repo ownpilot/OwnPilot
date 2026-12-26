@@ -13,18 +13,13 @@ import {
   Clock,
   DollarSign,
   RefreshCw,
-  Target,
   Brain,
 } from '../icons';
 import { clawsApi, type ClawConfig, type ClawState, type ClawTask } from '../../api';
 import { Skeleton } from '../Skeleton';
 import { useGateway } from '../../hooks/useWebSocket';
-
-// Mirrors CLAW_TASK_STALL_THRESHOLD on the backend. Local copy so the widget
-// can highlight stalled focus without an extra DTO field.
-const WIDGET_STALL_THRESHOLD = 5;
-// Mirrors CLAW_REFLECTION_THRESHOLD on the backend.
-const WIDGET_REFLECTION_THRESHOLD = 2;
+import { attentionScore, clawPlan, needsReflection } from '../../utils/claw-status';
+import { ClawFocusLine } from '../ClawFocusLine';
 
 function getStateColor(state: string): string {
   switch (state) {
@@ -66,12 +61,7 @@ interface ClawsWidgetProps {
 
 function RowPlanLine({ tasks }: { tasks: ClawTask[] }) {
   if (!tasks || tasks.length === 0) return null;
-  const total = tasks.length;
-  const completed = tasks.filter((t) => t.status === 'completed').length;
-  const blocked = tasks.filter((t) => t.status === 'blocked').length;
-  const pct = total > 0 ? Math.round((completed / total) * 100) : 0;
-  const focus = tasks.find((t) => t.status === 'in_progress');
-  const stalled = focus ? (focus.cyclesInProgress ?? 0) >= WIDGET_STALL_THRESHOLD : false;
+  const { total, completed, blocked, percent: pct, focus } = clawPlan(tasks);
 
   return (
     <div className="mt-1.5 space-y-1">
@@ -84,22 +74,7 @@ function RowPlanLine({ tasks }: { tasks: ClawTask[] }) {
           {blocked > 0 && <span className="text-amber-500"> · {blocked}b</span>}
         </span>
       </div>
-      {focus && (
-        <div className="flex items-center gap-1 text-[11px] min-w-0">
-          <Target className={`w-3 h-3 shrink-0 ${stalled ? 'text-red-500' : 'text-blue-500'}`} />
-          <span
-            className={`truncate ${stalled ? 'text-red-500' : 'text-text-secondary dark:text-dark-text-secondary'}`}
-            title={focus.title}
-          >
-            {focus.title}
-          </span>
-          {stalled && (
-            <span className="text-[10px] text-red-500 shrink-0">
-              ⚠ {focus.cyclesInProgress ?? 0}c
-            </span>
-          )}
-        </div>
-      )}
+      {focus && <ClawFocusLine task={focus} />}
     </div>
   );
 }
@@ -170,18 +145,6 @@ export function ClawsWidget({ limit = 6 }: ClawsWidgetProps) {
     return () => unsubs.forEach((u) => u());
   }, [subscribe, fetchData]);
 
-  // Priority ranking — lower scores bubble to the top. Operators don't have
-  // to scroll to find the claws that actually need them.
-  const attentionScore = (c: ClawConfig): number => {
-    if (c.session?.state === 'escalation_pending') return 0;
-    if ((c.session?.consecutiveErrors ?? 0) >= WIDGET_REFLECTION_THRESHOLD) return 1;
-    if (c.session?.state === 'failed') return 2;
-    const focus = c.session?.tasks?.find((t) => t.status === 'in_progress');
-    if (focus && (focus.cyclesInProgress ?? 0) >= WIDGET_STALL_THRESHOLD) return 3;
-    if (c.session?.state === 'running' || c.session?.state === 'starting') return 4;
-    if (c.session?.state === 'waiting' || c.session?.state === 'paused') return 5;
-    return 6;
-  };
   const displayClaws = [...claws]
     .sort((a, b) => attentionScore(a) - attentionScore(b))
     .slice(0, limit);
@@ -189,9 +152,7 @@ export function ClawsWidget({ limit = 6 }: ClawsWidgetProps) {
     (c) => c.session?.state === 'running' || c.session?.state === 'starting'
   ).length;
   const escalationCount = claws.filter((c) => c.session?.state === 'escalation_pending').length;
-  const reflectionCount = claws.filter(
-    (c) => (c.session?.consecutiveErrors ?? 0) >= WIDGET_REFLECTION_THRESHOLD
-  ).length;
+  const reflectionCount = claws.filter(needsReflection).length;
   const totalCost = claws.reduce((sum, c) => sum + (c.session?.totalCostUsd || 0), 0);
 
   if (isLoading) {
@@ -294,7 +255,7 @@ export function ClawsWidget({ limit = 6 }: ClawsWidgetProps) {
           const state = claw.session?.state || 'stopped';
           const StateIcon = getStateIcon(state);
           const consecutiveErrors = claw.session?.consecutiveErrors ?? 0;
-          const reflectionPending = consecutiveErrors >= WIDGET_REFLECTION_THRESHOLD;
+          const reflectionPending = needsReflection(claw);
           const tasks = claw.session?.tasks ?? [];
 
           return (

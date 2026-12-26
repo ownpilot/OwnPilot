@@ -19,6 +19,7 @@ import {
   X,
 } from '../../../components/icons';
 import { timeAgo } from '../utils';
+import { isStalled, REFLECT_THRESHOLD } from '../../../utils/claw-status';
 import { getStarterPlan, type StarterTask } from '../starter-plans';
 
 const STATUS_META: Record<
@@ -50,11 +51,6 @@ const STATUS_META: Record<
     bg: 'bg-amber-500/10',
   },
 };
-
-// Mirrors CLAW_TASK_STALL_THRESHOLD on the backend. Hard-coded rather than
-// passed through the API to keep the DTO surface small; if the backend
-// constant changes, bump it here too.
-const STALL_THRESHOLD = 5;
 
 export function PlanTab({ claw, onPlanChanged }: { claw: ClawConfig; onPlanChanged?: () => void }) {
   const session = claw.session;
@@ -245,7 +241,7 @@ export function PlanTab({ claw, onPlanChanged }: { claw: ClawConfig; onPlanChang
       )}
 
       {/* Reflection / failure banner */}
-      {consecutiveErrors >= 2 && (
+      {consecutiveErrors >= REFLECT_THRESHOLD && (
         <div className="p-3 rounded-lg border border-red-500/40 bg-red-500/10">
           <div className="flex items-center gap-2 mb-1">
             <AlertTriangle className="w-3.5 h-3.5 text-red-500" />
@@ -449,7 +445,7 @@ function StarterPlanSuggestion({
 
 function FocusBanner({ task }: { task: ClawTask }) {
   const heat = task.cyclesInProgress ?? 0;
-  const stalled = heat >= STALL_THRESHOLD;
+  const stalled = isStalled(task);
   return (
     <div
       className={`p-3 rounded-lg border ${
@@ -523,7 +519,7 @@ function TaskRow({
 }) {
   const meta = STATUS_META[task.status];
   const Icon = meta.icon;
-  const stalled = task.status === 'in_progress' && (task.cyclesInProgress ?? 0) >= STALL_THRESHOLD;
+  const stalled = isStalled(task);
   const [editingEvidence, setEditingEvidence] = useState(false);
   const [evidenceDraft, setEvidenceDraft] = useState(task.evidence ?? '');
 

@@ -20,7 +20,7 @@ import {
 } from '../../components/icons';
 import { clawsApi, type ClawConfig } from '../../api';
 import { useToast } from '../../components/ToastProvider';
-import { REFLECT_THRESHOLD, STALL_THRESHOLD } from './derive';
+import { clawPlan, isActive, needsReflection } from '../../utils/claw-status';
 
 type InterveneMode = 'closed' | 'intent' | 'message';
 
@@ -50,16 +50,11 @@ export function ClawMissionCard({
   onIntervened: () => void;
 }) {
   const state = claw.session?.state ?? 'stopped';
-  const isRunning = state === 'running' || state === 'starting' || state === 'waiting';
+  const isRunning = isActive(claw);
   const isPaused = state === 'paused';
-  const focus = claw.session?.tasks?.find((t) => t.status === 'in_progress');
-  const tasks = claw.session?.tasks ?? [];
-  const completed = tasks.filter((t) => t.status === 'completed').length;
-  const total = tasks.length;
-  const pct = total > 0 ? Math.round((completed / total) * 100) : 0;
+  const { focus, stalled, completed, total, percent: pct } = clawPlan(claw.session?.tasks);
   const consecErrors = claw.session?.consecutiveErrors ?? 0;
-  const reflectionPending = consecErrors >= REFLECT_THRESHOLD;
-  const stalled = focus !== undefined && (focus.cyclesInProgress ?? 0) >= STALL_THRESHOLD;
+  const reflectionPending = needsReflection(claw);
 
   // Inline intervene panel — operator can queue a next-cycle directive or
   // drop a message into the inbox without leaving Mission Control. Only

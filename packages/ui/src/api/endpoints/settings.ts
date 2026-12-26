@@ -86,6 +86,10 @@ export const modelRoutingApi = {
 // ---- Settings API ----
 
 export const settingsApi = {
+  /** How many model calls the autonomous agents may make at the same time. */
+  setMaxLlmConcurrency: (maxConcurrency: number) =>
+    apiClient.put<{ maxConcurrency: number }>('/settings/max-llm-concurrency', { maxConcurrency }),
+
   get: () => apiClient.get<SettingsData>('/settings'),
   getProviders: () =>
     apiClient.get<{ providers: Array<{ id: string; name: string; apiKeyEnv: string }> }>(

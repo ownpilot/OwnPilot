@@ -24,12 +24,11 @@ import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 
 import type { ClawConfig, FleetEval } from '../../api/endpoints/claws';
 import { clawsApi } from '../../api/endpoints/claws';
 import { ignoreError } from '../../utils/ignore-error';
+import { clawStatus, isActive, type ClawStatusKind } from '../../utils/claw-status';
 import { timeAgo } from './utils';
 import { useNavigate } from 'react-router';
 
 // Mirrors backend constants — keep in sync with claw-types.ts.
-const REFLECT_THRESHOLD = 2;
-const STALL_THRESHOLD = 5;
 
 const PULSE_BUCKET_MS = 60_000;
 
@@ -169,40 +168,15 @@ export function ClawHomeTab({
   const totalCycles = claws.reduce((s, c) => s + (c.session?.cyclesCompleted ?? 0), 0);
   const totalToolCalls = claws.reduce((s, c) => s + (c.session?.totalToolCalls ?? 0), 0);
   const totalCost = claws.reduce((s, c) => s + (c.session?.totalCostUsd ?? 0), 0);
-  const runningCount = claws.filter(
-    (c) =>
-      c.session?.state === 'running' ||
-      c.session?.state === 'starting' ||
-      c.session?.state === 'waiting'
-  ).length;
-
-  // Attention breakdown — same priority as everywhere else in the app.
-  const attention = useMemo(() => {
-    let escalation = 0;
-    let reflection = 0;
-    let stalled = 0;
-    let failed = 0;
-    for (const c of claws) {
-      if (!c.session) continue;
-      if (c.session.state === 'escalation_pending') {
-        escalation += 1;
-        continue;
-      }
-      if ((c.session.consecutiveErrors ?? 0) >= REFLECT_THRESHOLD) {
-        reflection += 1;
-        continue;
-      }
-      if (c.session.state === 'failed') {
-        failed += 1;
-        continue;
-      }
-      const focus = c.session.tasks?.find((t) => t.status === 'in_progress');
-      if (focus && (focus.cyclesInProgress ?? 0) >= STALL_THRESHOLD) {
-        stalled += 1;
-      }
-    }
-    return { escalation, reflection, stalled, failed };
-  }, [claws]);
+  const runningCount = claws.filter(isActive).length;
+  const statuses = claws.map(clawStatus);
+  const having = (status: ClawStatusKind) => statuses.filter((s) => s === status).length;
+  const attention = {
+    escalation: having('escalation'),
+    reflection: having('reflection'),
+    stalled: having('stalled'),
+    failed: having('failed'),
+  };
 
   // Top-N most active claws (by cycles) — bar chart data.
   const topActive = useMemo(

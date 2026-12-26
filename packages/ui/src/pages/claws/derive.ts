@@ -7,13 +7,8 @@
  */
 
 import type { ClawConfig } from '../../api/endpoints/claws';
+import { clawPlan, isActive, needsReflection } from '../../utils/claw-status';
 
-/** Consecutive errors at or above this count means the claw needs reflection. */
-export const REFLECT_THRESHOLD = 2;
-/** Cycles a single in-progress task may burn before it counts as stalled. */
-export const STALL_THRESHOLD = 5;
-
-const ACTIVE_STATES = ['running', 'starting', 'waiting'];
 const STOPPED_STATES = ['stopped', 'completed', 'failed'];
 const ATTENTION_HEALTH = ['watch', 'stuck', 'expensive', 'failed'];
 
@@ -38,7 +33,7 @@ export function filterClaws(claws: ClawConfig[], filters: ClawFilters): ClawConf
     if (filterMode && c.mode !== filterMode) return false;
     if (filterState) {
       const state = c.session?.state ?? 'stopped';
-      if (filterState === 'active' && !ACTIVE_STATES.includes(state)) return false;
+      if (filterState === 'active' && !isActive(c)) return false;
       if (filterState === 'attention' && !ATTENTION_HEALTH.includes(c.health?.status ?? 'healthy'))
         return false;
       if (filterState === 'stopped' && !STOPPED_STATES.includes(state)) return false;
@@ -49,7 +44,7 @@ export function filterClaws(claws: ClawConfig[], filters: ClawFilters): ClawConf
 }
 
 export function countRunning(claws: ClawConfig[]): number {
-  return claws.filter((c) => c.session && ACTIVE_STATES.includes(c.session.state)).length;
+  return claws.filter(isActive).length;
 }
 
 /**
@@ -63,12 +58,8 @@ export function deriveAttention(claws: ClawConfig[]): {
   operatorQueuedClaws: ClawConfig[];
 } {
   return {
-    reflectClaws: claws.filter((c) => (c.session?.consecutiveErrors ?? 0) >= REFLECT_THRESHOLD),
-    stalledClaws: claws.filter((c) => {
-      if (!c.session?.tasks) return false;
-      const focus = c.session.tasks.find((t) => t.status === 'in_progress');
-      return focus !== undefined && (focus.cyclesInProgress ?? 0) >= STALL_THRESHOLD;
-    }),
+    reflectClaws: claws.filter(needsReflection),
+    stalledClaws: claws.filter((c) => clawPlan(c.session?.tasks).stalled),
     failedClaws: claws.filter((c) => c.session?.state === 'failed'),
     operatorQueuedClaws: claws.filter((c) => c.session?.nextIntent?.startsWith('[OPERATOR] ')),
   };

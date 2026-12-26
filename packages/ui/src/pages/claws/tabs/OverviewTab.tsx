@@ -1,5 +1,6 @@
 import { type Dispatch, type SetStateAction, useState, useCallback } from 'react';
 import type { ClawConfig } from '../../../api/endpoints/claws';
+import { clawPlan, needsReflection } from '../../../utils/claw-status';
 import {
   XCircle,
   FolderOpen,
@@ -131,7 +132,7 @@ export function OverviewTab({
           threshold and is being prompted to diagnose root cause. Surfaced on
           the first tab so it's the first thing a user investigating a stuck
           claw sees. */}
-      {session && session.consecutiveErrors >= 2 && (
+      {session && needsReflection({ session }) && (
         <div className="flex items-start gap-2 p-3 rounded-lg bg-red-500/10 border border-red-500/20">
           <XCircle className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
           <div className="flex-1 min-w-0">
@@ -150,9 +151,8 @@ export function OverviewTab({
           renders the full task list; here we just answer "what is it doing
           right now?" without making the user switch tabs. */}
       {(() => {
-        const focus = session?.tasks?.find((t) => t.status === 'in_progress');
+        const { focus, stalled } = clawPlan(session?.tasks);
         if (!focus) return null;
-        const stalled = (focus.cyclesInProgress ?? 0) >= 5;
         return (
           <div
             className={`flex items-start gap-2 p-3 rounded-lg ${

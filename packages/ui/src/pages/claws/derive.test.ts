@@ -10,13 +10,8 @@
 
 import { describe, it, expect } from 'vitest';
 import type { ClawConfig } from '../../api/endpoints/claws';
-import {
-  filterClaws,
-  countRunning,
-  deriveAttention,
-  REFLECT_THRESHOLD,
-  STALL_THRESHOLD,
-} from './derive';
+import { filterClaws, countRunning, deriveAttention } from './derive';
+import { REFLECT_THRESHOLD, STALL_THRESHOLD } from '../../utils/claw-status';
 
 function claw(over: Partial<ClawConfig> & { id: string }): ClawConfig {
   return {

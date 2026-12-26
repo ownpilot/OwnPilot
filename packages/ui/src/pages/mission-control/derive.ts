@@ -10,31 +10,12 @@
  */
 
 import type { ClawConfig, ClawPlanHistoryEntry } from '../../api';
-
-// Mirrors backend thresholds.
-export const REFLECT_THRESHOLD = 2;
-export const STALL_THRESHOLD = 5;
+import { attentionScore } from '../../utils/claw-status';
 
 /** How many activity entries the unified feed keeps, across all claws. */
 export const ACTIVITY_FEED_LIMIT = 30;
 
 export type FleetFilter = 'all' | 'attention' | 'running' | 'paused' | 'failed' | 'escalation';
-
-/**
- * Sort key for the fleet grid — lower sorts first. 0-3 are the states an
- * operator is expected to act on, and are exactly what the `attention` filter
- * selects.
- */
-export function attentionScore(c: ClawConfig): number {
-  if (c.session?.state === 'escalation_pending') return 0;
-  if ((c.session?.consecutiveErrors ?? 0) >= REFLECT_THRESHOLD) return 1;
-  if (c.session?.state === 'failed') return 2;
-  const focus = c.session?.tasks?.find((t) => t.status === 'in_progress');
-  if (focus && (focus.cyclesInProgress ?? 0) >= STALL_THRESHOLD) return 3;
-  if (c.session?.state === 'running' || c.session?.state === 'starting') return 4;
-  if (c.session?.state === 'waiting' || c.session?.state === 'paused') return 5;
-  return 6;
-}
 
 export function matchesFilter(claw: ClawConfig, filter: FleetFilter): boolean {
   const s = claw.session?.state ?? 'stopped';

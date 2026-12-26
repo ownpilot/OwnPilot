@@ -53,6 +53,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Claws page: the buttons for the number of LLM slots work. They sent their request to the wrong address.
+- Claws page: selecting a card with its checkbox no longer opens it, and a key press on a button of a row no longer does either. The list can deny an escalation, a paused claw can be stopped, and the actions of the list can be reached with the keyboard and on touch screens.
+- A cloned claw keeps the limits and the priority of the original. A bulk action that failed for some claws says so.
 - A Claw node of a workflow that waits for its agent ends when the agent does. It waited forever in every mode but single-shot.
 - A workflow step that finishes after its run was cancelled no longer changes the result of the run.
 - An HTTP Request node stops reading an answer that is too large, also when the server does not say how large it is.

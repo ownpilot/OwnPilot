@@ -20,6 +20,13 @@ type ConfirmFn = ReturnType<typeof useDialog>['confirm'];
 
 type BulkOp = 'stop' | 'delete' | 'start' | 'pause';
 
+const BULK_DONE: Record<BulkOp, string> = {
+  start: 'Started',
+  pause: 'Paused',
+  stop: 'Stopped',
+  delete: 'Deleted',
+};
+
 interface ToastApi {
   success: (msg: string) => void;
   error: (msg: string) => void;
@@ -56,45 +63,31 @@ export function useClawActions({
     []
   );
 
-  const startClaw = async (id: string) => {
+  const run = async (request: Promise<unknown>, done: string, failed: string) => {
     try {
-      await clawsApi.start(id);
-      toast.success('Claw started');
+      await request;
+      toast.success(done);
       fetchClaws();
+      return true;
     } catch {
-      toast.error('Failed to start claw');
+      toast.error(failed);
+      return false;
     }
   };
 
-  const pauseClaw = async (id: string) => {
-    try {
-      await clawsApi.pause(id);
-      toast.success('Claw paused');
-      fetchClaws();
-    } catch {
-      toast.error('Failed to pause claw');
-    }
-  };
-
-  const resumeClaw = async (id: string) => {
-    try {
-      await clawsApi.resume(id);
-      toast.success('Claw resumed');
-      fetchClaws();
-    } catch {
-      toast.error('Failed to resume claw');
-    }
-  };
-
-  const stopClaw = async (id: string) => {
-    try {
-      await clawsApi.stop(id);
-      toast.success('Claw stopped');
-      fetchClaws();
-    } catch {
-      toast.error('Failed to stop claw');
-    }
-  };
+  const startClaw = (id: string) => run(clawsApi.start(id), 'Claw started', 'Failed to start claw');
+  const pauseClaw = (id: string) => run(clawsApi.pause(id), 'Claw paused', 'Failed to pause claw');
+  const resumeClaw = (id: string) =>
+    run(clawsApi.resume(id), 'Claw resumed', 'Failed to resume claw');
+  const stopClaw = (id: string) => run(clawsApi.stop(id), 'Claw stopped', 'Failed to stop claw');
+  const approveEscalation = (id: string) =>
+    run(clawsApi.approveEscalation(id), 'Escalation approved', 'Failed to approve escalation');
+  const denyEscalation = (id: string) =>
+    run(
+      clawsApi.denyEscalation(id),
+      'Escalation denied — claw resumed without the request',
+      'Failed to deny escalation'
+    );
 
   const deleteClaw = async (id: string, name: string) => {
     const ok = await confirm({
@@ -104,39 +97,13 @@ export function useClawActions({
       variant: 'danger',
     });
     if (!ok) return;
-    try {
-      await clawsApi.delete(id);
-      toast.success('Claw deleted');
-      if (selectedClaw?.id === id) setSelectedClaw(null);
-      fetchClaws();
-    } catch {
-      toast.error('Failed to delete claw');
-    }
+    const deleted = await run(clawsApi.delete(id), 'Claw deleted', 'Failed to delete claw');
+    if (deleted && selectedClaw?.id === id) setSelectedClaw(null);
   };
 
-  const approveEscalation = async (id: string) => {
-    try {
-      await clawsApi.approveEscalation(id);
-      toast.success('Escalation approved');
-      fetchClaws();
-    } catch {
-      toast.error('Failed to approve escalation');
-    }
-  };
-
-  const denyEscalation = async (id: string) => {
-    try {
-      await clawsApi.denyEscalation(id);
-      toast.success('Escalation denied — claw resumed without the request');
-      fetchClaws();
-    } catch {
-      toast.error('Failed to deny escalation');
-    }
-  };
-
-  const cloneClaw = async (source: ClawConfig) => {
-    try {
-      await clawsApi.create({
+  const cloneClaw = (source: ClawConfig) =>
+    run(
+      clawsApi.create({
         name: `${source.name} (copy)`,
         mission: source.mission,
         mode: source.mode,
@@ -145,20 +112,20 @@ export function useClawActions({
         model: source.model,
         coding_agent_provider: source.codingAgentProvider,
         skills: source.skills,
-        allowed_tools: source.allowedTools.length > 0 ? source.allowedTools : undefined,
+        allowed_tools: source.allowedTools?.length ? source.allowedTools : undefined,
+        limits: source.limits,
         interval_ms: source.intervalMs,
         event_filters: source.eventFilters,
         stop_condition: source.stopCondition,
         preset: source.preset,
         mission_contract: source.missionContract,
         autonomy_policy: source.autonomyPolicy,
-      });
-      toast.success(`Cloned "${source.name}"`);
-      fetchClaws();
-    } catch {
-      toast.error('Failed to clone claw');
-    }
-  };
+        priority: source.priority,
+        learn_skills: source.learnSkills,
+      }),
+      `Cloned "${source.name}"`,
+      'Failed to clone claw'
+    );
 
   const applySafeFixes = async (id: string) => {
     setApplyingFixIds((prev) => new Set(prev).add(id));
@@ -199,12 +166,11 @@ export function useClawActions({
     }
   };
 
-  // Bulk actions
-  const bulkStop = async () => {
-    setBulkOp('stop');
-    setBulkResults([]);
+  const bulk = async (op: BulkOp) => {
     const ids = [...selectedIds];
-    const results = await Promise.allSettled(ids.map((id) => clawsApi.stop(id)));
+    setBulkOp(op);
+    setBulkResults([]);
+    const results = await Promise.allSettled(ids.map((id) => clawsApi[op](id)));
     const named = ids.map((id, i) => ({
       id,
       ok: results[i]?.status === 'fulfilled',
@@ -212,12 +178,17 @@ export function useClawActions({
     }));
     setBulkResults(named);
     setBulkOp(null);
-    const ok = named.filter((r) => r.ok).length;
-    toast.success(`Stopped ${ok}/${ids.length} claws`);
+    const succeeded = named.filter((r) => r.ok).length;
+    const message = `${BULK_DONE[op]} ${succeeded}/${ids.length} claws`;
+    if (succeeded === ids.length) toast.success(message);
+    else toast.error(message);
     setSelectedIds(new Set());
     fetchClaws();
   };
 
+  const bulkStart = () => bulk('start');
+  const bulkPause = () => bulk('pause');
+  const bulkStop = () => bulk('stop');
   const bulkDelete = async () => {
     const ok = await confirm({
       title: 'Delete Selected',
@@ -226,58 +197,8 @@ export function useClawActions({
       variant: 'danger',
     });
     if (!ok) return;
-    setBulkOp('delete');
-    setBulkResults([]);
-    const ids = [...selectedIds];
-    const results = await Promise.allSettled(ids.map((id) => clawsApi.delete(id)));
-    const named = ids.map((id, i) => ({
-      id,
-      ok: results[i]?.status === 'fulfilled',
-      name: claws.find((c) => c.id === id)?.name ?? id,
-    }));
-    setBulkResults(named);
-    setBulkOp(null);
-    const success = named.filter((r) => r.ok).length;
-    toast.success(`Deleted ${success}/${ids.length} claws`);
-    setSelectedIds(new Set());
-    setSelectedClaw(null);
-    fetchClaws();
-  };
-
-  const bulkStart = async () => {
-    setBulkOp('start');
-    setBulkResults([]);
-    const ids = [...selectedIds];
-    const results = await Promise.allSettled(ids.map((id) => clawsApi.start(id)));
-    const named = ids.map((id, i) => ({
-      id,
-      ok: results[i]?.status === 'fulfilled',
-      name: claws.find((c) => c.id === id)?.name ?? id,
-    }));
-    setBulkResults(named);
-    setBulkOp(null);
-    const ok = named.filter((r) => r.ok).length;
-    toast.success(`Started ${ok}/${ids.length} claws`);
-    setSelectedIds(new Set());
-    fetchClaws();
-  };
-
-  const bulkPause = async () => {
-    setBulkOp('pause');
-    setBulkResults([]);
-    const ids = [...selectedIds];
-    const results = await Promise.allSettled(ids.map((id) => clawsApi.pause(id)));
-    const named = ids.map((id, i) => ({
-      id,
-      ok: results[i]?.status === 'fulfilled',
-      name: claws.find((c) => c.id === id)?.name ?? id,
-    }));
-    setBulkResults(named);
-    setBulkOp(null);
-    const ok = named.filter((r) => r.ok).length;
-    toast.success(`Paused ${ok}/${ids.length} claws`);
-    setSelectedIds(new Set());
-    fetchClaws();
+    await bulk('delete');
+    if (selectedClaw && selectedIds.has(selectedClaw.id)) setSelectedClaw(null);
   };
 
   const toggleSelect = (id: string) => {
