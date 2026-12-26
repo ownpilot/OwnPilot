@@ -129,7 +129,10 @@ vi.mock('@ownpilot/core/events', () => ({
 
 vi.mock('../settings.js', () => ({
   resolveDefaultProviderAndModel: vi.fn(async () => ({ provider: 'openai', model: 'gpt-4' })),
-  getApiKey: vi.fn(async () => 'test-key'),
+}));
+
+vi.mock('../../services/provider/connection.js', () => ({
+  connectProvider: vi.fn(async () => ({ complete: mockComplete })),
 }));
 
 vi.mock('../../db/repositories/index.js', () => ({
@@ -509,8 +512,8 @@ describe('Extensions Routes', () => {
     });
 
     it('returns 400 when API key not configured', async () => {
-      const { getApiKey } = await import('../settings.js');
-      vi.mocked(getApiKey).mockResolvedValueOnce(undefined as unknown as string);
+      const { connectProvider } = await import('../../services/provider/connection.js');
+      vi.mocked(connectProvider).mockResolvedValueOnce(null);
 
       const res = await app.request('/extensions/generate', {
         method: 'POST',

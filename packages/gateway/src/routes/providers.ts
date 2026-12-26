@@ -8,6 +8,8 @@
 import { LOCAL_OWNER_ID } from '../config/defaults.js';
 import { Hono } from 'hono';
 import { loadProviderConfig, getAvailableProviders } from '@ownpilot/core/agent';
+import { invalidateAgentCache } from '../services/agent/cache.js';
+import { isBlockedUrl } from '../utils/ssrf.js';
 import {
   apiResponse,
   apiError,
@@ -617,29 +619,30 @@ app.put('/:id/config', async (c) => {
       return zodValidationError(c, parsed.error.issues);
     }
 
-    const {
-      baseUrl,
-      providerType,
-      isEnabled,
-      apiKeyEnv,
-      notes,
-      billingType,
-      subscriptionCostUsd,
-      subscriptionPlan,
-    } = parsed.data;
+    const { baseUrl, providerType, ...rest } = parsed.data;
+    if (baseUrl && process.env.OWNPILOT_ALLOW_LOCAL_LLM_URL !== 'true' && isBlockedUrl(baseUrl)) {
+      return apiError(
+        c,
+        {
+          code: ERROR_CODES.INVALID_INPUT,
+          message:
+            'The base URL is a private address. Set OWNPILOT_ALLOW_LOCAL_LLM_URL=true to allow it.',
+        },
+        400
+      );
+    }
 
     const updated = await modelConfigsRepo.upsertUserProviderConfig({
+      ...rest,
       userId,
       providerId: id,
-      baseUrl,
-      providerType,
-      isEnabled,
-      apiKeyEnv,
-      notes,
-      billingType,
-      subscriptionCostUsd,
-      subscriptionPlan,
+      // The form sends what it shows; a catalog value is not a choice, and
+      // storing it would keep it when the catalog changes.
+      baseUrl: baseUrl === config?.baseUrl ? null : baseUrl,
+      providerType: providerType === config?.type ? null : providerType,
     });
+    // Agents keep the client they were built with.
+    invalidateAgentCache();
 
     return apiResponse(c, {
       providerId: id,
@@ -674,6 +677,7 @@ app.delete('/:id/config', async (c) => {
   const userId = LOCAL_OWNER_ID;
 
   const deleted = await modelConfigsRepo.deleteUserProviderConfig(userId, id);
+  invalidateAgentCache();
 
   return apiResponse(c, {
     providerId: id,

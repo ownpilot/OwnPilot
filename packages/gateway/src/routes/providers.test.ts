@@ -35,6 +35,11 @@ vi.mock('../db/repositories/index.js', () => ({
   localProvidersRepo: mockLocalProvidersRepo,
 }));
 
+const mockInvalidateAgentCache = vi.hoisted(() => vi.fn());
+vi.mock('../services/agent/cache.js', () => ({
+  invalidateAgentCache: mockInvalidateAgentCache,
+}));
+
 vi.mock('./settings.js', () => ({
   hasApiKey: vi.fn(async () => false),
   getApiKeySource: vi.fn(async () => null),
@@ -413,6 +418,35 @@ describe('Providers Routes', () => {
   // ========================================================================
 
   describe('PUT /providers/:id/config', () => {
+    const put = (body: unknown) =>
+      app.request('/providers/openai/config', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+
+    it('stores no copy of the catalog values, and rebuilds the agents', async () => {
+      mockModelConfigsRepo.upsertUserProviderConfig.mockResolvedValueOnce({ providerId: 'openai' });
+      const { loadProviderConfig } = await import('@ownpilot/core/agent');
+      const catalog = loadProviderConfig('openai')!;
+
+      await put({ baseUrl: catalog.baseUrl, providerType: catalog.type, notes: 'n' });
+
+      expect(mockModelConfigsRepo.upsertUserProviderConfig).toHaveBeenCalledWith(
+        expect.objectContaining({ baseUrl: null, providerType: null, notes: 'n' })
+      );
+      expect(mockInvalidateAgentCache).toHaveBeenCalled();
+    });
+
+    it('refuses an address that is no URL or is private', async () => {
+      mockModelConfigsRepo.upsertUserProviderConfig.mockClear();
+      vi.stubEnv('OWNPILOT_ALLOW_LOCAL_LLM_URL', '');
+      expect((await put({ baseUrl: 'proxy.example' })).status).toBe(400);
+      expect((await put({ baseUrl: 'http://127.0.0.1:4000' })).status).toBe(400);
+      expect(mockModelConfigsRepo.upsertUserProviderConfig).not.toHaveBeenCalled();
+      vi.unstubAllEnvs();
+    });
+
     it('updates provider config override', async () => {
       mockModelConfigsRepo.upsertUserProviderConfig.mockResolvedValue({
         baseUrl: 'https://custom.api/v1',

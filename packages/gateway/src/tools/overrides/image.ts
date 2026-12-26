@@ -8,14 +8,10 @@
 
 import { fallbackModel } from '../../services/llm/fallback-model.js';
 import type { ToolRegistry, ToolExecutor, ToolExecutionResult } from '@ownpilot/core/tools';
-import { createProvider, type ProviderConfig, type Message } from '@ownpilot/core/agent';
+import type { Message } from '@ownpilot/core/agent';
 import { getConfigCenter } from '@ownpilot/core/services';
 import { resolveDefaultProviderAndModel } from '../../services/app-settings.js';
-import {
-  getProviderApiKey,
-  loadProviderConfig,
-  NATIVE_PROVIDERS,
-} from '../../services/agent/cache.js';
+import { connectProvider } from '../../services/provider/connection.js';
 import { configServicesRepo } from '../../db/repositories/config-services.js';
 import { getLog } from '../../services/log.js';
 import { getErrorMessage } from '../../utils/common.js';
@@ -225,23 +221,13 @@ const analyzeImageOverride: ToolExecutor = async (
       };
     }
 
-    const apiKey = await getProviderApiKey(resolvedProvider);
-    if (!apiKey) {
+    const provider = await connectProvider(resolvedProvider);
+    if (!provider) {
       return {
         content: { error: `API key not configured for provider: ${resolvedProvider}` },
         isError: true,
       };
     }
-
-    const config = loadProviderConfig(resolvedProvider);
-    const providerType = NATIVE_PROVIDERS.has(resolvedProvider) ? resolvedProvider : 'openai';
-    const provider = createProvider({
-      id: resolvedProvider,
-      provider: providerType as ProviderConfig['provider'],
-      apiKey,
-      baseUrl: config?.baseUrl,
-      headers: config?.headers,
-    });
 
     // --- Build vision request ---
     const analysisPrompt = buildAnalysisPrompt(task, detailLevel, question);

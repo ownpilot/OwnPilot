@@ -288,7 +288,16 @@ export const updateLocalProviderSchema = z.object({
 // ─── Provider config ─────────────────────────────────────────────
 
 export const providerConfigSchema = z.object({
-  baseUrl: z.string().max(2048).optional(),
+  // Empty = the default of the provider
+  baseUrl: z
+    .string()
+    .trim()
+    .max(2048)
+    .refine(
+      (url) => url === '' || /^https?:\/\/[^/]/.test(url),
+      'Must start with http:// or https://'
+    )
+    .optional(),
   providerType: z.string().max(100).optional(),
   isEnabled: z.boolean().optional(),
   apiKeyEnv: z.string().max(200).optional(),

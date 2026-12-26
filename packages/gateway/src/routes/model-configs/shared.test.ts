@@ -40,6 +40,11 @@ const {
   mockGetConfiguredProviderIds: vi.fn(),
 }));
 
+const mockGetDisabledProviderIds = vi.hoisted(() => vi.fn(async () => new Set<string>()));
+vi.mock('../../services/app-settings.js', () => ({
+  getDisabledProviderIds: mockGetDisabledProviderIds,
+}));
+
 vi.mock('../../db/repositories/index.js', () => ({
   modelConfigsRepo: {
     listModels: mockListModels,
@@ -438,9 +443,7 @@ describe('getMergedProviders', () => {
 
   it('marks disabled providers correctly', async () => {
     mockGetAllProviderConfigs.mockReturnValue([makeBuiltinProvider('openai', 'OpenAI')]);
-    mockListProvidersModels.mockResolvedValue([
-      { providerId: 'openai', isEnabled: false, displayName: 'OpenAI' },
-    ]);
+    mockGetDisabledProviderIds.mockResolvedValueOnce(new Set(['openai']));
     const result = await getMergedProviders('user-1');
     expect(result.find((p) => p.id === 'openai')?.isEnabled).toBe(false);
   });

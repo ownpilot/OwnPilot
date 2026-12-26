@@ -33,6 +33,7 @@ const { mockSettingsRepo, mockLocalProvidersRepo } = vi.hoisted(() => ({
 vi.mock('../db/repositories/index.js', () => ({
   settingsRepo: mockSettingsRepo,
   localProvidersRepo: mockLocalProvidersRepo,
+  modelConfigsRepo: { listUserProviderConfigs: async () => [] },
 }));
 
 vi.mock('@ownpilot/core/agent', async (importOriginal) => {

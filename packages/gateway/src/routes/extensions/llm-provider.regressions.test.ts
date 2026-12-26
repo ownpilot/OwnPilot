@@ -22,8 +22,12 @@ vi.mock('@ownpilot/core/agent', async (importOriginal) => {
 });
 vi.mock('../../routes/settings.js', () => ({
   resolveDefaultProviderAndModel: async () => ({ provider: m.provider, model: 'm' }),
-  getApiKey: async () => 'catalogue-key',
 }));
+vi.mock('../../services/app-settings.js', () => ({ getApiKey: async () => 'catalogue-key' }));
+vi.mock('../../services/auth/oauth-flow.js', () => ({
+  resolveAuthForRequest: async () => undefined,
+}));
+
 vi.mock('../../db/repositories/index.js', () => {
   const local = {
     id: 'my-local-llm',
@@ -32,6 +36,7 @@ vi.mock('../../db/repositories/index.js', () => {
     baseUrl: 'http://127.0.0.1:1234',
   };
   return {
+    modelConfigsRepo: { getUserProviderConfig: async () => null },
     localProvidersRepo: {
       getProvider: async (id: string) => (id === 'my-local-llm' ? local : null),
       getProviderSync: (id: string) => (id === 'my-local-llm' ? local : null),

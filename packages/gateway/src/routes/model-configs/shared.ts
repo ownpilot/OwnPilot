@@ -11,6 +11,7 @@ import {
   isAggregatorProvider,
   type ModelCapability,
 } from '@ownpilot/core/agent';
+import { getDisabledProviderIds } from '../../services/app-settings.js';
 import { hasApiKey, getConfiguredProviderIds } from '../settings.js';
 
 // =============================================================================
@@ -247,9 +248,7 @@ export async function getMergedProviders(userId: string): Promise<MergedProvider
   const providers: MergedProvider[] = [];
   const customProviders = await modelConfigsRepo.listProviders(userId);
   const customProviderMap = new Map(customProviders.map((p) => [p.providerId, p]));
-  const disabledProviders = new Set(
-    customProviders.filter((p) => !p.isEnabled).map((p) => p.providerId)
-  );
+  const disabledProviders = await getDisabledProviderIds();
 
   // 1. Built-in providers (ALL from models.dev)
   const builtinProviders = getAllProviderConfigs();

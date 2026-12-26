@@ -19,7 +19,6 @@
 
 import { getErrorMessage } from '@ownpilot/core/services';
 import type { ClawConfig } from '@ownpilot/core/services/claw';
-import type { AIProvider } from '@ownpilot/core/costs';
 import { getLog } from '../log.js';
 import { getExtensionService, type ExtensionService } from '../extension/service.js';
 import type { ExtensionManifest } from '../extension/types.js';
@@ -241,20 +240,9 @@ export function findLearnedSkills(
 export function createClawCompleter(provider: string, model: string): CompleteFn {
   return async ({ system, user }) => {
     try {
-      const { getProviderApiKey, NATIVE_PROVIDERS } = await import('../agent/cache.js');
-      const { createProvider, getProviderConfig } = await import('@ownpilot/core');
-
-      const apiKey = await getProviderApiKey(provider);
-      if (!apiKey) return '';
-
-      const cfg = getProviderConfig(provider);
-      const instance = createProvider({
-        id: provider,
-        provider: (NATIVE_PROVIDERS.has(provider) ? provider : 'openai') as AIProvider,
-        apiKey,
-        baseUrl: cfg?.baseUrl,
-        headers: cfg?.headers,
-      });
+      const { connectProvider } = await import('../provider/connection.js');
+      const instance = await connectProvider(provider);
+      if (!instance) return '';
 
       const result = await instance.complete({
         model: { model, maxTokens: 2048, temperature: 0.4 },

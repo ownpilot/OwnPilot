@@ -2,7 +2,7 @@
  * Workflow Copilot — SSE streaming endpoint.
  *
  * Lightweight AI chat for generating/editing workflow JSON definitions.
- * Uses createProvider().stream() directly — no agent infrastructure needed.
+ * Streams from the provider directly — no agent infrastructure needed.
  */
 
 import { fallbackModel } from '../../services/llm/fallback-model.js';
@@ -10,14 +10,10 @@ import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import { apiError, getErrorMessage, parseJsonBody } from '../helpers.js';
 import { ERROR_CODES } from '../error-codes.js';
-import {
-  getProviderApiKey,
-  loadProviderConfig,
-  NATIVE_PROVIDERS,
-} from '../../services/agent/cache.js';
+import { connectProvider } from '../../services/provider/connection.js';
 import { resolveDefaultProviderAndModel } from '../settings.js';
 import { validateBody, workflowCopilotSchema } from '../../middleware/validation.js';
-import { createProvider, type ProviderConfig, type Message } from '@ownpilot/core/agent';
+import type { Message } from '@ownpilot/core/agent';
 import { buildCopilotSystemPrompt } from '../../services/workflow/copilot-prompt.js';
 import { getLog } from '../../services/log.js';
 
@@ -71,8 +67,8 @@ workflowCopilotRoute.post('/', async (c) => {
     );
   }
 
-  const apiKey = await getProviderApiKey(resolvedProvider);
-  if (!apiKey) {
+  const provider = await connectProvider(resolvedProvider);
+  if (!provider) {
     return apiError(
       c,
       {
@@ -82,21 +78,6 @@ workflowCopilotRoute.post('/', async (c) => {
       400
     );
   }
-
-  // Resolve base URL for custom/local providers
-  let baseUrl: string | undefined;
-  const config = loadProviderConfig(resolvedProvider);
-  if (config?.baseUrl) baseUrl = config.baseUrl;
-
-  const providerType = NATIVE_PROVIDERS.has(resolvedProvider) ? resolvedProvider : 'openai';
-
-  const provider = createProvider({
-    id: resolvedProvider,
-    provider: providerType as ProviderConfig['provider'],
-    apiKey,
-    baseUrl,
-    headers: config?.headers,
-  });
 
   // Build system prompt
   const systemPrompt = await buildCopilotSystemPrompt(body.currentWorkflow, body.availableTools);

@@ -15,7 +15,7 @@ import type { ToolRegistry, ToolExecutor, ToolExecutionResult } from '@ownpilot/
 import { getConfigCenter } from '@ownpilot/core/services';
 import { configServicesRepo } from '../../db/repositories/config-services.js';
 import { resolveDefaultProviderAndModel } from '../../services/app-settings.js';
-import { getProviderApiKey, loadProviderConfig } from '../../services/agent/cache.js';
+import { getProviderConnection } from '../../services/provider/connection.js';
 import { getLog } from '../../services/log.js';
 import { getErrorMessage } from '../../utils/common.js';
 import { isWithinDirectory } from '../../utils/file-safety.js';
@@ -145,13 +145,12 @@ export async function resolveAudioConfig(): Promise<AudioApiConfig | null> {
   const { provider } = await resolveDefaultProviderAndModel('default', 'default');
   if (!provider) return null;
 
-  const key = await getProviderApiKey(provider);
-  if (!key) return null;
+  const connection = await getProviderConnection(provider);
+  if (!connection) return null;
 
-  const config = loadProviderConfig(provider);
-  const baseUrl = config?.baseUrl || 'https://api.openai.com';
-
-  return { apiKey: key, baseUrl, providerType: 'openai' };
+  // The audio calls add `/v1/...` themselves.
+  const baseUrl = connection.baseUrl?.replace(/\/v1$/, '') || 'https://api.openai.com';
+  return { apiKey: connection.apiKey, baseUrl, providerType: 'openai' };
 }
 
 export async function diagnoseAudioSetup(): Promise<AudioDiagnostics> {

@@ -7,6 +7,7 @@
 
 import { LOCAL_OWNER_ID } from '../config/defaults.js';
 import { Hono } from 'hono';
+import { getDisabledProviderIds } from '../services/app-settings.js';
 import { hasApiKey } from './settings.js';
 import {
   getAllProviderConfigs,
@@ -127,10 +128,11 @@ app.get('/', async (c) => {
   const disabledModels = enabledOnly
     ? await modelConfigsRepo.getDisabledModelIds(userId)
     : new Set<string>();
+  const disabledProviders = enabledOnly ? await getDisabledProviderIds() : new Set<string>();
 
   // Check all available providers
   for (const provider of availableProviders) {
-    if (await hasApiKey(provider)) {
+    if (!disabledProviders.has(provider) && (await hasApiKey(provider))) {
       configuredProviders.push(provider);
       let models = convertToModelInfo(provider);
 

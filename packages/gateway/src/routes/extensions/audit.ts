@@ -10,8 +10,6 @@
 
 import { LOCAL_OWNER_ID } from '../../config/defaults.js';
 import { Hono } from 'hono';
-import { createProvider } from '@ownpilot/core/agent';
-import type { AIProvider } from '@ownpilot/core/costs';
 import { getGatewayExtensionService } from '../../services/extension/accessor.js';
 import type { ExtensionManifest } from '../../services/extension/types.js';
 import {
@@ -28,29 +26,13 @@ import {
   getErrorMessage,
   parseJsonBody,
 } from '../helpers.js';
-import { resolveDefaultProviderAndModel, getApiKey } from '../settings.js';
-import { localProvidersRepo } from '../../db/repositories/index.js';
-// Resolves gateway local providers (LM Studio, Ollama, bridge-*) as well as the core catalogue.
-import { loadProviderConfig } from '../../services/agent/cache.js';
+import { resolveDefaultProviderAndModel } from '../settings.js';
+import { connectProvider } from '../../services/provider/connection.js';
 import { getLog } from '../../services/log.js';
 
 const log = getLog('ExtensionAudit');
 
 export const auditRoutes = new Hono();
-
-/** Providers with native SDK support (others use OpenAI-compatible) */
-const NATIVE_PROVIDERS = new Set([
-  'openai',
-  'anthropic',
-  'google',
-  'deepseek',
-  'groq',
-  'mistral',
-  'xai',
-  'together',
-  'fireworks',
-  'perplexity',
-]);
 
 const getExtService = getGatewayExtensionService;
 
@@ -148,31 +130,16 @@ async function runLlmAudit(
       };
     }
 
-    // 2. Get API key
-    const localProv = await localProvidersRepo.getProvider(resolved.provider);
-    const apiKey = localProv
-      ? localProv.apiKey || 'local-no-key'
-      : await getApiKey(resolved.provider);
-    if (!apiKey) {
+    // 2. Connect to the provider
+    const providerInstance = await connectProvider(resolved.provider);
+    if (!providerInstance) {
       return {
         result: null,
         error: `API key not configured for provider: ${resolved.provider}`,
       };
     }
 
-    // 3. Create provider instance
-    const providerConfig = loadProviderConfig(resolved.provider);
-    const providerType = NATIVE_PROVIDERS.has(resolved.provider) ? resolved.provider : 'openai';
-
-    const providerInstance = createProvider({
-      id: resolved.provider,
-      provider: providerType as AIProvider,
-      apiKey,
-      baseUrl: providerConfig?.baseUrl,
-      headers: providerConfig?.headers,
-    });
-
-    // 4. Build prompt and call LLM
+    // 3. Build prompt and call LLM
     const prompt = buildLlmAuditPrompt(manifest, staticResult);
 
     const result = await providerInstance.complete({

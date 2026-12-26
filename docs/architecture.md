@@ -2212,8 +2212,6 @@ Repository methods added:
 - `IProvider.healthCheck()` added to interface + `BaseProvider` as abstract method
 - Implementations: `OpenAICompatibleProvider`, `OpenAIProvider`, `AnthropicProvider`, `GoogleProvider`, `FallbackProvider`, `CliChatProvider`
 - `ProviderHealthResult` exported via `@ownpilot/core` agent barrel
-- `ProviderHealthService.runProviderHealthChecks()` probes all configured providers via `/models` endpoint (5s timeout) at boot
-- Logged at WARN level for unavailable providers; does NOT fail boot
 - `ProviderStatusEvent` emitted via EventBus for UI "provider unavailable" indicators
 
 **P2 — 24.6 Prometheus Metrics Endpoint:**

@@ -95,7 +95,6 @@ import { getOwnerUserId, getPairingKey, printPairingBanner } from './services/pa
 import { installPermissionGate } from './services/permission/gate.js';
 import { getPlanService } from './services/plan-service.js';
 import { createPluginService } from './services/plugin-service.js';
-import { runProviderHealthChecks } from './services/provider/health.js';
 import { createProviderService } from './services/provider/service.js';
 import { createResourceServiceImpl } from './services/resource/service.js';
 import {
@@ -174,7 +173,6 @@ export async function startGateway(overrides: Partial<GatewayConfig> = {}): Prom
   const reconciled = await reconcileOrphanedSessions();
   const orphaned = reconciled.reduce((sum, r) => sum + r.orphaned, 0);
   if (orphaned > 0) log.warn(`Orphan reconciliation found ${orphaned} orphaned sessions`);
-  await runProviderHealthChecks();
   startMetricsService();
   loadApiKeysToEnvironment();
   await initializeUISessionsRepo();

@@ -412,46 +412,20 @@ export async function executeTriggerTool(
       }
 
       // We need to make an internal call - create trigger directly via service
-      const { resolveDefaultProviderAndModel, getApiKey } = await import('../routes/settings.js');
-      const { localProvidersRepo } = await import('../db/repositories/index.js');
-      const { createProvider, getProviderConfig, validateCronExpression } =
-        await import('@ownpilot/core');
-      type AIProvider = 'openai' | 'anthropic' | 'google' | 'openai-compatible';
+      const { resolveDefaultProviderAndModel } = await import('../routes/settings.js');
+      const { connectProvider } = await import('../services/provider/connection.js');
+      const { validateCronExpression } = await import('@ownpilot/core');
       const { wsGateway } = await import('../ws/server.js');
-
-      const NATIVE_PROVIDERS = new Set([
-        'openai',
-        'anthropic',
-        'google',
-        'deepseek',
-        'groq',
-        'mistral',
-        'xai',
-        'together',
-        'fireworks',
-        'perplexity',
-      ]);
 
       const { provider, model } = await resolveDefaultProviderAndModel('default', 'default');
       if (!provider || !model) {
         return { success: false, error: 'No AI provider configured' };
       }
 
-      const localProv = await localProvidersRepo.getProvider(provider);
-      const apiKey = localProv ? localProv.apiKey || 'local-no-key' : await getApiKey(provider);
-      if (!apiKey) {
+      const providerInstance = await connectProvider(provider);
+      if (!providerInstance) {
         return { success: false, error: `API key not configured for: ${provider}` };
       }
-
-      const providerConfig = getProviderConfig(provider);
-      const providerType = NATIVE_PROVIDERS.has(provider) ? provider : 'openai';
-      const providerInstance = createProvider({
-        id: provider,
-        provider: providerType as AIProvider,
-        apiKey,
-        baseUrl: providerConfig?.baseUrl,
-        headers: providerConfig?.headers,
-      });
 
       const NL_CRON_PROMPT = `Convert this natural language schedule description into a valid cron expression.
 

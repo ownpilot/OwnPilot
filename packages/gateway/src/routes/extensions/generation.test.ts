@@ -53,15 +53,6 @@ Reviews code for security and quality.
 
 const mockComplete = vi.fn();
 
-vi.mock('@ownpilot/core/agent', async (importOriginal) => {
-  const actual = await importOriginal<Record<string, unknown>>();
-  return {
-    ...actual,
-    createProvider: vi.fn(() => ({ complete: mockComplete })),
-    getProviderConfig: vi.fn(() => null),
-  };
-});
-
 const mockValidateManifest = vi.fn(() => ({ valid: true, errors: [] }));
 vi.mock('../../services/extension/types.js', () => ({
   validateManifest: (...args: unknown[]) => mockValidateManifest(...(args as [unknown])),
@@ -79,19 +70,19 @@ vi.mock('../../services/skill/agentskills-parser.js', () => ({
 }));
 
 const mockResolveProviderAndModel = vi.fn(async () => ({ provider: 'openai', model: 'gpt-4' }));
-const mockGetApiKey = vi.fn(async () => 'test-api-key');
+const mockConnectProvider = vi.fn(
+  async (_id: string): Promise<{ complete: typeof mockComplete } | null> => ({
+    complete: mockComplete,
+  })
+);
 
 vi.mock('../settings.js', () => ({
   resolveDefaultProviderAndModel: (...args: unknown[]) =>
     mockResolveProviderAndModel(...(args as [string, string])),
-  getApiKey: (...args: unknown[]) => mockGetApiKey(...(args as [string])),
 }));
 
-vi.mock('../../db/repositories/index.js', () => ({
-  localProvidersRepo: {
-    getProvider: vi.fn(async () => null),
-    getProviderSync: vi.fn(() => null),
-  },
+vi.mock('../../services/provider/connection.js', () => ({
+  connectProvider: (...args: unknown[]) => mockConnectProvider(...(args as [string])),
 }));
 
 // Import after mocks
@@ -118,7 +109,7 @@ describe('Extensions Generation Routes', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockResolveProviderAndModel.mockResolvedValue({ provider: 'openai', model: 'gpt-4' });
-    mockGetApiKey.mockResolvedValue('test-api-key');
+    mockConnectProvider.mockResolvedValue({ complete: mockComplete });
     mockValidateManifest.mockReturnValue({ valid: true, errors: [] });
     mockParseAgentSkillsMd.mockReturnValue({ name: 'Code Review Assistant' });
     app = createApp();
@@ -277,7 +268,7 @@ describe('Extensions Generation Routes', () => {
     });
 
     it('returns 400 when API key not configured', async () => {
-      mockGetApiKey.mockResolvedValueOnce(undefined as unknown as string);
+      mockConnectProvider.mockResolvedValueOnce(null);
 
       const res = await app.request('/ext/generate', {
         method: 'POST',
@@ -386,55 +377,6 @@ describe('Extensions Generation Routes', () => {
       expect(res.status).toBe(500);
       const json = await res.json();
       expect(json.error.code).toBe('EXECUTION_ERROR');
-    });
-
-    it('uses local provider API key when available', async () => {
-      const { localProvidersRepo } = await import('../../db/repositories/index.js');
-      vi.mocked(localProvidersRepo.getProvider).mockResolvedValueOnce({
-        id: 'openai',
-        name: 'OpenAI',
-        apiKey: 'local-key',
-        isEnabled: true,
-        baseUrl: 'http://localhost:1234',
-      } as never);
-
-      mockComplete.mockResolvedValue({
-        ok: true,
-        value: { content: JSON.stringify(sampleManifest) },
-      });
-
-      const res = await app.request('/ext/generate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ description: 'Create tools' }),
-      });
-
-      expect(res.status).toBe(200);
-    });
-
-    it('uses "local-no-key" when local provider has no apiKey', async () => {
-      const { localProvidersRepo } = await import('../../db/repositories/index.js');
-      vi.mocked(localProvidersRepo.getProvider).mockResolvedValueOnce({
-        id: 'openai',
-        name: 'OpenAI',
-        apiKey: '',
-        isEnabled: true,
-        baseUrl: 'http://localhost:1234',
-      } as never);
-
-      mockComplete.mockResolvedValue({
-        ok: true,
-        value: { content: JSON.stringify(sampleManifest) },
-      });
-
-      const res = await app.request('/ext/generate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ description: 'Create tools' }),
-      });
-
-      // Should succeed because 'local-no-key' is truthy
-      expect(res.status).toBe(200);
     });
   });
 
@@ -672,7 +614,7 @@ describe('Extensions Generation Routes', () => {
     });
 
     it('returns 400 when API key not configured', async () => {
-      mockGetApiKey.mockResolvedValueOnce(undefined as unknown as string);
+      mockConnectProvider.mockResolvedValueOnce(null);
 
       const res = await app.request('/ext/generate-skill', {
         method: 'POST',

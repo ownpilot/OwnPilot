@@ -20,7 +20,9 @@ import {
   isAggregatorProvider,
   type ModelCapability,
 } from '@ownpilot/core/agent';
+import { getDisabledProviderIds } from '../../services/app-settings.js';
 import { getApiKey } from '../settings.js';
+import { getProviderEndpoint } from '../../services/provider/connection.js';
 import { getLog } from '../../services/log.js';
 import {
   apiResponse,
@@ -64,10 +66,7 @@ providerRoutes.get('/providers/list', async (c) => {
  */
 providerRoutes.get('/providers/available', async (c) => {
   const userId = LOCAL_OWNER_ID;
-  const customProviders = await modelConfigsRepo.listProviders(userId);
-  const disabledProviders = new Set(
-    customProviders.filter((p) => !p.isEnabled).map((p) => p.providerId)
-  );
+  const disabledProviders = await getDisabledProviderIds();
 
   interface AvailableProvider {
     id: string;
@@ -307,32 +306,11 @@ providerRoutes.patch('/providers/:id/toggle', async (c) => {
       );
     }
 
-    // Check if it's a builtin provider from models.dev
-    const builtinProvider = getProviderConfig(providerId);
-    if (builtinProvider) {
-      // Create/update user preference for this provider
-      // Use 'openai_compatible' as storage type for builtin providers
-      await modelConfigsRepo.upsertProvider({
-        userId,
-        providerId,
-        displayName: builtinProvider.name,
-        apiBaseUrl: builtinProvider.baseUrl,
-        providerType: 'openai_compatible',
-        isEnabled: body.enabled,
-      });
-
-      wsGateway.broadcast('data:changed', {
-        entity: 'model_provider',
-        action: 'updated',
-        id: providerId,
-      });
-      return apiResponse(c, {
-        message: `Provider ${body.enabled ? 'enabled' : 'disabled'}`,
-        enabled: body.enabled,
-      });
+    // An aggregator can be in the catalog too; then both lists follow.
+    const inCatalog = Boolean(getProviderConfig(providerId));
+    if (inCatalog) {
+      await modelConfigsRepo.toggleUserProviderConfig(userId, providerId, body.enabled);
     }
-
-    // For aggregators, create config entry if doesn't exist
     if (isAggregatorProvider(providerId)) {
       const agg = getAggregatorProvider(providerId)!;
       await modelConfigsRepo.upsertProvider({
@@ -343,7 +321,7 @@ providerRoutes.patch('/providers/:id/toggle', async (c) => {
         providerType: agg.type,
         isEnabled: body.enabled,
       });
-    } else {
+    } else if (!inCatalog) {
       const toggled = await modelConfigsRepo.toggleProvider(userId, providerId, body.enabled);
       if (!toggled) {
         return notFoundError(c, 'Provider', providerId);
@@ -382,24 +360,18 @@ providerRoutes.post('/providers/:id/discover-models', async (c) => {
   const userId = LOCAL_OWNER_ID;
   const providerId = c.req.param('id');
 
-  // Resolve provider base URL (user override > built-in config > aggregator)
+  // The key goes to this address, so it must be the one that chats use too.
   let baseUrl: string | undefined;
   let providerName = providerId;
 
-  // Check user provider override first
-  const userProvider = await modelConfigsRepo.getProvider(userId, providerId);
-  if (userProvider?.apiBaseUrl) {
-    baseUrl = userProvider.apiBaseUrl;
-    providerName = userProvider.displayName || providerId;
-  }
-
-  // Fall back to built-in provider config
-  if (!baseUrl) {
-    const builtinConfig = getProviderConfig(providerId);
-    if (builtinConfig) {
-      baseUrl = builtinConfig.baseUrl;
-      providerName = builtinConfig.name;
-    }
+  const builtin = getProviderConfig(providerId);
+  if (builtin) {
+    baseUrl = (await getProviderEndpoint(providerId)).baseUrl;
+    providerName = builtin.name;
+  } else {
+    const userProvider = await modelConfigsRepo.getProvider(userId, providerId);
+    baseUrl = userProvider?.apiBaseUrl;
+    providerName = userProvider?.displayName || providerId;
   }
 
   // Fall back to aggregator config

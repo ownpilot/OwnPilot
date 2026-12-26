@@ -9,8 +9,6 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { createProvider } from '@ownpilot/core/agent';
-import type { AIProvider } from '@ownpilot/core/costs';
 import type {
   OrchestrationStep,
   OrchestrationAnalysis,
@@ -22,7 +20,7 @@ import { getCodingAgentService } from './service.js';
 import { orchestrationRunsRepo } from '../../db/repositories/orchestration-runs.js';
 import { codingAgentResultsRepo } from '../../db/repositories/coding-agent/results.js';
 import { resolveDefaultProviderAndModel } from '../app-settings.js';
-import { NATIVE_PROVIDERS, loadProviderConfig, getProviderApiKey } from '../agent/cache.js';
+import { connectProvider } from '../provider/connection.js';
 import { getLog } from '../log.js';
 import { getErrorMessage } from '../../utils/common.js';
 import { wsGateway } from '../../ws/server.js';
@@ -107,24 +105,14 @@ async function analyzeOutput(
       throw new Error('No AI provider configured. Set a default provider in Settings.');
     }
 
-    const apiKey = await getProviderApiKey(provider);
-    if (!apiKey) {
+    const instance = await connectProvider(provider);
+    if (!instance) {
       throw new Error(
         `No API key configured for provider "${provider}". Set it in Settings → API Keys.`
       );
     }
 
-    // Resolve provider type and baseUrl (same logic as chat system)
-    const providerConfig = loadProviderConfig(provider);
-    const providerType = NATIVE_PROVIDERS.has(provider) ? provider : 'openai';
-
-    log.info(`Analyzing output with provider=${provider} (type=${providerType}), model=${model}`);
-    const instance = createProvider({
-      id: provider,
-      provider: providerType as AIProvider,
-      apiKey,
-      baseUrl: providerConfig?.baseUrl,
-    });
+    log.info(`Analyzing output with provider=${provider}, model=${model}`);
 
     // Build context from previous steps
     const prevContext = previousSteps

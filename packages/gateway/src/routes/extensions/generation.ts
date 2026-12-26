@@ -5,32 +5,14 @@
  */
 
 import { Hono } from 'hono';
-import { createProvider } from '@ownpilot/core/agent';
-import type { AIProvider } from '@ownpilot/core/costs';
 import { validateManifest, type ExtensionManifest } from '../../services/extension/types.js';
 import { serializeExtensionMarkdown } from '../../services/extension/markdown.js';
 import { parseAgentSkillsMd } from '../../services/skill/agentskills-parser.js';
 import { apiResponse, apiError, ERROR_CODES, getErrorMessage, parseJsonBody } from '../helpers.js';
-import { resolveDefaultProviderAndModel, getApiKey } from '../settings.js';
-import { localProvidersRepo } from '../../db/repositories/index.js';
-// Resolves gateway local providers (LM Studio, Ollama, bridge-*) as well as the core catalogue.
-import { loadProviderConfig } from '../../services/agent/cache.js';
+import { resolveDefaultProviderAndModel } from '../settings.js';
+import { connectProvider } from '../../services/provider/connection.js';
 
 export const generationRoutes = new Hono();
-
-/** Providers with native SDK support (others use OpenAI-compatible) */
-const NATIVE_PROVIDERS = new Set([
-  'openai',
-  'anthropic',
-  'google',
-  'deepseek',
-  'groq',
-  'mistral',
-  'xai',
-  'together',
-  'fireworks',
-  'perplexity',
-]);
 
 // ============================================================================
 // AI Generation Prompt
@@ -442,9 +424,8 @@ generationRoutes.post('/generate', async (c) => {
   }
 
   // 2. Get API key
-  const localProv = await localProvidersRepo.getProvider(provider);
-  const apiKey = localProv ? localProv.apiKey || 'local-no-key' : await getApiKey(provider);
-  if (!apiKey) {
+  const providerInstance = await connectProvider(provider);
+  if (!providerInstance) {
     return apiError(
       c,
       {
@@ -455,20 +436,8 @@ generationRoutes.post('/generate', async (c) => {
     );
   }
 
-  // 3. Create provider
-  const providerConfig = loadProviderConfig(provider);
-  const providerType = NATIVE_PROVIDERS.has(provider) ? provider : 'openai';
-
-  const providerInstance = createProvider({
-    id: provider,
-    provider: providerType as AIProvider,
-    apiKey,
-    baseUrl: providerConfig?.baseUrl,
-    headers: providerConfig?.headers,
-  });
-
   try {
-    // 4. Call AI
+    // 3. Call AI
     const result = await providerInstance.complete({
       model: { model, maxTokens: 4096, temperature: 0.7 },
       messages: [
@@ -574,9 +543,8 @@ generationRoutes.post('/generate-skill', async (c) => {
   }
 
   // 2. Get API key
-  const localProv = await localProvidersRepo.getProvider(provider);
-  const apiKey = localProv ? localProv.apiKey || 'local-no-key' : await getApiKey(provider);
-  if (!apiKey) {
+  const providerInstance = await connectProvider(provider);
+  if (!providerInstance) {
     return apiError(
       c,
       {
@@ -587,20 +555,8 @@ generationRoutes.post('/generate-skill', async (c) => {
     );
   }
 
-  // 3. Create provider
-  const providerConfig = loadProviderConfig(provider);
-  const providerType = NATIVE_PROVIDERS.has(provider) ? provider : 'openai';
-
-  const providerInstance = createProvider({
-    id: provider,
-    provider: providerType as AIProvider,
-    apiKey,
-    baseUrl: providerConfig?.baseUrl,
-    headers: providerConfig?.headers,
-  });
-
   try {
-    // 4. Call AI
+    // 3. Call AI
     const result = await providerInstance.complete({
       model: { model, maxTokens: 4096, temperature: 0.7 },
       messages: [

@@ -25,6 +25,7 @@ const mockModelConfigsRepo = {
   updateProvider: vi.fn(async (_uid: string, _pid: string, body: Record<string, unknown>) => body),
   deleteProvider: vi.fn(async () => true),
   toggleProvider: vi.fn(async () => true),
+  toggleUserProviderConfig: vi.fn(async () => {}),
   deleteModel: vi.fn(async () => true),
   fullReset: vi.fn(async () => ({ providerConfigs: 3, modelConfigs: 10, customProviders: 2 })),
 };
@@ -33,6 +34,17 @@ const mockLocalProvidersRepo = {
   listProviders: vi.fn(async () => []),
   listModels: vi.fn(async () => []),
 };
+
+const mockGetDisabledProviderIds = vi.hoisted(() => vi.fn(async () => new Set<string>()));
+vi.mock('../../services/app-settings.js', () => ({
+  getDisabledProviderIds: mockGetDisabledProviderIds,
+}));
+const mockGetProviderEndpoint = vi.hoisted(() =>
+  vi.fn(async (_id: string) => ({ baseUrl: 'https://api.openai.com/v1' }))
+);
+vi.mock('../../services/provider/connection.js', () => ({
+  getProviderEndpoint: mockGetProviderEndpoint,
+}));
 
 vi.mock('../../db/repositories/index.js', () => ({
   modelConfigsRepo: mockModelConfigsRepo,
@@ -580,7 +592,11 @@ describe('Model Configs Routes', () => {
       expect(res.status).toBe(200);
       const json = await res.json();
       expect(json.data.enabled).toBe(false);
-      expect(mockModelConfigsRepo.upsertProvider).toHaveBeenCalled();
+      expect(mockModelConfigsRepo.toggleUserProviderConfig).toHaveBeenCalledWith(
+        'default',
+        'openai',
+        false
+      );
     });
 
     it('toggles aggregator provider', async () => {

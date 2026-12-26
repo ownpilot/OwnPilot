@@ -66,6 +66,13 @@ vi.mock('../../services/agent/cache.js', () => ({
   NATIVE_PROVIDERS: mockNativeProviders,
 }));
 
+vi.mock('../../services/auth/oauth-flow.js', () => ({
+  resolveAuthForRequest: async () => undefined,
+}));
+vi.mock('../../db/repositories/index.js', () => ({
+  modelConfigsRepo: { getUserProviderConfig: async () => null },
+}));
+
 vi.mock('@ownpilot/core/agent', () => ({
   createProvider: (...args: unknown[]) => mockCreateProvider(...args),
   getDefaultModelForProvider: () => ({ id: 'catalog-default' }),

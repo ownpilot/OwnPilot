@@ -129,7 +129,7 @@ function createClient(config: ProviderConfig): IProvider {
       return new AnthropicProvider(config);
     case 'google': {
       // Use native Google/Gemini provider for proper thoughtSignature support
-      const googleProvider = GoogleProvider.withApiKey(config.apiKey ?? '');
+      const googleProvider = GoogleProvider.withApiKey(config.apiKey ?? '', config.baseUrl);
       if (googleProvider) {
         return googleProvider;
       }

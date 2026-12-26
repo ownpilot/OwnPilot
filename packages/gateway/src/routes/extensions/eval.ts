@@ -8,8 +8,6 @@
 
 import { LOCAL_OWNER_ID } from '../../config/defaults.js';
 import { Hono } from 'hono';
-import { createProvider } from '@ownpilot/core/agent';
-import type { AIProvider } from '@ownpilot/core/costs';
 import { getGatewayExtensionService } from '../../services/extension/accessor.js';
 import {
   apiResponse,
@@ -19,29 +17,13 @@ import {
   getErrorMessage,
   parseJsonBody,
 } from '../helpers.js';
-import { resolveDefaultProviderAndModel, getApiKey } from '../settings.js';
-import { localProvidersRepo } from '../../db/repositories/index.js';
-// Resolves gateway local providers (LM Studio, Ollama, bridge-*) as well as the core catalogue.
-import { loadProviderConfig } from '../../services/agent/cache.js';
+import { resolveDefaultProviderAndModel } from '../settings.js';
+import { connectProvider } from '../../services/provider/connection.js';
 import { getLog } from '../../services/log.js';
 
 const log = getLog('ExtensionEval');
 
 export const evalRoutes = new Hono();
-
-/** Providers with native SDK support */
-const NATIVE_PROVIDERS = new Set([
-  'openai',
-  'anthropic',
-  'google',
-  'deepseek',
-  'groq',
-  'mistral',
-  'xai',
-  'together',
-  'fireworks',
-  'perplexity',
-]);
 
 const getExtService = getGatewayExtensionService;
 
@@ -60,26 +42,14 @@ async function buildProvider(providerOverride?: string, modelOverride?: string) 
   if (!resolved.provider || !resolved.model) {
     return { provider: null, model: null, error: 'No AI provider configured.' };
   }
-  const localProv = await localProvidersRepo.getProvider(resolved.provider);
-  const apiKey = localProv
-    ? localProv.apiKey || 'local-no-key'
-    : await getApiKey(resolved.provider);
-  if (!apiKey) {
+  const instance = await connectProvider(resolved.provider);
+  if (!instance) {
     return {
       provider: null,
       model: null,
       error: `API key not configured for: ${resolved.provider}`,
     };
   }
-  const providerConfig = loadProviderConfig(resolved.provider);
-  const providerType = NATIVE_PROVIDERS.has(resolved.provider) ? resolved.provider : 'openai';
-  const instance = createProvider({
-    id: resolved.provider,
-    provider: providerType as AIProvider,
-    apiKey,
-    baseUrl: providerConfig?.baseUrl,
-    headers: providerConfig?.headers,
-  });
   return { provider: instance, model: resolved.model, error: null };
 }
 

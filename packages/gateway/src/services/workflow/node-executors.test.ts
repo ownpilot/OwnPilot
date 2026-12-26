@@ -136,6 +136,12 @@ vi.mock('../agent/cache.js', () => ({
   NATIVE_PROVIDERS: new Set(['openai', 'anthropic', 'google']),
 }));
 
+vi.mock('../auth/oauth-flow.js', () => ({ resolveAuthForRequest: async () => undefined }));
+vi.mock('../../db/repositories/index.js', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  modelConfigsRepo: { getUserProviderConfig: async () => null },
+}));
+
 vi.mock('../app-settings.js', () => ({
   resolveDefaultProviderAndModel: vi.fn(async (provider: string, model: string) => ({
     provider: provider === 'default' ? 'openai' : provider,

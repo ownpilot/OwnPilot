@@ -17,15 +17,6 @@ import { errorHandler } from '../../middleware/error-handler.js';
 
 const mockComplete = vi.fn();
 
-vi.mock('@ownpilot/core/agent', async (importOriginal) => {
-  const actual = await importOriginal<Record<string, unknown>>();
-  return {
-    ...actual,
-    createProvider: vi.fn(() => ({ complete: mockComplete })),
-    getProviderConfig: vi.fn(() => null),
-  };
-});
-
 vi.mock('@ownpilot/core/services', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {
@@ -43,19 +34,19 @@ const mockExtService = {
 };
 
 const mockResolveProviderAndModel = vi.fn(async () => ({ provider: 'openai', model: 'gpt-4' }));
-const mockGetApiKey = vi.fn(async () => 'test-api-key');
+const mockConnectProvider = vi.fn(
+  async (_id: string): Promise<{ complete: typeof mockComplete } | null> => ({
+    complete: mockComplete,
+  })
+);
 
 vi.mock('../settings.js', () => ({
   resolveDefaultProviderAndModel: (...args: unknown[]) =>
     mockResolveProviderAndModel(...(args as [string, string])),
-  getApiKey: (...args: unknown[]) => mockGetApiKey(...(args as [string])),
 }));
 
-vi.mock('../../db/repositories/index.js', () => ({
-  localProvidersRepo: {
-    getProvider: vi.fn(async () => null),
-    getProviderSync: vi.fn(() => null),
-  },
+vi.mock('../../services/provider/connection.js', () => ({
+  connectProvider: (...args: unknown[]) => mockConnectProvider(...(args as [string])),
 }));
 
 const { evalRoutes } = await import('./eval.js');
@@ -97,7 +88,7 @@ describe('Extensions Eval Routes', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockResolveProviderAndModel.mockResolvedValue({ provider: 'openai', model: 'gpt-4' });
-    mockGetApiKey.mockResolvedValue('test-api-key');
+    mockConnectProvider.mockResolvedValue({ complete: mockComplete });
     mockExtService.getById.mockReturnValue(makeExt());
     mockExtService.getSystemPromptSectionsForIds.mockReturnValue([]);
     app = createApp();

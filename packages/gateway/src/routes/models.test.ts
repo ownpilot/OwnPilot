@@ -111,6 +111,11 @@ vi.mock('../db/repositories/model-configs.js', () => ({
   modelConfigsRepo: mockModelConfigsRepo,
 }));
 
+const mockGetDisabledProviderIds = vi.hoisted(() => vi.fn(async () => new Set<string>()));
+vi.mock('../services/app-settings.js', () => ({
+  getDisabledProviderIds: mockGetDisabledProviderIds,
+}));
+
 vi.mock('../db/repositories/index.js', () => ({
   localProvidersRepo: mockLocalProvidersRepo,
 }));
@@ -173,6 +178,18 @@ describe('Models Routes', () => {
 
       expect(json.data.models).toHaveLength(1);
       expect(json.data.models[0].id).toBe('gpt-4o');
+    });
+
+    it('leaves out a provider that is turned off, unless everything is asked for', async () => {
+      mockGetDisabledProviderIds.mockResolvedValue(new Set(['openai']));
+
+      const enabled = (await (await app.request('/models')).json()).data;
+      expect(enabled.models.some((m: { provider: string }) => m.provider === 'openai')).toBe(false);
+      expect(enabled.configuredProviders).not.toContain('openai');
+
+      const all = (await (await app.request('/models?enabledOnly=false')).json()).data;
+      expect(all.configuredProviders).toContain('openai');
+      mockGetDisabledProviderIds.mockResolvedValue(new Set());
     });
 
     it('includes all models when enabledOnly=false', async () => {

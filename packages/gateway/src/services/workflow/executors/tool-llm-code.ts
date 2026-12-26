@@ -16,10 +16,10 @@ import type {
   TransformerNodeData,
   NodeResult,
 } from '../../../db/repositories/workflows/index.js';
-import { createProvider, type ProviderConfig } from '@ownpilot/core/agent';
+import { createProvider } from '@ownpilot/core/agent';
 import type { IToolService } from '@ownpilot/core/services';
 import { getErrorMessage } from '../../../utils/common.js';
-import { NATIVE_PROVIDERS, loadProviderConfig, getProviderApiKey } from '../../agent/cache.js';
+import { getProviderConnection, getProviderEndpoint } from '../../provider/connection.js';
 import { resolveDefaultProviderAndModel } from '../../app-settings.js';
 import { resolveTemplates, resolveCodeTemplates } from '../template-resolver.js';
 import type { ToolExecutionResult } from '../types.js';
@@ -145,8 +145,11 @@ export async function executeLlmNode(
       effectiveModel = resolved.model ?? effectiveModel;
     }
 
-    const apiKey = data.apiKey || (await getProviderApiKey(effectiveProvider));
-    if (!apiKey) {
+    // The node's own key goes alone, without the stored login of the provider.
+    const connection = data.apiKey
+      ? { ...(await getProviderEndpoint(effectiveProvider)), apiKey: data.apiKey }
+      : await getProviderConnection(effectiveProvider);
+    if (!connection) {
       return {
         nodeId: node.id,
         status: 'error',
@@ -157,13 +160,11 @@ export async function executeLlmNode(
       };
     }
 
-    let baseUrl = data.baseUrl;
-    const providerCfg = loadProviderConfig(effectiveProvider);
     // A STORED provider key may only go to that provider's configured endpoint:
     // a node-chosen baseUrl (e.g. from an imported .workflow.json) would
     // otherwise receive the user's saved key. Custom endpoints need the node's
     // own Custom API Key.
-    if (data.baseUrl && !data.apiKey && !isSameOrigin(data.baseUrl, providerCfg?.baseUrl)) {
+    if (data.baseUrl && !data.apiKey && !isSameOrigin(data.baseUrl, connection.baseUrl)) {
       return {
         nodeId: node.id,
         status: 'error',
@@ -173,18 +174,9 @@ export async function executeLlmNode(
         completedAt: new Date().toISOString(),
       };
     }
-    if (!baseUrl) {
-      if (providerCfg?.baseUrl) baseUrl = providerCfg.baseUrl;
-    }
-
-    const providerType = NATIVE_PROVIDERS.has(effectiveProvider) ? effectiveProvider : 'openai';
-
     const provider = createProvider({
-      id: effectiveProvider,
-      provider: providerType as ProviderConfig['provider'],
-      apiKey,
-      baseUrl,
-      headers: providerCfg?.headers,
+      ...connection,
+      baseUrl: data.baseUrl || connection.baseUrl,
     });
 
     const messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [];

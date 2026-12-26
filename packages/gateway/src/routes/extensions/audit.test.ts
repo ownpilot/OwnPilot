@@ -44,7 +44,6 @@ vi.mock('@ownpilot/core/agent', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
-    createProvider: vi.fn(() => mockProvider),
     getProviderConfig: vi.fn(() => null),
   };
 });
@@ -54,15 +53,9 @@ vi.mock('../settings.js', () => ({
     provider: 'anthropic',
     model: 'claude-3-5-haiku',
   })),
-  getApiKey: vi.fn(async () => 'test-api-key'),
 }));
 
-vi.mock('../../db/repositories/index.js', () => ({
-  localProvidersRepo: {
-    getProvider: vi.fn(async () => null),
-    getProviderSync: vi.fn(() => null),
-  },
-}));
+vi.mock('../../services/provider/connection.js', () => ({ connectProvider: vi.fn() }));
 
 vi.mock('../../services/skill/security-audit.js', () => ({
   auditSkillSecurity: vi.fn(() => ({ riskLevel: 'low', findings: [] })),
@@ -86,9 +79,9 @@ vi.mock('../../services/log.js', () => ({
 const { auditRoutes } = await import('./audit.js');
 
 // Grab the mocked modules so tests can override per-call
-const { getServiceRegistry, createProvider, getExtensionService } = await import('@ownpilot/core');
-const { resolveDefaultProviderAndModel, getApiKey } = await import('../settings.js');
-const { localProvidersRepo } = await import('../../db/repositories/index.js');
+const { getServiceRegistry, getExtensionService } = await import('@ownpilot/core');
+const { resolveDefaultProviderAndModel } = await import('../settings.js');
+const { connectProvider } = await import('../../services/provider/connection.js');
 const { parseLlmAuditResponse } = await import('../../services/skill/security-audit.js');
 
 // ---------------------------------------------------------------------------
@@ -152,7 +145,7 @@ describe('Extension Audit Routes', () => {
     // Restore defaults after each clear
     vi.mocked(getServiceRegistry).mockReturnValue({ get: vi.fn(() => mockExtService) } as never);
     vi.mocked(getExtensionService).mockReturnValue(mockExtService as never);
-    vi.mocked(createProvider).mockReturnValue(mockProvider as never);
+    vi.mocked(connectProvider).mockResolvedValue(mockProvider as never);
     mockExtService.getById.mockReturnValue(makeExtRecord());
     mockProvider.complete.mockResolvedValue({
       ok: true,
@@ -162,8 +155,6 @@ describe('Extension Audit Routes', () => {
       provider: 'anthropic',
       model: 'claude-3-5-haiku',
     });
-    vi.mocked(getApiKey).mockResolvedValue('test-api-key');
-    vi.mocked(localProvidersRepo.getProvider).mockResolvedValue(null);
     vi.mocked(parseLlmAuditResponse).mockReturnValue({
       verdict: 'safe',
       trustScore: 9,
@@ -246,7 +237,7 @@ describe('Extension Audit Routes', () => {
     });
 
     it('skips LLM analysis and returns error when API key is not configured', async () => {
-      vi.mocked(getApiKey).mockResolvedValueOnce(undefined);
+      vi.mocked(connectProvider).mockResolvedValueOnce(null);
 
       const res = await makeRequest(app, '/ext/ext-1/audit', {});
 
@@ -294,30 +285,6 @@ describe('Extension Audit Routes', () => {
       const json = await res.json();
       expect(json.data.llmAnalysis).toBeNull();
       expect(json.data.llmError).toBe('Network timeout');
-    });
-
-    it('uses local provider apiKey when local provider has one', async () => {
-      vi.mocked(localProvidersRepo.getProvider).mockResolvedValueOnce({
-        id: 'local-prov',
-        name: 'Local Ollama',
-        providerId: 'openai',
-        baseUrl: 'http://localhost:11434/v1',
-        apiKey: 'local-secret-key',
-        isActive: true,
-        models: [],
-        createdAt: '2026-01-01T00:00:00Z',
-        updatedAt: '2026-01-01T00:00:00Z',
-      });
-
-      const res = await makeRequest(app, '/ext/ext-1/audit', {});
-
-      expect(res.status).toBe(200);
-      const json = await res.json();
-      // LLM analysis should have been attempted and succeeded
-      expect(json.data.llmError).toBeNull();
-      expect(json.data.llmAnalysis).not.toBeNull();
-      // getApiKey should NOT have been called (local provider key was used)
-      expect(vi.mocked(getApiKey)).not.toHaveBeenCalled();
     });
   });
 

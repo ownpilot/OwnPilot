@@ -26,12 +26,24 @@ const mockModelConfigsRepo = {
   updateProvider: vi.fn(async (_uid: string, _pid: string, body: Record<string, unknown>) => body),
   deleteProvider: vi.fn(async () => true),
   toggleProvider: vi.fn(async () => true),
+  toggleUserProviderConfig: vi.fn(async () => {}),
 };
 
 const mockLocalProvidersRepo = {
   listProviders: vi.fn(async () => []),
   listModels: vi.fn(async () => []),
 };
+
+const mockGetDisabledProviderIds = vi.hoisted(() => vi.fn(async () => new Set<string>()));
+vi.mock('../../services/app-settings.js', () => ({
+  getDisabledProviderIds: mockGetDisabledProviderIds,
+}));
+const mockGetProviderEndpoint = vi.hoisted(() =>
+  vi.fn(async (_id: string) => ({ baseUrl: 'https://api.openai.com/v1' }))
+);
+vi.mock('../../services/provider/connection.js', () => ({
+  getProviderEndpoint: mockGetProviderEndpoint,
+}));
 
 vi.mock('../../db/repositories/index.js', () => ({
   modelConfigsRepo: mockModelConfigsRepo,
@@ -304,7 +316,7 @@ describe('Provider Routes', () => {
     });
 
     it('returns 500 when toggle throws', async () => {
-      mockModelConfigsRepo.upsertProvider.mockRejectedValueOnce(new Error('DB error'));
+      mockModelConfigsRepo.toggleUserProviderConfig.mockRejectedValueOnce(new Error('DB error'));
 
       const res = await app.request('/prov/providers/openai/toggle', {
         method: 'PATCH',
@@ -398,9 +410,7 @@ describe('Provider Routes', () => {
     });
 
     it('marks user-disabled providers', async () => {
-      mockModelConfigsRepo.listProviders.mockResolvedValueOnce([
-        { providerId: 'openai', isEnabled: false, displayName: 'OpenAI' },
-      ]);
+      mockGetDisabledProviderIds.mockResolvedValueOnce(new Set(['openai']));
 
       const res = await app.request('/prov/providers/available');
       const json = await res.json();
@@ -515,7 +525,6 @@ describe('Provider Routes', () => {
     });
 
     it('discovers models from builtin provider base URL', async () => {
-      mockModelConfigsRepo.getProvider.mockResolvedValueOnce(null);
       mockModelConfigsRepo.listModels.mockResolvedValueOnce([]);
 
       vi.stubGlobal(
@@ -533,6 +542,20 @@ describe('Provider Routes', () => {
       expect(json.data.data.provider).toBe('openai');
       expect(json.data.data.providerName).toBe('OpenAI');
 
+      vi.unstubAllGlobals();
+    });
+
+    it('asks the base URL the owner set for a built-in provider, with its key', async () => {
+      mockGetProviderEndpoint.mockResolvedValueOnce({ baseUrl: 'https://proxy.example/v1' });
+      const fetchMock = vi.fn(async (_url: string) => ({
+        ok: true,
+        text: async () => JSON.stringify({ data: [{ id: 'gpt-4' }] }),
+      }));
+      vi.stubGlobal('fetch', fetchMock);
+
+      await app.request('/prov/providers/openai/discover-models', { method: 'POST' });
+
+      expect(fetchMock.mock.calls[0]![0]).toBe('https://proxy.example/v1/models');
       vi.unstubAllGlobals();
     });
 
@@ -777,7 +800,6 @@ describe('Provider Routes', () => {
     });
 
     it('includes authorization header when API key is available', async () => {
-      mockModelConfigsRepo.getProvider.mockResolvedValueOnce(null);
       mockModelConfigsRepo.listModels.mockResolvedValueOnce([]);
 
       const mockFetch = vi.fn(async () => ({

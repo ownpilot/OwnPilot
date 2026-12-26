@@ -6,20 +6,15 @@
  *
  * Depends on:
  * - session-info.ts (getSessionInfo — no circular dep)
- * - cache.ts (chatAgentCache, getProviderApiKey, loadProviderConfig, NATIVE_PROVIDERS)
- * - @ownpilot/core/agent (createProvider)
+ * - cache.ts (chatAgentCache)
+ * - ../provider/connection.ts
  */
 
-import { createProvider, type ProviderConfig } from '@ownpilot/core/agent';
+import { connectProvider } from '../provider/connection.js';
 import { ChatRepository } from '../../db/repositories/chat/index.js';
 import { getErrorMessage } from '../../utils/common.js';
 import { getLog } from '../log.js';
-import {
-  NATIVE_PROVIDERS,
-  chatAgentCache,
-  getProviderApiKey,
-  loadProviderConfig,
-} from './cache.js';
+import { chatAgentCache } from './cache.js';
 import { getSessionInfo } from './session-info.js';
 import { isValidKeepRecentMessages } from './compaction-policy.js';
 import type { SessionInfo } from '../../types/index.js';
@@ -288,29 +283,18 @@ export async function compactContext(
     })
     .join('\n');
 
-  const apiKey = await getProviderApiKey(provider);
-  if (!apiKey) {
-    return {
-      compacted: false,
-      reason: 'no_api_key',
-      removedMessages: 0,
-      newTokenEstimate: prevStats?.estimatedTokens ?? 0,
-      previousTokenEstimate: prevStats?.estimatedTokens ?? 0,
-      session: getSessionInfo(agent, provider, model, contextWindowOverride),
-    };
-  }
-
-  const providerConfig = loadProviderConfig(provider);
-  const providerType = NATIVE_PROVIDERS.has(provider) ? provider : 'openai';
-
   try {
-    const summaryProvider = createProvider({
-      id: provider,
-      provider: providerType as ProviderConfig['provider'],
-      apiKey,
-      baseUrl: providerConfig?.baseUrl,
-      headers: providerConfig?.headers,
-    });
+    const summaryProvider = await connectProvider(provider);
+    if (!summaryProvider) {
+      return {
+        compacted: false,
+        reason: 'no_api_key',
+        removedMessages: 0,
+        newTokenEstimate: prevStats?.estimatedTokens ?? 0,
+        previousTokenEstimate: prevStats?.estimatedTokens ?? 0,
+        session: getSessionInfo(agent, provider, model, contextWindowOverride),
+      };
+    }
 
     const result = await summaryProvider.complete({
       messages: [

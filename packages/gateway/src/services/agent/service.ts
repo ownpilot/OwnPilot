@@ -15,7 +15,7 @@ import {
   injectMemoryIntoPrompt,
   createFallbackProvider,
   createProvider,
-  type ResolvedAuth,
+  type ProviderConfig,
   buildSoulPrompt,
 } from '@ownpilot/core/agent';
 import { ToolRegistry, getBaseName } from '@ownpilot/core/tools';
@@ -30,7 +30,7 @@ import {
   getConfiguredProviderIds,
   getEnabledToolGroupIds,
 } from '../app-settings.js';
-import { resolveAuthForRequest } from '../auth/oauth-flow.js';
+import { getProviderConnection } from '../provider/connection.js';
 import { localProvidersRepo } from '../../db/repositories/local-providers.js';
 import { getSoulsRepository } from '../../db/repositories/souls.js';
 import { getAgentMessagesRepository } from '../../db/repositories/agents/messages.js';
@@ -59,7 +59,6 @@ import {
   DYNAMIC_TOOL_DEFINITIONS,
 } from '../../tools/agent-tool-registry.js';
 import {
-  NATIVE_PROVIDERS,
   agentCache,
   agentConfigCache,
   chatAgentCache,
@@ -69,8 +68,6 @@ import {
   createApprovalCallback,
   createSoulAwareApprovalCallback,
   checkOwnerApproval,
-  getProviderApiKey,
-  loadProviderConfig,
   resolveRecordTools,
   resolveToolGroups,
   evictAgentFromCache,
@@ -142,17 +139,10 @@ async function createAgentFromRecord(
     throw new Error(`No model configured for provider: ${resolvedProvider}`);
   }
 
-  const apiKey = await getProviderApiKey(resolvedProvider);
-  if (!apiKey) {
+  const connection = await getProviderConnection(resolvedProvider);
+  if (!connection) {
     throw new Error(`API key not configured for provider: ${resolvedProvider}`);
   }
-
-  // Load provider config to get baseUrl for non-native providers
-  const providerConfig = loadProviderConfig(resolvedProvider);
-  const baseUrl = providerConfig?.baseUrl;
-
-  // Determine the actual provider type for the core library
-  const providerType = NATIVE_PROVIDERS.has(resolvedProvider) ? resolvedProvider : 'openai';
 
   // Create tool registry with ALL tools (not just core)
   const tools = new ToolRegistry();
@@ -284,13 +274,7 @@ async function createAgentFromRecord(
   const config: AgentConfig = {
     name: record.name,
     systemPrompt: enhancedPrompt,
-    provider: {
-      id: resolvedProvider,
-      provider: providerType as AIProvider,
-      apiKey,
-      baseUrl,
-      headers: providerConfig?.headers,
-    },
+    provider: connection,
     model: {
       model: resolvedModel,
       maxTokens: maxOutput,
@@ -532,26 +516,18 @@ async function createChatAgentInstance(
   const isCliProvider = isCliChatProvider(provider);
   let correlationId: string | undefined;
 
-  let apiKey: string | undefined;
-  let resolvedAuth: ResolvedAuth | undefined;
-  if (!isCliProvider) {
-    resolvedAuth = await resolveAuthForRequest(provider);
-    apiKey = resolvedAuth?.value ?? (await getProviderApiKey(provider));
-    if (!apiKey) {
-      throw new Error(`API key not configured for provider: ${provider}`);
-    }
-  }
-
-  const providerConfig = isCliProvider ? null : loadProviderConfig(provider);
-  const baseUrl = providerConfig?.baseUrl;
-
-  // For CLI providers, map to the underlying core provider type
+  // A CLI provider signs in by itself; only its client type is needed here.
   const cliDef = isCliProvider ? getCliChatProviderDefinition(provider) : null;
-  const providerType = isCliProvider
-    ? (cliDef?.coreProvider ?? 'openai')
-    : NATIVE_PROVIDERS.has(provider)
-      ? provider
-      : (providerConfig?.type ?? 'openai');
+  const connection: ProviderConfig | null = isCliProvider
+    ? {
+        id: provider,
+        provider: (cliDef?.coreProvider ?? 'openai') as AIProvider,
+        apiKey: 'cli-no-key',
+      }
+    : await getProviderConnection(provider, { catalogClient: true });
+  if (!connection) {
+    throw new Error(`API key not configured for provider: ${provider}`);
+  }
 
   const tools = new ToolRegistry();
   registerAllTools(tools);
@@ -638,16 +614,7 @@ async function createChatAgentInstance(
       ? `Personal Assistant (${cliDef?.displayName ?? provider})`
       : `Personal Assistant (${provider})`,
     systemPrompt: enhancedPrompt,
-    provider: {
-      id: provider,
-      provider: providerType as AIProvider,
-      apiKey: apiKey ?? 'cli-no-key',
-      resolvedAuth,
-      baseUrl,
-      headers: providerConfig?.headers,
-      endpoint: providerConfig?.endpoint,
-      features: providerConfig?.features,
-    },
+    provider: connection,
     model: {
       model,
       // Honor the model's real output ceiling from models.dev — asking for
@@ -698,7 +665,6 @@ async function createChatAgentInstance(
     providerInstance = createCliChatProvider({
       binary: cliBinary,
       model,
-      apiKey: apiKey ?? undefined,
       mcpToolContext: useNativeMcp,
       toolBridge: useNativeMcp
         ? undefined
@@ -717,30 +683,11 @@ async function createChatAgentInstance(
   } else if (fallback) {
     // Build FallbackProvider if a backup model is configured
     try {
-      const fbResolvedAuth = await resolveAuthForRequest(fallback.provider);
-      const fbApiKey = fbResolvedAuth?.value ?? (await getProviderApiKey(fallback.provider));
-      if (fbApiKey) {
-        const fbConfig = loadProviderConfig(fallback.provider);
-        const fbType = NATIVE_PROVIDERS.has(fallback.provider) ? fallback.provider : 'openai';
+      const backup = await getProviderConnection(fallback.provider);
+      if (backup) {
         providerInstance = createFallbackProvider({
-          primary: {
-            id: provider,
-            provider: providerType as AIProvider,
-            apiKey: apiKey!,
-            resolvedAuth,
-            baseUrl,
-            headers: providerConfig?.headers,
-          },
-          fallbacks: [
-            {
-              id: fallback.provider,
-              provider: fbType as AIProvider,
-              apiKey: fbApiKey,
-              resolvedAuth: fbResolvedAuth,
-              baseUrl: fbConfig?.baseUrl,
-              headers: fbConfig?.headers,
-            },
-          ],
+          primary: connection,
+          fallbacks: [backup],
           onFallback: (failed, error, next) => {
             log.warn(`Fallback triggered: ${String(failed)} -> ${String(next)}: ${error.message}`);
           },

@@ -17,7 +17,6 @@ import {
   type IProvider,
   createProvider,
   createFallbackProvider,
-  type ProviderConfig,
 } from '@ownpilot/core/agent';
 import {
   ToolRegistry,
@@ -32,8 +31,8 @@ import { getErrorMessage } from '@ownpilot/core/services';
 import { silentCatch } from '@ownpilot/core/utils';
 import { getLog } from '../log.js';
 import { resolveForProcess, getDefaultModelForRoutedProvider } from '../llm/model-routing.js';
-import { getProviderApiKey, loadProviderConfig, NATIVE_PROVIDERS } from './cache.js';
-import { resolveAuthForRequest } from '../auth/oauth-flow.js';
+import { NATIVE_PROVIDERS } from './cache.js';
+import { getProviderConnection } from '../provider/connection.js';
 import { getLLMRouter, getConfigCenter } from '@ownpilot/core/services';
 import { checkBudget } from '../usage-tracking.js';
 import {
@@ -208,22 +207,13 @@ interface CreateAgentOptions {
  * Trust boundary: Shared agent-runner helpers cast between typed tool-call envelopes and the executor's expected input shape. The executor contract is the trust boundary; the cast documents the call-site type agreement.
  */
 export async function createConfiguredAgent(opts: CreateAgentOptions): Promise<Agent> {
-  // Resolve full auth (session_token / oauth / api_key). Falls back to the
-  // legacy `api_key:<provider>` setting via getResolvedAuth's fallback path
-  // when no auth blob is stored. Keep `apiKey` in sync as the canonical
-  // bearer string for backward compatibility with provider impls that have
-  // not yet migrated off `config.apiKey`.
-  const resolvedAuth = await resolveAuthForRequest(opts.provider);
-  const apiKey = resolvedAuth?.value ?? (await getProviderApiKey(opts.provider));
-  if (!apiKey) {
+  const connection = await getProviderConnection(opts.provider);
+  if (!connection) {
     throw new Error(`API key not configured for provider: ${opts.provider}`);
   }
 
-  const providerConfig = loadProviderConfig(opts.provider);
-  const providerType = NATIVE_PROVIDERS.has(opts.provider) ? opts.provider : 'openai';
-
   // Fail fast for unrecognized providers — prevents silent fallback to OpenAI
-  if (!providerConfig && !NATIVE_PROVIDERS.has(opts.provider)) {
+  if (!connection.known && !NATIVE_PROVIDERS.has(opts.provider)) {
     throw new Error(
       `Provider "${opts.provider}" is not configured. ` +
         `Add an API key in Settings → Providers, or select a native provider.`
@@ -258,44 +248,19 @@ export async function createConfiguredAgent(opts: CreateAgentOptions): Promise<A
     tools.setWorkspaceDir(opts.workspaceDir);
   }
 
-  // Build provider config for Agent (config.provider) and create real IProvider for options.provider
-  const agentProviderConfig: ProviderConfig = {
-    id: opts.provider,
-    provider: providerType as AIProvider,
-    apiKey,
-    resolvedAuth,
-    baseUrl: providerConfig?.baseUrl,
-    headers: providerConfig?.headers,
-  };
-
   // Provider failover for autonomous runs: a long-running claw/heartbeat
   // shouldn't die on a transient primary outage. If a backup provider/model is
   // configured, wrap in a FallbackProvider (the fallback's defaultModel is
   // honored on failover). The compaction summarizer inherits failover too,
   // since it shares this provider instance.
-  let providerInstance: IProvider = createProvider(agentProviderConfig);
+  let providerInstance: IProvider = createProvider(connection);
   if (opts.fallbackProvider && opts.fallbackModel) {
     try {
-      const fbResolvedAuth = await resolveAuthForRequest(opts.fallbackProvider);
-      const fbApiKey = fbResolvedAuth?.value ?? (await getProviderApiKey(opts.fallbackProvider));
-      if (fbApiKey) {
-        const fbConfig = loadProviderConfig(opts.fallbackProvider);
-        const fbType = NATIVE_PROVIDERS.has(opts.fallbackProvider)
-          ? opts.fallbackProvider
-          : 'openai';
+      const backup = await getProviderConnection(opts.fallbackProvider);
+      if (backup) {
         providerInstance = createFallbackProvider({
-          primary: agentProviderConfig,
-          fallbacks: [
-            {
-              id: opts.fallbackProvider,
-              provider: fbType as AIProvider,
-              apiKey: fbApiKey,
-              resolvedAuth: fbResolvedAuth,
-              baseUrl: fbConfig?.baseUrl,
-              headers: fbConfig?.headers,
-              defaultModel: { model: opts.fallbackModel },
-            },
-          ],
+          primary: connection,
+          fallbacks: [{ ...backup, defaultModel: { model: opts.fallbackModel } }],
           onFallback: (failed, error, next) => {
             log.warn(
               `[${opts.name}] Provider fallback: ${String(failed)} -> ${String(next)}: ${error.message}`
@@ -332,7 +297,7 @@ export async function createConfiguredAgent(opts: CreateAgentOptions): Promise<A
     {
       name: opts.name,
       systemPrompt: opts.systemPrompt,
-      provider: agentProviderConfig,
+      provider: connection,
       model: {
         model: opts.model,
         // Honor the model's real output ceiling — asking for more is

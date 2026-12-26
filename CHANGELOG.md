@@ -55,6 +55,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Settings > Providers: the base URL and the provider type you set are used for every model call. They were stored and shown, but requests went to the address in the catalog. **Check your providers:** a base URL that was saved earlier takes effect now. If it cannot be read, the call fails instead of going to the provider itself, and a private address needs `OWNPILOT_ALLOW_LOCAL_LLM_URL=true`.
+- A provider that is turned off no longer shows up in the model selection and is not picked as the default. What names it, such as a claw or a trigger, still works.
+- Natural-language schedules and the skills a claw learns work with a local provider. They sent the request to OpenAI.
+- Voice replies and transcription with the default provider use the right address; it had `/v1` twice.
+- Providers with a login instead of an API key also work for workflows, image analysis, the workflow copilot and extension generation.
 - Edit Model: clearing a field brings the default of the model back; it silently kept the old value. Saving stores only what you changed, so prices and limits you did not touch keep following the model catalog.
 - **Discover models** adds only models that are not known yet. It reset the prices, limits and on/off state of all others, also of built-in models, to guessed values (32K context, price 0).
 - Clearing the monthly cost of a subscription provider works.

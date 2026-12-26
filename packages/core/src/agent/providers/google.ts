@@ -196,14 +196,14 @@ export class GoogleProvider implements IProvider {
   /**
    * Create provider with explicit API key
    */
-  static withApiKey(apiKey: string): GoogleProvider | null {
+  static withApiKey(apiKey: string, baseUrl?: string): GoogleProvider | null {
     const config = loadProviderConfig('google');
     if (!config) {
       return null;
     }
 
     const { apiKeyEnv: _apiKeyEnv, ...rest } = config;
-    return new GoogleProvider({ ...rest, apiKey });
+    return new GoogleProvider({ ...rest, apiKey, baseUrl: baseUrl ?? rest.baseUrl });
   }
 
   /**
@@ -851,7 +851,7 @@ export class GoogleProvider implements IProvider {
  */
 export function createGoogleProvider(config?: LegacyProviderConfig): GoogleProvider | null {
   if (config?.apiKey) {
-    return GoogleProvider.withApiKey(config.apiKey);
+    return GoogleProvider.withApiKey(config.apiKey, config.baseUrl);
   }
   return GoogleProvider.fromEnv();
 }

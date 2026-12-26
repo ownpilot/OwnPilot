@@ -16,7 +16,8 @@
  */
 
 import { sanitizeProviderName } from '../utils/common.js';
-import { settingsRepo, localProvidersRepo } from '../db/repositories/index.js';
+import { settingsRepo, localProvidersRepo, modelConfigsRepo } from '../db/repositories/index.js';
+import { LOCAL_OWNER_ID } from '../config/defaults.js';
 import {
   getDefaultModelForProvider,
   getAvailableProviders,
@@ -260,12 +261,19 @@ export async function getDefaultProvider(): Promise<string | null> {
   if (localDefault?.isEnabled) return localDefault.id;
 
   const apiKeySettings = await settingsRepo.getByPrefix(API_KEY_PREFIX);
-  const firstSetting = apiKeySettings[0];
-  if (firstSetting) {
-    return firstSetting.key.replace(API_KEY_PREFIX, '');
-  }
+  const disabled = apiKeySettings.length > 0 ? await getDisabledProviderIds() : new Set();
+  const withKey = apiKeySettings.map((setting) => setting.key.replace(API_KEY_PREFIX, ''));
+  return withKey.find((id) => !disabled.has(id)) ?? null;
+}
 
-  return null;
+/**
+ * The catalog providers the owner turned off (Settings → Providers). They are
+ * not offered or picked; a provider that is named somewhere still works, so
+ * that turning one off does not break a trigger or a claw that uses it.
+ */
+export async function getDisabledProviderIds(): Promise<Set<string>> {
+  const settings = await modelConfigsRepo.listUserProviderConfigs(LOCAL_OWNER_ID);
+  return new Set(settings.filter((s) => !s.isEnabled).map((s) => s.providerId));
 }
 
 /** Set the default AI provider. */

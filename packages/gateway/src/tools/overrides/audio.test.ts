@@ -89,9 +89,11 @@ vi.mock('../../services/app-settings.js', () => ({
   resolveDefaultProviderAndModel: (...args: unknown[]) => mockResolveProviderAndModel(...args),
 }));
 
-vi.mock('../../services/agent/cache.js', () => ({
-  getProviderApiKey: (...args: unknown[]) => mockGetProviderApiKey(...args),
-  loadProviderConfig: (...args: unknown[]) => mockLoadProviderConfig(...args),
+vi.mock('../../services/provider/connection.js', () => ({
+  getProviderConnection: async (id: string) => {
+    const apiKey = await mockGetProviderApiKey(id);
+    return apiKey ? { apiKey, baseUrl: mockLoadProviderConfig(id)?.baseUrl } : null;
+  },
 }));
 
 vi.mock('node:fs/promises', () => ({

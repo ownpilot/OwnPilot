@@ -20,6 +20,7 @@ const mockHas = vi.fn();
 const mockDelete = vi.fn();
 const mockGetByPrefix = vi.fn();
 
+const mockListProviderSettings = vi.hoisted(() => vi.fn(async (): Promise<unknown[]> => []));
 vi.mock('../db/repositories/index.js', () => ({
   settingsRepo: {
     get: (...args: unknown[]) => mockGet(...args),
@@ -27,6 +28,9 @@ vi.mock('../db/repositories/index.js', () => ({
     has: (...args: unknown[]) => mockHas(...args),
     delete: (...args: unknown[]) => mockDelete(...args),
     getByPrefix: (...args: unknown[]) => mockGetByPrefix(...args),
+  },
+  modelConfigsRepo: {
+    listUserProviderConfigs: (...args: unknown[]) => mockListProviderSettings(...args),
   },
   localProvidersRepo: {
     getProvider: vi.fn(),
@@ -328,5 +332,18 @@ describe('getDefaultModel (provider-aware)', () => {
       model: getDefaultModelForProvider('openai')?.id,
     });
     expect(await getDefaultModel('ollama')).toBe('llama3.2:latest');
+  });
+});
+
+describe('getDefaultProvider without a saved choice', () => {
+  it('takes the first provider with a key that is not turned off', async () => {
+    mockGet.mockReset().mockResolvedValue(null);
+    mockGetByPrefix
+      .mockReset()
+      .mockResolvedValue([{ key: 'api_key:openai' }, { key: 'api_key:groq' }]);
+    mockListProviderSettings.mockResolvedValueOnce([{ providerId: 'openai', isEnabled: false }]);
+
+    const { getDefaultProvider } = await import('./app-settings.js');
+    expect(await getDefaultProvider()).toBe('groq');
   });
 });

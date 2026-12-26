@@ -115,6 +115,7 @@ const mockLocalProvidersRepo = {
 
 vi.mock('../../db/repositories/index.js', () => ({
   agentsRepo: mockAgentsRepo,
+  modelConfigsRepo: { getUserProviderConfig: async () => null },
 }));
 
 // ChatRepository — only used by compactContext's DB mirror. Default to an
@@ -2335,12 +2336,14 @@ describe('compactContext', () => {
 
     await mod.compactContext('openai', 'gpt-4o');
 
-    expect(mockCreateProvider).toHaveBeenCalledWith({
-      id: 'openai',
-      provider: 'openai',
-      apiKey: 'test-api-key',
-      baseUrl: 'https://custom.api.com',
-    });
+    expect(mockCreateProvider).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'openai',
+        provider: 'openai',
+        apiKey: 'test-api-key',
+        baseUrl: 'https://custom.api.com',
+      })
+    );
   });
 });
 

@@ -33,17 +33,8 @@ vi.mock('../settings.js', () => ({
   resolveDefaultProviderAndModel: vi.fn(async () => ({ provider: 'openai', model: 'gpt-4o' })),
 }));
 
-vi.mock('../../services/agent/cache.js', () => ({
-  getProviderApiKey: vi.fn(async () => 'test-api-key'),
-  loadProviderConfig: vi.fn(() => null),
-  NATIVE_PROVIDERS: new Set(['openai', 'anthropic', 'google']),
-}));
-
-vi.mock('@ownpilot/core/agent', () => ({
-  createProvider: vi.fn(() => ({
-    stream: mockStream,
-    complete: mockComplete,
-  })),
+vi.mock('../../services/provider/connection.js', () => ({
+  connectProvider: vi.fn(async () => ({ stream: mockStream, complete: mockComplete })),
 }));
 
 vi.mock('../../services/workflow-copilot-prompt.js', () => ({
@@ -168,8 +159,8 @@ describe('Workflow Copilot Route', () => {
     });
 
     it('returns 400 when API key is not configured', async () => {
-      const { getProviderApiKey } = await import('../../services/agent/cache.js');
-      vi.mocked(getProviderApiKey).mockResolvedValueOnce(undefined as unknown as string);
+      const { connectProvider } = await import('../../services/provider/connection.js');
+      vi.mocked(connectProvider).mockResolvedValueOnce(null);
 
       const res = await app.request('/copilot', {
         method: 'POST',

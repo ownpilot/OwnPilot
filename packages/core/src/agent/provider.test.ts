@@ -176,7 +176,7 @@ describe('createProvider', () => {
 
     const provider = createProvider(config);
 
-    expect(GoogleProvider.withApiKey).toHaveBeenCalledWith('test-google-key');
+    expect(GoogleProvider.withApiKey).toHaveBeenCalledWith('test-google-key', undefined);
     expect(provider).toBeDefined();
     expect(provider.isReady()).toBe(true);
   });
@@ -191,7 +191,7 @@ describe('createProvider', () => {
 
     const provider = createProvider(config);
 
-    expect(GoogleProvider.withApiKey).toHaveBeenCalledWith('test-google-key');
+    expect(GoogleProvider.withApiKey).toHaveBeenCalledWith('test-google-key', undefined);
     expect(provider).toBeDefined();
     // Falls back to OpenAI provider
     expect(provider.isReady()).toBe(true);
@@ -204,7 +204,7 @@ describe('createProvider', () => {
 
     createProvider(config);
 
-    expect(GoogleProvider.withApiKey).toHaveBeenCalledWith('');
+    expect(GoogleProvider.withApiKey).toHaveBeenCalledWith('', undefined);
   });
 });
 

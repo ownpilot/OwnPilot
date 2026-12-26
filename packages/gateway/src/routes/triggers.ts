@@ -579,23 +579,8 @@ triggersRoutes.post('/from-natural-language', async (c) => {
     );
   }
 
-  const { resolveDefaultProviderAndModel, getApiKey } = await import('../routes/settings.js');
-  const { localProvidersRepo } = await import('../db/repositories/index.js');
-  const { createProvider, getProviderConfig } = await import('@ownpilot/core');
-  type AIProvider = 'openai' | 'anthropic' | 'google' | 'openai-compatible';
-
-  const NATIVE_PROVIDERS = new Set([
-    'openai',
-    'anthropic',
-    'google',
-    'deepseek',
-    'groq',
-    'mistral',
-    'xai',
-    'together',
-    'fireworks',
-    'perplexity',
-  ]);
+  const { resolveDefaultProviderAndModel } = await import('../routes/settings.js');
+  const { connectProvider } = await import('../services/provider/connection.js');
 
   const description = rawBody.description.trim();
   const actionType = typeof rawBody.action_type === 'string' ? rawBody.action_type : 'notification';
@@ -613,25 +598,14 @@ triggersRoutes.post('/from-natural-language', async (c) => {
     );
   }
 
-  const localProv = await localProvidersRepo.getProvider(provider);
-  const apiKey = localProv ? localProv.apiKey || 'local-no-key' : await getApiKey(provider);
-  if (!apiKey) {
+  const providerInstance = await connectProvider(provider);
+  if (!providerInstance) {
     return apiError(
       c,
       { code: ERROR_CODES.INVALID_REQUEST, message: `API key not configured for: ${provider}` },
       400
     );
   }
-
-  const providerConfig = getProviderConfig(provider);
-  const providerType = NATIVE_PROVIDERS.has(provider) ? provider : 'openai';
-  const providerInstance = createProvider({
-    id: provider,
-    provider: providerType as AIProvider,
-    apiKey,
-    baseUrl: providerConfig?.baseUrl,
-    headers: providerConfig?.headers,
-  });
 
   const NL_CRON_PROMPT = `Convert this natural language schedule description into a valid cron expression.
 
