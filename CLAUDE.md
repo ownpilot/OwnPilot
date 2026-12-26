@@ -18,6 +18,7 @@ packages/
 - **Request bodies**: `await readBody(c, schema)` from `middleware/validation.js` reads and validates; it throws a `ValidationError` (a 400) also for a body that is not JSON. Never `validateBody(schema, await c.req.json())`, which answers that with a 500 unless the route catches it
 - **Expenses**: `gateway/src/services/expenses.ts` has the rules of an expense and of a period for the API and the tools. A tool parameter goes into the definition in core (`expense-tracker.ts`) and into the schema; a test compares them
 - **Files of tools**: get every path that a tool is given through `resolveAllowedPath(path, context.workspaceDir)`, and add the tool to `FILE_TOOLS` in `services/permission/gate.ts`
+- **Mail tools**: `gateway/src/services/mail/` has the mailbox (IMAP) and SMTP. A mail is named by its UID, so each imapflow call takes `{ uid: true }` as its last argument. The fields of a Config Center service are defined only in `db/seeds/config-services-seed.ts`; a core tool names the service in `configRequirements` without a schema
 - **Error codes**: `ERROR_CODES` constants in `packages/gateway/src/routes/helpers.ts`
 - **Pagination**: `parsePagination(c)` and `paginatedResponse(c, items, total, page, limit)` helpers
 - **Event system**: EventBus, HookBus, ScopedBus in `packages/core/src/events/`

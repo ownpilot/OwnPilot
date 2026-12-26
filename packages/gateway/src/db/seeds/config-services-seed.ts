@@ -51,6 +51,48 @@ function apiKeySchema(envVar: string, defaultBaseUrl?: string): ConfigFieldDefin
   return fields;
 }
 
+/** What `services/mail/` reads for both directions. */
+function mailAccountSchema(protocol: 'SMTP' | 'IMAP', port: number): ConfigFieldDefinition[] {
+  return [
+    {
+      name: 'host',
+      label: `${protocol} Host`,
+      type: 'string',
+      required: true,
+      envVar: `${protocol}_HOST`,
+      placeholder: `${protocol.toLowerCase()}.gmail.com`,
+      order: 0,
+    },
+    {
+      name: 'port',
+      label: 'Port',
+      type: 'number',
+      required: true,
+      envVar: `${protocol}_PORT`,
+      defaultValue: port,
+      order: 1,
+    },
+    {
+      name: 'user',
+      label: 'Username / Email',
+      type: 'string',
+      required: true,
+      envVar: `${protocol}_USER`,
+      placeholder: 'you@gmail.com',
+      order: 2,
+    },
+    {
+      name: 'pass',
+      label: 'Password / App Password',
+      type: 'secret',
+      required: true,
+      envVar: `${protocol}_PASS`,
+      description: 'For Gmail, use an App Password',
+      order: 3,
+    },
+  ];
+}
+
 // =============================================================================
 // KNOWN SERVICES
 // =============================================================================
@@ -87,45 +129,22 @@ export const KNOWN_CONFIG_SERVICES: CreateConfigServiceInput[] = [
     docsUrl: 'https://nodemailer.com/smtp/',
     multiEntry: true,
     configSchema: [
+      ...mailAccountSchema('SMTP', 587),
       {
-        name: 'host',
-        label: 'SMTP Host',
+        name: 'from',
+        label: 'From Address',
         type: 'string',
-        required: true,
-        placeholder: 'smtp.gmail.com',
-        order: 0,
-      },
-      { name: 'port', label: 'Port', type: 'number', required: true, defaultValue: 587, order: 1 },
-      {
-        name: 'secure',
-        label: 'Use TLS/SSL',
-        type: 'boolean',
-        defaultValue: false,
-        description: 'Enable TLS (port 465) or STARTTLS (port 587)',
-        order: 2,
-      },
-      {
-        name: 'user',
-        label: 'Username / Email',
-        type: 'string',
-        required: true,
-        placeholder: 'you@gmail.com',
-        order: 3,
-      },
-      {
-        name: 'password',
-        label: 'Password / App Password',
-        type: 'secret',
-        required: true,
-        description: 'For Gmail, use an App Password',
+        required: false,
+        envVar: 'SMTP_FROM',
+        description: 'Sender address (default: the username)',
         order: 4,
       },
       {
-        name: 'from_name',
-        label: 'From Name',
-        type: 'string',
-        required: false,
-        placeholder: 'My Assistant',
+        name: 'secure',
+        label: 'Encrypt the Connection',
+        type: 'boolean',
+        defaultValue: true,
+        description: 'TLS, or STARTTLS on the ports 25 and 587',
         order: 5,
       },
     ],
@@ -137,39 +156,14 @@ export const KNOWN_CONFIG_SERVICES: CreateConfigServiceInput[] = [
     description: 'Read emails via IMAP. Configure host, port, user, and password.',
     multiEntry: true,
     configSchema: [
+      ...mailAccountSchema('IMAP', 993),
       {
-        name: 'host',
-        label: 'IMAP Host',
-        type: 'string',
-        required: true,
-        placeholder: 'imap.gmail.com',
-        order: 0,
-      },
-      { name: 'port', label: 'Port', type: 'number', required: true, defaultValue: 993, order: 1 },
-      { name: 'secure', label: 'Use TLS', type: 'boolean', defaultValue: true, order: 2 },
-      {
-        name: 'user',
-        label: 'Username / Email',
-        type: 'string',
-        required: true,
-        placeholder: 'you@gmail.com',
-        order: 3,
-      },
-      {
-        name: 'password',
-        label: 'Password / App Password',
-        type: 'secret',
-        required: true,
-        description: 'For Gmail, use an App Password',
+        name: 'tls',
+        label: 'Encrypt the Connection',
+        type: 'boolean',
+        defaultValue: true,
+        description: 'TLS, or STARTTLS on port 143',
         order: 4,
-      },
-      {
-        name: 'mailbox',
-        label: 'Mailbox',
-        type: 'string',
-        defaultValue: 'INBOX',
-        placeholder: 'INBOX',
-        order: 5,
       },
     ],
   },

@@ -30,11 +30,9 @@ export function registerToolOverrides(tools: ToolRegistry, userId: string): void
   registerImageOverrides(tools, ensureServices).catch((err) =>
     log.warn('registerImageOverrides failed:', String(err))
   );
-  registerEmailOverrides(tools, ensureServices).catch((err) =>
-    log.warn('registerEmailOverrides failed:', String(err))
-  );
   registerAudioOverrides(tools, ensureServices).catch((err) =>
     log.warn('registerAudioOverrides failed:', String(err))
   );
+  registerEmailOverrides(tools);
   registerExpenseOverrides(tools, userId);
 }

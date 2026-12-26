@@ -376,7 +376,7 @@ export async function safeFetch(initialUrl: string, init: RequestInit = {}): Pro
 /**
  * Parse HTML and extract text content
  */
-function htmlToText(html: string): string {
+export function htmlToText(html: string): string {
   // Remove script and style tags
   let text = html.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '');
   text = text.replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, '');

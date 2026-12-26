@@ -76,13 +76,13 @@ describe('KNOWN_CONFIG_SERVICES', () => {
     expect(svc?.multiEntry).toBe(true);
   });
 
-  it('smtp has required host, port, user, password fields', () => {
+  it('smtp has the fields that the mail tools read', () => {
     const svc = KNOWN_CONFIG_SERVICES.find((s) => s.name === 'smtp');
     const fieldNames = svc!.configSchema.map((f) => f.name);
     expect(fieldNames).toContain('host');
     expect(fieldNames).toContain('port');
     expect(fieldNames).toContain('user');
-    expect(fieldNames).toContain('password');
+    expect(fieldNames).toContain('pass');
   });
 
   it('elevenlabs has model_id field with select type', () => {
