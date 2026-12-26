@@ -7,7 +7,12 @@
  * itself although the owner routes them through a proxy.
  */
 
-import { createProvider, type IProvider, type ProviderConfig } from '@ownpilot/core/agent';
+import {
+  createProvider,
+  getAggregatorProvider,
+  type IProvider,
+  type ProviderConfig,
+} from '@ownpilot/core/agent';
 import { modelConfigsRepo } from '../../db/repositories/index.js';
 import { LOCAL_OWNER_ID } from '../../config/defaults.js';
 import { isBlockedUrl, isPrivateUrlAsync } from '../../utils/ssrf.js';
@@ -21,7 +26,7 @@ type ProviderEndpoint = Pick<
   ProviderConfig,
   'id' | 'provider' | 'baseUrl' | 'headers' | 'endpoint' | 'features'
 > & {
-  /** False for a provider that neither the catalog nor the local providers have. */
+  /** False for a provider that is in no list: catalog, local, added by the owner, aggregator. */
   known: boolean;
 };
 
@@ -46,7 +51,14 @@ export async function getProviderEndpoint(
   const settings = await modelConfigsRepo.getUserProviderConfig(LOCAL_OWNER_ID, providerId);
   // The settings form used to store the catalog values with every save, so a
   // value that equals the catalog is not a choice.
-  const ownUrl = differs(settings?.baseUrl?.trim().replace(/\/+$/, ''), catalog?.baseUrl);
+  let ownUrl = differs(trimUrl(settings?.baseUrl), catalog?.baseUrl);
+  let aggregatorUrl: string | undefined;
+  if (!ownUrl && !catalog && !NATIVE_PROVIDERS.has(providerId)) {
+    const added = await modelConfigsRepo.getProvider(LOCAL_OWNER_ID, providerId);
+    ownUrl = trimUrl(added?.apiBaseUrl);
+    const aggregator = getAggregatorProvider(providerId);
+    if (aggregator?.type === 'openai_compatible') aggregatorUrl = aggregator.apiBase;
+  }
   const type = differs(settings?.providerType, catalog?.type);
   const ownType = type && CLIENT_TYPES.has(type) ? type : undefined;
 
@@ -86,12 +98,16 @@ export async function getProviderEndpoint(
   return {
     id: providerId,
     provider: client as ProviderConfig['provider'],
-    baseUrl: ownUrl ?? catalog?.baseUrl,
+    baseUrl: ownUrl ?? catalog?.baseUrl ?? aggregatorUrl,
     headers: catalog?.headers,
     endpoint: catalog?.endpoint,
     features: catalog?.features,
-    known: catalog !== null,
+    known: Boolean(catalog ?? ownUrl ?? aggregatorUrl),
   };
+}
+
+function trimUrl(url: string | undefined): string | undefined {
+  return url?.trim().replace(/\/+$/, '') || undefined;
 }
 
 function differs(value: string | undefined, catalogValue: string | undefined): string | undefined {

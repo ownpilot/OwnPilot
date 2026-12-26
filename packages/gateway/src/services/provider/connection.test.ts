@@ -9,6 +9,8 @@ import { createProvider } from '@ownpilot/core/agent';
 
 const h = vi.hoisted(() => ({
   getUserProviderConfig: vi.fn(),
+  getProvider: vi.fn(),
+  getLocalProvider: vi.fn(),
   getProviderApiKey: vi.fn(),
   resolveAuthForRequest: vi.fn(),
   isPrivateUrlAsync: vi.fn(),
@@ -16,7 +18,8 @@ const h = vi.hoisted(() => ({
 
 vi.mock('../../db/repositories/index.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  modelConfigsRepo: { getUserProviderConfig: h.getUserProviderConfig },
+  modelConfigsRepo: { getUserProviderConfig: h.getUserProviderConfig, getProvider: h.getProvider },
+  localProvidersRepo: { getProviderSync: h.getLocalProvider },
 }));
 vi.mock('../agent/cache.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -49,6 +52,8 @@ describe('provider connection', () => {
     // The clients of core look up private addresses themselves; no DNS here.
     vi.stubEnv('OWNPILOT_ALLOW_LOCAL_LLM_URL', 'true');
     h.getUserProviderConfig.mockResolvedValue(null);
+    h.getProvider.mockResolvedValue(null);
+    h.getLocalProvider.mockReturnValue(null);
     h.getProviderApiKey.mockResolvedValue('key');
     h.resolveAuthForRequest.mockResolvedValue(undefined);
     h.isPrivateUrlAsync.mockResolvedValue(false);
@@ -103,6 +108,27 @@ describe('provider connection', () => {
     h.getUserProviderConfig.mockRejectedValue(new Error('db down'));
     await expect(connectProvider('openai')).rejects.toThrow('db down');
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  // The model list offers models of all these, so each must have an address.
+  it('reaches a provider the owner added', async () => {
+    h.getProvider.mockResolvedValue({ apiBaseUrl: 'https://my-llm.example/v1/' });
+    expect(await requestedUrl('my-llm')).toBe('https://my-llm.example/v1/chat/completions');
+  });
+
+  it('reaches an aggregator that is not in the catalog', async () => {
+    expect(await requestedUrl('together')).toBe('https://api.together.xyz/v1/chat/completions');
+  });
+
+  it('reaches a local provider', async () => {
+    h.getLocalProvider.mockReturnValue({ name: 'LM Studio', baseUrl: 'http://localhost:1234' });
+    expect(await requestedUrl('local-1')).toBe('http://localhost:1234/v1/chat/completions');
+  });
+
+  it('refuses a private address of a provider the owner added', async () => {
+    vi.stubEnv('OWNPILOT_ALLOW_LOCAL_LLM_URL', '');
+    h.getProvider.mockResolvedValue({ apiBaseUrl: 'http://10.0.0.5/v1' });
+    await expect(connectProvider('my-llm')).rejects.toThrow('private address');
   });
 
   it('does not send the key of an unknown provider to OpenAI', async () => {
