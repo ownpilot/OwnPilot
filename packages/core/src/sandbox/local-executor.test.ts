@@ -278,6 +278,19 @@ describe('local-executor', () => {
       expect(result.error).toContain('timed out');
     }, 15000);
 
+    it('reports the timeout when our own timer runs late', async () => {
+      // A second timer inside spawn() used to kill the process first, and the
+      // result then said neither that it timed out nor why it failed.
+      const realSetTimeout = globalThis.setTimeout;
+      vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: () => void, ms?: number) =>
+        realSetTimeout(fn, ms === 500 ? 1500 : ms)) as typeof setTimeout);
+
+      const result = await executeJavaScriptLocal('setInterval(() => {}, 1000)', { timeout: 500 });
+
+      expect(result.timedOut).toBe(true);
+      expect(result.error).toBe('Execution timed out after 500ms');
+    }, 15000);
+
     it('returns timedOut=true for Python hang', async () => {
       const result = await executePythonLocal('import time; time.sleep(10)', { timeout: 200 });
       // Python may not be installed, skip gracefully

@@ -55,6 +55,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Local code execution says when the time was up**: a second timer could end the process first, and the result then gave no reason.
 - Settings > Providers: the base URL and the provider type you set are used for every model call. They were stored and shown, but requests went to the address in the catalog. **Check your providers:** a base URL that was saved earlier takes effect now. If it cannot be read, the call fails instead of going to the provider itself, and a private address needs `OWNPILOT_ALLOW_LOCAL_LLM_URL=true`.
 - The search in memories and the CLI bot use the base URL of the OpenAI provider as well. An OpenAI key of its own in the Config Center keeps its own address.
 - The gateway no longer tries the API keys from its environment at every start.

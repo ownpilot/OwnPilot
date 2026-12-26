@@ -149,10 +149,12 @@ function collectCappedOutput(
 // =============================================================================
 
 /**
- * Execute JavaScript code locally using Node.js.
+ * Run one command and collect its result; every local executor goes through here.
  */
-export async function executeJavaScriptLocal(
-  code: string,
+function runLocal(
+  command: string,
+  args: string[],
+  notFoundError: string,
   options?: LocalExecOptions
 ): Promise<SandboxResult> {
   const timeout = options?.timeout ?? DEFAULT_TIMEOUT;
@@ -160,12 +162,12 @@ export async function executeJavaScriptLocal(
   const startTime = Date.now();
 
   return new Promise<SandboxResult>((resolve) => {
-    const env = createSanitizedEnv(options?.env);
-    const child = spawn('node', ['-e', code], {
+    // No `timeout` for spawn(): its timer could kill the process before ours
+    // fires, and the result would not say that the time was up.
+    const child = spawn(command, args, {
       cwd: options?.workspaceDir ?? process.cwd(),
-      env,
+      env: createSanitizedEnv(options?.env),
       stdio: ['pipe', 'pipe', 'pipe'],
-      timeout,
     });
 
     const output = collectCappedOutput(child, maxOutput);
@@ -203,15 +205,27 @@ export async function executeJavaScriptLocal(
         stderr: truncateOutput(output.getStderr(), maxOutput),
         exitCode: null,
         executionTimeMs: Date.now() - startTime,
-        error: isNotFound
-          ? "Node.js not found. Install Node.js and ensure 'node' is on your PATH."
-          : `Failed to start process: ${err.message}`,
+        error: isNotFound ? notFoundError : `Failed to start process: ${err.message}`,
       });
     });
 
-    // Close stdin immediately
     child.stdin?.end();
   });
+}
+
+/**
+ * Execute JavaScript code locally using Node.js.
+ */
+export async function executeJavaScriptLocal(
+  code: string,
+  options?: LocalExecOptions
+): Promise<SandboxResult> {
+  return runLocal(
+    'node',
+    ['-e', code],
+    "Node.js not found. Install Node.js and ensure 'node' is on your PATH.",
+    options
+  );
 }
 
 /**
@@ -221,65 +235,14 @@ export async function executePythonLocal(
   code: string,
   options?: LocalExecOptions
 ): Promise<SandboxResult> {
-  const timeout = options?.timeout ?? DEFAULT_TIMEOUT;
-  const maxOutput = options?.maxOutputSize ?? DEFAULT_MAX_OUTPUT;
-  const startTime = Date.now();
-
-  // Determine Python command (python3 on Unix, python on Windows)
-  const pythonCmd = os.platform() === 'win32' ? 'python' : 'python3';
-
-  return new Promise<SandboxResult>((resolve) => {
-    const env = createSanitizedEnv(options?.env);
-    const child = spawn(pythonCmd, ['-c', code], {
-      cwd: options?.workspaceDir ?? process.cwd(),
-      env,
-      stdio: ['pipe', 'pipe', 'pipe'],
-      timeout,
-    });
-
-    const output = collectCappedOutput(child, maxOutput);
-    let timedOut = false;
-
-    const timer = setTimeout(() => {
-      timedOut = true;
-      child.kill('SIGKILL');
-    }, timeout);
-
-    child.on('close', (exitCode) => {
-      clearTimeout(timer);
-      const exceeded = output.exceeded();
-      resolve({
-        success: !timedOut && !exceeded && exitCode === 0,
-        stdout: truncateOutput(output.getStdout(), maxOutput),
-        stderr: truncateOutput(output.getStderr(), maxOutput),
-        exitCode,
-        executionTimeMs: Date.now() - startTime,
-        timedOut,
-        error: timedOut
-          ? `Execution timed out after ${timeout}ms`
-          : exceeded
-            ? `Output exceeded ${maxOutput} bytes; execution terminated.`
-            : undefined,
-      });
-    });
-
-    child.on('error', (err) => {
-      clearTimeout(timer);
-      const isNotFound = (err as NodeJS.ErrnoException).code === 'ENOENT';
-      resolve({
-        success: false,
-        stdout: truncateOutput(output.getStdout(), maxOutput),
-        stderr: truncateOutput(output.getStderr(), maxOutput),
-        exitCode: null,
-        executionTimeMs: Date.now() - startTime,
-        error: isNotFound
-          ? `Python not found. Install Python and ensure '${pythonCmd}' is on your PATH.`
-          : `Failed to start process: ${err.message}`,
-      });
-    });
-
-    child.stdin?.end();
-  });
+  // python3 on Unix, python on Windows
+  const python = os.platform() === 'win32' ? 'python' : 'python3';
+  return runLocal(
+    python,
+    ['-c', code],
+    `Python not found. Install Python and ensure '${python}' is on your PATH.`,
+    options
+  );
 }
 
 /**
@@ -289,11 +252,6 @@ export async function executeShellLocal(
   command: string,
   options?: LocalExecOptions
 ): Promise<SandboxResult> {
-  const timeout = options?.timeout ?? DEFAULT_TIMEOUT;
-  const maxOutput = options?.maxOutputSize ?? DEFAULT_MAX_OUTPUT;
-  const startTime = Date.now();
-
-  // Check for blocked dangerous commands
   if (isCommandBlocked(command)) {
     return {
       success: false,
@@ -305,60 +263,11 @@ export async function executeShellLocal(
     };
   }
 
-  const isWindows = os.platform() === 'win32';
-  const shell = isWindows ? 'cmd' : 'sh';
-  const shellFlag = isWindows ? '/c' : '-c';
-
-  return new Promise<SandboxResult>((resolve) => {
-    const env = createSanitizedEnv(options?.env);
-    const child = spawn(shell, [shellFlag, command], {
-      cwd: options?.workspaceDir ?? process.cwd(),
-      env,
-      stdio: ['pipe', 'pipe', 'pipe'],
-      timeout,
-    });
-
-    const output = collectCappedOutput(child, maxOutput);
-    let timedOut = false;
-
-    const timer = setTimeout(() => {
-      timedOut = true;
-      child.kill('SIGKILL');
-    }, timeout);
-
-    child.on('close', (exitCode) => {
-      clearTimeout(timer);
-      const exceeded = output.exceeded();
-      resolve({
-        success: !timedOut && !exceeded && exitCode === 0,
-        stdout: truncateOutput(output.getStdout(), maxOutput),
-        stderr: truncateOutput(output.getStderr(), maxOutput),
-        exitCode,
-        executionTimeMs: Date.now() - startTime,
-        timedOut,
-        error: timedOut
-          ? `Execution timed out after ${timeout}ms`
-          : exceeded
-            ? `Output exceeded ${maxOutput} bytes; execution terminated.`
-            : undefined,
-      });
-    });
-
-    child.on('error', (err) => {
-      clearTimeout(timer);
-      const isNotFound = (err as NodeJS.ErrnoException).code === 'ENOENT';
-      resolve({
-        success: false,
-        stdout: truncateOutput(output.getStdout(), maxOutput),
-        stderr: truncateOutput(output.getStderr(), maxOutput),
-        exitCode: null,
-        executionTimeMs: Date.now() - startTime,
-        error: isNotFound
-          ? `Shell '${shell}' not found. Ensure it is installed and on your PATH.`
-          : `Failed to start process: ${err.message}`,
-      });
-    });
-
-    child.stdin?.end();
-  });
+  const [shell, flag] = os.platform() === 'win32' ? ['cmd', '/c'] : ['sh', '-c'];
+  return runLocal(
+    shell!,
+    [flag!, command],
+    `Shell '${shell}' not found. Ensure it is installed and on your PATH.`,
+    options
+  );
 }
