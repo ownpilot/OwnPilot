@@ -294,6 +294,7 @@ describe('ExtensionService', () => {
     it.each([
       ['the same place', '/a/extension.json', ['tasks']],
       ['another place', '/b/extension.json', []],
+      ['no place', undefined, []],
     ])('keeps the permissions it still asks for, from %s', async (_, sourcePath, kept) => {
       const path = resolve('/a/extension.json');
       const before = {

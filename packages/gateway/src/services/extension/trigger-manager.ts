@@ -11,7 +11,8 @@
  */
 
 import { getTriggerService } from '@ownpilot/core/services';
-import type { ExtensionManifest } from './types.js';
+import type { ExtensionManifest, SkillPermission } from './types.js';
+import { isActionAllowed } from './permissions.js';
 import { extensionsRepo } from '../../db/repositories/extensions.js';
 import { getLog } from '../log.js';
 
@@ -48,15 +49,20 @@ export async function activateExtensionTriggers(
     log.warn(`Failed to clean existing triggers for ${manifest.id}`, { error: String(e) });
   }
 
+  const granted = extensionsRepo.getById(manifest.id)?.grantedPermissions as SkillPermission[];
   for (const trigger of manifest.triggers ?? []) {
     try {
+      // Without the permission, or as a message to the assistant, it waits until the user
+      // switches it on.
+      const allowed = isActionAllowed(trigger.action.type, trigger.action.payload, granted);
+      if (!allowed) log.info(`"${trigger.name}" of ${manifest.id} waits to be switched on`);
       await triggerService.createTrigger(userId, {
         name: `${prefix} ${trigger.name}`,
         description: trigger.description ?? `Auto-managed by extension: ${manifest.name}`,
         type: trigger.type,
         config: trigger.config,
         action: trigger.action,
-        enabled: trigger.enabled !== false,
+        enabled: allowed && trigger.enabled !== false,
       });
     } catch (e) {
       log.warn(`Failed to create trigger for extension ${manifest.id}`, {

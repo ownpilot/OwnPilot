@@ -270,7 +270,7 @@ export class ExtensionService implements IExtensionService {
       ...(manifest.permissions?.optional ?? []),
     ];
     const grantedPermissions =
-      before && before.sourcePath === normalizedSourcePath
+      before && normalizedSourcePath && before.sourcePath === normalizedSourcePath
         ? (before.grantedPermissions ?? []).filter((p) => declared.some((d) => d === p))
         : [];
 

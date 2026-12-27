@@ -21,6 +21,7 @@ vi.mock('../../db/repositories/extensions.js', () => ({
   extensionsRepo: {
     getAll: vi.fn(() => [{ id: 'ext-1' }, { id: 'ext-2' }]),
     getEnabled: vi.fn(() => []),
+    getById: vi.fn(() => ({ grantedPermissions: ['tasks'] })),
   },
 }));
 
@@ -84,6 +85,21 @@ describe('activateExtensionTriggers', () => {
 
     expect(mockTriggerService.deleteTrigger).toHaveBeenCalledWith('user-1', 'old-1');
     expect(mockTriggerService.deleteTrigger).not.toHaveBeenCalledWith('user-1', 'other');
+  });
+
+  it.each([
+    [{ type: 'notification', payload: { message: 'm' } }, true],
+    [{ type: 'tool', payload: { tool: 'add_task' } }, true],
+    [{ type: 'tool', payload: { tool: 'add_note' } }, false],
+    [{ type: 'chat', payload: { prompt: 'p' } }, false],
+    [{ type: 'workflow', payload: { workflowId: 'w' } }, false],
+  ])('%j is switched on: %s', async (action, enabled) => {
+    const triggers = [{ name: 'T', type: 'schedule', config: {}, action }];
+    await activateExtensionTriggers({ id: 'ext-1', name: 'Test', triggers } as never, 'user-1');
+    expect(mockTriggerService.createTrigger).toHaveBeenCalledWith(
+      'user-1',
+      expect.objectContaining({ enabled })
+    );
   });
 
   it('creates triggers with prefixed name', async () => {

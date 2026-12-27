@@ -185,10 +185,14 @@ const HARMLESS_ACTIONS = new Set<unknown>([
 ]);
 
 /** What a trigger runs later, without this check. */
-function isTriggerAllowed(args: Record<string, unknown>, granted: SkillPermission[]): boolean {
-  if (HARMLESS_ACTIONS.has(args.action_type)) return true;
-  if (args.action_type !== 'tool') return false;
-  const { tool, ...rest } = toolArgs(args.action_payload) ?? {};
+export function isActionAllowed(
+  type: unknown,
+  payload: unknown,
+  granted: SkillPermission[] | undefined
+): boolean {
+  if (HARMLESS_ACTIONS.has(type)) return true;
+  if (type !== 'tool') return false;
+  const { tool, ...rest } = toolArgs(payload) ?? {};
   return typeof tool === 'string' && checkPermission(tool, granted, rest);
 }
 
@@ -202,7 +206,7 @@ export function checkPermission(
   if (!required) return FREE_TOOLS.has(coreName(toolName));
   if (!grantedPermissions?.includes(required)) return false;
   const creates = ['create_trigger', 'cron_from_natural_language'].includes(coreName(toolName));
-  return !creates || isTriggerAllowed(args ?? {}, grantedPermissions);
+  return !creates || isActionAllowed(args?.action_type, args?.action_payload, grantedPermissions);
 }
 
 /**

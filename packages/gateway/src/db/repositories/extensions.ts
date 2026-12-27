@@ -124,14 +124,7 @@ function rowToRecord(row: ExtensionRow): ExtensionRecord {
     status: row.status as ExtensionRecord['status'],
     sourcePath: row.source_path ?? undefined,
     settings: parseJsonField<Record<string, unknown>>(row.settings, {}),
-    grantedPermissions: (() => {
-      // Prefer the dedicated DB column; fall back to settings.grantedPermissions for legacy data
-      const fromColumn = parseJsonField<string[]>(row.granted_permissions, []);
-      if (fromColumn.length > 0) return fromColumn;
-      const settings = parseJsonField<Record<string, unknown>>(row.settings, {});
-      const fromSettings = settings.grantedPermissions;
-      return Array.isArray(fromSettings) ? (fromSettings as string[]) : [];
-    })(),
+    grantedPermissions: parseJsonField<string[]>(row.granted_permissions, []),
     errorMessage: row.error_message ?? undefined,
     toolCount: row.tool_count,
     triggerCount: row.trigger_count,
