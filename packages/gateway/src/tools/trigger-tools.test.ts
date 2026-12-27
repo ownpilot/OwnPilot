@@ -122,6 +122,27 @@ describe('Trigger Tools', () => {
       );
     });
 
+    it('creates one that runs once, whose answer is sent unless it says no', async () => {
+      mockTriggerService.createTrigger.mockResolvedValue({ id: 't1', name: 'Once' });
+      const create = (at: string, payload: Record<string, unknown>) =>
+        executeTriggerTool('create_trigger', {
+          name: 'Once',
+          type: 'schedule',
+          at,
+          action_type: 'chat',
+          action_payload: payload,
+        });
+      await create('2099-05-31T15:00', { prompt: 'Weather' });
+      expect(mockTriggerService.createTrigger.mock.lastCall![1]).toMatchObject({
+        config: { at: '2099-05-31T15:00' },
+        action: { payload: { prompt: 'Weather', deliver: true } },
+      });
+      await create('2099-05-31T15:00', { prompt: 'Weather', deliver: false });
+      expect(mockTriggerService.createTrigger.mock.lastCall![1].action.payload.deliver).toBe(false);
+
+      expect((await create('2020-05-31T15:00', { prompt: 'Weather' })).error).toContain('is over');
+    });
+
     it('rejects schedule trigger without cron', async () => {
       const result = await executeTriggerTool('create_trigger', {
         name: 'Bad Trigger',

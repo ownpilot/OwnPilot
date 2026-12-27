@@ -26,6 +26,7 @@ const mockTriggerService = {
   getConditionTriggers: vi.fn(async () => []),
   getTrigger: vi.fn(async () => null),
   logExecution: vi.fn(async () => {}),
+  updateTrigger: vi.fn(),
   markFired: vi.fn(async () => {}),
 };
 
@@ -2088,6 +2089,31 @@ describe('TriggerEngine', () => {
       expect(mockTriggerService.markFired).toHaveBeenCalledWith('default', 'bad-cron', undefined);
       e.stop();
     });
+
+    it.each([[true], [false]])(
+      'switches a one-time trigger off when it ran (worked: %s)',
+      async (ok) => {
+        const trigger = makeTrigger({
+          id: 'once',
+          type: 'schedule',
+          config: { at: '2020-01-01T15:00' },
+          action: { type: 'notification', payload: { message: ok ? 'test' : '' } },
+        });
+        mockTriggerService.getDueTriggers.mockResolvedValueOnce([trigger]);
+        const e = new TriggerEngine({
+          enabled: true,
+          pollIntervalMs: 999999,
+          conditionCheckIntervalMs: 999999,
+        });
+        e.start();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(mockTriggerService.markFired).toHaveBeenCalledWith('default', 'once', undefined);
+        expect(mockTriggerService.updateTrigger).toHaveBeenCalledWith('default', 'once', {
+          enabled: false,
+        });
+        e.stop();
+      }
+    );
 
     it('handles empty cron expression', async () => {
       vi.mocked(getNextRunTime).mockReturnValue(null);

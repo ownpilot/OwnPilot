@@ -9,10 +9,7 @@ import { openText, sealText } from '../secret-columns.js';
 import { BaseRepository, parseJsonField, parseJsonFieldNullable } from './base.js';
 import { buildUpdateStatement } from './query-helpers.js';
 import { generateId } from '@ownpilot/core/services';
-import { getNextRunTime } from '@ownpilot/core/scheduler';
-import { getLog } from '../../services/log.js';
-
-const log = getLog('TriggersRepo');
+import { nextFire } from '../../triggers/schedule.js';
 
 // ============================================================================
 // Types
@@ -22,7 +19,9 @@ export type TriggerType = 'schedule' | 'event' | 'condition' | 'webhook';
 export type TriggerStatus = 'success' | 'failure' | 'skipped';
 
 export interface ScheduleConfig {
-  cron: string; // Cron expression
+  cron?: string;
+  /** In place of `cron`: runs once at this time, 'YYYY-MM-DDTHH:mm' */
+  at?: string;
   timezone?: string;
 }
 
@@ -176,6 +175,16 @@ function readConfig(row: TriggerRow): TriggerConfig {
   return { ...config, secret: openText(config.secret, `The secret of trigger ${row.id}`) };
 }
 
+function requireNextFire(config: ScheduleConfig): string {
+  const next = nextFire(config);
+  if (next) return next.toISOString();
+  throw new Error(
+    config.at
+      ? `The time of this trigger is over: ${config.at}`
+      : `The cron expression "${config.cron ?? '(empty)'}" did not produce a valid next fire time`
+  );
+}
+
 export class TriggersRepository extends BaseRepository {
   private userId: string;
 
@@ -198,13 +207,7 @@ export class TriggersRepository extends BaseRepository {
     // Calculate next fire time for schedule triggers
     let nextFire: string | null = null;
     if (input.type === 'schedule' && input.enabled !== false) {
-      nextFire = this.calculateNextFire(input.config as ScheduleConfig);
-      if (!nextFire) {
-        const cron = (input.config as ScheduleConfig).cron;
-        throw new Error(
-          `Cannot create schedule trigger: cron expression "${cron ?? '(empty)'}" did not produce a valid next fire time`
-        );
-      }
+      nextFire = requireNextFire(input.config as ScheduleConfig);
     }
 
     await this.execute(
@@ -263,14 +266,7 @@ export class TriggersRepository extends BaseRepository {
       const config = input.config ?? existing.config;
       const enabled = input.enabled ?? existing.enabled;
       if (existing.type === 'schedule' && enabled) {
-        const newNextFire = this.calculateNextFire(config as ScheduleConfig);
-        if (!newNextFire) {
-          const cron = (config as ScheduleConfig).cron;
-          throw new Error(
-            `Cannot update schedule trigger: cron expression "${cron ?? '(empty)'}" did not produce a valid next fire time`
-          );
-        }
-        nextFireValue = newNextFire;
+        nextFireValue = requireNextFire(config as ScheduleConfig);
       }
     }
 
@@ -718,20 +714,6 @@ export class TriggersRepository extends BaseRepository {
    * Calculate next fire time from cron expression using core's production cron parser.
    * Throws on invalid cron so callers can handle the error explicitly.
    */
-  private calculateNextFire(config: ScheduleConfig): string | null {
-    if (!config.cron) {
-      log.warn('[TriggersRepo] calculateNextFire called with empty cron expression');
-      return null;
-    }
-    const nextRun = getNextRunTime(config.cron);
-    if (!nextRun) {
-      log.warn(
-        `[TriggersRepo] No next fire time found for cron "${config.cron}" — trigger will not auto-fire`
-      );
-    }
-    return nextRun ? nextRun.toISOString() : null;
-  }
-
   private mapTrigger(row: TriggerRow): Trigger {
     return {
       id: row.id,

@@ -18,7 +18,10 @@ export type TriggerType = 'schedule' | 'event' | 'condition' | 'webhook';
 export type TriggerStatus = 'success' | 'failure' | 'skipped';
 
 export interface ScheduleConfig {
-  readonly cron: string;
+  /** Repeats by this expression, or else runs once `at` a time */
+  readonly cron?: string;
+  /** 'YYYY-MM-DDTHH:mm' by the clock of the gateway */
+  readonly at?: string;
   readonly timezone?: string;
 }
 

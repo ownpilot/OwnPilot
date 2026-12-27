@@ -10,10 +10,12 @@ import { LOCAL_OWNER_ID } from '../config/defaults.js';
 import { Hono } from 'hono';
 import {
   type CreateTriggerInput,
+  type ScheduleConfig,
   type TriggerAction,
   type UpdateTriggerInput,
 } from '../db/repositories/triggers.js';
 import { getTriggerEngine } from '../triggers/index.js';
+import { scheduleProblem } from '../triggers/schedule.js';
 import { validateCronExpression } from '@ownpilot/core/scheduler';
 import { getTriggerService } from '@ownpilot/core/services';
 import {
@@ -153,23 +155,10 @@ triggersRoutes.post('/', async (c) => {
     );
   }
 
-  // Validate cron expression for schedule triggers before saving
+  // Validate the time for schedule triggers before saving
   if (body.type === 'schedule') {
-    const cron = (body.config as Record<string, unknown>).cron;
-    if (typeof cron !== 'string' || !cron) {
-      return apiError(
-        c,
-        {
-          code: ERROR_CODES.INVALID_CRON,
-          message: 'Schedule triggers require a cron expression string in config.cron',
-        },
-        400
-      );
-    }
-    const validation = validateCronExpression(cron);
-    if (!validation.valid) {
-      return apiError(c, { code: ERROR_CODES.INVALID_CRON, message: validation.error! }, 400);
-    }
+    const problem = scheduleProblem(body.config as Record<string, unknown>);
+    if (problem) return apiError(c, { code: ERROR_CODES.INVALID_CRON, message: problem }, 400);
   }
 
   const service = getTriggerService();
@@ -299,28 +288,28 @@ triggersRoutes.patch('/:id', async (c) => {
 
   const service = getTriggerService();
 
-  // Validate cron expression if config is being updated on a schedule trigger
+  // Validate the time if config is being updated on a schedule trigger
   if (body.config && typeof body.config === 'object') {
     const existing = await service.getTrigger(userId, id);
     if (existing?.type === 'schedule') {
-      const cron = (body.config as Record<string, unknown>).cron;
-      if (cron !== undefined) {
-        if (typeof cron !== 'string' || !cron) {
-          return apiError(
-            c,
-            { code: ERROR_CODES.INVALID_CRON, message: 'config.cron must be a non-empty string' },
-            400
-          );
-        }
-        const validation = validateCronExpression(cron);
-        if (!validation.valid) {
-          return apiError(c, { code: ERROR_CODES.INVALID_CRON, message: validation.error! }, 400);
-        }
-      }
+      const config = body.config as Record<string, unknown>;
+      // A one-time trigger that has run can still be renamed.
+      const minute = (at: unknown) => (typeof at === 'string' ? at.slice(0, 16) : undefined);
+      const keeps =
+        minute(config.at) !== undefined &&
+        minute(config.at) === minute((existing.config as ScheduleConfig).at);
+      const problem = keeps && body.enabled === false ? undefined : scheduleProblem(config);
+      if (problem) return apiError(c, { code: ERROR_CODES.INVALID_CRON, message: problem }, 400);
     }
   }
 
-  const updated = await service.updateTrigger(userId, id, body);
+  let updated;
+  try {
+    updated = await service.updateTrigger(userId, id, body);
+  } catch (error) {
+    const message = getErrorMessage(error, 'Failed to update trigger');
+    return apiError(c, { code: ERROR_CODES.UPDATE_FAILED, message }, 400);
+  }
 
   if (!updated) {
     return notFoundError(c, 'Trigger', id);
@@ -341,7 +330,14 @@ triggersRoutes.post('/:id/enable', async (c) => {
   const id = c.req.param('id');
 
   const service = getTriggerService();
-  const updated = await service.updateTrigger(userId, id, { enabled: true });
+  let updated;
+  try {
+    updated = await service.updateTrigger(userId, id, { enabled: true });
+  } catch (error) {
+    // Such as a one-time trigger whose time is over
+    const message = getErrorMessage(error, 'Failed to enable trigger');
+    return apiError(c, { code: ERROR_CODES.UPDATE_FAILED, message }, 400);
+  }
 
   if (!updated) {
     return notFoundError(c, 'Trigger', id);

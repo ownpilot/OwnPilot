@@ -26,12 +26,12 @@ The time is that of the computer where the gateway runs. Docker runs in UTC: set
 
 | Type        | Runs                                                                                                        |
 | ----------- | ----------------------------------------------------------------------------------------------------------- |
-| `schedule`  | at the times of a cron expression                                                                           |
+| `schedule`  | at the times of a cron expression, or once at a time that you choose                                        |
 | `event`     | after an event, such as `message_received` or `goal_completed`                                              |
 | `condition` | when a check is true: `stale_goals`, `upcoming_deadline`, `memory_threshold`, `low_progress`, `no_activity` |
 | `webhook`   | when another program calls it                                                                               |
 
-It then runs a prompt, a tool or a workflow, or sends a notification.
+It then runs a prompt, a tool or a workflow, or sends a notification. The answer to a prompt comes to you like a notification when **Send me the answer** is on, and stays in the history of the trigger otherwise. For triggers from before this option, it is off.
 
 **A webhook** gets an address and a secret when you save it. Open the trigger again under **Triggers** to see them. The caller sends `POST /webhooks/trigger/<id>` with two headers:
 

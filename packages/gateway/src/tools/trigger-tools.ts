@@ -7,6 +7,7 @@
 import type { ToolDefinition } from '@ownpilot/core/tools';
 import { getTriggerService, getErrorMessage } from '@ownpilot/core/services';
 import { getTriggerEngine } from '../triggers/index.js';
+import { scheduleProblem } from '../triggers/schedule.js';
 
 // =============================================================================
 // Tool Definitions
@@ -17,7 +18,9 @@ const createTriggerDef: ToolDefinition = {
   workflowUsable: false,
   description: `Create a proactive trigger that automates actions on schedule, event, or condition.
 
-IMPORTANT for schedule triggers: You MUST provide a valid 5-field cron expression. Invalid cron will be rejected.
+For something that is done once, such as "tomorrow at 3 look up the weather", use type schedule with "at". To only remind the user of something, add a task with reminderAt instead.
+
+For what repeats, give a valid 5-field cron expression. Invalid cron will be rejected.
 Cron format: "minute hour day month weekday"
 - minute: 0-59, hour: 0-23, day: 1-31, month: 1-12, weekday: 0-6 (0=Sunday)
 - Use * for any, */n for every n, n-m for range, n,m for list
@@ -39,10 +42,15 @@ Examples: "0 8 * * *" (daily 8AM), "0 9 * * 1-5" (weekdays 9AM), "*/15 * * * *" 
           'Trigger type: schedule (cron-based), event (fires on system event), condition (checks periodically), webhook (external call)',
         enum: ['schedule', 'event', 'condition', 'webhook'],
       },
+      at: {
+        type: 'string',
+        description:
+          'For schedule type, in place of cron: run once at this local time (YYYY-MM-DDTHH:mm).',
+      },
       cron: {
         type: 'string',
         description:
-          'REQUIRED for schedule type. 5-field cron: "minute hour day month weekday". Examples: "0 8 * * *" (daily 8AM), "0 9 * * 1-5" (weekdays 9AM), "*/30 * * * *" (every 30min)',
+          'For schedule type, to repeat. 5-field cron: "minute hour day month weekday". Examples: "0 8 * * *" (daily 8AM), "0 9 * * 1-5" (weekdays 9AM), "*/30 * * * *" (every 30min)',
       },
       event_type: {
         type: 'string',
@@ -69,13 +77,13 @@ Examples: "0 8 * * *" (daily 8AM), "0 9 * * 1-5" (weekdays 9AM), "*/15 * * * *" 
       action_type: {
         type: 'string',
         description:
-          'What to do when triggered: chat (send AI prompt), tool (run a tool), workflow (run a workflow), notification (log message), goal_check (check stale goals), memory_summary (summarize memories)',
+          'What to do when triggered: chat (send AI prompt), tool (run a tool), workflow (run a workflow), notification (tell the user a fixed text), goal_check (check stale goals), memory_summary (summarize memories)',
         enum: ['chat', 'tool', 'workflow', 'notification', 'goal_check', 'memory_summary'],
       },
       action_payload: {
         type: 'object',
         description:
-          'Action payload. For chat: {"prompt": "your instruction"}. For tool: {"tool": "tool_name", ...args}. For workflow: {"workflowId": "id from list_workflows"}. For notification: {"message": "text"}. For goal_check: {"staleDays": 3}. For memory_summary: {}.',
+          'Action payload. For chat: {"prompt": "your instruction"}; the answer is sent to the user, unless you add "deliver": false. For tool: {"tool": "tool_name", ...args}. For workflow: {"workflowId": "id from list_workflows"}. For notification: {"message": "text"}. For goal_check: {"staleDays": 3}. For memory_summary: {}.',
       },
       enabled: {
         type: 'boolean',
@@ -246,14 +254,9 @@ export async function executeTriggerTool(
       let config: Record<string, unknown> = {};
 
       if (type === 'schedule') {
-        if (!args.cron) {
-          return {
-            success: false,
-            error:
-              'Schedule triggers require a cron expression. Example: "0 8 * * *" for daily at 8 AM.',
-          };
-        }
-        config = { cron: args.cron, timezone: 'local' };
+        config = args.at ? { at: args.at } : { cron: args.cron, timezone: 'local' };
+        const problem = scheduleProblem(config);
+        if (problem) return { success: false, error: problem };
       } else if (type === 'event') {
         if (!args.event_type) {
           return {
@@ -303,7 +306,10 @@ export async function executeTriggerTool(
           action: {
             type: args.action_type as
               'chat' | 'tool' | 'workflow' | 'notification' | 'goal_check' | 'memory_summary',
-            payload: (args.action_payload as Record<string, unknown>) ?? {},
+            payload: {
+              ...(args.action_type === 'chat' && { deliver: true }),
+              ...(args.action_payload as Record<string, unknown> | undefined),
+            },
           },
           enabled: args.enabled !== false,
           priority: (args.priority as number) ?? 5,

@@ -63,7 +63,7 @@ describe('TriggerModal', () => {
     const container = render(<TriggerModal trigger={null} onClose={vi.fn()} onSave={vi.fn()} />);
 
     expect(container.textContent).toContain('Create Trigger');
-    expect(container.textContent).toContain('Schedule (Cron)');
+    expect(container.textContent).toContain('Schedule');
     expect(container.textContent).toContain('Cron Expression');
     // Should show cron presets
     expect(container.textContent).toContain('Every hour');
@@ -181,7 +181,7 @@ describe('TriggerModal', () => {
   it('shows workflow selector when action type is workflow', () => {
     const container = render(<TriggerModal trigger={null} onClose={vi.fn()} onSave={vi.fn()} />);
 
-    const actionSelect = container.querySelectorAll('select')[1] as HTMLSelectElement;
+    const actionSelect = container.querySelectorAll('select')[2] as HTMLSelectElement;
     expect(actionSelect).not.toBeNull();
 
     // Switch to workflow action type
@@ -192,6 +192,50 @@ describe('TriggerModal', () => {
 
     expect(container.textContent).toContain('Workflow');
     expect(container.textContent).toContain('No workflows found');
+  });
+
+  it('changes a one-time trigger, whose new time switches it on again', async () => {
+    const { triggersApi } = await import('../api');
+    const update = vi.mocked(triggersApi.update).mockResolvedValue({} as never);
+    const once = {
+      id: 'trg-1',
+      type: 'schedule',
+      name: 'Weather',
+      config: { at: '2030-05-31T15:00:00' },
+      action: { type: 'chat', payload: { prompt: 'Look', deliver: true } },
+      enabled: false,
+    } as unknown as Trigger;
+    const container = render(<TriggerModal trigger={once} onClose={vi.fn()} onSave={vi.fn()} />);
+    expect(container.textContent).not.toContain('Cron Expression');
+    const at = container.querySelector('#trigger-at') as HTMLInputElement;
+    expect(at.value).toBe('2030-05-31T15:00');
+    const submit = () =>
+      act(async () => {
+        container
+          .querySelector('form')!
+          .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      });
+    await submit();
+    expect(update.mock.lastCall![1]).toMatchObject({
+      config: { at: '2030-05-31T15:00' },
+      enabled: false,
+    });
+
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+        at,
+        '2030-06-01T09:00'
+      );
+      at.dispatchEvent(new Event('input', { bubbles: true }));
+      (container.querySelector('#trigger-deliver') as HTMLInputElement).click();
+    });
+    await submit();
+    expect(update.mock.lastCall![1]).toMatchObject({
+      config: { at: '2030-06-01T09:00' },
+      action: { payload: { prompt: 'Look' } },
+      enabled: true,
+    });
+    expect(update.mock.lastCall![1]).not.toHaveProperty('action.payload.deliver');
   });
 
   it('toggles advanced section', () => {
@@ -227,7 +271,9 @@ describe('TriggerModal', () => {
     });
 
     // Check the pre-run checkbox
-    const preRunCheckbox = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
+    const preRunCheckbox = container.querySelectorAll(
+      'input[type="checkbox"]'
+    )[1] as HTMLInputElement;
     expect(preRunCheckbox).not.toBeNull();
 
     act(() => {

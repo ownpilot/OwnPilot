@@ -939,6 +939,9 @@ function TriggerItem({
           {trigger.type === 'schedule' && trigger.config.cron && (
             <span>Cron: {trigger.config.cron}</span>
           )}
+          {trigger.type === 'schedule' && trigger.config.at && (
+            <span>Once: {trigger.config.at.slice(0, 16).replace('T', ' ')}</span>
+          )}
           {trigger.type === 'event' && trigger.config.eventType && (
             <span>Event: {trigger.config.eventType}</span>
           )}

@@ -130,7 +130,7 @@ describe('TriggersRepository', () => {
       expect(trigger.id).toBe('trigger_1');
       expect(trigger.name).toBe('Daily Check');
       expect(trigger.enabled).toBe(true);
-      expect(mockGetNextRunTime).toHaveBeenCalledWith('0 9 * * *');
+      expect(mockGetNextRunTime).toHaveBeenCalledWith('0 9 * * *', expect.any(Date));
     });
 
     it('encrypts the secret of a webhook, and reads it, also a plain one of before', async () => {
@@ -163,7 +163,7 @@ describe('TriggersRepository', () => {
           config: { cron: 'invalid' },
           action: { type: 'goal_check', payload: {} },
         })
-      ).rejects.toThrow('Cannot create schedule trigger');
+      ).rejects.toThrow('did not produce a valid next fire time');
     });
 
     it('does not calculate next_fire for non-schedule triggers', async () => {
@@ -238,7 +238,7 @@ describe('TriggersRepository', () => {
           config: { cron: '' },
           action: { type: 'goal_check', payload: {} },
         })
-      ).rejects.toThrow('Cannot create schedule trigger');
+      ).rejects.toThrow('did not produce a valid next fire time');
       expect(mockGetNextRunTime).not.toHaveBeenCalled();
     });
   });
@@ -314,7 +314,7 @@ describe('TriggersRepository', () => {
 
       await repo.update('trigger_1', { config: { cron: '0 10 * * *' } });
 
-      expect(mockGetNextRunTime).toHaveBeenCalledWith('0 10 * * *');
+      expect(mockGetNextRunTime).toHaveBeenCalledWith('0 10 * * *', expect.any(Date));
       const sql = mockAdapter.execute.mock.calls[0]![0] as string;
       expect(sql).toContain('next_fire');
     });
@@ -325,7 +325,7 @@ describe('TriggersRepository', () => {
       mockAdapter.queryOne.mockResolvedValueOnce(triggerRow());
 
       await expect(repo.update('trigger_1', { config: { cron: 'bad_cron' } })).rejects.toThrow(
-        'Cannot update schedule trigger'
+        'did not produce a valid next fire time'
       );
     });
 

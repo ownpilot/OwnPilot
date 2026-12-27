@@ -29,6 +29,9 @@ vi.mock('@ownpilot/core', async (importOriginal) => ({
   getMessageBus: () => ({ process: mockProcess }),
 }));
 
+const notifyOwner = vi.hoisted(() => vi.fn(async () => ['telegram']));
+vi.mock('../services/notification-router.js', () => ({ notifyOwner }));
+
 import { registerTriggerActionHandlers } from './action-handlers.js';
 import type { TriggerEngine } from './engine.js';
 
@@ -108,5 +111,54 @@ describe('trigger chat handler', () => {
     await chat('hi', { triggerId: 't' });
     const marks = mockProcess.mock.calls.map(([, options]) => options.context.outsideData);
     expect(marks).toEqual([true, false]);
+  });
+
+  describe('sending the answer', () => {
+    const answer = (content: string, toolCalls: unknown[] = []) =>
+      mockProcess.mockResolvedValue({ response: { content, metadata: { toolCalls } } });
+    const run = async (payload: Record<string, unknown>) => {
+      mockGetOrCreateChatAgent.mockResolvedValue(fakeAgent());
+      return captureChatHandler()('Look up the weather', payload);
+    };
+
+    it('sends it when the trigger asks for it, and tells the model so', async () => {
+      answer('Sunny');
+      expect(await run({ deliver: true })).toMatchObject({ delivered: ['telegram'] });
+      expect(notifyOwner).toHaveBeenCalledWith('Sunny', { source: 'trigger' });
+      expect(mockProcess.mock.calls[0]![0].content).toContain('is sent to the user');
+    });
+
+    it('does not send it for a trigger of before, whose prompt stays as it is', async () => {
+      answer('Sunny');
+      await run({});
+      expect(notifyOwner).not.toHaveBeenCalled();
+      expect(mockProcess.mock.calls[0]![0].content).toBe('Look up the weather');
+    });
+
+    it('sends nothing when there is nothing to tell', async () => {
+      answer('[SILENT]');
+      await run({ deliver: true });
+      answer('  ');
+      await run({ deliver: true });
+      expect(notifyOwner).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      { name: 'core__send_user_notification', arguments: '{"message":"Sunny"}' },
+      {
+        name: 'use_tool',
+        arguments: '{"tool_name":"core.send_channel_message","arguments":{"text":"Sunny"}}',
+      },
+    ])('does not send it twice when the model told the user with $name', async (call) => {
+      answer('Done', [call]);
+      await run({ deliver: true });
+      expect(notifyOwner).not.toHaveBeenCalled();
+    });
+
+    it('sends it when other tools ran', async () => {
+      answer('Sunny', [{ name: 'use_tool', arguments: '{"tool_name":"core.get_weather"}' }]);
+      await run({ deliver: true });
+      expect(notifyOwner).toHaveBeenCalledTimes(1);
+    });
   });
 });

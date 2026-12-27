@@ -93,7 +93,10 @@ export function TriggerWizard({ onComplete, onCancel }: Props) {
 
         const action: Record<string, unknown> = {
           type: actionType,
-          payload: actionPayload.trim() ? { message: actionPayload.trim() } : {},
+          payload: {
+            ...(actionPayload.trim() && { message: actionPayload.trim() }),
+            ...(actionType === 'chat' && { deliver: true }),
+          },
         };
 
         const res = await apiClient.post<{ trigger: { id: string } }>('/triggers', {

@@ -2,6 +2,8 @@
 
 export interface TriggerConfig {
   cron?: string;
+  /** In place of cron: runs once at this time */
+  at?: string;
   eventType?: string;
   condition?: string;
   /** Of a webhook, made by the server */

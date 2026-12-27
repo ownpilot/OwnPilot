@@ -23,7 +23,6 @@ import {
   type IGoalService,
   type IMemoryService,
 } from '@ownpilot/core/services';
-import { getNextRunTime } from '@ownpilot/core/scheduler';
 import { getEventSystem } from '@ownpilot/core/events';
 import { runInWorkerSandbox } from '@ownpilot/core/sandbox';
 import { createPluginId } from '@ownpilot/core/types';
@@ -34,6 +33,7 @@ import { getLog } from '../services/log.js';
 import { notifyOwner } from '../services/notification-router.js';
 import { sendDueReminders } from '../services/reminders.js';
 import { getErrorMessage } from '../utils/common.js';
+import { nextFire } from './schedule.js';
 import {
   MS_PER_DAY,
   TRIGGER_POLL_INTERVAL_MS,
@@ -920,42 +920,29 @@ export class TriggerEngine {
   }
 
   /**
-   * Advance a schedule trigger to its next cron fire time (persisted via
-   * markFired). No-op for non-schedule triggers. Extracted so it runs on BOTH
+   * Advance a schedule trigger to its next fire time (persisted via
+   * markFired), or switch it off when it was to run once. No-op for non-schedule triggers. Extracted so it runs on BOTH
    * the success and failure paths of executeTrigger — a throwing schedule
    * trigger must still reschedule, or it hot-loops every poll.
    */
   private async advanceSchedule(trigger: Trigger): Promise<void> {
     if (trigger.type !== 'schedule') return;
     const config = trigger.config as ScheduleConfig;
-    const nextFire = this.calculateNextFire(config);
-    await this.triggerService.markFired(this.config.userId, trigger.id, nextFire ?? undefined);
-    if (nextFire) {
-      log.info('Next fire scheduled', { trigger: trigger.name, nextFire });
+    // A one-time schedule is done now, also when it failed.
+    const next = config.at ? null : nextFire(config);
+    await this.triggerService.markFired(
+      this.config.userId,
+      trigger.id,
+      next?.toISOString() ?? undefined
+    );
+    if (next) {
+      log.info('Next fire scheduled', { trigger: trigger.name, nextFire: next });
+    } else if (config.at) {
+      await this.triggerService.updateTrigger(this.config.userId, trigger.id, { enabled: false });
     } else {
       log.warn('Trigger has no next fire time — will not auto-fire again', {
         trigger: trigger.name,
       });
-    }
-  }
-
-  /**
-   * Calculate next fire time from cron expression using core's production parser.
-   */
-  private calculateNextFire(config: ScheduleConfig): string | null {
-    if (!config.cron) {
-      log.warn('calculateNextFire called with empty cron');
-      return null;
-    }
-    try {
-      const nextRun = getNextRunTime(config.cron);
-      if (!nextRun) {
-        log.warn('No next fire time for cron — trigger will not reschedule', { cron: config.cron });
-      }
-      return nextRun ? nextRun.toISOString() : null;
-    } catch (error) {
-      log.error('Failed to parse cron', { cron: config.cron, error });
-      return null;
     }
   }
 

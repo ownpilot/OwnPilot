@@ -13,6 +13,8 @@ import { fallbackModel } from '../services/llm/fallback-model.js';
 import { randomUUID } from 'node:crypto';
 import type { NormalizedMessage } from '@ownpilot/core/services';
 import type { TriggerEngine } from './engine.js';
+import { notifyOwner } from '../services/notification-router.js';
+import { dispatchedCalls, toolArgs, toolBaseName } from '../services/permission/tool-calls.js';
 import { getErrorMessage } from '../utils/common.js';
 
 /**
@@ -80,6 +82,27 @@ async function gatherConversationText(
   return parts.join('\n');
 }
 
+const SILENT = '[SILENT]';
+const DELIVERED = `[Nobody is in this chat. Your answer is sent to the user as a message, so write it for them, and do not notify them with a tool as well. When there is nothing that they need to know, answer only ${SILENT}.]`;
+
+interface SentCall {
+  name: string;
+  arguments?: unknown;
+}
+
+const TELLS_USER = new Set([
+  'send_user_notification',
+  'send_channel_message',
+  'broadcast_channel_message',
+]);
+
+/** The model told the user itself, so the answer does not have to be sent, too. */
+function tellsUser(call: SentCall): boolean {
+  return (dispatchedCalls(call.name, toolArgs(call.arguments)) ?? []).some(({ name }) =>
+    TELLS_USER.has(toolBaseName(name))
+  );
+}
+
 /**
  * Wire the chat handler + built-in action handlers (run_heartbeat,
  * profile_learn, memory_extract, memory_consolidate) onto the trigger engine.
@@ -89,6 +112,7 @@ export function registerTriggerActionHandlers(triggerEngine: TriggerEngine): voi
   // chats get context injection, persistence, audit logging, and post-processing.
   triggerEngine.setChatHandler(async (message, payload) => {
     const outsideData = payload.__webhook !== undefined;
+    const deliver = payload.deliver === true;
     const { getOrCreateChatAgent } = await import('../services/agent/service.js');
     const { getLLMRouter } = await import('@ownpilot/core');
     const resolved = await getLLMRouter().pick({ process: 'pulse' });
@@ -134,7 +158,7 @@ export function registerTriggerActionHandlers(triggerEngine: TriggerEngine): voi
       id: randomUUID(),
       sessionId: conversationId,
       role: 'user',
-      content: message,
+      content: deliver ? `${message}\n\n${DELIVERED}` : message,
       metadata: { source: 'scheduler', provider, model },
       timestamp: new Date(),
     };
@@ -151,10 +175,13 @@ export function registerTriggerActionHandlers(triggerEngine: TriggerEngine): voi
       },
     });
 
-    return {
-      content: result.response.content,
-      toolCalls: result.response.metadata?.toolCalls?.length ?? 0,
-    };
+    const content = result.response.content;
+    const toolCalls = (result.response.metadata?.toolCalls ?? []) as SentCall[];
+    if (!deliver || !content.trim() || content.includes(SILENT) || toolCalls.some(tellsUser)) {
+      return { content, toolCalls: toolCalls.length };
+    }
+    const delivered = await notifyOwner(content, { source: 'trigger' });
+    return { content, toolCalls: toolCalls.length, delivered };
   });
 
   // 'run_heartbeat' — Soul Heartbeat Runner

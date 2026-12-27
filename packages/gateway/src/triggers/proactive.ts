@@ -28,6 +28,7 @@ export const DEFAULT_TRIGGERS: CreateTriggerInput[] = [
     action: {
       type: 'chat',
       payload: {
+        deliver: true,
         prompt:
           'Generate a morning briefing including: active goals and their progress, upcoming deadlines, scheduled events today, and suggested priorities for the day.',
       },
@@ -125,6 +126,7 @@ export const DEFAULT_TRIGGERS: CreateTriggerInput[] = [
     action: {
       type: 'chat',
       payload: {
+        deliver: true,
         prompt:
           'Review my goal progress for today. What did I accomplish? What should I focus on tomorrow?',
       },

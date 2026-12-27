@@ -154,6 +154,9 @@ export function TriggerModal({ trigger, onClose, onSave }: TriggerModalProps) {
   const [description, setDescription] = useState(trigger?.description ?? '');
   const [type, setType] = useState<Trigger['type']>(trigger?.type ?? 'schedule');
   const [cron, setCron] = useState(trigger?.config.cron ?? '0 8 * * *');
+  const [once, setOnce] = useState(Boolean(trigger?.config.at));
+  const [at, setAt] = useState(trigger?.config.at?.slice(0, 16) ?? '');
+  const [deliver, setDeliver] = useState(trigger ? trigger.action.payload.deliver === true : true);
   const [eventType, setEventType] = useState(trigger?.config.eventType ?? '');
   const [condition, setCondition] = useState(trigger?.config.condition ?? '');
   const [threshold, setThreshold] = useState(trigger?.config.threshold ?? 0);
@@ -201,7 +204,7 @@ export function TriggerModal({ trigger, onClose, onSave }: TriggerModalProps) {
   }, []);
 
   // Cron validation
-  const cronValidation = type === 'schedule' ? validateCron(cron) : { valid: true };
+  const cronValidation = type === 'schedule' && !once ? validateCron(cron) : { valid: true };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -213,6 +216,10 @@ export function TriggerModal({ trigger, onClose, onSave }: TriggerModalProps) {
       setSaveError(cronValidation.error ?? 'Invalid cron expression');
       return;
     }
+    if (type === 'schedule' && once && !at) {
+      setSaveError('Choose the date and time');
+      return;
+    }
     if (type === 'event' && !eventType.trim()) {
       setSaveError('Event type is required');
       return;
@@ -222,7 +229,8 @@ export function TriggerModal({ trigger, onClose, onSave }: TriggerModalProps) {
     try {
       const config: TriggerConfig = {};
       if (type === 'schedule') {
-        config.cron = cron.trim();
+        if (once) config.at = at;
+        else config.cron = cron.trim();
       } else if (type === 'event') {
         config.eventType = eventType.trim();
       } else if (type === 'condition') {
@@ -238,6 +246,12 @@ export function TriggerModal({ trigger, onClose, onSave }: TriggerModalProps) {
         if (actionPayload.trim()) {
           payload = { message: actionPayload.trim() };
         }
+      }
+
+      if (actionType === 'chat') {
+        payload = { ...payload };
+        if (deliver) payload.deliver = true;
+        else delete payload.deliver;
       }
 
       const action: TriggerAction = {
@@ -256,7 +270,9 @@ export function TriggerModal({ trigger, onClose, onSave }: TriggerModalProps) {
         type,
         config,
         action,
-        enabled: trigger?.enabled ?? true,
+        // A new time for one that has run means that it shall run again.
+        enabled:
+          once && at !== trigger?.config.at?.slice(0, 16) ? true : (trigger?.enabled ?? true),
       };
 
       if (trigger) {
@@ -322,7 +338,7 @@ export function TriggerModal({ trigger, onClose, onSave }: TriggerModalProps) {
                 onChange={(e) => setType(e.target.value as Trigger['type'])}
                 className="w-full px-3 py-2 bg-bg-tertiary dark:bg-dark-bg-tertiary border border-border dark:border-dark-border rounded-lg text-text-primary dark:text-dark-text-primary focus:outline-none focus:ring-2 focus:ring-primary/50"
               >
-                <option value="schedule">Schedule (Cron)</option>
+                <option value="schedule">Schedule</option>
                 <option value="event">Event</option>
                 <option value="condition">Condition</option>
                 <option value="webhook">Webhook</option>
@@ -330,6 +346,36 @@ export function TriggerModal({ trigger, onClose, onSave }: TriggerModalProps) {
             </div>
 
             {type === 'schedule' && (
+              <div>
+                <label
+                  htmlFor="trigger-repeat"
+                  className="block text-sm font-medium text-text-secondary dark:text-dark-text-secondary mb-1"
+                >
+                  When
+                </label>
+                <select
+                  id="trigger-repeat"
+                  value={once ? 'once' : 'repeat'}
+                  onChange={(e) => setOnce(e.target.value === 'once')}
+                  className="w-full px-3 py-2 bg-bg-tertiary dark:bg-dark-bg-tertiary border border-border dark:border-dark-border rounded-lg text-text-primary dark:text-dark-text-primary focus:outline-none focus:ring-2 focus:ring-primary/50"
+                >
+                  <option value="repeat">Again and again</option>
+                  <option value="once">Once</option>
+                </select>
+                {once && (
+                  <input
+                    id="trigger-at"
+                    type="datetime-local"
+                    aria-label="Date and time"
+                    value={at}
+                    onChange={(e) => setAt(e.target.value)}
+                    className="mt-2 w-full px-3 py-2 bg-bg-tertiary dark:bg-dark-bg-tertiary border border-border dark:border-dark-border rounded-lg text-text-primary dark:text-dark-text-primary focus:outline-none focus:ring-2 focus:ring-primary/50"
+                  />
+                )}
+              </div>
+            )}
+
+            {type === 'schedule' && !once && (
               <div>
                 <label className="block text-sm font-medium text-text-secondary dark:text-dark-text-secondary mb-1">
                   Cron Expression
@@ -507,6 +553,18 @@ export function TriggerModal({ trigger, onClose, onSave }: TriggerModalProps) {
                   className="w-full px-3 py-2 bg-bg-tertiary dark:bg-dark-bg-tertiary border border-border dark:border-dark-border rounded-lg text-text-primary dark:text-dark-text-primary focus:outline-none focus:ring-2 focus:ring-primary/50 resize-none font-mono text-sm"
                 />
               </div>
+            )}
+
+            {actionType === 'chat' && (
+              <label className="flex items-center gap-2 text-sm text-text-secondary dark:text-dark-text-secondary">
+                <input
+                  id="trigger-deliver"
+                  type="checkbox"
+                  checked={deliver}
+                  onChange={(e) => setDeliver(e.target.checked)}
+                />
+                Send me the answer
+              </label>
             )}
 
             <div className="pt-2 border-t border-border dark:border-dark-border">

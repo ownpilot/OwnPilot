@@ -30,7 +30,7 @@ A parameter with `?` can be left out.
 | Tool | What it does | Parameters | In the chat |
 | --- | --- | --- | --- |
 | `create_heartbeat` | Create a periodic task using natural language scheduling. | `schedule`, `task`, `name`?, `enabled`? |  |
-| `create_trigger` | Create a proactive trigger that automates actions on schedule, event, or condition. | `name`, `description`?, `type`, `cron`?, `event_type`?, `condition`?, `threshold`?, `action_type`, `action_payload`, `enabled`?, `priority`? |  |
+| `create_trigger` | Create a proactive trigger that automates actions on schedule, event, or condition. | `name`, `description`?, `type`, `at`?, `cron`?, `event_type`?, `condition`?, `threshold`?, `action_type`, `action_payload`, `enabled`?, `priority`? |  |
 | `create_workflow` | Save an automation of several steps as a workflow, which the user can see and change in the editor. | `name`, `description`?, `steps` |  |
 | `cron_from_natural_language` | Convert a natural language schedule description into a cron expression and create a trigger. | `description`, `name`?, `action_type`?, `action_payload`?, `priority`? |  |
 | `delete_heartbeat` | Delete a heartbeat and its backing trigger permanently. | `heartbeat_id` |  |
