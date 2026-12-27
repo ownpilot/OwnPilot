@@ -29,6 +29,7 @@ vi.mock('node:crypto', async (importOriginal) => {
 });
 
 import { LocalProvidersRepository } from './local-providers.js';
+import { openText } from '../secret-columns.js';
 
 // ---------------------------------------------------------------------------
 // Sample data
@@ -447,7 +448,8 @@ describe('LocalProvidersRepository', () => {
       });
 
       const params = mockAdapter.execute.mock.calls[0]![1] as unknown[];
-      expect(params[5]).toBe('secret');
+      expect(params[5]).not.toContain('secret');
+      expect(openText(params[5] as string, 'key')).toBe('secret');
       expect(params[8]).toBe('/v1/models');
     });
   });

@@ -11,6 +11,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { BaseRepository, parseJsonField, parseBool } from './base.js';
+import { openText, sealText } from '../secret-columns.js';
 import { getLog } from '../../services/log.js';
 
 const log = getLog('LocalProvidersRepo');
@@ -126,7 +127,7 @@ function rowToProvider(row: LocalProviderRow): LocalProvider {
     name: row.name,
     providerType: row.provider_type as LocalProviderType,
     baseUrl: row.base_url,
-    apiKey: row.api_key ?? undefined,
+    apiKey: openText(row.api_key, `The API key of the local provider "${row.name}"`),
     isEnabled: parseBool(row.is_enabled),
     isDefault: parseBool(row.is_default),
     discoveryEndpoint: row.discovery_endpoint ?? undefined,
@@ -297,7 +298,7 @@ export class LocalProvidersRepository extends BaseRepository {
         input.name,
         input.providerType,
         input.baseUrl,
-        input.apiKey ?? null,
+        input.apiKey == null ? null : sealText(input.apiKey),
         true, // is_enabled
         false, // is_default
         input.discoveryEndpoint ?? null,
@@ -342,7 +343,7 @@ export class LocalProvidersRepository extends BaseRepository {
     }
     if (updates.apiKey !== undefined) {
       setClauses.push(`api_key = $${paramIndex++}`);
-      values.push(updates.apiKey);
+      values.push(sealText(updates.apiKey));
     }
     if (updates.discoveryEndpoint !== undefined) {
       setClauses.push(`discovery_endpoint = $${paramIndex++}`);

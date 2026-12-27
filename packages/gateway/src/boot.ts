@@ -57,6 +57,7 @@ import { initializeConfigServicesRepo } from './db/repositories/config-services.
 import { initializeExtensionsRepo } from './db/repositories/extensions.js';
 import { initializeLocalProvidersRepo } from './db/repositories/local-providers.js';
 import { initializePluginsRepo } from './db/repositories/plugins.js';
+import { protectSecretColumns } from './db/secret-columns.js';
 import { initializeSettingsRepo, settingsRepo } from './db/repositories/settings/index.js';
 import { initializeUISessionsRepo } from './db/repositories/ui-sessions.js';
 import { createWorkflowsRepository } from './db/repositories/workflows/index.js';
@@ -166,7 +167,10 @@ export async function startGateway(overrides: Partial<GatewayConfig> = {}): Prom
 
   await connectDatabase(log);
   await initializeSettingsRepo();
-  await optional('Encrypting the secrets in the settings', () => settingsRepo.protectSecrets());
+  await optional('Encrypting the secrets in the database', async () => {
+    await settingsRepo.protectSecrets();
+    await protectSecretColumns();
+  });
   // Spending limits must be in place before anything can call a model.
   await optional('Restoring past usage for the budget', restoreBudget);
   const reconciled = await reconcileOrphanedSessions();

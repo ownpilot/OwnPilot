@@ -7,6 +7,7 @@
 
 import { BaseRepository, parseJsonField } from './base.js';
 import { getLog } from '../../services/log.js';
+import { openRecord, sealRecord } from '../secret-columns.js';
 
 const log = getLog('McpServersRepo');
 
@@ -104,9 +105,9 @@ function rowToRecord(row: McpServerRow): McpServerRecord {
     transport: row.transport as McpTransport,
     command: row.command ?? undefined,
     args: parseJsonField<string[]>(row.args, []),
-    env: parseJsonField<Record<string, string>>(row.env, {}),
+    env: openRecord(row.env, `The environment of the MCP server "${row.name}"`),
     url: row.url ?? undefined,
-    headers: parseJsonField<Record<string, string>>(row.headers, {}),
+    headers: openRecord(row.headers, `The headers of the MCP server "${row.name}"`),
     enabled: Boolean(row.enabled),
     autoConnect: Boolean(row.auto_connect),
     status: row.status as McpStatus,
@@ -168,9 +169,9 @@ class McpServersRepository extends BaseRepository {
         input.transport,
         input.command ?? null,
         JSON.stringify(input.args ?? []),
-        JSON.stringify(input.env ?? {}),
+        sealRecord(input.env ?? {}),
         input.url ?? null,
-        JSON.stringify(input.headers ?? {}),
+        sealRecord(input.headers ?? {}),
         input.enabled !== false,
         input.autoConnect !== false,
         now,
@@ -212,7 +213,7 @@ class McpServersRepository extends BaseRepository {
     }
     if (input.env !== undefined) {
       setClauses.push('env = ?');
-      values.push(JSON.stringify(input.env));
+      values.push(sealRecord(input.env));
     }
     if (input.url !== undefined) {
       setClauses.push('url = ?');
@@ -220,7 +221,7 @@ class McpServersRepository extends BaseRepository {
     }
     if (input.headers !== undefined) {
       setClauses.push('headers = ?');
-      values.push(JSON.stringify(input.headers));
+      values.push(sealRecord(input.headers));
     }
     if (input.enabled !== undefined) {
       setClauses.push('enabled = ?');

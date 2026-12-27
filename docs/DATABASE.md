@@ -1031,9 +1031,10 @@ provider API keys. The key comes from `OWNPILOT_ENCRYPTION_KEY` (SHA-256-derived
 or an auto-generated key file at `<data>/credentials/data-encryption.key`.
 Legacy plaintext rows are re-encrypted automatically at gateway startup.
 The same goes for the secrets in `settings`: `api_key:*`, `provider_auth:*`,
-`gateway_api_keys`, `gateway_jwt_secret` and `telegram_bot_token`. A backup of the
-database needs that key file as well. `OWNPILOT_DISABLE_DATA_ENCRYPTION=1` writes the
-secrets in `settings` as plain text again at the next start.
+`gateway_api_keys`, `gateway_jwt_secret` and `telegram_bot_token`, and for
+`local_providers.api_key`, `mcp_servers.env` and `mcp_servers.headers`. A backup of the
+database needs that key file as well. `OWNPILOT_DISABLE_DATA_ENCRYPTION=1` writes
+all of these but `config_entries` as plain text again at the next start.
 See `packages/gateway/src/db/data-encryption.ts`.
 
 ---

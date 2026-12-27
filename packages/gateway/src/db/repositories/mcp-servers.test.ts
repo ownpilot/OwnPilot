@@ -42,6 +42,7 @@ vi.mock('node:crypto', async (importOriginal) => {
 });
 
 const { getMcpServersRepo, initializeMcpServersRepo } = await import('./mcp-servers.js');
+const { openRecord } = await import('../secret-columns.js');
 
 // ---------------------------------------------------------------------------
 // Sample data
@@ -248,7 +249,7 @@ describe('McpServersRepository', () => {
       expect(result.name).toBe('test-server');
     });
 
-    it('should serialize args, env, and headers as JSON', async () => {
+    it('should serialize args, and encrypt env and headers', async () => {
       const row = makeRow({ id: 'generated-uuid' });
       mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
       mockAdapter.query.mockResolvedValueOnce([row]);
@@ -264,8 +265,9 @@ describe('McpServersRepository', () => {
 
       const params = mockAdapter.execute.mock.calls[0]![1] as unknown[];
       expect(params[6]).toBe('["--port","3000"]'); // args
-      expect(params[7]).toBe('{"KEY":"val"}'); // env
-      expect(params[9]).toBe('{"Authorization":"Bearer xyz"}'); // headers
+      expect(JSON.stringify(params)).not.toContain('Bearer xyz');
+      expect(openRecord(params[7], 'env')).toEqual({ KEY: 'val' });
+      expect(openRecord(params[9], 'headers')).toEqual({ Authorization: 'Bearer xyz' });
     });
 
     it('should default enabled and autoConnect to true', async () => {
@@ -364,8 +366,8 @@ describe('McpServersRepository', () => {
 
       const params = mockAdapter.execute.mock.calls[0]![1] as unknown[];
       expect(params).toContain('["--verbose"]');
-      expect(params).toContain('{"DEBUG":"true"}');
-      expect(params).toContain('{"X-Custom":"header"}');
+      const records = params.slice(1, 3).map((param) => openRecord(param, 'secrets'));
+      expect(records).toEqual([{ DEBUG: 'true' }, { 'X-Custom': 'header' }]);
     });
 
     it('should serialize metadata JSON on update', async () => {

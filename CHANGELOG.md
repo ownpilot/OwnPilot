@@ -31,7 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- **API keys and logins of providers, and the keys of the gateway, are encrypted in the database** (AES-256-GCM), as the documentation said already. The first start encrypts what is stored. The key is in `credentials/data-encryption.key` of the data directory: a backup of the database needs that file, or your `OWNPILOT_ENCRYPTION_KEY`. Before you go back to an older version, start once with `OWNPILOT_DISABLE_DATA_ENCRYPTION=1`, which writes them as plain text again.
+- **API keys and logins of providers, the keys of the gateway, and the environment and headers of MCP servers are encrypted in the database** (AES-256-GCM), as the documentation said already. The first start encrypts what is stored. The key is in `credentials/data-encryption.key` of the data directory: a backup of the database needs that file, or your `OWNPILOT_ENCRYPTION_KEY`. Before you go back to an older version, start once with `OWNPILOT_DISABLE_DATA_ENCRYPTION=1`, which writes them as plain text again.
 - The `ownpilot` command does not save a secret when it has another encryption key than the server, which could not read it.
 - Before a claw, a soul or Pulse runs a workflow, the tools, code and requests inside it are checked against its limits. `execute_shell`, `execute_javascript` and `execute_python` count as shell commands for the limits of a claw; only the other names did.
 - An action that is blocked or needs your approval could be put into a trigger, which ran it later. The check now looks at the tool inside a trigger or a workflow as well, for the chat, Pulse, claws, souls, custom tools and extensions.
