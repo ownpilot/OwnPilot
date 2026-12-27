@@ -78,7 +78,6 @@ export type { AgentSoul, AgentCrew, HeartbeatLog, CrewStatusMetrics } from './so
 export { clawsApi } from './claws';
 
 export type { ClawConfig, ClawState, ClawTask, ClawPlanHistoryEntry } from './claws';
-export { edgeApi } from './edge';
 
 export type { CreateMcpServerInput } from './mcp';
 export {

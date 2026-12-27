@@ -21,12 +21,11 @@ import {
   Link,
   ListChecks,
   Settings,
-  Cpu,
   Database,
   Layers,
   Search,
 } from '../components/icons';
-import { providersApi, composioApi, edgeApi } from '../api';
+import { providersApi, composioApi } from '../api';
 import { silentCatch } from '../utils/ignore-error';
 import { isAiAvailableSync, isAiAvailable } from './wizards/ai-helper';
 
@@ -35,7 +34,7 @@ import { isAiAvailableSync, isAiAvailable } from './wizards/ai-helper';
 // ============================================================================
 
 type Category = 'setup' | 'channels' | 'agents' | 'automation' | 'personal' | 'data';
-type Requirement = 'ai-provider' | 'composio' | 'mqtt';
+type Requirement = 'ai-provider' | 'composio';
 
 interface WizardDef {
   id: string;
@@ -189,16 +188,6 @@ const WIZARDS: WizardDef[] = [
     category: 'personal',
   },
   {
-    id: 'edge-device',
-    title: 'Pair Edge Device',
-    description: 'Register an IoT device via MQTT with sensors and actuators.',
-    icon: Cpu,
-    time: '~3 min',
-    color: 'text-lime-600',
-    category: 'data',
-    requires: ['mqtt'],
-  },
-  {
     id: 'backup',
     title: 'Backup & Restore',
     description: 'Snapshot your data, export to JSON, or restore from a previous export.',
@@ -231,7 +220,6 @@ export function WizardsPage() {
   // ---- Requirement availability ----
   const [aiReady, setAiReady] = useState<boolean | undefined>(isAiAvailableSync());
   const [composioReady, setComposioReady] = useState<boolean | undefined>(undefined);
-  const [mqttReady, setMqttReady] = useState<boolean | undefined>(undefined);
 
   useEffect(() => {
     if (aiReady === undefined) {
@@ -250,22 +238,16 @@ export function WizardsPage() {
       .status()
       .then((s) => setComposioReady(s.configured))
       .catch(() => setComposioReady(false));
-    edgeApi
-      .getMqttStatus()
-      .then((s) => setMqttReady(s.connected))
-      .catch(() => setMqttReady(false));
   }, []);
 
   const reqStatus: Record<Requirement, boolean | undefined> = {
     'ai-provider': aiReady,
     composio: composioReady,
-    mqtt: mqttReady,
   };
 
   const REQ_LABEL: Record<Requirement, string> = {
     'ai-provider': 'AI provider',
     composio: 'Composio',
-    mqtt: 'MQTT',
   };
 
   const completedCount = WIZARDS.filter((w) => isCompleted(w.id)).length;

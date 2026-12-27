@@ -64,7 +64,6 @@ import {
   cliToolsRoutes,
   cliChatRoutes,
   voiceRoutes,
-  edgeRoutes,
   extensionsRoutes,
   skillsRoutes,
   webhookRoutes,
@@ -201,7 +200,6 @@ export function registerV2Routes(app: Hono): void {
   app.route('/api/v2/voice', voiceRoutes);
 
   // Edge
-  app.route('/api/v2/edge', edgeRoutes);
 
   // Extensions
   app.route('/api/v2/extensions', extensionsRoutes);

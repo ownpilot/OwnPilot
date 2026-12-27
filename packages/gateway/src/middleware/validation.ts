@@ -13,7 +13,7 @@
  *   data.ts             — custom data tables, workspaces (incl. file write +
  *                         code execute), profile
  *   integrations.ts     — config-services, costs, crews,
- *                         edge devices, local + remote providers, MCP, plugins,
+ *                         local + remote providers, MCP, plugins,
  *                         settings, souls, voice
  *   common.ts           — `readBody` and `validateBody`
  *
@@ -114,9 +114,6 @@ export {
   crewMessageSchema,
   crewDelegateSchema,
   crewSyncSchema,
-  createEdgeDeviceSchema,
-  updateEdgeDeviceSchema,
-  edgeDeviceCommandSchema,
   createLocalProviderSchema,
   updateLocalProviderSchema,
   providerConfigSchema,

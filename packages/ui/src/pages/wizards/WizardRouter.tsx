@@ -16,7 +16,6 @@ import { ConnectedAppWizard } from './ConnectedAppWizard';
 import { ClawWizard } from './ClawWizard';
 import { SkillInstallWizard } from './SkillInstallWizard';
 import { HabitWizard } from './HabitWizard';
-import { EdgeDeviceWizard } from './EdgeDeviceWizard';
 import { BackupWizard } from './BackupWizard';
 import { ChannelWizard } from './ChannelWizard';
 import { PluginInstallWizard } from './PluginInstallWizard';
@@ -63,8 +62,6 @@ export function WizardRouter() {
       return <SkillInstallWizard onComplete={handleComplete} onCancel={handleCancel} />;
     case 'habit':
       return <HabitWizard onComplete={handleComplete} onCancel={handleCancel} />;
-    case 'edge-device':
-      return <EdgeDeviceWizard onComplete={handleComplete} onCancel={handleCancel} />;
     case 'backup':
       return <BackupWizard onComplete={handleComplete} onCancel={handleCancel} />;
     case 'channel':

@@ -14,8 +14,7 @@ const CRITICAL_TABLES = [
   // Regression: usage_records lived only in archive/033, so fresh installs
   // never created it and UsageTracker persistence failed on every record.
   'usage_records',
-  // Regression: the edge tables lived only in archive/010, so fresh installs
-  // had no edge_devices and every edge route / MQTT handler failed.
+  // Unused since devices were removed, kept for the rows of older installations.
   'edge_devices',
   'edge_commands',
   'edge_telemetry',

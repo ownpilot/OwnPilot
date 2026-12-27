@@ -131,12 +131,11 @@ describe('Main menu browsing', () => {
     expect(onNavigate).not.toHaveBeenCalled();
   });
 
-  it('shows real workspace and device pages without the mock local-files tab', () => {
+  it('shows the real workspace page without the mock local-files tab', () => {
     const container = mount();
     expect(container.querySelector('[data-testid="customize-tab-local-files"]')).toBeNull();
     expect(container.querySelector('[data-testid="local-files-tree"]')).toBeNull();
     expect(container.querySelector('a[href="/workspaces"]')).not.toBeNull();
-    expect(container.querySelector('a[href="/edge-devices"]')).not.toBeNull();
   });
 
   it('shows search matches inside a collapsed group without changing its saved state', () => {

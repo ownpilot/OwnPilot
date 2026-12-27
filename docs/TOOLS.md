@@ -234,17 +234,6 @@ A parameter with `?` can be left out.
 | `docker_logs` | Fetch logs from a container. | `cwd`, `container`, `tail`?, `timestamps`? |  |
 | `docker_ps` | List Docker containers. | `cwd`, `all`? |  |
 
-## Edge Devices
-
-| Tool | What it does | Parameters | In the chat |
-| --- | --- | --- | --- |
-| `control_actuator` | Control a specific actuator on an edge device. | `device_id`, `actuator_id`, `state` |  |
-| `get_device_status` | Get detailed status of a specific edge device including all sensor readings and actuator states. | `device_id` |  |
-| `list_edge_devices` | List all registered IoT/edge devices. | `status`?, `type`?, `search`? |  |
-| `read_sensor` | Read the latest value from a specific sensor on an edge device. | `device_id`, `sensor_id`, `history_limit`? |  |
-| `register_edge_device` | Register a new edge device in the system. | `name`, `type`, `protocol`?, `sensors`?, `actuators`?, `firmware_version`? |  |
-| `send_device_command` | Send a command to an edge device via MQTT. | `device_id`, `command_type`, `payload`? |  |
-
 ## Events
 
 | Tool | What it does | Parameters | In the chat |

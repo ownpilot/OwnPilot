@@ -95,7 +95,6 @@ vi.mock('./routes/index.js', async (importOriginal) => {
     artifactsRoutes: createMockRoutes(),
     voiceRoutes: createMockRoutes(),
     skillsRoutes: createMockRoutes(),
-    edgeRoutes: createMockRoutes(),
     soulRoutes: createMockRoutes(),
     crewRoutes: createMockRoutes(),
     agentMessageRoutes: createMockRoutes(),

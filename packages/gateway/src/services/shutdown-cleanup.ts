@@ -218,13 +218,6 @@ const RESETTERS: ServiceEntry[] = [
     },
   },
   {
-    label: 'Edge MQTT client',
-    getResetter: async () => {
-      const { resetEdgeMqttClient } = await import('./edge/mqtt-client.js');
-      return resetEdgeMqttClient;
-    },
-  },
-  {
     label: 'Embedding service',
     getResetter: async () => {
       const { resetEmbeddingService } = await import('./embedding/service.js');

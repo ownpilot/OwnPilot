@@ -402,8 +402,6 @@ export function createApp(config: Partial<GatewayConfig> = {}): Hono {
         voice: '/api/v1/voice',
         // Skills (npm discovery, install, permissions)
         skills: '/api/v1/skills',
-        // Edge devices (IoT/MQTT delegation)
-        edge: '/api/v1/edge',
         // Webhooks (external service callbacks, no auth required)
         webhooks: '/webhooks/telegram/:secret',
       },
@@ -466,7 +464,6 @@ export function createApp(config: Partial<GatewayConfig> = {}): Hono {
         artifacts: '/api/v2/artifacts',
         voice: '/api/v2/voice',
         skills: '/api/v2/skills',
-        edge: '/api/v2/edge',
         webhooks: '/webhooks/telegram/:secret',
       },
     });

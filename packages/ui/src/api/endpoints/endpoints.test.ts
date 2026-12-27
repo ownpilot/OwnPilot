@@ -79,7 +79,6 @@ import { clawsApi } from './claws.js';
 import { codingAgentsApi, orchestrationApi } from './coding-agents.js';
 import { skillsApi } from './skills.js';
 import { cliToolsApi } from './cli-tools.js';
-import { edgeApi } from './edge.js';
 import { providerAuthApi } from './providerAuth.js';
 import { providersApi } from './providers.js';
 import { profileApi } from './profile.js';
@@ -1521,91 +1520,6 @@ describe('cliToolsApi', () => {
 
     await cliToolsApi.deleteCustom('mylinter');
     expect(mockDelete).toHaveBeenLastCalledWith('/cli-tools/custom/mylinter');
-  });
-});
-
-// ---------------------------------------------------------------------------
-// edgeApi — devices, commands, telemetry, mqtt
-// ---------------------------------------------------------------------------
-
-describe('edgeApi', () => {
-  it('builds list query from filters and omits empty query strings', async () => {
-    mockGet.mockResolvedValueOnce({ devices: [], total: 0 });
-    await edgeApi.list({
-      status: 'online',
-      type: 'raspberry-pi',
-      search: 'front door',
-      limit: 25,
-      offset: 5,
-    });
-    const url = mockGet.mock.calls[0]![0] as string;
-    expect(url).toContain('/edge?');
-    expect(url).toContain('status=online');
-    expect(url).toContain('type=raspberry-pi');
-    expect(url).toContain('search=front+door');
-    expect(url).toContain('limit=25');
-    expect(url).toContain('offset=5');
-
-    mockGet.mockResolvedValueOnce({ devices: [], total: 0 });
-    await edgeApi.list({ limit: 0, offset: 0 });
-    expect(mockGet).toHaveBeenLastCalledWith('/edge');
-  });
-
-  it('delegates device CRUD and command operations', async () => {
-    mockGet.mockResolvedValue({});
-    mockPost.mockResolvedValue({});
-    mockPatch.mockResolvedValue({});
-    mockDelete.mockResolvedValue({});
-
-    await edgeApi.get('dev-1');
-    expect(mockGet).toHaveBeenLastCalledWith('/edge/dev-1');
-
-    const registerInput = { name: 'Doorbell', type: 'esp32' as const };
-    await edgeApi.register(registerInput);
-    expect(mockPost).toHaveBeenLastCalledWith('/edge', registerInput);
-
-    await edgeApi.update('dev-1', { firmwareVersion: '1.2.3' });
-    expect(mockPatch).toHaveBeenLastCalledWith('/edge/dev-1', { firmwareVersion: '1.2.3' });
-
-    await edgeApi.remove('dev-1');
-    expect(mockDelete).toHaveBeenLastCalledWith('/edge/dev-1');
-
-    await edgeApi.sendCommand('dev-1', { commandType: 'reboot' });
-    expect(mockPost).toHaveBeenLastCalledWith('/edge/dev-1/command', { commandType: 'reboot' });
-
-    await edgeApi.sendCommand('dev-1', { commandType: 'set_led', payload: { color: 'blue' } });
-    expect(mockPost).toHaveBeenLastCalledWith('/edge/dev-1/command', {
-      commandType: 'set_led',
-      payload: { color: 'blue' },
-    });
-  });
-
-  it('builds commands and telemetry query strings with optional limits', async () => {
-    mockGet.mockResolvedValueOnce({ commands: [] });
-    await edgeApi.getCommands('dev-1');
-    expect(mockGet).toHaveBeenLastCalledWith('/edge/dev-1/commands');
-
-    mockGet.mockResolvedValueOnce({ commands: [] });
-    await edgeApi.getCommands('dev-1', 25);
-    expect(mockGet).toHaveBeenLastCalledWith('/edge/dev-1/commands?limit=25');
-
-    mockGet.mockResolvedValueOnce({ telemetry: [] });
-    await edgeApi.getTelemetry('dev-1');
-    expect(mockGet).toHaveBeenLastCalledWith('/edge/dev-1/telemetry');
-
-    mockGet.mockResolvedValueOnce({ telemetry: [] });
-    await edgeApi.getSensorHistory('dev-1', 'sensor-1');
-    expect(mockGet).toHaveBeenLastCalledWith('/edge/dev-1/telemetry/sensor-1');
-
-    mockGet.mockResolvedValueOnce({ telemetry: [] });
-    await edgeApi.getSensorHistory('dev-1', 'sensor-1', 50);
-    expect(mockGet).toHaveBeenLastCalledWith('/edge/dev-1/telemetry/sensor-1?limit=50');
-  });
-
-  it('delegates MQTT status read', async () => {
-    mockGet.mockResolvedValueOnce({ connected: true, brokerUrl: 'mqtt://localhost' });
-    await edgeApi.getMqttStatus();
-    expect(mockGet).toHaveBeenCalledWith('/edge/mqtt/status');
   });
 });
 

@@ -119,12 +119,6 @@
         "default": "./dist/workspace/index.js"
       }
     },
-    "./edge": {
-      "import": {
-        "types": "./dist/edge/index.d.ts",
-        "default": "./dist/edge/index.js"
-      }
-    },
     "./costs": {
       "import": {
         "types": "./dist/costs/index.d.ts",

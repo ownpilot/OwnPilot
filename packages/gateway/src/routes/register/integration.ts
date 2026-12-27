@@ -18,7 +18,6 @@ import {
   cliToolsRoutes,
   cliChatRoutes,
   voiceRoutes,
-  edgeRoutes,
   extensionsRoutes,
   skillsRoutes,
   webhookRoutes,
@@ -58,9 +57,6 @@ export function registerIntegrationRoutes(app: Hono): void {
 
   // Voice (STT/TTS REST API)
   app.route('/api/v1/voice', voiceRoutes);
-
-  // Edge devices (IoT/MQTT delegation)
-  app.route('/api/v1/edge', edgeRoutes);
 
   // User Extensions (shareable tool + prompt + trigger bundles)
   app.route('/api/v1/extensions', extensionsRoutes);

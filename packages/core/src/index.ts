@@ -50,9 +50,6 @@ export * from './security/code-analyzer.js';
 // Channels (unified multi-platform messaging)
 export * from './channels/index.js';
 
-// Edge (IoT/edge device delegation)
-export * from './edge/index.js';
-
 // Version — derived from package.json so it stays in sync
 // Re-exported from ./version.ts so consumers can use @ownpilot/core/version
 // sub-path instead of importing the full barrel just to read the version.

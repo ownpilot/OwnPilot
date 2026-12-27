@@ -30,7 +30,6 @@ import {
   Users,
   Repeat,
   Send,
-  Wifi,
   Server,
   Cpu,
   Terminal,
@@ -56,7 +55,6 @@ import {
   bookmarksApi,
   contactsApi,
   channelsApi,
-  edgeApi,
   mcpApi,
   modelsApi,
   codingAgentsApi,
@@ -461,22 +459,6 @@ export const SIDEBAR_DATA_SECTIONS: Record<string, SidebarDataSectionDef> = {
           (res.channels ?? [])
             .slice(0, 5)
             .map((ch) => ({ id: ch.id, label: ch.name, route: `/channels` }))
-        ),
-  },
-  'edge-devices': {
-    id: 'edge-devices',
-    icon: Wifi,
-    route: '/edge-devices',
-    group: 'system',
-    maxItems: 5,
-    showPlus: true,
-    fetchItems: () =>
-      edgeApi
-        .list()
-        .then((res: { devices?: { id: string; name: string }[] }) =>
-          (res.devices ?? [])
-            .slice(0, 5)
-            .map((d) => ({ id: d.id, label: d.name, route: `/edge-devices` }))
         ),
   },
   'mcp-servers': {

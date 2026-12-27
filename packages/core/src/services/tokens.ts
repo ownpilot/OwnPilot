@@ -38,7 +38,6 @@ import type { ICliToolService } from './cli-tool-service.js';
 import type { IClawService } from './claw-types.js';
 
 import type { IArtifactService } from './artifact-service.js';
-import type { IEdgeService } from './edge-service.js';
 
 /**
  * All service tokens.
@@ -121,7 +120,4 @@ export const Services = {
 
   /** Artifacts (AI-generated interactive content with data bindings) */
   Artifact: new ServiceToken<IArtifactService>('artifact'),
-
-  /** Edge device management (IoT/MQTT delegation) */
-  Edge: new ServiceToken<IEdgeService>('edge'),
 } as const;

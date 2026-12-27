@@ -31,7 +31,6 @@ export type EventCategory =
   | 'claw'
   | 'crew'
   | 'soul'
-  | 'edge'
   | 'workflow'
   | 'coding-agent';
 
@@ -126,7 +125,6 @@ export function deriveCategory(type: string): EventCategory {
     'claw',
     'crew',
     'soul',
-    'edge',
     'workflow',
     'coding-agent',
   ];

@@ -8,8 +8,6 @@ You need [Docker](https://docs.docker.com/get-docker/). Follow the [quick start]
 
 **With a database of your own:** set `DATABASE_URL` in `.env` and leave `--profile postgres` out. The database needs the extension `vector` ([pgvector](https://github.com/pgvector/pgvector)).
 
-**With devices over MQTT:** set `MQTT_BROKER_URL=mqtt://mosquitto:1883`, `MQTT_USERNAME` and a strong `MQTT_PASSWORD`, and add `--profile mqtt`.
-
 **The finished image** is for amd64 and arm64:
 
 ```bash
@@ -59,12 +57,11 @@ docker exec -it ownpilot node packages/cli/dist/index.js config list
 
 ## Ports
 
-| Port       | What                                                |
-| ---------- | --------------------------------------------------- |
-| 8080       | web interface, API and WebSocket (`PORT`)           |
-| 8199       | web interface while developing (`UI_PORT`)          |
-| 25432      | PostgreSQL, only on this computer (`POSTGRES_PORT`) |
-| 1883, 9001 | MQTT, only on this computer, with `--profile mqtt`  |
+| Port  | What                                                |
+| ----- | --------------------------------------------------- |
+| 8080  | web interface, API and WebSocket (`PORT`)           |
+| 8199  | web interface while developing (`UI_PORT`)          |
+| 25432 | PostgreSQL, only on this computer (`POSTGRES_PORT`) |
 
 ## Problems
 

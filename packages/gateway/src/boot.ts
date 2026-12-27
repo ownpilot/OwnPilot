@@ -23,7 +23,6 @@ import {
   setCliToolService,
   setConfigCenter,
   setDatabaseService,
-  setEdgeService,
   setEmbeddingService,
   setExtensionService,
   setGoalService,
@@ -74,7 +73,6 @@ import { getCliToolService } from './services/cli/tool-service.js';
 import { getCodingAgentService } from './services/coding-agent/service.js';
 import { gatewayConfigCenter } from './services/config/center.js';
 import { getCustomDataService } from './services/custom/data-service.js';
-import { getEdgeService } from './services/edge/service.js';
 import { getEmbeddingQueue } from './services/embedding/queue.js';
 import { getEmbeddingService } from './services/embedding/service.js';
 import { getExtensionService } from './services/extension/service.js';
@@ -366,7 +364,6 @@ async function startServices(optional: Optional): Promise<void> {
   setArtifactService(getArtifactService());
   setCanvasService(getCanvasServiceImpl());
   setCliToolService(getCliToolService());
-  setEdgeService(getEdgeService());
 }
 
 /** What acts on its own: triggers, Pulse, claws and the daily memory cleanup. */

@@ -56,6 +56,10 @@ Parts that no page, no tool and no command used. Their tables stay in the databa
 - The commands of `/api/v1/agent-command`, except `overview`.
 - Heartbeats written in words (`/api/v1/heartbeats` and the four `*_heartbeat` tools). They only made schedule triggers, which the assistant can make itself. What you made with them goes on, and is on the Triggers page. The heartbeat of a soul is something else and stays.
 
+These had a page, but have little to do with a personal assistant. Their tables stay as well, and a menu that you arranged yourself leaves the missing pages out:
+
+- **Edge devices**: the page, the API `/api/v1/edge`, the tools and the MQTT broker in `docker-compose.yml`. A broker that you run goes on without us; its container is yours to stop, and its volumes stay.
+
 ### Fixed
 
 - **Reminders arrive.** The time of a reminder for an event or a habit was stored, but nothing looked at it, and a task could not have one from the chat. Now you are told in the web interface and over your channel, once, also after a restart. "Remind me at six to call mom" makes such a task, and the forms of tasks and events have a field for it.

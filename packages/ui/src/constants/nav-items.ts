@@ -128,7 +128,6 @@ export const navGroups: NavGroup[] = [
       { to: '/custom-data', icon: Database, label: 'Custom Data' },
       { to: '/costs', icon: DollarSign, label: 'Costs' },
       { to: '/logs', icon: Activity, label: 'Logs' },
-      { to: '/edge-devices', icon: Wifi, label: 'Edge Devices' },
       { to: '/tunnel', icon: Wifi, label: 'Tunnel' },
     ],
   },

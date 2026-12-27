@@ -15,7 +15,6 @@ export { CLI_WRAPPER_TOOLS, executeCliWrapperTool } from './cli-wrapper-tools.js
 export { EVENT_TOOLS, executeEventTool } from './event-tools.js';
 export { ARTIFACT_TOOLS, executeArtifactTool } from './artifact-tools.js';
 export { BROWSER_TOOLS, executeBrowserTool } from './browser-tools.js';
-export { EDGE_TOOLS, executeEdgeTool } from './edge-tools.js';
 export {
   SOUL_COMMUNICATION_TOOLS,
   executeSoulCommunicationTool,

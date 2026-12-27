@@ -42,7 +42,6 @@ const coreFiles = [
   ['types', 'packages/core/src/types/index.ts'],
   ['memory', 'packages/core/src/memory/index.ts'],
   ['workspace', 'packages/core/src/workspace/index.ts'],
-  ['edge', 'packages/core/src/edge/index.ts'],
   ['audit', 'packages/core/src/audit/index.ts'],
   ['version', 'packages/core/src/version.ts'],
 ];

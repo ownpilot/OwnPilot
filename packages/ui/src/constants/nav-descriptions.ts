@@ -57,7 +57,6 @@ export const NAV_DESCRIPTIONS: Record<string, string> = {
   '/costs': 'Track AI usage costs and budgets',
   '/logs': 'View system and agent activity logs',
   '/agent-observability': 'Live runtime dashboard — soul, crew, and claw activity',
-  '/edge-devices': 'Manage IoT and edge device connections',
   '/tunnel': 'Expose OwnPilot via Cloudflare or ngrok tunnel',
 
   // Settings

@@ -179,7 +179,7 @@ function recordFailure(
  * Usage:
  * ```typescript
  * // Apply to specific routes
- * app.use('/api/v1/edge/*', createCircuitBreakerMiddleware({
+ * app.use('/api/v1/mcp/*', createCircuitBreakerMiddleware({
  *   failureThreshold: 5,
  *   resetTimeoutMs: 30000,
  * }));

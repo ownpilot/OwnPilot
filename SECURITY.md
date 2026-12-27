@@ -74,9 +74,6 @@ gateway beyond localhost (e.g. via a tunnel or `0.0.0.0` bind), also set:
   ineffective.
 - **`UI_SESSION_COOKIE_SECURE=true`** (or **`HTTPS_ONLY=true`**) — ensures the UI
   session cookie carries the `Secure` flag when TLS is terminated upstream.
-- **MQTT (edge)** — the bundled Mosquitto broker needs a user name and a
-  password to start, and is bound to loopback behind the optional `mqtt` compose
-  profile. It has no TLS: do not bind it to any other interface without it.
 - **API auth** — set `auth.type` to `api-key` or `jwt` (with a strong key/secret);
   authentication covers the entire `/api/*` surface (all versions).
 - **UI password** — a server that listens on `localhost` alone lets you in without

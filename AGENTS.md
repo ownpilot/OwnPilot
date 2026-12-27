@@ -21,7 +21,6 @@ packages/
 - **Plugin system**: PluginRegistry in `packages/core/src/plugins/`
 - **User Extensions**: Native tool bundles (JS code, triggers, services) in `packages/gateway/src/services/extension/service.ts`. DB table: `user_extensions`. API: `/extensions`
 - **Skills (AgentSkills.io)**: Open standard SKILL.md format for agent instructions. Parser: `packages/gateway/src/services/skill/agentskills-parser.ts`. Format field: `'ownpilot' | 'agentskills'`
-- **Edge/IoT**: MQTT broker (Mosquitto) integration for edge device management. Types: `packages/core/src/edge/`. Service: `packages/gateway/src/services/edge/service.ts`. Routes: `/api/v1/edge`
 - **Channels**: The channel service and the plugins (Telegram, WhatsApp, Discord, Slack, Matrix, email, SMS, web chat) live under `packages/gateway/src/channels/`
 - **Reference documents**: `docs/TOOLS.md`, `docs/API_ROUTES.md` and `docs/DATABASE.md` are written from the code. After a change of a tool, a route or a table run `pnpm docs:reference`
 - **More patterns**: `CLAUDE.md` has the rules for each part of the code. Read the lines about the part that you change

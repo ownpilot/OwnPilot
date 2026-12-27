@@ -80,7 +80,6 @@ type SidebarSectionId =
   | 'habits'
   // System
   | 'channels'
-  | 'edge-devices'
   | 'mcp-servers'
   | 'ai-models'
   | 'coding-agents';
@@ -161,7 +160,6 @@ export const SIDEBAR_SECTION_LABELS: Record<string, string> = {
   habits: 'Habits',
   // System
   channels: 'Channels',
-  'edge-devices': 'Edge Devices',
   'mcp-servers': 'MCP Servers',
   'ai-models': 'AI Models',
   'coding-agents': 'Coding Agents',

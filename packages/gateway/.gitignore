@@ -16,7 +16,6 @@ coverage
 # Data directories
 .data
 postgres-data
-mosquitto-data
 gateway-data
 pgadmin-data
 

@@ -218,17 +218,6 @@ export const PAGE_COPILOT_REGISTRY: Record<string, PageCopilotConfig> = {
     ],
   },
 
-  'edge-devices': {
-    pageType: 'edge-device',
-    systemPromptHint:
-      'You are helping manage IoT/edge devices connected via MQTT broker (Mosquitto). Focus on device status, telemetry data, command sending, and connection diagnostics.',
-    suggestions: [
-      'What edge devices are currently online?',
-      'Help me send a command to a device',
-      'Show me the recent telemetry from this device',
-    ],
-  },
-
   tasks: {
     pageType: 'task',
     systemPromptHint:

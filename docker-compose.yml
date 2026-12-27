@@ -70,37 +70,10 @@ services:
         condition: service_healthy
         required: false
 
-  # Eclipse Mosquitto MQTT Broker (for Edge Delegation)
-  mosquitto:
-    image: eclipse-mosquitto:2
-    container_name: ownpilot-mosquitto
-    restart: unless-stopped
-    entrypoint: ['/bin/sh', '/mosquitto/config/start-secure.sh']
-    environment:
-      - MQTT_USERNAME=${MQTT_USERNAME:-}
-      - MQTT_PASSWORD=${MQTT_PASSWORD:-}
-    ports:
-      # Keep host access local even though the bundled broker requires auth.
-      # Other containers reach it over the compose network by service name.
-      - '127.0.0.1:${MQTT_PORT:-1883}:1883'
-      - '127.0.0.1:${MQTT_WS_PORT:-9001}:9001'
-    volumes:
-      - ./packages/gateway/docker/mosquitto/config:/mosquitto/config:ro
-      - mosquitto-data:/mosquitto/data
-      - mosquitto-log:/mosquitto/log
-    networks:
-      - ownpilot-network
-    profiles:
-      - mqtt
-
 volumes:
   gateway-data:
     driver: local
   postgres-data:
-    driver: local
-  mosquitto-data:
-    driver: local
-  mosquitto-log:
     driver: local
 
 networks:

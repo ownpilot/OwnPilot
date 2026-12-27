@@ -20,7 +20,6 @@ import {
   createCliToolProvider,
   createCliWrapperProvider,
   createBrowserToolProvider,
-  createEdgeToolProvider,
   createSkillToolProvider,
 } from '../services/tool-providers/index.js';
 
@@ -51,7 +50,6 @@ const GATEWAY_PROVIDER_MANIFEST: ProviderEntry[] = [
   { name: 'cli-tools', factory: createCliToolProvider },
   { name: 'cli-wrappers', factory: createCliWrapperProvider },
   { name: 'browser', factory: createBrowserToolProvider },
-  { name: 'edge', factory: createEdgeToolProvider },
   { name: 'skill', factory: createSkillToolProvider },
 ];
 

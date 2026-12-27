@@ -34,8 +34,6 @@ import {
   executeCliWrapperTool,
   BROWSER_TOOLS,
   executeBrowserTool,
-  EDGE_TOOLS,
-  executeEdgeTool,
   SKILL_TOOLS,
   executeSkillTool,
 } from '../../tools/index.js';
@@ -288,20 +286,6 @@ export function createBrowserToolProvider(userId: string): ToolProvider {
       BROWSER_TOOLS.map((def) => ({
         definition: def,
         executor: wrapGatewayExecutor(def, executeBrowserTool, userId),
-      })),
-  };
-}
-
-/**
- * Create a provider for edge device tools (requires userId).
- */
-export function createEdgeToolProvider(userId: string): ToolProvider {
-  return {
-    name: 'edge',
-    getTools: () =>
-      EDGE_TOOLS.map((def) => ({
-        definition: def,
-        executor: wrapGatewayExecutor(def, executeEdgeTool, userId),
       })),
   };
 }

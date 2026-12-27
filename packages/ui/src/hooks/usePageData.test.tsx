@@ -175,7 +175,7 @@ describe('usePageData', () => {
   });
 
   it('a silent refetch that supersedes an in-flight loud load still clears isLoading', async () => {
-    // WS-driven refresh (ArtifactsPage / EdgeDevicesPage) landing while the
+    // WS-driven refresh (such as ArtifactsPage) landing while the
     // mount or dep-change load is still pending: the superseded loud load may
     // no longer clear the spinner, so the silent winner must (F501).
     const loud = deferred<string>();

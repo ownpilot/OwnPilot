@@ -15,14 +15,12 @@ import { WizardsPage } from './WizardsPage';
 
 const mockProvidersList = vi.fn();
 const mockComposioStatus = vi.fn();
-const mockMqttStatus = vi.fn();
 const mockIsAiAvailable = vi.fn();
 
 vi.mock('../api', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   providersApi: { list: (...a: unknown[]) => mockProvidersList(...a) },
   composioApi: { status: (...a: unknown[]) => mockComposioStatus(...a) },
-  edgeApi: { getMqttStatus: (...a: unknown[]) => mockMqttStatus(...a) },
 }));
 
 vi.mock('./wizards/ai-helper', () => ({
@@ -76,7 +74,6 @@ describe('WizardsPage', () => {
     localStorage.clear();
     mockProvidersList.mockResolvedValue(providers(true));
     mockComposioStatus.mockResolvedValue({ configured: true, message: '' });
-    mockMqttStatus.mockResolvedValue({ connected: true });
     mockIsAiAvailable.mockResolvedValue(true);
   });
   afterEach(() => {
@@ -89,9 +86,7 @@ describe('WizardsPage', () => {
     await flushAsyncUpdates();
     expect(mockProvidersList).toHaveBeenCalled();
     expect(mockComposioStatus).toHaveBeenCalled();
-    expect(mockMqttStatus).toHaveBeenCalled();
     expect(hasText(c, 'AI Provider Setup')).toBe(true);
-    expect(hasText(c, 'Pair Edge Device')).toBe(true);
     expect(showsChip(c, 'AI provider')).toBe(false);
   });
 
@@ -99,18 +94,15 @@ describe('WizardsPage', () => {
     mockProvidersList.mockResolvedValue(providers(false));
     mockIsAiAvailable.mockResolvedValue(false);
     mockComposioStatus.mockResolvedValue({ configured: false, message: '' });
-    mockMqttStatus.mockResolvedValue({ connected: false });
     const c = renderPage();
     await flushAsyncUpdates();
     expect(showsChip(c, 'AI provider')).toBe(true);
     expect(showsChip(c, 'Composio')).toBe(true);
-    expect(showsChip(c, 'MQTT')).toBe(true);
   });
 
   it('survives failing probes', async () => {
     mockProvidersList.mockRejectedValue(new Error('down'));
     mockComposioStatus.mockRejectedValue(new Error('down'));
-    mockMqttStatus.mockRejectedValue(new Error('down'));
     mockIsAiAvailable.mockResolvedValue(false);
     const c = renderPage();
     await flushAsyncUpdates();

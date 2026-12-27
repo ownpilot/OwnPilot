@@ -1,9 +1,6 @@
 /**
- * Edge / IoT Schema — devices, commands and telemetry.
- *
- * Previously defined only in migrations/postgres/archive/010_edge_devices.sql,
- * so fresh installs never created these tables and every edge route, edge tool
- * and MQTT handler failed with `relation "edge_devices" does not exist`.
+ * Edge / IoT tables. Nothing writes to them any more: OwnPilot no longer
+ * manages devices. They stay for the rows of older installations.
  */
 
 export const EDGE_TABLES_SQL = `

@@ -244,16 +244,6 @@ describe('isToolCallAllowed', () => {
       }
     );
 
-    it.each([
-      'list_edge_devices',
-      'get_device_status',
-      'read_sensor',
-      'send_device_command',
-      'control_actuator',
-    ])('edge tool %s is callable without special permissions', (name) => {
-      expect(isToolCallAllowed(name, noPerms).allowed).toBe(true);
-    });
-
     it.each(['create_workflow', 'run_workflow', 'delete_workflow'])(
       'workflow tool %s is not callable, because its steps have the rights of the user',
       (name) => {

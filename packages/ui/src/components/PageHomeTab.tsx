@@ -1,7 +1,7 @@
 /**
  * PageHomeTab — Reusable landing/onboarding tab for feature pages.
  *
- * Follows the hero pattern from EdgeDevicesOnboarding + SkillsHub HomeTab.
+ * Follows the hero pattern of the HomeTab of the SkillsHub.
  * Each page passes its own content via props.
  */
 

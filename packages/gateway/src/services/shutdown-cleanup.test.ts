@@ -56,7 +56,6 @@ const spies = vi.hoisted(() => {
     resetClawManager: make(),
     resetBrowserService: make(),
     resetExtensionSandbox: make(),
-    resetEdgeMqttClient: make(),
     resetEmbeddingService: make(),
     resetVoiceService: make(),
     resetNpmInstaller: make(),
@@ -120,7 +119,6 @@ vi.mock('./claw/manager.js', () => ({
 }));
 vi.mock('./browser-service.js', () => ({ resetBrowserService: spies.resetBrowserService }));
 vi.mock('./extension/sandbox.js', () => ({ resetExtensionSandbox: spies.resetExtensionSandbox }));
-vi.mock('./edge/mqtt-client.js', () => ({ resetEdgeMqttClient: spies.resetEdgeMqttClient }));
 vi.mock('./embedding/service.js', () => ({ resetEmbeddingService: spies.resetEmbeddingService }));
 vi.mock('./voice-service.js', () => ({ resetVoiceService: spies.resetVoiceService }));
 vi.mock('./skill/npm-installer.js', () => ({ resetNpmInstaller: spies.resetNpmInstaller }));

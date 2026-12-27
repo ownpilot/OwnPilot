@@ -57,7 +57,7 @@ To run it from source, to use the finished image, or when something does not wor
 | **Souls and crews** | are agents with a role and a mission, which wake up on a schedule and work together       |
 | **Pulse**           | looks at your data now and then and acts on what it finds. It is off until you turn it on |
 
-**For developers.** It runs Claude Code, Codex and Gemini CLI for you, offers its tools as an MCP server, has a [REST API](docs/API_ROUTES.md), and controls devices over MQTT.
+**For developers.** It runs Claude Code, Codex and Gemini CLI for you, offers its tools as an MCP server and has a [REST API](docs/API_ROUTES.md).
 
 ## Safety
 

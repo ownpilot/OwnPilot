@@ -476,19 +476,6 @@ The codes are in `ERROR_CODES` (`packages/gateway/src/routes/helpers.ts`). `POST
 - `POST /api/v1/debug/toggle`
 - `GET /api/v1/debug/tools`
 
-## edge
-
-- `GET /api/v1/edge`
-- `POST /api/v1/edge`
-- `DELETE /api/v1/edge/:id`
-- `GET /api/v1/edge/:id`
-- `PATCH /api/v1/edge/:id`
-- `POST /api/v1/edge/:id/command`
-- `GET /api/v1/edge/:id/commands`
-- `GET /api/v1/edge/:id/telemetry`
-- `GET /api/v1/edge/:id/telemetry/:sensorId`
-- `GET /api/v1/edge/mqtt/status`
-
 ## execution-permissions
 
 - `GET /api/v1/execution-permissions`

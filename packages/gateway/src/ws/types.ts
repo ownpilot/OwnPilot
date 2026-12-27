@@ -107,7 +107,6 @@ export interface ServerEvents {
       | 'mcp_server'
       | 'workflow'
       | 'artifact'
-      | 'edge-device'
       | 'dm-pairing'
       | 'approval'
       | 'claw';

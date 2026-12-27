@@ -5,7 +5,6 @@
  *  - config services       (createConfigService)
  *  - costs                 (costEstimate, costBudget, costRecord)
  *  - crews                 (crewDeploy, crewMessage, crewDelegate, crewSync)
- *  - edge devices          (createEdgeDevice, edgeDeviceCommand)
  *  - local providers       (create/updateLocalProvider)
  *  - provider config       (providerConfig)
  *  - MCP                   (mcpToolCall, createMcpServer, mcpToolSettings)
@@ -162,32 +161,6 @@ export const crewDelegateSchema = z.object({
 
 export const crewSyncSchema = z.object({
   context: z.string().min(1).max(50000),
-});
-
-// ─── Edge devices ────────────────────────────────────────────────
-
-export const createEdgeDeviceSchema = z.object({
-  name: z.string().min(1).max(200),
-  type: z.string().min(1).max(100),
-  description: z.string().max(2000).optional(),
-  metadata: z.record(z.string(), z.unknown()).optional(),
-});
-
-export const updateEdgeDeviceSchema = z.object({
-  name: z.string().min(1).max(200).optional(),
-  type: z.string().min(1).max(100).optional(),
-  protocol: z.string().min(1).max(100).optional(),
-  sensors: z.array(z.unknown()).max(500).optional(),
-  actuators: z.array(z.unknown()).max(500).optional(),
-  firmwareVersion: z.string().max(100).optional(),
-  firmware_version: z.string().max(100).optional(),
-  metadata: z.record(z.string(), z.unknown()).optional(),
-});
-
-export const edgeDeviceCommandSchema = z.object({
-  commandType: z.string().min(1).max(100),
-  payload: z.record(z.string(), z.unknown()).optional(),
-  timeout: z.number().int().positive().max(120000).optional(),
 });
 
 // ─── Local providers ─────────────────────────────────────────────

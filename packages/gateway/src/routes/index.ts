@@ -50,7 +50,6 @@ export { artifactsRoutes } from './artifacts.js';
 export { canvasRoutes } from './canvas.js';
 export { voiceRoutes } from './voice.js';
 export { skillsRoutes } from './skills.js';
-export { edgeRoutes } from './edge.js';
 export { soulRoutes } from './souls/index.js';
 export { crewRoutes } from './crews.js';
 export { agentMessageRoutes } from './agents/messages.js';

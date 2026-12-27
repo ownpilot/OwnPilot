@@ -400,19 +400,6 @@ export {
   CanvasToken,
 } from './canvas-service.js';
 
-// Edge Service
-export type { IEdgeService } from './edge-service.js';
-export type {
-  EdgeDevice,
-  EdgeCommand,
-  EdgeTelemetry,
-  RegisterDeviceInput,
-  UpdateDeviceInput,
-  EdgeDeviceQuery,
-  EdgeCommandInput,
-} from './edge-service.js';
-export { getEdgeService, setEdgeService, hasEdgeService, EdgeToken } from './edge-service.js';
-
 // Config Center
 export * from './config-center.js';
 
