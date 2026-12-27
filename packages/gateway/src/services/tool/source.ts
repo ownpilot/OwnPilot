@@ -279,7 +279,7 @@ export function initToolSourceMappings(tools: {
   customDataNames: string[];
   personalDataNames: string[];
   triggerNames: string[];
-  planNames: string[];
+  workflowNames: string[];
   heartbeatNames: string[];
   extensionNames?: string[];
   soulCommunicationNames?: string[];
@@ -293,7 +293,7 @@ export function initToolSourceMappings(tools: {
     'executePersonalDataTool'
   );
   addGatewayTools(tools.triggerNames, 'tools/trigger-tools.ts', 'executeTriggerTool');
-  addGatewayTools(tools.planNames, 'tools/plan-tools.ts', 'executePlanTool');
+  addGatewayTools(tools.workflowNames, 'tools/workflow-tools.ts', 'executeWorkflowTool');
   addGatewayTools(tools.heartbeatNames, 'tools/heartbeat-tools.ts', 'executeHeartbeatTool');
   if (tools.extensionNames?.length) {
     addGatewayTools(tools.extensionNames, 'tools/extension-tools.ts', 'executeExtensionTool');

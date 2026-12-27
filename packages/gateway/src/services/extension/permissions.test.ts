@@ -100,10 +100,6 @@ describe('getRequiredPermission', () => {
     expect(getRequiredPermission('create_trigger')).toBe('triggers');
   });
 
-  it('returns plans for create_plan', () => {
-    expect(getRequiredPermission('create_plan')).toBe('plans');
-  });
-
   it('returns network for http_request', () => {
     expect(getRequiredPermission('http_request')).toBe('network');
   });
@@ -232,10 +228,6 @@ describe('getPermissionDescription', () => {
     expect(getPermissionDescription('triggers')).toBe('Create and manage automation triggers');
   });
 
-  it('returns description for plans', () => {
-    expect(getPermissionDescription('plans')).toBe('Create and manage plans');
-  });
-
   it('returns description for network', () => {
     expect(getPermissionDescription('network')).toBe('Make HTTP requests to external services');
   });
@@ -310,10 +302,6 @@ describe('getPermissionSensitivity', () => {
     expect(getPermissionSensitivity('notes')).toBe('low');
   });
 
-  it('returns low for plans', () => {
-    expect(getPermissionSensitivity('plans')).toBe('low');
-  });
-
   it('returns low for bookmarks', () => {
     expect(getPermissionSensitivity('bookmarks')).toBe('low');
   });
@@ -327,7 +315,7 @@ describe('getAllPermissions', () => {
   it('returns an array of all permissions', () => {
     const perms = getAllPermissions();
     expect(Array.isArray(perms)).toBe(true);
-    expect(perms.length).toBe(15);
+    expect(perms.length).toBe(14);
   });
 
   it('includes all expected permission categories', () => {
@@ -341,7 +329,6 @@ describe('getAllPermissions', () => {
       'notes',
       'custom-data',
       'triggers',
-      'plans',
       'network',
       'browser',
       'config',

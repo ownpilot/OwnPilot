@@ -56,21 +56,21 @@ vi.mock('../../tools/index.js', () => ({
     },
   ],
   executeTriggerTool: vi.fn(async () => ({ success: true, result: {} })),
-  PLAN_TOOLS: [
+  WORKFLOW_TOOLS: [
     {
-      name: 'create_plan',
+      name: 'create_workflow',
       description: 'Create plan',
       parameters: { type: 'object', properties: {} },
       category: 'Automation',
     },
     {
-      name: 'execute_plan',
+      name: 'run_workflow',
       description: 'Execute plan',
       parameters: { type: 'object', properties: {} },
       category: 'Automation',
     },
   ],
-  executePlanTool: vi.fn(async () => ({ success: true, result: {} })),
+  executeWorkflowTool: vi.fn(async () => ({ success: true, result: {} })),
   SOUL_COMMUNICATION_TOOLS: [],
   executeSoulCommunicationTool: vi.fn(),
 }));
@@ -127,7 +127,7 @@ import {
   createCustomDataToolProvider,
   createPersonalDataToolProvider,
   createTriggerToolProvider,
-  createPlanToolProvider,
+  createWorkflowToolProvider,
 } from './index.js';
 
 // ---------------------------------------------------------------------------
@@ -150,7 +150,7 @@ describe('Tool Providers', () => {
       { factory: () => createCustomDataToolProvider(), name: 'custom-data', expectedTools: 1 },
       { factory: () => createPersonalDataToolProvider(), name: 'personal-data', expectedTools: 1 },
       { factory: () => createTriggerToolProvider(), name: 'trigger', expectedTools: 2 },
-      { factory: () => createPlanToolProvider(), name: 'plan', expectedTools: 2 },
+      { factory: () => createWorkflowToolProvider(), name: 'workflow', expectedTools: 2 },
     ];
 
     for (const { factory, name, expectedTools } of providers) {

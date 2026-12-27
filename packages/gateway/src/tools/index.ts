@@ -5,7 +5,7 @@
  */
 
 export { TRIGGER_TOOLS, executeTriggerTool } from './trigger-tools.js';
-export { PLAN_TOOLS, executePlanTool } from './plan-tools.js';
+export { WORKFLOW_TOOLS, executeWorkflowTool } from './workflow-tools.js';
 export { HEARTBEAT_TOOLS, executeHeartbeatTool } from './heartbeat-tools.js';
 export { EXTENSION_TOOLS, executeExtensionTool } from './extension-tools.js';
 export { PULSE_TOOLS, executePulseTool } from './pulse-tools.js';

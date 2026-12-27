@@ -352,13 +352,12 @@ export const TOOL_SEARCH_TAGS: Record<string, readonly string[]> = {
   // ─────────────────────────────────────────────
   // PLANS (Automation)
   // ─────────────────────────────────────────────
-  create_plan: ['plan', 'workflow', 'automation', 'step', 'process'],
-  add_plan_step: ['plan', 'step', 'add step', 'workflow step'],
-  list_plans: ['plan', 'workflow', 'list', 'automation list'],
-  get_plan_details: ['plan', 'detail', 'workflow detail', 'steps'],
-  execute_plan: ['plan', 'execute', 'run', 'start'],
-  pause_plan: ['plan', 'pause', 'hold'],
-  delete_plan: ['plan', 'delete', 'remove'],
+  create_workflow: ['workflow', 'automation', 'plan', 'steps', 'process', 'routine', 'create'],
+  list_workflows: ['workflow', 'plan', 'automation list', 'list'],
+  get_workflow: ['workflow', 'plan', 'steps', 'runs', 'result', 'status'],
+  run_workflow: ['workflow', 'plan', 'run', 'execute', 'start'],
+  stop_workflow: ['workflow', 'stop', 'cancel', 'abort'],
+  delete_workflow: ['workflow', 'plan', 'delete', 'remove'],
 
   // ─────────────────────────────────────────────
   // CLAW (Unified Autonomous Agent)

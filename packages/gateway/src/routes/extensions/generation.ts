@@ -115,7 +115,6 @@ Extension tools can orchestrate ANY of the 150+ built-in tools. This is the most
 - **Web** (needs "network" permission): http_request, fetch_web_page, search_web
 - **Files** (needs "filesystem" permission): read_file, list_files
 - **Triggers**: create_trigger, list_triggers, update_trigger, delete_trigger
-- **Plans**: create_plan, list_plans, update_plan
 - **Events**: emit_event(event_type, data) — emit a custom event namespaced to your extension; wait_for_event(event_type, timeout_ms) — wait for an event (max 5 min); list_event_categories() — discover available event categories
 
 ### Blocked Tools (security):
@@ -381,7 +380,6 @@ Skills can declare \`allowed-tools\` in frontmatter to pre-approve tool usage. A
 - **Utilities**: get_current_time, calculate, format_json, transform_text, extract_entities, convert_units
 - **Media**: analyze_image, generate_image, read_pdf, create_pdf, text_to_speech
 - **Triggers**: create_trigger, list_triggers, update_trigger
-- **Plans**: create_plan, list_plans, update_plan
 
 Always include relevant allowed-tools when the skill instructions reference tool usage.`;
 

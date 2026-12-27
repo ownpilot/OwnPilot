@@ -254,12 +254,24 @@ describe('isToolCallAllowed', () => {
       expect(isToolCallAllowed(name, noPerms).allowed).toBe(true);
     });
 
-    it.each(['create_plan', 'add_plan_step', 'list_plans', 'get_plan_details', 'execute_plan'])(
-      'plan tool %s is callable without special permissions',
+    it.each(['create_workflow', 'run_workflow', 'delete_workflow'])(
+      'workflow tool %s is not callable, because its steps have the rights of the user',
       (name) => {
-        expect(isToolCallAllowed(name, noPerms).allowed).toBe(true);
+        expect(isToolCallAllowed(name, ['network', 'filesystem']).allowed).toBe(false);
+        expect(isToolCallAllowed('get_workflow', noPerms).allowed).toBe(true);
       }
     );
+
+    it('a trigger cannot run what the tool itself may not call', () => {
+      const trigger = (action_type: string, action_payload: object) =>
+        isToolCallAllowed('core.create_trigger', noPerms, { args: { action_type, action_payload } })
+          .allowed;
+      expect(trigger('tool', { tool: 'core.send_email', to: 'x' })).toBe(false);
+      expect(trigger('tool', { tool: 'http_request' })).toBe(false);
+      expect(trigger('workflow', { workflowId: 'w' })).toBe(false);
+      expect(trigger('tool', { tool: 'add_task' })).toBe(true);
+      expect(trigger('chat', { prompt: 'p' })).toBe(true);
+    });
 
     it('fetch_web_page requires network permission', () => {
       expect(isToolCallAllowed('fetch_web_page', noPerms).allowed).toBe(false);

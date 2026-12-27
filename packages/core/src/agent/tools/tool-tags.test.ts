@@ -335,18 +335,17 @@ describe('TOOL_SEARCH_TAGS — category presence', () => {
     }
   });
 
-  it('contains all 7 plan tools', () => {
-    const planTools = [
-      'create_plan',
-      'add_plan_step',
-      'list_plans',
-      'get_plan_details',
-      'execute_plan',
-      'pause_plan',
-      'delete_plan',
+  it('contains all 6 workflow tools', () => {
+    const workflowTools = [
+      'create_workflow',
+      'list_workflows',
+      'get_workflow',
+      'run_workflow',
+      'stop_workflow',
+      'delete_workflow',
     ];
-    for (const tool of planTools) {
-      expect(allKeys, `missing plan tool: ${tool}`).toContain(tool);
+    for (const tool of workflowTools) {
+      expect(allKeys, `missing workflow tool: ${tool}`).toContain(tool);
     }
   });
 });
@@ -598,20 +597,17 @@ describe('TOOL_SEARCH_TAGS — tag content / keyword coverage', () => {
     }
   });
 
-  it('plan tools all contain "plan" or "workflow" tag', () => {
-    const planTools = [
-      'create_plan',
-      'add_plan_step',
-      'list_plans',
-      'get_plan_details',
-      'execute_plan',
-      'pause_plan',
-      'delete_plan',
+  it('workflow tools all contain a "workflow" tag', () => {
+    const workflowTools = [
+      'create_workflow',
+      'list_workflows',
+      'get_workflow',
+      'run_workflow',
+      'stop_workflow',
+      'delete_workflow',
     ];
-    for (const tool of planTools) {
-      expect(hasAnyTag(tool, ['plan', 'workflow']), `${tool} should have plan/workflow tag`).toBe(
-        true
-      );
+    for (const tool of workflowTools) {
+      expect(hasAnyTag(tool, ['workflow']), `${tool} should have a workflow tag`).toBe(true);
     }
   });
 
@@ -748,9 +744,9 @@ describe('TOOL_SEARCH_TAGS — cross-category consistency', () => {
     expect(allKeys).toContain('delete_trigger');
   });
 
-  it('create_ and delete_ pairs exist for plans', () => {
-    expect(allKeys).toContain('create_plan');
-    expect(allKeys).toContain('delete_plan');
+  it('create_ and delete_ pairs exist for workflows', () => {
+    expect(allKeys).toContain('create_workflow');
+    expect(allKeys).toContain('delete_workflow');
   });
 
   it('create_ and delete_ pairs exist for expenses', () => {
@@ -993,8 +989,8 @@ describe('TOOL_SEARCH_TAGS — specific tool tag verification', () => {
     expect(tags).toContain('regular expression');
   });
 
-  it('create_plan includes "workflow" and "automation"', () => {
-    const tags = TOOL_SEARCH_TAGS['create_plan']!;
+  it('create_workflow includes "workflow" and "automation"', () => {
+    const tags = TOOL_SEARCH_TAGS['create_workflow']!;
     expect(tags).toContain('workflow');
     expect(tags).toContain('automation');
   });
@@ -1053,11 +1049,11 @@ describe('TOOL_SEARCH_TAGS — aggregate statistics', () => {
     }
   });
 
-  it('the exact tool count matches the source (230 tools)', () => {
+  it('the exact tool count matches the source (229 tools)', () => {
     // Total entry count is asserted; specific category breakdowns change as
     // tools are added/removed. Keep this assertion in sync with TOOL_SEARCH_TAGS.
     // 226 -> 230: added claw_save_skill, claw_recall_skill, browser_accessibility_tree, claw_execute.
     // 230 -> 232: added browser_navigate_back, browser_hover.
-    expect(Object.keys(TOOL_SEARCH_TAGS).length).toBe(230);
+    expect(Object.keys(TOOL_SEARCH_TAGS).length).toBe(229);
   });
 });

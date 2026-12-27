@@ -12,26 +12,23 @@
 
 import { getEventSystem } from '@ownpilot/core/events';
 import { getMemoryService, getGoalService, getTriggerService } from '@ownpilot/core/services';
-import { getBaseName, desanitizeToolName, type ToolCall } from '@ownpilot/core/tools';
+import { desanitizeToolName, type ToolCall } from '@ownpilot/core/tools';
 import type { CliToolPolicy } from '@ownpilot/core/services';
 import { getResourceRegistry } from '../services/resource/registry.js';
 import { getApprovalManager, assessRisk, type ActionCategory } from '../autonomy/index.js';
 import { needsConfirmation } from '../autonomy/risk.js';
 import type { AutonomyConfig } from '../autonomy/types.js';
-import { resolveToolAlias } from '../tools/registry/aliases.js';
+import {
+  governedCalls,
+  toolArgs,
+  toolBaseName,
+  toolSpellings,
+} from '../services/permission/tool-calls.js';
 import { getTriggerEngine } from '../triggers/engine.js';
 import { getLog } from '../services/log.js';
 import { getCliToolService } from '../services/cli/tool-service.js';
 
 const log = getLog('Orchestrator');
-
-function safeJsonParse(raw: string, fallback: Record<string, unknown>): Record<string, unknown> {
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return fallback;
-  }
-}
 
 interface OrchestratorOptions {
   userId: string;
@@ -206,55 +203,11 @@ type ToolApprovalResult = {
   risk?: ReturnType<typeof assessRisk>;
 };
 
-/** Meta-tools that dispatch another tool by name (see tools/registry/meta-executors.ts). */
-const META_DISPATCH_TOOLS = new Set(['use_tool', 'batch_use_tool']);
-
-/** Base name of a registered (`core.x`), sanitized (`core__x`) or bare tool name. */
-function toolBaseName(name: string): string {
-  return getBaseName(desanitizeToolName(name));
-}
-
-/** Tool arguments as a plain object (JSON strings parsed; null/array/scalar -> {}). */
-function toArgsObject(raw: unknown): Record<string, unknown> {
-  const value: unknown = typeof raw === 'string' ? safeJsonParse(raw, {}) : raw;
-  return value && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
-}
-
-/**
- * The calls a tool call will actually execute. Chat exposes only the meta-tools,
- * so a `use_tool` / `batch_use_tool` call must be judged by the tool(s) it
- * dispatches — scoring the wrapper itself (always low risk) approved everything.
- * Alias names are checked too: the dispatcher resolves an unregistered name
- * through resolveToolAlias, so both forms must pass.
- */
-function resolveDispatchedCalls(
-  toolName: string,
-  parsedArgs: Record<string, unknown>
-): Array<{ name: string; args: Record<string, unknown> }> {
-  const base = toolBaseName(toolName);
-  if (!META_DISPATCH_TOOLS.has(base)) return [{ name: toolName, args: parsedArgs }];
-
-  const entries: unknown[] =
-    base === 'use_tool'
-      ? [parsedArgs]
-      : Array.isArray(parsedArgs.calls)
-        ? (parsedArgs.calls as unknown[])
-        : [];
-
-  const calls: Array<{ name: string; args: Record<string, unknown> }> = [];
-  for (const entry of entries) {
-    if (!entry || typeof entry !== 'object') continue;
-    const { tool_name: inner, arguments: innerArgs } = entry as Record<string, unknown>;
-    if (typeof inner !== 'string' || !inner) continue; // dispatcher rejects these
-    const args = toArgsObject(innerArgs);
-    calls.push({ name: inner, args });
-    const alias = resolveToolAlias(inner);
-    if (alias && alias !== inner) calls.push({ name: alias, args });
-  }
-  // Malformed meta call (nothing to dispatch): judge the wrapper itself.
-  return calls.length > 0 ? calls : [{ name: toolName, args: parsedArgs }];
+/** The calls to judge; a call that names no tool is judged as the wrapper itself. */
+function callsToJudge(name: string, args: Record<string, unknown>) {
+  return (governedCalls(name, args) ?? [{ name, args }]).flatMap((call) =>
+    toolSpellings(call.name).map((spelling) => ({ name: spelling, args: call.args ?? {} }))
+  );
 }
 
 /**
@@ -269,11 +222,11 @@ export async function checkToolCallApproval(
   const config = approvalManager.getUserConfig(userId);
 
   // Parse arguments once (used by risk assessment and CLI policy check)
-  const parsedArgs = toArgsObject(toolCall.arguments || '{}');
+  const parsedArgs = toolArgs(toolCall.arguments) ?? {};
 
   // Every dispatched call must pass; the first rejection rejects the whole call.
   let approvedResult: ToolApprovalResult | undefined;
-  for (const call of resolveDispatchedCalls(toolCall.name, parsedArgs)) {
+  for (const call of callsToJudge(toolCall.name, parsedArgs)) {
     const result = await checkSingleToolCall(userId, config, call.name, call.args, context);
     if (!result.approved) return result;
     if (!approvedResult || (result.risk?.score ?? 0) > (approvedResult.risk?.score ?? 0)) {

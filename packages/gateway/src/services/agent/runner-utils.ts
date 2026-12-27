@@ -35,6 +35,7 @@ import { NATIVE_PROVIDERS } from './cache.js';
 import { getProviderConnection } from '../provider/connection.js';
 import { getLLMRouter, getConfigCenter } from '@ownpilot/core/services';
 import { checkBudget } from '../usage-tracking.js';
+import { dispatchedCalls } from '../permission/tool-calls.js';
 import {
   registerGatewayTools,
   registerDynamicTools,
@@ -435,15 +436,10 @@ export function createToolCallCollector(): {
   ) => {
     const args = safeParseJson(tc.arguments);
     // Record the tools that ran, not the dispatcher they were reached through.
-    const dispatched =
-      tc.name === 'use_tool' ? [args] : tc.name === 'batch_use_tool' ? args.calls : undefined;
-    const targets = (Array.isArray(dispatched) ? dispatched : []).filter(
-      (call): call is { tool_name: string; arguments?: Record<string, unknown> } =>
-        typeof (call as { tool_name?: unknown } | null)?.tool_name === 'string'
-    );
-    const ran = targets.length
-      ? targets.map((call) => ({ tool: call.tool_name, args: call.arguments ?? {} }))
-      : [{ tool: tc.name, args }];
+    const ran = (dispatchedCalls(tc.name, args) ?? [{ name: tc.name, args }]).map((call) => ({
+      tool: call.name,
+      args: call.args ?? {},
+    }));
     for (const call of ran) {
       toolCalls.push({
         ...call,

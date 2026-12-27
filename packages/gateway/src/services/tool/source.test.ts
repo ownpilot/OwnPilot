@@ -96,7 +96,7 @@ describe('Tool Source Service', () => {
           customDataNames: ['query_custom_data'],
           personalDataNames: ['get_tasks'],
           triggerNames: ['create_trigger'],
-          planNames: ['create_plan'],
+          workflowNames: ['create_workflow'],
           heartbeatNames: ['create_heartbeat'],
         });
       }).not.toThrow();
@@ -110,7 +110,7 @@ describe('Tool Source Service', () => {
           customDataNames: [],
           personalDataNames: [],
           triggerNames: [],
-          planNames: [],
+          workflowNames: [],
           heartbeatNames: [],
           extensionNames: ['run_extension'],
         });
@@ -125,7 +125,7 @@ describe('Tool Source Service', () => {
           customDataNames: [],
           personalDataNames: [],
           triggerNames: [],
-          planNames: [],
+          workflowNames: [],
           heartbeatNames: [],
           soulCommunicationNames: ['broadcast_message', 'send_to_soul'],
         });
@@ -140,7 +140,7 @@ describe('Tool Source Service', () => {
           customDataNames: [],
           personalDataNames: [],
           triggerNames: [],
-          planNames: [],
+          workflowNames: [],
           heartbeatNames: [],
           extensionNames: [],
         });
@@ -155,7 +155,7 @@ describe('Tool Source Service', () => {
           customDataNames: [],
           personalDataNames: [],
           triggerNames: [],
-          planNames: [],
+          workflowNames: [],
           heartbeatNames: [],
           soulCommunicationNames: [],
         });
@@ -189,7 +189,7 @@ switch (toolName) {
         customDataNames: [],
         personalDataNames: [],
         triggerNames: [],
-        planNames: [],
+        workflowNames: [],
         heartbeatNames: [],
       });
 
@@ -303,7 +303,7 @@ export const readFileExecutor = async (args: unknown, _context: ToolContext): Pr
         customDataNames: [],
         personalDataNames: [],
         triggerNames: [],
-        planNames: [],
+        workflowNames: [],
         heartbeatNames: [],
         extensionNames: ['tx_switch_test'],
       });
@@ -339,7 +339,7 @@ export const readFileExecutor = async (args: unknown, _context: ToolContext): Pr
         customDataNames: [],
         personalDataNames: [],
         triggerNames: [],
-        planNames: [],
+        workflowNames: [],
         heartbeatNames: [],
         extensionNames: ['tx_func_test'],
       });
@@ -401,7 +401,7 @@ export const readFileExecutor = async (args: unknown, _context: ToolContext): Pr
         customDataNames: [],
         personalDataNames: [],
         triggerNames: [],
-        planNames: [],
+        workflowNames: [],
         heartbeatNames: [],
       });
       getToolSource('git_status');

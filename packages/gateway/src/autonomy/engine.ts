@@ -11,7 +11,6 @@
 
 import { getEventSystem } from '@ownpilot/core/events';
 import { generateId, getErrorMessage, getLLMRouter } from '@ownpilot/core/services';
-import { getBaseName, desanitizeToolName } from '@ownpilot/core/tools';
 import type {
   IPulseService,
   PulseResult,
@@ -42,6 +41,12 @@ import {
 } from '../config/defaults.js';
 import { validateBody, pulseSettingsSchema } from '../middleware/validation.js';
 import { getLog } from '../services/log.js';
+import {
+  dispatchedCalls,
+  governedCalls,
+  toolArgs,
+  toolBaseName,
+} from '../services/permission/tool-calls.js';
 
 const log = getLog('AutonomyEngine');
 
@@ -107,29 +112,14 @@ const TOOL_PULSE_ACTION: Record<string, string> = {
   archive_memory: 'run_memory_cleanup',
 };
 
-/**
- * Base names of the tools a call actually runs. The chat agent reaches tools through
- * the `use_tool` / `batch_use_tool` meta-tools, so the outer name says nothing.
- */
-export function resolvePulseToolNames(toolCall: { name?: string; arguments?: string }): string[] {
-  const outer = getBaseName(desanitizeToolName(toolCall.name ?? ''));
-  if (outer !== 'use_tool' && outer !== 'batch_use_tool') return [outer];
-  let args: Record<string, unknown>;
-  try {
-    args = JSON.parse(toolCall.arguments || '{}') as Record<string, unknown>;
-  } catch {
-    return [outer];
-  }
-  const inner =
-    outer === 'use_tool'
-      ? [args?.tool_name]
-      : Array.isArray(args?.calls)
-        ? args.calls.map((c) => (c as { tool_name?: unknown } | null)?.tool_name)
-        : [];
-  const names = inner
-    .filter((n): n is string => typeof n === 'string' && n.length > 0)
-    .map((n) => getBaseName(desanitizeToolName(n)));
-  return names.length > 0 ? names : [outer];
+/** Base names of the tools of a call: all it governs, or only those that run now. */
+export function resolvePulseToolNames(
+  toolCall: { name?: string; arguments?: string },
+  callsOf: typeof governedCalls = governedCalls
+): string[] {
+  const name = toolCall.name ?? '';
+  const calls = callsOf(name, toolArgs(toolCall.arguments)) ?? [{ name }];
+  return calls.map((call) => toolBaseName(call.name));
 }
 
 /** Map a tool base name to its pulse action type (unmapped tools keep their name). */
@@ -699,7 +689,7 @@ export class AutonomyEngine implements IPulseService {
           return decision;
         },
         onToolEnd: (tc, res) => {
-          for (const name of resolvePulseToolNames(tc)) {
+          for (const name of resolvePulseToolNames(tc, dispatchedCalls)) {
             toolCalls.push({
               name: toPulseActionType(name),
               arguments: tc.arguments,

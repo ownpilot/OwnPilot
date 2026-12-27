@@ -69,13 +69,13 @@ Examples: "0 8 * * *" (daily 8AM), "0 9 * * 1-5" (weekdays 9AM), "*/15 * * * *" 
       action_type: {
         type: 'string',
         description:
-          'What to do when triggered: chat (send AI prompt), tool (run a tool), notification (log message), goal_check (check stale goals), memory_summary (summarize memories)',
-        enum: ['chat', 'tool', 'notification', 'goal_check', 'memory_summary'],
+          'What to do when triggered: chat (send AI prompt), tool (run a tool), workflow (run a workflow), notification (log message), goal_check (check stale goals), memory_summary (summarize memories)',
+        enum: ['chat', 'tool', 'workflow', 'notification', 'goal_check', 'memory_summary'],
       },
       action_payload: {
         type: 'object',
         description:
-          'Action payload. For chat: {"prompt": "your instruction"}. For tool: {"tool": "tool_name", ...args}. For notification: {"message": "text"}. For goal_check: {"staleDays": 3}. For memory_summary: {}.',
+          'Action payload. For chat: {"prompt": "your instruction"}. For tool: {"tool": "tool_name", ...args}. For workflow: {"workflowId": "id from list_workflows"}. For notification: {"message": "text"}. For goal_check: {"staleDays": 3}. For memory_summary: {}.',
       },
       enabled: {
         type: 'boolean',
@@ -200,7 +200,7 @@ const cronFromNaturalLanguageDef: ToolDefinition = {
       },
       action_type: {
         type: 'string',
-        enum: ['chat', 'tool', 'notification', 'goal_check', 'memory_summary'],
+        enum: ['chat', 'tool', 'workflow', 'notification', 'goal_check', 'memory_summary'],
         description: 'What to do when triggered (default: notification)',
         default: 'notification',
       },
@@ -302,7 +302,7 @@ export async function executeTriggerTool(
           config,
           action: {
             type: args.action_type as
-              'chat' | 'tool' | 'notification' | 'goal_check' | 'memory_summary',
+              'chat' | 'tool' | 'workflow' | 'notification' | 'goal_check' | 'memory_summary',
             payload: (args.action_payload as Record<string, unknown>) ?? {},
           },
           enabled: args.enabled !== false,

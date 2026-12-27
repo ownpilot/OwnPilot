@@ -154,8 +154,8 @@ vi.mock('../../tools/personal-data-tools.js', () => ({
 vi.mock('../../tools/index.js', () => ({
   TRIGGER_TOOLS: [],
   executeTriggerTool: vi.fn(),
-  PLAN_TOOLS: [],
-  executePlanTool: vi.fn(),
+  WORKFLOW_TOOLS: [],
+  executeWorkflowTool: vi.fn(),
   SOUL_COMMUNICATION_TOOLS: [],
   executeSoulCommunicationTool: vi.fn(),
 }));

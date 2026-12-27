@@ -122,7 +122,7 @@ All tools use namespace prefixes. Core tools use \`core.\`:
 - **Contacts**: core.add_contact, core.list_contacts
 - **Bookmarks**: core.add_bookmark, core.list_bookmarks
 - **Custom DB**: core.create_custom_table, core.add_custom_record, core.list_custom_records
-- **Automation**: core.create_trigger, core.list_triggers, core.create_plan, core.execute_plan
+- **Automation**: core.create_trigger, core.list_triggers, core.create_workflow, core.run_workflow
 - **Config**: core.get_config, core.set_config
 
 **Memory protocol**: Always call \`core.search_memories\` before answering personal

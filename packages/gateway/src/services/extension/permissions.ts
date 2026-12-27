@@ -67,15 +67,6 @@ const PERMISSION_TOOL_MAP: Record<SkillPermission, string[]> = {
     'get_trigger',
     'toggle_trigger',
   ],
-  plans: [
-    'create_plan',
-    'update_plan',
-    'delete_plan',
-    'list_plans',
-    'get_plan',
-    'add_plan_step',
-    'update_plan_step',
-  ],
   network: ['http_request', 'fetch_web_page', 'search_web', 'call_json_api'],
   browser: [
     'browse_web',
@@ -179,7 +170,6 @@ export function getPermissionDescription(permission: SkillPermission): string {
     notes: 'Create and manage notes',
     'custom-data': 'Create and manage custom data tables',
     triggers: 'Create and manage automation triggers',
-    plans: 'Create and manage plans',
     network: 'Make HTTP requests to external services',
     browser: 'Control headless browser for web automation',
     config: 'Access configuration settings',

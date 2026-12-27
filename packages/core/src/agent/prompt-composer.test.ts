@@ -376,7 +376,7 @@ describe('PromptComposer', () => {
     });
 
     it('should detect automation tools by base name even with namespace prefix', () => {
-      const tools = [makeTool('core.create_plan', 'Other')];
+      const tools = [makeTool('core.create_workflow', 'Other')];
       const result = composer.compose(baseContext({ tools }));
       expect(result).toContain('## Automation');
     });

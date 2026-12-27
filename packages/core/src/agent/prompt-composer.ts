@@ -155,7 +155,7 @@ The user has provided the following instructions. Always follow them:
 {{contextInfo}}`,
 
   automation: `## Automation
-Create **triggers** (recurring actions) and **plans** (multi-step workflows) via \`search_tools("trigger")\` / \`search_tools("plan")\`.`,
+Create **triggers** (recurring actions) and **workflows** (several steps, which a trigger can run) via \`search_tools("trigger")\` / \`search_tools("workflow")\`.`,
 };
 
 // =============================================================================
@@ -411,7 +411,7 @@ export class PromptComposer {
         return (
           t.category === 'Automation' ||
           baseName.startsWith('create_trigger') ||
-          baseName.startsWith('create_plan')
+          baseName.startsWith('create_workflow')
         );
       });
       if (hasAutomationTools) {

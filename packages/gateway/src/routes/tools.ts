@@ -29,7 +29,7 @@ import { getSharedToolRegistry } from '../services/tool/executor.js';
 import { initToolSourceMappings, getToolSource } from '../services/tool/source.js';
 import {
   TRIGGER_TOOLS,
-  PLAN_TOOLS,
+  WORKFLOW_TOOLS,
   HEARTBEAT_TOOLS,
   EXTENSION_TOOLS,
   SOUL_COMMUNICATION_TOOLS,
@@ -44,7 +44,7 @@ initToolSourceMappings({
   customDataNames: CUSTOM_DATA_TOOLS.map((t) => t.name),
   personalDataNames: PERSONAL_DATA_TOOLS.map((t) => t.name),
   triggerNames: TRIGGER_TOOLS.map((t) => t.name),
-  planNames: PLAN_TOOLS.map((t) => t.name),
+  workflowNames: WORKFLOW_TOOLS.map((t) => t.name),
   heartbeatNames: HEARTBEAT_TOOLS.map((t) => t.name),
   extensionNames: EXTENSION_TOOLS.map((t) => t.name),
   soulCommunicationNames: SOUL_COMMUNICATION_TOOLS.map((t) => t.name),

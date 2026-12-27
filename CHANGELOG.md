@@ -27,6 +27,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- An action that is blocked or needs your approval could be put into a trigger, which ran it later. The check now looks at the tool inside a trigger or a workflow as well, for the chat, Pulse, claws, souls, custom tools and extensions.
+
+### Added
+
+- **The assistant can write and run workflows**: `create_workflow` takes a list of steps (tools, AI, approvals), and `run_workflow` gives back the result of each. You see and change them in the editor. A trigger can run a workflow on a schedule. The tools for plans are gone; workflows do the same and more.
+
 ### Changed
 
 - **PostgreSQL 18** is the database of the compose files and the setup scripts. An existing database has to be moved once; until then PostgreSQL 18 refuses to start and leaves the data alone. `docker-compose.upgrade.yml` does it and keeps the old data: see [From PostgreSQL 16 to 18](docs/DATABASE.md#113-from-postgresql-16-to-18). A PostgreSQL of your own can stay at 16.

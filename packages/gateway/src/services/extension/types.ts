@@ -112,7 +112,6 @@ export type SkillPermission =
   | 'notes'
   | 'custom-data'
   | 'triggers'
-  | 'plans'
   | 'network'
   | 'browser'
   | 'config'

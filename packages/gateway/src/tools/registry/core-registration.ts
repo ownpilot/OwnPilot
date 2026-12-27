@@ -34,8 +34,8 @@ import {
 import {
   TRIGGER_TOOLS,
   executeTriggerTool,
-  PLAN_TOOLS,
-  executePlanTool,
+  WORKFLOW_TOOLS,
+  executeWorkflowTool,
   HEARTBEAT_TOOLS,
   executeHeartbeatTool,
   EXTENSION_TOOLS,
@@ -92,7 +92,7 @@ const SKILL_READ_TOOLS = new Set([
 
 /**
  * Register all gateway domain tools (memory, goals, custom data, personal data,
- * config, triggers, plans) on the given ToolRegistry.
+ * config, triggers, workflows) on the given ToolRegistry.
  */
 export function registerGatewayTools(tools: ToolRegistry, userId: string): void {
   const groups: ToolGroup[] = [
@@ -110,7 +110,7 @@ export function registerGatewayTools(tools: ToolRegistry, userId: string): void 
     },
     { definitions: CONFIG_TOOLS, executor: executeConfigTool as ToolExecutor, needsUserId: false },
     { definitions: TRIGGER_TOOLS, executor: executeTriggerTool, needsUserId: true },
-    { definitions: PLAN_TOOLS, executor: executePlanTool, needsUserId: true },
+    { definitions: WORKFLOW_TOOLS, executor: executeWorkflowTool, needsUserId: true },
     { definitions: HEARTBEAT_TOOLS, executor: executeHeartbeatTool, needsUserId: true },
     { definitions: EXTENSION_TOOLS, executor: executeExtensionTool, needsUserId: true },
     {

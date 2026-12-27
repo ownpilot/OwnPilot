@@ -65,13 +65,13 @@ const mocks = vi.hoisted(() => {
     description: 'List triggers',
     parameters: { type: 'object' as const, properties: {} },
   };
-  const planToolDef1 = {
-    name: 'create_plan',
+  const workflowToolDef1 = {
+    name: 'create_workflow',
     description: 'Create a plan',
     parameters: { type: 'object' as const, properties: {} },
   };
-  const planToolDef2 = {
-    name: 'execute_plan',
+  const workflowToolDef2 = {
+    name: 'run_workflow',
     description: 'Execute a plan',
     parameters: { type: 'object' as const, properties: {} },
   };
@@ -99,7 +99,7 @@ const mocks = vi.hoisted(() => {
   const executeCustomDataTool = vi.fn();
   const executePersonalDataTool = vi.fn();
   const executeTriggerTool = vi.fn();
-  const executePlanTool = vi.fn();
+  const executeWorkflowTool = vi.fn();
   const executeHeartbeatTool = vi.fn();
   const executeExtensionTool = vi.fn();
   const executeConfigTool = vi.fn();
@@ -111,7 +111,7 @@ const mocks = vi.hoisted(() => {
     CUSTOM_DATA_TOOLS: [customDataToolDef],
     PERSONAL_DATA_TOOLS: [personalDataToolDef],
     TRIGGER_TOOLS: [triggerToolDef1, triggerToolDef2],
-    PLAN_TOOLS: [planToolDef1, planToolDef2],
+    WORKFLOW_TOOLS: [workflowToolDef1, workflowToolDef2],
     HEARTBEAT_TOOLS: [heartbeatToolDef],
     EXTENSION_TOOLS: [extensionToolDef],
     CONFIG_TOOLS: [configToolDef],
@@ -124,8 +124,8 @@ const mocks = vi.hoisted(() => {
     personalDataToolDef,
     triggerToolDef1,
     triggerToolDef2,
-    planToolDef1,
-    planToolDef2,
+    workflowToolDef1,
+    workflowToolDef2,
     heartbeatToolDef,
     extensionToolDef,
     configToolDef,
@@ -135,7 +135,7 @@ const mocks = vi.hoisted(() => {
     executeCustomDataTool,
     executePersonalDataTool,
     executeTriggerTool,
-    executePlanTool,
+    executeWorkflowTool,
     executeHeartbeatTool,
     executeExtensionTool,
     executeConfigTool,
@@ -173,8 +173,8 @@ vi.mock('../../tools/personal-data-tools.js', () => ({
 vi.mock('../../tools/index.js', () => ({
   TRIGGER_TOOLS: mocks.TRIGGER_TOOLS,
   executeTriggerTool: mocks.executeTriggerTool,
-  PLAN_TOOLS: mocks.PLAN_TOOLS,
-  executePlanTool: mocks.executePlanTool,
+  WORKFLOW_TOOLS: mocks.WORKFLOW_TOOLS,
+  executeWorkflowTool: mocks.executeWorkflowTool,
   HEARTBEAT_TOOLS: mocks.HEARTBEAT_TOOLS,
   executeHeartbeatTool: mocks.executeHeartbeatTool,
   EXTENSION_TOOLS: mocks.EXTENSION_TOOLS,
@@ -198,7 +198,7 @@ import {
   createCustomDataToolProvider,
   createPersonalDataToolProvider,
   createTriggerToolProvider,
-  createPlanToolProvider,
+  createWorkflowToolProvider,
   createConfigToolProvider,
   createHeartbeatToolProvider,
   createExtensionToolProvider,
@@ -220,7 +220,7 @@ beforeEach(() => {
   mocks.executeCustomDataTool.mockResolvedValue(defaultSuccess);
   mocks.executePersonalDataTool.mockResolvedValue(defaultSuccess);
   mocks.executeTriggerTool.mockResolvedValue(defaultSuccess);
-  mocks.executePlanTool.mockResolvedValue(defaultSuccess);
+  mocks.executeWorkflowTool.mockResolvedValue(defaultSuccess);
   mocks.executeHeartbeatTool.mockResolvedValue(defaultSuccess);
   mocks.executeExtensionTool.mockResolvedValue(defaultSuccess);
   mocks.executeConfigTool.mockResolvedValue(defaultSuccess);
@@ -507,7 +507,7 @@ describe('createMemoryToolProvider', () => {
     expect(mocks.executeCustomDataTool).not.toHaveBeenCalled();
     expect(mocks.executePersonalDataTool).not.toHaveBeenCalled();
     expect(mocks.executeTriggerTool).not.toHaveBeenCalled();
-    expect(mocks.executePlanTool).not.toHaveBeenCalled();
+    expect(mocks.executeWorkflowTool).not.toHaveBeenCalled();
   });
 
   it('passes the userId from the factory argument to every tool executor', async () => {
@@ -790,7 +790,7 @@ describe('createTriggerToolProvider', () => {
     expect(mocks.executeGoalTool).not.toHaveBeenCalled();
     expect(mocks.executeCustomDataTool).not.toHaveBeenCalled();
     expect(mocks.executePersonalDataTool).not.toHaveBeenCalled();
-    expect(mocks.executePlanTool).not.toHaveBeenCalled();
+    expect(mocks.executeWorkflowTool).not.toHaveBeenCalled();
   });
 
   it('returns JSON-stringified object result on success', async () => {
@@ -825,42 +825,46 @@ describe('createTriggerToolProvider', () => {
 });
 
 // ===========================================================================
-// 7. createPlanToolProvider
+// 7. createWorkflowToolProvider
 // ===========================================================================
 
-describe('createPlanToolProvider', () => {
-  it('returns a provider with name "plan"', () => {
-    expect(createPlanToolProvider().name).toBe('plan');
+describe('createWorkflowToolProvider', () => {
+  it('returns a provider with name "workflow"', () => {
+    expect(createWorkflowToolProvider().name).toBe('workflow');
   });
 
-  it('getTools returns the same number of entries as PLAN_TOOLS', () => {
-    expect(createPlanToolProvider().getTools()).toHaveLength(mocks.PLAN_TOOLS.length);
+  it('getTools returns the same number of entries as WORKFLOW_TOOLS', () => {
+    expect(createWorkflowToolProvider().getTools()).toHaveLength(mocks.WORKFLOW_TOOLS.length);
   });
 
-  it('first tool definition matches first PLAN_TOOL definition', () => {
-    const [first] = createPlanToolProvider().getTools();
-    expect(first!.definition).toBe(mocks.planToolDef1);
+  it('first tool definition matches first WORKFLOW_TOOL definition', () => {
+    const [first] = createWorkflowToolProvider().getTools();
+    expect(first!.definition).toBe(mocks.workflowToolDef1);
   });
 
-  it('second tool definition matches second PLAN_TOOL definition', () => {
-    const tools = createPlanToolProvider().getTools();
-    expect(tools[1]!.definition).toBe(mocks.planToolDef2);
+  it('second tool definition matches second WORKFLOW_TOOL definition', () => {
+    const tools = createWorkflowToolProvider().getTools();
+    expect(tools[1]!.definition).toBe(mocks.workflowToolDef2);
   });
 
-  it('executor calls executePlanTool', async () => {
-    const [tool] = createPlanToolProvider().getTools();
+  it('executor calls executeWorkflowTool', async () => {
+    const [tool] = createWorkflowToolProvider().getTools();
     await tool!.executor({});
-    expect(mocks.executePlanTool).toHaveBeenCalledTimes(1);
+    expect(mocks.executeWorkflowTool).toHaveBeenCalledTimes(1);
   });
 
   it('passes undefined as userId since factory has no userId param', async () => {
-    const [tool] = createPlanToolProvider().getTools();
+    const [tool] = createWorkflowToolProvider().getTools();
     await tool!.executor({});
-    expect(mocks.executePlanTool).toHaveBeenCalledWith(mocks.planToolDef1.name, {}, undefined);
+    expect(mocks.executeWorkflowTool).toHaveBeenCalledWith(
+      mocks.workflowToolDef1.name,
+      {},
+      undefined
+    );
   });
 
   it('does not call executeMemoryTool, executeTriggerTool, etc.', async () => {
-    const [tool] = createPlanToolProvider().getTools();
+    const [tool] = createWorkflowToolProvider().getTools();
     await tool!.executor({});
     expect(mocks.executeMemoryTool).not.toHaveBeenCalled();
     expect(mocks.executeGoalTool).not.toHaveBeenCalled();
@@ -871,45 +875,45 @@ describe('createPlanToolProvider', () => {
 
   it('returns JSON-stringified object result on success', async () => {
     const data = { planId: 'xyz', steps: ['step1', 'step2'] };
-    mocks.executePlanTool.mockResolvedValueOnce({ success: true, result: data });
-    const [tool] = createPlanToolProvider().getTools();
+    mocks.executeWorkflowTool.mockResolvedValueOnce({ success: true, result: data });
+    const [tool] = createWorkflowToolProvider().getTools();
     const out = await tool!.executor({});
     expect(out.content).toBe(JSON.stringify(data, null, 2));
   });
 
   it('returns string result directly on success', async () => {
-    mocks.executePlanTool.mockResolvedValueOnce({ success: true, result: 'Plan created.' });
-    const [tool] = createPlanToolProvider().getTools();
+    mocks.executeWorkflowTool.mockResolvedValueOnce({ success: true, result: 'Plan created.' });
+    const [tool] = createWorkflowToolProvider().getTools();
     const out = await tool!.executor({});
     expect(out.content).toBe('Plan created.');
   });
 
   it('returns isError true on plan executor failure', async () => {
-    mocks.executePlanTool.mockResolvedValueOnce({ success: false, error: 'plan error' });
-    const [tool] = createPlanToolProvider().getTools();
+    mocks.executeWorkflowTool.mockResolvedValueOnce({ success: false, error: 'plan error' });
+    const [tool] = createWorkflowToolProvider().getTools();
     const out = await tool!.executor({});
     expect(out.isError).toBe(true);
     expect(out.content).toBe('plan error');
   });
 
   it('returns "Unknown error" when plan failure has no message', async () => {
-    mocks.executePlanTool.mockResolvedValueOnce({ success: false });
-    const [tool] = createPlanToolProvider().getTools();
+    mocks.executeWorkflowTool.mockResolvedValueOnce({ success: false });
+    const [tool] = createWorkflowToolProvider().getTools();
     const out = await tool!.executor({});
     expect(out.content).toBe('Unknown error');
   });
 
   it('uses correct toolName for the second plan tool', async () => {
-    const tools = createPlanToolProvider().getTools();
+    const tools = createWorkflowToolProvider().getTools();
     await tools[1]!.executor({});
     // The third argument is undefined (no userId) — expect.anything() does not match undefined
     // so we assert the toolName directly via the first call argument.
-    const [calledName] = mocks.executePlanTool.mock.calls[0]!;
-    expect(calledName).toBe(mocks.planToolDef2.name);
+    const [calledName] = mocks.executeWorkflowTool.mock.calls[0]!;
+    expect(calledName).toBe(mocks.workflowToolDef2.name);
   });
 
   it('multiple calls to getTools() return fresh arrays', () => {
-    const provider = createPlanToolProvider();
+    const provider = createWorkflowToolProvider();
     expect(provider.getTools()).not.toBe(provider.getTools());
   });
 });
@@ -958,7 +962,7 @@ describe('cross-provider isolation', () => {
       createCustomDataToolProvider().name,
       createPersonalDataToolProvider().name,
       createTriggerToolProvider().name,
-      createPlanToolProvider().name,
+      createWorkflowToolProvider().name,
       createConfigToolProvider().name,
       createHeartbeatToolProvider('u').name,
       createExtensionToolProvider('u').name,
@@ -974,7 +978,7 @@ describe('cross-provider isolation', () => {
       createCustomDataToolProvider().getTools(),
       createPersonalDataToolProvider().getTools(),
       createTriggerToolProvider().getTools(),
-      createPlanToolProvider().getTools(),
+      createWorkflowToolProvider().getTools(),
       createConfigToolProvider().getTools(),
       createHeartbeatToolProvider('u').getTools(),
       createExtensionToolProvider('u').getTools(),
@@ -992,7 +996,7 @@ describe('cross-provider isolation', () => {
       ...createCustomDataToolProvider().getTools(),
       ...createPersonalDataToolProvider().getTools(),
       ...createTriggerToolProvider().getTools(),
-      ...createPlanToolProvider().getTools(),
+      ...createWorkflowToolProvider().getTools(),
       ...createConfigToolProvider().getTools(),
       ...createHeartbeatToolProvider('u').getTools(),
       ...createExtensionToolProvider('u').getTools(),
@@ -1011,7 +1015,7 @@ describe('cross-provider isolation', () => {
       ...createCustomDataToolProvider().getTools(),
       ...createPersonalDataToolProvider().getTools(),
       ...createTriggerToolProvider().getTools(),
-      ...createPlanToolProvider().getTools(),
+      ...createWorkflowToolProvider().getTools(),
       ...createConfigToolProvider().getTools(),
       ...createHeartbeatToolProvider('u').getTools(),
       ...createExtensionToolProvider('u').getTools(),
@@ -1036,8 +1040,8 @@ describe('cross-provider isolation', () => {
 
 describe('async executor behaviour', () => {
   it('resolves even when executor is awaited and success is true', async () => {
-    mocks.executePlanTool.mockResolvedValueOnce({ success: true, result: 'done' });
-    const [tool] = createPlanToolProvider().getTools();
+    mocks.executeWorkflowTool.mockResolvedValueOnce({ success: true, result: 'done' });
+    const [tool] = createWorkflowToolProvider().getTools();
     await expect(tool!.executor({})).resolves.toMatchObject({ content: 'done' });
   });
 

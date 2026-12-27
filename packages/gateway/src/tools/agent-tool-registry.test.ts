@@ -145,8 +145,8 @@ vi.mock('../db/repositories/custom/tools.js', () => ({
 vi.mock('./index.js', () => ({
   TRIGGER_TOOLS: [],
   executeTriggerTool: vi.fn(),
-  PLAN_TOOLS: [],
-  executePlanTool: vi.fn(),
+  WORKFLOW_TOOLS: [],
+  executeWorkflowTool: vi.fn(),
   HEARTBEAT_TOOLS: [],
   executeHeartbeatTool: vi.fn(),
   EXTENSION_TOOLS: [],

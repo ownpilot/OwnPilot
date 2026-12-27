@@ -54,6 +54,10 @@ const BLOCKED_CALLABLE_TOOLS = new Set([
   'create_tool',
   'delete_custom_tool',
   'toggle_custom_tool',
+  // The steps of a workflow run later, with the rights of the user.
+  'create_workflow',
+  'run_workflow',
+  'delete_workflow',
   // Defense-in-depth: `calculate` once shipped a vm-based evaluator; keep it on
   // the hard-block list so a future regression cannot re-introduce a sandbox
   // escape via the `utils.callTool` path.
@@ -113,6 +117,9 @@ export function readsFromWeb(toolName: string, args: Record<string, unknown> | u
   return typeof source === 'string' && /^\s*https?:/i.test(source);
 }
 
+/** Tools whose trigger can run another tool. */
+const TRIGGER_CREATORS = new Set(['create_trigger', 'cron_from_natural_language']);
+
 /**
  * Verb prefixes that denote read-only / inspection tools. In strict mode these
  * remain callable without a declared permission; everything else (mutation,
@@ -168,6 +175,18 @@ export function isToolCallAllowed(
       allowed: false,
       reason: `Tool '${toolName}' is blocked for security — custom tools cannot invoke code execution, file mutation, email, or git tools`,
     };
+  }
+
+  // A trigger runs its tool later, without this check.
+  if (TRIGGER_CREATORS.has(baseName)) {
+    const payload = opts?.args?.action_payload as { tool?: unknown } | undefined;
+    const action = opts?.args?.action_type;
+    if (action === 'workflow') return isToolCallAllowed('run_workflow', permissions, opts);
+    if (action === 'tool' && typeof payload?.tool === 'string') {
+      const { tool, ...args } = payload;
+      const inner = isToolCallAllowed(tool, permissions, { ...opts, args });
+      if (!inner.allowed) return inner;
+    }
   }
 
   // Permission-gated

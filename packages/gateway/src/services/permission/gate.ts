@@ -34,16 +34,9 @@ import {
   hasToolService,
 } from '@ownpilot/core/services';
 import { AI_META_TOOL_NAMES } from '../../config/defaults.js';
-import { resolveToolAlias } from '../../tools/registry/aliases.js';
+import { governedCalls, toolBaseName, toolSpellings, type DispatchedCall } from './tool-calls.js';
 
 const log = getLog('PermissionGate');
-
-/**
- * Meta-tools that run another tool by name (tools/registry/meta-executors.ts).
- * The inner dispatch goes straight to the registry and never comes back
- * through this gate, so the gate must authorize the dispatched tools itself.
- */
-const META_DISPATCH_TOOLS = new Set<string>(['use_tool', 'batch_use_tool']);
 
 const META_TOOL_NAMES = new Set<string>(AI_META_TOOL_NAMES);
 
@@ -113,12 +106,6 @@ export function spellingsToAllow(toolName: string, alias: string | null): string
 // nothing intercepted a tool call to enforce them. These pure helpers inspect
 // the tool name + arguments and are exported for direct unit testing.
 // ============================================================================
-
-/** Base (un-namespaced) name of a tool id, e.g. `core.delete_file` -> `delete_file`. */
-function toolBaseName(tool: string): string {
-  const idx = tool.lastIndexOf('.');
-  return idx >= 0 ? tool.slice(idx + 1) : tool;
-}
 
 /** Tools whose effect is always irreversible / outbound regardless of args. */
 const ALWAYS_DESTRUCTIVE_TOOLS = new Set<string>([
@@ -495,56 +482,33 @@ export class DefaultPermissionGate implements IPermissionGate {
       if (decision.type !== 'allow') return decision;
     }
 
-    // 5. Meta-tool dispatch — authorize every tool the meta-tool will run.
-    if (META_DISPATCH_TOOLS.has(toolBaseName(tool))) {
-      return this.checkDispatched(request);
-    }
+    // 5. The tools that the call runs or stores for later.
+    const calls = governedCalls(tool, context.args);
+    if (!calls) return { type: 'deny', reason: `${tool} call has no verifiable target tool` };
+    const others = calls.filter((call) => call.name !== tool || call.args !== context.args);
+    if (others.length > 0) return this.checkCalls(others, request);
 
     return { type: 'allow' };
   }
 
   /**
-   * Check the tools a `use_tool` / `batch_use_tool` call dispatches, under the
-   * same context with the inner arguments. The executor rewrites an unknown
-   * name through the alias map, so both spellings are checked. Any deny wins,
-   * then any require_approval.
+   * Checks each call under the same context with its own arguments. The executor rewrites an
+   * unknown name through the alias map, so both spellings are checked. Any deny wins, then any
+   * require_approval.
    */
-  private async checkDispatched(request: PermissionRequest): Promise<PermissionDecision> {
-    const args = request.context?.args;
-    const calls: unknown[] | null =
-      toolBaseName(request.tool) === 'use_tool'
-        ? [args]
-        : Array.isArray(args?.calls)
-          ? (args.calls as unknown[])
-          : null;
-    if (!calls || calls.length === 0) {
-      return { type: 'deny', reason: `${request.tool} call has no verifiable target tool` };
-    }
-
+  private async checkCalls(
+    calls: DispatchedCall[],
+    request: PermissionRequest
+  ): Promise<PermissionDecision> {
     let pending: PermissionDecision | null = null;
     for (const call of calls) {
-      const c = (call ?? {}) as { tool_name?: unknown; arguments?: unknown };
-      if (typeof c.tool_name !== 'string' || !c.tool_name) {
-        return { type: 'deny', reason: `${request.tool} call has no verifiable target tool` };
-      }
-      const innerArgs =
-        c.arguments && typeof c.arguments === 'object' && !Array.isArray(c.arguments)
-          ? (c.arguments as Record<string, unknown>)
-          : undefined;
-      const alias = resolveToolAlias(c.tool_name);
-      const names = alias ? [c.tool_name, alias] : [c.tool_name];
-      if (names.some((name) => META_DISPATCH_TOOLS.has(toolBaseName(name)))) {
-        return {
-          type: 'deny',
-          reason: `${c.tool_name} cannot be dispatched through ${request.tool}`,
-        };
-      }
+      const names = toolSpellings(call.name);
       // The allowlist must admit the spelling the executor will run (see
       // spellingsToAllow). Every other filter applies to both spellings; a
       // deny on either wins.
       const allowedTools = request.context?.allowedTools;
       if (allowedTools && allowedTools.length > 0) {
-        const unlisted = spellingsToAllow(c.tool_name, alias).find(
+        const unlisted = spellingsToAllow(call.name, names[1] ?? null).find(
           (name) => !allowedTools.some((t) => toolBaseName(t) === toolBaseName(name))
         );
         if (unlisted) {
@@ -555,7 +519,7 @@ export class DefaultPermissionGate implements IPermissionGate {
         const decision = await this.check({
           ...request,
           tool: name,
-          context: { ...request.context, args: innerArgs, allowedTools: undefined },
+          context: { ...request.context, args: call.args, allowedTools: undefined },
         });
         if (decision.type === 'deny') return decision;
         if (decision.type === 'require_approval') pending ??= decision;

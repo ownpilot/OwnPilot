@@ -17,7 +17,7 @@ import {
   createCustomDataToolProvider,
   createPersonalDataToolProvider,
   createTriggerToolProvider,
-  createPlanToolProvider,
+  createWorkflowToolProvider,
 } from '../services/tool-providers/index.js';
 
 /**
@@ -49,7 +49,7 @@ export function buildGatewayPlugin(userId = 'default'): {
     createCustomDataToolProvider(),
     createPersonalDataToolProvider(),
     createTriggerToolProvider(),
-    createPlanToolProvider(),
+    createWorkflowToolProvider(),
   ];
 
   for (const provider of providers) {

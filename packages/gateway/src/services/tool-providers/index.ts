@@ -22,8 +22,8 @@ import {
 import {
   TRIGGER_TOOLS,
   executeTriggerTool,
-  PLAN_TOOLS,
-  executePlanTool,
+  WORKFLOW_TOOLS,
+  executeWorkflowTool,
   HEARTBEAT_TOOLS,
   executeHeartbeatTool,
   EXTENSION_TOOLS,
@@ -197,15 +197,15 @@ export function createTriggerToolProvider(): ToolProvider {
 }
 
 /**
- * Create a provider for plan tools
+ * Create a provider for workflow tools
  */
-export function createPlanToolProvider(): ToolProvider {
+export function createWorkflowToolProvider(): ToolProvider {
   return {
-    name: 'plan',
+    name: 'workflow',
     getTools: () =>
-      PLAN_TOOLS.map((def) => ({
+      WORKFLOW_TOOLS.map((def) => ({
         definition: def,
-        executor: wrapGatewayExecutor(def, executePlanTool),
+        executor: wrapGatewayExecutor(def, executeWorkflowTool),
       })),
   };
 }

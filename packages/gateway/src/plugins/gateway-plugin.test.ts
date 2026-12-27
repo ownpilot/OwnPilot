@@ -14,7 +14,7 @@ const {
   mockCustomDataTools,
   mockPersonalDataTools,
   mockTriggerTools,
-  mockPlanTools,
+  mockWorkflowTools,
 } = vi.hoisted(() => {
   const makeTool = (name: string) => ({
     definition: {
@@ -30,7 +30,7 @@ const {
     mockCustomDataTools: [makeTool('query_custom_data')],
     mockPersonalDataTools: [makeTool('get_personal_data')],
     mockTriggerTools: [makeTool('create_trigger')],
-    mockPlanTools: [makeTool('create_plan')],
+    mockWorkflowTools: [makeTool('create_workflow')],
   };
 });
 
@@ -40,7 +40,7 @@ vi.mock('../services/tool-providers/index.js', () => ({
   createCustomDataToolProvider: vi.fn(() => ({ getTools: vi.fn(() => mockCustomDataTools) })),
   createPersonalDataToolProvider: vi.fn(() => ({ getTools: vi.fn(() => mockPersonalDataTools) })),
   createTriggerToolProvider: vi.fn(() => ({ getTools: vi.fn(() => mockTriggerTools) })),
-  createPlanToolProvider: vi.fn(() => ({ getTools: vi.fn(() => mockPlanTools) })),
+  createWorkflowToolProvider: vi.fn(() => ({ getTools: vi.fn(() => mockWorkflowTools) })),
 }));
 
 import { buildGatewayPlugin } from './gateway-plugin.js';
@@ -107,7 +107,7 @@ describe('buildGatewayPlugin', () => {
     expect(mockCustomDataTools[0].definition.name).toBe('query_custom_data');
     expect(mockPersonalDataTools[0].definition.name).toBe('get_personal_data');
     expect(mockTriggerTools[0].definition.name).toBe('create_trigger');
-    expect(mockPlanTools[0].definition.name).toBe('create_plan');
+    expect(mockWorkflowTools[0].definition.name).toBe('create_workflow');
   });
 
   it('has description that mentions gateway tools', () => {

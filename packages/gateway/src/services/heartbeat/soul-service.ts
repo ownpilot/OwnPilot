@@ -52,7 +52,7 @@ import { HeartbeatCircuitBreaker, HeartbeatMetricsCollector } from '@ownpilot/co
 import type { BudgetForecaster } from '@ownpilot/core/agent';
 import { HEARTBEAT_CREW_CONTEXT_CACHE_TTL_MS, AI_META_TOOL_NAMES } from '../../config/defaults.js';
 import { TTLCache } from '../../utils/ttl-cache.js';
-import { resolveToolAlias } from '../../tools/registry/aliases.js';
+import { governedCalls, toolBaseName, toolSpellings } from '../permission/tool-calls.js';
 import { spellingsToAllow } from '../permission/gate.js';
 
 const log = getLog('SoulHeartbeatService');
@@ -99,58 +99,30 @@ const SOUL_ACTION_CATEGORY_MATCHERS: Record<string, (toolBase: string) => boolea
 /** Tools that send or destroy mail. */
 const MAIL_ACTION_TOOLS = new Set(['send_email', 'reply_email', 'delete_email']);
 
-function soulActionBaseName(name: string): string {
-  return name.includes('.') ? name.slice(name.lastIndexOf('.') + 1) : name;
-}
-
 /** Whether a tool is governed by any of the given soul autonomy actions. */
 function toolMatchesSoulActions(toolName: string, actions: string[]): boolean {
-  const toolBase = soulActionBaseName(toolName);
+  const toolBase = toolBaseName(toolName);
   for (const action of actions) {
-    if (soulActionBaseName(action) === toolBase) return true;
+    if (toolBaseName(action) === toolBase) return true;
     const matcher = SOUL_ACTION_CATEGORY_MATCHERS[action];
     if (matcher && matcher(toolBase)) return true;
   }
   return false;
 }
 
-/** Meta-tools that run another tool named in their arguments. */
-const META_DISPATCH_TOOL_NAMES = new Set<string>(['use_tool', 'batch_use_tool']);
-
 /**
- * The tools a call will actually run, i.e. what the soul action lists must judge:
- * one entry per tool run, listing its possible spellings. Heartbeat agents expose
- * only the meta-tools, so real work arrives as use_tool / batch_use_tool: judge
- * the dispatched tool_name(s), plus their alias spelling (the dispatcher rewrites
- * an unknown name through resolveToolAlias). Other meta-tools (search_tools /
- * get_tool_help) govern nothing. Returns null for a dispatch with no verifiable
- * target or a nested dispatch (refused).
+ * The tools that the soul action lists must judge: one entry per tool, with its possible
+ * spellings. The meta-tools themselves govern nothing. Null when a call names no tool.
  */
 function soulGovernedTools(
   toolName: string,
   args: Record<string, unknown> | undefined
 ): string[][] | null {
-  const base = soulActionBaseName(toolName);
-  if (!META_DISPATCH_TOOL_NAMES.has(base)) {
-    return META_TOOL_BASE_NAMES.has(base) ? [] : [[toolName]];
-  }
-  const calls: unknown[] | null =
-    base === 'use_tool' ? [args] : Array.isArray(args?.calls) ? (args.calls as unknown[]) : null;
-  if (!calls || calls.length === 0) return null;
-
-  const governed: string[][] = [];
-  for (const call of calls) {
-    const inner =
-      call && typeof call === 'object' ? (call as { tool_name?: unknown }).tool_name : undefined;
-    if (typeof inner !== 'string' || !inner) return null;
-    const alias = resolveToolAlias(inner);
-    const spellings = alias ? [inner, alias] : [inner];
-    if (spellings.some((n) => META_DISPATCH_TOOL_NAMES.has(soulActionBaseName(n)))) return null;
-    if (!spellings.some((n) => META_TOOL_BASE_NAMES.has(soulActionBaseName(n)))) {
-      governed.push(spellings);
-    }
-  }
-  return governed;
+  const calls = governedCalls(toolName, args);
+  if (!calls) return null;
+  return calls
+    .map((call) => toolSpellings(call.name))
+    .filter((names) => !names.some((name) => META_TOOL_BASE_NAMES.has(toolBaseName(name))));
 }
 
 function truncate(value: string, max: number): string {
@@ -679,7 +651,7 @@ class SoulHeartbeatService {
                     // runs may touch it only when the soul allows it by name.
                     const unlistedMail = spellings.find(
                       (n) =>
-                        MAIL_ACTION_TOOLS.has(soulActionBaseName(n)) &&
+                        MAIL_ACTION_TOOLS.has(toolBaseName(n)) &&
                         !toolMatchesSoulActions(n, soulAllowedActions)
                     );
                     if (unlistedMail) {
