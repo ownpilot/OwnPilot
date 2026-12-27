@@ -1,0 +1,40 @@
+# Moves the database from PostgreSQL 16 to 18. The old data stays in the volume.
+#
+# 1. Find the volume:      docker volume ls
+# 2. Put it into .env:     POSTGRES_UPGRADE_VOLUME=ownpilot_postgres-data
+# 3. Stop the database:    docker compose --profile postgres stop
+#                          (from source: docker compose -f docker-compose.db.yml stop)
+# 4. Move the data:        docker compose -f docker-compose.upgrade.yml up
+#    It must end with "The database is on PostgreSQL 18 now".
+# 5. Start as always, with the new compose file.
+#
+# How to go back, and how to delete the old data: docs/DATABASE.md
+name: ownpilot-postgres-upgrade
+
+services:
+  save:
+    image: pgvector/pgvector:pg16
+    user: postgres
+    network_mode: none
+    entrypoint: ['bash', '/upgrade/save.sh']
+    environment: &database
+      POSTGRES_USER: ${POSTGRES_USER:-ownpilot}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ownpilot_secret}
+    volumes: &volumes
+      - ./scripts/postgres-upgrade:/upgrade:ro
+      - data:/volume
+
+  upgrade:
+    image: pgvector/pgvector:pg18
+    network_mode: none
+    entrypoint: ['bash', '/upgrade/upgrade.sh']
+    environment: *database
+    volumes: *volumes
+    depends_on:
+      save:
+        condition: service_completed_successfully
+
+volumes:
+  data:
+    external: true
+    name: ${POSTGRES_UPGRADE_VOLUME:?Set it to the volume of the database, see "docker volume ls"}

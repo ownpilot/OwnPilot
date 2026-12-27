@@ -162,9 +162,9 @@ docker run -d \
   -e POSTGRES_USER=ownpilot \
   -e POSTGRES_PASSWORD=ownpilot_secret \
   -e POSTGRES_DB=ownpilot \
-  -p 25432:5432 \
-  -v ownpilot-postgres-data:/var/lib/postgresql/data \
-  pgvector/pgvector:pg16
+  -p 127.0.0.1:25432:5432 \
+  -v ownpilot-postgres-data:/var/lib/postgresql \
+  pgvector/pgvector:pg18
 ```
 
 Wait for PostgreSQL to be ready (usually 5-10 seconds):

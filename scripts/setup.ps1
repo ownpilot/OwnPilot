@@ -199,9 +199,9 @@ function Start-Postgres {
             -e POSTGRES_USER=$POSTGRES_USER `
             -e POSTGRES_PASSWORD=$POSTGRES_PASSWORD `
             -e POSTGRES_DB=$POSTGRES_DB `
-            -p "${POSTGRES_PORT}:5432" `
-            -v ownpilot-postgres-data:/var/lib/postgresql/data `
-            pgvector/pgvector:pgvector:pg16
+            -p "127.0.0.1:${POSTGRES_PORT}:5432" `
+            -v ownpilot-postgres-data:/var/lib/postgresql `
+            pgvector/pgvector:pg18
 
         # Wait for PostgreSQL to be ready
         Write-Info "Waiting for PostgreSQL to be ready..."

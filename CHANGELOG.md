@@ -25,6 +25,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **False positive resolved**: The flagged "4 eval() calls in production" were all `page.$eval()` (Puppeteer DOM API) — not JavaScript's `eval()`. All real eval() usage is correctly blocked by the security layer.
 
+## [Unreleased]
+
+### Changed
+
+- **PostgreSQL 18** is the database of the compose files and the setup scripts. An existing database has to be moved once; until then PostgreSQL 18 refuses to start and leaves the data alone. `docker-compose.upgrade.yml` does it and keeps the old data: see [From PostgreSQL 16 to 18](docs/DATABASE.md#113-from-postgresql-16-to-18). A PostgreSQL of your own can stay at 16.
+
+### Fixed
+
+- `scripts/setup.ps1` named an image that does not exist, so it could not create the database.
+- The setup scripts opened the database to the whole network, with a password that everybody can read in this repository. It listens on this computer only. A container that exists already keeps its port: remove it and run the script again.
+
 ## [0.9.0] - 2026-12-27
 
 ### Security

@@ -152,7 +152,7 @@ docker run -d --name test-db -p 35432:5432 \
   -e POSTGRES_PASSWORD=testpass \
   -e POSTGRES_DB=testdb \
   -v "$(pwd)/packages/gateway/src/db/migrations/postgres:/docker-entrypoint-initdb.d" \
-  pgvector/pgvector:pg16
+  pgvector/pgvector:pg18
 ```
 
 ## Conventions

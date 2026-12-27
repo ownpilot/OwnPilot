@@ -2097,7 +2097,7 @@ Top: E2E (Playwright)
   └── WIRING NEEDED: add Playwright to CI (GitHub Actions step)
 
 Middle: Integration
-  └── Route + DB + Service stack against real Postgres (pg15, pg16 in CI matrix)
+  └── Route + DB + Service stack against real Postgres (pg16 and pg18 in CI)
   └── Transaction boundary tests (partial failure scenarios)
   └── Partial coverage: SQL pattern tests exist; mocked adapter pattern dominates
 

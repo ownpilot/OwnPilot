@@ -1,7 +1,7 @@
 services:
   # PostgreSQL Database
   postgres:
-    image: pgvector/pgvector:pg16
+    image: pgvector/pgvector:pg18
     container_name: ownpilot-postgres
     restart: unless-stopped
     ports:
@@ -14,7 +14,8 @@ services:
       - POSTGRES_DB=${POSTGRES_DB:-ownpilot}
     # The gateway creates the tables when it starts.
     volumes:
-      - postgres-data:/var/lib/postgresql/data
+      # A volume of PostgreSQL 16 does not start with 18: see docker-compose.upgrade.yml
+      - postgres-data:/var/lib/postgresql
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-ownpilot} -d ${POSTGRES_DB:-ownpilot}']
       interval: 10s

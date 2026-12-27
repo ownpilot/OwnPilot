@@ -36,7 +36,7 @@ Comprehensive reference for OwnPilot's PostgreSQL database layer. This document 
 
 ## 1. Overview
 
-OwnPilot uses **PostgreSQL 16** as its sole production database. The database layer lives inside the `packages/gateway` package and follows a strict layered architecture:
+OwnPilot uses **PostgreSQL 18** as its sole production database. The database layer lives inside the `packages/gateway` package and follows a strict layered architecture:
 
 ```
 packages/gateway/src/db/
@@ -1905,7 +1905,7 @@ Configuration:
 
 | Parameter      | Default                  | Description                 |
 | -------------- | ------------------------ | --------------------------- |
-| Image          | `postgres:16-alpine`     | PostgreSQL 16 on Alpine     |
+| Image          | `pgvector/pgvector:pg18` | PostgreSQL 18 with pgvector |
 | Container name | `ownpilot-db`            | Docker container name       |
 | Host port      | `25432`                  | Maps to container port 5432 |
 | Username       | `ownpilot`               | PostgreSQL user             |
@@ -1930,6 +1930,24 @@ docker compose --profile postgres --profile ui up -d
 ```
 
 The gateway service depends on the PostgreSQL service with a health check condition. Environment variables are passed through for database connection, API keys, Telegram integration, authentication, and autonomy settings.
+
+### 11.3 From PostgreSQL 16 to 18
+
+The compose files of OwnPilot 0.9.0 and earlier run PostgreSQL 16. PostgreSQL 18 cannot read its data: the container stops with `Error: in 18+, these Docker images are configured…`, and changes nothing. Move the data once:
+
+1. Find the volume of the database with `docker volume ls`. It is usually `ownpilot_postgres-data`, or `ownpilot_ownpilot-postgres-data` for `docker-compose.db.yml`.
+2. Put the name into `.env`: `POSTGRES_UPGRADE_VOLUME=ownpilot_postgres-data`
+3. Stop OwnPilot and the database: `docker compose --profile postgres stop`, or `docker compose -f docker-compose.db.yml stop`
+4. Run `docker compose -f docker-compose.upgrade.yml up`. It ends with "The database is on PostgreSQL 18 now".
+5. Start OwnPilot as always.
+
+The volume needs room for a second copy of the data. When a step fails, the old data is unchanged, and you can run it again.
+
+**To go back**, use the compose file of before; PostgreSQL 16 still finds its data as it was at the update. **To free the space** when all is well, take a backup and delete everything in the volume but the folder `18`:
+
+```bash
+docker compose exec postgres sh -c 'cd /var/lib/postgresql && find . -mindepth 1 -maxdepth 1 ! -name 18 -exec rm -r {} +'
+```
 
 ---
 

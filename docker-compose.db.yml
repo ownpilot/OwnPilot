@@ -13,7 +13,7 @@
 
 services:
   postgres:
-    image: pgvector/pgvector:pg16
+    image: pgvector/pgvector:pg18
     container_name: ownpilot-db
     restart: unless-stopped
     ports:
@@ -30,7 +30,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ownpilot_secret}
       POSTGRES_DB: ${POSTGRES_DB:-ownpilot}
     volumes:
-      - ownpilot-postgres-data:/var/lib/postgresql/data
+      # A volume of PostgreSQL 16 does not start with 18: see docker-compose.upgrade.yml
+      - ownpilot-postgres-data:/var/lib/postgresql
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-ownpilot} -d ${POSTGRES_DB:-ownpilot}']
       interval: 10s
