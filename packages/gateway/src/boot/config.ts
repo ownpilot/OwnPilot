@@ -16,6 +16,17 @@ const GATEWAY_RATE_LIMIT_MAX_KEY = 'gateway_rate_limit_max';
 const GATEWAY_RATE_LIMIT_WINDOW_KEY = 'gateway_rate_limit_window_ms';
 const GATEWAY_AUTH_TYPE_KEY = 'gateway_auth_type';
 
+const AUTH_TYPES = ['none', 'api-key', 'jwt'] as const;
+
+/** A value that is not known counts as not set, so a typo ends at the safe default. */
+function authTypeFrom(value: string | null | undefined): (typeof AUTH_TYPES)[number] | undefined {
+  const wanted = value?.trim().toLowerCase();
+  if (!wanted) return undefined;
+  const known = AUTH_TYPES.find((type) => type === wanted);
+  if (!known) getLog('Config').warn(`The authentication type "${wanted}" is not known.`);
+  return known;
+}
+
 /** The settings in the database win over the environment. */
 export function loadConfig(): Partial<GatewayConfig> {
   // Get auth settings from database
@@ -24,8 +35,7 @@ export function loadConfig(): Partial<GatewayConfig> {
   const dbJwtSecret = settingsRepo.get<string>(GATEWAY_JWT_SECRET_KEY);
 
   const host = normalizeHost(process.env.HOST) ?? '127.0.0.1';
-  // Auth type from database or ENV (default: api-key for security)
-  let authType = (dbAuthType ?? process.env.AUTH_TYPE ?? 'api-key') as 'none' | 'api-key' | 'jwt';
+  let authType = authTypeFrom(dbAuthType) ?? authTypeFrom(process.env.AUTH_TYPE) ?? 'api-key';
   // The compose file up to 0.8 set "none", so an update must start, but not stay open.
   if (authType === 'none' && process.env.NODE_ENV === 'production' && !isLoopbackHost(host)) {
     getLog('Config').warn(

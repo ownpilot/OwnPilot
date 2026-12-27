@@ -779,3 +779,12 @@ describe('createAuthMiddleware — middleware composition', () => {
     expect(res.status).toBe(200);
   });
 });
+
+describe('an authentication type that does not exist', () => {
+  it.each(['', 'api_key'])('lets nobody in (%j)', async (type) => {
+    const app = new Hono();
+    app.use('*', createAuthMiddleware({ type, apiKeys: ['k'] } as unknown as AuthConfig));
+    app.get('/', (c) => c.text('in'));
+    expect((await app.request('/', { headers: { 'X-API-Key': 'k' } })).status).toBe(401);
+  });
+});

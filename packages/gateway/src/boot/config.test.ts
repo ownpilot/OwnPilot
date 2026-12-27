@@ -65,4 +65,17 @@ describe('boot/config loadConfig', () => {
     expect(loadConfig().auth?.type).toBe(type);
     vi.unstubAllEnvs();
   });
+
+  it.each([
+    ['', 'api-key'],
+    ['api_key', 'api-key'],
+    [' None ', 'api-key'],
+    [' JWT ', 'jwt'],
+  ])('AUTH_TYPE=%j on the network means %s', (value, type) => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('HOST', '0.0.0.0');
+    vi.stubEnv('AUTH_TYPE', value);
+    expect(loadConfig().auth?.type).toBe(type);
+    vi.unstubAllEnvs();
+  });
 });

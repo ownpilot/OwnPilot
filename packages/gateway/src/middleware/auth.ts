@@ -109,6 +109,13 @@ export function createAuthMiddleware(config: AuthConfig) {
         const message = getErrorMessage(error, 'Invalid or expired token');
         return apiError(c, { code: ERROR_CODES.ACCESS_DENIED, message }, 403);
       }
+    } else {
+      // Not reached with a checked configuration; nobody gets in by an unknown type.
+      return apiError(
+        c,
+        { code: ERROR_CODES.UNAUTHORIZED, message: 'Authentication is not configured' },
+        401
+      );
     }
 
     return next();
