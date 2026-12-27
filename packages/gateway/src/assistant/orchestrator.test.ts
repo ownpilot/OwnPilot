@@ -717,10 +717,10 @@ describe('checkToolCallApproval', () => {
       level: 0,
       dailyBudget: 10,
       dailySpend: 0,
-      allowedTools: ['execute_code'],
+      allowedTools: ['execute_shell'],
       blockedTools: [],
     });
-    const result = await checkToolCallApproval(USER_ID, makeToolCall('execute_code'));
+    const result = await checkToolCallApproval(USER_ID, makeToolCall('execute_shell'));
     expect(result.approved).toBe(true);
     expect(result.requiresApproval).toBe(false);
   });

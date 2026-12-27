@@ -396,7 +396,7 @@ describe('DefaultPermissionGate', () => {
     });
 
     it('requires the allowlist to name the spelling the executor actually runs', async () => {
-      toolSvc.names = ['send_email', 'git_log', 'git_history'];
+      toolSvc.names = ['send_email', 'search', 'search_web'];
       const check = (tool_name: string, allowedTools: string[]) =>
         gate.check({
           actorId: 'claw-1',
@@ -406,14 +406,14 @@ describe('DefaultPermissionGate', () => {
       // send_mail is no tool, so send_email runs: listing only the alias key is not enough.
       expect((await check('send_mail', ['send_mail'])).type).toBe('deny');
       expect((await check('send_mail', ['send_email'])).type).toBe('allow');
-      // git_log is a tool in its own right: listing only its alias target is not enough,
-      // and listing git_log alone is (the executor never rewrites a registered name).
-      expect((await check('git_log', ['git_history'])).type).toBe('deny');
-      expect((await check('git_log', ['git_log'])).type).toBe('allow');
+      // `search` is a tool here in its own right: listing only its alias target is not enough,
+      // and listing `search` alone is (the executor never rewrites a registered name).
+      expect((await check('search', ['search_web'])).type).toBe('deny');
+      expect((await check('search', ['search'])).type).toBe('allow');
       // Unknown registry state fails closed: every spelling must be listed.
       toolSvc.names = null;
-      expect((await check('write_file', ['write_file'])).type).toBe('deny');
-      expect((await check('write_file', ['write_file', 'file_write'])).type).toBe('allow');
+      expect((await check('search', ['search'])).type).toBe('deny');
+      expect((await check('search', ['search', 'search_web'])).type).toBe('allow');
     });
   });
 

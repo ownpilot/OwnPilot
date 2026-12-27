@@ -37,14 +37,17 @@ const TOOL_ALIASES: Record<string, string> = {
 
   // Memory
   get_memories: 'list_memories',
-  save_memory: 'add_memory',
-  remember: 'add_memory',
+  add_memory: 'create_memory',
+  save_memory: 'create_memory',
+  remember: 'create_memory',
   recall: 'search_memories',
 
   // Calendar
-  get_events: 'list_events',
-  create_event: 'add_event',
-  new_event: 'add_event',
+  list_events: 'list_calendar_events',
+  get_events: 'list_calendar_events',
+  add_event: 'add_calendar_event',
+  create_event: 'add_calendar_event',
+  new_event: 'add_calendar_event',
 
   // Contacts
   get_contacts: 'list_contacts',
@@ -57,17 +60,17 @@ const TOOL_ALIASES: Record<string, string> = {
   new_bookmark: 'add_bookmark',
 
   // Files
-  read_file: 'file_read',
-  write_file: 'file_write',
-  list_files: 'file_list',
-  delete_file: 'file_delete',
+  file_read: 'read_file',
+  file_write: 'write_file',
+  list_files: 'list_directory',
+  file_list: 'list_directory',
 
   // Web
-  fetch_url: 'web_fetch',
-  browse: 'web_search',
-  google: 'web_search',
-  search: 'web_search',
-  search_web: 'web_search',
+  fetch_url: 'fetch_web_page',
+  web_fetch: 'fetch_web_page',
+  web_search: 'search_web',
+  google: 'search_web',
+  search: 'search_web',
 
   // Email
   send_mail: 'send_email',
@@ -75,16 +78,13 @@ const TOOL_ALIASES: Record<string, string> = {
 
   // Goals
   get_goals: 'list_goals',
-  create_goal: 'add_goal',
-  new_goal: 'add_goal',
-
-  // Git
-  git_log: 'git_history',
+  add_goal: 'create_goal',
+  new_goal: 'create_goal',
 
   // Code
-  run_code: 'execute_code',
-  exec_code: 'execute_code',
-  eval_code: 'execute_code',
+  run_code: 'execute_javascript',
+  exec_code: 'execute_javascript',
+  execute_code: 'execute_javascript',
 };
 
 /**
@@ -108,3 +108,6 @@ export function resolveToolAlias(toolName: string): string | null {
 
   return null;
 }
+
+/** Pairs of a wrong and a right name; a test compares them with the tools that exist. */
+export const toolAliases = (): [string, string][] => Object.entries(TOOL_ALIASES);
