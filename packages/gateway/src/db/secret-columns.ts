@@ -15,11 +15,15 @@ import { BaseRepository, parseJsonField } from './repositories/base.js';
 
 const log = getLog('SecretColumns');
 
+const reported = new Set<string>();
+
 function open(parsed: unknown, what: string): unknown {
   if (!isEncryptedEnvelope(parsed)) return parsed;
   try {
     return decryptJsonData(parsed).value;
   } catch {
+    if (reported.has(what)) return undefined;
+    reported.add(what);
     log.error(
       `${what} cannot be decrypted, because the encryption key is another one than before. Enter it again.`
     );

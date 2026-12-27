@@ -7,6 +7,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vitest';
+import type fs from 'node:fs';
 import { mkdtempSync, rmSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -18,7 +19,14 @@ import { join } from 'node:path';
 const tempRoot = mkdtempSync(join(tmpdir(), 'ownpilot-data-enc-'));
 
 vi.mock('../paths/index.js', () => ({
-  getDataPaths: () => ({ credentials: tempRoot }),
+  getDataPaths: () => ({ root: tempRoot, credentials: tempRoot }),
+}));
+
+const disk = vi.hoisted(() => ({ overlay: false, sameDevice: false }));
+vi.mock('node:fs', async (importOriginal) => ({
+  ...(await importOriginal<typeof fs>()),
+  statfsSync: () => ({ type: disk.overlay ? 0x794c7630 : 0xef53 }),
+  statSync: (path: string) => ({ dev: path === '/' || disk.sameDevice ? 1 : 2 }),
 }));
 
 import {
@@ -229,6 +237,25 @@ describe('data-encryption', () => {
       ['string', 'not-json-object'],
     ])('returns an empty object for %s', (_label, value) => {
       expect(deserializeEncryptedJson(value)).toEqual({});
+    });
+  });
+
+  describe('where the key file is kept', () => {
+    const platform = process.platform;
+    afterEach(() => Object.defineProperty(process, 'platform', { value: platform }));
+
+    it.each([
+      ['linux', true, true, false],
+      ['linux', true, false, true],
+      ['linux', false, true, true],
+      ['win32', true, true, true],
+    ])('on %s (overlay %s, no volume %s) encrypts: %s', (os, overlay, sameDevice, encrypts) => {
+      Object.defineProperty(process, 'platform', { value: os });
+      Object.assign(disk, { overlay, sameDevice });
+      expect(isDataEncryptionEnabled()).toBe(encrypts);
+
+      process.env.OWNPILOT_ENCRYPTION_KEY = 'own key';
+      expect(isDataEncryptionEnabled()).toBe(true);
     });
   });
 });
