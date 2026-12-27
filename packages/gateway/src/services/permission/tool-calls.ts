@@ -53,7 +53,10 @@ function callsIn(list: unknown): DispatchedCall[] | null {
     if (typeof name !== 'string' || !name) return null;
     // The dispatchers do not run each other.
     if (toolSpellings(name).some(isDispatcher)) return null;
-    calls.push({ name, args: toolArgs(args) });
+    const known = toolArgs(args);
+    // Text that cannot be read, such as a template for all arguments.
+    if (typeof args === 'string' && args && !known) return null;
+    calls.push({ name, args: known });
   }
   return calls;
 }
@@ -69,8 +72,27 @@ type Node = { type: string; data: unknown };
 /** More than any workflow has, and little enough to look at for one call. */
 const MAX_CALLS = 1_000;
 
+/** Tools that store calls for later, or start what is stored. */
+const STARTERS = new Set([
+  'create_trigger',
+  'cron_from_natural_language',
+  'enable_trigger',
+  'fire_trigger',
+  'create_workflow',
+  'run_workflow',
+]);
+
 /** What a template fills in is only known when the workflow runs. */
-const isOpen = (value: unknown) => typeof value === 'string' && value.includes('{{');
+const isOpen = (value: unknown) => (JSON.stringify(value) ?? '').includes('{{');
+
+/** What a call looks up by its id, which has to be looked into only once. */
+function storedId(base: string, args: Args = {}): string | undefined {
+  if (base === 'run_workflow') return `workflow ${args.workflow_id}`;
+  if (base === 'fire_trigger') return `trigger ${args.trigger_id}`;
+  return base === 'enable_trigger' && args.enabled !== false
+    ? `trigger ${args.trigger_id}`
+    : undefined;
+}
 
 /** The tool that a workflow runs for a name; it also takes names without their dots. */
 const runName = (name: string) =>
@@ -158,18 +180,17 @@ export async function governedCalls(
     const inner = dispatchedCalls(call.name, call.args);
     if (!inner || governed.length + inner.length > MAX_CALLS) return null;
     for (const run of inner) {
-      const { workflow_id: workflow, trigger_id: trigger } = run.args ?? {};
-      if (call.templated && [run.name, workflow, trigger].some(isOpen)) return null;
-      governed.push({ ...run, ...(call.templated && { templated: true }) });
+      const base = toolBaseName(run.name);
+      const { templated } = call;
+      if (templated && (isOpen(run.name) || (STARTERS.has(base) && isOpen(run.args)))) return null;
+      governed.push({ ...run, ...(templated && { templated }) });
 
       const stored = await storedCalls(run);
       if (!stored) return null;
-      const id = `${toolBaseName(run.name)} ${workflow ?? trigger}`;
-      if ((workflow ?? trigger) !== undefined) {
-        if (seen.has(id)) continue;
-        seen.add(id);
-      }
-      open.push(...stored);
+      const id = storedId(base, run.args);
+      if (id && seen.has(id)) continue;
+      if (id) seen.add(id);
+      open.push(...stored.map((later) => ({ ...later, ...(templated && { templated }) })));
     }
   }
   return governed;

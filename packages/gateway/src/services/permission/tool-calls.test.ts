@@ -182,9 +182,42 @@ describe('tool calls', () => {
     expect(names(await governedCalls('fire_trigger', { trigger_id: 't' }))).toEqual([
       'fire_trigger',
       'enable_trigger',
-      'enable_trigger',
     ]);
     const calls = Array.from({ length: 1_001 }, () => ({ tool_name: 'a' }));
     expect(await governedCalls('batch_use_tool', { calls })).toBeNull();
+  });
+
+  it('does not take two triggers for one because of an id that they do not use', async () => {
+    const trigger = (tool: string) => ({
+      tool_name: 'create_trigger',
+      arguments: { workflow_id: 'x', action_type: 'tool', action_payload: { tool } },
+    });
+    const calls = [trigger('add_task'), trigger('send_email')];
+    expect(names(await governedCalls('batch_use_tool', { calls }))).toContain('send_email');
+  });
+
+  it.each([
+    ['core.use_tool', { tool_name: 'send_email', arguments: '{{a.output}}' }],
+    ['core.create_trigger', { action_type: '{{a.output}}', action_payload: { tool: 'x' } }],
+    ['core.create_workflow', { steps: '{{a.output}}' }],
+  ])('refuses %s in a workflow when a template decides what it starts', async (toolName, args) => {
+    get.mockResolvedValue({ nodes: [{ type: 'toolNode', data: { toolName, toolArgs: args } }] });
+    expect(await governedCalls('run_workflow', { workflow_id: 'w' })).toBeNull();
+  });
+
+  it('keeps in mind that a call inside a call comes from a workflow', async () => {
+    const steps = [{ type: 'tool', tool: 'fire_trigger', arguments: { trigger_id: 't' } }];
+    getTrigger.mockResolvedValue({ action: { type: 'tool', payload: { tool: 'read_file' } } });
+    const calls = await governedCalls('create_workflow', { steps });
+    expect(calls?.at(-1)).toMatchObject({ name: 'read_file', templated: true });
+  });
+
+  it('looks into a trigger that a batch switches off and then on', async () => {
+    getTrigger.mockResolvedValue({ action: { type: 'tool', payload: { tool: 'send_email' } } });
+    const calls = [false, true].map((enabled) => ({
+      tool_name: 'enable_trigger',
+      arguments: { trigger_id: 't', enabled },
+    }));
+    expect(names(await governedCalls('batch_use_tool', { calls }))).toContain('send_email');
   });
 });
