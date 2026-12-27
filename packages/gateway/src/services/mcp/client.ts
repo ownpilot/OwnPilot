@@ -16,6 +16,7 @@ import type { ToolDefinition, ToolExecutionResult, ToolExecutor } from '@ownpilo
 import type { IMcpClientService } from '@ownpilot/core/services';
 import { getMcpServersRepo, type McpServerRecord } from '../../db/repositories/mcp-servers.js';
 import { getSharedToolRegistry } from '../tool/executor.js';
+import { createSanitizedEnv } from '../binary-utils.js';
 import { getLog } from '../log.js';
 
 const log = getLog('McpClient');
@@ -374,10 +375,9 @@ class McpClientService implements IMcpClientService {
         const stdio = new StdioClientTransport({
           command: server.command,
           args: server.args,
-          env: {
-            ...(process.env as Record<string, string>),
-            ...server.env,
-          },
+          // A server is a program of somebody else: it gets the keys of its own
+          // settings, and not those of the gateway.
+          env: { ...createSanitizedEnv('mcp'), ...server.env },
           stderr: 'pipe',
         });
         // With stderr: 'pipe' the SDK buffers the child's stderr in a PassThrough

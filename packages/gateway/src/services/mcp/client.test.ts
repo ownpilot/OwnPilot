@@ -683,6 +683,9 @@ describe('McpClientService', () => {
     it('creates StdioClientTransport for stdio type', async () => {
       const { StdioClientTransport } = await import('@modelcontextprotocol/sdk/client/stdio.js');
       mockClient.listTools.mockResolvedValue({ tools: [] });
+      vi.stubEnv('OPENAI_API_KEY', 'sk-gateway');
+      vi.stubEnv('DATABASE_URL', 'postgres://x');
+      vi.stubEnv('HARMLESS', 'yes');
       const server = makeServer({
         transport: 'stdio',
         command: 'npx',
@@ -699,11 +702,14 @@ describe('McpClientService', () => {
           stderr: 'pipe',
         })
       );
-      // Verify env includes both process.env and server.env
+      vi.unstubAllEnvs();
+      // The environment, without the secrets of the gateway, and its own settings
       const callArgs = vi.mocked(StdioClientTransport).mock.calls[0]![0] as {
         env: Record<string, string>;
       };
-      expect(callArgs.env.API_KEY).toBe('test123');
+      expect(callArgs.env).toMatchObject({ API_KEY: 'test123', HARMLESS: 'yes' });
+      expect(callArgs.env).not.toHaveProperty('OPENAI_API_KEY');
+      expect(callArgs.env).not.toHaveProperty('DATABASE_URL');
     });
 
     it('creates SSEClientTransport for sse type', async () => {

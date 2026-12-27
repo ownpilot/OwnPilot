@@ -34,6 +34,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The README and the documents are new and much shorter. The lists of tools, endpoints and tables are written from the code, so they are complete and stay right. Older reports and descriptions are in `docs/archive`.
 
+### Security
+
+- **An MCP server that runs on your computer no longer gets the keys of the gateway.** It was started with the whole environment, with the API keys of your providers and the password of the database in it. Now it gets the environment without secrets, and what you enter in its own settings. If a server needs a key that it took from there, enter it under Settings → MCP Servers.
+
 ### Added
 
 - A schedule trigger can run once at a time that you choose, in the form or by the chat: "tomorrow at three, look up the weather and tell me". It is switched off afterwards.

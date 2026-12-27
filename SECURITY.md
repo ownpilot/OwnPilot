@@ -48,6 +48,7 @@ OwnPilot implements multiple layers of security:
 ### Encryption & Privacy
 
 - API keys and logins of providers, the keys of the gateway, service settings in the Config Center, and the environment and headers of MCP servers are stored **AES-256-GCM** encrypted. The key is in `credentials/data-encryption.key` of the data directory, or in `OWNPILOT_ENCRYPTION_KEY`
+- An MCP server, a coding agent or a command line tool that OwnPilot starts gets the environment without anything that looks like a secret, plus what its own settings hold
 - The secrets of webhook triggers are encrypted as well
 - Everything else is plain text in your database, including memories, conversations, and secrets that you write into a workflow, a trigger, or the settings of a plugin or an extension
 - A container without a volume for its data directory cannot keep the key, so it stores secrets as plain text and warns in the log
