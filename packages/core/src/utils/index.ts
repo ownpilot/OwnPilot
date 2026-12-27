@@ -10,3 +10,4 @@ export { safeCost, safeDuration } from './safe-value.js';
 
 export { ignoreError, silentCatch } from './ignore-error.js';
 export type { IgnoredErrorHandler } from './ignore-error.js';
+export { isSecretEnv } from './secret-env.js';

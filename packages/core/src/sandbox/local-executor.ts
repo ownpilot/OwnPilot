@@ -12,6 +12,7 @@
  * - Dangerous command blocking (reuses isCommandBlocked)
  */
 
+import { isSecretEnv } from '../utils/secret-env.js';
 import { spawn } from 'child_process';
 import * as os from 'os';
 import type { SandboxResult } from './docker.js';
@@ -40,33 +41,10 @@ const DEFAULT_TIMEOUT = 30000;
 const DEFAULT_MAX_OUTPUT = 1024 * 1024; // 1MB
 
 /**
- * Environment variables to strip from child processes.
- * Prevents leaking API keys and secrets.
+ * Code that a model wrote gets even less than other programs: nothing whose
+ * name has one of these in it.
  */
-const SENSITIVE_ENV_PREFIXES = [
-  'OPENAI_',
-  'ANTHROPIC_',
-  'GOOGLE_',
-  'AZURE_',
-  'AWS_',
-  'DEEPSEEK_',
-  'GROQ_',
-  'API_KEY',
-  'SECRET',
-  'TOKEN',
-  'PASSWORD',
-  'CREDENTIAL',
-  'SMTP_',
-  'DATABASE_URL',
-  'DB_',
-  // Cover common auth schemes — the match is substring-based so AUTH covers
-  // MYAUTH_TOKEN and AUTH_KEY, JWT covers JWT_SECRET, etc.
-  'AUTH',
-  'JWT',
-  'OAUTH',
-  'CUSTOMER',
-  'SESSION',
-];
+const NOT_FOR_CODE = ['AUTH', 'JWT', 'CUSTOMER', 'SESSION'];
 
 /**
  * Create a sanitized environment for child processes.
@@ -78,8 +56,8 @@ function createSanitizedEnv(extra?: Record<string, string>): Record<string, stri
 
   for (const [key, value] of Object.entries(processEnv)) {
     if (!value) continue;
-    const upperKey = key.toUpperCase();
-    const isSensitive = SENSITIVE_ENV_PREFIXES.some((prefix) => upperKey.includes(prefix));
+    const isSensitive =
+      isSecretEnv(key, value) || NOT_FOR_CODE.some((part) => key.toUpperCase().includes(part));
     if (!isSensitive) {
       env[key] = value;
     }
