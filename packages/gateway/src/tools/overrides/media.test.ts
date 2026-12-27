@@ -493,6 +493,8 @@ describe('speech', () => {
       model: 'gpt-audio-1.5',
       modalities: ['text', 'audio'],
       audio: { voice: 'coral', format: 'wav' },
+      // Four times what the text needs, and some more.
+      max_completion_tokens: 644,
       messages: [{ role: 'system' }, { role: 'user', content: question }],
     });
     expect(request().body.messages[0].content).toContain('1.5 times the normal speed');
@@ -511,13 +513,14 @@ describe('speech', () => {
     expect(result.error).toMatch(/did not read the text/);
     expect(await readdir(workspace)).not.toContain('no.mp3');
     expect(h.fetch).toHaveBeenCalledTimes(4);
-    // Each try is paid for.
-    expect(bills()).toEqual(Array(2).fill(['openai', 'audio', 360, 13.5]));
+    // Each try is paid for, and asked for.
+    expect(bills()).toEqual(Array(4).fill(['openai', 'audio', 180, 6.75]));
+    expect(h.check).toHaveBeenCalledTimes(4);
   });
 
   it('does not take half a recording for a whole one', async () => {
-    h.fetch.mockResolvedValue(spokenAnswer(question, 'length'));
-    expect((await run('text_to_speech', { text: question })).error).toMatch(/too long/);
+    h.fetch.mockImplementation(async () => spokenAnswer(question, 'length'));
+    expect((await run('text_to_speech', { text: question })).error).toMatch(/did not read/);
   });
 
   it('uses the speech API of a server of your own', async () => {

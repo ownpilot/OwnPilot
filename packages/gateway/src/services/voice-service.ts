@@ -85,6 +85,8 @@ async function recognizer(): Promise<AudioConfig> {
 /** Slow speech: rather too much than too little. */
 const CHARACTERS_PER_SECOND = 12;
 const AUDIO_TOKENS_PER_SECOND = 20;
+/** What the model for speech can say at once. */
+const MAX_SPEECH_TOKENS = 16_384;
 
 /** Bytes of a second of speech at a low bit rate, so that the estimate is not too short. */
 const BYTES_PER_SECOND: Record<string, number> = { '.wav': 16_000, '.flac': 12_000, '.mp3': 4000 };
@@ -145,32 +147,40 @@ export class VoiceService {
       const model = speechModel(config, options.model);
       const chat = /^gpt-audio/.test(model);
       const seconds = text.length / CHARACTERS_PER_SECOND / speed;
+      const audioTokens = Math.ceil(seconds * AUDIO_TOKENS_PER_SECOND);
       const expected = {
         characters: text.length,
         textTokens: Math.ceil(text.length / 4),
-        ...(chat
-          ? { outputAudioTokens: Math.ceil(seconds * AUDIO_TOKENS_PER_SECOND) }
-          : { outputSeconds: seconds }),
+        ...(chat ? { outputAudioTokens: audioTokens } : { outputSeconds: seconds }),
       };
       const request = { ...speech, model };
-      audio = await meterMedia(
-        {
-          baseUrl: config.baseUrl,
-          model,
-          provider: config.account ?? config.providerType,
-          account: config.account,
-          requestType: 'audio',
-          expected,
-        },
-        async (answered) => {
-          if (chat) return speakWithChatModel(config, request, format, answered);
-          const spoken = await (eleven
-            ? speakWithElevenLabs(config, request)
-            : speakWithOpenAI(config, request, format));
-          answered(expected);
-          return spoken;
-        }
-      );
+      const speak = () =>
+        meterMedia(
+          {
+            baseUrl: config.baseUrl,
+            model,
+            provider: config.account ?? config.providerType,
+            account: config.account,
+            requestType: 'audio',
+            expected,
+          },
+          async (answered) => {
+            if (chat) {
+              // Room for languages with few letters for much sound.
+              const maxTokens = Math.min(audioTokens * 4 + 500, MAX_SPEECH_TOKENS);
+              return speakWithChatModel(config, request, format, maxTokens, answered);
+            }
+            const spoken = await (eleven
+              ? speakWithElevenLabs(config, request)
+              : speakWithOpenAI(config, request, format));
+            answered(expected);
+            return spoken;
+          }
+        );
+      // The second try is a call of its own, so the budget is asked again.
+      const spoken = (await speak()) ?? (await speak());
+      if (!spoken) throw new Error('The speech model did not read the text as it is. Try again.');
+      audio = spoken;
     }
     log.info(`Synthesized ${text.length} chars -> ${Math.round(audio.length / 1024)}KB ${format}`);
     return { audio, format, contentType: FORMAT_CONTENT_TYPE[format] || 'audio/mpeg' };

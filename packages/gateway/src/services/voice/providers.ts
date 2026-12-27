@@ -108,18 +108,21 @@ interface SpokenAnswer {
 
 /**
  * With a chat model, because OpenAI has no other one for speech. It could answer the
- * text in place of reading it, so what it said is compared with the text.
+ * text in place of reading it, so what it said is compared with the text: null when
+ * it said something else. `maxTokens` keeps such an answer from going on and on.
  */
 export async function speakWithChatModel(
   config: RemoteConfig,
   { text, voice, model, speed, signal }: SpeechRequest,
   format: string,
+  maxTokens: number,
   answered: (use: MediaUse) => void
-): Promise<Buffer> {
+): Promise<Buffer | null> {
   const wanted = voice ?? config.ttsVoice;
   const body = JSON.stringify({
     model,
     modalities: ['text', 'audio'],
+    max_completion_tokens: maxTokens,
     audio: {
       voice: wanted && OPENAI_VOICE.test(wanted) ? wanted.toLowerCase() : OPENAI_VOICES[0],
       format: format === 'pcm' ? 'pcm16' : format,
@@ -129,29 +132,26 @@ export async function speakWithChatModel(
       { role: 'user', content: text },
     ],
   });
-  for (let attempt = 1; attempt <= 2; attempt++) {
-    const response = await request('Speech API', config, '/v1/chat/completions', {
-      method: 'POST',
-      headers: { ...bearer(config), 'Content-Type': 'application/json' },
-      body,
-      signal,
-    });
-    const { choices, usage } = (await response.json()) as SpokenAnswer;
-    const spoken = usage?.completion_tokens_details?.audio_tokens ?? usage?.completion_tokens ?? 0;
-    answered({
-      textTokens: usage?.prompt_tokens,
-      outputAudioTokens: spoken,
-      outputTextTokens: (usage?.completion_tokens ?? 0) - spoken,
-    });
-    const [choice] = choices ?? [];
-    const audio = choice?.message?.audio;
-    if (choice?.finish_reason === 'length')
-      throw new Error('The text is too long for one recording');
-    if (audio?.data && likeness(text, audio.transcript ?? text) >= 0.75) {
-      return Buffer.from(audio.data, 'base64');
-    }
-  }
-  throw new Error('The speech model did not read the text as it is. Try again.');
+  const response = await request('Speech API', config, '/v1/chat/completions', {
+    method: 'POST',
+    headers: { ...bearer(config), 'Content-Type': 'application/json' },
+    body,
+    signal,
+  });
+  const { choices, usage } = (await response.json()) as SpokenAnswer;
+  const spoken = usage?.completion_tokens_details?.audio_tokens ?? usage?.completion_tokens ?? 0;
+  answered({
+    textTokens: usage?.prompt_tokens,
+    outputAudioTokens: spoken,
+    outputTextTokens: (usage?.completion_tokens ?? 0) - spoken,
+  });
+  const [choice] = choices ?? [];
+  const audio = choice?.message?.audio;
+  // The rest is missing, or it went on after the text.
+  if (choice?.finish_reason === 'length' || !audio?.data) return null;
+  return likeness(text, audio.transcript ?? text) >= 0.75
+    ? Buffer.from(audio.data, 'base64')
+    : null;
 }
 
 export const OPENAI_VOICES = [
