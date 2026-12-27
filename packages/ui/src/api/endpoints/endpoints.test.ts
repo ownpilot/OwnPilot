@@ -85,7 +85,6 @@ import { profileApi } from './profile.js';
 import { tunnelApi } from './tunnel.js';
 import { securityApi } from './security.js';
 import { evalApi } from './eval.js';
-import { canvasApi } from './canvas.js';
 import { artifactsApi } from './artifacts.js';
 import { soulsApi, crewsApi, agentMessagesApi, heartbeatLogsApi } from './souls.js';
 
@@ -2618,7 +2617,7 @@ describe('profileApi', () => {
 });
 
 // ---------------------------------------------------------------------------
-// tunnelApi/securityApi/evalApi/canvasApi/artifactsApi — wrapper contracts
+// tunnelApi/securityApi/evalApi/artifactsApi — wrapper contracts
 // ---------------------------------------------------------------------------
 
 describe('tunnelApi', () => {
@@ -2702,41 +2701,6 @@ describe('evalApi', () => {
       currentDescription: 'current',
       testQueries: ['q1'],
       iterations: 3,
-    });
-  });
-});
-
-describe('canvasApi', () => {
-  it('delegates canvas list and element CRUD routes', async () => {
-    mockGet.mockResolvedValue({});
-    mockPost.mockResolvedValue({});
-    mockPatch.mockResolvedValue({});
-    mockDelete.mockResolvedValue({});
-
-    await canvasApi.listCanvases();
-    expect(mockGet).toHaveBeenLastCalledWith('/canvas');
-    await canvasApi.listElements();
-    expect(mockGet).toHaveBeenLastCalledWith('/canvas/main/elements');
-    await canvasApi.listElements('board-1');
-    expect(mockGet).toHaveBeenLastCalledWith('/canvas/board-1/elements');
-
-    const input = { type: 'text' as const, content: 'hello' };
-    await canvasApi.create('board-1', input);
-    expect(mockPost).toHaveBeenLastCalledWith('/canvas/board-1/elements', input);
-
-    await canvasApi.update('board-1', 'el-1', { content: 'updated' });
-    expect(mockPatch).toHaveBeenLastCalledWith('/canvas/board-1/elements/el-1', {
-      content: 'updated',
-    });
-
-    await canvasApi.remove('board-1', 'el-1');
-    expect(mockDelete).toHaveBeenLastCalledWith('/canvas/board-1/elements/el-1');
-    await canvasApi.clear();
-    expect(mockDelete).toHaveBeenLastCalledWith('/canvas/main');
-    await canvasApi.move('el-1', 10, 20, 'board-1');
-    expect(mockPost).toHaveBeenLastCalledWith('/canvas/board-1/elements/el-1/move', {
-      x: 10,
-      y: 20,
     });
   });
 });

@@ -139,9 +139,3 @@ export {
   broadcastNotificationSchema,
   notificationPreferencesSchema,
 } from './schemas/integrations.js';
-
-export {
-  createCanvasElementSchema,
-  updateCanvasElementSchema,
-  moveCanvasElementSchema,
-} from './schemas/canvas.js';

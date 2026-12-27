@@ -65,7 +65,6 @@ export { securityApi } from './security';
 
 export { workflowsApi } from './workflows';
 export { artifactsApi } from './artifacts';
-export { canvasApi } from './canvas';
 
 export { voiceApi } from './voice';
 export type { VoiceDiagnostics } from './voice';

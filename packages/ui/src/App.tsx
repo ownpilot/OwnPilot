@@ -174,9 +174,6 @@ const EventMonitorPage = lazy(() =>
 const ArtifactsPage = lazy(() =>
   import('./pages/ArtifactsPage').then((m) => ({ default: m.ArtifactsPage }))
 );
-const CanvasPage = lazy(() =>
-  import('./pages/CanvasPage').then((m) => ({ default: m.CanvasPage }))
-);
 const ClawsPage = lazy(() => import('./pages/ClawsPage').then((m) => ({ default: m.ClawsPage })));
 const AgentTasksPage = lazy(() =>
   import('./pages/AgentTasksPage').then((m) => ({ default: m.AgentTasksPage }))
@@ -285,7 +282,6 @@ export function App() {
         <Route path="mission-control" element={<LegacyAgentRedirect />} />
         <Route path="agent-observability" element={<LegacyAgentRedirect />} />
         <Route path="artifacts" element={page(<ArtifactsPage />)} />
-        <Route path="canvas" element={page(<CanvasPage />)} />
 
         {/* /customize removed — CustomizePage is now a persistent panel in Layout */}
         {/* Old autonomous routes → redirect to unified hub */}

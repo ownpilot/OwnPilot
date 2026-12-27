@@ -167,7 +167,7 @@ CREATE TABLE IF NOT EXISTS artifact_versions (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- CANVAS_ELEMENTS: Live Canvas — agent-driven spatial visual workspace
+-- CANVAS_ELEMENTS: unused since the Live Canvas was removed, kept for older rows
 CREATE TABLE IF NOT EXISTS canvas_elements (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL,

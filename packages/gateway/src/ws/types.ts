@@ -4,8 +4,6 @@
  * Central control plane for real-time communication
  */
 
-import type { CanvasElement } from '@ownpilot/core/services';
-
 /**
  * Session representing a connected client
  */
@@ -389,14 +387,6 @@ export interface ServerEvents {
     taskId: string;
     taskName: string;
     submittedBy: string;
-  };
-
-  // Live Canvas operations (agent-driven spatial workspace)
-  'canvas:op': {
-    canvasId: string;
-    action: 'add' | 'update' | 'move' | 'remove' | 'clear';
-    element?: CanvasElement;
-    id?: string;
   };
 }
 

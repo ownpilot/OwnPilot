@@ -75,17 +75,6 @@ A parameter with `?` can be left out.
 | `list_cli_tools` | List all available CLI tools (built-in catalog + custom providers) with their installation status, version, npx availability, risk level, and execution policy. |  |  |
 | `run_cli_tool` | Execute an installed CLI tool and return its output. | `name`, `args`, `cwd`, `timeout_seconds`? | depends |
 
-## Canvas
-
-| Tool | What it does | Parameters | In the chat |
-| --- | --- | --- | --- |
-| `canvas_add_element` | Add an element to the Live Canvas — a spatial visual workspace the user sees update in real time. | `type`, `content`?, `x`?, `y`?, `w`?, `h`?, `z`?, `style`?, `canvas_id`? |  |
-| `canvas_clear` | Remove all elements from a canvas. | `canvas_id`? |  |
-| `canvas_list_elements` | List all elements currently on a canvas, with their positions and content. | `canvas_id`? |  |
-| `canvas_move_element` | Move a canvas element to a new (x, y) position. | `element_id`, `x`, `y` |  |
-| `canvas_remove_element` | Remove a single element from the canvas. | `element_id` |  |
-| `canvas_update_element` | Update an existing canvas element — change its content, size, position, stacking, or style. | `element_id`, `type`?, `content`?, `x`?, `y`?, `w`?, `h`?, `z`?, `style`? |  |
-
 ## Claw
 
 | Tool | What it does | Parameters | In the chat |

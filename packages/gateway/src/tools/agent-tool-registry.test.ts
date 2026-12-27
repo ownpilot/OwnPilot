@@ -173,8 +173,6 @@ vi.mock('./index.js', () => ({
   executeInteractiveTool: vi.fn(),
   CHANNEL_TOOLS: [],
   executeChannelTool: vi.fn(),
-  CANVAS_TOOLS: [],
-  executeCanvasTool: vi.fn(),
   BROWSER_TOOLS: [],
   executeBrowserTool: vi.fn(),
   CLI_TOOL_TOOLS: [],

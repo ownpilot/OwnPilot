@@ -102,7 +102,6 @@ export const navGroups: NavGroup[] = [
       { to: '/workflows', icon: GitBranch, label: 'Workflows' },
       { to: '/agents', icon: Bot, label: 'Agents' },
       { to: '/artifacts', icon: LayoutTemplate, label: 'Artifacts' },
-      { to: '/canvas', icon: LayoutTemplate, label: 'Live Canvas' },
       { to: '/approvals', icon: ShieldCheck, label: 'Approvals' },
       { to: '/autonomy', icon: Shield, label: 'Autonomy' },
     ],

@@ -147,16 +147,6 @@ The codes are in `ERROR_CODES` (`packages/gateway/src/routes/helpers.ts`). `POST
 - `GET /api/v1/calendar/today`
 - `GET /api/v1/calendar/upcoming`
 
-## canvas
-
-- `GET /api/v1/canvas`
-- `DELETE /api/v1/canvas/:canvasId`
-- `GET /api/v1/canvas/:canvasId/elements`
-- `POST /api/v1/canvas/:canvasId/elements`
-- `DELETE /api/v1/canvas/:canvasId/elements/:id`
-- `PATCH /api/v1/canvas/:canvasId/elements/:id`
-- `POST /api/v1/canvas/:canvasId/elements/:id/move`
-
 ## captures
 
 - `GET /api/v1/captures`

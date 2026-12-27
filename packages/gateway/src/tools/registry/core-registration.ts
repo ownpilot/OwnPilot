@@ -60,8 +60,6 @@ import {
   executeInteractiveTool,
   CHANNEL_TOOLS,
   executeChannelTool,
-  CANVAS_TOOLS,
-  executeCanvasTool,
   BROWSER_TOOLS,
   executeBrowserTool,
   CLI_TOOL_TOOLS,
@@ -153,11 +151,6 @@ export function registerGatewayTools(tools: ToolRegistry, userId: string): void 
     {
       definitions: CHANNEL_TOOLS,
       executor: executeChannelTool,
-      needsUserId: true,
-    },
-    {
-      definitions: CANVAS_TOOLS,
-      executor: executeCanvasTool,
       needsUserId: true,
     },
     {

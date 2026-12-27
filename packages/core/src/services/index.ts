@@ -384,22 +384,6 @@ export {
   ArtifactToken,
 } from './artifact-service.js';
 
-// Canvas Service (Live Canvas)
-export type {
-  ICanvasService,
-  CanvasElement,
-  CanvasElementType,
-  CanvasOpAction,
-  AddCanvasElementInput,
-  UpdateCanvasElementInput,
-} from './canvas-service.js';
-export {
-  getCanvasService,
-  setCanvasService,
-  hasCanvasService,
-  CanvasToken,
-} from './canvas-service.js';
-
 // Config Center
 export * from './config-center.js';
 

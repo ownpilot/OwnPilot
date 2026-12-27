@@ -19,7 +19,6 @@ import {
   Services,
   setArtifactService,
   setAuditService,
-  setCanvasService,
   setCliToolService,
   setConfigCenter,
   setDatabaseService,
@@ -67,7 +66,6 @@ import { getDefaultPluginRegistry, initializePlugins } from './plugins/index.js'
 import { loadApiKeysToEnvironment } from './services/app-settings.js';
 import { getArtifactService } from './services/artifact/service.js';
 import { createAuditService } from './services/audit-service.js';
-import { getCanvasServiceImpl } from './services/canvas/service.js';
 import { getClawService } from './services/claw/service.js';
 import { getCliToolService } from './services/cli/tool-service.js';
 import { getCodingAgentService } from './services/coding-agent/service.js';
@@ -362,7 +360,6 @@ async function startServices(optional: Optional): Promise<void> {
   getPulseMetricsServiceForRegistry().start();
   setCodingAgentService(getCodingAgentService());
   setArtifactService(getArtifactService());
-  setCanvasService(getCanvasServiceImpl());
   setCliToolService(getCliToolService());
 }
 
