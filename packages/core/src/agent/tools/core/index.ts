@@ -14,7 +14,6 @@ import { CONVERSION_TOOL_DEFS, CONVERSION_EXECUTORS } from './conversion-tools.j
 import { GENERATOR_TOOL_DEFS, GENERATOR_EXECUTORS } from './generator-tools.js';
 import { DATA_TOOL_DEFS, DATA_EXECUTORS } from './data-tools.js';
 import { STRING_TOOL_DEFS, STRING_EXECUTORS } from './string-tools.js';
-import { RESOURCE_TOOL_DEFS, RESOURCE_EXECUTORS } from './resource-tools.js';
 
 /**
  * Built-in core tools
@@ -27,7 +26,6 @@ export const CORE_TOOLS: readonly ToolDefinition[] = [
   ...GENERATOR_TOOL_DEFS,
   ...DATA_TOOL_DEFS,
   ...STRING_TOOL_DEFS,
-  ...RESOURCE_TOOL_DEFS,
 ];
 
 /**
@@ -41,5 +39,4 @@ export const CORE_EXECUTORS: Record<string, ToolExecutor> = {
   ...GENERATOR_EXECUTORS,
   ...DATA_EXECUTORS,
   ...STRING_EXECUTORS,
-  ...RESOURCE_EXECUTORS,
 };

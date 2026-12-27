@@ -7,14 +7,14 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-// Workspace directory for file operations (relative to process.cwd())
+// Used when the gateway has set no workspace
 export const WORKSPACE_DIR = 'workspace';
 
 /**
  * Get the workspace directory path, creating it if it doesn't exist
  */
 export function getWorkspacePath(): string {
-  const workspacePath = path.join(process.cwd(), WORKSPACE_DIR);
+  const workspacePath = path.resolve(process.env.WORKSPACE_DIR ?? WORKSPACE_DIR);
   if (!fs.existsSync(workspacePath)) {
     fs.mkdirSync(workspacePath, { recursive: true });
   }

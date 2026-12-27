@@ -53,6 +53,13 @@ describe('getWorkspacePath', () => {
     expect(result).toBe(path.join(process.cwd(), 'workspace'));
   });
 
+  it('is the workspace that the gateway has set', () => {
+    vi.stubEnv('WORKSPACE_DIR', path.resolve('data', 'ws'));
+    mockExistsSync.mockReturnValue(true);
+    expect(getWorkspacePath()).toBe(path.resolve('data', 'ws'));
+    vi.unstubAllEnvs();
+  });
+
   it('creates workspace directory if it does not exist', () => {
     mockExistsSync.mockReturnValue(false);
     const result = getWorkspacePath();

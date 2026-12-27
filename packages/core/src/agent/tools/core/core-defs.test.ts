@@ -6,6 +6,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
+import { PERSONAL_DATA_TOOL_NAMES } from '../personal-data.js';
 import { CORE_TOOLS } from './index.js';
 
 describe('CORE_TOOLS', () => {
@@ -110,10 +111,6 @@ describe('CORE_TOOLS', () => {
       'read_file',
       'list_files',
       'delete_file',
-      'create_task',
-      'list_tasks',
-      'create_note',
-      'search_notes',
     ];
 
     for (const name of essentialTools) {
@@ -160,11 +157,6 @@ describe('CORE_TOOLS', () => {
       expect(tool.parameters.required).toContain('path');
     });
 
-    it('create_task requires title', () => {
-      const tool = CORE_TOOLS.find((t) => t.name === 'create_task')!;
-      expect(tool.parameters.required).toContain('title');
-    });
-
     it('hash_text has algorithm property with description', () => {
       const tool = CORE_TOOLS.find((t) => t.name === 'hash_text')!;
       expect(tool.parameters.properties.algorithm).toBeDefined();
@@ -190,5 +182,11 @@ describe('CORE_TOOLS', () => {
       expect(tool.parameters.required).toContain('operation');
       expect(tool.parameters.properties.operation.description).toContain('uppercase');
     });
+  });
+
+  it('has no name of a tool that works on the database', () => {
+    // The one that is registered first wins: tasks came from a file.
+    const names = new Set(CORE_TOOLS.map((tool) => tool.name));
+    expect(PERSONAL_DATA_TOOL_NAMES.filter((name) => names.has(name))).toEqual([]);
   });
 });

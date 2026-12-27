@@ -12,6 +12,7 @@
 import vm from 'node:vm';
 import type { IToolService, ToolServiceResult } from '@ownpilot/core/services';
 import { validateToolCode } from '@ownpilot/core/sandbox';
+import { resolveToolAlias } from '../../../tools/registry/aliases.js';
 import { getLog } from '../../log.js';
 import type { ToolExecutionResult } from '../types.js';
 
@@ -114,6 +115,9 @@ export function toToolExecResult(r: ToolServiceResult): ToolExecutionResult {
  */
 export function resolveWorkflowToolName(name: string, toolService: IToolService): string {
   if (toolService.has(name)) return name;
+  // Templates and older workflows say `create_note` for `add_note`.
+  const alias = resolveToolAlias(name);
+  if (alias && toolService.has(alias)) return alias;
 
   const normalized = name.replace(/\./g, '').toLowerCase();
   for (const def of toolService.getDefinitions()) {

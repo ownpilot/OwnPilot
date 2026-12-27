@@ -31,6 +31,7 @@ const TOOL_ALIASES: Record<string, string> = {
   // Notes
   get_notes: 'list_notes',
   create_note: 'add_note',
+  search_notes: 'list_notes',
   new_note: 'add_note',
   remove_note: 'delete_note',
 

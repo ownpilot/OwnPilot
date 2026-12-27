@@ -2,8 +2,7 @@
  * Tests for CORE_EXECUTORS — pure/deterministic tool executors.
  *
  * Skips all filesystem-dependent tools (create_folder, write_file, read_file,
- * list_files, delete_file, move_file, create_task, list_tasks, complete_task,
- * create_note, search_notes, create_bookmark, list_bookmarks).
+ * list_files, delete_file, move_file).
  */
 
 import { describe, it, expect } from 'vitest';
