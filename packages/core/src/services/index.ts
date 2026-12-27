@@ -253,20 +253,6 @@ export {
   EmbeddingToken,
 } from './embedding-service.js';
 
-// Heartbeat Service
-export type {
-  IHeartbeatService,
-  HeartbeatInfo,
-  CreateHeartbeatInput as HeartbeatCreateInput,
-  UpdateHeartbeatInput as HeartbeatUpdateInput,
-} from './heartbeat-service.js';
-export {
-  getHeartbeatService,
-  setHeartbeatService,
-  hasHeartbeatService,
-  HeartbeatToken,
-} from './heartbeat-service.js';
-
 // Pulse Service (Autonomy Engine)
 export type {
   IPulseService,

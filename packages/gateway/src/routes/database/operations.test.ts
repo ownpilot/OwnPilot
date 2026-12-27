@@ -433,7 +433,6 @@ afterEach(async () => {
   const [
     { resetServiceRegistrySync },
     { resetPulseMetricsService },
-    { resetHeartbeatService },
     { resetEmbeddingQueue },
     { resetEmbeddingService },
     { resetMemoryService },
@@ -445,7 +444,6 @@ afterEach(async () => {
   ] = await Promise.all([
     import('@ownpilot/core').catch(() => ({ resetServiceRegistrySync: vi.fn() })),
     import('../../services/metric/pulse.js').catch(() => ({ resetPulseMetricsService: vi.fn() })),
-    import('../../services/heartbeat/service.js').catch(() => ({ resetHeartbeatService: vi.fn() })),
     import('../../services/embedding/queue.js').catch(() => ({ resetEmbeddingQueue: vi.fn() })),
     import('../../services/embedding/service.js').catch(() => ({ resetEmbeddingService: vi.fn() })),
     import('../../services/memory-service.js').catch(() => ({ resetMemoryService: vi.fn() })),
@@ -468,7 +466,6 @@ afterEach(async () => {
   resetMemoryService();
   resetEmbeddingService();
   resetEmbeddingQueue();
-  resetHeartbeatService();
   resetPulseMetricsService();
   resetServiceRegistrySync();
 });

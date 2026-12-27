@@ -29,11 +29,9 @@ A parameter with `?` can be left out.
 
 | Tool | What it does | Parameters | In the chat |
 | --- | --- | --- | --- |
-| `create_heartbeat` | Create a periodic task using natural language scheduling. | `schedule`, `task`, `name`?, `enabled`? |  |
 | `create_trigger` | Create a proactive trigger that automates actions on schedule, event, or condition. | `name`, `description`?, `type`, `at`?, `cron`?, `event_type`?, `condition`?, `threshold`?, `action_type`, `action_payload`, `enabled`?, `priority`? |  |
 | `create_workflow` | Save an automation of several steps as a workflow, which the user can see and change in the editor. | `name`, `description`?, `steps` |  |
 | `cron_from_natural_language` | Convert a natural language schedule description into a cron expression and create a trigger. | `description`, `name`?, `action_type`?, `action_payload`?, `priority`? |  |
-| `delete_heartbeat` | Delete a heartbeat and its backing trigger permanently. | `heartbeat_id` |  |
 | `delete_trigger` | Delete a trigger permanently. | `trigger_id` |  |
 | `delete_workflow` | Delete a workflow for good. | `workflow_id` |  |
 | `enable_trigger` | Enable or disable a trigger by its ID. | `trigger_id`, `enabled` | depends |
@@ -41,7 +39,6 @@ A parameter with `?` can be left out.
 | `get_pulse_history` | Get recent pulse cycle logs showing signals detected, actions taken, and outcomes. | `limit`? |  |
 | `get_pulse_status` | Get the current status of the Autonomy Engine: whether it is running, its settings, and information about the last pulse cycle. |  |  |
 | `get_workflow` | Show the steps and inputs of a workflow and its last runs, with the result of each step of the newest one. | `workflow_id` |  |
-| `list_heartbeats` | List all heartbeat periodic tasks with their schedules, status, and linked triggers. | `enabled`? |  |
 | `list_triggers` | List all triggers with their status, type, and last fired time. | `type`?, `enabled`? |  |
 | `list_workflows` | List the workflows with their id, description and last run. |  |  |
 | `run_pulse_now` | Manually trigger a pulse cycle. |  |  |
@@ -49,7 +46,6 @@ A parameter with `?` can be left out.
 | `send_user_notification` | Send a proactive notification to the user in the web interface and over a connected channel, such as Telegram. | `message`, `urgency`? |  |
 | `stop_workflow` | Stop the running run of a workflow. | `workflow_id` |  |
 | `trigger_stats` | Get statistics about triggers: total count, enabled count, fires this week, success rate. |  |  |
-| `update_heartbeat` | Update an existing heartbeat. | `heartbeat_id`, `schedule`?, `task`?, `name`?, `enabled`? |  |
 | `update_pulse_settings` | Update Autonomy Engine settings. | `enabled`?, `min_interval_minutes`?, `max_interval_minutes`?, `max_actions`?, `quiet_hours_start`?, `quiet_hours_end`? | asks |
 
 ## Browser

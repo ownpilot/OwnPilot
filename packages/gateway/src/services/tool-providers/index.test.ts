@@ -77,11 +77,6 @@ const mocks = vi.hoisted(() => {
   };
 
   // --- new tool definition arrays ---
-  const heartbeatToolDef = {
-    name: 'create_heartbeat',
-    description: 'Create a heartbeat',
-    parameters: { type: 'object' as const, properties: {} },
-  };
   const extensionToolDef = {
     name: 'list_extensions',
     description: 'List extensions',
@@ -100,7 +95,6 @@ const mocks = vi.hoisted(() => {
   const executePersonalDataTool = vi.fn();
   const executeTriggerTool = vi.fn();
   const executeWorkflowTool = vi.fn();
-  const executeHeartbeatTool = vi.fn();
   const executeExtensionTool = vi.fn();
   const executeConfigTool = vi.fn();
 
@@ -112,7 +106,6 @@ const mocks = vi.hoisted(() => {
     PERSONAL_DATA_TOOLS: [personalDataToolDef],
     TRIGGER_TOOLS: [triggerToolDef1, triggerToolDef2],
     WORKFLOW_TOOLS: [workflowToolDef1, workflowToolDef2],
-    HEARTBEAT_TOOLS: [heartbeatToolDef],
     EXTENSION_TOOLS: [extensionToolDef],
     CONFIG_TOOLS: [configToolDef],
     // Individual tool defs for assertion
@@ -126,7 +119,6 @@ const mocks = vi.hoisted(() => {
     triggerToolDef2,
     workflowToolDef1,
     workflowToolDef2,
-    heartbeatToolDef,
     extensionToolDef,
     configToolDef,
     // Executor spies
@@ -136,7 +128,6 @@ const mocks = vi.hoisted(() => {
     executePersonalDataTool,
     executeTriggerTool,
     executeWorkflowTool,
-    executeHeartbeatTool,
     executeExtensionTool,
     executeConfigTool,
   };
@@ -175,8 +166,6 @@ vi.mock('../../tools/index.js', () => ({
   executeTriggerTool: mocks.executeTriggerTool,
   WORKFLOW_TOOLS: mocks.WORKFLOW_TOOLS,
   executeWorkflowTool: mocks.executeWorkflowTool,
-  HEARTBEAT_TOOLS: mocks.HEARTBEAT_TOOLS,
-  executeHeartbeatTool: mocks.executeHeartbeatTool,
   EXTENSION_TOOLS: mocks.EXTENSION_TOOLS,
   executeExtensionTool: mocks.executeExtensionTool,
   SOUL_COMMUNICATION_TOOLS: [],
@@ -200,7 +189,6 @@ import {
   createTriggerToolProvider,
   createWorkflowToolProvider,
   createConfigToolProvider,
-  createHeartbeatToolProvider,
   createExtensionToolProvider,
 } from './index.js';
 
@@ -221,7 +209,6 @@ beforeEach(() => {
   mocks.executePersonalDataTool.mockResolvedValue(defaultSuccess);
   mocks.executeTriggerTool.mockResolvedValue(defaultSuccess);
   mocks.executeWorkflowTool.mockResolvedValue(defaultSuccess);
-  mocks.executeHeartbeatTool.mockResolvedValue(defaultSuccess);
   mocks.executeExtensionTool.mockResolvedValue(defaultSuccess);
   mocks.executeConfigTool.mockResolvedValue(defaultSuccess);
 });
@@ -964,14 +951,13 @@ describe('cross-provider isolation', () => {
       createTriggerToolProvider().name,
       createWorkflowToolProvider().name,
       createConfigToolProvider().name,
-      createHeartbeatToolProvider('u').name,
       createExtensionToolProvider('u').name,
     ];
     const unique = new Set(names);
-    expect(unique.size).toBe(9);
+    expect(unique.size).toBe(8);
   });
 
-  it('all nine getTools() results are non-empty arrays', () => {
+  it('all getTools() results are non-empty arrays', () => {
     const allTools = [
       createMemoryToolProvider('u').getTools(),
       createGoalToolProvider('u').getTools(),
@@ -980,7 +966,6 @@ describe('cross-provider isolation', () => {
       createTriggerToolProvider().getTools(),
       createWorkflowToolProvider().getTools(),
       createConfigToolProvider().getTools(),
-      createHeartbeatToolProvider('u').getTools(),
       createExtensionToolProvider('u').getTools(),
     ];
     for (const tools of allTools) {
@@ -998,7 +983,6 @@ describe('cross-provider isolation', () => {
       ...createTriggerToolProvider().getTools(),
       ...createWorkflowToolProvider().getTools(),
       ...createConfigToolProvider().getTools(),
-      ...createHeartbeatToolProvider('u').getTools(),
       ...createExtensionToolProvider('u').getTools(),
     ];
     for (const tool of allTools) {
@@ -1017,7 +1001,6 @@ describe('cross-provider isolation', () => {
       ...createTriggerToolProvider().getTools(),
       ...createWorkflowToolProvider().getTools(),
       ...createConfigToolProvider().getTools(),
-      ...createHeartbeatToolProvider('u').getTools(),
       ...createExtensionToolProvider('u').getTools(),
     ];
     for (const tool of allTools) {

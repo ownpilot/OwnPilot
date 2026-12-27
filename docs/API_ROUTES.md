@@ -596,18 +596,6 @@ The codes are in `ERROR_CODES` (`packages/gateway/src/routes/helpers.ts`). `POST
 - `GET /api/v1/heartbeat-logs/agent/:id`
 - `GET /api/v1/heartbeat-logs/stats`
 
-## heartbeats
-
-- `GET /api/v1/heartbeats`
-- `POST /api/v1/heartbeats`
-- `DELETE /api/v1/heartbeats/:id`
-- `GET /api/v1/heartbeats/:id`
-- `PATCH /api/v1/heartbeats/:id`
-- `POST /api/v1/heartbeats/:id/disable`
-- `POST /api/v1/heartbeats/:id/enable`
-- `GET /api/v1/heartbeats/export`
-- `POST /api/v1/heartbeats/import`
-
 ## local-providers
 
 - `GET /api/v1/local-providers`

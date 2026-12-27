@@ -26,7 +26,6 @@ import {
   setEmbeddingService,
   setExtensionService,
   setGoalService,
-  setHeartbeatService,
   setMcpClientService,
   setMemoryService,
   setMessageBus,
@@ -79,7 +78,6 @@ import { getEmbeddingQueue } from './services/embedding/queue.js';
 import { getEmbeddingService } from './services/embedding/service.js';
 import { getExtensionService } from './services/extension/service.js';
 import { getGoalService } from './services/goal-service.js';
-import { getHeartbeatService } from './services/heartbeat/service.js';
 import { installLLMRouter } from './services/llm/router.js';
 import { createLogService } from './services/log-service.js';
 import { mcpClientService } from './services/mcp/client.js';
@@ -348,7 +346,6 @@ async function startServices(optional: Optional): Promise<void> {
     scheduleRetentionCleanup();
   });
 
-  setHeartbeatService(getHeartbeatService());
   getPulseMetricsServiceForRegistry().start();
   setCodingAgentService(getCodingAgentService());
   setArtifactService(getArtifactService());

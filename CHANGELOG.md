@@ -50,6 +50,7 @@ Parts that no page, no tool and no command used. Their tables stay in the databa
 - The bridges that copied messages from one channel to another (`/api/v1/bridges`). They could only be made over the API.
 - The API for the browser and its stored workflows (`/api/v1/browser`). The browser tools of the assistant stay.
 - The commands of `/api/v1/agent-command`, except `overview`.
+- Heartbeats written in words (`/api/v1/heartbeats` and the four `*_heartbeat` tools). They only made schedule triggers, which the assistant can make itself. What you made with them goes on, and is on the Triggers page. The heartbeat of a soul is something else and stays.
 
 ### Fixed
 

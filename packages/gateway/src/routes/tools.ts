@@ -30,7 +30,6 @@ import { initToolSourceMappings, getToolSource } from '../services/tool/source.j
 import {
   TRIGGER_TOOLS,
   WORKFLOW_TOOLS,
-  HEARTBEAT_TOOLS,
   EXTENSION_TOOLS,
   SOUL_COMMUNICATION_TOOLS,
 } from '../tools/index.js';
@@ -45,7 +44,6 @@ initToolSourceMappings({
   personalDataNames: PERSONAL_DATA_TOOLS.map((t) => t.name),
   triggerNames: TRIGGER_TOOLS.map((t) => t.name),
   workflowNames: WORKFLOW_TOOLS.map((t) => t.name),
-  heartbeatNames: HEARTBEAT_TOOLS.map((t) => t.name),
   extensionNames: EXTENSION_TOOLS.map((t) => t.name),
   soulCommunicationNames: SOUL_COMMUNICATION_TOOLS.map((t) => t.name),
 });

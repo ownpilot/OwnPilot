@@ -46,7 +46,6 @@ const spies = vi.hoisted(() => {
     stopAllCircuitBreakers: make(),
     codingSessionStop: make(),
     resetCodingAgentSessionManager: make(),
-    resetHeartbeatService: make(),
     resetMemoryService: make(),
     resetGoalService: make(),
     resetExtensionService: make(),
@@ -106,9 +105,6 @@ vi.mock('../middleware/circuit-breaker.js', () => ({
 vi.mock('./coding-agent/sessions.js', () => ({
   getCodingAgentSessionManager: () => ({ stop: spies.codingSessionStop }),
   resetCodingAgentSessionManager: spies.resetCodingAgentSessionManager,
-}));
-vi.mock('./heartbeat/service.js', () => ({
-  resetHeartbeatService: spies.resetHeartbeatService,
 }));
 vi.mock('./memory-service.js', () => ({ resetMemoryService: spies.resetMemoryService }));
 vi.mock('./goal-service.js', () => ({ resetGoalService: spies.resetGoalService }));

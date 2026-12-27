@@ -97,7 +97,6 @@ describe('Tool Source Service', () => {
           personalDataNames: ['get_tasks'],
           triggerNames: ['create_trigger'],
           workflowNames: ['create_workflow'],
-          heartbeatNames: ['create_heartbeat'],
         });
       }).not.toThrow();
     });
@@ -111,7 +110,6 @@ describe('Tool Source Service', () => {
           personalDataNames: [],
           triggerNames: [],
           workflowNames: [],
-          heartbeatNames: [],
           extensionNames: ['run_extension'],
         });
       }).not.toThrow();
@@ -126,7 +124,6 @@ describe('Tool Source Service', () => {
           personalDataNames: [],
           triggerNames: [],
           workflowNames: [],
-          heartbeatNames: [],
           soulCommunicationNames: ['broadcast_message', 'send_to_soul'],
         });
       }).not.toThrow();
@@ -141,7 +138,6 @@ describe('Tool Source Service', () => {
           personalDataNames: [],
           triggerNames: [],
           workflowNames: [],
-          heartbeatNames: [],
           extensionNames: [],
         });
       }).not.toThrow();
@@ -156,7 +152,6 @@ describe('Tool Source Service', () => {
           personalDataNames: [],
           triggerNames: [],
           workflowNames: [],
-          heartbeatNames: [],
           soulCommunicationNames: [],
         });
       }).not.toThrow();
@@ -190,7 +185,6 @@ switch (toolName) {
         personalDataNames: [],
         triggerNames: [],
         workflowNames: [],
-        heartbeatNames: [],
       });
 
       // Note: Since GATEWAY_TOOL_MAP is private, we can't directly test extraction
@@ -304,7 +298,6 @@ export const readFileExecutor = async (args: unknown, _context: ToolContext): Pr
         personalDataNames: [],
         triggerNames: [],
         workflowNames: [],
-        heartbeatNames: [],
         extensionNames: ['tx_switch_test'],
       });
 
@@ -340,7 +333,6 @@ export const readFileExecutor = async (args: unknown, _context: ToolContext): Pr
         personalDataNames: [],
         triggerNames: [],
         workflowNames: [],
-        heartbeatNames: [],
         extensionNames: ['tx_func_test'],
       });
 
@@ -402,7 +394,6 @@ export const readFileExecutor = async (args: unknown, _context: ToolContext): Pr
         personalDataNames: [],
         triggerNames: [],
         workflowNames: [],
-        heartbeatNames: [],
       });
       getToolSource('git_status');
       getToolSource('tx_path_probe');

@@ -24,8 +24,6 @@ import {
   executeTriggerTool,
   WORKFLOW_TOOLS,
   executeWorkflowTool,
-  HEARTBEAT_TOOLS,
-  executeHeartbeatTool,
   EXTENSION_TOOLS,
   executeExtensionTool,
   CODING_AGENT_TOOLS,
@@ -220,20 +218,6 @@ export function createConfigToolProvider(): ToolProvider {
       CONFIG_TOOLS.map((def) => ({
         definition: def,
         executor: wrapGatewayExecutor(def, executeConfigTool as GatewayExecutor),
-      })),
-  };
-}
-
-/**
- * Create a provider for heartbeat tools (requires userId)
- */
-export function createHeartbeatToolProvider(userId: string): ToolProvider {
-  return {
-    name: 'heartbeat',
-    getTools: () =>
-      HEARTBEAT_TOOLS.map((def) => ({
-        definition: def,
-        executor: wrapGatewayExecutor(def, executeHeartbeatTool, userId),
       })),
   };
 }

@@ -36,8 +36,6 @@ import {
   executeTriggerTool,
   WORKFLOW_TOOLS,
   executeWorkflowTool,
-  HEARTBEAT_TOOLS,
-  executeHeartbeatTool,
   EXTENSION_TOOLS,
   executeExtensionTool,
   PULSE_TOOLS,
@@ -111,7 +109,6 @@ export function registerGatewayTools(tools: ToolRegistry, userId: string): void 
     { definitions: CONFIG_TOOLS, executor: executeConfigTool as ToolExecutor, needsUserId: false },
     { definitions: TRIGGER_TOOLS, executor: executeTriggerTool, needsUserId: true },
     { definitions: WORKFLOW_TOOLS, executor: executeWorkflowTool, needsUserId: true },
-    { definitions: HEARTBEAT_TOOLS, executor: executeHeartbeatTool, needsUserId: true },
     { definitions: EXTENSION_TOOLS, executor: executeExtensionTool, needsUserId: true },
     {
       // Reading a skill, which the prompt's skill list refers to. Installing and

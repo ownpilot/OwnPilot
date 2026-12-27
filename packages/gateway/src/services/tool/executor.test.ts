@@ -196,7 +196,6 @@ const mockPersonalDataProvider = { name: 'personal-data', getTools: vi.fn(() => 
 const mockTriggerProvider = { name: 'trigger', getTools: vi.fn(() => []) };
 const mockWorkflowProvider = { name: 'workflow', getTools: vi.fn(() => []) };
 const mockConfigProvider = { name: 'config', getTools: vi.fn(() => []) };
-const mockHeartbeatProvider = { name: 'heartbeat', getTools: vi.fn(() => []) };
 const mockExtensionProvider = { name: 'extension', getTools: vi.fn(() => []) };
 const mockCodingAgentProvider = { name: 'coding-agent', getTools: vi.fn(() => []) };
 const mockCliToolProvider = { name: 'cli-tools', getTools: vi.fn(() => []) };
@@ -216,7 +215,6 @@ vi.mock('../tool-providers/index.js', async (importOriginal) => {
     createTriggerToolProvider: vi.fn(() => mockTriggerProvider),
     createWorkflowToolProvider: vi.fn(() => mockWorkflowProvider),
     createConfigToolProvider: vi.fn(() => mockConfigProvider),
-    createHeartbeatToolProvider: vi.fn(() => mockHeartbeatProvider),
     createExtensionToolProvider: vi.fn(() => mockExtensionProvider),
     createCodingAgentToolProvider: vi.fn(() => mockCodingAgentProvider),
     createCliToolProvider: vi.fn(() => mockCliToolProvider),
@@ -243,7 +241,6 @@ import {
   createTriggerToolProvider,
   createWorkflowToolProvider,
   createConfigToolProvider,
-  createHeartbeatToolProvider,
   createExtensionToolProvider,
   createCodingAgentToolProvider,
   createBrowserToolProvider,
@@ -337,14 +334,13 @@ describe('Tool Executor', () => {
       expect(createTriggerToolProvider).toHaveBeenCalled();
       expect(createWorkflowToolProvider).toHaveBeenCalled();
       expect(createConfigToolProvider).toHaveBeenCalled();
-      expect(createHeartbeatToolProvider).toHaveBeenCalledWith('user-1');
       expect(createExtensionToolProvider).toHaveBeenCalledWith('user-1');
       expect(createCodingAgentToolProvider).toHaveBeenCalledWith('user-1');
       expect(createBrowserToolProvider).toHaveBeenCalledWith('user-1');
       expect(createEdgeToolProvider).toHaveBeenCalledWith('user-1');
       expect(createSkillToolProvider).toHaveBeenCalledWith('user-1');
 
-      expect(mockToolRegistry.registerProvider).toHaveBeenCalledTimes(15);
+      expect(mockToolRegistry.registerProvider).toHaveBeenCalledTimes(14);
       expect(mockToolRegistry.registerProvider).toHaveBeenCalledWith(mockMemoryProvider);
       expect(mockToolRegistry.registerProvider).toHaveBeenCalledWith(mockGoalProvider);
       expect(mockToolRegistry.registerProvider).toHaveBeenCalledWith(mockCustomDataProvider);
@@ -352,7 +348,6 @@ describe('Tool Executor', () => {
       expect(mockToolRegistry.registerProvider).toHaveBeenCalledWith(mockTriggerProvider);
       expect(mockToolRegistry.registerProvider).toHaveBeenCalledWith(mockWorkflowProvider);
       expect(mockToolRegistry.registerProvider).toHaveBeenCalledWith(mockConfigProvider);
-      expect(mockToolRegistry.registerProvider).toHaveBeenCalledWith(mockHeartbeatProvider);
       expect(mockToolRegistry.registerProvider).toHaveBeenCalledWith(mockExtensionProvider);
       expect(mockToolRegistry.registerProvider).toHaveBeenCalledWith(mockCodingAgentProvider);
       expect(mockToolRegistry.registerProvider).toHaveBeenCalledWith(mockCliToolProvider);

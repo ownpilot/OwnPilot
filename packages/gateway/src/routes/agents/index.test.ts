@@ -191,8 +191,6 @@ vi.mock('../../tools/index.js', () => ({
   executeTriggerTool: vi.fn(),
   WORKFLOW_TOOLS: [],
   executeWorkflowTool: vi.fn(),
-  HEARTBEAT_TOOLS: [],
-  executeHeartbeatTool: vi.fn(),
   EXTENSION_TOOLS: [],
   executeExtensionTool: vi.fn(),
   PULSE_TOOLS: [],

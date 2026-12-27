@@ -801,7 +801,6 @@ afterEach(async () => {
   const [
     { resetServiceRegistrySync },
     { resetPulseMetricsService },
-    { resetHeartbeatService },
     { resetEmbeddingQueue },
     { resetEmbeddingService },
     { resetMemoryService },
@@ -813,7 +812,6 @@ afterEach(async () => {
   ] = await Promise.all([
     import('@ownpilot/core'),
     import('../metric/pulse.js'),
-    import('../heartbeat/service.js'),
     import('../embedding/queue.js'),
     import('../embedding/service.js'),
     import('../memory-service.js'),
@@ -832,7 +830,6 @@ afterEach(async () => {
   resetMemoryService();
   resetEmbeddingService();
   resetEmbeddingQueue();
-  resetHeartbeatService();
   resetPulseMetricsService();
   resetServiceRegistrySync();
 });

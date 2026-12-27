@@ -210,7 +210,6 @@ vi.mock('../../tools/agent-tool-registry.js', () => ({
   CONFIG_TOOLS: [],
   TRIGGER_TOOLS: [],
   WORKFLOW_TOOLS: [],
-  HEARTBEAT_TOOLS: [],
   EXTENSION_TOOLS: [],
   NOTIFICATION_TOOLS: [],
   EVENT_TOOLS: [],

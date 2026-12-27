@@ -38,7 +38,6 @@ import {
   agentCommandCenterRoutes,
   debugRoutes,
   auditRoutes,
-  heartbeatsRoutes,
   clawRoutes,
   // Data
   personalDataRoutes,
@@ -131,9 +130,6 @@ export function registerV2Routes(app: Hono): void {
   // Audit & Debug
   app.route('/api/v2/audit', auditRoutes);
   app.route('/api/v2/debug', debugRoutes);
-
-  // Heartbeats
-  app.route('/api/v2/heartbeats', heartbeatsRoutes);
 
   // Claws
   app.route('/api/v2/claws', clawRoutes);

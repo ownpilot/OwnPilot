@@ -16,7 +16,6 @@ import {
   agentCommandCenterRoutes,
   debugRoutes,
   auditRoutes,
-  heartbeatsRoutes,
   clawRoutes,
 } from '../index.js';
 
@@ -36,9 +35,6 @@ export function registerAgentRoutes(app: Hono): void {
   // Audit & Debug
   app.route('/api/v1/audit', auditRoutes);
   app.route('/api/v1/debug', debugRoutes);
-
-  // Heartbeats (NL-to-cron periodic tasks)
-  app.route('/api/v1/heartbeats', heartbeatsRoutes);
 
   // Claws (unified autonomous agent runtime)
   app.route('/api/v1/claws', clawRoutes);

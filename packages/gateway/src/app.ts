@@ -376,8 +376,6 @@ export function createApp(config: Partial<GatewayConfig> = {}): Hono {
         customTools: '/api/v1/custom-tools',
         // Config Center (centralized config management)
         configServices: '/api/v1/config-services',
-        // Heartbeats (NL-to-cron periodic tasks)
-        heartbeats: '/api/v1/heartbeats',
         // User Extensions (shareable tool bundles)
         extensions: '/api/v1/extensions',
         // Local AI Providers (LM Studio, Ollama)
@@ -457,7 +455,6 @@ export function createApp(config: Partial<GatewayConfig> = {}): Hono {
         dashboard: '/api/v2/dashboard',
         customTools: '/api/v2/custom-tools',
         configServices: '/api/v2/config-services',
-        heartbeats: '/api/v2/heartbeats',
         extensions: '/api/v2/extensions',
         localProviders: '/api/v2/local-providers',
         workflows: '/api/v2/workflows',

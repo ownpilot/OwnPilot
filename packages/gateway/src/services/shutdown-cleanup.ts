@@ -148,13 +148,6 @@ const RESETTERS: ServiceEntry[] = [
     },
   },
   {
-    label: 'Heartbeat service',
-    getResetter: async () => {
-      const { resetHeartbeatService } = await import('./heartbeat/service.js');
-      return resetHeartbeatService;
-    },
-  },
-  {
     label: 'Memory service',
     getResetter: async () => {
       const { resetMemoryService } = await import('./memory-service.js');

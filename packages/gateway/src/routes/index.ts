@@ -34,7 +34,6 @@ export { localProvidersRoutes } from './local-providers.js';
 export { channelAuthRoutes } from './channels/auth.js';
 export { debugRoutes } from './debug.js';
 export { executionPermissionsRoutes } from './execution-permissions.js';
-export { heartbeatsRoutes } from './heartbeats/index.js';
 export { extensionsRoutes } from './extensions/index.js';
 export { mcpRoutes } from './mcp.js';
 export { webhookRoutes } from './webhooks.js';

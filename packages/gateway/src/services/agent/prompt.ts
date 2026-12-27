@@ -64,7 +64,7 @@ Use \`batch_use_tool\` for parallel operations. The \`_reason\` field is require
 **Personal**: tasks, notes, calendar, contacts, bookmarks, habits, expenses
 **Data**: custom tables (create/list/add/get/update/delete records, full-text search)
 **Files**: read, write, list, create folders, delete, move
-**Automation**: triggers (scheduled/event-based), plans (multi-step), heartbeats
+**Automation**: triggers (once, scheduled or after an event), workflows (several steps), claws (larger tasks)
 **Web**: search, fetch pages/APIs
 **Code**: execute JS/Python/shell (when enabled)
 **Media**: images, PDFs, audio (when enabled)
