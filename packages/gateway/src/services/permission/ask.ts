@@ -15,13 +15,26 @@ export interface ApprovalQuestion {
 
 export type AskPerson = (question: ApprovalQuestion) => Promise<boolean>;
 
-/** The last words of a key tell what it holds: `api_key`, `botToken`, `X-Api-Key`, not `token_url`. */
+/** Rather one key too many than a secret in a chat. */
 const SECRET =
-  /(^|[_-])(password|passwd|passphrase|secret|token|api[_-]?key|private[_-]?key|credentials?|authorization|cookie)$/i;
+  /pass(word|wd|phrase|code)|secret|token|(api|access|private|encryption|signing)[_-]?key|credential|authorization|cookie/i;
+/** These only describe a secret: `token_url`, `max_tokens`. */
+const HARMLESS = /[_-]?(url|uri|type|count|limit|expiry)$|^max[_-]?(\w+[_-])?tokens$/i;
 
-const isSecret = (key: string) => SECRET.test(key.replace(/([a-z])([A-Z])/g, '$1_$2'));
+const isSecret = (key: string) => SECRET.test(key) && !HARMLESS.test(key);
 
-function hideSecrets(value: unknown, hidden = false): unknown {
+/** Tools take objects as JSON text too. */
+function parsed(value: unknown): unknown {
+  if (typeof value !== 'string' || !/^\s*[[{]/.test(value)) return value;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return value;
+  }
+}
+
+function hideSecrets(given: unknown, hidden = false): unknown {
+  const value = parsed(given);
   if (Array.isArray(value)) return value.map((item) => hideSecrets(item, hidden));
   if (value && typeof value === 'object') {
     return Object.fromEntries(

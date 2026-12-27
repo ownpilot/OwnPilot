@@ -103,6 +103,18 @@ describe('decideToolCall', () => {
       botToken: 'sk-1',
       headers: { 'X-Api-Key': 'sk-2', Authorization: ['Bearer sk-3'], cookie: 'sk-4' },
       credentials: { user: 'sk-5', nested: { pin: 65432 } },
+      env: {
+        AWS_SECRET_ACCESS_KEY: 'sk-6',
+        access_key: 'sk-7',
+        TOKEN_2: 'sk-8',
+        secret_key: 'sk-9',
+      },
+      action_payload: JSON.stringify({
+        api_key: 'sk-10',
+        steps: '[{"tokens":["sk-11"]}]',
+        to: 'me',
+      }),
+      max_tokens: 4096,
       token_url: 'https://a.test',
       keywords: 'seen',
     };
@@ -110,6 +122,8 @@ describe('decideToolCall', () => {
     expect(details).not.toMatch(/sk-\d|65432/);
     expect(details).toContain('https://a.test');
     expect(details).toContain('seen');
+    expect(details).toContain('"to": "me"');
+    expect(details).toContain('4096');
   });
 
   it('keeps a blocked command line tool blocked, whatever its own policy says', async () => {
