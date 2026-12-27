@@ -269,6 +269,24 @@ async function checkSingleToolCall(
   // Assess risk
   const risk = assessRisk(category, toolName, parsedArgs, context, config);
 
+  // The full name must match, so the list cannot be widened by another tool with the same base
+  // name; models call `core.x` as `core__x`.
+  const isAllowed =
+    config.allowedTools.includes(toolName) ||
+    config.allowedTools.includes(desanitizeToolName(toolName));
+  // Before the policy of a CLI tool: nothing opens a tool that the user has blocked.
+  if (
+    !isAllowed &&
+    (config.blockedTools.includes(toolName) || config.blockedTools.includes(baseName))
+  ) {
+    return {
+      approved: false,
+      requiresApproval: true,
+      reason: `Tool "${toolName}" is blocked by your autonomy settings.`,
+      risk,
+    };
+  }
+
   // =========================================================================
   // CLI Tool policy override — per-tool granularity for run_cli_tool / install_cli_tool
   // The per-tool policy (allowed/prompt/blocked) takes precedence over the
@@ -308,26 +326,12 @@ async function checkSingleToolCall(
     return { approved: true, requiresApproval: false, risk };
   }
 
-  // Check if tool is explicitly allowed. The full name must match, so the list
-  // cannot be widened by another tool with the same base name; models call
-  // `core.x` as `core__x`.
-  if (
-    config.allowedTools.includes(toolName) ||
-    config.allowedTools.includes(desanitizeToolName(toolName))
-  ) {
+  if (isAllowed) {
     return { approved: true, requiresApproval: false, risk };
   }
 
   // Deny lists apply regardless of autonomy level and match the exact OR base
   // name, so a namespace prefix (`core.x`, `core__x`) cannot dodge them.
-  if (config.blockedTools.includes(toolName) || config.blockedTools.includes(baseName)) {
-    return {
-      approved: false,
-      requiresApproval: true,
-      reason: `Tool "${toolName}" is blocked by your autonomy settings.`,
-      risk,
-    };
-  }
   if ((config.blockedCategories ?? []).includes(category)) {
     return {
       approved: false,

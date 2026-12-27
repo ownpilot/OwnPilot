@@ -8,7 +8,7 @@ vi.mock('@ownpilot/core/services', async (importOriginal) => ({
 }));
 
 const { getApprovalManager } = await import('../../autonomy/index.js');
-const { decideToolCall } = await import('./ask.js');
+const { decideToolCall, questionFor } = await import('./ask.js');
 
 const ask = vi.fn(async () => true);
 const decide = (name: string, args: object = {}, person: typeof ask | undefined = ask) => {
@@ -28,6 +28,7 @@ describe('decideToolCall', () => {
     'toggle_extension',
     'update_pulse_settings',
     'npm_install',
+    'npm_run',
     'gh_pr_create',
     'gh_issue_create',
     'send_email',
@@ -77,7 +78,43 @@ describe('decideToolCall', () => {
     expect(question.tools).toBe('core.send_email, core.config_set_entry');
     expect(question.details).toContain('a@b.c');
     expect(question.details).toContain('"base": "x"');
-    expect(question.details).toContain('"api_key": "(hidden)"');
-    expect(question.details).not.toMatch(/sk-1|plain/);
+    expect(question.details).toContain('"api_key": "(hidden, 4 characters)"');
+    // A yes lets it run as well.
+    expect(question.details).toContain('plain');
+    expect(question.details).not.toContain('sk-1');
+  });
+
+  it('shows the whole call when what needs a yes is inside of it', async () => {
+    await decide('create_trigger', {
+      name: 'T',
+      type: 'schedule',
+      cron: '* * * * *',
+      action_type: 'tool',
+      action_payload: { tool: 'send_email', to: 'a@b.c' },
+    });
+    const [question] = ask.mock.calls[0] as unknown as [{ tools: string; details: string }];
+    expect(question.tools).toBe('send_email');
+    expect(question.details).toContain('* * * * *');
+    expect(question.details).toContain('This runs, now or later:');
+  });
+
+  it('hides secrets of any kind and depth, and nothing that only sounds like one', () => {
+    const args = {
+      botToken: 'sk-1',
+      headers: { 'X-Api-Key': 'sk-2', Authorization: ['Bearer sk-3'], cookie: 'sk-4' },
+      credentials: { user: 'sk-5', nested: { pin: 65432 } },
+      token_url: 'https://a.test',
+      keywords: 'seen',
+    };
+    const { details } = questionFor([{ name: 'x', args }], []);
+    expect(details).not.toMatch(/sk-\d|65432/);
+    expect(details).toContain('https://a.test');
+    expect(details).toContain('seen');
+  });
+
+  it('keeps a blocked command line tool blocked, whatever its own policy says', async () => {
+    getApprovalManager().setUserConfig('user', { blockedTools: ['run_cli_tool'] });
+    expect((await decide('run_cli_tool', { name: 'eslint' })).approved).toBe(false);
+    expect(ask).not.toHaveBeenCalled();
   });
 });

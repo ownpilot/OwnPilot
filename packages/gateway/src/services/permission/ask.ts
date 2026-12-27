@@ -4,34 +4,49 @@
  */
 
 import { checkToolCallApproval } from '../../assistant/index.js';
-import type { DispatchedCall } from './tool-calls.js';
+import { dispatchedCalls, toolArgs, type DispatchedCall } from './tool-calls.js';
 
 export interface ApprovalQuestion {
   /** Names of the tools that need the yes. */
   tools: string;
-  /** The same tools with what they are called with, secrets left out. */
+  /** All that runs with a yes, and with which arguments. Secrets are left out. */
   details: string;
 }
 
 export type AskPerson = (question: ApprovalQuestion) => Promise<boolean>;
 
-const SECRET = /pass(word|phrase)?|secret|token|api_?key|credential|private_?key/i;
+/** The last words of a key tell what it holds: `api_key`, `botToken`, `X-Api-Key`, not `token_url`. */
+const SECRET =
+  /(^|[_-])(password|passwd|passphrase|secret|token|api[_-]?key|private[_-]?key|credentials?|authorization|cookie)$/i;
 
-/** The arguments as text, in full: what is cut or hidden here would be approved unseen. */
-function describe({ name, args = {} }: DispatchedCall): string {
-  const text = JSON.stringify(
-    args,
-    (key, value: unknown) =>
-      typeof value === 'string' && value && SECRET.test(key) ? '(hidden)' : value,
-    2
-  );
-  return `${name} ${text}`;
+const isSecret = (key: string) => SECRET.test(key.replace(/([a-z])([A-Z])/g, '$1_$2'));
+
+function hideSecrets(value: unknown, hidden = false): unknown {
+  if (Array.isArray(value)) return value.map((item) => hideSecrets(item, hidden));
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, hideSecrets(item, hidden || isSecret(key))])
+    );
+  }
+  return hidden && value ? `(hidden, ${String(value).length} characters)` : value;
 }
 
-export function questionFor(calls: readonly DispatchedCall[]): ApprovalQuestion {
+/** In full, but for secrets: what is cut here would be approved unseen. */
+const describe = ({ name, args = {} }: DispatchedCall) =>
+  `${name} ${JSON.stringify(hideSecrets(args), null, 2)}`;
+
+/** @param made What the assistant calls. @param need What needs the yes, also inside of a call. */
+export function questionFor(
+  made: readonly DispatchedCall[],
+  need: readonly DispatchedCall[]
+): ApprovalQuestion {
+  const shown = new Set(made.map(describe));
+  const inside = [...new Set(need.map(describe))].filter((text) => !shown.has(text));
   return {
-    tools: [...new Set(calls.map((call) => call.name))].join(', '),
-    details: [...new Set(calls.map(describe))].join('\n\n'),
+    tools: [...new Set(need.map((call) => call.name))].join(', '),
+    details: [...shown, ...(inside.length > 0 ? ['This runs, now or later:', ...inside] : [])].join(
+      '\n\n'
+    ),
   };
 }
 
@@ -49,7 +64,9 @@ export async function decideToolCall(
       reason: `${reason} Nobody can be asked here: the user can do it in the web chat or on Telegram.`,
     };
   }
-  if (await ask(questionFor(calls))) return { approved: true };
+  // All that a yes lets run, such as the schedule of a trigger that sends an email.
+  const made = dispatchedCalls(toolCall.name, toolArgs(toolCall.arguments)) ?? [];
+  if (await ask(questionFor(made, calls))) return { approved: true };
   return {
     approved: false,
     reason: 'The user did not approve it. Do not try it again unless they ask for it.',

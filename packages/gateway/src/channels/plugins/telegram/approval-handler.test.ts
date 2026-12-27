@@ -109,4 +109,28 @@ describe('TelegramApprovalHandler', () => {
     handler.clearAll();
     await expect(pending).resolves.toBe(false);
   });
+
+  it('shows all of a long action before the buttons', async () => {
+    const { bot } = makeBot();
+    const description = `${'a'.repeat(3000)}${'b'.repeat(3000)}the end`;
+    const pending = handler.request(bot as never, '12345', { toolName: 'x', description });
+    await vi.waitFor(() => expect(bot.api.sendMessage).toHaveBeenCalledTimes(3));
+
+    const sent = bot.api.sendMessage.mock.calls;
+    expect(sent.map((call) => Boolean(call[2]?.reply_markup))).toEqual([false, false, true]);
+    expect(sent[0]![1] + sent[1]![1]).toBe(description.slice(0, 6000));
+    expect(sent[2]![1]).toContain('the end');
+    // The buttons are in place once the approval waits.
+    await new Promise((resolve) => setImmediate(resolve));
+    handler.clearAll();
+    await expect(pending).resolves.toBe(false);
+  });
+
+  it('offers no buttons for what is too long to show', async () => {
+    const { bot } = makeBot();
+    const description = 'a'.repeat(20_000);
+    expect(await handler.request(bot as never, '1', { toolName: 'x', description })).toBe(false);
+    expect(bot.api.sendMessage).toHaveBeenCalledOnce();
+    expect(bot.api.sendMessage.mock.calls[0]![2]).toBeUndefined();
+  });
 });

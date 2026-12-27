@@ -115,11 +115,24 @@ export class TelegramApprovalHandler {
     const id = randomUUID().slice(0, 8);
     const riskBadge = params.riskLevel === 'high' ? '\u26a0\ufe0f HIGH RISK' : '';
 
+    // Whoever approves must see all of it: a long one goes ahead in messages of its own.
+    const parts = split(params.description);
+    if (parts.length > MAX_PARTS) {
+      await bot.api
+        .sendMessage(
+          chatId,
+          'An action needs your approval, but it is too long to show it here. Please do it in the web chat.'
+        )
+        .catch((e) => log.debug('Telegram callback error', { error: String(e) }));
+      return false;
+    }
+    const action = parts.pop() ?? '';
+
     const text = [
       `\ud83d\udd10 <b>Tool Approval Required</b>`,
       ``,
       `<b>Tool:</b> <code>${escapeHtml(params.toolName)}</code>`,
-      params.description ? `<b>Action:</b> ${escapeHtml(shorten(params.description))}` : '',
+      action ? `<b>Action:</b> ${escapeHtml(action)}` : '',
       riskBadge ? `\n${riskBadge}` : '',
     ]
       .filter(Boolean)
@@ -131,6 +144,7 @@ export class TelegramApprovalHandler {
 
     let sent;
     try {
+      for (const part of parts) await bot.api.sendMessage(chatId, part);
       sent = await bot.api.sendMessage(chatId, text, {
         parse_mode: 'HTML',
         reply_markup: keyboard,
@@ -190,10 +204,12 @@ export class TelegramApprovalHandler {
 // Helpers
 // ---------------------------------------------------------------------------
 
-/** Telegram takes 4096 characters. Whoever approves must know that there is more. */
-const MAX_SHOWN = 3000;
+/** Telegram takes 4096 characters. */
+const PART_LENGTH = 3000;
+const MAX_PARTS = 5;
 
-function shorten(text: string): string {
-  if (text.length <= MAX_SHOWN) return text;
-  return `${text.slice(0, MAX_SHOWN)}\u2026\n(${text.length - MAX_SHOWN} more characters are not shown)`;
+function split(text: string): string[] {
+  const parts: string[] = [];
+  for (let i = 0; i < text.length; i += PART_LENGTH) parts.push(text.slice(i, i + PART_LENGTH));
+  return parts;
 }
