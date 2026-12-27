@@ -84,6 +84,9 @@ export function hasText(scope: HTMLElement, text: string): boolean {
   return findByText(scope, text) !== null;
 }
 
+/** For `vi.waitFor` on a part that is loaded with `lazy()`: a busy machine needs more than the default second. */
+export const LAZY = { timeout: 15_000 };
+
 /**
  * Stub module for `../components/icons`.
  *

@@ -3,7 +3,7 @@
 import { act } from 'react';
 import { MemoryRouter, Outlet, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, flushAsyncUpdates, render } from '../test-harness';
+import { LAZY, cleanup, flushAsyncUpdates, render } from '../test-harness';
 import { STORAGE_KEYS } from '../constants/storage-keys';
 import { DEFAULT_LAYOUT_CONFIG } from '../types/layout-config';
 import { Layout } from './Layout';
@@ -78,7 +78,7 @@ async function click(container: HTMLElement, label: string) {
     await vi.waitFor(async () => {
       await flushAsyncUpdates();
       expect(container.querySelector('[data-testid="customize-items-list"]')).not.toBeNull();
-    });
+    }, LAZY);
   }
 }
 

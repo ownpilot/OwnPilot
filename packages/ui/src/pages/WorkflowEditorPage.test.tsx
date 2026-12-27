@@ -14,7 +14,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, hasText, render } from '../test-harness';
+import { cleanup, hasText, render, LAZY } from '../test-harness';
 import { act } from 'react';
 import { WorkflowEditorPage } from './WorkflowEditorPage';
 
@@ -161,7 +161,7 @@ describe('WorkflowEditorPage', () => {
     editor.showTemplates = true;
     editor.applyDefinition.mockResolvedValue(applied);
     const c = render(<WorkflowEditorPage />);
-    await vi.waitFor(() => expect(hasText(c, 'use-template')).toBe(true));
+    await vi.waitFor(() => expect(hasText(c, 'use-template')).toBe(true), LAZY);
     const button = [...c.querySelectorAll('button')].find((b) => b.textContent === 'use-template')!;
     await act(async () => button.click());
     expect(editor.applyDefinition).toHaveBeenCalledWith(

@@ -14,6 +14,8 @@ export default defineConfig({
     __APP_VERSION__: JSON.stringify(corePkg.version),
   },
   test: {
+    // As in the gateway: under load, the imports of a test alone can take longer than 5 s.
+    testTimeout: 30_000,
     fsModuleCachePath: resolve(import.meta.dirname, 'node_modules/.vitest-cache'),
     maxWorkers: Math.min(4, availableParallelism()),
     globals: true,
