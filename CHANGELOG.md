@@ -25,10 +25,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **False positive resolved**: The flagged "4 eval() calls in production" were all `page.$eval()` (Puppeteer DOM API) — not JavaScript's `eval()`. All real eval() usage is correctly blocked by the security layer.
 
-## [Unreleased]
+## [0.9.0] - 2026-12-27
 
 ### Security
 
+- **An `AUTH_TYPE` that is empty or misspelled, such as `api_key`, switched authentication off.** It means `api-key` now, with a warning in the log.
 - Slack: the bot token goes only to Slack when a file of a message is downloaded. A file that is kept on another host got it too.
 - A custom tool or extension without the `network` permission can no longer have a PDF, image or audio file read from a web address.
 - The Config Center API and tool masked only the secrets that the current form knows. A password stored by an earlier form was returned in plain text.
