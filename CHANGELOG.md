@@ -27,6 +27,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-27
+
+**Before you update**
+
+- Move the database to PostgreSQL 18 once, with `docker compose -f docker-compose.upgrade.yml up`: see [From PostgreSQL 16 to 18](https://github.com/ownpilot/OwnPilot/blob/main/docs/DATABASE.md#113-from-postgresql-16-to-18). If you run your own PostgreSQL, there is nothing to do.
+- Keep `credentials/data-encryption.key` of the data directory together with your backups. API keys in the database can only be read with it.
+
 ### Security
 
 - **What the code of an extension may call was checked with a list of names that no tool has any more.** An extension without any permission could add tasks, read files, change settings, start claws and send messages. Now each tool needs its permission, and a tool that is not in the list is closed. The same goes for `claw_execute`. A trigger of an extension that sends a message to the assistant, or runs what the extension may not, is switched off until you switch it on.
@@ -41,7 +48,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **PostgreSQL 18** is the database of the compose files and the setup scripts. An existing database has to be moved once; until then PostgreSQL 18 refuses to start and leaves the data alone. `docker-compose.upgrade.yml` does it and keeps the old data: see [From PostgreSQL 16 to 18](docs/DATABASE.md#113-from-postgresql-16-to-18). A PostgreSQL of your own can stay at 16.
+- **PostgreSQL 18** is the database of the compose files and the setup scripts. An existing database has to be moved once; until then PostgreSQL 18 refuses to start and leaves the data alone. `docker-compose.upgrade.yml` does it and keeps the old data: see [From PostgreSQL 16 to 18](https://github.com/ownpilot/OwnPilot/blob/main/docs/DATABASE.md#113-from-postgresql-16-to-18). A PostgreSQL of your own can stay at 16.
 
 ### Removed
 
