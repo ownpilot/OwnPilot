@@ -18,13 +18,15 @@ const GATEWAY_AUTH_TYPE_KEY = 'gateway_auth_type';
 
 const AUTH_TYPES = ['none', 'api-key', 'jwt'] as const;
 
-/** A value that is not known counts as not set, so a typo ends at the safe default. */
+/** Undefined when nothing is set. A typo asks for a key; it must not lead to a weaker setting. */
 function authTypeFrom(value: string | null | undefined): (typeof AUTH_TYPES)[number] | undefined {
   const wanted = value?.trim().toLowerCase();
   if (!wanted) return undefined;
   const known = AUTH_TYPES.find((type) => type === wanted);
-  if (!known) getLog('Config').warn(`The authentication type "${wanted}" is not known.`);
-  return known;
+  if (!known) {
+    getLog('Config').warn(`The authentication type "${wanted}" is not known: "api-key" is used.`);
+  }
+  return known ?? 'api-key';
 }
 
 /** The settings in the database win over the environment. */

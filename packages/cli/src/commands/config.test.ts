@@ -254,6 +254,15 @@ describe('Config CLI Commands', () => {
   // ==========================================================================
 
   describe('configSet()', () => {
+    it('refuses an authentication type that does not exist', async () => {
+      await expect(configSet({ key: 'gateway_auth_type', value: 'api_key' })).rejects.toThrow(
+        'process.exit'
+      );
+      expect(mockSettingsRepo.set).not.toHaveBeenCalled();
+      await configSet({ key: 'gateway_auth_type', value: 'jwt' });
+      expect(mockSettingsRepo.set).toHaveBeenCalledWith('gateway_auth_type', 'jwt');
+    });
+
     it('initializes the database adapter before any DB access', async () => {
       await configSet({ key: 'openai-api-key', value: 'sk-test' });
       expect(mockInitializeAdapter).toHaveBeenCalledOnce();

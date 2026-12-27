@@ -176,6 +176,10 @@ export async function configSet(options: ConfigSetOptions): Promise<void> {
     console.error('Value cannot be empty');
     process.exit(1);
   }
+  if (dbKey === 'gateway_auth_type' && !/^(none|api-key|jwt)$/.test(configValue.trim())) {
+    console.error(`"${key}" is one of: none, api-key, jwt`);
+    process.exit(1);
+  }
 
   // Store in database
   await settingsRepo.set(dbKey, configValue.trim());

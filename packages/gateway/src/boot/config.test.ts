@@ -78,4 +78,13 @@ describe('boot/config loadConfig', () => {
     expect(loadConfig().auth?.type).toBe(type);
     vi.unstubAllEnvs();
   });
+
+  it('does not go from a typo in the database to a weaker setting of the environment', () => {
+    vi.stubEnv('AUTH_TYPE', 'none');
+    mockSettingsGet.mockImplementation((key: string) =>
+      key === 'gateway_auth_type' ? 'apikey' : undefined
+    );
+    expect(loadConfig().auth?.type).toBe('api-key');
+    vi.unstubAllEnvs();
+  });
 });
