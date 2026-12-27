@@ -4,6 +4,7 @@ What OwnPilot does without you, from simple to large.
 
 | You want                                          | Take                             |
 | ------------------------------------------------- | -------------------------------- |
+| to be told something at a certain time            | a **reminder**                   |
 | one thing at a certain time or after an event     | a **trigger**                    |
 | several steps that are always the same            | a **workflow**                   |
 | a larger task, whose steps are not known before   | a **claw**                       |
@@ -12,6 +13,14 @@ What OwnPilot does without you, from simple to large.
 | changes in a code project                         | a **coding agent**               |
 
 You can ask for most of these in the chat: "remind me every weekday at nine", "make a workflow that …", "start a claw that …".
+
+## Reminders
+
+A task can have a time to remind you, an event a number of minutes before its start, and a habit a time of the day. Say "remind me at six to call mom", or set it in the form. OwnPilot checks once a minute. After a time without the gateway, it still tells you about tasks of the last day, and about events until half an hour after their start.
+
+A reminder comes in the web interface and over one channel: the first of Telegram, WhatsApp, Discord, Slack, Matrix, email and SMS that is connected and where you are the owner. So do the notifications of triggers, workflows and the assistant.
+
+The time is that of the computer where the gateway runs. Docker runs in UTC: set `TZ`, for example `TZ=Europe/Istanbul`, in `.env`. Schedules go by the same clock.
 
 ## Triggers
 

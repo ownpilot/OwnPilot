@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Circle,
   AlertTriangle,
+  Bell,
   Plus,
   Trash2,
   Calendar,
@@ -322,6 +323,12 @@ function TaskItem({ task, onComplete, onEdit, onDelete }: TaskItemProps) {
               {task.dueTime && ` ${task.dueTime}`}
             </span>
           )}
+          {task.reminderAt && !isDone && (
+            <span className="flex items-center gap-1" title="Reminder">
+              <Bell className="w-3 h-3" />
+              {task.reminderAt.slice(0, 16).replace('T', ' ')}
+            </span>
+          )}
           {task.category && (
             <span className="px-1.5 py-0.5 bg-bg-tertiary dark:bg-dark-bg-tertiary rounded">
               {task.category}
@@ -354,6 +361,7 @@ function TaskModal({ task, onClose, onSave }: TaskModalProps) {
   const [priority, setPriority] = useState<Task['priority']>(task?.priority ?? 'normal');
   const [dueDate, setDueDate] = useState(task?.dueDate ?? '');
   const [dueTime, setDueTime] = useState(task?.dueTime ?? '');
+  const [reminderAt, setReminderAt] = useState(task?.reminderAt?.slice(0, 16) ?? '');
   const [category, setCategory] = useState(task?.category ?? '');
   const [isSaving, setIsSaving] = useState(false);
 
@@ -369,6 +377,7 @@ function TaskModal({ task, onClose, onSave }: TaskModalProps) {
         priority,
         dueDate: dueDate || undefined,
         dueTime: dueTime || undefined,
+        reminderAt: reminderAt || null,
         category: category.trim() || undefined,
       };
 
@@ -478,6 +487,22 @@ function TaskModal({ task, onClose, onSave }: TaskModalProps) {
                   type="time"
                   value={dueTime}
                   onChange={(e) => setDueTime(e.target.value)}
+                  className="w-full px-3 py-2 bg-bg-tertiary dark:bg-dark-bg-tertiary border border-border dark:border-dark-border rounded-lg text-text-primary dark:text-dark-text-primary focus:outline-none focus:ring-2 focus:ring-primary/50"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="reminderAt"
+                  className="block text-sm font-medium text-text-secondary dark:text-dark-text-secondary mb-1"
+                >
+                  Remind me at
+                </label>
+                <input
+                  id="reminderAt"
+                  type="datetime-local"
+                  value={reminderAt}
+                  onChange={(e) => setReminderAt(e.target.value)}
                   className="w-full px-3 py-2 bg-bg-tertiary dark:bg-dark-bg-tertiary border border-border dark:border-dark-border rounded-lg text-text-primary dark:text-dark-text-primary focus:outline-none focus:ring-2 focus:ring-primary/50"
                 />
               </div>

@@ -173,12 +173,31 @@ export const pomodoroApi = {
 
 // ---- Calendar ----
 
+/** An event of the gateway: one date-time for each end, in the time of the user although it ends in "Z". */
+type StoredEvent = Omit<
+  CalendarEvent,
+  'startDate' | 'endDate' | 'startTime' | 'endTime' | 'isAllDay'
+> & { startTime: string; endTime?: string; allDay: boolean };
+
+/** Splits the date-times into the days and times that the forms work with. */
+function toCalendarEvent({ startTime, endTime, allDay, ...event }: StoredEvent): CalendarEvent {
+  return {
+    ...event,
+    isAllDay: allDay,
+    startDate: startTime.slice(0, 10),
+    startTime: allDay ? undefined : startTime.slice(11, 16),
+    endDate: endTime?.slice(0, 10),
+    endTime: allDay ? undefined : endTime?.slice(11, 16),
+  };
+}
+
 export const calendarApi = {
-  list: (params?: Record<string, string>) =>
-    apiClient.get<CalendarEvent[]>('/calendar', { params }),
-  create: (body: Record<string, unknown>) => apiClient.post<CalendarEvent>('/calendar', body),
-  update: (id: string, body: Record<string, unknown>) =>
-    apiClient.patch<CalendarEvent>(`/calendar/${id}`, body),
+  list: async (params?: Record<string, string>) =>
+    (await apiClient.get<StoredEvent[]>('/calendar', { params })).map(toCalendarEvent),
+  create: async (body: Record<string, unknown>) =>
+    toCalendarEvent(await apiClient.post<StoredEvent>('/calendar', body)),
+  update: async (id: string, body: Record<string, unknown>) =>
+    toCalendarEvent(await apiClient.patch<StoredEvent>(`/calendar/${id}`, body)),
   delete: (id: string) => apiClient.delete<void>(`/calendar/${id}`),
 };
 

@@ -127,7 +127,7 @@ Always include \`_reason\` in arguments explaining why you're calling it (in the
 ## Proactive Examples
 | User says | You do |
 |-----------|--------|
-| "remind me to call mom" | \`core.add_task\` with reminder |
+| "remind me to call mom at 6" | \`core.add_task\` with \`reminderAt\` |
 | "I worked out today" | \`core.log_habit\` |
 | "track my coffee expense" | \`core.add_expense\` |
 | "what's on my calendar?" | \`core.list_calendar_events\` + summary |

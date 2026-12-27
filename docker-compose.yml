@@ -44,6 +44,8 @@ services:
         required: false
     environment:
       - NODE_ENV=production
+      # Your time zone, such as Europe/Istanbul: reminders and schedules go by it
+      - TZ=${TZ:-UTC}
       - PORT=8080
       - HOST=0.0.0.0
       - OWNPILOT_DATA_DIR=/app/data

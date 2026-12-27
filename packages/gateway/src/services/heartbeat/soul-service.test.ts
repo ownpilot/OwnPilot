@@ -22,7 +22,7 @@ const {
   mockChat,
   mockGetOrCreateChatAgent,
   mockResolveForProcess,
-  mockSendTelegramMessage,
+  mockSendToOwner,
   mockPermissionGate,
 } = vi.hoisted(() => {
   /** Mutable container shared between mock factory and test assertions. */
@@ -82,7 +82,7 @@ const {
     provider: 'anthropic',
     model: 'claude-test',
   });
-  const mockSendTelegramMessage = vi.fn();
+  const mockSendToOwner = vi.fn();
 
   // Inline DefaultPermissionGate-equivalent: the heartbeat now delegates tool
   // authorization to the PermissionGate capability. Mirror the production
@@ -139,7 +139,7 @@ const {
     mockChat,
     mockGetOrCreateChatAgent,
     mockResolveForProcess,
-    mockSendTelegramMessage,
+    mockSendToOwner,
     mockPermissionGate,
   };
 });
@@ -265,9 +265,7 @@ vi.mock('../llm/model-routing.js', () => ({
   resolveForProcess: mockResolveForProcess,
 }));
 
-vi.mock('../../tools/notification-tools.js', () => ({
-  sendTelegramMessage: mockSendTelegramMessage,
-}));
+vi.mock('../notification-router.js', () => ({ sendToOwner: mockSendToOwner }));
 
 const mockSyncHeartbeatTriggers = vi.hoisted(() => vi.fn());
 vi.mock('../../routes/souls/heartbeat-triggers.js', () => ({
@@ -625,28 +623,10 @@ describe('heartbeat engine — createNote()', () => {
 // ---------------------------------------------------------------------------
 
 describe('heartbeat engine — sendToChannel()', () => {
-  it('calls sendTelegramMessage with provided chatId for telegram (M8 fix)', async () => {
-    initRunner();
-    await getEngine().sendToChannel('telegram', 'hello!', 'chat-123');
-    expect(mockSendTelegramMessage).toHaveBeenCalledWith('chat-123', 'hello!');
-  });
-
-  it('falls back to "default" chatId when chatId is undefined (M8 fix)', async () => {
-    initRunner();
-    await getEngine().sendToChannel('telegram', 'hello!', undefined);
-    expect(mockSendTelegramMessage).toHaveBeenCalledWith('default', 'hello!');
-  });
-
-  it('does not call sendTelegramMessage for unknown channels', async () => {
+  it('goes to the owner, whatever channel and chat it names', async () => {
     initRunner();
     await getEngine().sendToChannel('slack', 'hello!', 'chat-123');
-    expect(mockSendTelegramMessage).not.toHaveBeenCalled();
-  });
-
-  it('does not throw when sendTelegramMessage rejects', async () => {
-    initRunner();
-    mockSendTelegramMessage.mockRejectedValueOnce(new Error('network error'));
-    await expect(getEngine().sendToChannel('telegram', 'msg', 'chat-1')).resolves.toBeUndefined();
+    expect(mockSendToOwner).toHaveBeenCalledWith('hello!', { source: 'heartbeat' });
   });
 });
 

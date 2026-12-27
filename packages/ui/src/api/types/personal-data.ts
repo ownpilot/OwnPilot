@@ -66,7 +66,8 @@ export interface CalendarEvent {
   location?: string;
   isAllDay: boolean;
   color?: string;
-  reminders: string[];
+  /** Minutes before the start */
+  reminderMinutes?: number;
   createdAt: string;
   updatedAt: string;
 }

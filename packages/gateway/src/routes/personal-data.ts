@@ -552,8 +552,8 @@ calendarRoutes.patch('/:id', async (c) => {
   if (isAllDay !== undefined) {
     updateInput.allDay = Boolean(isAllDay);
   }
-  if (reminders !== undefined && reminders.length > 0) {
-    updateInput.reminderMinutes = Number(reminders[0]);
+  if (reminders !== undefined) {
+    updateInput.reminderMinutes = reminders[0] ?? null;
   }
 
   const repo = new CalendarRepository(LOCAL_OWNER_ID);

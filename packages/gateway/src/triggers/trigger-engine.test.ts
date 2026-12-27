@@ -54,6 +54,11 @@ const mockEventBusUnsub = vi.fn();
 const mockEventBusOnPattern = vi.fn().mockReturnValue(mockEventBusUnsub);
 const mockEventBusEmit = vi.fn();
 
+vi.mock('../services/reminders.js', () => ({ sendDueReminders: vi.fn() }));
+vi.mock('../services/notification-router.js', () => ({
+  notifyOwner: async (message: string) => (message ? ['web'] : []),
+}));
+
 vi.mock('@ownpilot/core/services', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {
@@ -414,7 +419,7 @@ describe('TriggerEngine', () => {
 
         expect(result.success).toBe(true);
         expect(result.message).toBe('Notification sent');
-        expect(result.data).toEqual({ message: 'Important alert' });
+        expect(result.data).toMatchObject({ message: 'Important alert' });
       });
     });
 

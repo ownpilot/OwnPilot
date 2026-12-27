@@ -46,7 +46,7 @@ A parameter with `?` can be left out.
 | `list_workflows` | List the workflows with their id, description and last run. |  |  |
 | `run_pulse_now` | Manually trigger a pulse cycle. |  |  |
 | `run_workflow` | Run a workflow and return the results of its steps. | `workflow_id`, `inputs`? | depends |
-| `send_user_notification` | Send a proactive notification to the user via Telegram and web. | `message`, `urgency`? |  |
+| `send_user_notification` | Send a proactive notification to the user in the web interface and over a connected channel, such as Telegram. | `message`, `urgency`? |  |
 | `stop_workflow` | Stop the running run of a workflow. | `workflow_id` |  |
 | `trigger_stats` | Get statistics about triggers: total count, enabled count, fires this week, success rate. |  |  |
 | `update_heartbeat` | Update an existing heartbeat. | `heartbeat_id`, `schedule`?, `task`?, `name`?, `enabled`? |  |
@@ -354,7 +354,7 @@ A parameter with `?` can be left out.
 | `add_calendar_event` | Create a calendar event. | `title`, `startTime`, `endTime`?, `isAllDay`?, `location`?, `description`?, `category`?, `reminder`? |  |
 | `add_contact` | Add a new contact. | `name`, `email`?, `phone`?, `company`?, `jobTitle`?, `relationship`?, `birthday`?, `address`?, `notes`?, `isFavorite`? |  |
 | `add_note` | Create a new note. | `title`, `content`, `category`?, `tags`?, `isPinned`? |  |
-| `add_task` | Add a new task/todo item. | `title`, `dueDate`?, `priority`?, `category`?, `notes`? |  |
+| `add_task` | Add a new task/todo item. | `title`, `dueDate`?, `reminderAt`?, `priority`?, `category`?, `notes`? |  |
 | `batch_add_bookmarks` | Add multiple bookmarks at once. | `bookmarks` |  |
 | `batch_add_calendar_events` | Add multiple calendar events at once. | `events` |  |
 | `batch_add_contacts` | Add multiple contacts at once. | `contacts` |  |
@@ -375,7 +375,7 @@ A parameter with `?` can be left out.
 | `update_calendar_event` | Update an existing calendar event. | `eventId`, `title`?, `startTime`?, `endTime`?, `isAllDay`?, `location`?, `description`?, `category`?, `reminder`? |  |
 | `update_contact` | Update an existing contact's information. | `contactId`, `name`?, `email`?, `phone`?, `company`?, `notes`? |  |
 | `update_note` | Update an existing note. | `noteId`, `title`?, `content`?, `category`? |  |
-| `update_task` | Update an existing task's details. | `taskId`, `title`?, `dueDate`?, `priority`?, `status`?, `category`?, `notes`? |  |
+| `update_task` | Update an existing task's details. | `taskId`, `title`?, `dueDate`?, `reminderAt`?, `priority`?, `status`?, `category`?, `notes`? |  |
 
 ## Settings
 

@@ -243,6 +243,15 @@ export function CalendarPage() {
   );
 }
 
+const REMINDERS = [
+  ['', 'None'],
+  ['0', 'When it starts'],
+  ['10', '10 minutes before'],
+  ['30', '30 minutes before'],
+  ['60', '1 hour before'],
+  ['1440', '1 day before'],
+] as const;
+
 interface EventItemProps {
   event: CalendarEvent;
   onEdit: () => void;
@@ -320,6 +329,7 @@ function EventModal({ event, defaultDate, onClose, onSave }: EventModalProps) {
   const [location, setLocation] = useState(event?.location ?? '');
   const [isAllDay, setIsAllDay] = useState(event?.isAllDay ?? false);
   const [color, setColor] = useState(event?.color ?? 'blue');
+  const [reminder, setReminder] = useState(event?.reminderMinutes?.toString() ?? '');
   const [isSaving, setIsSaving] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -345,6 +355,7 @@ function EventModal({ event, defaultDate, onClose, onSave }: EventModalProps) {
         endTime: isAllDay ? undefined : endTime || undefined,
         location: location.trim() || undefined,
         isAllDay,
+        reminders: reminder === '' ? [] : [Number(reminder)],
         color,
       };
 
@@ -481,6 +492,30 @@ function EventModal({ event, defaultDate, onClose, onSave }: EventModalProps) {
                 placeholder="Add location"
                 className="w-full px-3 py-2 bg-bg-tertiary dark:bg-dark-bg-tertiary border border-border dark:border-dark-border rounded-lg text-text-primary dark:text-dark-text-primary focus:outline-none focus:ring-2 focus:ring-primary/50"
               />
+            </div>
+
+            <div>
+              <label
+                htmlFor="reminder"
+                className="block text-sm font-medium text-text-secondary dark:text-dark-text-secondary mb-1"
+              >
+                Reminder
+              </label>
+              <select
+                id="reminder"
+                value={reminder}
+                onChange={(e) => setReminder(e.target.value)}
+                className="w-full px-3 py-2 bg-bg-tertiary dark:bg-dark-bg-tertiary border border-border dark:border-dark-border rounded-lg text-text-primary dark:text-dark-text-primary focus:outline-none focus:ring-2 focus:ring-primary/50"
+              >
+                {REMINDERS.map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+                {!REMINDERS.some(([value]) => value === reminder) && (
+                  <option value={reminder}>{reminder} minutes before</option>
+                )}
+              </select>
             </div>
 
             <div>

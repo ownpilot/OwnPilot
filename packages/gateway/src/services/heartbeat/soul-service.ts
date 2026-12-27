@@ -45,6 +45,7 @@ import { getHeartbeatLogRepository } from '../../db/repositories/heartbeats/log.
 import { getAgentMessagesRepository } from '../../db/repositories/agents/messages.js';
 import { getCrewsRepository } from '../../db/repositories/crew/index.js';
 import { syncHeartbeatTriggers } from '../../routes/souls/heartbeat-triggers.js';
+import { sendToOwner } from '../notification-router.js';
 import { runInHeartbeatContext } from './context.js';
 import { getSessionWorkspacePath } from '../../workspace/file-workspace.js';
 import { getLog } from '@ownpilot/core/services';
@@ -758,21 +759,10 @@ class SoulHeartbeatService {
         }
       },
 
-      // M8: Use chatId when provided, not always 'default'
-      async sendToChannel(channel, message, chatId) {
-        try {
-          const { sendTelegramMessage } = await import('../../tools/notification-tools.js');
-          if (channel === 'telegram') {
-            await sendTelegramMessage(chatId ?? 'default', message);
-          } else {
-            log.debug(`Channel ${channel} not supported for heartbeat output`);
-          }
-        } catch (err) {
-          log.warn('Failed to send heartbeat output to channel', {
-            channel,
-            error: String(err),
-          });
-        }
+      // Channels are for the owner only, so this goes to the owner whatever chat it names.
+      async sendToChannel(channel, message) {
+        const sentTo = await sendToOwner(message, { source: 'heartbeat' });
+        if (!sentTo) log.warn('Heartbeat output reached no channel', { channel });
       },
     };
   }

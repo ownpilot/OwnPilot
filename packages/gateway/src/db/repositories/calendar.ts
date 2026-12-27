@@ -351,20 +351,16 @@ export class CalendarRepository extends BaseRepository {
     });
   }
 
-  async getUpcomingReminders(minutes = 30): Promise<CalendarEvent[]> {
-    const now = new Date();
-    const reminderWindow = new Date(now.getTime() + minutes * 60 * 1000);
-
+  /** Events that start after `since` and whose reminder is not after `now`. */
+  async getDueReminders(since: Date, now: Date): Promise<CalendarEvent[]> {
     const rows = await this.query<EventRow>(
       `SELECT * FROM calendar_events
-       WHERE user_id = $1
-         AND reminder_minutes IS NOT NULL
+       WHERE user_id = $1 AND reminder_minutes IS NOT NULL
          AND start_time > $2
-         AND start_time - (reminder_minutes * INTERVAL '1 minute') <= $3
-       ORDER BY start_time ASC`,
-      [this.userId, now.toISOString(), reminderWindow.toISOString()]
+         AND start_time - reminder_minutes * INTERVAL '1 minute' <= $3
+       ORDER BY start_time`,
+      [this.userId, toLocalWallClock(since), toLocalWallClock(now)]
     );
-
     return rows.map(rowToEvent);
   }
 

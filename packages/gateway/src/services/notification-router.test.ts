@@ -53,6 +53,15 @@ vi.mock('../db/repositories/index.js', () => ({
   },
 }));
 
+const mockEmit = vi.hoisted(() => vi.fn());
+vi.mock('@ownpilot/core/events', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@ownpilot/core/events')>()),
+  getEventSystem: () => ({ emit: mockEmit }),
+}));
+
+const ws = vi.hoisted(() => ({ connectionCount: 0 }));
+vi.mock('../ws/server.js', () => ({ wsGateway: ws }));
+
 // ============================================================================
 // Import after mocks
 // ============================================================================
@@ -60,7 +69,9 @@ vi.mock('../db/repositories/index.js', () => ({
 import {
   NotificationRouter,
   createNotification,
+  notifyOwner,
   resetNotificationRouter,
+  sendToOwner,
 } from './notification-router.js';
 
 // ============================================================================
@@ -271,26 +282,26 @@ describe('NotificationRouter', () => {
 
     it('skips a platform without a paired owner instead of reporting a phantom delivery', async () => {
       mockChannelService.listChannels.mockReturnValue([
-        { pluginId: 'channel.webchat', status: 'connected', platform: 'webchat' },
-        { pluginId: 'channel.telegram', status: 'connected', platform: 'telegram' },
+        { pluginId: 'channel.whatsapp', status: 'connected', platform: 'whatsapp' },
+        { pluginId: 'channel.slack', status: 'connected', platform: 'slack' },
       ]);
       mockGetOwnerChatId.mockImplementation(async (platform: string) =>
-        platform === 'telegram' ? '7777' : null
+        platform === 'slack' ? '7777' : null
       );
 
       const result = await router.notify('default', makeNotification());
 
       expect(mockChannelService.send).toHaveBeenCalledTimes(1);
-      expect(mockChannelService.send).toHaveBeenCalledWith('channel.telegram', {
+      expect(mockChannelService.send).toHaveBeenCalledWith('channel.slack', {
         platformChatId: '7777',
         text: 'Test Title\n\nTest Body',
       });
-      expect(result.attempted).toEqual(['channel.webchat', 'channel.telegram']);
-      expect(result.delivered).toEqual(['channel.telegram']);
+      expect(result.attempted).toEqual(['channel.whatsapp', 'channel.slack']);
+      expect(result.delivered).toEqual(['channel.slack']);
       expect(result.failed).toEqual([
         {
-          channelId: 'channel.webchat',
-          error: "Error: No paired owner chat on platform 'webchat'",
+          channelId: 'channel.whatsapp',
+          error: "Error: No paired owner chat on platform 'whatsapp'",
         },
       ]);
     });
@@ -391,6 +402,79 @@ describe('NotificationRouter', () => {
       const stored = await router.getPreferences('user-1');
 
       expect(stored).toEqual(prefs);
+    });
+  });
+
+  describe('without preferences', () => {
+    it('tries messengers first and SMS last', async () => {
+      mockChannelService.listChannels.mockReturnValue(
+        ['sms', 'webchat', 'email', 'whatsapp', 'telegram'].map((id) => makeChannel(id))
+      );
+      mockChannelService.send.mockRejectedValue(new Error('down'));
+      expect((await router.notify('user-2', makeNotification())).attempted).toEqual([
+        'telegram',
+        'whatsapp',
+        'email',
+        'sms',
+        'webchat',
+      ]);
+    });
+  });
+
+  it('keeps quiet hours in the time of the server', async () => {
+    mockChannelService.listChannels.mockReturnValue([makeChannel('telegram')]);
+    await router.setPreferences({
+      userId: 'sleeper',
+      channelPriority: [],
+      minPriority: 'low',
+      quietHoursMinPriority: 'high',
+      quietHoursStart: '22:00',
+      quietHoursEnd: '07:00',
+    });
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date(2026, 11, 28, 23, 30)); // local
+      expect((await router.notify('sleeper', makeNotification())).delivered).toEqual([]);
+      vi.setSystemTime(new Date(2026, 11, 28, 12, 0));
+      expect((await router.notify('sleeper', makeNotification())).delivered).toEqual(['telegram']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  describe('telling the owner', () => {
+    beforeEach(() => {
+      ws.connectionCount = 0;
+    });
+
+    it('sends the text to the paired chat and gives the platform', async () => {
+      mockChannelService.listChannels.mockReturnValue([makeChannel('telegram')]);
+      expect(await sendToOwner('Hello', { source: 'test' })).toBe('telegram');
+      expect(mockChannelService.send).toHaveBeenCalledWith('telegram', {
+        platformChatId: 'owner-telegram',
+        text: 'Hello',
+      });
+      expect(mockEmit).not.toHaveBeenCalled();
+    });
+
+    it('says where it arrived', async () => {
+      mockChannelService.listChannels.mockReturnValue([makeChannel('telegram')]);
+      ws.connectionCount = 1;
+      const arrived = await notifyOwner('At 15:00', { title: 'Dentist', source: 'reminder' });
+      expect(arrived).toEqual(['telegram', 'web']);
+      expect(mockEmit).toHaveBeenCalledWith('gateway.system.notification', 'reminder', {
+        type: 'info',
+        message: 'Dentist: At 15:00',
+        action: 'reminder',
+      });
+    });
+
+    it('gives nothing when there is no channel and no open page', async () => {
+      expect(await notifyOwner('Hello', { source: 'test' })).toEqual([]);
+      mockChannelService.listChannels.mockImplementation(() => {
+        throw new Error('no channel service');
+      });
+      expect(await notifyOwner('Hello', { source: 'test' })).toEqual([]);
     });
   });
 });

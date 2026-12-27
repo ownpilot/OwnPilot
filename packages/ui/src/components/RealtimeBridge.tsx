@@ -16,6 +16,8 @@ export interface BadgeCounts {
   tasks: number;
 }
 
+const TOASTS = ['info', 'success', 'warning', 'error'] as const;
+
 interface RealtimeBridgeProps {
   onBadgeUpdate: (updater: (prev: BadgeCounts) => BadgeCounts) => void;
 }
@@ -36,21 +38,20 @@ export function RealtimeBridge({ onBadgeUpdate }: RealtimeBridgeProps) {
     });
   }, [toast]);
 
-  // WS: system:notification → toast
+  // WS: system:notification → toast, and a desktop notification when the tab is in the background
   useEffect(() => {
-    return subscribe<{ message: string; level?: string }>('system:notification', (data) => {
-      const level = data.level ?? 'info';
-      const method =
-        level === 'error'
-          ? 'error'
-          : level === 'warning'
-            ? 'warning'
-            : level === 'success'
-              ? 'success'
-              : 'info';
-      toast[method](data.message);
-    });
-  }, [subscribe, toast]);
+    return subscribe<{ message: string; type?: string; action?: string }>(
+      'system:notification',
+      (data) => {
+        const method = TOASTS.find((type) => type === data.type) ?? 'info';
+        toast[method](data.message);
+        // A message of a channel has its own, below.
+        if (data.action !== 'channel:message') {
+          notify('OwnPilot', { body: data.message, tag: `notification-${data.message}` });
+        }
+      }
+    );
+  }, [subscribe, toast, notify]);
 
   // WS: channel:message → increment inbox badge
   useEffect(() => {

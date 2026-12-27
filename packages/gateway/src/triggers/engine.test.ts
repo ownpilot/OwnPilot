@@ -63,6 +63,10 @@ vi.mock('../services/tool/executor.js', () => ({
   waitForToolSync: vi.fn(async () => {}),
 }));
 
+const mockNotifyOwner = vi.hoisted(() => vi.fn(async (): Promise<string[]> => ['web']));
+vi.mock('../services/reminders.js', () => ({ sendDueReminders: vi.fn() }));
+vi.mock('../services/notification-router.js', () => ({ notifyOwner: mockNotifyOwner }));
+
 vi.mock('../db/repositories/execution-permissions.js', () => ({
   executionPermissionsRepo: {
     get: vi.fn(async () => ({
@@ -213,6 +217,23 @@ describe('TriggerEngine', () => {
 
       expect(result.success).toBe(true);
       expect(result.message).toBe('Notification sent');
+      expect(mockNotifyOwner).toHaveBeenCalledWith('Test notification', { source: 'trigger' });
+    });
+
+    it('fails when it reaches nobody or has no message', async () => {
+      const action = (payload: Record<string, unknown>) =>
+        mockTriggerService.getTrigger.mockResolvedValue(
+          makeTrigger({ action: { type: 'notification', payload } })
+        );
+      action({ message: 'Hello' });
+      mockNotifyOwner.mockResolvedValueOnce([]);
+      expect(await engine.fireTrigger('trigger-1')).toMatchObject({
+        success: false,
+        error: expect.stringContaining('Nobody was reached'),
+      });
+
+      action({});
+      expect((await engine.fireTrigger('trigger-1')).success).toBe(false);
     });
   });
 

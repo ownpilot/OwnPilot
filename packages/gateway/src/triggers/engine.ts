@@ -31,6 +31,8 @@ import type { Unsubscribe } from '@ownpilot/core/events';
 import { executionPermissionsRepo } from '../db/repositories/execution-permissions.js';
 import { downgradePromptToBlocked } from '../services/permission/utils.js';
 import { getLog } from '../services/log.js';
+import { notifyOwner } from '../services/notification-router.js';
+import { sendDueReminders } from '../services/reminders.js';
 import { getErrorMessage } from '../utils/common.js';
 import {
   MS_PER_DAY,
@@ -39,6 +41,9 @@ import {
 } from '../config/defaults.js';
 
 const log = getLog('TriggerEngine');
+
+const NOBODY_REACHED =
+  'Nobody was reached: no channel is connected and the web interface is closed';
 
 /** Fixed sandbox identity for pre-run gating scripts. */
 const PRERUN_PLUGIN_ID = createPluginId('trigger-prerun');
@@ -170,6 +175,7 @@ export class TriggerEngine {
         this.processScheduleTriggers().catch((err) =>
           log.error('Schedule trigger poll failed', { error: err })
         );
+        void sendDueReminders();
       } catch (err) {
         log.error('Schedule trigger poll threw synchronously', { error: err });
       }
@@ -196,6 +202,7 @@ export class TriggerEngine {
         this.processScheduleTriggers().catch((err) =>
           log.error('Initial schedule trigger poll failed', { error: err })
         );
+        void sendDueReminders();
         this.processConditionTriggers().catch((err) =>
           log.error('Initial condition trigger check failed', { error: err })
         );
@@ -281,9 +288,14 @@ export class TriggerEngine {
   private registerDefaultActionHandlers(): void {
     // Notification action
     this.registerActionHandler('notification', async (payload) => {
-      const message = payload.message as string;
-      log.info('Notification', { message });
-      return { success: true, message: 'Notification sent', data: { message } };
+      const message = payload.message;
+      if (typeof message !== 'string' || !message.trim()) {
+        return { success: false, error: 'The notification has no message' };
+      }
+      const delivered = await notifyOwner(message, { source: 'trigger' });
+      return delivered.length > 0
+        ? { success: true, message: 'Notification sent', data: { message, delivered } }
+        : { success: false, error: NOBODY_REACHED, data: { message } };
     });
 
     // Goal check action
@@ -766,8 +778,8 @@ export class TriggerEngine {
   }
 
   /**
-   * Deliver pre-run output verbatim to a channel when the trigger payload
-   * specifies `channel` + `chat_id`. Otherwise the output stays in history.
+   * Deliver pre-run output verbatim: to the `channel` and `chat_id` of the
+   * payload, or else to the owner.
    */
   private async deliverPreRunOutput(
     trigger: Trigger,
@@ -777,9 +789,8 @@ export class TriggerEngine {
     const channel = (payload.channel ?? payload.channelId) as string | undefined;
     const chatId = (payload.chat_id ?? payload.chatId) as string | undefined;
     if (!channel || !chatId) {
-      log.info('Pre-run output not delivered (no channel/chat_id in payload)', {
-        trigger: trigger.name,
-      });
+      const delivered = await notifyOwner(output, { source: 'trigger' });
+      if (delivered.length === 0) log.warn(NOBODY_REACHED, { trigger: trigger.name });
       return;
     }
     if (!(await hasTool('send_channel_message'))) return;

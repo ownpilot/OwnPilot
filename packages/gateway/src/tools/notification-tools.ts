@@ -1,17 +1,17 @@
 /**
- * Notification Tools
- *
- * AI agent tools for proactively sending notifications to the user.
- * Used by the Pulse Engine (Autonomy) to reach out via Telegram and WebSocket.
+ * The tool by which an agent tells the user something without being asked.
  */
 
 import { type ToolDefinition } from '@ownpilot/core/tools';
-import { getEventSystem } from '@ownpilot/core/events';
-import { getErrorMessage } from '@ownpilot/core/services';
-import { getChannelService } from '@ownpilot/core/channels';
-import { getLog } from '../services/log.js';
+import type { NotificationPriority } from '@ownpilot/core/channels';
+import { notifyOwner } from '../services/notification-router.js';
 
-const log = getLog('NotificationTools');
+/** `high` gets through quiet hours. */
+const PRIORITY: Record<string, NotificationPriority> = {
+  low: 'low',
+  medium: 'normal',
+  high: 'high',
+};
 
 // =============================================================================
 // Tool Definitions
@@ -21,7 +21,7 @@ const sendUserNotificationDef: ToolDefinition = {
   name: 'send_user_notification',
   workflowUsable: false,
   description:
-    'Send a proactive notification to the user via Telegram and web. Use this to deliver helpful, timely messages — weather updates, habit reminders, deadline nudges, or friendly check-ins. Keep messages brief and conversational.',
+    'Send a proactive notification to the user in the web interface and over a connected channel, such as Telegram. Use this to deliver helpful, timely messages — weather updates, habit reminders, deadline nudges, or friendly check-ins. Keep messages brief and conversational.',
   parameters: {
     type: 'object',
     properties: {
@@ -44,59 +44,12 @@ const sendUserNotificationDef: ToolDefinition = {
 export const NOTIFICATION_TOOLS: ToolDefinition[] = [sendUserNotificationDef];
 
 // =============================================================================
-// Shared Telegram Delivery Helper
-// =============================================================================
-
-/**
- * Send a message to the user via Telegram.
- * Looks up the linked Telegram user and active session, then sends.
- * Returns true if message was delivered, false if no Telegram is configured.
- */
-export async function sendTelegramMessage(userId: string, text: string): Promise<boolean> {
-  try {
-    const channelService = getChannelService();
-
-    const { createChannelUsersRepository } = await import('../db/repositories/channels/users.js');
-    const channelUsersRepo = createChannelUsersRepository();
-    const channelUsers = await channelUsersRepo.findByOwnpilotUser(userId);
-    const telegramUser = channelUsers.find((cu) => cu.platform === 'telegram');
-
-    if (!telegramUser) {
-      log.debug('No Telegram user linked, skipping notification');
-      return false;
-    }
-
-    const { createChannelSessionsRepository } =
-      await import('../db/repositories/channels/sessions.js');
-    const sessionsRepo = createChannelSessionsRepository();
-    const sessions = await sessionsRepo.listByUser(telegramUser.id);
-    const activeSession = sessions.find((s) => s.isActive);
-
-    if (!activeSession) {
-      log.debug('No active Telegram session, skipping notification');
-      return false;
-    }
-
-    await channelService.send('channel.telegram', {
-      platformChatId: activeSession.platformChatId,
-      text,
-    });
-
-    return true;
-  } catch (error) {
-    log.debug('Telegram notification failed', { error: String(error) });
-    return false;
-  }
-}
-
-// =============================================================================
 // Executor
 // =============================================================================
 
 export async function executeNotificationTool(
   toolName: string,
-  args: Record<string, unknown>,
-  userId = 'default'
+  args: Record<string, unknown>
 ): Promise<{ success: boolean; result?: unknown; error?: string }> {
   switch (toolName) {
     case 'send_user_notification': {
@@ -107,45 +60,23 @@ export async function executeNotificationTool(
         return { success: false, error: 'Message is required' };
       }
 
-      try {
-        const deliveries: string[] = [];
-
-        // 1. Send via Telegram
-        const emoji =
-          urgency === 'high'
-            ? '\u26a0\ufe0f'
-            : urgency === 'medium'
-              ? '\u2139\ufe0f'
-              : '\ud83d\udcac';
-        const telegramText = `${emoji} ${message}`;
-        const telegramSent = await sendTelegramMessage(userId, telegramText);
-        if (telegramSent) deliveries.push('telegram');
-
-        // 2. Emit notification via EventBus (forwarded to WS clients by legacy bridge)
-        try {
-          getEventSystem().emit('gateway.system.notification', 'notification-tool', {
-            type: urgency === 'high' ? 'warning' : ('info' as const),
-            message,
-            action: 'pulse_notification',
-          });
-          deliveries.push('websocket');
-        } catch {
-          // EventSystem may not be initialized
-        }
-
+      const emoji = urgency === 'high' ? '⚠️' : urgency === 'medium' ? 'ℹ️' : '💬';
+      const delivered = await notifyOwner(`${emoji} ${message}`, {
+        source: 'assistant',
+        priority: PRIORITY[urgency] ?? 'low',
+        type: urgency === 'high' ? 'warning' : 'info',
+      });
+      if (delivered.length === 0) {
         return {
-          success: true,
-          result: {
-            delivered: deliveries,
-            message:
-              deliveries.length > 0
-                ? `Notification sent via ${deliveries.join(', ')}`
-                : 'No delivery channels available',
-          },
+          success: false,
+          error:
+            'Not delivered: no channel is connected to the user, it is quiet time, or the web interface is closed. Do not try again.',
         };
-      } catch (error) {
-        return { success: false, error: getErrorMessage(error) };
       }
+      return {
+        success: true,
+        result: { delivered, message: `Notification sent via ${delivered.join(', ')}` },
+      };
     }
 
     default:

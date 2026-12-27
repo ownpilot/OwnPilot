@@ -36,6 +36,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Reminders arrive.** The time of a reminder for an event or a habit was stored, but nothing looked at it, and a task could not have one from the chat. Now you are told in the web interface and over your channel, once, also after a restart. "Remind me at six to call mom" makes such a task, and the forms of tasks and events have a field for it.
+- **With Docker, set `TZ` in `.env` to your time zone**, for example `TZ=Europe/Istanbul`. Without it, reminders and schedules go by UTC.
+- **A notification of a trigger or a workflow arrives.** That of a trigger was only written to the log, and that of a workflow showed up only in an open browser window. They now take the same way as reminders, over the first channel that works and not only Telegram. When nobody was reached, the history says so.
+- The calendar shows events on their day. It read the day and the time from fields that the server does not send.
+- Quiet hours for notifications go by the time of the server, not by UTC.
 - **Webhook triggers work.** They were refused, because nothing gave them a secret, and the form asked for a path that nobody listens to. Now each has an address and a secret, which you see when you open the trigger. All actions run, not only workflows. A prompt and a workflow get what the caller sent. With such a prompt the assistant can only look things up, add something and notify you, because the text is not yours. Open and save a webhook trigger of before once.
 - A tool group that is off is off for all of its tools. About 60 tools were in no group, so for example `git_stash` stayed available with the developer tools off. Turn a group on under Settings → Tool Groups if you miss a tool.
 - A tool that you have blocked stays blocked also when it is a command line tool with a policy of its own.

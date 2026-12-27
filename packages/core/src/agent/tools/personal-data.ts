@@ -17,8 +17,8 @@ import type { ToolDefinition } from '../types.js';
 
 const addTaskTool: ToolDefinition = {
   name: 'add_task',
-  brief: 'Create a task with title, priority, and due date',
-  description: `Add a new task/todo item. Use this for any task, todo, or action item the user wants to track.
+  brief: 'Create a task, with a due date or a reminder',
+  description: `Add a new task/todo item. Use this for any task, todo, or action item the user wants to track, and for "remind me to ..." with reminderAt.
 This is the PREFERRED tool for todos - do NOT create custom tables for tasks.`,
   parameters: {
     type: 'object',
@@ -30,6 +30,11 @@ This is the PREFERRED tool for todos - do NOT create custom tables for tasks.`,
       dueDate: {
         type: 'string',
         description: 'Due date in ISO format (YYYY-MM-DD or YYYY-MM-DDTHH:mm:ss)',
+      },
+      reminderAt: {
+        type: 'string',
+        description:
+          "Remind the user at this time: YYYY-MM-DDTHH:mm in the user's local time. The due date alone reminds of nothing.",
       },
       priority: {
         type: 'string',
@@ -118,6 +123,11 @@ const updateTaskTool: ToolDefinition = {
         type: 'string',
         description: 'New due date',
       },
+      reminderAt: {
+        type: 'string',
+        description:
+          'New time of the reminder: YYYY-MM-DDTHH:mm. An empty string takes the reminder away.',
+      },
       priority: {
         type: 'string',
         enum: ['low', 'normal', 'high', 'urgent'],
@@ -178,6 +188,10 @@ Efficient for importing task lists, creating recurring task patterns, or adding 
             dueDate: {
               type: 'string',
               description: 'Due date in ISO format (YYYY-MM-DD or YYYY-MM-DDTHH:mm:ss)',
+            },
+            reminderAt: {
+              type: 'string',
+              description: 'Remind the user at this local time (YYYY-MM-DDTHH:mm)',
             },
             priority: {
               type: 'string',

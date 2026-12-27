@@ -121,13 +121,8 @@ vi.mock('../log.js', () => ({
   }),
 }));
 
-// Mock ws/server so executeNotificationNode's dynamic import resolves to our
-// controllable mock. vi.doMock in individual tests doesn't work because the
-// module is already cached from prior tests that call executeNotificationNode.
-const mockWsBroadcast = vi.fn();
-vi.mock('../../ws/server.js', () => ({
-  wsGateway: { broadcast: mockWsBroadcast },
-}));
+const mockNotifyOwner = vi.hoisted(() => vi.fn());
+vi.mock('../notification-router.js', () => ({ notifyOwner: mockNotifyOwner }));
 
 // Mock the agent-cache import used by executeLlmNode
 vi.mock('../agent/cache.js', () => ({
@@ -1449,10 +1444,10 @@ describe('executeDelayNode', () => {
 
 describe('executeNotificationNode', () => {
   beforeEach(() => {
-    mockWsBroadcast.mockResolvedValue(undefined);
+    mockNotifyOwner.mockReset().mockResolvedValue(['telegram', 'web']);
   });
 
-  it('returns success with notification metadata after broadcast', async () => {
+  it('tells the owner', async () => {
     vi.mocked(resolveTemplates).mockReturnValue({ _msg: 'Task completed!' });
 
     const node = makeNode('notif1', 'notificationNode', {
@@ -1466,6 +1461,12 @@ describe('executeNotificationNode', () => {
     expect((result.output as Record<string, unknown>).sent).toBe(true);
     expect((result.output as Record<string, unknown>).message).toBe('Task completed!');
     expect((result.output as Record<string, unknown>).severity).toBe('success');
+    expect((result.output as Record<string, unknown>).delivered).toEqual(['telegram', 'web']);
+    expect(mockNotifyOwner).toHaveBeenCalledWith('Task completed!', {
+      source: 'workflow',
+      type: 'success',
+      priority: 'normal',
+    });
   });
 
   it('defaults to info severity when not specified', async () => {
@@ -1501,8 +1502,8 @@ describe('executeNotificationNode', () => {
     expect((result.output as Record<string, unknown>).message).toBe('Hello, resolved!');
   });
 
-  it('returns success with warning when broadcast fails', async () => {
-    mockWsBroadcast.mockRejectedValue(new Error('WS down'));
+  it('says so when nobody was reached', async () => {
+    mockNotifyOwner.mockResolvedValue([]);
     vi.mocked(resolveTemplates).mockReturnValue({ _msg: 'Notify!' });
 
     const node = makeNode('notif1', 'notificationNode', {
@@ -1515,7 +1516,7 @@ describe('executeNotificationNode', () => {
     expect(result.status).toBe('success');
     const output = result.output as Record<string, unknown>;
     expect(output.sent).toBe(false);
-    expect(output.warning).toBe('WebSocket broadcast failed — delivery not confirmed');
+    expect(output.warning).toBe('Nobody was reached');
   });
 });
 

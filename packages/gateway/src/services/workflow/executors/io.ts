@@ -4,7 +4,7 @@
  * Nodes that touch the outside world:
  *  - executeHttpRequestNode      — generic HTTP client with SSRF-safe fetch
  *  - executeDelayNode            — abortable wait
- *  - executeNotificationNode     — broadcast via WebSocket
+ *  - executeNotificationNode     — tells the owner, on the web and over a channel
  *  - executeWebhookResponseNode  — configure the HTTP response for webhook triggers
  */
 
@@ -18,6 +18,7 @@ import type {
 import { silentCatch } from '@ownpilot/core/utils';
 import { getErrorMessage } from '../../../utils/common.js';
 import { safeFetch, DEFAULT_MAX_REQUEST_BODY_SIZE } from '../../../utils/safe-fetch.js';
+import { notifyOwner } from '../../notification-router.js';
 import { resolveTemplates } from '../template-resolver.js';
 import { nodeDataRecord } from '../node-data.js';
 import { log } from './utils.js';
@@ -304,9 +305,7 @@ export async function executeDelayNode(
   }
 }
 
-/**
- * Execute a Notification node: resolve message template, broadcast via WebSocket.
- */
+/** A Notification node tells the owner its message, on the web and over a channel. */
 export async function executeNotificationNode(
   node: WorkflowNode,
   nodeOutputs: Record<string, NodeResult>,
@@ -320,26 +319,20 @@ export async function executeNotificationNode(
     const resolvedMsg = resolveTemplates({ _msg: data.message as string }, nodeOutputs, variables)
       ._msg as string;
 
-    let warning: string | undefined;
-    try {
-      const { wsGateway } = await import('../../../ws/server.js');
-      await wsGateway.broadcast('system:notification', {
-        type: severity as 'info' | 'warning' | 'error' | 'success',
-        message: resolvedMsg,
-        source: 'workflow',
-      });
-      log.info('Notification broadcast sent', { nodeId: node.id, severity });
-    } catch {
-      warning = 'WebSocket broadcast failed — delivery not confirmed';
-      log.warn(`Notification node ${node.id}: failed to broadcast via WebSocket`);
-    }
+    const delivered = await notifyOwner(resolvedMsg, {
+      source: 'workflow',
+      type: severity as 'info' | 'warning' | 'error' | 'success',
+      priority: severity === 'error' ? 'high' : 'normal',
+    });
+    const warning = delivered.length === 0 ? 'Nobody was reached' : undefined;
+    log.info('Notification node', { nodeId: node.id, severity, delivered });
 
     return {
       nodeId: node.id,
       status: 'success',
       output: {
         sent: !warning,
-        channel: 'websocket',
+        delivered,
         message: resolvedMsg,
         severity,
         ...(warning ? { warning } : {}),

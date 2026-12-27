@@ -330,48 +330,6 @@ describe('executeDelayNode', () => {
   });
 });
 
-describe('executeNotificationNode', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  it('broadcasts via WebSocket on success', async () => {
-    const mockBroadcast = vi.fn();
-    vi.doMock('../../../ws/server.js', () => ({
-      wsGateway: { broadcast: mockBroadcast },
-    }));
-
-    const mod = await import('./io.js');
-
-    const node = makeNode({
-      type: 'notification',
-      data: { message: 'Hello {{node-0.output.name}}', severity: 'warning' },
-    });
-    const outputs = { 'node-0': makeResult('success', { output: { name: 'World' } }) };
-
-    const result = await mod.executeNotificationNode(node, outputs, {});
-    expect(result.status).toBe('success');
-    expect((result.output as Record<string, unknown>).sent).toBe(true);
-    expect(mockBroadcast).toHaveBeenCalledWith('system:notification', {
-      type: 'warning',
-      message: 'Hello World',
-      source: 'workflow',
-    });
-  });
-
-  it('returns success even when WebSocket broadcast fails', async () => {
-    const { executeNotificationNode } = await import('./io.js');
-    const node = makeNode({
-      type: 'notification',
-      data: { message: 'Hello', severity: 'info' },
-    });
-
-    const result = await executeNotificationNode(node, {}, {});
-    // WebSocket import failure is caught internally
-    expect(result.status).toBe('success');
-  });
-});
-
 describe('executeWebhookResponseNode', () => {
   beforeEach(() => {
     vi.clearAllMocks();

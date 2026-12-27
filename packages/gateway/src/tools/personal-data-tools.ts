@@ -15,6 +15,8 @@ import {
 import { sanitizeId, getErrorMessage } from '../utils/common.js';
 import type { ToolExecutionResult } from '../services/tool/executor.js';
 import { wsGateway } from '../ws/server.js';
+import { MS_PER_MINUTE } from '../config/defaults.js';
+import { fromWallClock, readWallClock, toWallClock } from '../utils/wall-clock.js';
 import { toolListLimit } from './limit-args.js';
 
 /** Maximum items allowed in a single batch operation. */
@@ -27,6 +29,18 @@ function normalizePriority(value: string | undefined): string | undefined {
   return value === 'medium' ? 'normal' : value;
 }
 
+/** What is wrong with the time of a reminder that a model gives, or undefined. */
+function wrongReminder(value: unknown): string | undefined {
+  if (value === undefined || value === null || value === '') return undefined;
+  const clock = typeof value === 'string' ? readWallClock(value) : undefined;
+  if (!clock) return 'reminderAt must be a date with a time, such as 2026-05-31T15:00';
+  const now = new Date();
+  if (fromWallClock(clock).getTime() < now.getTime() - 2 * MS_PER_MINUTE) {
+    return `reminderAt is in the past: ${clock}. The time is now ${toWallClock(now)}.`;
+  }
+  return undefined;
+}
+
 // ─── Task Tools ─────────────────────────────────────────────────
 
 async function handleTaskTool(
@@ -36,6 +50,8 @@ async function handleTaskTool(
 ): Promise<ToolExecutionResult | null> {
   switch (toolId) {
     case 'add_task': {
+      const wrong = wrongReminder(params.reminderAt);
+      if (wrong) return { success: false, error: wrong };
       const task = await repo.create({
         title: params.title as string,
         dueDate: params.dueDate as string | undefined,
@@ -43,6 +59,7 @@ async function handleTaskTool(
           'low' | 'normal' | 'high' | 'urgent' | undefined,
         category: params.category as string | undefined,
         description: params.notes as string | undefined,
+        reminderAt: params.reminderAt as string | undefined,
       });
       wsGateway.broadcast('data:changed', { entity: 'task', action: 'created', id: task.id });
       return {
@@ -79,8 +96,14 @@ async function handleTaskTool(
     }
 
     case 'update_task': {
-      const { taskId, ...updates } = params;
-      const task = await repo.update(taskId as string, updates);
+      const { taskId, notes, ...updates } = params;
+      const wrong = wrongReminder(params.reminderAt);
+      if (wrong) return { success: false, error: wrong };
+      const task = await repo.update(taskId as string, {
+        ...updates,
+        // The column is called description.
+        ...(notes === undefined ? {} : { description: notes as string }),
+      });
       if (!task) {
         return { success: false, error: `Task not found: ${sanitizeId(String(taskId))}` };
       }
@@ -111,6 +134,7 @@ async function handleTaskTool(
         priority?: string;
         category?: string;
         notes?: string;
+        reminderAt?: string;
       }>;
 
       if (!tasksInput || !Array.isArray(tasksInput)) {
@@ -118,6 +142,11 @@ async function handleTaskTool(
       }
       if (tasksInput.length > MAX_BATCH_SIZE) {
         return { success: false, error: `Batch size exceeds maximum of ${MAX_BATCH_SIZE}` };
+      }
+
+      for (const { title, reminderAt } of tasksInput) {
+        const wrong = wrongReminder(reminderAt);
+        if (wrong) return { success: false, error: `${title}: ${wrong}` };
       }
 
       const results = [];
@@ -129,6 +158,7 @@ async function handleTaskTool(
             'low' | 'normal' | 'high' | 'urgent' | undefined,
           category: taskInput.category,
           description: taskInput.notes,
+          reminderAt: taskInput.reminderAt,
         });
         results.push(task);
       }

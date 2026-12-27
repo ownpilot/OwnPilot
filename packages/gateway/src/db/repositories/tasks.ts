@@ -8,6 +8,7 @@ import { BaseRepository, parseJsonField } from './base.js';
 import { buildUpdateStatement, type RawSetClause } from './query-helpers.js';
 import type { StandardQuery } from './interfaces.js';
 import { getEventSystem } from '@ownpilot/core/events';
+import { readWallClock, toWallClock } from '../../utils/wall-clock.js';
 
 export interface Task {
   id: string;
@@ -35,7 +36,8 @@ interface CreateTaskInput {
   priority?: Task['priority'];
   dueDate?: string;
   dueTime?: string;
-  reminderAt?: string;
+  /** When to remind the owner: a date with a time */
+  reminderAt?: string | null;
   category?: string;
   tags?: string[];
   parentId?: string;
@@ -50,7 +52,8 @@ interface UpdateTaskInput {
   priority?: Task['priority'];
   dueDate?: string;
   dueTime?: string;
-  reminderAt?: string;
+  /** null or '' takes the reminder away */
+  reminderAt?: string | null;
   category?: string;
   tags?: string[];
   parentId?: string;
@@ -78,7 +81,7 @@ interface TaskRow {
   priority: string;
   due_date: Date | string | null;
   due_time: string | null;
-  reminder_at: string | null;
+  reminder_at: Date | string | null;
   category: string | null;
   tags: string;
   parent_id: string | null;
@@ -103,6 +106,15 @@ function toDueDateString(value: Date | string | null): string | undefined {
   return time === '00:00:00' ? iso.slice(0, 10) : `${iso.slice(0, 10)}T${time}`;
 }
 
+/** In the stored form. Throws when it is not a date with a time. */
+function reminderValue(value: string | null | undefined): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (!value) return null;
+  const clock = readWallClock(value);
+  if (!clock) throw new Error(`"${value}" is not a date with a time, such as 2026-05-31T15:00`);
+  return clock;
+}
+
 function rowToTask(row: TaskRow): Task {
   return {
     id: row.id,
@@ -113,7 +125,10 @@ function rowToTask(row: TaskRow): Task {
     priority: row.priority as Task['priority'],
     dueDate: toDueDateString(row.due_date),
     dueTime: row.due_time ?? undefined,
-    reminderAt: row.reminder_at ?? undefined,
+    reminderAt:
+      row.reminder_at instanceof Date
+        ? row.reminder_at.toISOString().slice(0, 19)
+        : (row.reminder_at ?? undefined),
     category: row.category ?? undefined,
     tags: parseJsonField(row.tags, []),
     parentId: row.parent_id ?? undefined,
@@ -159,7 +174,7 @@ export class TasksRepository extends BaseRepository {
         input.priority ?? 'normal',
         input.dueDate ?? null,
         input.dueTime ?? null,
-        input.reminderAt ?? null,
+        reminderValue(input.reminderAt) ?? null,
         input.category ?? null,
         JSON.stringify(input.tags ?? []),
         input.parentId ?? null,
@@ -198,7 +213,7 @@ export class TasksRepository extends BaseRepository {
       { column: 'priority', value: input.priority },
       { column: 'due_date', value: input.dueDate },
       { column: 'due_time', value: input.dueTime },
-      { column: 'reminder_at', value: input.reminderAt },
+      { column: 'reminder_at', value: reminderValue(input.reminderAt) },
       { column: 'category', value: input.category },
       { column: 'tags', value: input.tags !== undefined ? JSON.stringify(input.tags) : undefined },
       { column: 'parent_id', value: input.parentId },
@@ -342,6 +357,18 @@ export class TasksRepository extends BaseRepository {
     }
 
     const rows = await this.query<TaskRow>(sql, params);
+    return rows.map(rowToTask);
+  }
+
+  /** Open tasks with a reminder after `since` and not after `now`. */
+  async getDueReminders(since: Date, now: Date): Promise<Task[]> {
+    const rows = await this.query<TaskRow>(
+      `SELECT * FROM tasks
+       WHERE user_id = $1 AND status IN ('pending', 'in_progress')
+         AND reminder_at > $2 AND reminder_at <= $3
+       ORDER BY reminder_at`,
+      [this.userId, toWallClock(since), toWallClock(now)]
+    );
     return rows.map(rowToTask);
   }
 

@@ -12,6 +12,7 @@
  */
 
 import { z } from 'zod';
+import { readWallClock } from '../../utils/wall-clock.js';
 
 // ─── Goals ───────────────────────────────────────────────────────
 
@@ -142,13 +143,22 @@ export const processCaptureSchema = z.object({
 const taskStatusEnum = z.enum(['pending', 'in_progress', 'completed', 'cancelled']);
 const taskPriorityEnum = z.enum(['low', 'normal', 'high', 'urgent']);
 
+/** null or '' takes the reminder away. */
+const reminderAtSchema = z
+  .string()
+  .max(50)
+  .refine((value) => value === '' || readWallClock(value) !== undefined, {
+    message: 'expected a date with a time, such as 2026-05-31T15:00',
+  })
+  .nullable();
+
 export const createTaskSchema = z.object({
   title: z.string().min(1).max(500),
   description: z.string().max(10_000).optional(),
   priority: taskPriorityEnum.optional(),
   dueDate: z.string().max(50).optional(),
   dueTime: z.string().max(20).optional(),
-  reminderAt: z.string().max(50).optional(),
+  reminderAt: reminderAtSchema.optional(),
   category: z.string().max(200).optional(),
   tags: z.array(z.string().max(100)).max(50).optional(),
   parentId: z.string().max(200).optional(),
@@ -163,7 +173,7 @@ export const updateTaskSchema = z.object({
   priority: taskPriorityEnum.optional(),
   dueDate: z.string().max(50).optional(),
   dueTime: z.string().max(20).optional(),
-  reminderAt: z.string().max(50).optional(),
+  reminderAt: reminderAtSchema.optional(),
   category: z.string().max(200).optional(),
   tags: z.array(z.string().max(100)).max(50).optional(),
   parentId: z.string().max(200).optional(),

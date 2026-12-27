@@ -38,7 +38,7 @@ export interface NotificationPreferences {
   userId: string;
   /** Ordered list of preferred channel plugin IDs (first = highest priority) */
   channelPriority: string[];
-  /** Quiet hours (UTC) — skip non-urgent notifications during these times */
+  /** Quiet hours (the server's time) — skip non-urgent notifications during these times */
   quietHoursStart?: string; // HH:MM format, e.g. "22:00"
   quietHoursEnd?: string; // HH:MM format, e.g. "07:00"
   /** Minimum priority to send during quiet hours */

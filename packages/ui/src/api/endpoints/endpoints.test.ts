@@ -1215,8 +1215,38 @@ describe('calendarApi, goalsApi, memoriesApi, capturesApi', () => {
     mockPatch.mockResolvedValue({});
     mockDelete.mockResolvedValue(undefined);
 
-    await calendarApi.list();
+    const stored = {
+      id: 'ev-1',
+      title: 'Standup',
+      startTime: '2026-05-31T09:30:00.000Z',
+      endTime: '2026-05-31T09:45:00.000Z',
+      allDay: false,
+      reminderMinutes: 10,
+    };
+    mockGet.mockResolvedValueOnce([stored, { ...stored, allDay: true, endTime: undefined }]);
+    // The day and time as stored, in every time zone.
+    expect(await calendarApi.list()).toEqual([
+      {
+        id: 'ev-1',
+        title: 'Standup',
+        startDate: '2026-05-31',
+        startTime: '09:30',
+        endDate: '2026-05-31',
+        endTime: '09:45',
+        isAllDay: false,
+        reminderMinutes: 10,
+      },
+      {
+        id: 'ev-1',
+        title: 'Standup',
+        startDate: '2026-05-31',
+        isAllDay: true,
+        reminderMinutes: 10,
+      },
+    ]);
     expect(mockGet).toHaveBeenLastCalledWith('/calendar', { params: undefined });
+    mockPost.mockResolvedValueOnce(stored);
+    mockPatch.mockResolvedValueOnce(stored);
     await calendarApi.create({ title: 'Standup' });
     expect(mockPost).toHaveBeenLastCalledWith('/calendar', { title: 'Standup' });
     await calendarApi.update('ev-1', { title: 'Standup (moved)' });

@@ -638,30 +638,6 @@ describe('CalendarRepository', () => {
   });
 
   // =========================================================================
-  // getUpcomingReminders
-  // =========================================================================
-
-  describe('getUpcomingReminders', () => {
-    it('should query events with upcoming reminders', async () => {
-      mockAdapter.query.mockResolvedValueOnce([]);
-
-      await repo.getUpcomingReminders(30);
-
-      const sql = mockAdapter.query.mock.calls[0]![0] as string;
-      expect(sql).toContain('reminder_minutes IS NOT NULL');
-      expect(sql).toContain('start_time >');
-    });
-
-    it('should default to 30 minutes', async () => {
-      mockAdapter.query.mockResolvedValueOnce([]);
-
-      await repo.getUpcomingReminders();
-
-      expect(mockAdapter.query).toHaveBeenCalledOnce();
-    });
-  });
-
-  // =========================================================================
   // Other methods
   // =========================================================================
 

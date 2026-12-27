@@ -12,6 +12,8 @@ export interface Task {
   priority: 'low' | 'normal' | 'high' | 'urgent';
   dueDate?: string;
   dueTime?: string;
+  /** 'YYYY-MM-DDTHH:mm:ss' without a zone */
+  reminderAt?: string;
   category?: string;
   tags: string[];
   createdAt: string;

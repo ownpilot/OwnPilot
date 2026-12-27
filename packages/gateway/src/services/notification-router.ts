@@ -1,12 +1,12 @@
 /**
- * Notification Router
- *
- * Routes notifications across connected channels based on user preferences.
- * Tries channels in priority order, respects quiet hours, and tracks delivery.
+ * Everything that tells the owner something goes through here: `notifyOwner()`
+ * for the web interface and a channel, `sendToOwner()` for a channel only. The
+ * router picks the channel by the owner's preferences and keeps quiet hours.
  */
 
 import { randomUUID } from 'node:crypto';
 import { getChannelService } from '@ownpilot/core/channels';
+import { getEventSystem } from '@ownpilot/core/events';
 import type {
   Notification,
   NotificationResult,
@@ -14,6 +14,7 @@ import type {
   INotificationRouter,
 } from '@ownpilot/core/channels';
 import type { NotificationPriority } from '@ownpilot/core/channels';
+import { LOCAL_OWNER_ID } from '../config/defaults.js';
 import { getLog } from './log.js';
 import { getOwnerChatId } from './pairing-service.js';
 
@@ -27,6 +28,14 @@ const PRIORITY_ORDER: Record<NotificationPriority, number> = {
   urgent: 3,
 };
 
+/** Which channel to try first without preferences: messengers before mail, and SMS last, because it costs. */
+const DEFAULT_ORDER = ['telegram', 'whatsapp', 'discord', 'slack', 'matrix', 'email', 'sms'];
+
+function defaultRank(platform: string): number {
+  const rank = DEFAULT_ORDER.indexOf(platform);
+  return rank === -1 ? DEFAULT_ORDER.length : rank;
+}
+
 /** Preferences persisted via settings repo with in-memory cache */
 import { settingsRepo } from '../db/repositories/index.js';
 const PREFS_KEY_PREFIX = 'notification_prefs:';
@@ -34,19 +43,19 @@ const preferencesCache = new Map<string, NotificationPreferences>();
 
 /** Default preferences for users without explicit settings */
 const DEFAULT_PREFERENCES: Omit<NotificationPreferences, 'userId'> = {
-  channelPriority: [], // empty = try all connected channels
+  channelPriority: [], // empty = DEFAULT_ORDER
   quietHoursMinPriority: 'high',
   minPriority: 'low',
 };
 
 /**
- * Check if current time (UTC) falls within quiet hours.
+ * Check if current time (of the server, like the schedules) falls within quiet hours.
  */
 function isQuietHours(start?: string, end?: string): boolean {
   if (!start || !end) return false;
 
   const now = new Date();
-  const currentMinutes = now.getUTCHours() * 60 + now.getUTCMinutes();
+  const currentMinutes = now.getHours() * 60 + now.getMinutes();
 
   const startParts = start.split(':').map(Number);
   const endParts = end.split(':').map(Number);
@@ -73,6 +82,10 @@ async function resolveOwnerChat(platform: string | undefined): Promise<string> {
   const chatId = platform ? await getOwnerChatId(platform) : null;
   if (!chatId) throw new Error(`No paired owner chat on platform '${platform ?? 'unknown'}'`);
   return chatId;
+}
+
+function textOf({ title, body }: Notification): string {
+  return title ? `${title}\n\n${body}` : body;
 }
 
 export class NotificationRouter implements INotificationRouter {
@@ -114,8 +127,9 @@ export class NotificationRouter implements INotificationRouter {
       const connectedIds = new Set(connectedChannels.map((ch) => ch.pluginId));
       channelOrder = prefs.channelPriority.filter((id) => connectedIds.has(id));
     } else {
-      // Default: try all connected channels
-      channelOrder = connectedChannels.map((ch) => ch.pluginId);
+      channelOrder = [...connectedChannels]
+        .sort((a, b) => defaultRank(a.platform) - defaultRank(b.platform))
+        .map((ch) => ch.pluginId);
     }
 
     const result: NotificationResult = {
@@ -133,7 +147,7 @@ export class NotificationRouter implements INotificationRouter {
       try {
         await channelService.send(channelId, {
           platformChatId: await resolveOwnerChat(platformById.get(channelId)),
-          text: `${notification.title}\n\n${notification.body}`,
+          text: textOf(notification),
         });
         result.delivered.push(channelId);
         // Stop after first successful delivery
@@ -168,7 +182,7 @@ export class NotificationRouter implements INotificationRouter {
     const channelService = getChannelService();
     return channelService.send(channelId, {
       platformChatId: chatId,
-      text: `${notification.title}\n\n${notification.body}`,
+      text: textOf(notification),
     });
   }
 
@@ -188,7 +202,7 @@ export class NotificationRouter implements INotificationRouter {
       try {
         await channelService.send(ch.pluginId, {
           platformChatId: await resolveOwnerChat(ch.platform),
-          text: `${notification.title}\n\n${notification.body}`,
+          text: textOf(notification),
         });
         result.delivered.push(ch.pluginId);
       } catch (error) {
@@ -264,4 +278,54 @@ export function createNotification(
     metadata: options?.metadata,
     createdAt: new Date(),
   };
+}
+
+export interface OwnerMessage {
+  title?: string;
+  priority?: NotificationPriority;
+  /** What it comes from, such as 'reminder' */
+  source: string;
+}
+
+/** Sends a text to the owner over the first channel that works. Gives its platform, or null. */
+export async function sendToOwner(text: string, about: OwnerMessage): Promise<string | null> {
+  try {
+    const { delivered } = await getNotificationRouter().notify(
+      LOCAL_OWNER_ID,
+      createNotification(about.title ?? '', text, about)
+    );
+    const channel = getChannelService()
+      .listChannels()
+      .find((c) => c.pluginId === delivered[0]);
+    return channel?.platform ?? delivered[0] ?? null;
+  } catch (error) {
+    log.warn('The owner could not be told over a channel', { error: String(error) });
+    return null;
+  }
+}
+
+/**
+ * Tells the owner something, in the web interface and over a channel. Gives
+ * where it arrived: an empty list means that nobody has seen it.
+ */
+export async function notifyOwner(
+  text: string,
+  about: OwnerMessage & { type?: 'info' | 'warning' | 'error' | 'success' }
+): Promise<string[]> {
+  const arrived: string[] = [];
+  const platform = await sendToOwner(text, about);
+  if (platform) arrived.push(platform);
+  try {
+    getEventSystem().emit('gateway.system.notification', about.source, {
+      type: about.type ?? (about.priority === 'urgent' ? 'warning' : 'info'),
+      message: about.title ? `${about.title}: ${text}` : text,
+      action: about.source,
+    });
+    // Imported here: the WebSocket server loads the tools, which come back to this file.
+    const { wsGateway } = await import('../ws/server.js');
+    if (wsGateway.connectionCount > 0) arrived.push('web');
+  } catch (error) {
+    log.warn('The owner could not be told in the web interface', { error: String(error) });
+  }
+  return arrived;
 }

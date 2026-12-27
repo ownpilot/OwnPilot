@@ -12,6 +12,7 @@
 import { getErrorMessage, generateId, getLog } from '@ownpilot/core/services';
 import { getEventSystem } from '@ownpilot/core/events';
 import { getClawContext } from '../../services/claw/context.js';
+import { sendToOwner } from '../../services/notification-router.js';
 
 const log = getLog('ClawOutputExecutors');
 
@@ -146,7 +147,7 @@ export async function executeRequestEscalation(args: Record<string, unknown>): P
 
 export async function executeSendOutput(
   args: Record<string, unknown>,
-  userId: string
+  _userId: string
 ): Promise<ExecResult> {
   const ctx = getClawContext();
   if (!ctx) return { success: false, error: 'Not running inside a Claw context' };
@@ -170,16 +171,13 @@ export async function executeSendOutput(
 
   const deliveries: string[] = [];
 
-  // 1. Send via Telegram
-  try {
-    const { sendTelegramMessage } = await import('../notification-tools.js');
-    const emoji = urgency === 'high' ? '⚠️' : urgency === 'medium' ? '🤖' : '📤';
-    const telegramText = `${emoji} *Claw Output*\n\n${message}`;
-    const sent = await sendTelegramMessage(userId, telegramText);
-    if (sent) deliveries.push('telegram');
-  } catch {
-    // Telegram not available
-  }
+  // 1. Send over the owner's channel
+  const emoji = urgency === 'high' ? '⚠️' : urgency === 'medium' ? '🤖' : '📤';
+  const channel = await sendToOwner(`${emoji} *Claw Output*\n\n${message}`, {
+    source: 'claw',
+    priority: urgency === 'high' ? 'high' : 'normal',
+  });
+  if (channel) deliveries.push(channel);
 
   // 2. Emit WS event for live UI feed
   try {
@@ -270,15 +268,11 @@ export async function executeCompleteReport(
     results.artifactError = getErrorMessage(err);
   }
 
-  // 2. Send summary notification via Telegram
-  try {
-    const { sendTelegramMessage } = await import('../notification-tools.js');
-    const telegramText = `📊 *${title}*\n\n${summary.slice(0, 500)}${results.artifactId ? '\n\n_Full report saved as artifact._' : ''}`;
-    const sent = await sendTelegramMessage(userId, telegramText);
-    results.telegramSent = sent;
-  } catch {
-    results.telegramSent = false;
-  }
+  // 2. Send the summary over the owner's channel
+  results.sentTo = await sendToOwner(
+    `📊 *${title}*\n\n${summary.slice(0, 500)}${results.artifactId ? '\n\n_Full report saved as artifact._' : ''}`,
+    { source: 'claw' }
+  );
 
   // 3. Emit WS notification
   try {
