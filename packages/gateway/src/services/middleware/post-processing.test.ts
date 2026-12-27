@@ -460,37 +460,9 @@ describe('createPostProcessingMiddleware', () => {
 
   describe('returns immediately (fire-and-forget)', () => {
     it('should return result before post-processing tasks complete', async () => {
-      let extractResolved = false;
-      let goalResolved = false;
-      let triggerResolved = false;
-
-      mockExtractMemories.mockImplementation(
-        () =>
-          new Promise((resolve) => {
-            setTimeout(() => {
-              extractResolved = true;
-              resolve(2);
-            }, 100);
-          })
-      );
-      mockUpdateGoalProgress.mockImplementation(
-        () =>
-          new Promise((resolve) => {
-            setTimeout(() => {
-              goalResolved = true;
-              resolve(undefined);
-            }, 100);
-          })
-      );
-      mockEvaluateTriggers.mockImplementation(
-        () =>
-          new Promise((resolve) => {
-            setTimeout(() => {
-              triggerResolved = true;
-              resolve({ triggered: [], pending: [], executed: [] });
-            }, 100);
-          })
-      );
+      let finish = () => {};
+      const work = new Promise<void>((resolve) => (finish = resolve));
+      mockExtractMemories.mockImplementation(() => work.then(() => 2));
 
       const ctx = createContext({
         store: {
@@ -507,10 +479,11 @@ describe('createPostProcessingMiddleware', () => {
       // Result returned immediately
       expect(result).toBe(nextResult);
 
-      // Post-processing has NOT completed yet (still in setTimeout)
-      expect(extractResolved).toBe(false);
-      expect(goalResolved).toBe(false);
-      expect(triggerResolved).toBe(false);
+      await flushPromises();
+      expect(mockLog.info).not.toHaveBeenCalled();
+      finish();
+      await flushPromises();
+      expect(mockLog.info).toHaveBeenCalledWith('Extracted 2 new memories');
     });
   });
 
