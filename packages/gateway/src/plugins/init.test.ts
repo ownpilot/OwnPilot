@@ -573,9 +573,9 @@ describe('initializePlugins()', () => {
       expect(getDefaultPluginRegistry).toHaveBeenCalledOnce();
     });
 
-    it('registers 9 built-in plugins total', async () => {
+    it('registers each built-in plugin once', async () => {
       await initializePlugins();
-      expect(mockRegistry.register).toHaveBeenCalledTimes(13);
+      expect(mockRegistry.register).toHaveBeenCalledTimes(12);
     });
 
     it('registers the core plugin', async () => {
@@ -858,8 +858,8 @@ describe('initializePlugins()', () => {
       mockDatabaseRepo.ensurePluginTable.mockRejectedValueOnce(new Error('Table creation failed'));
 
       await expect(initializePlugins()).resolves.toBeUndefined();
-      // All 13 plugins should still attempt to register
-      expect(mockRegistry.register).toHaveBeenCalledTimes(13);
+      // All plugins should still attempt to register
+      expect(mockRegistry.register).toHaveBeenCalledTimes(12);
     });
 
     it('logs error when table creation fails', async () => {
@@ -1123,7 +1123,7 @@ describe('initializePlugins()', () => {
 
       await initializePlugins();
       // At least some plugins should have registered after the failure
-      expect(mockRegistry.register).toHaveBeenCalledTimes(13);
+      expect(mockRegistry.register).toHaveBeenCalledTimes(12);
     });
   });
 
