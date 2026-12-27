@@ -21,7 +21,6 @@ import {
 import { getDatabaseService, getConfigCenter } from '@ownpilot/core/services';
 import type { ConfigFieldDefinition } from '@ownpilot/core/services';
 import { pluginsRepo } from '../db/repositories/plugins.js';
-import { pomodoroRepo } from '../db/repositories/pomodoro.js';
 import { registerToolConfigRequirements } from '../services/api-service-registrar.js';
 import { buildTelegramChannelPlugin } from '../channels/plugins/telegram/index.js';
 import { buildDiscordChannelPlugin } from '../channels/plugins/discord/index.js';
@@ -454,190 +453,6 @@ function buildNewsRssPlugin(): BuiltinPluginEntry {
     .build();
 }
 
-// ---------------------------------------------------------------------------
-// 2. Pomodoro Timer
-// ---------------------------------------------------------------------------
-
-function buildPomodoroPlugin(): BuiltinPluginEntry {
-  const pluginConfigSchema: ConfigFieldDefinition[] = [
-    {
-      name: 'work_minutes',
-      label: 'Work Duration (minutes)',
-      type: 'number',
-      defaultValue: 25,
-      order: 0,
-    },
-    {
-      name: 'short_break',
-      label: 'Short Break (minutes)',
-      type: 'number',
-      defaultValue: 5,
-      order: 1,
-    },
-    {
-      name: 'long_break',
-      label: 'Long Break (minutes)',
-      type: 'number',
-      defaultValue: 15,
-      order: 2,
-    },
-    {
-      name: 'sessions_before_long',
-      label: 'Sessions Before Long Break',
-      type: 'number',
-      defaultValue: 4,
-      description: 'Work sessions before a long break',
-      order: 3,
-    },
-  ];
-
-  return createPlugin()
-    .meta({
-      id: 'pomodoro',
-      name: 'Pomodoro Timer',
-      version: '1.0.0',
-      description: 'Focus timer with work/break intervals',
-      author: { name: 'OwnPilot' },
-      capabilities: ['tools', 'storage', 'notifications'] as PluginCapability[],
-      permissions: ['storage', 'notifications'] as PluginPermission[],
-      icon: '\uD83C\uDF45',
-      category: 'productivity',
-      pluginConfigSchema,
-      defaultConfig: {
-        work_minutes: 25,
-        short_break: 5,
-        long_break: 15,
-        sessions_before_long: 4,
-      },
-    })
-    .tool(
-      {
-        name: 'pomodoro_start',
-        description: 'Start a new Pomodoro work session',
-        parameters: {
-          type: 'object',
-          properties: {
-            task: { type: 'string', description: 'Task description for this session' },
-            duration: { type: 'number', description: 'Duration in minutes (default 25)' },
-          },
-        },
-      },
-      async (params) => {
-        // Check for existing active session
-        const active = await pomodoroRepo.getActiveSession();
-        if (active) {
-          return {
-            content: {
-              success: false,
-              message: `A session is already running: "${active.taskDescription}" (started at ${active.startedAt})`,
-              session: active,
-            },
-          };
-        }
-
-        const session = await pomodoroRepo.startSession({
-          type: 'work',
-          taskDescription: String(params.task || 'Untitled session'),
-          durationMinutes: (params.duration as number) || 25,
-        });
-
-        return {
-          content: {
-            success: true,
-            message: `Pomodoro session started: "${session.taskDescription}" for ${session.durationMinutes} minutes`,
-            session,
-          },
-        };
-      }
-    )
-    .tool(
-      {
-        name: 'pomodoro_status',
-        description: 'Get current Pomodoro session status and daily stats',
-        parameters: { type: 'object', properties: {} },
-      },
-      async () => {
-        const active = await pomodoroRepo.getActiveSession();
-        // No explicit date: the repo's default is the LOCAL day (round 29) —
-        // passing a UTC day here bypassed it and reset "today" at 03:00 local.
-        const todayStats = await pomodoroRepo.getDailyStats();
-        const totalStats = await pomodoroRepo.getTotalStats();
-
-        if (active) {
-          const elapsed = Math.round((Date.now() - new Date(active.startedAt).getTime()) / 60000);
-          const remaining = Math.max(0, active.durationMinutes - elapsed);
-          return {
-            content: {
-              success: true,
-              active: true,
-              session: {
-                ...active,
-                elapsedMinutes: elapsed,
-                remainingMinutes: remaining,
-              },
-              today: todayStats,
-              total: totalStats,
-            },
-          };
-        }
-
-        return {
-          content: {
-            success: true,
-            active: false,
-            message: 'No active Pomodoro session',
-            today: todayStats,
-            total: totalStats,
-          },
-        };
-      }
-    )
-    .tool(
-      {
-        name: 'pomodoro_stop',
-        description: 'Stop/complete the current Pomodoro session',
-        parameters: {
-          type: 'object',
-          properties: {
-            reason: { type: 'string', description: 'Reason for stopping early (if interrupted)' },
-          },
-        },
-      },
-      async (params) => {
-        const active = await pomodoroRepo.getActiveSession();
-        if (!active) {
-          return {
-            content: {
-              success: false,
-              message: 'No active session to stop',
-            },
-          };
-        }
-
-        const elapsed = Math.round((Date.now() - new Date(active.startedAt).getTime()) / 60000);
-        const isComplete = elapsed >= active.durationMinutes;
-
-        let session;
-        if (isComplete || !params.reason) {
-          session = await pomodoroRepo.completeSession(active.id);
-        } else {
-          session = await pomodoroRepo.interruptSession(active.id, String(params.reason));
-        }
-
-        return {
-          content: {
-            success: true,
-            message: isComplete
-              ? `Session completed! Worked for ${elapsed} minutes on "${active.taskDescription}"`
-              : `Session interrupted after ${elapsed} minutes. Reason: ${params.reason || 'none'}`,
-            session,
-          },
-        };
-      }
-    )
-    .build();
-}
-
 // =============================================================================
 // Plugin Collection
 // =============================================================================
@@ -653,7 +468,6 @@ function getAllBuiltinPlugins(): BuiltinPluginEntry[] {
     buildGatewayPlugin(),
     // Built-in plugins
     buildNewsRssPlugin(),
-    buildPomodoroPlugin(),
     // Integrations
     buildComposioPlugin(),
     // Channel plugins

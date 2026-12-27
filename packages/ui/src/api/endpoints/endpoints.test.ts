@@ -5,7 +5,7 @@
  * Focuses on: URL construction, parameter building, response transforms, FormData upload.
  */
 
-import { describe, it, expect, expectTypeOf, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // ---------------------------------------------------------------------------
 // Mock apiClient before importing any endpoints
@@ -60,13 +60,12 @@ import { customToolsApi } from './custom-tools.js';
 import { composioApi } from './composio.js';
 import { executionPermissionsApi } from './execution-permissions.js';
 import { mcpApi } from './mcp.js';
-import { triggersApi, type PomodoroStats } from './personal-data.js';
+import { triggersApi } from './personal-data.js';
 import {
   notesApi,
   bookmarksApi,
   contactsApi,
   habitsApi,
-  pomodoroApi,
   calendarApi,
   goalsApi,
   memoriesApi,
@@ -1024,7 +1023,7 @@ describe('clawsApi', () => {
 });
 
 // ---------------------------------------------------------------------------
-// personal-data APIs — notes/bookmarks/contacts/habits/pomodoro/calendar/goals/memories/captures
+// personal-data APIs — notes/bookmarks/contacts/habits/calendar/goals/memories/captures
 // ---------------------------------------------------------------------------
 
 describe('personal-data notes/bookmarks/contacts', () => {
@@ -1086,7 +1085,7 @@ describe('personal-data notes/bookmarks/contacts', () => {
   });
 });
 
-describe('habitsApi and pomodoroApi', () => {
+describe('habitsApi', () => {
   it('delegates habit reads, CRUD, archive, log, and stats', async () => {
     mockGet.mockResolvedValue({});
     mockPost.mockResolvedValue({});
@@ -1125,43 +1124,6 @@ describe('habitsApi and pomodoroApi', () => {
 
     await habitsApi.getStats('habit-1');
     expect(mockGet).toHaveBeenLastCalledWith('/habits/habit-1');
-  });
-
-  it('delegates pomodoro session lifecycle and settings', async () => {
-    mockGet.mockResolvedValue({});
-    mockPost.mockResolvedValue({});
-    mockPatch.mockResolvedValue({});
-
-    await pomodoroApi.getSession();
-    expect(mockGet).toHaveBeenLastCalledWith('/pomodoro/session');
-
-    await pomodoroApi.startSession({ type: 'work', durationMinutes: 25, taskDescription: 'Code' });
-    expect(mockPost).toHaveBeenLastCalledWith('/pomodoro/session/start', {
-      type: 'work',
-      durationMinutes: 25,
-      taskDescription: 'Code',
-    });
-
-    await pomodoroApi.completeSession('sess-1');
-    expect(mockPost).toHaveBeenLastCalledWith('/pomodoro/session/sess-1/complete');
-
-    await pomodoroApi.interruptSession('sess-1');
-    expect(mockPost).toHaveBeenLastCalledWith('/pomodoro/session/sess-1/interrupt', {});
-    await pomodoroApi.interruptSession('sess-1', 'phone call');
-    expect(mockPost).toHaveBeenLastCalledWith('/pomodoro/session/sess-1/interrupt', {
-      reason: 'phone call',
-    });
-
-    await pomodoroApi.listSessions();
-    expect(mockGet).toHaveBeenLastCalledWith('/pomodoro/sessions', { params: undefined });
-
-    await pomodoroApi.getSettings();
-    expect(mockGet).toHaveBeenLastCalledWith('/pomodoro/settings');
-    await pomodoroApi.updateSettings({ workDuration: 30 });
-    expect(mockPatch).toHaveBeenLastCalledWith('/pomodoro/settings', { workDuration: 30 });
-
-    await pomodoroApi.getStats();
-    expect(mockGet).toHaveBeenLastCalledWith('/pomodoro/stats');
   });
 });
 
@@ -2887,21 +2849,5 @@ describe('heartbeatLogsApi', () => {
     expect(mockGet).toHaveBeenLastCalledWith('/heartbeat-logs/stats');
     await heartbeatLogsApi.getStats('agent-1');
     expect(mockGet).toHaveBeenLastCalledWith('/heartbeat-logs/stats?agentId=agent-1');
-  });
-});
-
-describe('response types match the gateway bodies (F1190, F1193, F1199)', () => {
-  // Enforced by `tsc` (expectTypeOf): each type names the fields the route sends.
-  it('pomodoroApi.listSessions counts with `count`; getStats carries totals + today', async () => {
-    mockGet.mockResolvedValueOnce({ sessions: [], count: 0 });
-    const list = await pomodoroApi.listSessions();
-    expectTypeOf(list).toHaveProperty('count');
-    expectTypeOf(list).not.toHaveProperty('total');
-
-    mockGet.mockResolvedValueOnce({ totalSessions: '3', today: null });
-    const stats = await pomodoroApi.getStats();
-    expectTypeOf(stats).toEqualTypeOf<PomodoroStats>();
-    expectTypeOf(stats).not.toHaveProperty('completedSessions');
-    expectTypeOf(stats).not.toHaveProperty('interruptions');
   });
 });

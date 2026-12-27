@@ -110,67 +110,6 @@ export const habitsApi = {
   getStats: (id: string) => apiClient.get<Record<string, unknown>>(`/habits/${id}`),
 };
 
-// ---- Pomodoro ----
-
-export interface PomodoroSession {
-  id: string;
-  type: 'work' | 'short_break' | 'long_break';
-  status: 'running' | 'completed' | 'interrupted';
-  taskDescription?: string;
-  durationMinutes: number;
-  startedAt: string;
-  completedAt?: string;
-}
-
-interface PomodoroSettings {
-  workDuration: number;
-  shortBreakDuration: number;
-  longBreakDuration: number;
-  sessionsBeforeLongBreak: number;
-  autoStartBreaks: boolean;
-  autoStartWork: boolean;
-}
-
-/** One day's row of pomodoro_daily_stats (`today` in GET /pomodoro/stats). */
-export interface PomodoroDailyStats {
-  date: string;
-  completedSessions: number;
-  totalWorkMinutes: number;
-  totalBreakMinutes: number;
-  interruptions: number;
-}
-
-/**
- * Body of GET /pomodoro/stats: all-time totals plus today's row (null before the
- * first session of the day). The totals are Postgres SUM()s (bigint), which the pg
- * driver serializes as strings.
- */
-export interface PomodoroStats {
-  totalSessions: number | string;
-  totalWorkMinutes: number | string;
-  totalBreakMinutes: number | string;
-  totalInterruptions: number | string;
-  currentStreak: number;
-  bestStreak: number;
-  today: PomodoroDailyStats | null;
-}
-
-export const pomodoroApi = {
-  getSession: () => apiClient.get<{ session: PomodoroSession | null }>('/pomodoro/session'),
-  startSession: (body: { type: string; durationMinutes: number; taskDescription?: string }) =>
-    apiClient.post<{ session: PomodoroSession }>('/pomodoro/session/start', body),
-  completeSession: (id: string) =>
-    apiClient.post<{ session: PomodoroSession }>(`/pomodoro/session/${id}/complete`),
-  interruptSession: (id: string, reason?: string) =>
-    apiClient.post<{ session: PomodoroSession }>(`/pomodoro/session/${id}/interrupt`, { reason }),
-  listSessions: (params?: Record<string, string>) =>
-    apiClient.get<{ sessions: PomodoroSession[]; count: number }>('/pomodoro/sessions', { params }),
-  getSettings: () => apiClient.get<PomodoroSettings>('/pomodoro/settings'),
-  updateSettings: (body: Partial<PomodoroSettings>) =>
-    apiClient.patch<PomodoroSettings>('/pomodoro/settings', body),
-  getStats: () => apiClient.get<PomodoroStats>('/pomodoro/stats'),
-};
-
 // ---- Calendar ----
 
 /** An event of the gateway: one date-time for each end, in the time of the user although it ends in "Z". */

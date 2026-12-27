@@ -364,8 +364,7 @@ export function createApp(config: Partial<GatewayConfig> = {}): Hono {
         fileWorkspaces: '/api/v1/file-workspaces',
         // Plugins (extensible plugin system)
         plugins: '/api/v1/plugins',
-        // Productivity (Pomodoro, Habits, Captures)
-        pomodoro: '/api/v1/pomodoro',
+        // Productivity (Habits, Captures)
         habits: '/api/v1/habits',
         captures: '/api/v1/captures',
         // AI Model Configs (model management)
@@ -444,7 +443,6 @@ export function createApp(config: Partial<GatewayConfig> = {}): Hono {
         workspaces: '/api/v2/workspaces',
         fileWorkspaces: '/api/v2/file-workspaces',
         plugins: '/api/v2/plugins',
-        pomodoro: '/api/v2/pomodoro',
         habits: '/api/v2/habits',
         captures: '/api/v2/captures',
         modelConfigs: '/api/v2/model-configs',

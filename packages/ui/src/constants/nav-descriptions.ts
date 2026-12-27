@@ -18,7 +18,6 @@ export const NAV_DESCRIPTIONS: Record<string, string> = {
   '/bookmarks': 'Save and organize important links',
   '/expenses': 'Track your spending and expenses',
   '/habits': 'Build and track daily habits',
-  '/pomodoro': 'Focus timer with Pomodoro technique',
 
   // AI & Automation
   '/memories': 'Long-term facts the AI remembers about you',

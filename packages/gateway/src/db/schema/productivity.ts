@@ -3,7 +3,7 @@ export const PRODUCTIVITY_TABLES_SQL = `
 -- PRODUCTIVITY PLUGIN TABLES
 -- =====================================================
 
--- Pomodoro sessions
+-- Pomodoro tables: unused since the timer was removed, kept for older rows
 CREATE TABLE IF NOT EXISTS pomodoro_sessions (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL DEFAULT 'default',

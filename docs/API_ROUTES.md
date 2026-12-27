@@ -697,18 +697,6 @@ The codes are in `ERROR_CODES` (`packages/gateway/src/routes/helpers.ts`). `POST
 - `GET /api/v1/plugins/stats`
 - `GET /api/v1/plugins/tools`
 
-## pomodoro
-
-- `GET /api/v1/pomodoro/session`
-- `POST /api/v1/pomodoro/session/:id/complete`
-- `POST /api/v1/pomodoro/session/:id/interrupt`
-- `POST /api/v1/pomodoro/session/start`
-- `GET /api/v1/pomodoro/sessions`
-- `GET /api/v1/pomodoro/settings`
-- `PATCH /api/v1/pomodoro/settings`
-- `GET /api/v1/pomodoro/stats`
-- `GET /api/v1/pomodoro/stats/daily/:date`
-
 ## profile
 
 - `GET /api/v1/profile`

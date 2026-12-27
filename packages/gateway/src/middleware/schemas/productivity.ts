@@ -6,7 +6,7 @@
  *                    completeGoalStep)
  *  - memories       (create/update/boost/decay/cleanup)
  *  - expenses       (create/update)
- *  - productivity   (startPomodoro, createHabit, createCapture,
+ *  - productivity   (createHabit, createCapture,
  *                    processCapture)
  *  - personal data  (create/update task|bookmark|note|contact|event)
  */
@@ -103,13 +103,7 @@ export const cleanupMemoriesSchema = z.object({
 
 // ─── Expenses ────────────────────────────────────────────────────
 
-// ─── Productivity (pomodoro, habit, capture) ─────────────────────
-
-export const startPomodoroSchema = z.object({
-  type: z.enum(['work', 'short_break', 'long_break']),
-  durationMinutes: z.number().int().min(1).max(120),
-  taskDescription: z.string().max(500).optional(),
-});
+// ─── Productivity (habit, capture) ─────────────────────
 
 export const createHabitSchema = z.object({
   name: z.string().min(1).max(200),

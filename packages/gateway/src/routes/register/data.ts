@@ -39,6 +39,6 @@ export function registerDataRoutes(app: Hono): void {
   // Artifacts (AI-generated interactive content)
   app.route('/api/v1/artifacts', artifactsRoutes);
 
-  // Productivity (Pomodoro, Habits, Captures)
+  // Productivity (Habits, Captures)
   app.route('/api/v1', productivityRoutes);
 }

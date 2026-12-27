@@ -1,8 +1,8 @@
 /**
  * Productivity Routes Tests
  *
- * Integration tests for Pomodoro, Habits, and Captures API endpoints.
- * Mocks PomodoroRepository, HabitsRepository, CapturesRepository classes.
+ * Integration tests for Habits and Captures API endpoints.
+ * Mocks HabitsRepository, CapturesRepository classes.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -13,56 +13,6 @@ import { errorHandler } from '../middleware/error-handler.js';
 // ---------------------------------------------------------------------------
 // Mock instances
 // ---------------------------------------------------------------------------
-
-const sampleSession = {
-  id: 'ses_001',
-  userId: 'default',
-  type: 'work',
-  status: 'running',
-  durationMinutes: 25,
-  startedAt: '2026-01-31T10:00:00Z',
-  completedAt: null,
-  label: 'Deep work',
-};
-
-const mockPomodoroMethods = {
-  getActiveSession: vi.fn(async () => null),
-  startSession: vi.fn(async (input: Record<string, unknown>) => ({ ...sampleSession, ...input })),
-  completeSession: vi.fn(async (id: string) =>
-    id === 'ses_001'
-      ? { ...sampleSession, status: 'completed', completedAt: '2026-01-31T10:25:00Z' }
-      : null
-  ),
-  interruptSession: vi.fn(async (id: string) =>
-    id === 'ses_001' ? { ...sampleSession, status: 'interrupted' } : null
-  ),
-  listSessions: vi.fn(async () => [sampleSession]),
-  getSettings: vi.fn(async () => ({
-    workDuration: 25,
-    shortBreakDuration: 5,
-    longBreakDuration: 15,
-    sessionsBeforeLongBreak: 4,
-  })),
-  updateSettings: vi.fn(async (input: Record<string, unknown>) => ({
-    workDuration: 25,
-    shortBreakDuration: 5,
-    longBreakDuration: 15,
-    sessionsBeforeLongBreak: 4,
-    ...input,
-  })),
-  getTotalStats: vi.fn(async () => ({
-    totalSessions: 100,
-    totalWorkMinutes: 2500,
-    totalBreakMinutes: 500,
-  })),
-  getDailyStats: vi.fn(async () => ({
-    date: '2026-01-31',
-    completedSessions: 4,
-    totalWorkMinutes: 100,
-    totalBreakMinutes: 20,
-    interruptions: 1,
-  })),
-};
 
 const sampleHabit = {
   id: 'hab_001',
@@ -137,12 +87,6 @@ const mockCapturesMethods = {
 // Mocks
 // ---------------------------------------------------------------------------
 
-vi.mock('../db/repositories/pomodoro.js', () => ({
-  PomodoroRepository: vi.fn().mockImplementation(function () {
-    return mockPomodoroMethods;
-  }),
-}));
-
 vi.mock('../db/repositories/habits.js', () => ({
   HabitsRepository: vi.fn().mockImplementation(function () {
     return mockHabitsMethods;
@@ -180,13 +124,6 @@ describe('Productivity Routes', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     // Restore default implementations
-    mockPomodoroMethods.getActiveSession.mockResolvedValue(null);
-    mockPomodoroMethods.completeSession.mockImplementation(async (id: string) =>
-      id === 'ses_001' ? { ...sampleSession, status: 'completed' } : null
-    );
-    mockPomodoroMethods.interruptSession.mockImplementation(async (id: string) =>
-      id === 'ses_001' ? { ...sampleSession, status: 'interrupted' } : null
-    );
     mockHabitsMethods.getHabitStats.mockImplementation(async (id: string) =>
       id === 'hab_001' ? { ...sampleHabit, totalCompletions: 50 } : null
     );
@@ -213,182 +150,6 @@ describe('Productivity Routes', () => {
     mockCapturesMethods.delete.mockImplementation(async (id: string) => id === 'cap_001');
     mockCapturesMethods.getInboxCount.mockResolvedValue(3);
     app = createApp();
-  });
-
-  // ========================================================================
-  // POMODORO
-  // ========================================================================
-
-  describe('Pomodoro', () => {
-    describe('GET /productivity/pomodoro/session', () => {
-      it('returns null when no active session', async () => {
-        const res = await app.request('/productivity/pomodoro/session');
-
-        expect(res.status).toBe(200);
-        const json = await res.json();
-        expect(json.data.session).toBeNull();
-      });
-
-      it('returns active session when one exists', async () => {
-        mockPomodoroMethods.getActiveSession.mockResolvedValueOnce(sampleSession);
-
-        const res = await app.request('/productivity/pomodoro/session');
-        const json = await res.json();
-
-        expect(json.data.session.id).toBe('ses_001');
-        expect(json.data.session.status).toBe('running');
-      });
-    });
-
-    describe('POST /productivity/pomodoro/session/start', () => {
-      it('starts a new session', async () => {
-        const res = await app.request('/productivity/pomodoro/session/start', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ type: 'work', durationMinutes: 25 }),
-        });
-
-        expect(res.status).toBe(201);
-        const json = await res.json();
-        expect(json.data.session).toBeDefined();
-        expect(json.data.message).toContain('started');
-      });
-
-      it('returns 400 when fields missing', async () => {
-        const res = await app.request('/productivity/pomodoro/session/start', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({}),
-        });
-
-        expect(res.status).toBe(400);
-      });
-
-      it('returns 400 when session already active', async () => {
-        mockPomodoroMethods.getActiveSession.mockResolvedValueOnce(sampleSession);
-
-        const res = await app.request('/productivity/pomodoro/session/start', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ type: 'work', durationMinutes: 25 }),
-        });
-
-        expect(res.status).toBe(400);
-        const json = await res.json();
-        expect(json.error.code).toBe('SESSION_ACTIVE');
-      });
-    });
-
-    describe('POST /productivity/pomodoro/session/:id/complete', () => {
-      it('completes a session', async () => {
-        const res = await app.request('/productivity/pomodoro/session/ses_001/complete', {
-          method: 'POST',
-        });
-
-        expect(res.status).toBe(200);
-        const json = await res.json();
-        expect(json.data.session.status).toBe('completed');
-      });
-
-      it('returns 404 when session not found', async () => {
-        const res = await app.request('/productivity/pomodoro/session/ses_nonexistent/complete', {
-          method: 'POST',
-        });
-
-        expect(res.status).toBe(404);
-      });
-    });
-
-    describe('POST /productivity/pomodoro/session/:id/interrupt', () => {
-      it('interrupts a session', async () => {
-        const res = await app.request('/productivity/pomodoro/session/ses_001/interrupt', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ reason: 'urgent meeting' }),
-        });
-
-        expect(res.status).toBe(200);
-        const json = await res.json();
-        expect(json.data.session.status).toBe('interrupted');
-      });
-
-      it('returns 404 when session not found', async () => {
-        const res = await app.request('/productivity/pomodoro/session/ses_nonexistent/interrupt', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({}),
-        });
-
-        expect(res.status).toBe(404);
-      });
-    });
-
-    describe('GET /productivity/pomodoro/sessions', () => {
-      it('returns session list', async () => {
-        const res = await app.request('/productivity/pomodoro/sessions');
-
-        expect(res.status).toBe(200);
-        const json = await res.json();
-        expect(json.data.sessions).toHaveLength(1);
-        expect(json.data.count).toBe(1);
-      });
-    });
-
-    describe('GET /productivity/pomodoro/settings', () => {
-      it('returns pomodoro settings', async () => {
-        const res = await app.request('/productivity/pomodoro/settings');
-
-        expect(res.status).toBe(200);
-        const json = await res.json();
-        expect(json.data.workDuration).toBe(25);
-        expect(json.data.shortBreakDuration).toBe(5);
-      });
-    });
-
-    describe('PATCH /productivity/pomodoro/settings', () => {
-      it.each(['{', 'null', '[]'])('answers 400 to the body %s', async (body) => {
-        const res = await app.request('/productivity/pomodoro/settings', {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body,
-        });
-        expect(res.status).toBe(400);
-      });
-
-      it('updates pomodoro settings', async () => {
-        const res = await app.request('/productivity/pomodoro/settings', {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ workDuration: 30 }),
-        });
-
-        expect(res.status).toBe(200);
-        const json = await res.json();
-        expect(json.data.workDuration).toBe(30);
-      });
-    });
-
-    describe('GET /productivity/pomodoro/stats', () => {
-      it('returns total and daily stats', async () => {
-        const res = await app.request('/productivity/pomodoro/stats');
-
-        expect(res.status).toBe(200);
-        const json = await res.json();
-        expect(json.data.totalSessions).toBe(100);
-        expect(json.data.today).toBeDefined();
-        expect(json.data.today.completedSessions).toBe(4);
-      });
-    });
-
-    describe('GET /productivity/pomodoro/stats/daily/:date', () => {
-      it('returns daily stats for a specific date', async () => {
-        const res = await app.request('/productivity/pomodoro/stats/daily/2026-01-31');
-
-        expect(res.status).toBe(200);
-        const json = await res.json();
-        expect(json.data.date).toBe('2026-01-31');
-      });
-    });
   });
 
   // ========================================================================

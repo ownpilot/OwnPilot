@@ -1,13 +1,12 @@
 /**
  * Productivity Routes
  *
- * API for Pomodoro, Habits, and Captures functionality
+ * API for Habits and Captures functionality
  */
 
 import { LOCAL_OWNER_ID } from '../config/defaults.js';
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { PomodoroRepository, type UpdateSettingsInput } from '../db/repositories/pomodoro.js';
 import { HabitsRepository, type UpdateHabitInput } from '../db/repositories/habits.js';
 import { CapturesRepository } from '../db/repositories/captures.js';
 import {
@@ -20,7 +19,6 @@ import {
 } from './helpers.js';
 import {
   readBody,
-  startPomodoroSchema,
   createHabitSchema,
   createCaptureSchema,
   processCaptureSchema,
@@ -29,180 +27,6 @@ import { wsGateway } from '../ws/server.js';
 import { pagination } from '../middleware/pagination.js';
 
 export const productivityRoutes = new Hono();
-
-// =============================================================================
-// POMODORO ROUTES
-// =============================================================================
-
-const pomodoroRoutes = new Hono();
-
-// Get repository instance
-function getPomodoroRepo(userId = 'default'): PomodoroRepository {
-  return new PomodoroRepository(userId);
-}
-
-/**
- * GET /pomodoro/session - Get active session
- */
-pomodoroRoutes.get('/session', async (c) => {
-  const userId = LOCAL_OWNER_ID;
-  const repo = getPomodoroRepo(userId);
-  const session = await repo.getActiveSession();
-
-  return apiResponse(c, { session });
-});
-
-/**
- * POST /pomodoro/session/start - Start a new session
- */
-pomodoroRoutes.post('/session/start', async (c) => {
-  try {
-    const userId = LOCAL_OWNER_ID;
-    const body = await readBody(c, startPomodoroSchema);
-
-    const repo = getPomodoroRepo(userId);
-
-    // Check for active session
-    const active = await repo.getActiveSession();
-    if (active) {
-      return apiError(
-        c,
-        { code: ERROR_CODES.SESSION_ACTIVE, message: 'A session is already running' },
-        400
-      );
-    }
-
-    const session = await repo.startSession(body);
-
-    wsGateway.broadcast('data:changed', { entity: 'pomodoro', action: 'created', id: session.id });
-
-    return apiResponse(c, { session, message: `${body.type} session started!` }, 201);
-  } catch (err) {
-    if (err instanceof Error && err.message.startsWith('Validation failed:'))
-      return apiError(c, { code: ERROR_CODES.VALIDATION_ERROR, message: err.message }, 400);
-    throw err;
-  }
-});
-
-/**
- * POST /pomodoro/session/:id/complete - Complete a session
- */
-pomodoroRoutes.post('/session/:id/complete', async (c) => {
-  const userId = LOCAL_OWNER_ID;
-  const id = c.req.param('id');
-
-  const repo = getPomodoroRepo(userId);
-  const session = await repo.completeSession(id);
-
-  if (!session) {
-    return notFoundError(c, 'Session', id);
-  }
-
-  wsGateway.broadcast('data:changed', { entity: 'pomodoro', action: 'updated', id });
-
-  return apiResponse(c, { session, message: 'Session completed!' });
-});
-
-/**
- * POST /pomodoro/session/:id/interrupt - Interrupt a session
- */
-pomodoroRoutes.post('/session/:id/interrupt', async (c) => {
-  const userId = LOCAL_OWNER_ID;
-  const id = c.req.param('id');
-  const body = await c.req.json<{ reason?: string }>().catch((): { reason?: string } => ({}));
-
-  const repo = getPomodoroRepo(userId);
-  const session = await repo.interruptSession(id, body.reason);
-
-  if (!session) {
-    return notFoundError(c, 'Session', id);
-  }
-
-  wsGateway.broadcast('data:changed', { entity: 'pomodoro', action: 'updated', id });
-
-  return apiResponse(c, { session, message: 'Session interrupted.' });
-});
-
-/**
- * GET /pomodoro/sessions - List sessions
- */
-pomodoroRoutes.get('/sessions', async (c) => {
-  const userId = LOCAL_OWNER_ID;
-  const type = validateQueryEnum(c.req.query('type'), [
-    'work',
-    'short_break',
-    'long_break',
-  ] as const);
-  const limit = getIntParam(c, 'limit', 20, 1, 100);
-
-  const repo = getPomodoroRepo(userId);
-  const sessions = await repo.listSessions({ type, limit });
-
-  return apiResponse(c, { sessions, count: sessions.length });
-});
-
-/**
- * GET /pomodoro/settings - Get settings
- */
-pomodoroRoutes.get('/settings', async (c) => {
-  const userId = LOCAL_OWNER_ID;
-  const repo = getPomodoroRepo(userId);
-  const settings = await repo.getSettings();
-
-  return apiResponse(c, settings);
-});
-
-/**
- * PATCH /pomodoro/settings - Update settings
- */
-pomodoroRoutes.patch('/settings', async (c) => {
-  const userId = LOCAL_OWNER_ID;
-  const body = await c.req.json<UpdateSettingsInput>().catch(() => null);
-  if (!body || typeof body !== 'object' || Array.isArray(body)) {
-    return apiError(c, { code: ERROR_CODES.VALIDATION_ERROR, message: 'Invalid JSON body' }, 400);
-  }
-
-  const repo = getPomodoroRepo(userId);
-  const settings = await repo.updateSettings(body);
-
-  wsGateway.broadcast('data:changed', { entity: 'pomodoro', action: 'updated' });
-
-  return apiResponse(c, settings);
-});
-
-/**
- * GET /pomodoro/stats - Get statistics
- */
-pomodoroRoutes.get('/stats', async (c) => {
-  const userId = LOCAL_OWNER_ID;
-  const repo = getPomodoroRepo(userId);
-  const stats = await repo.getTotalStats();
-  const today = await repo.getDailyStats();
-
-  return apiResponse(c, { ...stats, today });
-});
-
-/**
- * GET /pomodoro/stats/daily/:date - Get daily stats
- */
-pomodoroRoutes.get('/stats/daily/:date', async (c) => {
-  const userId = LOCAL_OWNER_ID;
-  const date = c.req.param('date');
-
-  const repo = getPomodoroRepo(userId);
-  const stats = await repo.getDailyStats(date);
-
-  return apiResponse(
-    c,
-    stats ?? {
-      date,
-      completedSessions: 0,
-      totalWorkMinutes: 0,
-      totalBreakMinutes: 0,
-      interruptions: 0,
-    }
-  );
-});
 
 // =============================================================================
 // HABITS ROUTES
@@ -616,6 +440,5 @@ capturesRoutes.delete('/:id', async (c) => {
 // Mount sub-routes
 // =============================================================================
 
-productivityRoutes.route('/pomodoro', pomodoroRoutes);
 productivityRoutes.route('/habits', habitsRoutes);
 productivityRoutes.route('/captures', capturesRoutes);

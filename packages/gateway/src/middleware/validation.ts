@@ -6,8 +6,7 @@
  *
  *   agent.ts            — agent CRUD, chat, autonomy, command center,
  *                         agent-to-agent messaging, subagents
- *   productivity.ts     — goals, memories, expenses, pomodoro/habits/
- *                         captures
+ *   productivity.ts     — goals, memories, expenses, habits, captures
  *   workflow-claws.ts   — workflows, custom tools, claws, triggers, artifacts,
  *                         pulse directives, tool execution
  *   data.ts             — custom data tables, workspaces (incl. file write +
@@ -49,7 +48,6 @@ export {
   boostMemorySchema,
   decayMemoriesSchema,
   cleanupMemoriesSchema,
-  startPomodoroSchema,
   createHabitSchema,
   createCaptureSchema,
   processCaptureSchema,

@@ -27,7 +27,7 @@ export type HeaderZoneId = 'left' | 'center' | 'right';
 export type HeaderZoneEntry =
   | { type: 'item'; path: string }
   | { type: 'group'; id: string; label: string; items: string[] }
-  | { type: 'widget'; widgetId: string }; // Future: pulse-slots, pomodoro, ws-status
+  | { type: 'widget'; widgetId: string }; // Future: pulse-slots, ws-status
 
 export interface HeaderZoneConfig {
   entries: HeaderZoneEntry[];

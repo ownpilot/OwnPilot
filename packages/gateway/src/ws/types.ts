@@ -92,7 +92,6 @@ export interface ServerEvents {
       | 'config_service'
       | 'workspace'
       | 'plugin'
-      | 'pomodoro'
       | 'habit'
       | 'capture'
       | 'agent'
