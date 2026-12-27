@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 /**
- * ChatPage smoke test — see docs/IMPROVEMENT_PLAN_2026-08-12.md (WI-5).
+ * ChatPage smoke test — see docs/archive/IMPROVEMENT_PLAN_2026-08-12.md (WI-5).
  *
  * ChatPage is a composition page: it wires the chat store to a dozen child
  * components. The store is stubbed (its 40-plus fields are enumerated below,

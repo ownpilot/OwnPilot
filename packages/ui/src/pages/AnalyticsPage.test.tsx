@@ -3,7 +3,7 @@
 /**
  * AnalyticsPage smoke test.
  *
- * Covers the shape defined in docs/IMPROVEMENT_PLAN_2026-08-12.md (WI-5):
+ * Covers the shape defined in docs/archive/IMPROVEMENT_PLAN_2026-08-12.md (WI-5):
  * mounts, shows a loading state, fires its data calls, renders an empty state,
  * and survives a failing API. It deliberately does not assert chart internals —
  * recharts is stubbed so the test exercises the page, not the charting library.

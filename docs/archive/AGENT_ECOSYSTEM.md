@@ -1,7 +1,7 @@
 # OwnPilot Agent Ecosystem — Complete Architecture Guide
 
 > **Status:** Living document — covers all 4 agent concepts, their isolation boundaries, practical use cases, and current gaps.
-> **Related docs:** [AGENTS.md](./AGENTS.md) (core agent class reference), [AUTONOMOUS_AGENTS.md](./AUTONOMOUS_AGENTS.md) (souls), [CODING_AGENTS.md](./CODING_AGENTS.md) (CLI wrappers), [ARCHITECTURE.md](./ARCHITECTURE.md)
+> **Related docs:** [AGENTS.md](./AGENTS.md) (core agent class reference), [AUTONOMOUS_AGENTS.md](./AUTONOMOUS_AGENTS.md) (souls), [CODING_AGENTS.md](./CODING_AGENTS.md) (CLI wrappers), [ARCHITECTURE.md](./ARCHITECTURE_2026.md)
 
 ---
 

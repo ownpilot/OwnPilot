@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 /**
- * MissionControlPage smoke test — see docs/IMPROVEMENT_PLAN_2026-08-12.md (WI-5).
+ * MissionControlPage smoke test — see docs/archive/IMPROVEMENT_PLAN_2026-08-12.md (WI-5).
  *
  * Mounts, fires its data calls, renders populated and empty states, survives a
  * failing list request, and tears down its gateway subscriptions.

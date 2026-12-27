@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 /**
- * CodingAgentsPage smoke test — see docs/IMPROVEMENT_PLAN_2026-08-12.md (WI-5).
+ * CodingAgentsPage smoke test — see docs/archive/IMPROVEMENT_PLAN_2026-08-12.md (WI-5).
  *
  * Heavy child components (xterm terminal, ACP and auto-mode panels, pipelines
  * tab) are stubbed: they own their own behaviour and, in xterm's case, need
