@@ -56,6 +56,7 @@ docker compose --profile postgres up -d`}
 docker run -d \\
   --name ownpilot \\
   -p 8080:8080 \\
+  -v ownpilot-data:/app/data \\
   -e POSTGRES_HOST=host.docker.internal \\
   -e POSTGRES_PORT=25432 \\
   -e POSTGRES_USER=ownpilot \\

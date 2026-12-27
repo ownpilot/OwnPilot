@@ -1,12 +1,16 @@
 /**
  * Config command - manage API keys and settings in the database
  *
- * All settings are stored in SQLite database.
- * No encrypted credential store - everything is in the database.
+ * API keys and tokens are encrypted there (see data-encryption.ts of the gateway).
  */
 
 import { createInterface } from 'node:readline';
-import { initializeAdapter, settingsRepo, getDatabasePath } from '@ownpilot/gateway/db';
+import {
+  initializeAdapter,
+  initializeSettingsRepo,
+  settingsRepo,
+  getDatabasePath,
+} from '@ownpilot/gateway/db';
 
 // Database key prefixes
 const API_KEY_PREFIX = 'api_key:';
@@ -53,6 +57,12 @@ interface ConfigGetOptions {
 
 interface ConfigDeleteOptions {
   key: string;
+}
+
+/** The repository reads from its cache, and checks there whether this is the key of the server. */
+async function openSettings(): Promise<void> {
+  await initializeAdapter();
+  await initializeSettingsRepo();
 }
 
 /**
@@ -157,8 +167,7 @@ function refuseUnknownKey(key: string, action: 'set' | 'delete'): never {
 export async function configSet(options: ConfigSetOptions): Promise<void> {
   const { key, value } = options;
 
-  // Initialize database
-  await initializeAdapter();
+  await openSettings();
 
   const parsed = parseKey(key);
   if (!parsed.isKnown) {
@@ -200,8 +209,7 @@ export async function configSet(options: ConfigSetOptions): Promise<void> {
 export async function configGet(options: ConfigGetOptions): Promise<void> {
   const { key } = options;
 
-  // Initialize database
-  await initializeAdapter();
+  await openSettings();
 
   const { dbKey, isSensitive } = parseKey(key);
   const value = await settingsRepo.get<string>(dbKey);
@@ -228,8 +236,7 @@ export async function configGet(options: ConfigGetOptions): Promise<void> {
 export async function configDelete(options: ConfigDeleteOptions): Promise<void> {
   const { key } = options;
 
-  // Initialize database
-  await initializeAdapter();
+  await openSettings();
 
   const parsed = parseKey(key);
   if (!parsed.isKnown) {
@@ -257,8 +264,7 @@ export async function configDelete(options: ConfigDeleteOptions): Promise<void> 
  * List all configuration values
  */
 export async function configList(): Promise<void> {
-  // Initialize database
-  await initializeAdapter();
+  await openSettings();
 
   console.log('\n🔐 Configuration (stored in database):\n');
 
@@ -335,7 +341,7 @@ export async function configList(): Promise<void> {
  */
 export async function setup(): Promise<void> {
   // Initialize PostgreSQL database
-  await initializeAdapter();
+  await openSettings();
 
   console.log('\n✅ PostgreSQL database initialized!');
   console.log(`   Location: ${getDatabasePath()}`);
@@ -362,8 +368,7 @@ export async function configChangePassword(): Promise<void> {
  * Load credentials to env - for backward compatibility
  */
 export async function loadCredentialsToEnv(): Promise<void> {
-  // Initialize database
-  await initializeAdapter();
+  await openSettings();
 
   // Load all API keys from database to environment
   const apiKeySettings = await settingsRepo.getByPrefix(API_KEY_PREFIX);

@@ -23,12 +23,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `ownpilot config get` and `config list` showed every setting as "(not set)".
+- In a container without a volume for `/app/data`, the settings in the Config Center were lost with every update, because their encryption key was in the container. They are stored as plain text there now, with a warning in the log. The example on the website had no volume.
 - **False positive resolved**: The flagged "4 eval() calls in production" were all `page.$eval()` (Puppeteer DOM API) — not JavaScript's `eval()`. All real eval() usage is correctly blocked by the security layer.
 
 ## [Unreleased]
 
 ### Security
 
+- **API keys and logins of providers, and the keys of the gateway, are encrypted in the database** (AES-256-GCM), as the documentation said already. The first start encrypts what is stored. The key is in `credentials/data-encryption.key` of the data directory: a backup of the database needs that file, or your `OWNPILOT_ENCRYPTION_KEY`. Before you go back to an older version, start once with `OWNPILOT_DISABLE_DATA_ENCRYPTION=1`, which writes them as plain text again.
+- The `ownpilot` command does not save a secret when it has another encryption key than the server, which could not read it.
 - Before a claw, a soul or Pulse runs a workflow, the tools, code and requests inside it are checked against its limits. `execute_shell`, `execute_javascript` and `execute_python` count as shell commands for the limits of a claw; only the other names did.
 - An action that is blocked or needs your approval could be put into a trigger, which ran it later. The check now looks at the tool inside a trigger or a workflow as well, for the chat, Pulse, claws, souls, custom tools and extensions.
 

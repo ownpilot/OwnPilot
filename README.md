@@ -208,7 +208,7 @@ v0.9.0
 
 ### Security
 
-- **Encrypted Credentials** — API keys and service settings in the Config Center are stored AES-256-GCM encrypted, using only Node.js built-ins. Other data, including memories and conversations, is stored as plain text in your database
+- **Encrypted Credentials** — API keys, provider logins and service settings in the Config Center are stored AES-256-GCM encrypted, using only Node.js built-ins. Other data, including memories and conversations, is stored as plain text in your database
 - **PII Detection** — the browser tool warns when it fills a form with personal data (SSN, credit cards, emails, phone, etc.)
 - **Sandboxed Code Execution** — Docker container isolation, local execution with approval, critical pattern blocking
 - **4-Layer Security** — Critical patterns -> permission matrix -> approval callback -> sandbox isolation
@@ -1118,7 +1118,7 @@ Schema migrations are auto-applied on startup via `autoMigrateIfNeeded()`. Migra
 System → Database → Backup / Restore
 ```
 
-Full PostgreSQL backup and restore through the web UI or API.
+Full PostgreSQL backup and restore through the web UI or API. A backup holds API keys and logins encrypted: keep `credentials/data-encryption.key` of the data directory (or your `OWNPILOT_ENCRYPTION_KEY`) with it, or you have to enter them again.
 
 ---
 

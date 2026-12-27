@@ -2,7 +2,7 @@
  * Data-at-Rest Encryption
  *
  * AES-256-GCM envelope encryption for database columns that hold secrets
- * (e.g. config_entries.data, which stores provider API keys). The envelope
+ * (config_entries.data, and the secret keys of the settings table). The envelope
  * is a plain JSON object so it can live in JSONB columns unchanged.
  *
  * Key resolution order:
@@ -14,6 +14,8 @@
  *
  * Escape hatch: OWNPILOT_DISABLE_DATA_ENCRYPTION=1 writes plaintext.
  * Reads always decrypt envelopes when possible, regardless of the flag.
+ * A container without a volume for the data directory writes plaintext too: its key file
+ * goes away with the container, and the values in the database would be lost with it.
  *
  * If the key is lost (key file deleted, env var changed), encrypted values
  * cannot be recovered — callers should surface a clear "re-enter this
@@ -21,7 +23,7 @@
  */
 
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statfsSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { getDataPaths } from '../paths/index.js';
 import { getLog } from '../services/log.js';
@@ -96,6 +98,39 @@ export function getDataEncryptionKey(): Buffer {
  */
 export function resetDataEncryptionKeyCache(): void {
   cachedKey = null;
+  keyFileIsKept = undefined;
+  foreignKey = false;
+}
+
+const OVERLAY_FS = 0x794c7630;
+let keyFileIsKept: boolean | undefined;
+
+/** False in a container whose data directory is on the file system of the container itself. */
+function isKeyFileKept(): boolean {
+  if (keyFileIsKept !== undefined) return keyFileIsKept;
+  keyFileIsKept = true;
+  if (process.platform !== 'linux') return keyFileIsKept;
+  try {
+    const { credentials } = getDataPaths();
+    const folder = existsSync(credentials) ? credentials : dirname(credentials);
+    keyFileIsKept =
+      statfsSync('/').type !== OVERLAY_FS || statSync(folder).dev !== statSync('/').dev;
+  } catch {
+    // Not known: encrypt, as everywhere else.
+  }
+  if (!keyFileIsKept) {
+    log.warn(
+      `Secrets are stored in the database without encryption, because ${getDataPaths().root} goes away with this container. Mount a volume there, or set OWNPILOT_ENCRYPTION_KEY.`
+    );
+  }
+  return keyFileIsKept;
+}
+
+let foreignKey = false;
+
+/** Stops this process from writing what the server, which has another key, could not read. */
+export function setForeignEncryptionKey(foreign: boolean): void {
+  foreignKey = foreign;
 }
 
 /**
@@ -103,7 +138,8 @@ export function resetDataEncryptionKeyCache(): void {
  */
 export function isDataEncryptionEnabled(): boolean {
   const flag = process.env.OWNPILOT_DISABLE_DATA_ENCRYPTION;
-  return flag !== '1' && flag !== 'true';
+  if (flag === '1' || flag === 'true') return false;
+  return Boolean(process.env.OWNPILOT_ENCRYPTION_KEY?.trim()) || isKeyFileKept();
 }
 
 // =============================================================================
@@ -128,6 +164,11 @@ export function isEncryptedEnvelope(value: unknown): value is EncryptedJsonEnvel
  * Encrypt a JSON-serializable object into an envelope.
  */
 export function encryptJsonData(data: Record<string, unknown>): EncryptedJsonEnvelope {
+  if (foreignKey) {
+    throw new Error(
+      `The secrets in this database belong to another encryption key, so nothing was saved. Use the ${KEY_FILE_NAME} of the server (in ${getDataPaths().credentials}), or its OWNPILOT_ENCRYPTION_KEY.`
+    );
+  }
   const key = getDataEncryptionKey();
   const iv = randomBytes(IV_LENGTH);
   const cipher = createCipheriv(ALGORITHM, key, iv);

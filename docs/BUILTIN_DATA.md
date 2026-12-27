@@ -1302,7 +1302,7 @@ Simple key-value store for application configuration. Used for API keys, default
 | Column       | Type                     | Default | Description                                                                |
 | ------------ | ------------------------ | ------- | -------------------------------------------------------------------------- |
 | `key`        | TEXT                     | --      | PK. Setting key (e.g., `api_key:openai`, `default_ai_provider`)            |
-| `value`      | TEXT                     | --      | NOT NULL. Setting value (stored as string; encrypted for sensitive values) |
+| `value`      | TEXT                     | --      | NOT NULL. Setting value as JSON; encrypted for API keys, logins and tokens |
 | `updated_at` | TIMESTAMP WITH TIME ZONE | `NOW()` | Last modification time                                                     |
 
 **Key conventions:**

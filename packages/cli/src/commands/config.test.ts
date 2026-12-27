@@ -22,6 +22,7 @@ const mockSettingsRepo = vi.hoisted(() => ({
 }));
 
 const mockInitializeAdapter = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+const mockInitializeSettingsRepo = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 const mockGetDatabasePath = vi.hoisted(() => vi.fn(() => '/test/db/ownpilot.db'));
 
 // readline question callback — overridden per-test when testing stdin path
@@ -37,6 +38,7 @@ const mockRlOn = vi.hoisted(() => vi.fn().mockReturnThis());
 
 vi.mock('@ownpilot/gateway/db', () => ({
   initializeAdapter: mockInitializeAdapter,
+  initializeSettingsRepo: mockInitializeSettingsRepo,
   settingsRepo: mockSettingsRepo,
   getDatabasePath: mockGetDatabasePath,
 }));
@@ -436,6 +438,8 @@ describe('Config CLI Commands', () => {
       mockSettingsRepo.get.mockResolvedValueOnce('gpt-4o');
       await configGet({ key: 'default_ai_model' });
       expect(mockInitializeAdapter).toHaveBeenCalledOnce();
+      // get() answers from the cache, which this fills.
+      expect(mockInitializeSettingsRepo).toHaveBeenCalledOnce();
     });
 
     it('reads from the DB using the correct dbKey for an API key', async () => {

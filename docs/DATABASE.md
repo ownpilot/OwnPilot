@@ -1030,6 +1030,10 @@ Has a partial unique index: only one entry per `service_name` where `is_default 
 provider API keys. The key comes from `OWNPILOT_ENCRYPTION_KEY` (SHA-256-derived)
 or an auto-generated key file at `<data>/credentials/data-encryption.key`.
 Legacy plaintext rows are re-encrypted automatically at gateway startup.
+The same goes for the secrets in `settings`: `api_key:*`, `provider_auth:*`,
+`gateway_api_keys`, `gateway_jwt_secret` and `telegram_bot_token`. A backup of the
+database needs that key file as well. `OWNPILOT_DISABLE_DATA_ENCRYPTION=1` writes the
+secrets in `settings` as plain text again at the next start.
 See `packages/gateway/src/db/data-encryption.ts`.
 
 ---
