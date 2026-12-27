@@ -400,8 +400,6 @@ export function createApp(config: Partial<GatewayConfig> = {}): Hono {
         // Artifacts (AI-generated interactive content)
         artifacts: '/api/v1/artifacts',
         voice: '/api/v1/voice',
-        // Browser (headless browser automation)
-        browser: '/api/v1/browser',
         // Skills (npm discovery, install, permissions)
         skills: '/api/v1/skills',
         // Edge devices (IoT/MQTT delegation)
@@ -467,7 +465,6 @@ export function createApp(config: Partial<GatewayConfig> = {}): Hono {
         claws: '/api/v2/claws',
         artifacts: '/api/v2/artifacts',
         voice: '/api/v2/voice',
-        browser: '/api/v2/browser',
         skills: '/api/v2/skills',
         edge: '/api/v2/edge',
         webhooks: '/webhooks/telegram/:secret',

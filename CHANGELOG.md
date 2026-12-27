@@ -27,6 +27,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+**Before you update**
+
+- With Docker, set `TZ` in `.env` to your time zone, for example `TZ=Europe/Istanbul`, and take the new `docker-compose.yml`. Without it, reminders and schedules go by UTC.
+
 ### Changed
 
 - **The assistant asks before it does something with consequences, and goes on when you say yes.** The web chat shows a window and Telegram two buttons, with everything that would run. So far such an action, like sending an email or deleting a file, was only refused. On other channels, in scheduled tasks and in Pulse nobody can be asked, so it is still refused there.
@@ -55,7 +59,6 @@ Parts that no page, no tool and no command used. Their tables stay in the databa
 ### Fixed
 
 - **Reminders arrive.** The time of a reminder for an event or a habit was stored, but nothing looked at it, and a task could not have one from the chat. Now you are told in the web interface and over your channel, once, also after a restart. "Remind me at six to call mom" makes such a task, and the forms of tasks and events have a field for it.
-- **With Docker, set `TZ` in `.env` to your time zone**, for example `TZ=Europe/Istanbul`. Without it, reminders and schedules go by UTC.
 - **A notification of a trigger or a workflow arrives.** That of a trigger was only written to the log, and that of a workflow showed up only in an open browser window. They now take the same way as reminders, over the first channel that works and not only Telegram. When nobody was reached, the history says so.
 - The calendar shows events on their day. It read the day and the time from fields that the server does not send.
 - Quiet hours for notifications go by the time of the server, not by UTC.

@@ -9,6 +9,7 @@ import { loadedEnvFiles } from './boot/load-env.js'; // first: see there
 
 import { serve } from '@hono/node-server';
 import type { Server } from 'node:http';
+import { setTimeout as delay } from 'node:timers/promises';
 import { debugLog } from '@ownpilot/core';
 import { setChannelService } from '@ownpilot/core/channels';
 import { getEventSystem } from '@ownpilot/core/events';
@@ -119,6 +120,9 @@ import { initWebChatHandler } from './ws/webchat-handler.js';
 
 const OWNER = 'default';
 
+/** So long the first reminders and triggers wait for the channels. */
+const CHANNELS_WAIT_MS = 30_000;
+
 /** A part the gateway can run without: a failure is logged and startup goes on. */
 type Optional = (what: string, start: () => unknown) => Promise<void>;
 
@@ -207,11 +211,17 @@ export async function startGateway(overrides: Partial<GatewayConfig> = {}): Prom
     localOnly: isLoopbackHost(host),
   });
 
-  await startChannels(optional);
+  const { channelsReady } = await startChannels(optional);
   await startServices(optional);
-  await startAutomation(optional, log);
+  await startAutomation(optional, log, channelsReady);
 
   warnAboutExposure(config, log);
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (!process.env.TZ && /^(Etc\/)?UTC$/.test(timeZone)) {
+    log.warn(
+      'Reminders and schedules go by UTC. Set TZ to your time zone, for example TZ=Europe/Istanbul.'
+    );
+  }
   log.info('Starting OwnPilot...', {
     port,
     host,
@@ -288,7 +298,7 @@ async function startCapabilities(optional: Optional, log: ILogService): Promise<
   await initializeLocalProvidersRepo();
 }
 
-async function startChannels(optional: Optional): Promise<void> {
+async function startChannels(optional: Optional): Promise<{ channelsReady: Promise<unknown> }> {
   await initializePlugins();
 
   await optional('MCP auto-connect', async () => {
@@ -299,7 +309,7 @@ async function startChannels(optional: Optional): Promise<void> {
   const channels = createChannelServiceImpl(await getDefaultPluginRegistry());
   setChannelService(channels);
   // Not awaited: a slow channel must not hold up the server.
-  void optional('Channel auto-connect', () => channels.autoConnectChannels());
+  const connected = optional('Channel auto-connect', () => channels.autoConnectChannels());
 
   await optional('Pairing check', async () => {
     for (const channel of channels.listChannels()) {
@@ -307,6 +317,11 @@ async function startChannels(optional: Optional): Promise<void> {
       printPairingBanner(channel.name, await getPairingKey(channel.pluginId));
     }
   });
+
+  // In an object: a promise alone would be awaited with this function.
+  return {
+    channelsReady: Promise.race([connected, delay(CHANNELS_WAIT_MS, null, { ref: false })]),
+  };
 }
 
 async function startServices(optional: Optional): Promise<void> {
@@ -355,9 +370,13 @@ async function startServices(optional: Optional): Promise<void> {
 }
 
 /** What acts on its own: triggers, Pulse, claws and the daily memory cleanup. */
-async function startAutomation(optional: Optional, log: ILogService): Promise<void> {
+async function startAutomation(
+  optional: Optional,
+  log: ILogService,
+  channelsReady: Promise<unknown>
+): Promise<void> {
   await optional('Trigger engine', async () => {
-    registerTriggerActionHandlers(startTriggerEngine({ userId: OWNER }));
+    registerTriggerActionHandlers(startTriggerEngine({ userId: OWNER, ready: channelsReady }));
     const seeded = await initializeDefaultTriggers(OWNER);
     if (seeded.created > 0) log.info(`Seeded ${seeded.created} default triggers.`);
   });

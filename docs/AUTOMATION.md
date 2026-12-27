@@ -16,7 +16,7 @@ You can ask for most of these in the chat: "remind me every weekday at nine", "m
 
 ## Reminders
 
-A task can have a time to remind you, an event a number of minutes before its start, and a habit a time of the day. Say "remind me at six to call mom", or set it in the form. OwnPilot checks once a minute. After a time without the gateway, it still tells you about tasks of the last day, and about events until half an hour after their start.
+A task can have a time to remind you, an event a number of minutes before its start, and a habit a time of the day. Say "remind me at six to call mom", or set it in the form. OwnPilot checks once a minute. After a time without the gateway, it still tells you about tasks of the last day, and about events until half an hour after their start. The reminder of an event that takes the whole day counts from nine o'clock.
 
 A reminder comes in the web interface and over one channel: the first of Telegram, WhatsApp, Discord, Slack, Matrix, email and SMS that is connected and where you are the owner. So do the notifications of triggers, workflows and the assistant.
 

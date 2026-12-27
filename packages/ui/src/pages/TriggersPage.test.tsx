@@ -279,4 +279,16 @@ describe('TriggersPage — activity filters restart at page 1 (F1021)', () => {
     await click(nextPageButton(container));
     expect(lastParams().offset).toBe(25);
   });
+
+  it('shows when a one-time trigger runs', async () => {
+    resolvePopulated();
+    mockList.mockResolvedValue({
+      triggers: [{ ...makeTrigger('trg-3', 'Weather'), config: { at: '2030-05-31T15:00:00' } }],
+    });
+    const container = render(<TriggersPage />);
+    await flushAsyncUpdates();
+    const text = 'Once: 2030-05-31 15:00';
+    if (!container.textContent?.includes(text)) await click(buttonByText(container, 'Triggers'));
+    expect(container.textContent).toContain(text);
+  });
 });

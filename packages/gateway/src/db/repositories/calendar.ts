@@ -154,6 +154,10 @@ function toRangeBound(value: string | Date): string {
   return value instanceof Date ? toLocalWallClock(value) : value;
 }
 
+/** The hour from which a reminder of a whole day counts. */
+export const ALL_DAY_REMINDER_HOUR = 9;
+const ALL_DAY_START = `CASE WHEN all_day THEN INTERVAL '${ALL_DAY_REMINDER_HOUR} hours' ELSE INTERVAL '0' END`;
+
 export class CalendarRepository extends BaseRepository {
   private userId: string;
 
@@ -351,13 +355,16 @@ export class CalendarRepository extends BaseRepository {
     });
   }
 
-  /** Events that start after `since` and whose reminder is not after `now`. */
+  /**
+   * Events that start after `since` and whose reminder is not after `now`. An
+   * event of the whole day counts from nine o'clock: nobody wants to be woken at midnight.
+   */
   async getDueReminders(since: Date, now: Date): Promise<CalendarEvent[]> {
     const rows = await this.query<EventRow>(
       `SELECT * FROM calendar_events
        WHERE user_id = $1 AND reminder_minutes IS NOT NULL
-         AND start_time > $2
-         AND start_time - reminder_minutes * INTERVAL '1 minute' <= $3
+         AND start_time + ${ALL_DAY_START} > $2
+         AND start_time + ${ALL_DAY_START} - reminder_minutes * INTERVAL '1 minute' <= $3
        ORDER BY start_time`,
       [this.userId, toLocalWallClock(since), toLocalWallClock(now)]
     );

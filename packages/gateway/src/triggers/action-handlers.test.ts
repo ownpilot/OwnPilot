@@ -48,11 +48,11 @@ function captureChatHandler(): ChatHandler {
   return handler!;
 }
 
-function fakeAgent(isProcessing = false) {
+function fakeAgent(isProcessing = false, messages: unknown[] = []) {
   return {
     reset: vi.fn(),
     getState: () => ({ isProcessing }),
-    getConversation: () => ({ id: 'conv-1' }),
+    getConversation: () => ({ id: 'conv-1', messages }),
   };
 }
 
@@ -114,12 +114,21 @@ describe('trigger chat handler', () => {
   });
 
   describe('sending the answer', () => {
-    const answer = (content: string, toolCalls: unknown[] = []) =>
-      mockProcess.mockResolvedValue({ response: { content, metadata: { toolCalls } } });
-    const run = async (payload: Record<string, unknown>) => {
-      mockGetOrCreateChatAgent.mockResolvedValue(fakeAgent());
-      return captureChatHandler()('Look up the weather', payload);
+    // As the agent leaves it: the calls are in the conversation, and the last
+    // response, which is all that the bus gives, has none.
+    const answer = (content: string, toolCalls: { id: string }[] = [], isError = false) => {
+      mockProcess.mockResolvedValue({ response: { content, metadata: { toolCalls: undefined } } });
+      mockGetOrCreateChatAgent.mockResolvedValue(
+        fakeAgent(false, [
+          { role: 'user', content: 'x' },
+          { role: 'assistant', content: '', toolCalls },
+          { role: 'tool', toolResults: toolCalls.map(({ id }) => ({ toolCallId: id, isError })) },
+          { role: 'assistant', content },
+        ])
+      );
     };
+    const run = (payload: Record<string, unknown>) =>
+      captureChatHandler()('Look up the weather', payload);
 
     it('sends it when the trigger asks for it, and tells the model so', async () => {
       answer('Sunny');
@@ -144,8 +153,9 @@ describe('trigger chat handler', () => {
     });
 
     it.each([
-      { name: 'core__send_user_notification', arguments: '{"message":"Sunny"}' },
+      { id: 'a', name: 'core__send_user_notification', arguments: '{"message":"Sunny"}' },
       {
+        id: 'b',
         name: 'use_tool',
         arguments: '{"tool_name":"core.send_channel_message","arguments":{"text":"Sunny"}}',
       },
@@ -156,7 +166,16 @@ describe('trigger chat handler', () => {
     });
 
     it('sends it when other tools ran', async () => {
-      answer('Sunny', [{ name: 'use_tool', arguments: '{"tool_name":"core.get_weather"}' }]);
+      answer('Sunny', [
+        { id: 'c', name: 'use_tool', arguments: '{"tool_name":"core.get_weather"}' },
+      ] as never);
+      await run({ deliver: true });
+      expect(notifyOwner).toHaveBeenCalledTimes(1);
+    });
+
+    it('sends it when the message of the model did not get through', async () => {
+      const call = { id: 'd', name: 'send_user_notification', arguments: '{"message":"Sunny"}' };
+      answer('Sunny', [call], true);
       await run({ deliver: true });
       expect(notifyOwner).toHaveBeenCalledTimes(1);
     });

@@ -11,6 +11,7 @@
 
 import { fallbackModel } from '../services/llm/fallback-model.js';
 import { randomUUID } from 'node:crypto';
+import type { ToolCall } from '@ownpilot/core/tools';
 import type { NormalizedMessage } from '@ownpilot/core/services';
 import type { TriggerEngine } from './engine.js';
 import { notifyOwner } from '../services/notification-router.js';
@@ -85,11 +86,6 @@ async function gatherConversationText(
 const SILENT = '[SILENT]';
 const DELIVERED = `[Nobody is in this chat. Your answer is sent to the user as a message, so write it for them, and do not notify them with a tool as well. When there is nothing that they need to know, answer only ${SILENT}.]`;
 
-interface SentCall {
-  name: string;
-  arguments?: unknown;
-}
-
 const TELLS_USER = new Set([
   'send_user_notification',
   'send_channel_message',
@@ -97,7 +93,7 @@ const TELLS_USER = new Set([
 ]);
 
 /** The model told the user itself, so the answer does not have to be sent, too. */
-function tellsUser(call: SentCall): boolean {
+function tellsUser(call: ToolCall): boolean {
   return (dispatchedCalls(call.name, toolArgs(call.arguments)) ?? []).some(({ name }) =>
     TELLS_USER.has(toolBaseName(name))
   );
@@ -176,12 +172,19 @@ export function registerTriggerActionHandlers(triggerEngine: TriggerEngine): voi
     });
 
     const content = result.response.content;
-    const toolCalls = (result.response.metadata?.toolCalls ?? []) as SentCall[];
-    if (!deliver || !content.trim() || content.includes(SILENT) || toolCalls.some(tellsUser)) {
-      return { content, toolCalls: toolCalls.length };
+    // The response holds the calls of the last step only. The conversation was
+    // empty before this turn, so it has all of them.
+    const { messages } = agent.getConversation();
+    const failed = new Set(
+      messages.flatMap((m) => m.toolResults ?? []).flatMap((r) => (r.isError ? r.toolCallId : []))
+    );
+    const calls = messages.flatMap((m) => m.toolCalls ?? []);
+    const told = calls.some((call) => !failed.has(call.id) && tellsUser(call));
+    if (!deliver || told || !content.trim() || content.includes(SILENT)) {
+      return { content, toolCalls: calls.length };
     }
     const delivered = await notifyOwner(content, { source: 'trigger' });
-    return { content, toolCalls: toolCalls.length, delivered };
+    return { content, toolCalls: calls.length, delivered };
   });
 
   // 'run_heartbeat' — Soul Heartbeat Runner

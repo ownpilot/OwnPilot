@@ -8,10 +8,10 @@
  */
 
 import { settingsRepo } from '../db/repositories/settings/index.js';
-import { CalendarRepository } from '../db/repositories/calendar.js';
+import { ALL_DAY_REMINDER_HOUR, CalendarRepository } from '../db/repositories/calendar.js';
 import { HabitsRepository } from '../db/repositories/habits.js';
 import { TasksRepository } from '../db/repositories/tasks.js';
-import { LOCAL_OWNER_ID, MS_PER_DAY, MS_PER_MINUTE } from '../config/defaults.js';
+import { LOCAL_OWNER_ID, MS_PER_DAY, MS_PER_HOUR, MS_PER_MINUTE } from '../config/defaults.js';
 import { getErrorMessage } from '../utils/common.js';
 import { fromWallClock, toWallClock } from '../utils/wall-clock.js';
 import { getLog } from './log.js';
@@ -74,7 +74,10 @@ async function dueEvents(now: Date): Promise<Due[]> {
       ]
         .filter(Boolean)
         .join(' · '),
-      until: fromWallClock(event.startTime).getTime() + EVENT_GRACE_MS,
+      until:
+        fromWallClock(event.startTime).getTime() +
+        (event.allDay ? ALL_DAY_REMINDER_HOUR * MS_PER_HOUR : 0) +
+        EVENT_GRACE_MS,
     };
   });
 }

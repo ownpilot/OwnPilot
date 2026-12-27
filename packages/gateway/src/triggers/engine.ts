@@ -69,6 +69,8 @@ interface TriggerEngineConfig {
   conditionCheckIntervalMs?: number;
   enabled?: boolean;
   userId?: string;
+  /** The first run waits for this, such as for the channels */
+  ready?: Promise<unknown>;
 }
 
 interface ActionResult {
@@ -133,6 +135,7 @@ export class TriggerEngine {
       conditionCheckIntervalMs: config.conditionCheckIntervalMs ?? TRIGGER_CONDITION_CHECK_MS,
       enabled: config.enabled ?? true,
       userId: config.userId ?? 'default',
+      ready: config.ready ?? Promise.resolve(),
     };
 
     this.triggerService = getTriggerService();
@@ -194,8 +197,8 @@ export class TriggerEngine {
     }, this.config.conditionCheckIntervalMs);
     this.conditionTimer.unref();
 
-    // Wait for custom tool sync then run initial checks
-    waitForToolSync()
+    // What fell due while the gateway was off has to find the tools and the channels
+    Promise.all([waitForToolSync(), this.config.ready])
       .then(() => {
         // stop() may have been called while tool sync was still pending.
         if (!this.running) return;

@@ -23,6 +23,7 @@ vi.mock('../db/repositories/tasks.js', () => ({
   },
 }));
 vi.mock('../db/repositories/calendar.js', () => ({
+  ALL_DAY_REMINDER_HOUR: 9,
   CalendarRepository: class {
     getDueReminders = async () => rows.events;
   },
