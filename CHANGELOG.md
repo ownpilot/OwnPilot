@@ -49,6 +49,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Packages are at their newest releases, among them Hono 5, Nodemailer 11, puppeteer-core 26, React Flow 13 and Inquirer 10. Node.js 22 must be 22.22.2 or later.
 - Sending mail refuses an address that is not valid; before, Nodemailer tried to repair it. The answer names the recipients that the mail server refused. The browser tool reports an element that is covered by another one and does not click the one on top.
 - Telegram answers are always formatted as HTML; the setting "Message Parse Mode" is gone. `/clear` does the same as `/new`, and `/history` the same as `/status`.
+- **`AUTH_TYPE=none` is ignored on a server on the network**, which the compose file of 0.8 set by default: anybody who reached the port owned the server. After the update the web UI asks for a password, and its setup code is in the log (`docker logs ownpilot`). Programs that call the API need `API_KEYS`.
 - A new server on the network asks for its first password when you open the web UI. The setup code for it is in the server log; `BOOTSTRAP_TOKEN` still works. `JWT_SECRET` is only needed for `AUTH_TYPE=jwt`.
 - `docker-compose.yml` reads settings for OwnPilot from `.env` only, no longer from the variables of your shell.
 - Workflow editor: all config panels look and work the same. Every node that runs shows its result, duration and error; filter, map, merge, approval, claw and seven others showed little or nothing.

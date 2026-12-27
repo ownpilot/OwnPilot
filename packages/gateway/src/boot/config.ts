@@ -6,7 +6,8 @@ import { httpOriginsFromEnv } from '../utils/cors-origin.js';
 import { RATE_LIMIT_WINDOW_MS, RATE_LIMIT_MAX_REQUESTS } from '../config/defaults.js';
 import { settingsRepo } from '../db/repositories/settings/index.js';
 import type { GatewayConfig } from '../types/index.js';
-import { normalizeHost } from '../utils/bind-host.js';
+import { isLoopbackHost, normalizeHost } from '../utils/bind-host.js';
+import { getLog } from '../services/log.js';
 
 // Database settings keys for gateway config
 const GATEWAY_API_KEYS_KEY = 'gateway_api_keys';
@@ -22,8 +23,16 @@ export function loadConfig(): Partial<GatewayConfig> {
   const dbApiKeys = settingsRepo.get<string>(GATEWAY_API_KEYS_KEY);
   const dbJwtSecret = settingsRepo.get<string>(GATEWAY_JWT_SECRET_KEY);
 
+  const host = normalizeHost(process.env.HOST) ?? '127.0.0.1';
   // Auth type from database or ENV (default: api-key for security)
-  const authType = (dbAuthType ?? process.env.AUTH_TYPE ?? 'api-key') as 'none' | 'api-key' | 'jwt';
+  let authType = (dbAuthType ?? process.env.AUTH_TYPE ?? 'api-key') as 'none' | 'api-key' | 'jwt';
+  // The compose file up to 0.8 set "none", so an update must start, but not stay open.
+  if (authType === 'none' && process.env.NODE_ENV === 'production' && !isLoopbackHost(host)) {
+    getLog('Config').warn(
+      `AUTH_TYPE=none is ignored, because the server is on the network (HOST=${host}): the web UI asks for a password. Remove AUTH_TYPE, or set HOST=127.0.0.1.`
+    );
+    authType = 'api-key';
+  }
 
   // API keys and JWT secret from database or ENV
   const parseKeys = (raw: string | null | undefined): string[] | undefined => {
@@ -52,7 +61,7 @@ export function loadConfig(): Partial<GatewayConfig> {
 
   return {
     port: parseInt(process.env.PORT ?? '8080', 10) || 8080,
-    host: normalizeHost(process.env.HOST) ?? '127.0.0.1',
+    host,
     corsOrigins: httpOriginsFromEnv(),
     rateLimit:
       process.env.RATE_LIMIT_DISABLED !== 'true'

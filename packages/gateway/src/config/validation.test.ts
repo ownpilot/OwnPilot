@@ -51,14 +51,14 @@ describe('validateBootConfig', () => {
       expect(exitSpy).not.toHaveBeenCalled();
     });
 
-    it('fails fatally when HOST is exposed and AUTH_TYPE=none in production', async () => {
+    it('starts when HOST is exposed and AUTH_TYPE=none in production, which is ignored', async () => {
       process.env.HOST = '0.0.0.0';
       process.env.AUTH_TYPE = 'none';
       process.env.NODE_ENV = 'production';
 
       const { assertBootConfig } = await getModule();
-      expect(() => assertBootConfig()).toThrow('process.exit');
-      expect(exitSpy).toHaveBeenCalledWith(1);
+      expect(assertBootConfig).not.toThrow();
+      expect(exitSpy).not.toHaveBeenCalled();
     });
 
     it('passes when HOST is exposed but AUTH_TYPE=api-key and API_KEYS set', async () => {

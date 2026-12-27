@@ -190,20 +190,12 @@ function validateBootConfig(): ValidationResult {
     }
   }
 
-  // 5. Production auth guard: non-loopback host + no auth = fatal
+  // 5. A server on the network without any key
   const host = process.env.HOST;
   const isExposed = !isLoopbackHost(host);
   if (isExposed && isProduction) {
-    // 5a. Explicit auth disabled on exposed host
+    // AUTH_TYPE=none is ignored there, see boot/config.ts
     const authType = process.env.AUTH_TYPE ?? '';
-    if (authType === 'none') {
-      errors.push(
-        `[FATAL] AUTH_TYPE=none with HOST=${host} — the server is exposed on the network without authentication.\n` +
-          `         Remove AUTH_TYPE=none (the web UI then asks for a password), or restrict HOST to 127.0.0.1.`
-      );
-    }
-
-    // 5b. No credentials configured on exposed host
     const apiKeys = process.env.API_KEYS ?? '';
     const jwtSecret = process.env.JWT_SECRET ?? '';
     const hasNoCredentials = !apiKeys && !jwtSecret;

@@ -48,4 +48,21 @@ describe('boot/config loadConfig', () => {
     process.env.API_KEYS = 'env-key';
     expect(loadConfig().auth?.apiKeys).toEqual(['env-key']);
   });
+
+  it.each([
+    ['production', '0.0.0.0', 'api-key'],
+    ['production', '127.0.0.1', 'none'],
+    ['development', '0.0.0.0', 'none'],
+  ])('AUTH_TYPE=none in %s on %s means %s', (mode, host, type) => {
+    vi.stubEnv('NODE_ENV', mode);
+    vi.stubEnv('HOST', host);
+    vi.stubEnv('AUTH_TYPE', 'none');
+    expect(loadConfig().auth?.type).toBe(type);
+    vi.stubEnv('AUTH_TYPE', undefined);
+    mockSettingsGet.mockImplementation((key: string) =>
+      key === 'gateway_auth_type' ? 'none' : undefined
+    );
+    expect(loadConfig().auth?.type).toBe(type);
+    vi.unstubAllEnvs();
+  });
 });

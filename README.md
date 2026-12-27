@@ -1467,7 +1467,7 @@ POSTGRES_DB=ownpilot
 # DB_VERBOSE=false
 
 # ─── Authentication (DB primary, ENV fallback) ─────
-# AUTH_TYPE=api-key              # api-key | jwt | none (none does not start in Docker)
+# AUTH_TYPE=api-key              # api-key | jwt | none (none is ignored in Docker)
 # API_KEYS=                     # Comma-separated keys for api-key auth
 # JWT_SECRET=                   # For jwt auth (min 64 chars)
 
