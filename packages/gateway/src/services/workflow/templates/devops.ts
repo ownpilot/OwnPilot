@@ -32,7 +32,7 @@ export const DEVOPS_TEMPLATES: WorkflowTemplateIdea[] = [
     description: 'Automated incident response with escalation',
     category: 'DevOps',
     nodes:
-      'Trigger(webhook alert) → Switch(severity) → [P0: Notification(page oncall) → Delay(5m) → Condition(acked?) / P1: Notification(slack) / P2: Tool(create_task)]',
+      'Trigger(webhook alert) → Switch(severity) → [P0: Notification(page oncall) → Delay(5m) → Condition(acked?) / P1: Notification(slack) / P2: Tool(add_task)]',
     difficulty: 'advanced',
   },
   {
@@ -113,7 +113,7 @@ export const DEVOPS_TEMPLATES: WorkflowTemplateIdea[] = [
     description: 'Check for outdated dependencies and create report',
     category: 'DevOps',
     nodes:
-      'Trigger(schedule weekly) → Code(npm outdated --json) → Filter(major updates) → LLM(assess breaking change risk) → Tool(create_note) → Notification',
+      'Trigger(schedule weekly) → Code(npm outdated --json) → Filter(major updates) → LLM(assess breaking change risk) → Tool(add_note) → Notification',
     difficulty: 'intermediate',
   },
   {

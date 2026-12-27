@@ -46,7 +46,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **`list_tasks`, `complete_task` and `list_bookmarks` in workflows, triggers and the API** looked at files of an old version instead of your data, and failed in Docker.
+- **`list_tasks`, `complete_task` and `list_bookmarks` in workflows, triggers and the API** looked at files of an old version instead of your data, and failed in Docker. The old `create_task`, `create_note`, `create_bookmark` and `search_notes` are gone as well: workflows run `add_task`, `add_note`, `add_bookmark` and `list_notes` in their place, and a trigger needs the new name.
 - `GET /chat/logs` gave the length of the page as `total`.
 - `scripts/setup.ps1` named an image that does not exist, so it could not create the database.
 - The setup scripts opened the database to the whole network, with a password that everybody can read in this repository. It listens on this computer only. A container that exists already keeps its port: remove it and run the script again.

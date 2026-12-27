@@ -14,7 +14,7 @@ export const BUSINESS_TEMPLATES: WorkflowTemplateIdea[] = [
     description: 'Score and qualify sales leads automatically',
     category: 'Business',
     nodes:
-      'Trigger(webhook new lead) → HTTP(enrich data) → LLM(score lead 1-100, responseFormat:json) → Switch(score band) → [hot: Notification(sales team), warm: Tool(create_task follow up), cold: Tool(add to nurture list)]',
+      'Trigger(webhook new lead) → HTTP(enrich data) → LLM(score lead 1-100, responseFormat:json) → Switch(score band) → [hot: Notification(sales team), warm: Tool(add_task follow up), cold: Tool(add to nurture list)]',
     difficulty: 'advanced',
   },
   {
@@ -32,7 +32,7 @@ export const BUSINESS_TEMPLATES: WorkflowTemplateIdea[] = [
     description: 'Collect and compile daily standup updates',
     category: 'Business',
     nodes:
-      'Trigger(schedule 9AM) → Tool(list_tasks status:in-progress) → Tool(search_notes tag:standup) → LLM(compile standup report) → Notification',
+      'Trigger(schedule 9AM) → Tool(list_tasks status:in-progress) → Tool(list_notes tag:standup) → LLM(compile standup report) → Notification',
     difficulty: 'beginner',
   },
   {
@@ -50,7 +50,7 @@ export const BUSINESS_TEMPLATES: WorkflowTemplateIdea[] = [
     description: 'Analyze feedback, categorize issues, assign actions',
     category: 'Business',
     nodes:
-      'Trigger(webhook feedback) → LLM(sentiment+category, responseFormat:json) → Switch(category) → [bug: Tool(create_task), feature: Tool(create_note), praise: Notification(share team)] → ErrorHandler',
+      'Trigger(webhook feedback) → LLM(sentiment+category, responseFormat:json) → Switch(category) → [bug: Tool(add_task), feature: Tool(add_note), praise: Notification(share team)] → ErrorHandler',
     difficulty: 'advanced',
   },
   {
@@ -77,7 +77,7 @@ export const BUSINESS_TEMPLATES: WorkflowTemplateIdea[] = [
     description: 'Compile weekly progress report from tasks and notes',
     category: 'Business',
     nodes:
-      'Trigger(schedule Friday 5PM) → Parallel → [Tool(list_tasks completed), Tool(search_notes this week), Tool(query_expenses)] → Merge → LLM(write weekly report) → Tool(create_note) → Notification',
+      'Trigger(schedule Friday 5PM) → Parallel → [Tool(list_tasks completed), Tool(list_notes this week), Tool(query_expenses)] → Merge → LLM(write weekly report) → Tool(add_note) → Notification',
     difficulty: 'intermediate',
   },
   {
@@ -86,7 +86,7 @@ export const BUSINESS_TEMPLATES: WorkflowTemplateIdea[] = [
     description: 'Create and track onboarding tasks for new hires',
     category: 'Business',
     nodes:
-      'Trigger → LLM(generate onboarding tasks for role, responseFormat:json) → ForEach(task) → Tool(create_task) → done: Notification(onboarding tasks created)',
+      'Trigger → LLM(generate onboarding tasks for role, responseFormat:json) → ForEach(task) → Tool(add_task) → done: Notification(onboarding tasks created)',
     difficulty: 'beginner',
   },
   {
@@ -131,7 +131,7 @@ export const BUSINESS_TEMPLATES: WorkflowTemplateIdea[] = [
     description: 'Organize and tag knowledge base articles from raw notes',
     category: 'Business',
     nodes:
-      'Trigger → Tool(search_notes untagged) → ForEach(note) → LLM(categorize+suggest tags, responseFormat:json) → done: Map(apply tags) → Notification(organized)',
+      'Trigger → Tool(list_notes untagged) → ForEach(note) → LLM(categorize+suggest tags, responseFormat:json) → done: Map(apply tags) → Notification(organized)',
     difficulty: 'intermediate',
   },
   {
@@ -140,7 +140,7 @@ export const BUSINESS_TEMPLATES: WorkflowTemplateIdea[] = [
     description: 'Analyze survey responses and generate insights',
     category: 'Business',
     nodes:
-      'Trigger → Tool(read_file survey.csv) → Tool(csv_to_json) → Aggregate(groupBy question) → LLM(analyze trends) → LLM(actionable recommendations) → Tool(create_note)',
+      'Trigger → Tool(read_file survey.csv) → Tool(csv_to_json) → Aggregate(groupBy question) → LLM(analyze trends) → LLM(actionable recommendations) → Tool(add_note)',
     difficulty: 'intermediate',
   },
 ];

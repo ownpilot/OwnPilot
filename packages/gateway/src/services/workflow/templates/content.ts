@@ -41,7 +41,7 @@ export const CONTENT_TEMPLATES: WorkflowTemplateIdea[] = [
     description: 'Translate content into multiple languages simultaneously',
     category: 'Content',
     nodes:
-      'Trigger → Parallel(4) → [LLM(→TR), LLM(→DE), LLM(→FR), LLM(→ES)] → Merge → Tool(create_note)',
+      'Trigger → Parallel(4) → [LLM(→TR), LLM(→DE), LLM(→FR), LLM(→ES)] → Merge → Tool(add_note)',
     difficulty: 'beginner',
   },
   {
@@ -59,7 +59,7 @@ export const CONTENT_TEMPLATES: WorkflowTemplateIdea[] = [
     description: 'Generate product descriptions from specs',
     category: 'Content',
     nodes:
-      'Trigger → LLM(analyze specs) → Parallel(2) → [LLM(short desc), LLM(long desc+SEO)] → Merge → Tool(create_note)',
+      'Trigger → LLM(analyze specs) → Parallel(2) → [LLM(short desc), LLM(long desc+SEO)] → Merge → Tool(add_note)',
     difficulty: 'intermediate',
   },
   {
@@ -68,7 +68,7 @@ export const CONTENT_TEMPLATES: WorkflowTemplateIdea[] = [
     description: 'Process raw meeting notes into structured action items',
     category: 'Content',
     nodes:
-      'Trigger → LLM(extract action items, responseFormat:json) → ForEach(action) → Tool(create_task) → done: Notification(tasks created)',
+      'Trigger → LLM(extract action items, responseFormat:json) → ForEach(action) → Tool(add_task) → done: Notification(tasks created)',
     difficulty: 'intermediate',
   },
   {
@@ -86,7 +86,7 @@ export const CONTENT_TEMPLATES: WorkflowTemplateIdea[] = [
     description: 'Optimize resume for specific job descriptions',
     category: 'Content',
     nodes:
-      'Trigger → LLM(analyze job desc, responseFormat:json) → LLM(optimize resume sections) → LLM(generate cover letter) → Tool(create_note)',
+      'Trigger → LLM(analyze job desc, responseFormat:json) → LLM(optimize resume sections) → LLM(generate cover letter) → Tool(add_note)',
     difficulty: 'intermediate',
   },
   {
@@ -95,7 +95,7 @@ export const CONTENT_TEMPLATES: WorkflowTemplateIdea[] = [
     description: 'Generate FAQ from documentation or knowledge base',
     category: 'Content',
     nodes:
-      'Trigger → Tool(read_file) → LLM(extract Q&A pairs, responseFormat:json) → ForEach(qa) → Tool(create_note) → done: Aggregate(count) → Notification',
+      'Trigger → Tool(read_file) → LLM(extract Q&A pairs, responseFormat:json) → ForEach(qa) → Tool(add_note) → done: Aggregate(count) → Notification',
     difficulty: 'intermediate',
   },
   {
@@ -140,7 +140,7 @@ export const CONTENT_TEMPLATES: WorkflowTemplateIdea[] = [
     description: 'Generate structured show notes from transcript',
     category: 'Content',
     nodes:
-      'Trigger → Tool(read_file transcript) → LLM(extract topics+timestamps, responseFormat:json) → LLM(write show notes) → Tool(create_note)',
+      'Trigger → Tool(read_file transcript) → LLM(extract topics+timestamps, responseFormat:json) → LLM(write show notes) → Tool(add_note)',
     difficulty: 'intermediate',
   },
 ];

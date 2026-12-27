@@ -14,7 +14,7 @@ export const DATA_TEMPLATES: WorkflowTemplateIdea[] = [
     description: 'Parse CSV, analyze patterns, generate report',
     category: 'Data',
     nodes:
-      'Trigger → Tool(read_file) → Tool(csv_to_json) → LLM(analyze patterns) → Tool(create_note report)',
+      'Trigger → Tool(read_file) → Tool(csv_to_json) → LLM(analyze patterns) → Tool(add_note report)',
     difficulty: 'beginner',
   },
   {
@@ -68,7 +68,7 @@ export const DATA_TEMPLATES: WorkflowTemplateIdea[] = [
     description: 'Calculate statistics and generate visual report',
     category: 'Data',
     nodes:
-      'Trigger → Tool(read_file) → Tool(csv_to_json) → Parallel(3) → [Aggregate(sum), Aggregate(avg), Aggregate(count)] → Merge → LLM(write report) → Tool(create_note)',
+      'Trigger → Tool(read_file) → Tool(csv_to_json) → Parallel(3) → [Aggregate(sum), Aggregate(avg), Aggregate(count)] → Merge → LLM(write report) → Tool(add_note)',
     difficulty: 'intermediate',
   },
   {

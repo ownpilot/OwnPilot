@@ -23,7 +23,7 @@ export const PERSONAL_TEMPLATES: WorkflowTemplateIdea[] = [
     description: 'Generate personalized journal prompts based on the day',
     category: 'Personal',
     nodes:
-      'Trigger(schedule 9PM) → Tool(list_tasks completed today) → Tool(list_events today) → LLM(generate reflection questions) → Tool(create_note journal) → Notification',
+      'Trigger(schedule 9PM) → Tool(list_tasks completed today) → Tool(list_events today) → LLM(generate reflection questions) → Tool(add_note journal) → Notification',
     difficulty: 'beginner',
   },
   {
@@ -59,7 +59,7 @@ export const PERSONAL_TEMPLATES: WorkflowTemplateIdea[] = [
     description: 'Comprehensive weekly review of all activities',
     category: 'Personal',
     nodes:
-      'Trigger(schedule Friday) → Parallel → [Tool(list_tasks), Tool(search_notes), Tool(list_goals), Tool(query_expenses)] → Merge → LLM(comprehensive review) → Tool(create_note) → Notification',
+      'Trigger(schedule Friday) → Parallel → [Tool(list_tasks), Tool(list_notes), Tool(list_goals), Tool(query_expenses)] → Merge → LLM(comprehensive review) → Tool(add_note) → Notification',
     difficulty: 'intermediate',
   },
   {
@@ -77,7 +77,7 @@ export const PERSONAL_TEMPLATES: WorkflowTemplateIdea[] = [
     description: 'Generate meal plan based on preferences and budget',
     category: 'Personal',
     nodes:
-      'Trigger → LLM(generate meal plan, responseFormat:json) → ForEach(day) → LLM(recipe details) → done: Tool(create_note meal plan) → Notification',
+      'Trigger → LLM(generate meal plan, responseFormat:json) → ForEach(day) → LLM(recipe details) → done: Tool(add_note meal plan) → Notification',
     difficulty: 'intermediate',
   },
   {
@@ -86,7 +86,7 @@ export const PERSONAL_TEMPLATES: WorkflowTemplateIdea[] = [
     description: 'Compile fitness data into progress report',
     category: 'Personal',
     nodes:
-      'Trigger(schedule weekly) → Tool(search_notes tag:workout) → Aggregate(sum by exercise) → LLM(analyze progress, recommendations) → Tool(create_note report) → Notification',
+      'Trigger(schedule weekly) → Tool(list_notes tag:workout) → Aggregate(sum by exercise) → LLM(analyze progress, recommendations) → Tool(add_note report) → Notification',
     difficulty: 'intermediate',
   },
   {
@@ -95,7 +95,7 @@ export const PERSONAL_TEMPLATES: WorkflowTemplateIdea[] = [
     description: 'Daily gratitude prompts with AI reflection',
     category: 'Personal',
     nodes:
-      'Trigger(schedule 8PM) → LLM(generate 3 gratitude prompts) → Tool(create_note) → Notification(time to reflect)',
+      'Trigger(schedule 8PM) → LLM(generate 3 gratitude prompts) → Tool(add_note) → Notification(time to reflect)',
     difficulty: 'beginner',
   },
   {
@@ -113,7 +113,7 @@ export const PERSONAL_TEMPLATES: WorkflowTemplateIdea[] = [
     description: 'Curated news based on your interests',
     category: 'Personal',
     nodes:
-      'Trigger(schedule morning) → Parallel → [HTTP(tech news), HTTP(business news), HTTP(local news)] → Merge → LLM(filter by interests, summarize top 10) → Tool(create_note) → Notification',
+      'Trigger(schedule morning) → Parallel → [HTTP(tech news), HTTP(business news), HTTP(local news)] → Merge → LLM(filter by interests, summarize top 10) → Tool(add_note) → Notification',
     difficulty: 'intermediate',
   },
   {
@@ -131,7 +131,7 @@ export const PERSONAL_TEMPLATES: WorkflowTemplateIdea[] = [
     description: 'Prepare for upcoming meetings with context',
     category: 'Personal',
     nodes:
-      'Trigger(schedule 30min before) → Tool(list_events next) → Tool(search_notes about attendees) → Tool(search_memories context) → LLM(prepare talking points) → Notification',
+      'Trigger(schedule 30min before) → Tool(list_events next) → Tool(list_notes about attendees) → Tool(search_memories context) → LLM(prepare talking points) → Notification',
     difficulty: 'intermediate',
   },
   {

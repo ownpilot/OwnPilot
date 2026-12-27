@@ -14,7 +14,7 @@ export const SECURITY_TEMPLATES: WorkflowTemplateIdea[] = [
     description: 'Audit password policies and generate recommendations',
     category: 'Security',
     nodes:
-      'Trigger → LLM(generate security audit checklist) → ForEach(check) → Tool(create_task) → done: Notification(audit tasks created)',
+      'Trigger → LLM(generate security audit checklist) → ForEach(check) → Tool(add_task) → done: Notification(audit tasks created)',
     difficulty: 'beginner',
   },
   {
@@ -50,7 +50,7 @@ export const SECURITY_TEMPLATES: WorkflowTemplateIdea[] = [
     description: 'Compile vulnerability scan results into executive report',
     category: 'Security',
     nodes:
-      'Trigger → HTTP(vulnerability scanner API) → Filter(severity>=medium) → Aggregate(groupBy severity) → LLM(write executive summary) → Tool(create_note) → Notification',
+      'Trigger → HTTP(vulnerability scanner API) → Filter(severity>=medium) → Aggregate(groupBy severity) → LLM(write executive summary) → Tool(add_note) → Notification',
     difficulty: 'intermediate',
   },
   {
@@ -77,7 +77,7 @@ export const SECURITY_TEMPLATES: WorkflowTemplateIdea[] = [
     description: 'Monitor TLS certificates across domains',
     category: 'Security',
     nodes:
-      'Trigger(schedule weekly) → ForEach(domain) → Code(check TLS cert) → done: Filter(expiry<30d) → Condition(any?) → true: Notification(certs expiring!) → ForEach → Tool(create_task renew)',
+      'Trigger(schedule weekly) → ForEach(domain) → Code(check TLS cert) → done: Filter(expiry<30d) → Condition(any?) → true: Notification(certs expiring!) → ForEach → Tool(add_task renew)',
     difficulty: 'intermediate',
   },
   {
@@ -95,7 +95,7 @@ export const SECURITY_TEMPLATES: WorkflowTemplateIdea[] = [
     description: 'Analyze emails for phishing indicators',
     category: 'Security',
     nodes:
-      'Trigger(event email_received) → LLM(analyze for phishing indicators, responseFormat:json) → Condition(phishing score>70?) → true: Notification(PHISHING DETECTED!) → Tool(create_task investigate)',
+      'Trigger(event email_received) → LLM(analyze for phishing indicators, responseFormat:json) → Condition(phishing score>70?) → true: Notification(PHISHING DETECTED!) → Tool(add_task investigate)',
     difficulty: 'intermediate',
   },
 ];

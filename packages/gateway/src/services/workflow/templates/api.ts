@@ -59,7 +59,7 @@ export const API_TEMPLATES: WorkflowTemplateIdea[] = [
     description: 'Collect RSS feeds and create daily digest',
     category: 'Integration',
     nodes:
-      'Trigger(schedule daily) → ForEach(feed URL) → HTTP(fetch RSS) → done: Transformer(flatten all items) → Filter(last 24h) → Map(extract title+link) → LLM(summarize top stories) → Tool(create_note)',
+      'Trigger(schedule daily) → ForEach(feed URL) → HTTP(fetch RSS) → done: Transformer(flatten all items) → Filter(last 24h) → Map(extract title+link) → LLM(summarize top stories) → Tool(add_note)',
     difficulty: 'intermediate',
   },
   {
@@ -68,7 +68,7 @@ export const API_TEMPLATES: WorkflowTemplateIdea[] = [
     description: 'Sync calendar events with task management',
     category: 'Integration',
     nodes:
-      'Trigger(schedule) → Tool(list_events today) → Filter(has action items) → ForEach(event) → Tool(create_task from event) → done: Notification(tasks synced)',
+      'Trigger(schedule) → Tool(list_events today) → Filter(has action items) → ForEach(event) → Tool(add_task from event) → done: Notification(tasks synced)',
     difficulty: 'beginner',
   },
   {
@@ -77,7 +77,7 @@ export const API_TEMPLATES: WorkflowTemplateIdea[] = [
     description: 'Convert emails to actionable tasks automatically',
     category: 'Integration',
     nodes:
-      'Trigger(event email_received) → LLM(extract action items, responseFormat:json) → ForEach(action) → Tool(create_task) → done: Notification(tasks created from email)',
+      'Trigger(event email_received) → LLM(extract action items, responseFormat:json) → ForEach(action) → Tool(add_task) → done: Notification(tasks created from email)',
     difficulty: 'intermediate',
   },
   {
@@ -86,7 +86,7 @@ export const API_TEMPLATES: WorkflowTemplateIdea[] = [
     description: 'Process payment notifications and update records',
     category: 'Integration',
     nodes:
-      'Trigger(webhook stripe payment) → Switch(event type) → [payment_succeeded: HTTP(update order) → Notification(payment received), payment_failed: Notification(payment failed!) → Tool(create_task follow up)]',
+      'Trigger(webhook stripe payment) → Switch(event type) → [payment_succeeded: HTTP(update order) → Notification(payment received), payment_failed: Notification(payment failed!) → Tool(add_task follow up)]',
     difficulty: 'intermediate',
   },
   {
