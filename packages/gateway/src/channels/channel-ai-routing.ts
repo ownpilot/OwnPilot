@@ -16,6 +16,7 @@ import type { StreamCallbacks } from '@ownpilot/core/services';
 import type { ChannelSessionsRepository } from '../db/repositories/channels/sessions.js';
 import { resolveContextWindow } from '../services/agent/cache.js';
 import { acquireAgentLane } from '../services/agent/agent-lane.js';
+import type { ApprovalQuestion } from '../services/permission/ask.js';
 import { truncate } from '../utils/common.js';
 
 /** Generate the standard demo-mode reply. */
@@ -225,6 +226,13 @@ async function runChannelTurn(
         provider: effectiveProvider,
         model: effectiveModel,
         conversationId: activeConversationId,
+        ...(telegramApi && {
+          askPerson: ({ tools, details }: ApprovalQuestion) =>
+            telegramApi.requestApproval(message.platformChatId, {
+              toolName: tools,
+              description: details,
+            }),
+        }),
       },
     });
 

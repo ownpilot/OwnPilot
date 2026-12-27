@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto';
 import type { MessageMiddleware, StreamCallbacks } from '@ownpilot/core/services';
 import type { ContentPart, TokenUsage } from '@ownpilot/core/agent';
 import type { NormalizedMessage, MessageProcessingResult } from '@ownpilot/core/services';
-import { checkToolCallApproval } from '../../assistant/index.js';
+import { decideToolCall, type AskPerson } from '../permission/ask.js';
 import { withTurnContext } from '../agent/turn-context.js';
 import { stripThinkOrRecover } from '../../utils/think-tags.js';
 import { getLog } from '../log.js';
@@ -47,6 +47,7 @@ interface ChatAgent {
  *   ctx.get('userId')   — user ID for autonomy checks
  *   ctx.get('provider') — AI provider name
  *   ctx.get('model')    — AI model name
+ *   ctx.get('askPerson') — asks the person in the chat for a yes, where that is possible
  *
  * Sets:
  *   ctx.set('agentResult') — raw agent.chat() result
@@ -111,12 +112,12 @@ export function createAgentExecutionMiddleware(): MessageMiddleware {
           name: string;
           arguments: string;
         }) => {
-          const approval = await checkToolCallApproval(userId, toolCall, {
-            agentId,
-            conversationId,
-            provider,
-            model,
-          });
+          const approval = await decideToolCall(
+            userId,
+            toolCall,
+            { agentId, conversationId, provider, model },
+            ctx.get<AskPerson>('askPerson')
+          );
 
           if (!approval.approved) {
             log.info(

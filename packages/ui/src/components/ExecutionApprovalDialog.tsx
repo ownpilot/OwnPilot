@@ -69,15 +69,10 @@ export function ExecutionApprovalDialog({ approval, onResolve }: ExecutionApprov
     return () => clearInterval(interval);
   }, [approval.approvalId]);
 
-  // Keyboard: Enter = approve, Escape = reject
+  // Enter does not approve: it may belong to a message that is being typed.
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        onResolve(true);
-      } else if (e.key === 'Escape') {
-        onResolve(false);
-      }
+      if (e.key === 'Escape') onResolve(false);
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
@@ -112,7 +107,7 @@ export function ExecutionApprovalDialog({ approval, onResolve }: ExecutionApprov
             </div>
             <div>
               <h3 className="text-base font-semibold text-text-primary dark:text-dark-text-primary">
-                Code Execution Approval
+                Approval needed
               </h3>
               <p className="text-xs text-text-muted dark:text-dark-text-muted">
                 {approval.category}

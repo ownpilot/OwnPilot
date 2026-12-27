@@ -80,9 +80,14 @@ const bus = {
 
 const deps = { sessionsRepo: { linkConversation: vi.fn() } as never, getChannel: () => undefined };
 
-function turn(chatId: string, text: string, conversationId: string) {
+function turn(
+  chatId: string,
+  text: string,
+  conversationId: string,
+  over: { bus?: unknown; channel?: unknown } = {}
+) {
   return processViaBus(
-    bus as never,
+    (over.bus ?? bus) as never,
     {
       id: `${chatId}-${text}`,
       channelPluginId: 'channel.telegram',
@@ -95,7 +100,7 @@ function turn(chatId: string, text: string, conversationId: string) {
     } as never,
     { sessionId: `s-${chatId}`, conversationId },
     { ownpilotUserId: 'default' },
-    deps
+    { ...deps, getChannel: () => over.channel as never }
   );
 }
 
@@ -135,6 +140,27 @@ describe('processViaBus — shared agent serialization', () => {
 
     expect(await Promise.all([first, second])).toEqual(['reply-to:first', 'reply-to:second']);
     expect(assistantTexts(agent, conv)).toEqual(['reply-to:first', 'reply-to:second']);
+  });
+
+  it.each([true, false])('asks in the chat when the channel has buttons (%s)', async (buttons) => {
+    const requestApproval = vi.fn(async () => true);
+    let asked: unknown;
+    const asking = {
+      process: async (_: unknown, { context }: { context: Record<string, unknown> }) => {
+        const ask = context.askPerson as ((q: object) => Promise<boolean>) | undefined;
+        asked = await ask?.({ tools: 'core.send_email', details: 'to a@b.c' });
+        return { response: { content: 'ok' } };
+      },
+    };
+    const conv = agent.getMemory().create('sys').id;
+    await turn('chatA', 'x', conv, { bus: asking, channel: buttons ? { requestApproval } : {} });
+    expect(asked).toBe(buttons ? true : undefined);
+    if (buttons) {
+      expect(requestApproval).toHaveBeenCalledWith('chatA', {
+        toolName: 'core.send_email',
+        description: 'to a@b.c',
+      });
+    }
   });
 
   it('keeps each chat reply in its own conversation when chats overlap', async () => {

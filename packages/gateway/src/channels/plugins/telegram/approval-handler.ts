@@ -119,7 +119,7 @@ export class TelegramApprovalHandler {
       `\ud83d\udd10 <b>Tool Approval Required</b>`,
       ``,
       `<b>Tool:</b> <code>${escapeHtml(params.toolName)}</code>`,
-      params.description ? `<b>Action:</b> ${escapeHtml(truncate(params.description, 500))}` : '',
+      params.description ? `<b>Action:</b> ${escapeHtml(shorten(params.description))}` : '',
       riskBadge ? `\n${riskBadge}` : '',
     ]
       .filter(Boolean)
@@ -190,7 +190,10 @@ export class TelegramApprovalHandler {
 // Helpers
 // ---------------------------------------------------------------------------
 
-function truncate(text: string, maxLength: number): string {
-  if (text.length <= maxLength) return text;
-  return text.slice(0, maxLength - 1) + '\u2026';
+/** Telegram takes 4096 characters. Whoever approves must know that there is more. */
+const MAX_SHOWN = 3000;
+
+function shorten(text: string): string {
+  if (text.length <= MAX_SHOWN) return text;
+  return `${text.slice(0, MAX_SHOWN)}\u2026\n(${text.length - MAX_SHOWN} more characters are not shown)`;
 }

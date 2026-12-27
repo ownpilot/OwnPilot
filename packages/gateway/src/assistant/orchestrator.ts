@@ -20,6 +20,7 @@ import { needsConfirmation } from '../autonomy/risk.js';
 import type { AutonomyConfig } from '../autonomy/types.js';
 import {
   governedCalls,
+  type DispatchedCall,
   toolArgs,
   toolBaseName,
   toolSpellings,
@@ -201,6 +202,10 @@ type ToolApprovalResult = {
   requiresApproval: boolean;
   reason?: string;
   risk?: ReturnType<typeof assessRisk>;
+  /** A yes of the user opens this call. */
+  askable?: boolean;
+  /** The calls that a yes of the user opens. Left out when something is blocked. */
+  ask?: DispatchedCall[];
 };
 
 /** The calls to judge, or null when it cannot be known what would run. */
@@ -231,13 +236,21 @@ export async function checkToolCallApproval(
     const reason = `It cannot be checked what "${toolCall.name}" would run`;
     return { approved: false, requiresApproval: false, reason };
   }
+  const ask: DispatchedCall[] = [];
+  let refused: ToolApprovalResult | undefined;
   for (const call of calls) {
     const result = await checkSingleToolCall(userId, config, call.name, call.args, context);
-    if (!result.approved) return result;
+    if (!result.approved) {
+      if (!result.askable) return result;
+      ask.push(call);
+      refused ??= result;
+      continue;
+    }
     if (!approvedResult || (result.risk?.score ?? 0) > (approvedResult.risk?.score ?? 0)) {
       approvedResult = result;
     }
   }
+  if (refused) return { ...refused, ask };
   return approvedResult ?? { approved: true, requiresApproval: false };
 }
 
@@ -282,6 +295,7 @@ async function checkSingleToolCall(
         return {
           approved: false,
           requiresApproval: true,
+          askable: true,
           reason: `CLI tool "${cliToolName}" requires approval (policy: prompt).`,
           risk,
         };
@@ -327,6 +341,7 @@ async function checkSingleToolCall(
     return {
       approved: false,
       requiresApproval: true,
+      askable: true,
       reason: `Tool "${toolName}" requires explicit confirmation by your autonomy settings.`,
       risk,
     };
@@ -351,6 +366,7 @@ async function checkSingleToolCall(
   return {
     approved: false,
     requiresApproval: true,
+    askable: true,
     reason: `Tool "${toolName}" requires approval (risk: ${risk.level})`,
     risk,
   };

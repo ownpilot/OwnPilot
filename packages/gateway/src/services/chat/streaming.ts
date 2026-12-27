@@ -12,7 +12,7 @@ import type { StreamChunk } from '@ownpilot/core/agent';
 import type { ToolCall } from '@ownpilot/core/tools';
 import type { StreamCallbacks, ToolEndResult } from '@ownpilot/core/services';
 import type { IMessageBus } from '@ownpilot/core/services';
-import { checkToolCallApproval } from '../../assistant/index.js';
+import { decideToolCall } from '../permission/ask.js';
 import { getSessionInfo } from '../agent/service.js';
 import {
   extractSuggestions,
@@ -330,12 +330,24 @@ export function createStreamCallbacks(config: StreamingConfig): {
     },
 
     async onBeforeToolCall(toolCall: ToolCall) {
-      const { approved, reason } = await checkToolCallApproval(userId, toolCall, {
-        agentId,
-        conversationId,
-        provider,
-        model,
-      });
+      const { approved, reason } = await decideToolCall(
+        userId,
+        toolCall,
+        { agentId, conversationId, provider, model },
+        async ({ tools, details }) => {
+          const approvalId = generateApprovalId();
+          // Before the question goes out, or a quick answer would find nothing.
+          const answer = createApprovalRequest(approvalId, userId);
+          send('approval', {
+            type: 'approval_required',
+            approvalId,
+            category: tools,
+            description: 'The assistant wants to do this. It needs your approval.',
+            code: details,
+          });
+          return answer;
+        }
+      );
       if (!approved) {
         send('autonomy', {
           type: 'tool_blocked',

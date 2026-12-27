@@ -1175,6 +1175,26 @@ describe('createStreamCallbacks', () => {
       expect(data.reason).toBe('Blocked by policy');
     });
 
+    it.each([true, false])('asks the user in the stream, who answers %s', async (answer) => {
+      const ask = [{ name: 'core.send_email', args: { to: 'a@b.c' } }];
+      mockCheckToolCallApproval.mockResolvedValueOnce({ approved: false, reason: 'r', ask });
+      mockGenerateApprovalId.mockReturnValueOnce('ap-1');
+      mockCreateApprovalRequest.mockResolvedValueOnce(answer);
+      const config = makeStreamingConfig({ userId: 'u1' });
+      const { callbacks } = createStreamCallbacks(config as never);
+
+      expect((await callbacks.onBeforeToolCall!(makeToolCall())).approved).toBe(answer);
+      expect(mockCreateApprovalRequest).toHaveBeenCalledWith('ap-1', 'u1');
+      const { event, data } = parseWrittenSSE(config.sseStream.writeSSE);
+      expect(event).toBe('approval');
+      expect(data).toMatchObject({
+        type: 'approval_required',
+        approvalId: 'ap-1',
+        category: 'core.send_email',
+        code: expect.stringContaining('a@b.c'),
+      });
+    });
+
     it('does not write SSE when tool is approved (no false positive)', async () => {
       mockCheckToolCallApproval.mockResolvedValueOnce({ approved: true, reason: undefined });
       const config = makeStreamingConfig();

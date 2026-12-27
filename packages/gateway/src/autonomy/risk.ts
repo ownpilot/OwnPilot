@@ -405,6 +405,12 @@ function scoreToLevel(score: number): RiskLevel {
 const CONFIRMED_AS: Record<string, string> = {
   reply_email: 'send_email',
   delete_email: 'delete_data',
+  config_set_entry: 'modify_system',
+  toggle_extension: 'modify_system',
+  update_pulse_settings: 'modify_system',
+  npm_install: 'modify_system',
+  gh_pr_create: 'send_email',
+  gh_issue_create: 'send_email',
 };
 
 /**
