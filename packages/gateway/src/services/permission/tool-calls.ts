@@ -4,9 +4,11 @@
  * nothing. Every check of a tool call asks here what it has to judge.
  */
 
+import { getToolService, getTriggerService, hasToolService } from '@ownpilot/core/services';
 import { desanitizeToolName, getBaseName } from '@ownpilot/core/tools';
 import { LOCAL_OWNER_ID } from '../../config/defaults.js';
 import { resolveToolAlias } from '../../tools/registry/aliases.js';
+import { resolveWorkflowToolName } from '../workflow/executors/utils.js';
 
 export interface DispatchedCall {
   name: string;
@@ -62,17 +64,20 @@ export function dispatchedCalls(name: string, args: Args | undefined): Dispatche
   return callsIn(toolBaseName(name) === 'use_tool' ? [args] : args?.calls);
 }
 
-/** Calls inside calls, such as a workflow that runs a workflow. Deeper ones are refused. */
-const MAX_DEPTH = 5;
-
 type Node = { type: string; data: unknown };
+
+/** The tool that a workflow runs for a name; it also takes names without their dots. */
+const runName = (name: string) =>
+  hasToolService() ? resolveWorkflowToolName(name, getToolService()) : name;
 
 /** The tool calls that a node of a workflow amounts to. */
 function callsOfNode({ type, data }: Node): DispatchedCall[] {
   const d = toolArgs(data) ?? {};
   switch (type) {
     case 'toolNode':
-      return [{ name: String(d.toolName ?? ''), args: toolArgs(d.toolArgs), templated: true }];
+      return [
+        { name: runName(String(d.toolName ?? '')), args: toolArgs(d.toolArgs), templated: true },
+      ];
     case 'codeNode':
       return [{ name: `execute_${d.language}`, args: { code: d.code }, templated: true }];
     case 'httpRequestNode':
@@ -86,30 +91,41 @@ function callsOfNode({ type, data }: Node): DispatchedCall[] {
   }
 }
 
-/** Calls that a tool stores for later, or that are stored already and now run. */
-async function storedCalls({ name, args }: DispatchedCall): Promise<DispatchedCall[]> {
+/** What the action of a trigger runs. */
+function callsOfAction(type: unknown, payload: Args = {}): DispatchedCall[] {
+  const { tool, workflowId, ...rest } = payload;
+  if (type === 'workflow') return [{ name: 'run_workflow', args: { workflow_id: workflowId } }];
+  return type === 'tool' && typeof tool === 'string' ? [{ name: tool, args: rest }] : [];
+}
+
+/**
+ * Calls that a tool stores for later, or that are stored already and now run. Null when the id of
+ * what runs is no text: the tool could read it in another way than this check.
+ */
+async function storedCalls({ name, args }: DispatchedCall): Promise<DispatchedCall[] | null> {
   switch (toolBaseName(name)) {
     case 'create_trigger':
-    case 'cron_from_natural_language': {
-      const { tool, workflowId, ...rest } = toolArgs(args?.action_payload) ?? {};
-      if (args?.action_type === 'workflow') {
-        return [{ name: 'run_workflow', args: { workflow_id: workflowId } }];
-      }
-      return args?.action_type === 'tool' && typeof tool === 'string'
-        ? [{ name: tool, args: rest }]
-        : [];
+    case 'cron_from_natural_language':
+      return callsOfAction(args?.action_type, toolArgs(args?.action_payload));
+    case 'enable_trigger':
+    case 'fire_trigger': {
+      // A trigger that is switched on runs as well, only later.
+      if (toolBaseName(name) === 'enable_trigger' && args?.enabled === false) return [];
+      if (typeof args?.trigger_id !== 'string') return null;
+      const trigger = await getTriggerService().getTrigger(LOCAL_OWNER_ID, args.trigger_id);
+      return trigger ? callsOfAction(trigger.action.type, trigger.action.payload) : [];
     }
     case 'create_workflow':
       return (Array.isArray(args?.steps) ? args.steps : [])
         .map((step: unknown) => toolArgs(step))
         .filter((step) => step?.type === 'tool')
         .map((step) => ({
-          name: String(step!.tool ?? ''),
+          name: runName(String(step!.tool ?? '')),
           args: toolArgs(step!.arguments),
           templated: true,
         }));
     case 'run_workflow': {
-      if (typeof args?.workflow_id !== 'string') return [];
+      if (typeof args?.workflow_id !== 'string') return null;
       const { createWorkflowsRepository } =
         await import('../../db/repositories/workflows/index.js');
       const workflow = await createWorkflowsRepository(LOCAL_OWNER_ID).get(args.workflow_id);
@@ -122,27 +138,31 @@ async function storedCalls({ name, args }: DispatchedCall): Promise<DispatchedCa
 
 /**
  * All that has to be allowed for a call: what runs now, what it stores for later, and what is in
- * a workflow that it runs. Null when a part of it names no tool or is too deep to follow.
+ * a workflow or trigger that it runs. Null when a part of it cannot be known.
  */
 export async function governedCalls(
   name: string,
   args: Args | undefined
 ): Promise<DispatchedCall[] | null> {
   const governed: DispatchedCall[] = [];
-  let level: DispatchedCall[] = [{ name, args }];
-  for (let depth = 0; level.length > 0; depth++) {
-    if (depth > MAX_DEPTH) return null;
-    const next: DispatchedCall[] = [];
-    for (const call of level) {
-      const inner = dispatchedCalls(call.name, call.args);
-      if (!inner) return null;
-      for (const run of inner) {
-        const known = { ...run, ...(call.templated && { templated: true }) };
-        governed.push(known);
-        next.push(...(await storedCalls(known)));
+  // A workflow is looked into once, so one that runs itself comes to an end.
+  const workflows = new Set<unknown>();
+  const open: DispatchedCall[] = [{ name, args }];
+  for (let call = open.shift(); call; call = open.shift()) {
+    const inner = dispatchedCalls(call.name, call.args);
+    if (!inner) return null;
+    for (const run of inner) {
+      const known = { ...run, ...(call.templated && { templated: true }) };
+      governed.push(known);
+      if (toolBaseName(known.name) === 'run_workflow') {
+        const id = known.args?.workflow_id;
+        if (workflows.has(id)) continue;
+        workflows.add(id);
       }
+      const stored = await storedCalls(known);
+      if (!stored) return null;
+      open.push(...stored);
     }
-    level = next;
   }
   return governed;
 }

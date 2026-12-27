@@ -247,7 +247,8 @@ export async function executeWorkflowTool(
       };
     }
 
-    const id = String(args.workflow_id ?? '');
+    const id = args.workflow_id;
+    if (typeof id !== 'string') return { success: false, error: 'workflow_id must be a text' };
     const workflow = await repo.get(id);
     if (!workflow) return { success: false, error: `There is no workflow "${id}"` };
     switch (toolName) {

@@ -1,6 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const get = vi.hoisted(() => vi.fn());
+const { get, getTrigger } = vi.hoisted(() => ({ get: vi.fn(), getTrigger: vi.fn() }));
+vi.mock('@ownpilot/core/services', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  getTriggerService: () => ({ getTrigger }),
+  hasToolService: () => true,
+  getToolService: () => ({
+    has: (name: string) => name === 'core.send_email',
+    getDefinitions: () => [{ name: 'core.send_email' }],
+  }),
+}));
 vi.mock('../../db/repositories/workflows/index.js', () => ({
   createWorkflowsRepository: () => ({ get }),
 }));
@@ -112,12 +121,50 @@ describe('tool calls', () => {
     ]);
   });
 
-  it('refuses a workflow that runs itself, and leaves a missing one to the tool', async () => {
-    get.mockResolvedValue({ nodes: [{ type: 'subWorkflowNode', data: { subWorkflowId: 'w' } }] });
-    expect(await governedCalls('run_workflow', { workflow_id: 'w' })).toBeNull();
+  it('looks once into a workflow that runs itself, and leaves a missing one to the tool', async () => {
+    get.mockResolvedValue({
+      nodes: [
+        { type: 'subWorkflowNode', data: { subWorkflowId: 'w' } },
+        { type: 'toolNode', data: { toolName: 'a' } },
+      ],
+    });
+    const run = { workflow_id: 'w' };
+    expect(names(await governedCalls('run_workflow', run))).toEqual([
+      'run_workflow',
+      'run_workflow',
+      'a',
+    ]);
     get.mockResolvedValue(null);
+    expect(names(await governedCalls('run_workflow', run))).toEqual(['run_workflow']);
+  });
+
+  it('knows a tool by the name that the workflow finds it with', async () => {
+    get.mockResolvedValue({ nodes: [{ type: 'toolNode', data: { toolName: 'coresend_email' } }] });
     expect(names(await governedCalls('run_workflow', { workflow_id: 'w' }))).toEqual([
       'run_workflow',
+      'core.send_email',
     ]);
+  });
+
+  it('looks into a stored trigger that is fired or switched on', async () => {
+    getTrigger.mockResolvedValue({ action: { type: 'tool', payload: { tool: 'send_email' } } });
+    const id = { trigger_id: 't' };
+    expect(names(await governedCalls('fire_trigger', id))).toEqual(['fire_trigger', 'send_email']);
+    expect(names(await governedCalls('enable_trigger', { ...id, enabled: true }))).toEqual([
+      'enable_trigger',
+      'send_email',
+    ]);
+    expect(names(await governedCalls('enable_trigger', { ...id, enabled: false }))).toEqual([
+      'enable_trigger',
+    ]);
+  });
+
+  it.each([
+    ['run_workflow', { workflow_id: ['w'] }],
+    ['fire_trigger', { trigger_id: { toString: 1 } }],
+    ['fire_trigger', { enabled: false }],
+    ['run_workflow', {}],
+  ])('refuses %s with an id that is no text: %j', async (name, args) => {
+    expect(await governedCalls(name, args)).toBeNull();
   });
 });

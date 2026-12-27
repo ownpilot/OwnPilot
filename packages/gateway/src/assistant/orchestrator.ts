@@ -19,6 +19,7 @@ import { getApprovalManager, assessRisk, type ActionCategory } from '../autonomy
 import { needsConfirmation } from '../autonomy/risk.js';
 import type { AutonomyConfig } from '../autonomy/types.js';
 import {
+  dispatchedCalls,
   governedCalls,
   toolArgs,
   toolBaseName,
@@ -203,9 +204,11 @@ type ToolApprovalResult = {
   risk?: ReturnType<typeof assessRisk>;
 };
 
-/** The calls to judge; a call that names no tool is judged as the wrapper itself. */
+/** The calls to judge, or null when it cannot be known what would run. */
 async function callsToJudge(name: string, args: Record<string, unknown>) {
-  return ((await governedCalls(name, args)) ?? [{ name, args }]).flatMap((call) =>
+  // The dispatcher itself refuses a call that names no tool.
+  if (!dispatchedCalls(name, args)) return [{ name, args }];
+  return (await governedCalls(name, args))?.flatMap((call) =>
     toolSpellings(call.name).map((spelling) => ({ name: spelling, args: call.args ?? {} }))
   );
 }
@@ -226,7 +229,12 @@ export async function checkToolCallApproval(
 
   // Every dispatched call must pass; the first rejection rejects the whole call.
   let approvedResult: ToolApprovalResult | undefined;
-  for (const call of await callsToJudge(toolCall.name, parsedArgs)) {
+  const calls = await callsToJudge(toolCall.name, parsedArgs);
+  if (!calls) {
+    const reason = `It cannot be checked what "${toolCall.name}" would run`;
+    return { approved: false, requiresApproval: false, reason };
+  }
+  for (const call of calls) {
     const result = await checkSingleToolCall(userId, config, call.name, call.args, context);
     if (!result.approved) return result;
     if (!approvedResult || (result.risk?.score ?? 0) > (approvedResult.risk?.score ?? 0)) {
