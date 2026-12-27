@@ -45,6 +45,20 @@ export function toolArgs(raw: unknown): Args | undefined {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Args) : undefined;
 }
 
+/**
+ * A call as it is written in another one. Null when its arguments cannot be read, such as a
+ * template in place of all of them, which is filled in only when the workflow runs.
+ */
+function writtenCall(name: string, raw: unknown, templated?: true): DispatchedCall | null {
+  const args = toolArgs(raw);
+  if (!args && raw !== undefined && raw !== null && raw !== '') return null;
+  return { name, args, ...(templated && { templated }) };
+}
+
+/** All of them, or null when one cannot be known. */
+const allKnown = (calls: (DispatchedCall | null)[]) =>
+  calls.every((call) => call !== null) ? calls : null;
+
 function callsIn(list: unknown): DispatchedCall[] | null {
   if (!Array.isArray(list) || list.length === 0) return null;
   const calls: DispatchedCall[] = [];
@@ -53,10 +67,9 @@ function callsIn(list: unknown): DispatchedCall[] | null {
     if (typeof name !== 'string' || !name) return null;
     // The dispatchers do not run each other.
     if (toolSpellings(name).some(isDispatcher)) return null;
-    const known = toolArgs(args);
-    // Text that cannot be read, such as a template for all arguments.
-    if (typeof args === 'string' && args && !known) return null;
-    calls.push({ name, args: known });
+    const call = writtenCall(name, args);
+    if (!call) return null;
+    calls.push(call);
   }
   return calls;
 }
@@ -99,13 +112,11 @@ const runName = (name: string) =>
   hasToolService() ? resolveWorkflowToolName(name, getToolService()) : name;
 
 /** The tool calls that a node of a workflow amounts to. */
-function callsOfNode({ type, data }: Node): DispatchedCall[] {
+function callsOfNode({ type, data }: Node): (DispatchedCall | null)[] {
   const d = toolArgs(data) ?? {};
   switch (type) {
     case 'toolNode':
-      return [
-        { name: runName(String(d.toolName ?? '')), args: toolArgs(d.toolArgs), templated: true },
-      ];
+      return [writtenCall(runName(String(d.toolName ?? '')), d.toolArgs, true)];
     case 'codeNode':
       return [{ name: `execute_${d.language}`, args: { code: d.code }, templated: true }];
     case 'httpRequestNode':
@@ -144,20 +155,18 @@ async function storedCalls({ name, args }: DispatchedCall): Promise<DispatchedCa
       return trigger ? callsOfAction(trigger.action.type, trigger.action.payload) : [];
     }
     case 'create_workflow':
-      return (Array.isArray(args?.steps) ? args.steps : [])
-        .map((step: unknown) => toolArgs(step))
-        .filter((step) => step?.type === 'tool')
-        .map((step) => ({
-          name: runName(String(step!.tool ?? '')),
-          args: toolArgs(step!.arguments),
-          templated: true,
-        }));
+      return allKnown(
+        (Array.isArray(args?.steps) ? args.steps : [])
+          .map((step: unknown) => toolArgs(step))
+          .filter((step) => step?.type === 'tool')
+          .map((step) => writtenCall(runName(String(step!.tool ?? '')), step!.arguments, true))
+      );
     case 'run_workflow': {
       if (typeof args?.workflow_id !== 'string') return null;
       const { createWorkflowsRepository } =
         await import('../../db/repositories/workflows/index.js');
       const workflow = await createWorkflowsRepository(LOCAL_OWNER_ID).get(args.workflow_id);
-      return (workflow?.nodes ?? []).flatMap(callsOfNode);
+      return allKnown((workflow?.nodes ?? []).flatMap(callsOfNode));
     }
     default:
       return [];

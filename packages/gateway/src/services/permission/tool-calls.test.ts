@@ -220,4 +220,17 @@ describe('tool calls', () => {
     }));
     expect(names(await governedCalls('batch_use_tool', { calls }))).toContain('send_email');
   });
+
+  it.each(['core.create_trigger', 'core.execute_shell', 'core.add_task'])(
+    'refuses %s in a workflow when a template takes the place of all its arguments',
+    async (tool) => {
+      const data = { toolName: tool, toolArgs: '{{a.output}}' };
+      get.mockResolvedValue({ nodes: [{ type: 'toolNode', data }] });
+      expect(await governedCalls('run_workflow', { workflow_id: 'w' })).toBeNull();
+      const steps = [{ type: 'tool', tool, arguments: '{{a.output}}' }];
+      expect(await governedCalls('create_workflow', { steps })).toBeNull();
+      get.mockResolvedValue({ nodes: [{ type: 'toolNode', data: { toolName: tool } }] });
+      expect(await governedCalls('run_workflow', { workflow_id: 'w' })).toHaveLength(2);
+    }
+  );
 });
