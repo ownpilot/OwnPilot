@@ -12,3 +12,7 @@ packages/ui/vite.config.js
 packages/ui/vite.config.d.ts
 _*
 packages/**/_*
+# Written by packages/gateway/src/docs-reference.test.ts
+docs/TOOLS.md
+docs/API_ROUTES.md
+docs/DATABASE.md

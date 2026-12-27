@@ -31,7 +31,13 @@
     "test": {
       "dependsOn": ["^build"],
       "outputs": [],
-      "inputs": ["src/**", "test/**", "vitest.config.ts"]
+      "inputs": [
+        "src/**",
+        "test/**",
+        "vitest.config.ts",
+        "$TURBO_ROOT$/docs/*.md",
+        "$TURBO_ROOT$/docs/intro/*.md"
+      ]
     },
     "test:watch": {
       "cache": false,

@@ -39,6 +39,7 @@
     "release:prepare:major": "pnpm run version:major && pnpm run release:check",
     "release:tag": "node scripts/release-tag.mjs",
     "release:publish": "git push origin HEAD --follow-tags",
+    "docs:reference": "pnpm --filter @ownpilot/gateway exec vitest run src/docs-reference.test.ts -u",
     "db:up": "docker compose -f docker-compose.db.yml up -d --wait",
     "db:down": "docker compose -f docker-compose.db.yml down",
     "db:reset": "docker compose -f docker-compose.db.yml down -v && docker compose -f docker-compose.db.yml up -d --wait",
