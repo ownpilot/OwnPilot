@@ -8,8 +8,8 @@ Privacy-first personal AI assistant platform. TypeScript monorepo with Turborepo
 packages/
   core/      - Agent engine, tools, plugins, events, sandbox, privacy
   gateway/   - Hono HTTP API server, routes, services, DB, channels, triggers, WebSocket
-  ui/        - React 19 + Vite + Tailwind frontend (55+ pages, code-split)
-  cli/       - Commander.js CLI (bot, config, start, workspace commands)
+  ui/        - React + Vite + Tailwind frontend (code-split)
+  cli/       - Commander.js CLI (start, config, channel, skill, claw and more)
 ```
 
 ## Key Patterns
@@ -22,7 +22,9 @@ packages/
 - **User Extensions**: Native tool bundles (JS code, triggers, services) in `packages/gateway/src/services/extension/service.ts`. DB table: `user_extensions`. API: `/extensions`
 - **Skills (AgentSkills.io)**: Open standard SKILL.md format for agent instructions. Parser: `packages/gateway/src/services/skill/agentskills-parser.ts`. Format field: `'ownpilot' | 'agentskills'`
 - **Edge/IoT**: MQTT broker (Mosquitto) integration for edge device management. Types: `packages/core/src/edge/`. Service: `packages/gateway/src/services/edge/service.ts`. Routes: `/api/v1/edge`
-- **Channels**: Channel manager and Telegram/WhatsApp/Slack/Discord/Matrix plugins live under `packages/gateway/src/channels/`
+- **Channels**: The channel service and the plugins (Telegram, WhatsApp, Discord, Slack, Matrix, email, SMS, web chat) live under `packages/gateway/src/channels/`
+- **Reference documents**: `docs/TOOLS.md`, `docs/API_ROUTES.md` and `docs/DATABASE.md` are written from the code. After a change of a tool, a route or a table run `pnpm docs:reference`
+- **More patterns**: `CLAUDE.md` has the rules for each part of the code. Read the lines about the part that you change
 - **Test framework**: Vitest across all packages. The suite is large and changes frequently; use `node scripts/report-code-health.mjs` for current test-file counts and `pnpm run test` for authoritative pass counts.
 
 ## Commands
@@ -40,17 +42,11 @@ pnpm run typecheck    # TypeScript type checking
 
 ## Tech Stack
 
-- **Runtime**: Node.js 22.22+ (Docker: 26.12.1), pnpm 12.15+
-- **Language**: TypeScript 7 native compiler with the TypeScript 6 compiler API for tooling
-- **Server**: Hono 4.x
-- **Frontend**: React 19, Vite 8, Tailwind CSS 4
-- **Testing**: Vitest 5.x
-- **Build**: Turborepo 2.x
-- **Linting**: ESLint 10 (flat config), Prettier
+Node.js, pnpm, TypeScript, Hono, PostgreSQL, React, Vite, Tailwind CSS, Vitest, Turborepo, ESLint (flat config) and Prettier. The versions are in the `package.json` files and in `pnpm-workspace.yaml`.
 
 ## Database
 
-PostgreSQL via pg adapter. Repositories in `packages/gateway/src/db/repositories/`. Adapter abstraction in `packages/gateway/src/db/adapters/`.
+PostgreSQL via pg adapter. Repositories in `packages/gateway/src/db/repositories/`. Adapter in `packages/gateway/src/db/adapters/`. The tables come from `packages/gateway/src/db/schema/*.ts` only, not from the migration files.
 
 ## Conventions
 

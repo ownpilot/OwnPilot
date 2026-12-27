@@ -1,347 +1,81 @@
-# OwnPilot Setup Guide
+# Setup
 
-This guide covers setting up OwnPilot from scratch, including prerequisites, automated setup, and manual configuration.
+## With Docker
 
-## Prerequisites
+You need [Docker](https://docs.docker.com/get-docker/). Follow the [quick start](README.md#quick-start). After a change in `.env`, run the same `docker compose` command again.
 
-### Required Software
+**Update:** `git pull`, then `docker compose --profile postgres up -d --build`. Read the [changelog](CHANGELOG.md) first; "Before you update" says what you have to do.
 
-| Software | Version | Purpose             |
-| -------- | ------- | ------------------- |
-| Node.js  | 22+     | Runtime             |
-| pnpm     | 10+     | Package manager     |
-| Docker   | Latest  | PostgreSQL database |
-| Git      | Latest  | Version control     |
+**With a database of your own:** set `DATABASE_URL` in `.env` and leave `--profile postgres` out. The database needs the extension `vector` ([pgvector](https://github.com/pgvector/pgvector)).
 
-### OS-Specific Setup
+**With devices over MQTT:** set `MQTT_BROKER_URL=mqtt://mosquitto:1883`, `MQTT_USERNAME` and a strong `MQTT_PASSWORD`, and add `--profile mqtt`.
 
-#### Windows
-
-1. Install Node.js 22+: https://nodejs.org/
-2. Install Docker Desktop: https://www.docker.com/products/docker-desktop/
-3. Install pnpm: `npm install -g pnpm`
-
-#### macOS
+**The finished image** is for amd64 and arm64:
 
 ```bash
-# Install Homebrew (if not installed)
-/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-
-# Install Node.js 22
-brew install node@22
-
-# Install Docker Desktop
-brew install --cask docker
-
-# Install pnpm
-npm install -g pnpm
+docker run -d --name ownpilot -p 8080:8080 \
+  -v ownpilot-data:/app/data \
+  -e DATABASE_URL=postgresql://user:password@host:5432/ownpilot \
+  ghcr.io/ownpilot/ownpilot:latest
 ```
 
-#### Linux (Ubuntu/Debian)
+Keep the volume: it has your files and the key that decrypts your API keys. `GET /health` tells whether the server is well.
 
-```bash
-# Node.js 22
-curl -fsSL https://deb.nodesource.com/setup_22.x | sudo bash -
-sudo apt-get install -y nodejs
+## From source
 
-# Docker
-curl -fsSL https://get.docker.com | sh
-sudo usermod -aG docker $USER
+You need [Node.js](https://nodejs.org) 22.22.2 or newer, [pnpm](https://pnpm.io/installation) 12.31 or newer, Git, and Docker for the database.
 
-# pnpm
-npm install -g pnpm
-```
-
----
-
-## Automated Setup (Recommended)
-
-### Quick Start
-
-#### Linux/macOS
+`./setup.sh` (Linux, macOS) or `.\setup.ps1` (Windows) asks what it needs to know and does everything. By hand:
 
 ```bash
 git clone https://github.com/ownpilot/ownpilot.git
 cd ownpilot
-./setup.sh
-```
-
-#### Windows PowerShell
-
-```powershell
-git clone https://github.com/ownpilot/ownpilot.git
-cd ownpilot
-.\setup.ps1
-```
-
-The interactive wizard will guide you through the complete setup.
-
-### Setup Modes
-
-| Mode             | Description                                                       |
-| ---------------- | ----------------------------------------------------------------- |
-| `Full` (default) | Complete setup: Docker, dependencies, database, build, dev server |
-| `Minimal`        | Only install dependencies and create `.env`                       |
-| `DockerOnly`     | Only Docker + PostgreSQL database                                 |
-| `SkipInstall`    | Skip pnpm install (for already installed deps)                    |
-
-#### Usage Examples
-
-```bash
-# Linux/macOS
-./scripts/setup.sh --minimal          # Skip Docker
-./scripts/setup.sh --docker-only      # Only database
-./scripts/setup.sh --skip-install     # Already have deps
-
-# Windows PowerShell
-.\scripts\setup.ps1 -Mode Minimal
-.\scripts\setup.ps1 -Mode DockerOnly
-.\scripts\setup.ps1 -Mode SkipInstall
-```
-
----
-
-## Manual Setup
-
-If you prefer to set up manually or need more control:
-
-### 1. Clone Repository
-
-```bash
-git clone https://github.com/ownpilot/ownpilot.git
-cd ownpilot
-```
-
-### 2. Install Dependencies
-
-```bash
 pnpm install
-```
-
-### 3. Configure Environment
-
-```bash
-# Copy example environment file
-cp .env.example .env
-```
-
-Edit `.env` with your settings. The defaults work with the PostgreSQL of `docker-compose.db.yml`:
-
-```env
-# Server
-PORT=8080
-UI_PORT=8199
-HOST=127.0.0.1
-NODE_ENV=development
-
-# Database (Docker Compose defaults)
-POSTGRES_HOST=localhost
-POSTGRES_PORT=25432
-POSTGRES_USER=ownpilot
-POSTGRES_PASSWORD=ownpilot_secret
-POSTGRES_DB=ownpilot
-
-# Logging
-LOG_LEVEL=info
-```
-
-### 4. Start PostgreSQL
-
-#### Option A: Docker Compose (Recommended)
-
-```bash
-docker compose -f docker-compose.db.yml up -d
-```
-
-#### Option B: Manual Docker
-
-```bash
-docker run -d \
-  --name ownpilot-db \
-  --restart unless-stopped \
-  -e POSTGRES_USER=ownpilot \
-  -e POSTGRES_PASSWORD=ownpilot_secret \
-  -e POSTGRES_DB=ownpilot \
-  -p 127.0.0.1:25432:5432 \
-  -v ownpilot-postgres-data:/var/lib/postgresql \
-  pgvector/pgvector:pg18
-```
-
-Wait for PostgreSQL to be ready (usually 5-10 seconds):
-
-```bash
-docker exec ownpilot-db pg_isready -U ownpilot
-```
-
-### 5. Initialize Database
-
-```bash
-cd packages/gateway
-
-# Run initial schema (if exists)
-psql -h localhost -p 25432 -U ownpilot -d ownpilot -f src/db/migrations/postgres/001_initial_schema.sql
-
-# Or use seed script
-pnpm run seed
-```
-
-### 6. Build Project
-
-```bash
-pnpm build
-```
-
-### 7. Start Development Server
-
-```bash
+cp .env.example .env    # the defaults fit the database below
+pnpm db:up              # PostgreSQL in Docker, on port 25432
+pnpm build              # the first time, and after a change in packages/core
 pnpm dev
 ```
 
----
+Open **http://localhost:8199**. The gateway creates the tables when it starts.
 
-## Starting OwnPilot
+To run it without the development server: `pnpm build`, then `node packages/cli/dist/index.js start`. It serves the web interface and the API on http://localhost:8080. `./start.sh --help` shows more ways to start.
 
-### Development Mode
+## The command line
 
-```bash
-# Linux/macOS
-./start.sh
-
-# Windows PowerShell
-.\start.ps1
-```
-
-### Start Options
-
-| Option           | Description                                |
-| ---------------- | ------------------------------------------ |
-| `--dev`          | Development mode with hot reload (default) |
-| `--prod`         | Production mode (build & serve)            |
-| `--docker`       | Start with Docker Compose                  |
-| `--no-ui`        | Gateway only, without UI                   |
-| `--port PORT`    | Gateway API port (default: 8080)           |
-| `--ui-port PORT` | UI dev server port (default: 8199)         |
-
-### Manual Start
+The command `ownpilot` is `node packages/cli/dist/index.js` after a build, and in the container:
 
 ```bash
-# Install dependencies (if not done)
-pnpm install
-
-# Start development servers
-pnpm dev
+docker exec -it ownpilot node packages/cli/dist/index.js config list
 ```
 
----
+| Command                                                                  | What it does                                                                        |
+| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| `start`                                                                  | starts the server                                                                   |
+| `config set <key>`                                                       | stores an API key or a setting, for example `openai-api-key`; it asks for the value |
+| `config list`, `config get <key>`, `config delete <key>`                 | show and remove them                                                                |
+| `channel`, `skill`, `claw`, `soul`, `crew`, `heartbeat`, `msg`, `tunnel` | manage these; see `--help`                                                          |
+| `acp-serve`                                                              | runs OwnPilot as an agent inside of an editor (ACP)                                 |
 
-## Services & URLs
+## Ports
 
-After starting, these services are available:
+| Port       | What                                                |
+| ---------- | --------------------------------------------------- |
+| 8080       | web interface, API and WebSocket (`PORT`)           |
+| 8199       | web interface while developing (`UI_PORT`)          |
+| 25432      | PostgreSQL, only on this computer (`POSTGRES_PORT`) |
+| 1883, 9001 | MQTT, only on this computer, with `--profile mqtt`  |
 
-| Service     | URL                   | Description     |
-| ----------- | --------------------- | --------------- |
-| Gateway API | http://localhost:8080 | REST API server |
-| UI          | http://localhost:8199 | Web interface   |
-| PostgreSQL  | localhost:25432       | Database        |
+## Problems
 
----
+**The database does not start and speaks of "18+".** Its data is from PostgreSQL 16. [Move it once](docs/DATABASE.md#113-from-postgresql-16-to-18).
 
-## Configuration
+**The server cannot reach the database.** Look at `docker ps` and `docker logs ownpilot-postgres`; from source the container is `ownpilot-db`. `POSTGRES_PASSWORD` counts only at the first start of the database: a change in `.env` does not change it later.
 
-### AI Providers
+**A port is in use.** Set another `PORT`, `UI_PORT` or `POSTGRES_PORT` in `.env`.
 
-AI provider API keys are configured via:
+**Stored API keys cannot be read.** The key in `credentials/data-encryption.key` or `OWNPILOT_ENCRYPTION_KEY` is another one than before. Bring the old one back, or enter the API keys again.
 
-1. **Web UI**: Config Center (Settings page)
-2. **CLI**: `ownpilot config set <provider>-api-key <key>`
+**A model on your own computer or network is refused.** Addresses there are blocked at first: set `OWNPILOT_ALLOW_LOCAL_LLM_URL=true`. In a container `localhost` is the container itself; with Docker Desktop your computer is `host.docker.internal`.
 
-Supported providers:
-
-- OpenAI (`OPENAI_API_KEY`)
-- Anthropic (`ANTHROPIC_API_KEY`)
-- Google (`GOOGLE_API_KEY`)
-- Azure OpenAI (`AZURE_OPENAI_*`)
-- Ollama (`OLLAMA_BASE_URL`)
-- Custom LLM endpoints
-
-### Environment Variables
-
-| Variable        | Default     | Description        |
-| --------------- | ----------- | ------------------ |
-| `PORT`          | 8080        | Gateway API port   |
-| `UI_PORT`       | 8199        | UI dev server port |
-| `POSTGRES_HOST` | localhost   | Database host      |
-| `POSTGRES_PORT` | 25432       | Database port      |
-| `NODE_ENV`      | development | Environment        |
-| `LOG_LEVEL`     | info        | Logging level      |
-
----
-
-## Docker Compose Files
-
-| Command                                         | Starts                                       |
-| ----------------------------------------------- | -------------------------------------------- |
-| `docker compose -f docker-compose.db.yml up -d` | PostgreSQL only, to run OwnPilot from source |
-| `docker compose --profile postgres up -d`       | OwnPilot and PostgreSQL                      |
-| `docker compose up -d`                          | OwnPilot only; set `DATABASE_URL` in `.env`  |
-
-`docker-compose.yml` needs a `POSTGRES_PASSWORD` in `.env`. It is written into the database on the
-first start, so set it before that.
-
----
-
-## Troubleshooting
-
-### Port Already in Use
-
-```bash
-# Find process using port 8080
-lsof -i :8080    # macOS/Linux
-netstat -ano | findstr :8080  # Windows
-
-# Kill process or change PORT in .env
-```
-
-### PostgreSQL Connection Failed
-
-```bash
-# Check if container is running
-docker ps | grep ownpilot
-
-# Check logs
-docker logs ownpilot-db
-
-# Restart container
-docker restart ownpilot-db
-```
-
-### pnpm Install Failed
-
-Close VS Code (locks native .node modules on Windows) and retry:
-
-```bash
-pnpm install
-```
-
-### Node.js Version Too Old
-
-```bash
-# Check version
-node --version
-
-# Update via nvm (recommended)
-nvm install 22
-nvm use 22
-
-# Or reinstall from nodejs.org
-```
-
----
-
-## Additional Resources
-
-- [Architecture Overview](docs/ARCHITECTURE.md)
-- [Database Schema](docs/DATABASE.md)
-- [API Reference](docs/API.md)
-- [Deployment Guide](docs/DEPLOYMENT.md)
-- [Contributing Guide](CONTRIBUTING.md)
+**`pnpm install` fails on Windows.** An open editor can lock files in `node_modules`. Close it and try again.

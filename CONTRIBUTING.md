@@ -4,29 +4,7 @@ Thank you for your interest in contributing to OwnPilot! This document provides 
 
 ## Development Setup
 
-### Prerequisites
-
-- **Node.js** >= 22.0.0
-- **pnpm** >= 10.0.0
-- **PostgreSQL** 16+ (via Docker recommended: `docker compose --profile postgres up -d`)
-- **Docker** (optional, for sandbox code execution)
-
-### Getting Started
-
-```bash
-# Clone and run interactive setup (recommended)
-git clone https://github.com/ownpilot/ownpilot.git
-cd ownpilot
-./setup.sh   # Linux/macOS
-# or
-.\setup.ps1  # Windows PowerShell
-
-# Or manually:
-pnpm install
-cp .env.example .env
-# Edit .env with your PostgreSQL connection details
-pnpm dev
-```
+See [From source](SETUP.md#from-source) in the setup guide.
 
 ## Coding Standards
 
@@ -34,9 +12,9 @@ pnpm dev
 
 - **Language**: All code, comments, commit messages, and documentation must be in **English**.
 - **TypeScript**: Strict mode enabled. Use proper types — avoid `any`.
-- **Formatting**: Prettier 3.8 — run `pnpm format` before committing.
+- **Formatting**: Prettier — run `pnpm format` before committing.
 - **Linting**: ESLint 10 flat config — run `pnpm lint` before committing.
-- **Pre-commit hooks**: Husky runs lint + typecheck automatically.
+- **Pre-commit hooks**: Husky runs ESLint and Prettier on the files of the commit. Types and tests are checked in CI.
 
 ### Key Patterns
 
@@ -57,14 +35,7 @@ pnpm dev
 
 ## Testing
 
-We use **Vitest 4.x** across all packages. The test suite contains **~550 test files** with **~26,500 tests**.
-
-| Package   | Test Files | Tests   |
-| --------- | ---------- | ------- |
-| `gateway` | ~310       | 16,200+ |
-| `core`    | ~175       | 9,700+  |
-| `ui`      | ~35        | 140+    |
-| `cli`     | ~10        | 340+    |
+We use **Vitest** in all packages.
 
 ### Running Tests
 
@@ -84,6 +55,12 @@ pnpm --filter @ownpilot/core test
 - Mock external dependencies — never call real APIs in tests.
 - Clear module-level caches in `beforeEach` to avoid test pollution.
 - Use `vi.mock()` with `importOriginal` when you need to preserve some exports.
+
+## Documentation
+
+`docs/TOOLS.md`, `docs/API_ROUTES.md` and `docs/DATABASE.md` are written from the code. After a change of a tool, a route or a table run `pnpm docs:reference`, or a test fails. The text above their lists is in `docs/intro/`.
+
+Do not write down what the code says better: numbers of tests or pages, lists of models, prices, versions of packages.
 
 ## Pull Request Process
 
@@ -127,6 +104,19 @@ feat: Add webhook trigger support
 fix: Resolve memory leak in embedding queue
 test: Add unit tests for approval manager TTL
 docs: Update deployment instructions for Docker
+```
+
+## Releases
+
+For maintainers. A tag `v*` starts `.github/workflows/release.yml`, which runs all checks again, publishes the image and creates the release on GitHub.
+
+```bash
+pnpm version:minor      # or version:patch: sets the version of all packages
+# In CHANGELOG.md, give the entry [Unreleased] the new version and the date
+pnpm release:verify     # changelog, audit, build, types, lint, tests
+pnpm release:notes      # shows the text of the release
+pnpm release:tag        # creates the tag
+pnpm release:publish    # pushes the branch and the tag
 ```
 
 ## Reporting Issues

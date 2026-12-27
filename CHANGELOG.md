@@ -32,6 +32,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The assistant asks before it does something with consequences, and goes on when you say yes.** The web chat shows a window and Telegram two buttons, with everything that would run. So far such an action, like sending an email or deleting a file, was only refused. On other channels, in scheduled tasks and in Pulse nobody can be asked, so it is still refused there.
 - It asks now as well before it changes a setting, switches an extension on or off, installs an npm package or runs an npm script, or opens an issue or a pull request on GitHub.
 
+- The README and the documents are new and much shorter. The lists of tools, endpoints and tables are written from the code, so they are complete and stay right. Older reports and descriptions are in `docs/archive`.
+
 ### Fixed
 
 - A tool that you have blocked stays blocked also when it is a command line tool with a policy of its own.

@@ -98,16 +98,6 @@ for (const file of workspacePackageFiles()) {
   }
 }
 
-const archPath = join(root, 'docs', 'ARCHITECTURE.md');
-if (existsSync(archPath)) {
-  const next = readFileSync(archPath, 'utf8').replace(
-    /\*\*Version:\*\* .+/,
-    `**Version:** ${newVersion}`
-  );
-  writeFileSync(archPath, next);
-  console.log('+ docs/ARCHITECTURE.md');
-}
-
 for (const file of ['start.sh', 'start.ps1']) {
   const path = join(root, file);
   if (!existsSync(path)) {

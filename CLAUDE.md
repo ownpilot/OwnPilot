@@ -25,6 +25,7 @@ packages/
 - **Asking the user**: `decideToolCall()` in `services/permission/ask.ts` decides about a tool call in a chat, and asks where somebody is there (web stream, or `askPerson` in the context of the bus). What needs a yes is in `CONFIRMED_AS` (`autonomy/risk.ts`) and `confirmationRequired`
 - **Tools for extensions**: `services/extension/permissions.ts` lists what `utils.callTool()` may reach; a tool that is not listed is closed. The tables come from `db/schema/*.ts` only, and `columns.test.ts` compares them with every `INSERT`
 - **Secrets in the database**: a secret setting goes into `SECRET_KEYS` (`db/repositories/settings/index.ts`), a secret column into `COLUMNS` (`db/secret-columns.ts`), and is read and written with the helpers there
+- **Documentation**: `docs/TOOLS.md`, `docs/API_ROUTES.md` and `docs/DATABASE.md` are written from the code by `docs-reference.test.ts`: after a change of a tool, a route or a table run `pnpm docs:reference`. The text above their lists is in `docs/intro/`. The other documents hold no numbers, versions or model names that the code knows better; `docs/archive/` is not kept up to date
 - **Error codes**: `ERROR_CODES` constants in `packages/gateway/src/routes/helpers.ts`
 - **Pagination**: `parsePagination(c)` and `paginatedResponse(c, items, total, page, limit)` helpers
 - **Event system**: EventBus, HookBus, ScopedBus in `packages/core/src/events/`
