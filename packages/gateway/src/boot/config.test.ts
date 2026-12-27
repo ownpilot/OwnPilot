@@ -1,10 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const mockSettingsGet = vi.hoisted(() => vi.fn());
+const mockIsUnreadable = vi.hoisted(() => vi.fn(() => false));
 
 vi.mock('../db/repositories/settings/index.js', () => ({
   settingsRepo: {
     get: mockSettingsGet,
+    isUnreadable: mockIsUnreadable,
   },
 }));
 
@@ -28,6 +30,13 @@ describe('boot/config loadConfig', () => {
 
     process.env.API_KEYS = ' , , ';
     expect(loadConfig().auth?.apiKeys).toBeUndefined();
+  });
+
+  it('does not take older keys from the environment when those of the database are unreadable', () => {
+    process.env.API_KEYS = 'env-key';
+    mockIsUnreadable.mockReturnValue(true);
+    expect(loadConfig().auth).toMatchObject({ type: 'api-key', apiKeys: undefined });
+    mockIsUnreadable.mockReturnValue(false);
   });
 
   it('starts when the database has a null for the keys', () => {

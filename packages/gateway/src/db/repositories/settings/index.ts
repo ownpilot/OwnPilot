@@ -11,6 +11,7 @@ import {
   encryptJsonData,
   isDataEncryptionEnabled,
   isEncryptedEnvelope,
+  isEncryptionTakenBack,
   setForeignEncryptionKey,
 } from '../../data-encryption.js';
 
@@ -166,6 +167,7 @@ export class SettingsRepository extends BaseRepository {
    */
   async delete(key: string): Promise<boolean> {
     const result = await this.execute('DELETE FROM settings WHERE key = $1', [key]);
+    unreadable.delete(key);
     settingsCache.delete(key);
     return result.changes > 0;
   }
@@ -204,6 +206,7 @@ export class SettingsRepository extends BaseRepository {
     setForeignEncryptionKey(false);
     const rows = await this.query<SettingRow>('SELECT * FROM settings');
     const encrypt = isDataEncryptionEnabled();
+    if (!encrypt && !isEncryptionTakenBack()) return;
     let changed = 0;
     for (const row of rows.filter(({ key }) => SECRET_KEYS.test(key))) {
       const parsed = safeParseJSON(row.value);
@@ -233,6 +236,11 @@ export class SettingsRepository extends BaseRepository {
        ON CONFLICT(key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at`,
       [KEY_CHECK, JSON.stringify(encryptJsonData({ value: true }))]
     );
+  }
+
+  /** There is a secret, but it belongs to another encryption key. That is not the same as none. */
+  isUnreadable(key: string): boolean {
+    return unreadable.has(key);
   }
 
   /**

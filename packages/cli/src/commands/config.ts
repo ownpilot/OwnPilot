@@ -152,7 +152,7 @@ function listKnownKeys(): string {
   return `  API keys: ${apiKeys}\n  Other:    ${others}`;
 }
 
-function refuseUnknownKey(key: string, action: 'set' | 'delete'): never {
+function refuseUnknownKey(key: string, action: 'set' | 'delete' | 'show'): never {
   console.error(`\nError: "${key}" is not a recognized configuration key.`);
   console.error(`Refusing to ${action} arbitrary keys in the settings table.`);
   console.error('Known keys:');
@@ -211,7 +211,8 @@ export async function configGet(options: ConfigGetOptions): Promise<void> {
 
   await openSettings();
 
-  const { dbKey, isSensitive } = parseKey(key);
+  const { dbKey, isSensitive, isKnown } = parseKey(key);
+  if (!isKnown) refuseUnknownKey(key, 'show');
   const value = await settingsRepo.get<string>(dbKey);
 
   if (value) {
@@ -244,9 +245,8 @@ export async function configDelete(options: ConfigDeleteOptions): Promise<void> 
   }
   const { dbKey, isApiKey } = parsed;
 
-  if (await settingsRepo.has(dbKey)) {
-    await settingsRepo.delete(dbKey);
-
+  // Not has(): a secret of another encryption key counts as not set, and must go as well.
+  if (await settingsRepo.delete(dbKey)) {
     // For API keys, also remove from environment
     if (isApiKey) {
       const provider = dbKey.replace(API_KEY_PREFIX, '');

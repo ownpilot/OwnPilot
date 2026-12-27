@@ -55,8 +55,12 @@ export function loadConfig(): Partial<GatewayConfig> {
       .filter(Boolean);
     return keys.length > 0 ? keys : undefined;
   };
-  const apiKeys = parseKeys(dbApiKeys) ?? parseKeys(process.env.API_KEYS);
-  const jwtSecret = dbJwtSecret ?? process.env.JWT_SECRET;
+  // Keys that cannot be decrypted do not give way to older ones in the environment.
+  const fromEnv = (key: string, value: string | undefined) =>
+    settingsRepo.isUnreadable(key) ? undefined : value;
+  const apiKeys =
+    parseKeys(dbApiKeys) ?? parseKeys(fromEnv(GATEWAY_API_KEYS_KEY, process.env.API_KEYS));
+  const jwtSecret = dbJwtSecret ?? fromEnv(GATEWAY_JWT_SECRET_KEY, process.env.JWT_SECRET);
 
   // Rate limit settings from database or ENV
   const dbRateLimitWindow = settingsRepo.get<number>(GATEWAY_RATE_LIMIT_WINDOW_KEY);

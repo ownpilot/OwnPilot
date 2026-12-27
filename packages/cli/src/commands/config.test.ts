@@ -544,17 +544,13 @@ describe('Config CLI Commands', () => {
       expect(logOutput(logSpy)).toContain('200');
     });
 
-    it('shows full value for unknown keys', async () => {
-      mockSettingsRepo.get.mockResolvedValueOnce('my-plain-value');
-      await configGet({ key: 'unknown_key' });
-      expect(logOutput(logSpy)).toContain('my-plain-value');
-    });
-
-    it('shows "(not set)" for unknown keys with no DB entry', async () => {
-      mockSettingsRepo.get.mockResolvedValueOnce(null);
-      await configGet({ key: 'unknown_key' });
-      expect(logOutput(logSpy)).toContain('(not set)');
-    });
+    it.each(['unknown_key', 'api_key:openai', 'ui_password_hash'])(
+      'does not show %s',
+      async (key) => {
+        await expect(configGet({ key })).rejects.toThrow('process.exit');
+        expect(mockSettingsRepo.get).not.toHaveBeenCalled();
+      }
+    );
 
     it('includes the key name in the output line', async () => {
       mockSettingsRepo.get.mockResolvedValueOnce('val');
@@ -568,65 +564,53 @@ describe('Config CLI Commands', () => {
   // ==========================================================================
 
   describe('configDelete()', () => {
-    it('initializes the database adapter before checking existence', async () => {
-      mockSettingsRepo.has.mockResolvedValueOnce(true);
+    it('initializes the database adapter before deleting', async () => {
+      mockSettingsRepo.delete.mockResolvedValueOnce(true);
       await configDelete({ key: 'openai-api-key' });
       expect(mockInitializeAdapter).toHaveBeenCalledOnce();
     });
 
-    it('checks settingsRepo.has with the correct dbKey before deleting', async () => {
-      mockSettingsRepo.has.mockResolvedValueOnce(true);
-      await configDelete({ key: 'openai-api-key' });
-      expect(mockSettingsRepo.has).toHaveBeenCalledWith('api_key:openai');
-    });
-
     it('deletes from DB when key exists', async () => {
-      mockSettingsRepo.has.mockResolvedValueOnce(true);
+      mockSettingsRepo.delete.mockResolvedValueOnce(true);
       await configDelete({ key: 'openai-api-key' });
       expect(mockSettingsRepo.delete).toHaveBeenCalledWith('api_key:openai');
     });
 
-    it('does not call settingsRepo.delete when key does not exist', async () => {
-      mockSettingsRepo.has.mockResolvedValueOnce(false);
-      await configDelete({ key: 'openai-api-key' });
-      expect(mockSettingsRepo.delete).not.toHaveBeenCalled();
-    });
-
     it('shows "was not set" message when key does not exist', async () => {
-      mockSettingsRepo.has.mockResolvedValueOnce(false);
+      mockSettingsRepo.delete.mockResolvedValueOnce(false);
       await configDelete({ key: 'openai-api-key' });
       expect(logOutput(logSpy)).toContain('was not set');
     });
 
     it('includes the key name in the "was not set" message', async () => {
-      mockSettingsRepo.has.mockResolvedValueOnce(false);
+      mockSettingsRepo.delete.mockResolvedValueOnce(false);
       await configDelete({ key: 'openai-api-key' });
       expect(logOutput(logSpy)).toContain('openai-api-key');
     });
 
     it('removes OPENAI_API_KEY from process.env when deleting openai-api-key', async () => {
       process.env['OPENAI_API_KEY'] = 'existing-key';
-      mockSettingsRepo.has.mockResolvedValueOnce(true);
+      mockSettingsRepo.delete.mockResolvedValueOnce(true);
       await configDelete({ key: 'openai-api-key' });
       expect(process.env['OPENAI_API_KEY']).toBeUndefined();
     });
 
     it('removes ANTHROPIC_API_KEY from process.env when deleting anthropic-api-key', async () => {
       process.env['ANTHROPIC_API_KEY'] = 'existing-ant';
-      mockSettingsRepo.has.mockResolvedValueOnce(true);
+      mockSettingsRepo.delete.mockResolvedValueOnce(true);
       await configDelete({ key: 'anthropic-api-key' });
       expect(process.env['ANTHROPIC_API_KEY']).toBeUndefined();
     });
 
     it('removes GROQ_API_KEY from process.env when deleting groq-api-key', async () => {
       process.env['GROQ_API_KEY'] = 'groq-existing';
-      mockSettingsRepo.has.mockResolvedValueOnce(true);
+      mockSettingsRepo.delete.mockResolvedValueOnce(true);
       await configDelete({ key: 'groq-api-key' });
       expect(process.env['GROQ_API_KEY']).toBeUndefined();
     });
 
     it('does not touch process.env for non-API-key settings', async () => {
-      mockSettingsRepo.has.mockResolvedValueOnce(true);
+      mockSettingsRepo.delete.mockResolvedValueOnce(true);
       await configDelete({ key: 'default_ai_provider' });
       // None of the API key env vars should be touched
       for (const k of TRACKED_ENV_VARS) {
@@ -635,38 +619,29 @@ describe('Config CLI Commands', () => {
     });
 
     it('logs success message after deleting', async () => {
-      mockSettingsRepo.has.mockResolvedValueOnce(true);
+      mockSettingsRepo.delete.mockResolvedValueOnce(true);
       await configDelete({ key: 'openai-api-key' });
       expect(logOutput(logSpy)).toContain('openai-api-key');
     });
 
     it('deletes from DB using the correct dbKey for a non-API setting', async () => {
-      mockSettingsRepo.has.mockResolvedValueOnce(true);
+      mockSettingsRepo.delete.mockResolvedValueOnce(true);
       await configDelete({ key: 'default_ai_model' });
       expect(mockSettingsRepo.delete).toHaveBeenCalledWith('default_ai_model');
     });
 
     it('deletes from DB using the correct dbKey for gateway_jwt_secret', async () => {
-      mockSettingsRepo.has.mockResolvedValueOnce(true);
+      mockSettingsRepo.delete.mockResolvedValueOnce(true);
       await configDelete({ key: 'gateway_jwt_secret' });
-      expect(mockSettingsRepo.has).toHaveBeenCalledWith('gateway_jwt_secret');
       expect(mockSettingsRepo.delete).toHaveBeenCalledWith('gateway_jwt_secret');
     });
 
     it('refuses to delete unknown keys (fail-closed)', async () => {
-      // No has mock queued — configDelete must exit before reaching has().
       await expect(configDelete({ key: 'custom_key' })).rejects.toThrow('process.exit');
-      expect(mockSettingsRepo.has).not.toHaveBeenCalled();
       expect(mockSettingsRepo.delete).not.toHaveBeenCalled();
     });
 
-    it('propagates errors from settingsRepo.has', async () => {
-      mockSettingsRepo.has.mockRejectedValueOnce(new Error('DB read error'));
-      await expect(configDelete({ key: 'openai-api-key' })).rejects.toThrow('DB read error');
-    });
-
     it('propagates errors from settingsRepo.delete', async () => {
-      mockSettingsRepo.has.mockResolvedValueOnce(true);
       mockSettingsRepo.delete.mockRejectedValueOnce(new Error('DB delete error'));
       await expect(configDelete({ key: 'openai-api-key' })).rejects.toThrow('DB delete error');
     });

@@ -25,6 +25,14 @@ export async function resolveGatewayAuth(): Promise<NonNullable<GatewayConfig['a
   const envType = process.env.AUTH_TYPE === 'none' ? undefined : process.env.AUTH_TYPE;
   const chosen = (await settingsRepo.get<string>(GATEWAY_AUTH_TYPE_KEY)) ?? envType;
   if (chosen === 'none') return { type: 'none' };
+
+  // A key that cannot be decrypted is still a key: the API stays closed, and is not opened by an
+  // older one in the environment either. The web UI goes on asking for its password.
+  const lost = [GATEWAY_API_KEYS_KEY, GATEWAY_JWT_SECRET_KEY].some((key) =>
+    settingsRepo.isUnreadable(key)
+  );
+  if (lost) return { type: 'api-key', apiKeys: undefined };
+
   if (chosen === 'jwt') return { type: 'jwt', jwtSecret };
   if (chosen === 'api-key') return { type: 'api-key', apiKeys };
 

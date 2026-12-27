@@ -133,12 +133,17 @@ export function setForeignEncryptionKey(foreign: boolean): void {
   foreignKey = foreign;
 }
 
+/** The user switched encryption off, so what is encrypted becomes plain text again. */
+export function isEncryptionTakenBack(): boolean {
+  const flag = process.env.OWNPILOT_DISABLE_DATA_ENCRYPTION;
+  return flag === '1' || flag === 'true';
+}
+
 /**
  * Whether encrypt-on-write is enabled (default: yes).
  */
 export function isDataEncryptionEnabled(): boolean {
-  const flag = process.env.OWNPILOT_DISABLE_DATA_ENCRYPTION;
-  if (flag === '1' || flag === 'true') return false;
+  if (isEncryptionTakenBack()) return false;
   return Boolean(process.env.OWNPILOT_ENCRYPTION_KEY?.trim()) || isKeyFileKept();
 }
 

@@ -2,10 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const startGateway = vi.hoisted(() => vi.fn(async () => {}));
 const settings = vi.hoisted(() => new Map<string, unknown>());
+const unreadable = vi.hoisted(() => new Set<string>());
 
 vi.mock('@ownpilot/gateway/boot', () => ({ startGateway }));
 vi.mock('@ownpilot/gateway/db', () => ({
-  settingsRepo: { get: vi.fn(async (key: string) => settings.get(key) ?? null) },
+  settingsRepo: {
+    get: vi.fn(async (key: string) => settings.get(key) ?? null),
+    isUnreadable: (key: string) => unreadable.has(key),
+  },
 }));
 
 import { startServer } from './server.js';
@@ -13,6 +17,7 @@ import { startServer } from './server.js';
 describe('startServer', () => {
   beforeEach(() => {
     settings.clear();
+    unreadable.clear();
     startGateway.mockClear();
     for (const name of ['API_KEYS', 'JWT_SECRET', 'AUTH_TYPE', 'HOST', 'NODE_ENV'])
       vi.stubEnv(name, undefined);
@@ -45,6 +50,19 @@ describe('startServer', () => {
       auth: { type: 'api-key', apiKeys: ['key1', 'key2'] },
     });
   });
+
+  it.each(['gateway_api_keys', 'gateway_jwt_secret'])(
+    'stays closed when %s cannot be decrypted, also with an older key in the environment',
+    async (key) => {
+      unreadable.add(key);
+      vi.stubEnv('API_KEYS', 'old');
+      vi.stubEnv('JWT_SECRET', 'old');
+      await startServer({ port: '3000' });
+      expect(startGateway).toHaveBeenCalledWith(
+        expect.objectContaining({ auth: { type: 'api-key', apiKeys: undefined } })
+      );
+    }
+  );
 
   it('uses the host that was asked for', async () => {
     await startServer({ port: '3000', host: '0.0.0.0' });

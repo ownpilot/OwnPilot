@@ -110,6 +110,8 @@ describe('secrets in the settings', () => {
     const cli = await start();
     expect(cli.get('api_key:openai')).toBeNull();
     expect(await cli.has('api_key:openai')).toBe(false);
+    expect(cli.isUnreadable('api_key:openai')).toBe(true);
+    expect(cli.isUnreadable('api_key:anthropic')).toBe(false);
     await expect(cli.set('api_key:openai', 'sk-2')).rejects.toThrow('another encryption key');
     expect(cli.get('api_key:openai')).toBeNull();
     await cli.set('default_ai_model', 'm');
