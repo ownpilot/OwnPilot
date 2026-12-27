@@ -265,7 +265,6 @@ A parameter with `?` can be left out.
 | `create_directory` | Create an empty directory at the given path. | `path` |  |
 | `create_folder` | Create a folder (directory) in the workspace. | `path` |  |
 | `delete_file` | Delete a file or directory. | `path`, `recursive`? | asks |
-| `download_file` | Download a file from a URL and save it locally. | `url`, `path`, `overwrite`? |  |
 | `edit_file` | Replace `oldText` with `newText` in a file in-place. | `path`, `oldText`, `newText`, `replaceAll`? |  |
 | `get_file_info` | Get detailed information about a file or directory. | `path` |  |
 | `list_directory` | List files and directories in a path. | `path`, `recursive`?, `pattern`?, `includeHidden`? |  |
@@ -488,6 +487,7 @@ A parameter with `?` can be left out.
 
 | Tool | What it does | Parameters | In the chat |
 | --- | --- | --- | --- |
+| `download_file` | Download a file from a URL and save it locally. | `url`, `path`, `overwrite`? |  |
 | `fetch_web_page` | Fetch a web page and extract its content, metadata, and links | `url`, `extractText`?, `extractLinks`?, `extractMetadata`?, `includeRawHtml`? |  |
 | `search_web` | Search the web using DuckDuckGo. | `query`, `maxResults`?, `region`? |  |
 

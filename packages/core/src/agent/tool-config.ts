@@ -62,7 +62,6 @@ export const TOOL_GROUPS: Record<string, ToolGroupConfig> = {
       'copy_file',
       'move_file',
       'delete_file',
-      'download_file',
       'get_file_info',
       'list_directory',
       'create_directory',
@@ -271,14 +270,14 @@ export const TOOL_GROUPS: Record<string, ToolGroupConfig> = {
     ],
   },
 
-  // Part of webFetch as well: whoever enabled that group keeps both tools, and
+  // Part of webFetch as well: whoever enabled that group keeps its tools, and
   // search can be on without the tools that send requests of any kind.
   webSearch: {
     id: 'webSearch',
     name: 'Web Search',
-    description: 'Search the web and read pages',
+    description: 'Search the web, read pages and download files',
     defaultEnabled: true,
-    tools: ['search_web', 'fetch_web_page'],
+    tools: ['search_web', 'fetch_web_page', 'download_file'],
   },
 
   webFetch: {
@@ -286,7 +285,7 @@ export const TOOL_GROUPS: Record<string, ToolGroupConfig> = {
     name: 'Web & API',
     description: 'Everything in Web Search, plus HTTP requests and API calls to any site',
     defaultEnabled: false,
-    tools: ['http_request', 'fetch_web_page', 'search_web', 'call_json_api'],
+    tools: ['http_request', 'fetch_web_page', 'search_web', 'call_json_api', 'download_file'],
   },
 
   media: {

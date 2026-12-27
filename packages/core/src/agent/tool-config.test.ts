@@ -61,6 +61,12 @@ describe('TOOL_GROUPS', () => {
     expect(tools.filter((name) => getGroupsForTool(name).length === 0)).toEqual([]);
   });
 
+  it('has nothing that reaches the web in a group that is always on', () => {
+    for (const name of ['download_file', 'fetch_web_page', 'search_web', 'http_request']) {
+      expect(getGroupsForTool(name).some((group) => group.alwaysOn)).toBe(false);
+    }
+  });
+
   it('has exactly 15 groups', () => {
     expect(groupIds.length).toBe(15);
   });
