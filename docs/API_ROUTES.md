@@ -43,14 +43,7 @@ The codes are in `ERROR_CODES` (`packages/gateway/src/routes/helpers.ts`). `POST
 
 ## agent-command
 
-- `GET /api/v1/agent-command/activity`
-- `GET /api/v1/agent-command/analytics`
-- `POST /api/v1/agent-command/command`
-- `POST /api/v1/agent-command/execute`
-- `POST /api/v1/agent-command/mission`
 - `GET /api/v1/agent-command/overview`
-- `GET /api/v1/agent-command/status`
-- `POST /api/v1/agent-command/tools/batch-update`
 
 ## agent-messages
 
@@ -142,27 +135,6 @@ The codes are in `ERROR_CODES` (`packages/gateway/src/routes/helpers.ts`). `POST
 - `GET /api/v1/bookmarks/categories`
 - `GET /api/v1/bookmarks/favorites`
 - `GET /api/v1/bookmarks/recent`
-
-## bridges
-
-- `GET /api/v1/bridges`
-- `POST /api/v1/bridges`
-- `DELETE /api/v1/bridges/:id`
-- `GET /api/v1/bridges/:id`
-- `PATCH /api/v1/bridges/:id`
-
-## browser
-
-- `POST /api/v1/browser/action`
-- `GET /api/v1/browser/config`
-- `POST /api/v1/browser/navigate`
-- `POST /api/v1/browser/screenshot`
-- `DELETE /api/v1/browser/session`
-- `GET /api/v1/browser/workflows`
-- `POST /api/v1/browser/workflows`
-- `DELETE /api/v1/browser/workflows/:id`
-- `GET /api/v1/browser/workflows/:id`
-- `PATCH /api/v1/browser/workflows/:id`
 
 ## calendar
 

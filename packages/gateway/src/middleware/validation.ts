@@ -12,7 +12,7 @@
  *                         pulse directives, tool execution
  *   data.ts             — custom data tables, workspaces (incl. file write +
  *                         code execute), profile
- *   integrations.ts     — bridges, browser, config-services, costs, crews,
+ *   integrations.ts     — config-services, costs, crews,
  *                         edge devices, local + remote providers, MCP, plugins,
  *                         settings, souls, voice
  *   common.ts           — `readBody` and `validateBody`
@@ -35,10 +35,6 @@ export {
   autonomyToolPermissionSchema,
   autonomyAssessSchema,
   autonomyApprovalRequestSchema,
-  agentCommandSchema,
-  agentMissionSchema,
-  agentExecuteSchema,
-  agentToolsBatchUpdateSchema,
   sendAgentMessageSchema,
 } from './schemas/agent.js';
 
@@ -107,11 +103,6 @@ export {
 } from './schemas/data.js';
 
 export {
-  createBridgeSchema,
-  updateBridgeSchema,
-  browserNavigateSchema,
-  browserActionSchema,
-  createBrowserWorkflowSchema,
   createConfigServiceSchema,
   updateConfigServiceSchema,
   createConfigEntrySchema,

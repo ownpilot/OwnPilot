@@ -57,26 +57,6 @@ export {
   hasChannelService,
 } from './service.js';
 
-// UCP (Universal Channel Protocol)
-export {
-  // Types
-  type UCPContentType,
-  type UCPButton,
-  type UCPFormField,
-  type UCPContent,
-  type UCPIdentity,
-  type UCPMetadata,
-  type UCPMessage,
-  type BridgeDirection,
-  type UCPBridgeConfig,
-
-  // Bridge
-  UCPBridgeManager,
-  isSafeRegexPattern,
-  type BridgeStore,
-  type BridgeSendFn,
-} from './ucp/index.js';
-
 // Notifications
 export {
   type Notification,

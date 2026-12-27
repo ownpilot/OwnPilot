@@ -30,7 +30,6 @@ import { getLog } from '../services/log.js';
 import { autoClaimOwnership, claimOwnership, getOwnerUserId } from '../services/pairing-service.js';
 import { getErrorMessage } from '../utils/common.js';
 import { wsGateway } from '../ws/server.js';
-import { bridgeIncomingMessage } from './bridge-runtime.js';
 import { createChannelConversation, processViaBus } from './channel-ai-routing.js';
 import { InboundFloodGuard } from './flood-guard.js';
 
@@ -331,10 +330,6 @@ export class ChannelInbound {
         type: 'info',
         message: `New message from ${message.sender.displayName} on ${message.platform}`,
         action: 'channel:message',
-      });
-      // To the bridged channels, best effort: it must not hold up the answer.
-      void bridgeIncomingMessage(message).catch((err) => {
-        log.debug('Bridge forwarding error', { error: err });
       });
 
       const session = await this.openSession(message, channelUserId);

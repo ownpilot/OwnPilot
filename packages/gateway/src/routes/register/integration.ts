@@ -2,7 +2,7 @@
  * Integration Domain Route Registration
  *
  * Mounts all integration-related routes: channels, composio,
- * MCP, coding agents, CLI tools, browser, voice, edge, bridges,
+ * MCP, coding agents, CLI tools, voice, edge,
  * extensions, skills, and webhooks.
  */
 
@@ -17,10 +17,8 @@ import {
   cliProvidersRoutes,
   cliToolsRoutes,
   cliChatRoutes,
-  browserRoutes,
   voiceRoutes,
   edgeRoutes,
-  bridgeRoutes,
   extensionsRoutes,
   skillsRoutes,
   webhookRoutes,
@@ -36,9 +34,6 @@ export function registerIntegrationRoutes(app: Hono): void {
   // Channels
   app.route('/api/v1/channels', channelRoutes);
   app.route('/api/v1/channels/auth', channelAuthRoutes);
-
-  // Channel Bridges (UCP cross-channel bridging)
-  app.route('/api/v1/bridges', bridgeRoutes);
 
   // Composio (OAuth app integrations — Gmail, GitHub, Slack, etc.)
   app.route('/api/v1/composio', composioRoutes);
@@ -60,9 +55,6 @@ export function registerIntegrationRoutes(app: Hono): void {
 
   // CLI Chat Providers (use CLI subscriptions as chat providers)
   app.route('/api/v1/cli-chat', cliChatRoutes);
-
-  // Browser (headless browser automation)
-  app.route('/api/v1/browser', browserRoutes);
 
   // Voice (STT/TTS REST API)
   app.route('/api/v1/voice', voiceRoutes);

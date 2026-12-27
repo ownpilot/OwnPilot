@@ -64,10 +64,8 @@ import {
   cliProvidersRoutes,
   cliToolsRoutes,
   cliChatRoutes,
-  browserRoutes,
   voiceRoutes,
   edgeRoutes,
-  bridgeRoutes,
   extensionsRoutes,
   skillsRoutes,
   webhookRoutes,
@@ -182,9 +180,6 @@ export function registerV2Routes(app: Hono): void {
   app.route('/api/v2/channels', channelRoutes);
   app.route('/api/v2/channels/auth', channelAuthRoutes);
 
-  // Bridges
-  app.route('/api/v2/bridges', bridgeRoutes);
-
   // Composio
   app.route('/api/v2/composio', composioRoutes);
 
@@ -205,9 +200,6 @@ export function registerV2Routes(app: Hono): void {
 
   // CLI Chat
   app.route('/api/v2/cli-chat', cliChatRoutes);
-
-  // Browser
-  app.route('/api/v2/browser', browserRoutes);
 
   // Voice
   app.route('/api/v2/voice', voiceRoutes);

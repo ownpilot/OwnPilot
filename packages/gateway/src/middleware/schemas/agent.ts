@@ -7,8 +7,6 @@
  *  - autonomy policy + caps  (autonomyConfig/Level/Budget, pulseSettings)
  *  - autonomy decision flow  (autonomyDecision, approve/reject, assess,
  *                             approvalRequest, toolPermission)
- *  - command center          (agentCommand, agentMission,
- *                             agentExecute, agentToolsBatchUpdate)
  *  - inter-agent messaging   (sendAgentMessage)
  */
 
@@ -137,54 +135,6 @@ export const autonomyApprovalRequestSchema = z.object({
   description: z.string().min(1).max(5000),
   params: z.record(z.string(), z.unknown()).optional(),
   context: z.record(z.string(), z.unknown()).optional(),
-});
-
-// ─── Agent Command Center ────────────────────────────────────────
-
-const commandTargetSchema = z.object({
-  type: z.enum(['soul', 'crew']),
-  id: z.string().min(1).max(200),
-});
-
-export const agentCommandSchema = z.object({
-  targets: z.array(commandTargetSchema).min(1).max(100),
-  command: z.string().min(1).max(100),
-  params: z.record(z.string(), z.unknown()).optional(),
-  timeoutMs: z.number().int().positive().max(300000).optional(),
-});
-
-export const agentMissionSchema = z.object({
-  agentIds: z.array(z.string().max(200)).max(100).optional(),
-  crewIds: z.array(z.string().max(200)).max(50).optional(),
-  mission: z.string().min(1).max(5000),
-  priority: z.enum(['low', 'medium', 'high', 'critical']).optional(),
-  deadline: z.string().max(100).optional(),
-});
-
-const executeTargetSchema = z.object({
-  type: z.enum(['soul']),
-  id: z.string().min(1).max(200),
-  task: z
-    .string()
-    .max(5000)
-    .optional()
-    .refine((task) => task === undefined, {
-      message:
-        'Task overrides are not supported for scheduled profiles. For a one-shot task, create a single-shot claw with POST /claws.',
-    }),
-});
-
-export const agentExecuteSchema = z.object({
-  targets: z.array(executeTargetSchema).min(1).max(100),
-  parallel: z.boolean().optional(),
-});
-
-export const agentToolsBatchUpdateSchema = z.object({
-  agentIds: z.array(z.string().max(200)).min(1).max(100),
-  addAllowed: z.array(z.string().max(200)).max(200).optional(),
-  addBlocked: z.array(z.string().max(200)).max(200).optional(),
-  removeAllowed: z.array(z.string().max(200)).max(200).optional(),
-  removeBlocked: z.array(z.string().max(200)).max(200).optional(),
 });
 
 // ─── Agent Messages ──────────────────────────────────────────────

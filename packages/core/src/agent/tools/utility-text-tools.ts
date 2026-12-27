@@ -10,7 +10,7 @@
 
 import type { ToolDefinition, ToolExecutor, ToolExecutionResult } from '../types.js';
 import { getErrorMessage } from '../../services/error-utils.js';
-import { isSafeRegexPattern } from '../../channels/ucp/bridge.js';
+import { isSafeRegexPattern } from '../../utils/safe-regex.js';
 
 /**
  * Split text into words for the naming-convention transforms: separators are dropped, and
@@ -484,7 +484,7 @@ export const runRegexExecutor: ToolExecutor = async (args): Promise<ToolExecutio
       };
     }
 
-    // Same backtracking guard as search_files / the UCP bridge: also covers alternation forms
+    // Same backtracking guard as search_files: also covers alternation forms
     // such as (a|aa)+$ that the nested-quantifier test above does not see (checked after compiling so syntax errors keep their own message).
     if (!isSafeRegexPattern(pattern)) {
       return {

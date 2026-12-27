@@ -42,7 +42,6 @@ You are helping the user manage the Autonomous Agent Hub — OwnPilot's command 
 GET  /api/v1/souls           — List all agents with status
 POST /api/v1/souls           — Create a new agent
 GET  /api/v1/crews            — List all crews
-POST /api/v1/agent-command    — Send command to agent (start/stop/pause)
 GET  /api/v1/heartbeat-logs   — Recent heartbeat entries
 \`\`\``);
 

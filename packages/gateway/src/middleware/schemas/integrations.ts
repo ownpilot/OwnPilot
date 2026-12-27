@@ -2,8 +2,6 @@
  * Integration & infrastructure schemas — everything that wires the platform
  * to the outside world or to long-running identity:
  *
- *  - bridges               (updateBridge)
- *  - browser automation    (browserNavigate, browserAction, createBrowserWorkflow)
  *  - config services       (createConfigService)
  *  - costs                 (costEstimate, costBudget, costRecord)
  *  - crews                 (crewDeploy, crewMessage, crewDelegate, crewSync)
@@ -22,81 +20,6 @@
  */
 
 import { z } from 'zod';
-import { isSafeRegexPattern } from '@ownpilot/core/channels';
-
-// ─── Bridges ─────────────────────────────────────────────────────
-
-const bridgeDirectionEnum = z.enum(['source_to_target', 'target_to_source', 'both']);
-
-const validRegex = (val: string, ctx: z.RefinementCtx) => {
-  // Reject both un-compilable AND ReDoS-prone patterns. The bridge filter runs
-  // RegExp.test synchronously on attacker-influenceable inbound text, so a
-  // pattern with nested unbounded quantifiers (e.g. `(a+)+$`) could hang the
-  // event loop. isSafeRegexPattern covers the compile check too.
-  if (!isSafeRegexPattern(val)) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      message:
-        'Invalid or unsafe filter pattern (must be a valid regex without nested unbounded quantifiers)',
-    });
-  }
-};
-
-export const createBridgeSchema = z
-  .object({
-    sourceChannelId: z.string().min(1).max(200),
-    targetChannelId: z.string().min(1).max(200),
-    direction: bridgeDirectionEnum.optional(),
-    filterPattern: z.string().max(1000).superRefine(validRegex).optional(),
-    enabled: z.boolean().optional(),
-  })
-  .refine((v) => v.sourceChannelId !== v.targetChannelId, {
-    message: 'Cannot bridge a channel to itself',
-    path: ['targetChannelId'],
-  });
-
-export const updateBridgeSchema = z.object({
-  name: z.string().min(1).max(200).optional(),
-  sourceChannelId: z.string().max(200).optional(),
-  targetChannelId: z.string().max(200).optional(),
-  direction: bridgeDirectionEnum.optional(),
-  filterPattern: z.string().max(1000).superRefine(validRegex).optional(),
-  enabled: z.boolean().optional(),
-});
-
-// ─── Browser ─────────────────────────────────────────────────────
-
-export const browserNavigateSchema = z.object({
-  url: z.string().min(1).max(2048),
-});
-
-export const browserActionSchema = z.object({
-  type: z.enum(['click', 'type', 'scroll', 'select', 'wait', 'fill_form', 'extract']),
-  selector: z.string().max(2000).optional(),
-  text: z.string().max(50000).optional(),
-  direction: z.enum(['up', 'down', 'left', 'right']).optional(),
-  pixels: z.number().int().positive().max(10000).optional(),
-  value: z.string().max(5000).optional(),
-  fields: z.array(z.record(z.string(), z.unknown())).max(100).optional(),
-  dataSelectors: z.record(z.string(), z.unknown()).optional(),
-  timeout: z.number().int().positive().max(60000).optional(),
-});
-
-const browserWorkflowParameterSchema = z.object({
-  name: z.string().min(1).max(200),
-  type: z.string().min(1).max(100),
-  description: z.string().max(1000).optional(),
-});
-
-export const createBrowserWorkflowSchema = z.object({
-  name: z.string().min(1).max(200),
-  description: z.string().max(5000).optional(),
-  steps: z.array(z.record(z.string(), z.unknown())).min(1).max(100),
-  parameters: z
-    .union([z.array(browserWorkflowParameterSchema).max(100), z.record(z.string(), z.unknown())])
-    .optional(),
-  triggerId: z.string().max(200).optional(),
-});
 
 // ─── Config Services ─────────────────────────────────────────────
 

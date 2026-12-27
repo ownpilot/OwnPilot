@@ -43,6 +43,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A schedule trigger can run once at a time that you choose, in the form or by the chat: "tomorrow at three, look up the weather and tell me". It is switched off afterwards.
 - The answer to a scheduled prompt can come to you as a message, with **Send me the answer** in the form of the trigger. New triggers have it on. Triggers that you have already stay as they are: open one and switch it on if you want its answers.
 
+### Removed
+
+Parts that no page, no tool and no command used. Their tables stay in the database. If a program of yours calls one of these addresses, tell us in an issue.
+
+- The bridges that copied messages from one channel to another (`/api/v1/bridges`). They could only be made over the API.
+- The API for the browser and its stored workflows (`/api/v1/browser`). The browser tools of the assistant stay.
+- The commands of `/api/v1/agent-command`, except `overview`.
+
 ### Fixed
 
 - **Reminders arrive.** The time of a reminder for an event or a habit was stored, but nothing looked at it, and a task could not have one from the chat. Now you are told in the web interface and over your channel, once, also after a restart. "Remind me at six to call mom" makes such a task, and the forms of tasks and events have a field for it.

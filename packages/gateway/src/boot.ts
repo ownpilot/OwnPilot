@@ -47,7 +47,6 @@ import { createPulseServiceAdapter, getAutonomyEngine } from './autonomy/engine.
 import { loadConfig } from './boot/config.js';
 import { warnAboutExposure } from './boot/exposure.js';
 import { installShutdown } from './boot/shutdown.js';
-import { initChannelBridges } from './channels/bridge-runtime.js';
 import { createChannelServiceImpl } from './channels/service-impl.js';
 import { logActiveEscapeHatches } from './config/escape-hatches.js';
 import { assertBootConfig } from './config/validation.js';
@@ -301,7 +300,6 @@ async function startChannels(optional: Optional): Promise<void> {
 
   const channels = createChannelServiceImpl(await getDefaultPluginRegistry());
   setChannelService(channels);
-  await optional('Channel bridges', () => initChannelBridges(channels));
   // Not awaited: a slow channel must not hold up the server.
   void optional('Channel auto-connect', () => channels.autoConnectChannels());
 
