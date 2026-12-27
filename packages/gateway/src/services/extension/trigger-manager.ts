@@ -86,22 +86,25 @@ export async function activateExtensionTriggers(
  * is switched off. None is switched on: the user may have switched it off.
  */
 export async function setExtensionPermissions(id: string, permissions: string[]): Promise<void> {
-  const before = extensionsRepo.getById(id)?.grantedPermissions as SkillPermission[] | undefined;
-  const updated = await extensionsRepo.updatePermissions(id, permissions);
-  if (!updated) return;
-  const lost = (updated.manifest.triggers ?? [])
+  const extension = extensionsRepo.getById(id);
+  if (!extension) return;
+  const before = extension.grantedPermissions as SkillPermission[];
+  const lost = (extension.manifest.triggers ?? [])
     .filter(
       ({ action }) =>
         isAllowed(action, before) && !isAllowed(action, permissions as SkillPermission[])
     )
     .map((trigger) => `[Ext:${id}] ${trigger.name}`);
-  if (lost.length === 0) return;
-  const service = getTriggerService();
-  for (const trigger of await service.listTriggers(updated.userId)) {
-    if (trigger.enabled && lost.includes(trigger.name)) {
-      await service.updateTrigger(updated.userId, trigger.id, { enabled: false });
+  if (lost.length > 0) {
+    const service = getTriggerService();
+    for (const trigger of await service.listTriggers(extension.userId)) {
+      if (trigger.enabled && lost.includes(trigger.name)) {
+        await service.updateTrigger(extension.userId, trigger.id, { enabled: false });
+      }
     }
   }
+  // Last: when a step before fails, the same call can be made again.
+  await extensionsRepo.updatePermissions(id, permissions);
 }
 
 /**

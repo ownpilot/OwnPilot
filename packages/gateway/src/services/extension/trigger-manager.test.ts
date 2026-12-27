@@ -57,18 +57,27 @@ it('switches off only what ran because of a permission that is gone, and nothing
     tool('Note', 'add_note'),
     { name: 'Chat', action: { type: 'chat', payload: {} } },
   ];
-  const record = { userId: 'user-1', manifest: { id: 'ext-1', triggers } };
-  vi.mocked(extensionsRepo.updatePermissions).mockResolvedValue(record as never);
+  const manifest = { id: 'ext-1', triggers };
+  const record = { userId: 'user-1', manifest, grantedPermissions: ['tasks'] };
+  vi.mocked(extensionsRepo.getById).mockReturnValue(record as never);
   mockTriggerService.listTriggers.mockResolvedValue(
     triggers.map(({ name }) => ({ id: name, name: `[Ext:ext-1] ${name}`, enabled: true })) as never
   );
 
   await setExtensionPermissions('ext-1', ['tasks', 'notes']);
   expect(mockTriggerService.updateTrigger).not.toHaveBeenCalled();
+  expect(extensionsRepo.updatePermissions).toHaveBeenCalledWith('ext-1', ['tasks', 'notes']);
+
+  mockTriggerService.updateTrigger.mockRejectedValueOnce(new Error('database'));
+  await expect(setExtensionPermissions('ext-1', [])).rejects.toThrow('database');
+  expect(extensionsRepo.updatePermissions).toHaveBeenCalledOnce();
+
+  mockTriggerService.updateTrigger.mockClear();
   await setExtensionPermissions('ext-1', []);
   expect(mockTriggerService.updateTrigger.mock.calls).toEqual([
     ['user-1', 'Task', { enabled: false }],
   ]);
+  expect(extensionsRepo.updatePermissions).toHaveBeenLastCalledWith('ext-1', []);
   expect(mockTriggerService.createTrigger).not.toHaveBeenCalled();
 });
 
