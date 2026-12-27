@@ -112,6 +112,14 @@ describe('CodingAgentsPage', () => {
     expect(container.querySelectorAll('*').length).toBeGreaterThan(10);
   });
 
+  it('shows the sessions without tabs', async () => {
+    const container = render(<CodingAgentsPage />);
+    await flushAsyncUpdates();
+
+    expect(container.textContent).toContain('No sessions yet');
+    expect(container.textContent).not.toContain('Pipelines');
+  });
+
   it('does not crash when every request fails', async () => {
     mockListSessions.mockRejectedValue(new Error('boom'));
     mockStatus.mockRejectedValue(new Error('boom'));

@@ -30,6 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 **Before you update**
 
 - With Docker, set `TZ` in `.env` to your time zone, for example `TZ=Europe/Istanbul`, and take the new `docker-compose.yml`. Without it, reminders and schedules go by UTC.
+- A workflow, a trigger or a claw of yours that uses a tool of the Pomodoro timer, the Live Canvas, the edge devices or the pipelines of coding agents (`*_orchestration`) fails at that step now. Take the step out. See "Removed" below.
+- If you ran the MQTT broker with `--profile mqtt`: leave the profile out, and stop the old container with `docker stop ownpilot-mosquitto` if you do not need it. Its volumes stay.
 
 ### Changed
 
