@@ -350,9 +350,8 @@ webhookRoutes.post('/slack/events', async (c) => {
 /**
  * POST /webhooks/trigger/:triggerId
  *
- * Receives external webhook calls and fires the associated workflow trigger.
- * Validates HMAC-SHA256 signature via X-Webhook-Signature header if a secret is configured.
- * Payload is injected as workflow variables.
+ * Runs the action of a webhook trigger. The call needs a valid signature.
+ * A workflow gets the body as {{inputs.__webhook.body}}, and a prompt gets it as data.
  */
 webhookRoutes.post('/trigger/:triggerId', async (c) => {
   const triggerId = c.req.param('triggerId');
@@ -371,6 +370,7 @@ webhookRoutes.post('/trigger/:triggerId', async (c) => {
 
   // HMAC-SHA256 signature validation — fail-closed if trigger expects secret but none configured (AUTH-003)
   const config = trigger.config as WebhookConfig;
+  let body: unknown;
   if (config.secret) {
     const signature = c.req.header('x-webhook-signature');
     if (!signature) {
@@ -397,6 +397,11 @@ webhookRoutes.post('/trigger/:triggerId', async (c) => {
         403
       );
     }
+    try {
+      body = rawBody ? JSON.parse(rawBody) : undefined;
+    } catch {
+      body = rawBody;
+    }
     const signedPayload = `${timestamp}.${rawBody}`;
     const expected = createHmac('sha256', config.secret).update(signedPayload).digest('hex');
 
@@ -416,21 +421,17 @@ webhookRoutes.post('/trigger/:triggerId', async (c) => {
     );
   }
 
-  // Fire the workflow via the trigger's action
-  if (trigger.action?.type === 'workflow' && trigger.action.payload?.workflowId) {
-    const workflowId = trigger.action.payload.workflowId as string;
-    try {
-      const service = getWorkflowService();
-      // Fire-and-forget: execute in background, don't block the webhook response
-      // [SECURITY] trigger.userId is set at trigger creation time by the owning user.
-      // HMAC signature above guarantees the caller knows the trigger secret, which only
-      // the trigger owner should have — so we can trust trigger.userId here.
-      service
-        .executeWorkflow(workflowId, trigger.userId ?? 'default')
-        .catch((err: Error) => log.error(`Webhook workflow execution failed: ${err.message}`));
-    } catch (error) {
-      log.error(`Webhook trigger fire failed: ${getErrorMessage(error)}`);
-    }
+  // The signature proves that the caller knows the secret of the trigger.
+  const { getTriggerEngine } = await import('../triggers/index.js');
+  if (!getTriggerEngine().fireWebhook(trigger, body)) {
+    return apiError(
+      c,
+      {
+        code: ERROR_CODES.ALREADY_RUNNING,
+        message: 'The trigger still runs, or triggers are stopped. Try again later',
+      },
+      409
+    );
   }
 
   return apiResponse(c, { message: 'Webhook received', triggerId });

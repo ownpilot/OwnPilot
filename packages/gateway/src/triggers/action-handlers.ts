@@ -81,7 +81,7 @@ async function gatherConversationText(
 }
 
 /**
- * Wire the chat handler + built-in action handlers (workflow, run_heartbeat,
+ * Wire the chat handler + built-in action handlers (run_heartbeat,
  * profile_learn, memory_extract, memory_consolidate) onto the trigger engine.
  */
 export function registerTriggerActionHandlers(triggerEngine: TriggerEngine): void {
@@ -147,26 +147,6 @@ export function registerTriggerActionHandlers(triggerEngine: TriggerEngine): voi
       content: result.response.content,
       toolCalls: result.response.metadata?.toolCalls?.length ?? 0,
     };
-  });
-
-  // 'workflow' — run a workflow by id
-  triggerEngine.registerActionHandler('workflow', async (payload) => {
-    const { getWorkflowService } = await import('../services/workflow/index.js');
-    const workflowId = payload.workflowId as string;
-    if (!workflowId) return { success: false, error: 'Missing workflowId in payload' };
-    const service = getWorkflowService();
-    if (service.isRunning(workflowId)) return { success: false, error: 'Workflow already running' };
-    try {
-      const wfLog = await service.executeWorkflow(workflowId, 'default');
-      return {
-        success: wfLog.status === 'completed',
-        message: `Workflow ${wfLog.status}`,
-        data: { logId: wfLog.id, status: wfLog.status, durationMs: wfLog.durationMs },
-        error: wfLog.error ?? undefined,
-      };
-    } catch (err) {
-      return { success: false, error: getErrorMessage(err, 'Workflow execution failed') };
-    }
   });
 
   // 'run_heartbeat' — Soul Heartbeat Runner

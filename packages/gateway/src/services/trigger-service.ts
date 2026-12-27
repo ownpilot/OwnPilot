@@ -6,6 +6,7 @@
  * Complex scheduling/execution logic lives in TriggerEngine.
  */
 
+import { randomBytes } from 'node:crypto';
 import { getEventSystem } from '@ownpilot/core/events';
 import type { ITriggerService } from '@ownpilot/core/services';
 import type { TriggersRepository } from '../db/repositories/triggers.js';
@@ -17,6 +18,7 @@ import {
   type TriggerQuery,
   type CreateTriggerInput,
   type UpdateTriggerInput,
+  type WebhookConfig,
 } from '../db/repositories/triggers.js';
 
 // ============================================================================
@@ -30,6 +32,16 @@ interface TriggerStats {
   totalFires: number;
   firesThisWeek: number;
   successRate: number;
+}
+
+/** A webhook without a secret is refused, so each trigger has one, and keeps it. */
+function withWebhookSecret(
+  config: CreateTriggerInput['config'] | undefined,
+  before?: Trigger['config']
+): CreateTriggerInput['config'] {
+  const secretOf = (value: object | undefined) => (value as WebhookConfig | undefined)?.secret;
+  const secret = secretOf(config) || secretOf(before) || randomBytes(32).toString('hex');
+  return { ...config, secret };
 }
 
 // ============================================================================
@@ -50,7 +62,9 @@ export class TriggerService implements ITriggerService {
       throw new TriggerServiceError('Name is required', 'VALIDATION_ERROR');
     }
     const repo = this.getRepo(userId);
-    const trigger = await repo.create(input);
+    const trigger = await repo.create(
+      input.type === 'webhook' ? { ...input, config: withWebhookSecret(input.config) } : input
+    );
     getEventSystem().emit('resource.created', 'trigger-service', {
       resourceType: 'trigger',
       id: trigger.id,
@@ -74,7 +88,14 @@ export class TriggerService implements ITriggerService {
     input: UpdateTriggerInput
   ): Promise<Trigger | null> {
     const repo = this.getRepo(userId);
-    const updated = await repo.update(id, input);
+    let changes = input;
+    if (input.config) {
+      const before = await repo.get(id);
+      if (before?.type === 'webhook') {
+        changes = { ...input, config: withWebhookSecret(input.config, before.config) };
+      }
+    }
+    const updated = await repo.update(id, changes);
     if (updated) {
       getEventSystem().emit('resource.updated', 'trigger-service', {
         resourceType: 'trigger',

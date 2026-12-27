@@ -35,6 +35,10 @@ OwnPilot implements multiple layers of security:
 - A tool that you put into a trigger or a workflow yourself runs without a question. Only code execution and command line tools are refused there when their own permission is to ask. Claws and souls have limits of their own
 - A tool that you block under Autonomy is refused without a question
 
+### Data from outside
+
+- What a webhook trigger with a prompt receives goes to the model, marked as data. A caller needs the secret of the trigger. The model can still be misled by such text, as by a web page or an email: actions with consequences are refused there, but it can read and write your notes, files in the workspace and memories. Give the secret only to programs that you trust
+
 ### Code Execution Sandbox
 
 - Off until you allow it, for each language on its own
@@ -44,6 +48,7 @@ OwnPilot implements multiple layers of security:
 ### Encryption & Privacy
 
 - API keys and logins of providers, the keys of the gateway, service settings in the Config Center, and the environment and headers of MCP servers are stored **AES-256-GCM** encrypted. The key is in `credentials/data-encryption.key` of the data directory, or in `OWNPILOT_ENCRYPTION_KEY`
+- The secrets of webhook triggers are encrypted as well
 - Everything else is plain text in your database, including memories, conversations, and secrets that you write into a workflow, a trigger, or the settings of a plugin or an extension
 - A container without a volume for its data directory cannot keep the key, so it stores secrets as plain text and warns in the log
 - **PII detection** in the browser tool warns when a form is filled with personal data (SSN, credit cards, emails, phone numbers, etc.)

@@ -5,6 +5,7 @@
  * Supports scheduled, event-based, condition-based, and webhook triggers.
  */
 
+import { openText, sealText } from '../secret-columns.js';
 import { BaseRepository, parseJsonField, parseJsonFieldNullable } from './base.js';
 import { buildUpdateStatement } from './query-helpers.js';
 import { generateId } from '@ownpilot/core/services';
@@ -163,6 +164,18 @@ interface HistoryRow {
 // Repository
 // ============================================================================
 
+/** The secret of a webhook is encrypted in the database. */
+function storedConfig(config: TriggerConfig): string {
+  const { secret } = config as WebhookConfig;
+  return JSON.stringify(secret ? { ...config, secret: sealText(secret) } : config);
+}
+
+function readConfig(row: TriggerRow): TriggerConfig {
+  const config = parseJsonField<WebhookConfig>(row.config, {});
+  if (typeof config.secret !== 'string') return config;
+  return { ...config, secret: openText(config.secret, `The secret of trigger ${row.id}`) };
+}
+
 export class TriggersRepository extends BaseRepository {
   private userId: string;
 
@@ -203,7 +216,7 @@ export class TriggersRepository extends BaseRepository {
         input.name,
         input.description ?? null,
         input.type,
-        JSON.stringify(input.config),
+        storedConfig(input.config),
         JSON.stringify(input.action),
         input.enabled !== false,
         input.priority ?? 5,
@@ -267,7 +280,7 @@ export class TriggersRepository extends BaseRepository {
       { column: 'description', value: input.description },
       {
         column: 'config',
-        value: input.config !== undefined ? JSON.stringify(input.config) : undefined,
+        value: input.config !== undefined ? storedConfig(input.config) : undefined,
       },
       {
         column: 'action',
@@ -726,7 +739,7 @@ export class TriggersRepository extends BaseRepository {
       name: row.name,
       description: row.description,
       type: row.type,
-      config: parseJsonField(row.config, {}),
+      config: readConfig(row),
       action: parseJsonField<TriggerAction>(row.action, { type: 'chat', payload: {} }),
       enabled: row.enabled,
       priority: row.priority,

@@ -226,6 +226,25 @@ describe('Trigger Tools', () => {
     });
   });
 
+  it('create_trigger: says where a webhook is called, but not the secret', async () => {
+    mockTriggerService.createTrigger.mockResolvedValue({
+      id: 'trg-9',
+      name: 'Orders',
+      type: 'webhook',
+      enabled: true,
+      nextFire: null,
+      config: { secret: 'the-secret' },
+    });
+    const { result } = await executeTriggerTool('create_trigger', {
+      name: 'Orders',
+      type: 'webhook',
+      action_type: 'chat',
+      action_payload: { prompt: 'x' },
+    });
+    expect(JSON.stringify(result)).toContain('POST /webhooks/trigger/trg-9');
+    expect(JSON.stringify(result)).not.toContain('the-secret');
+  });
+
   // ========================================================================
   // list_triggers
   // ========================================================================

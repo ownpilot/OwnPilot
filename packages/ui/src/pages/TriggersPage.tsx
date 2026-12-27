@@ -945,9 +945,7 @@ function TriggerItem({
           {trigger.type === 'condition' && trigger.config.condition && (
             <span>Condition: {trigger.config.condition}</span>
           )}
-          {trigger.type === 'webhook' && trigger.config.webhookPath && (
-            <span>Path: {trigger.config.webhookPath}</span>
-          )}
+          {trigger.type === 'webhook' && <span>POST /webhooks/trigger/{trigger.id}</span>}
         </div>
 
         <div className="flex items-center gap-3 mt-2 text-xs text-text-muted dark:text-dark-text-muted">

@@ -195,6 +195,15 @@ describe('TriggersPage', () => {
     cleanup();
     expect(unsubscribe.mock.calls.length).toBeGreaterThanOrEqual(subscriptions);
   });
+
+  it('shows the address of a webhook', async () => {
+    mockList.mockResolvedValue({
+      triggers: [{ ...makeTrigger('trg-9', 'Orders'), type: 'webhook', config: { secret: 's' } }],
+      total: 1,
+    });
+    const container = await mountOn('Triggers');
+    expect(container.textContent).toContain('POST /webhooks/trigger/trg-9');
+  });
 });
 
 // ─── F1020 ────────────────────────────────────────────────────────────────

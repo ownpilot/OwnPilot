@@ -4,6 +4,7 @@ import { act } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Trigger } from '../api';
 import { TriggerModal, validateCron } from './TriggerModal';
 
 // Mock API modules
@@ -159,7 +160,22 @@ describe('TriggerModal', () => {
       select.value = 'webhook';
       select.dispatchEvent(new Event('change', { bubbles: true }));
     });
-    expect(container.textContent).toContain('Webhook Path');
+    expect(container.textContent).toContain('are made when you save');
+  });
+
+  it('shows the address and the secret of a saved webhook', () => {
+    const webhook = {
+      id: 'trg-9',
+      type: 'webhook',
+      name: 'Orders',
+      config: { secret: 'the-secret' },
+      action: { type: 'chat', payload: {} },
+      enabled: true,
+    } as unknown as Trigger;
+    const container = render(<TriggerModal trigger={webhook} onClose={vi.fn()} onSave={vi.fn()} />);
+    const values = [...container.querySelectorAll('input')].map((input) => input.value);
+    expect(values).toContain('the-secret');
+    expect(values.some((value) => value.endsWith('/webhooks/trigger/trg-9'))).toBe(true);
   });
 
   it('shows workflow selector when action type is workflow', () => {

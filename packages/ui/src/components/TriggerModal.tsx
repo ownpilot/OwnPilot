@@ -99,6 +99,49 @@ export function validateCron(cron: string): { valid: boolean; error?: string } {
   return { valid: true };
 }
 
+/** The address and the secret of a saved trigger, for the program that calls it. */
+function WebhookInfo({ trigger }: { trigger: Trigger | null }) {
+  const secret = trigger?.type === 'webhook' ? trigger.config.secret : undefined;
+  const muted = 'text-xs text-text-muted dark:text-dark-text-muted';
+  if (!trigger || typeof secret !== 'string') {
+    return (
+      <p className={muted}>
+        The address and the secret are made when you save. Open the trigger again to see them.
+      </p>
+    );
+  }
+  const fields = [
+    {
+      label: 'Address (POST)',
+      value: `${import.meta.env.VITE_API_BASE || window.location.origin}/webhooks/trigger/${trigger.id}`,
+    },
+    { label: 'Secret', value: secret },
+  ];
+  return (
+    <div className="space-y-2">
+      {fields.map(({ label, value }) => (
+        <label
+          key={label}
+          className="block text-sm font-medium text-text-secondary dark:text-dark-text-secondary"
+        >
+          {label}
+          <input
+            readOnly
+            value={value}
+            onFocus={(e) => e.target.select()}
+            className="mt-1 w-full px-3 py-2 font-mono text-xs bg-bg-tertiary dark:bg-dark-bg-tertiary border border-border dark:border-dark-border rounded-lg text-text-primary dark:text-dark-text-primary"
+          />
+        </label>
+      ))}
+      <p className={muted}>
+        Send two headers with each call: <code>X-Webhook-Timestamp</code> with the time in seconds,
+        and <code>X-Webhook-Signature</code> with the HMAC-SHA256 of{' '}
+        <code>{'<timestamp>.<body>'}</code>, in hex.
+      </p>
+    </div>
+  );
+}
+
 interface TriggerModalProps {
   trigger: Trigger | null;
   onClose: () => void;
@@ -114,7 +157,6 @@ export function TriggerModal({ trigger, onClose, onSave }: TriggerModalProps) {
   const [eventType, setEventType] = useState(trigger?.config.eventType ?? '');
   const [condition, setCondition] = useState(trigger?.config.condition ?? '');
   const [threshold, setThreshold] = useState(trigger?.config.threshold ?? 0);
-  const [webhookPath, setWebhookPath] = useState(trigger?.config.webhookPath ?? '');
   const [actionType, setActionType] = useState<TriggerAction['type']>(
     trigger?.action.type ?? 'chat'
   );
@@ -175,21 +217,6 @@ export function TriggerModal({ trigger, onClose, onSave }: TriggerModalProps) {
       setSaveError('Event type is required');
       return;
     }
-    if (type === 'webhook') {
-      const path = webhookPath.trim();
-      if (!path) {
-        setSaveError('Webhook path is required');
-        return;
-      }
-      if (!path.startsWith('/')) {
-        setSaveError('Webhook path must start with "/"');
-        return;
-      }
-      if (!/^\/[A-Za-z0-9/_-]+$/.test(path)) {
-        setSaveError('Webhook path may contain letters, digits, "/", "_" and "-" only');
-        return;
-      }
-    }
 
     setIsSaving(true);
     try {
@@ -201,8 +228,6 @@ export function TriggerModal({ trigger, onClose, onSave }: TriggerModalProps) {
       } else if (type === 'condition') {
         config.condition = condition;
         if (threshold > 0) config.threshold = threshold;
-      } else if (type === 'webhook') {
-        config.webhookPath = webhookPath.trim();
       }
 
       let payload: Record<string, unknown> = {};
@@ -410,20 +435,7 @@ export function TriggerModal({ trigger, onClose, onSave }: TriggerModalProps) {
               </div>
             )}
 
-            {type === 'webhook' && (
-              <div>
-                <label className="block text-sm font-medium text-text-secondary dark:text-dark-text-secondary mb-1">
-                  Webhook Path
-                </label>
-                <input
-                  type="text"
-                  value={webhookPath}
-                  onChange={(e) => setWebhookPath(e.target.value)}
-                  placeholder="/hooks/my-trigger"
-                  className="w-full px-3 py-2 bg-bg-tertiary dark:bg-dark-bg-tertiary border border-border dark:border-dark-border rounded-lg text-text-primary dark:text-dark-text-primary focus:outline-none focus:ring-2 focus:ring-primary/50"
-                />
-              </div>
-            )}
+            {type === 'webhook' && <WebhookInfo trigger={trigger} />}
 
             <div>
               <label className="block text-sm font-medium text-text-secondary dark:text-dark-text-secondary mb-1">
@@ -592,8 +604,7 @@ export function TriggerModal({ trigger, onClose, onSave }: TriggerModalProps) {
                   !name.trim() ||
                   isSaving ||
                   (type === 'schedule' && !cronValidation.valid) ||
-                  (type === 'event' && !eventType.trim()) ||
-                  (type === 'webhook' && !webhookPath.trim())
+                  (type === 'event' && !eventType.trim())
                 }
                 className="px-4 py-2 bg-primary hover:bg-primary-dark text-white rounded-lg disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               >

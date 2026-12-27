@@ -136,6 +136,32 @@ describe('TriggerService', () => {
     });
   });
 
+  describe('the secret of a webhook', () => {
+    const webhook = {
+      name: 'Hook',
+      type: 'webhook' as const,
+      action: { type: 'chat', payload: {} },
+    };
+
+    it('is made for a new trigger, unless there is one', async () => {
+      mockRepo.create.mockResolvedValue(fakeTrigger());
+      await service.createTrigger('u', { ...webhook, config: {} } as never);
+      await service.createTrigger('u', { ...webhook, config: { secret: 'mine' } } as never);
+      const [first, second] = mockRepo.create.mock.calls.map(([input]) => input.config.secret);
+      expect(first).toMatch(/^[0-9a-f]{64}$/);
+      expect(second).toBe('mine');
+    });
+
+    it('stays when the trigger is saved without it, and is in no event', async () => {
+      const before = fakeTrigger({ type: 'webhook', config: { secret: 'old' } });
+      mockRepo.get.mockResolvedValue(before);
+      mockRepo.update.mockResolvedValue(before);
+      await service.updateTrigger('u', 'trg-1', { config: {} });
+      expect(mockRepo.update).toHaveBeenCalledWith('trg-1', { config: { secret: 'old' } });
+      expect(JSON.stringify(mockEmit.mock.calls)).not.toContain('old');
+    });
+  });
+
   describe('getTrigger', () => {
     it('returns trigger when found', async () => {
       const trigger = fakeTrigger();

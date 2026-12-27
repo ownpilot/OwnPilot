@@ -4,7 +4,8 @@ export interface TriggerConfig {
   cron?: string;
   eventType?: string;
   condition?: string;
-  webhookPath?: string;
+  /** Of a webhook, made by the server */
+  secret?: string;
   timezone?: string;
   threshold?: number;
   filters?: Record<string, unknown>;

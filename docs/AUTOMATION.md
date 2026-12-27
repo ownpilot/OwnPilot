@@ -24,10 +24,12 @@ You can ask for most of these in the chat: "remind me every weekday at nine", "m
 
 It then runs a prompt, a tool or a workflow, or sends a notification.
 
-**A webhook** runs a workflow. Give the trigger a secret; without one it is refused. The caller sends `POST /webhooks/trigger/<id>` with two headers:
+**A webhook** gets an address and a secret when you save it. Open the trigger again under **Triggers** to see them. The caller sends `POST /webhooks/trigger/<id>` with two headers:
 
 - `X-Webhook-Timestamp`: the time in seconds since 1970
 - `X-Webhook-Signature`: HMAC-SHA256 of `<timestamp>.<body>` with the secret, in hex
+
+A prompt gets the body of the call as data, and a workflow as `{{inputs.__webhook.body}}`. A tool runs as you set it up. While the trigger still runs, or the trigger engine is stopped, the answer is 409, and the caller can try again.
 
 ## Workflows
 

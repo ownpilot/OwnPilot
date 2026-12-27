@@ -133,6 +133,26 @@ describe('TriggersRepository', () => {
       expect(mockGetNextRunTime).toHaveBeenCalledWith('0 9 * * *');
     });
 
+    it('encrypts the secret of a webhook, and reads it, also a plain one of before', async () => {
+      const read = async (config: string) => {
+        mockAdapter.queryOne.mockResolvedValue({ ...triggerRow(), type: 'webhook', config });
+        return (await repo.get('trigger_1'))!.config;
+      };
+      mockAdapter.execute.mockResolvedValue({ changes: 1 });
+      mockAdapter.queryOne.mockResolvedValue(triggerRow());
+      await repo.create({
+        name: 'Hook',
+        type: 'webhook',
+        config: { secret: 'the-secret' },
+        action: { type: 'chat', payload: {} },
+      });
+      const params = mockAdapter.execute.mock.calls[0]![1] as string[];
+      const stored = params.find((value) => String(value).includes('__enc'))!;
+      expect(params.join()).not.toContain('the-secret');
+      expect(await read(stored)).toEqual({ secret: 'the-secret' });
+      expect(await read('{"secret":"plain"}')).toEqual({ secret: 'plain' });
+    });
+
     it('throws when schedule cron produces no next fire time', async () => {
       mockGetNextRunTime.mockReturnValue(null);
 

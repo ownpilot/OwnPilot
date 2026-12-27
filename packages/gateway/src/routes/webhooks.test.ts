@@ -73,6 +73,11 @@ vi.mock('../channels/plugins/slack/slack-api.js', () => ({
   getSlackWebhookHandler: mockGetSlackWebhookHandler,
 }));
 
+const mockFireWebhook = vi.hoisted(() => vi.fn(() => true));
+vi.mock('../triggers/index.js', () => ({
+  getTriggerEngine: () => ({ fireWebhook: mockFireWebhook }),
+}));
+
 vi.mock('../db/repositories/triggers.js', () => ({
   TriggersRepository: MockTriggersRepository,
 }));
@@ -685,118 +690,33 @@ describe('Webhook Routes', () => {
       expect(json.data.triggerId).toBe('trig-001');
     });
 
-    it('returns 200 and fires workflow when action type is workflow', async () => {
-      // AUTH-003: trigger must have a secret configured
-      const workflowId = 'wf-123';
-      const trigger = makeTrigger({
-        config: { secret: 'test-secret' },
-        action: { type: 'workflow', payload: { workflowId } },
-      });
+    it.each([
+      ['{"order":42}', { order: 42 }],
+      ['plain text', 'plain text'],
+    ])('runs the trigger with the body %s', async (body, received) => {
+      const trigger = makeTrigger({ config: { secret: 's' } });
       mockTriggersRepo.getByIdGlobal.mockResolvedValue(trigger);
-
-      const mockWorkflowService = { executeWorkflow: vi.fn(async () => {}) };
-      mockGetServiceRegistry.mockReturnValue({
-        get: vi.fn(() => mockWorkflowService),
-      });
-      mockGetWorkflowService.mockReturnValue(mockWorkflowService);
-
-      const body = '{}';
-
       const res = await app.request('/webhooks/trigger/trig-001', {
         method: 'POST',
         body,
-        headers: signedWebhookHeaders(body, 'test-secret'),
+        headers: signedWebhookHeaders(body, 's'),
       });
-
       expect(res.status).toBe(200);
-      const json = await res.json();
-      expect(json.success).toBe(true);
-
-      // Give the fire-and-forget promise a tick to execute
-      await new Promise((r) => setTimeout(r, 0));
-      expect(mockWorkflowService.executeWorkflow).toHaveBeenCalledWith(workflowId, 'user-abc');
+      expect(mockFireWebhook).toHaveBeenCalledWith(trigger, received);
     });
 
-    it('returns 200 when trigger action type is not workflow (no executeWorkflow call)', async () => {
-      // AUTH-003: trigger must have a secret configured
-      const trigger = makeTrigger({
-        config: { secret: 'test-secret' },
-        action: { type: 'notification', payload: {} },
-      });
-      mockTriggersRepo.getByIdGlobal.mockResolvedValue(trigger);
-
-      const mockWorkflowService = { executeWorkflow: vi.fn(async () => {}) };
-      mockGetServiceRegistry.mockReturnValue({
-        get: vi.fn(() => mockWorkflowService),
-      });
-      mockGetWorkflowService.mockReturnValue(mockWorkflowService);
-
-      const body = '{}';
-
-      const res = await app.request('/webhooks/trigger/trig-001', {
-        method: 'POST',
-        body,
-        headers: signedWebhookHeaders(body, 'test-secret'),
-      });
-
-      expect(res.status).toBe(200);
-      await new Promise((r) => setTimeout(r, 0));
-      expect(mockWorkflowService.executeWorkflow).not.toHaveBeenCalled();
-    });
-
-    it('returns 200 when workflow action has no workflowId (no workflow fire)', async () => {
-      // AUTH-003: trigger must have a secret configured
-      const trigger = makeTrigger({
-        config: { secret: 'test-secret' },
-        action: { type: 'workflow', payload: {} }, // missing workflowId
-      });
-      mockTriggersRepo.getByIdGlobal.mockResolvedValue(trigger);
-
-      const mockWorkflowService = { executeWorkflow: vi.fn(async () => {}) };
-      mockGetServiceRegistry.mockReturnValue({
-        get: vi.fn(() => mockWorkflowService),
-      });
-      mockGetWorkflowService.mockReturnValue(mockWorkflowService);
-
-      const body = '{}';
-
-      const res = await app.request('/webhooks/trigger/trig-001', {
-        method: 'POST',
-        body,
-        headers: signedWebhookHeaders(body, 'test-secret'),
-      });
-
-      expect(res.status).toBe(200);
-      await new Promise((r) => setTimeout(r, 0));
-      expect(mockWorkflowService.executeWorkflow).not.toHaveBeenCalled();
-    });
-
-    it('returns 200 even when getServiceRegistry throws (workflow fire-and-forget errors silently)', async () => {
-      // AUTH-003: trigger must have a secret configured
-      const trigger = makeTrigger({
-        config: { secret: 'test-secret' },
-        action: { type: 'workflow', payload: { workflowId: 'wf-fail' } },
-      });
-      mockTriggersRepo.getByIdGlobal.mockResolvedValue(trigger);
-      mockGetServiceRegistry.mockImplementation(() => {
-        throw new Error('Registry unavailable');
-      });
-      mockGetWorkflowService.mockImplementation(() => {
-        throw new Error('Workflow service unavailable');
-      });
-
-      const body = '{}';
-
-      const res = await app.request('/webhooks/trigger/trig-001', {
-        method: 'POST',
-        body,
-        headers: signedWebhookHeaders(body, 'test-secret'),
-      });
-
-      // Route still returns 200 because service error is caught internally
-      expect(res.status).toBe(200);
-      const json = await res.json();
-      expect(json.success).toBe(true);
+    it('runs nothing without a valid signature, and says when it is busy', async () => {
+      mockTriggersRepo.getByIdGlobal.mockResolvedValue(makeTrigger({ config: { secret: 's' } }));
+      const call = (secret: string) =>
+        app.request('/webhooks/trigger/trig-001', {
+          method: 'POST',
+          body: '{}',
+          headers: signedWebhookHeaders('{}', secret),
+        });
+      expect((await call('wrong')).status).toBe(403);
+      expect(mockFireWebhook).not.toHaveBeenCalled();
+      mockFireWebhook.mockReturnValueOnce(false);
+      expect((await call('s')).status).toBe(409);
     });
 
     it('includes triggerId in response data', async () => {

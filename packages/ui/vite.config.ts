@@ -160,6 +160,10 @@ export default defineConfig(({ mode }) => {
                 target: apiTarget,
                 changeOrigin: true,
               },
+              '/webhooks': {
+                target: apiTarget,
+                changeOrigin: true,
+              },
               '/ws': {
                 target: wsTarget,
                 ws: true,

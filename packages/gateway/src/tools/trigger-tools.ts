@@ -319,7 +319,10 @@ export async function executeTriggerTool(
             nextFire: trigger.nextFire?.toISOString() ?? null,
             message:
               `Trigger "${trigger.name}" created successfully.` +
-              (trigger.nextFire ? ` Next fire: ${trigger.nextFire.toISOString()}` : ''),
+              (trigger.nextFire ? ` Next fire: ${trigger.nextFire.toISOString()}` : '') +
+              (trigger.type === 'webhook'
+                ? ` Its address is POST /webhooks/trigger/${trigger.id}. Each call must be signed: the secret and how to sign are on the Triggers page, under Edit. Tell the user.`
+                : ''),
           },
         };
       } catch (e) {
