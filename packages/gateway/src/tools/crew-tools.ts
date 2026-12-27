@@ -16,7 +16,8 @@
  * current agent's ID and crew ID without requiring interface changes.
  */
 
-import { generateId, getErrorMessage } from '@ownpilot/core/services';
+import { randomUUID } from 'node:crypto';
+import { getErrorMessage } from '@ownpilot/core/services';
 import { getEventSystem } from '@ownpilot/core/events';
 import type { ToolDefinition } from '@ownpilot/core/tools';
 import type { AgentMessage } from '@ownpilot/core/agent';
@@ -396,8 +397,8 @@ async function handleDelegateTask(
     parts.push('', `## Deadline`, `${deadline.toISOString()} (${deadlineHours}h from now)`);
   }
 
-  const msgId = generateId('msg');
-  const threadId = generateId('thread');
+  const msgId = randomUUID();
+  const threadId = randomUUID();
 
   const message: AgentMessage = {
     id: msgId,
@@ -579,7 +580,7 @@ async function handleSubmitResult(
   // Notify the task creator via inbox
   const msgRepo = getAgentMessagesRepository();
   await msgRepo.create({
-    id: generateId('msg'),
+    id: randomUUID(),
     from: agentId,
     to: task.createdBy,
     type: 'task_result',
@@ -587,7 +588,7 @@ async function handleSubmitResult(
     content: `## Task: ${task.taskName}\n**Status:** ${status}\n\n${result}`,
     attachments: [],
     priority: 'normal',
-    threadId: generateId('thread'),
+    threadId: randomUUID(),
     requiresResponse: false,
     status: 'sent',
     crewId: task.crewId,
@@ -634,7 +635,7 @@ async function handleRequestReview(
     }
   }
 
-  const msgId = generateId('msg');
+  const msgId = randomUUID();
   const message: AgentMessage = {
     id: msgId,
     from: agentId,
@@ -646,7 +647,7 @@ async function handleRequestReview(
       : `## Review Request\n**Subject:** ${subject}\n\n${content}`,
     attachments: [],
     priority: 'normal',
-    threadId: generateId('thread'),
+    threadId: randomUUID(),
     requiresResponse: true,
     status: 'sent',
     crewId: crewId ?? undefined,

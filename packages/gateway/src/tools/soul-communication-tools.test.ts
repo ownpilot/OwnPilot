@@ -27,7 +27,6 @@ vi.mock('@ownpilot/core/services', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
-    generateId: vi.fn().mockReturnValue('generated-id'),
   };
 });
 
@@ -103,9 +102,6 @@ describe('executeSoulCommunicationTool', () => {
     });
 
     it('creates message in repo with correct fields', async () => {
-      const { generateId } = await import('@ownpilot/core');
-      vi.mocked(generateId).mockReturnValueOnce('msg-abc').mockReturnValueOnce('thread-xyz');
-
       const result = await executeSoulCommunicationTool(
         'send_agent_message',
         {
@@ -123,22 +119,19 @@ describe('executeSoulCommunicationTool', () => {
       expect(mockRepo.create).toHaveBeenCalledOnce();
 
       const created = mockRepo.create.mock.calls[0]![0] as AgentMessage;
-      expect(created.id).toBe('msg-abc');
+      expect(created.id).toEqual(expect.stringMatching(/^[0-9a-f-]{36}$/));
       expect(created.from).toBe('agent-a');
       expect(created.to).toBe('agent-b');
       expect(created.type).toBe('task');
       expect(created.subject).toBe('Work request');
       expect(created.content).toBe('Hello agent-b');
       expect(created.priority).toBe('high');
-      expect(created.threadId).toBe('thread-xyz');
+      expect(created.threadId).toEqual(expect.stringMatching(/^[0-9a-f-]{36}$/));
       expect(created.requiresResponse).toBe(true);
       expect(created.status).toBe('sent');
     });
 
     it('returns { messageId, threadId, to, status: sent }', async () => {
-      const { generateId } = await import('@ownpilot/core');
-      vi.mocked(generateId).mockReturnValueOnce('msg-abc').mockReturnValueOnce('thread-xyz');
-
       const result = await executeSoulCommunicationTool(
         'send_agent_message',
         { to_agent: 'agent-b', content: 'Hello' },
@@ -147,29 +140,11 @@ describe('executeSoulCommunicationTool', () => {
 
       expect(result.success).toBe(true);
       expect(result.result).toEqual({
-        messageId: 'msg-abc',
-        threadId: 'thread-xyz',
+        messageId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+        threadId: expect.stringMatching(/^[0-9a-f-]{36}$/),
         to: 'agent-b',
         status: 'sent',
       });
-    });
-
-    it('uses generateId for both msgId and threadId', async () => {
-      const { generateId } = await import('@ownpilot/core');
-      vi.mocked(generateId).mockReturnValueOnce('msg-111').mockReturnValueOnce('thread-222');
-
-      await executeSoulCommunicationTool(
-        'send_agent_message',
-        { to_agent: 'agent-b', content: 'Hello' },
-        'agent-a'
-      );
-
-      expect(generateId).toHaveBeenCalledWith('msg');
-      expect(generateId).toHaveBeenCalledWith('thread');
-
-      const created = mockRepo.create.mock.calls[0]![0] as AgentMessage;
-      expect(created.id).toBe('msg-111');
-      expect(created.threadId).toBe('thread-222');
     });
 
     it('defaults type to coordination when not provided', async () => {
@@ -214,7 +189,7 @@ describe('executeSoulCommunicationTool', () => {
       await executeSoulCommunicationTool('read_agent_inbox', {}, 'agent-a');
 
       expect(mockRepo.findForAgent).toHaveBeenCalledOnce();
-      expect(mockRepo.findForAgent).toHaveBeenCalledWith('agent-a', 'agent-a', {
+      expect(mockRepo.findForAgent).toHaveBeenCalledWith('agent-a', {
         unreadOnly: true,
         fromAgent: undefined,
         limit: 20,
@@ -268,7 +243,7 @@ describe('executeSoulCommunicationTool', () => {
     it('passes unread_only=false as unreadOnly: false', async () => {
       await executeSoulCommunicationTool('read_agent_inbox', { unread_only: false }, 'agent-a');
 
-      expect(mockRepo.findForAgent).toHaveBeenCalledWith('agent-a', 'agent-a', {
+      expect(mockRepo.findForAgent).toHaveBeenCalledWith('agent-a', {
         unreadOnly: false,
         fromAgent: undefined,
         limit: 20,
@@ -278,7 +253,7 @@ describe('executeSoulCommunicationTool', () => {
     it('passes from_agent param through to findForAgent', async () => {
       await executeSoulCommunicationTool('read_agent_inbox', { from_agent: 'agent-b' }, 'agent-a');
 
-      expect(mockRepo.findForAgent).toHaveBeenCalledWith('agent-a', 'agent-a', {
+      expect(mockRepo.findForAgent).toHaveBeenCalledWith('agent-a', {
         unreadOnly: true,
         fromAgent: 'agent-b',
         limit: 20,
@@ -345,9 +320,6 @@ describe('executeSoulCommunicationTool', () => {
       const lastMsg = makeMessage({ from: 'agent-a', to: 'agent-b', threadId: 'thread-1' });
       mockRepo.findByThread.mockResolvedValueOnce([lastMsg]);
 
-      const { generateId } = await import('@ownpilot/core');
-      vi.mocked(generateId).mockReturnValueOnce('reply-msg-id');
-
       const result = await executeSoulCommunicationTool(
         'reply_to_agent',
         { thread_id: 'thread-1', content: 'my reply' },
@@ -383,9 +355,6 @@ describe('executeSoulCommunicationTool', () => {
       });
       mockRepo.findByThread.mockResolvedValueOnce([lastMsg]);
 
-      const { generateId } = await import('@ownpilot/core');
-      vi.mocked(generateId).mockReturnValueOnce('reply-msg-id');
-
       await executeSoulCommunicationTool(
         'reply_to_agent',
         { thread_id: 'thread-1', content: 'my reply' },
@@ -403,9 +372,6 @@ describe('executeSoulCommunicationTool', () => {
       const lastMsg = makeMessage({ from: 'agent-b', to: 'agent-a', threadId: 'thread-1' });
       mockRepo.findByThread.mockResolvedValueOnce([lastMsg]);
 
-      const { generateId } = await import('@ownpilot/core');
-      vi.mocked(generateId).mockReturnValueOnce('reply-msg-id');
-
       const result = await executeSoulCommunicationTool(
         'reply_to_agent',
         { thread_id: 'thread-1', content: 'reply content' },
@@ -414,7 +380,7 @@ describe('executeSoulCommunicationTool', () => {
 
       expect(result.success).toBe(true);
       expect(result.result).toEqual({
-        messageId: 'reply-msg-id',
+        messageId: expect.stringMatching(/^[0-9a-f-]{36}$/),
         threadId: 'thread-1',
         to: 'agent-b',
         status: 'sent',

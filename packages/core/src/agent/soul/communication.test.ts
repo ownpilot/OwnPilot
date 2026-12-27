@@ -119,7 +119,6 @@ describe('AgentMessage interface', () => {
       deadline: new Date('2025-02-01'),
       status: 'delivered',
       crewId: 'crew-1',
-      workspaceId: 'ws-1',
       createdAt: new Date(),
       readAt: new Date(),
     };
@@ -127,7 +126,6 @@ describe('AgentMessage interface', () => {
     expect(msg.threadId).toBe('thread-1');
     expect(msg.deadline).toBeInstanceOf(Date);
     expect(msg.crewId).toBe('crew-1');
-    expect(msg.workspaceId).toBe('ws-1');
     expect(msg.readAt).toBeInstanceOf(Date);
   });
 

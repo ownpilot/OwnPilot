@@ -5,7 +5,8 @@
  * using the AgentMessagesRepository.
  */
 
-import { generateId, getErrorMessage } from '@ownpilot/core/services';
+import { randomUUID } from 'node:crypto';
+import { getErrorMessage } from '@ownpilot/core/services';
 import { SOUL_COMMUNICATION_TOOLS } from '@ownpilot/core/agent';
 import type { AgentMessage } from '@ownpilot/core/agent';
 import { getAgentMessagesRepository } from '../db/repositories/agents/messages.js';
@@ -23,15 +24,14 @@ export async function executeSoulCommunicationTool(
   // which would otherwise resolve to the human user's ID during heartbeat execution.
   const hbCtx = getHeartbeatContext();
   const agentId = hbCtx?.agentId ?? userId ?? 'unknown';
-  const workspaceId = hbCtx?.workspaceId;
   try {
     switch (toolName) {
       case 'send_agent_message':
-        return await handleSendMessage(args, agentId, workspaceId);
+        return await handleSendMessage(args, agentId);
       case 'read_agent_inbox':
-        return await handleReadInbox(args, agentId, workspaceId);
+        return await handleReadInbox(args, agentId);
       case 'reply_to_agent':
-        return await handleReply(args, agentId, workspaceId);
+        return await handleReply(args, agentId);
       default:
         return { success: false, error: `Unknown soul communication tool: ${toolName}` };
     }
@@ -42,8 +42,7 @@ export async function executeSoulCommunicationTool(
 
 async function handleSendMessage(
   args: Record<string, unknown>,
-  fromAgentId: string,
-  workspaceId?: string
+  fromAgentId: string
 ): Promise<ToolExecutionResult> {
   const toAgent = String(args.to_agent ?? '');
   const type = String(args.type ?? 'coordination');
@@ -56,8 +55,8 @@ async function handleSendMessage(
     return { success: false, error: 'to_agent and content are required' };
   }
 
-  const msgId = generateId('msg');
-  const threadId = generateId('thread');
+  const msgId = randomUUID();
+  const threadId = randomUUID();
 
   const message: AgentMessage = {
     id: msgId,
@@ -71,7 +70,6 @@ async function handleSendMessage(
     threadId,
     requiresResponse,
     status: 'sent',
-    workspaceId: workspaceId ?? fromAgentId,
     createdAt: new Date(),
   };
 
@@ -91,14 +89,13 @@ async function handleSendMessage(
 
 async function handleReadInbox(
   args: Record<string, unknown>,
-  agentId: string,
-  workspaceId?: string
+  agentId: string
 ): Promise<ToolExecutionResult> {
   const unreadOnly = args.unread_only !== false; // default true
   const fromAgent = args.from_agent ? String(args.from_agent) : undefined;
 
   const repo = getAgentMessagesRepository();
-  const messages = await repo.findForAgent(agentId, workspaceId ?? agentId, {
+  const messages = await repo.findForAgent(agentId, {
     unreadOnly,
     fromAgent,
     limit: 20,
@@ -130,8 +127,7 @@ async function handleReadInbox(
 
 async function handleReply(
   args: Record<string, unknown>,
-  agentId: string,
-  workspaceId?: string
+  agentId: string
 ): Promise<ToolExecutionResult> {
   const threadId = String(args.thread_id ?? '');
   const content = String(args.content ?? '');
@@ -151,7 +147,7 @@ async function handleReply(
   const lastMsg = thread[thread.length - 1]!;
   const toAgent = lastMsg.from === agentId ? lastMsg.to : lastMsg.from;
 
-  const msgId = generateId('msg');
+  const msgId = randomUUID();
   const message: AgentMessage = {
     id: msgId,
     from: agentId,
@@ -164,7 +160,6 @@ async function handleReply(
     threadId,
     requiresResponse: false,
     status: 'sent',
-    workspaceId: workspaceId ?? agentId,
     createdAt: new Date(),
   };
 

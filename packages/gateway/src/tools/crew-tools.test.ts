@@ -55,7 +55,6 @@ vi.mock('@ownpilot/core/services', async () => {
   const actual = await vi.importActual<typeof import('@ownpilot/core')>('@ownpilot/core');
   return {
     ...actual,
-    generateId: vi.fn().mockReturnValue('test-id-123'),
   };
 });
 
@@ -285,8 +284,8 @@ describe('crew-tools', () => {
 
       expect(result.success).toBe(true);
       expect(result.result).toMatchObject({
-        messageId: 'test-id-123',
-        threadId: 'test-id-123',
+        messageId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+        threadId: expect.stringMatching(/^[0-9a-f-]{36}$/),
         delegatedTo: 'agent_target',
         taskName: 'Test Task',
         status: 'delegated',
