@@ -21,6 +21,7 @@ vi.mock('../../db/repositories/extensions.js', () => ({
   extensionsRepo: {
     getAll: vi.fn(() => [{ id: 'ext-1' }, { id: 'ext-2' }]),
     getEnabled: vi.fn(() => []),
+    updatePermissions: vi.fn(),
     getById: vi.fn(() => ({ grantedPermissions: ['tasks'] })),
   },
 }));
@@ -34,6 +35,7 @@ const {
   deactivateExtensionTriggers,
   cleanupOrphanTriggers,
   activateMissingTriggers,
+  setExtensionPermissions,
 } = await import('./trigger-manager.js');
 const { getTriggerService } = await import('@ownpilot/core/services');
 const { extensionsRepo } = await import('../../db/repositories/extensions.js');
@@ -42,6 +44,20 @@ const { extensionsRepo } = await import('../../db/repositories/extensions.js');
 
 beforeEach(() => {
   vi.clearAllMocks();
+});
+
+it('makes the triggers anew when the permissions change, unless the extension is off', async () => {
+  const triggers = [{ name: 'T', type: 'schedule', config: {}, action: { type: 'chat' } }];
+  const record = { status: 'enabled', userId: 'user-1', manifest: { id: 'ext-1', triggers } };
+  vi.mocked(extensionsRepo.updatePermissions).mockResolvedValueOnce(record as never);
+  await setExtensionPermissions('ext-1', []);
+  expect(extensionsRepo.updatePermissions).toHaveBeenCalledWith('ext-1', []);
+  expect(mockTriggerService.createTrigger).toHaveBeenCalledOnce();
+
+  const off = { ...record, status: 'disabled' };
+  vi.mocked(extensionsRepo.updatePermissions).mockResolvedValueOnce(off as never);
+  await setExtensionPermissions('ext-1', []);
+  expect(mockTriggerService.createTrigger).toHaveBeenCalledOnce();
 });
 
 describe('activateExtensionTriggers', () => {
@@ -78,7 +94,9 @@ describe('activateExtensionTriggers', () => {
       {
         id: 'ext-1',
         name: 'Test',
-        triggers: [{ name: 'New', type: 'cron', config: {}, action: 'run' }],
+        triggers: [
+          { name: 'New', type: 'cron', config: {}, action: { type: 'notification', payload: {} } },
+        ],
       } as never,
       'user-1'
     );
@@ -93,6 +111,7 @@ describe('activateExtensionTriggers', () => {
     [{ type: 'tool', payload: { tool: 'add_note' } }, false],
     [{ type: 'chat', payload: { prompt: 'p' } }, false],
     [{ type: 'workflow', payload: { workflowId: 'w' } }, false],
+    [{ type: 'notification', payload: {}, preRun: { tool: 'x' } }, false],
   ])('%j is switched on: %s', async (action, enabled) => {
     const triggers = [{ name: 'T', type: 'schedule', config: {}, action }];
     await activateExtensionTriggers({ id: 'ext-1', name: 'Test', triggers } as never, 'user-1');
@@ -112,7 +131,7 @@ describe('activateExtensionTriggers', () => {
             name: 'Daily Check',
             type: 'cron',
             config: { cron: '0 9 * * *' },
-            action: 'notify',
+            action: { type: 'notification', payload: {} },
             description: 'Runs daily',
           },
         ],
@@ -125,7 +144,7 @@ describe('activateExtensionTriggers', () => {
       description: 'Runs daily',
       type: 'cron',
       config: { cron: '0 9 * * *' },
-      action: 'notify',
+      action: { type: 'notification', payload: {} },
       enabled: true,
     });
   });
@@ -140,8 +159,8 @@ describe('activateExtensionTriggers', () => {
         id: 'ext-1',
         name: 'Test',
         triggers: [
-          { name: 'A', type: 'cron', config: {}, action: 'run' },
-          { name: 'B', type: 'cron', config: {}, action: 'run' },
+          { name: 'A', type: 'cron', config: {}, action: { type: 'notification', payload: {} } },
+          { name: 'B', type: 'cron', config: {}, action: { type: 'notification', payload: {} } },
         ],
       } as never,
       'user-1'

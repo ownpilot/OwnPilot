@@ -13,7 +13,7 @@
 import { getTriggerService } from '@ownpilot/core/services';
 import type { ExtensionManifest, SkillPermission } from './types.js';
 import { isActionAllowed } from './permissions.js';
-import { extensionsRepo } from '../../db/repositories/extensions.js';
+import { extensionsRepo, type ExtensionRecord } from '../../db/repositories/extensions.js';
 import { getLog } from '../log.js';
 
 const log = getLog('ExtTriggerManager');
@@ -54,7 +54,9 @@ export async function activateExtensionTriggers(
     try {
       // Without the permission, or as a message to the assistant, it waits until the user
       // switches it on.
-      const allowed = isActionAllowed(trigger.action.type, trigger.action.payload, granted);
+      // More than these two, such as a tool that runs before, is for the user to judge as well.
+      const { type, payload, ...more } = trigger.action;
+      const allowed = Object.keys(more).length === 0 && isActionAllowed(type, payload, granted);
       if (!allowed) log.info(`"${trigger.name}" of ${manifest.id} waits to be switched on`);
       await triggerService.createTrigger(userId, {
         name: `${prefix} ${trigger.name}`,
@@ -71,6 +73,18 @@ export async function activateExtensionTriggers(
       });
     }
   }
+}
+
+/** Gives an extension exactly these permissions, and makes its triggers anew with them. */
+export async function setExtensionPermissions(
+  id: string,
+  permissions: string[]
+): Promise<ExtensionRecord | null> {
+  const updated = await extensionsRepo.updatePermissions(id, permissions);
+  if (updated?.status === 'enabled') {
+    await activateExtensionTriggers(updated.manifest, updated.userId);
+  }
+  return updated;
 }
 
 /**

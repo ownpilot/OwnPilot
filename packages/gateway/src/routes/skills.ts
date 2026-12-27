@@ -19,6 +19,7 @@ import {
   getPermissionDescription,
   getPermissionSensitivity,
 } from '../services/extension/permissions.js';
+import { setExtensionPermissions } from '../services/extension/trigger-manager.js';
 import { extensionsRepo } from '../db/repositories/extensions.js';
 import { readBody } from '../middleware/validation.js';
 import { wsGateway } from '../ws/server.js';
@@ -242,7 +243,7 @@ skillsRoutes.post('/permissions/:id', async (c) => {
     const grantedPermissions = [...required, ...optional].filter((p) =>
       body.grantedPermissions.includes(p)
     );
-    await extensionsRepo.updatePermissions(id, grantedPermissions);
+    await setExtensionPermissions(id, grantedPermissions);
 
     return apiResponse(c, { grantedPermissions });
   } catch (err) {
