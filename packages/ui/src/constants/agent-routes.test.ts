@@ -7,7 +7,7 @@ describe('agent workspace compatibility', () => {
     ['/coding-agents', '?tab=pipelines', '/agents/code?tab=pipelines#history'],
     ['/autonomous', '?tab=messages&agentId=old', '/agents/teams?tab=messages&agentId=old#history'],
     ['/autonomous', '?tab=home', '/agents/profiles/scheduled?tab=home#history'],
-    ['/autonomous', '?tab=plans', '/plans?tab=plans#history'],
+    ['/autonomous', '?tab=plans', '/workflows?tab=plans#history'],
     ['/autonomous/agent/existing', '', '/agents/profiles/existing#history'],
   ])('preserves old destination data for %s', (path, query, expected) => {
     expect(agentRoute(path, query, '#history')).toBe(expected);

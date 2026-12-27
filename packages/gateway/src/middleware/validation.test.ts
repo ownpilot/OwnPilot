@@ -8,9 +8,6 @@ import {
   updateAgentSchema,
   chatMessageSchema,
   createTriggerSchema,
-  createPlanSchema,
-  updatePlanSchema,
-  createPlanStepSchema,
   autonomyConfigSchema,
   autonomyLevelSchema,
   autonomyBudgetSchema,
@@ -366,128 +363,6 @@ describe('createTriggerSchema', () => {
     const { action: _, ...noAction } = validTrigger;
     const result = createTriggerSchema.safeParse(noAction);
     expect(result.success).toBe(false);
-  });
-});
-
-// ─── Plan Schemas ─────────────────────────────────────────────────
-
-describe('createPlanSchema', () => {
-  const validPlan = {
-    name: 'Release v2',
-    goal: 'Ship version 2 to production',
-  };
-
-  it('accepts minimal plan', () => {
-    const result = createPlanSchema.safeParse(validPlan);
-    expect(result.success).toBe(true);
-  });
-
-  it('accepts plan with all optional fields', () => {
-    const result = createPlanSchema.safeParse({
-      ...validPlan,
-      description: 'Full release plan',
-      deadline: '2025-12-31',
-      priority: 'high',
-    });
-    expect(result.success).toBe(true);
-  });
-
-  it('rejects empty goal', () => {
-    const result = createPlanSchema.safeParse({ ...validPlan, goal: '' });
-    expect(result.success).toBe(false);
-  });
-
-  it('rejects empty name', () => {
-    const result = createPlanSchema.safeParse({ ...validPlan, name: '' });
-    expect(result.success).toBe(false);
-  });
-
-  it('rejects invalid priority enum value', () => {
-    const result = createPlanSchema.safeParse({ ...validPlan, priority: 'urgent' });
-    expect(result.success).toBe(false);
-  });
-
-  it('accepts all valid priority values', () => {
-    for (const priority of ['low', 'medium', 'high', 'critical'] as const) {
-      expect(createPlanSchema.safeParse({ ...validPlan, priority }).success).toBe(true);
-    }
-  });
-});
-
-describe('updatePlanSchema', () => {
-  it('accepts empty object', () => {
-    expect(updatePlanSchema.safeParse({}).success).toBe(true);
-  });
-
-  it('accepts status field not available on create', () => {
-    const result = updatePlanSchema.safeParse({ status: 'completed' });
-    expect(result.success).toBe(true);
-  });
-
-  it('rejects invalid status value', () => {
-    const result = updatePlanSchema.safeParse({ status: 'archived' });
-    expect(result.success).toBe(false);
-  });
-
-  it('accepts all valid status values', () => {
-    for (const status of [
-      'pending',
-      'running',
-      'paused',
-      'completed',
-      'failed',
-      'cancelled',
-    ] as const) {
-      expect(updatePlanSchema.safeParse({ status }).success).toBe(true);
-    }
-  });
-});
-
-describe('createPlanStepSchema', () => {
-  const validStep = {
-    name: 'Deploy backend',
-    type: 'tool_call' as const,
-    orderNum: 0,
-  };
-
-  it('accepts valid step', () => {
-    expect(createPlanStepSchema.safeParse(validStep).success).toBe(true);
-  });
-
-  it('accepts all valid type values', () => {
-    const types = [
-      'tool_call',
-      'llm_decision',
-      'user_input',
-      'condition',
-      'parallel',
-      'loop',
-      'sub_plan',
-    ] as const;
-    for (const type of types) {
-      expect(createPlanStepSchema.safeParse({ ...validStep, type }).success).toBe(true);
-    }
-  });
-
-  it('rejects invalid type enum', () => {
-    expect(createPlanStepSchema.safeParse({ ...validStep, type: 'api_call' }).success).toBe(false);
-  });
-
-  it('rejects orderNum over 1000', () => {
-    expect(createPlanStepSchema.safeParse({ ...validStep, orderNum: 1001 }).success).toBe(false);
-  });
-
-  it('accepts orderNum at boundaries 0 and 1000', () => {
-    expect(createPlanStepSchema.safeParse({ ...validStep, orderNum: 0 }).success).toBe(true);
-    expect(createPlanStepSchema.safeParse({ ...validStep, orderNum: 1000 }).success).toBe(true);
-  });
-
-  it('rejects negative orderNum', () => {
-    expect(createPlanStepSchema.safeParse({ ...validStep, orderNum: -1 }).success).toBe(false);
-  });
-
-  it('rejects non-integer orderNum', () => {
-    expect(createPlanStepSchema.safeParse({ ...validStep, orderNum: 1.5 }).success).toBe(false);
   });
 });
 

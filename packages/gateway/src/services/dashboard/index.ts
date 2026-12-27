@@ -23,15 +23,14 @@ import {
   type Trigger,
   type TriggerHistory,
   type Note,
-  type Plan,
 } from '../../db/repositories/index.js';
+import { createWorkflowsRepository } from '../../db/repositories/workflows/index.js';
 import { type CustomTableSchema } from '../../db/repositories/custom/data.js';
 import {
   getMemoryService,
   getGoalService,
   getTriggerService,
   getDatabaseService,
-  getPlanService,
   type IDatabaseService,
   type ServiceMemoryEntry,
 } from '@ownpilot/core/services';
@@ -52,7 +51,7 @@ export type {
   CostsSummary,
   CustomTableSummaryItem,
   CustomDataSummary,
-  PlansSummary,
+  WorkflowsSummary,
   DailyBriefingData,
   AIBriefing,
   BriefingResponse,
@@ -73,6 +72,7 @@ import type {
   CostSummaryData,
   CustomDataSummary,
   CustomTableSummaryItem,
+  WorkflowsSummary,
 } from './types.js';
 import { generateAIBriefing, generateAIBriefingStreaming, briefingCache } from './briefing.js';
 
@@ -102,7 +102,6 @@ export class DashboardService {
     const costsRepo = new CostsRepository();
     const notesRepo = new NotesRepository(this.userId);
     const customDataService = getDatabaseService();
-    const planService = getPlanService();
 
     // LOCAL-day basis — task dueDate values are user-local 'YYYY-MM-DD'
     // strings (round 18: the UTC-derived date misfiled yesterday-local tasks
@@ -263,15 +262,15 @@ export class DashboardService {
       log.error('[DashboardService] Failed to load custom data:', err);
     }
 
-    // Plans
-    let allPlans: Plan[] = [];
+    const workflows: WorkflowsSummary = { running: 0, awaitingApproval: 0 };
     try {
-      allPlans = await planService.listPlans(this.userId, { limit: 50 });
+      for (const run of await createWorkflowsRepository(this.userId).getRecentLogs(50)) {
+        if (run.status === 'running') workflows.running++;
+        if (run.status === 'awaiting_approval') workflows.awaitingApproval++;
+      }
     } catch (err) {
-      log.error('[DashboardService] Failed to load plans:', err);
+      log.error('[DashboardService] Failed to load workflow runs:', err);
     }
-    const runningPlans = allPlans.filter((p) => p.status === 'running');
-    const pendingApprovalPlans = allPlans.filter((p) => p.status === 'pending');
 
     return {
       tasks: {
@@ -305,7 +304,7 @@ export class DashboardService {
       notes: { pinned: pinnedNotes, recent: recentNotes },
       costs: { daily: dailyCosts, monthly: monthlyCosts },
       customData: customDataSummary,
-      plans: { running: runningPlans, pendingApproval: pendingApprovalPlans },
+      workflows,
       generatedAt: new Date().toISOString(),
     };
   }

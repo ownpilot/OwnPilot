@@ -49,7 +49,6 @@ vi.mock('@ownpilot/core/services', async (importOriginal) => {
     getGoalService: vi.fn(() => benign),
     getTriggerService: vi.fn(() => benign),
     getDatabaseService: vi.fn(() => benign),
-    getPlanService: vi.fn(() => benign),
   };
 });
 

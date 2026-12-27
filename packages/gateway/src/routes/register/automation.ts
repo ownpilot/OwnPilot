@@ -1,14 +1,13 @@
 /**
  * Automation Domain Route Registration
  *
- * Mounts all automation-related routes: triggers, plans,
+ * Mounts all automation-related routes: triggers,
  * workflows, autonomy, and execution permissions.
  */
 
 import type { Hono } from 'hono';
 import {
   triggersRoutes,
-  plansRoutes,
   workflowRoutes,
   autonomyRoutes,
   executionPermissionsRoutes,
@@ -18,9 +17,6 @@ import {
 export function registerAutomationRoutes(app: Hono): void {
   // Triggers routes (proactive automation)
   app.route('/api/v1/triggers', triggersRoutes);
-
-  // Plans routes (autonomous plan execution)
-  app.route('/api/v1/plans', plansRoutes);
 
   // Workflows (visual DAG tool pipelines)
   app.route('/api/v1/workflows', workflowRoutes);

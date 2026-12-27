@@ -806,7 +806,6 @@ afterEach(async () => {
     { resetEmbeddingService },
     { resetMemoryService },
     { resetGoalService },
-    { resetPlanService },
     { resetTriggerService },
     { resetCodingAgentService },
     { resetCodingAgentSessionManager },
@@ -819,7 +818,6 @@ afterEach(async () => {
     import('../embedding/service.js'),
     import('../memory-service.js'),
     import('../goal-service.js'),
-    import('../plan-service.js'),
     import('../trigger-service.js'),
     import('../coding-agent/service.js'),
     import('../coding-agent/sessions.js'),
@@ -830,7 +828,6 @@ afterEach(async () => {
   resetCodingAgentSessionManager();
   resetCodingAgentService();
   resetTriggerService();
-  resetPlanService();
   resetGoalService();
   resetMemoryService();
   resetEmbeddingService();

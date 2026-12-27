@@ -74,7 +74,6 @@ type SidebarSectionId =
   | 'tasks'
   | 'notes'
   | 'goals'
-  | 'plans'
   | 'memories'
   | 'bookmarks'
   | 'contacts'
@@ -156,7 +155,6 @@ export const SIDEBAR_SECTION_LABELS: Record<string, string> = {
   tasks: 'Tasks',
   notes: 'Notes',
   goals: 'Goals',
-  plans: 'Plans',
   memories: 'Memories',
   bookmarks: 'Bookmarks',
   contacts: 'Contacts',

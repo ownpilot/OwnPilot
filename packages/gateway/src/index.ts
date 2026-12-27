@@ -134,8 +134,6 @@ export {
   TriggerService,
   getTriggerService,
   // Plan
-  PlanService,
-  getPlanService,
   // Resource
   ResourceServiceImpl,
   createResourceServiceImpl,

@@ -52,6 +52,5 @@ export const SOURCE_NAMES: Record<string, string> = {
   customData: 'Custom Data',
   personalData: 'Personal Data',
   triggers: 'Triggers',
-  plans: 'Plans',
   plugin: 'Plugin',
 };

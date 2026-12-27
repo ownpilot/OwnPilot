@@ -12,7 +12,6 @@ import type {
   Trigger,
   TriggerHistory,
   Note,
-  Plan,
 } from '../../db/repositories/index.js';
 import type { ServiceMemoryEntry } from '@ownpilot/core/services';
 
@@ -92,9 +91,10 @@ export interface CustomDataSummary {
   totalRecords: number;
 }
 
-export interface PlansSummary {
-  running: Plan[];
-  pendingApproval: Plan[];
+/** Counts of runs. */
+export interface WorkflowsSummary {
+  running: number;
+  awaitingApproval: number;
 }
 
 export interface DailyBriefingData {
@@ -107,7 +107,7 @@ export interface DailyBriefingData {
   notes: NotesSummary;
   costs: CostsSummary;
   customData: CustomDataSummary;
-  plans: PlansSummary;
+  workflows: WorkflowsSummary;
   generatedAt: string;
 }
 

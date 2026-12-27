@@ -2,7 +2,7 @@
 
 The OwnPilot trigger system provides proactive automation for the AI assistant. Instead of waiting for user commands, triggers fire autonomously based on schedules, system events, evaluated conditions, or incoming webhooks. When a trigger fires, it executes an action -- sending a chat message through the agent, calling a tool, posting a notification, checking goal status, or summarizing memories.
 
-This document covers every aspect of the system: database schema, trigger types and configuration, action types, the trigger engine, the plan integration, the autonomy layer, the REST API, the agent tools, the built-in proactive behaviors, and the seed data.
+This document covers every aspect of the system: database schema, trigger types and configuration, action types, the trigger engine, the autonomy layer, the REST API, the agent tools and the built-in proactive behaviors.
 
 ---
 
@@ -17,13 +17,11 @@ This document covers every aspect of the system: database schema, trigger types 
    - [Webhook Triggers](#webhook-triggers)
 4. [Action Types](#action-types)
 5. [Trigger Engine](#trigger-engine)
-6. [Trigger-Plan Integration](#trigger-plan-integration)
-7. [Autonomy System](#autonomy-system)
-8. [REST API Reference](#rest-api-reference)
-9. [Agent Tools](#agent-tools)
-10. [Built-in Proactive Behaviors](#built-in-proactive-behaviors)
-11. [Seed Data](#seed-data)
-12. [Source File Map](#source-file-map)
+6. [Autonomy System](#autonomy-system)
+7. [REST API Reference](#rest-api-reference)
+8. [Agent Tools](#agent-tools)
+9. [Built-in Proactive Behaviors](#built-in-proactive-behaviors)
+10. [Source File Map](#source-file-map)
 
 ---
 
@@ -64,8 +62,8 @@ This document covers every aspect of the system: database schema, trigger types 
               +----------+----------+
                          |
               +----------v----------+
-              |   Plans System      |
-              |   (trigger_id FK)   |
+              |   Workflows         |
+              | (action `workflow`) |
               +---------------------+
 ```
 
@@ -78,7 +76,6 @@ Key components:
 | Trigger Routes       | `packages/gateway/src/routes/triggers.ts`          | REST API for CRUD, fire, enable/disable, history, stats, engine control                                        |
 | Trigger Tools        | `packages/gateway/src/tools/trigger-tools.ts`      | Six tools exposed to the AI agent for managing triggers via conversation                                       |
 | Proactive Module     | `packages/gateway/src/triggers/proactive.ts`       | Built-in default triggers shipped with the system                                                              |
-| Plans Repository     | `packages/gateway/src/db/repositories/plans.ts`    | Plan execution with `trigger_id` foreign key back to the trigger                                               |
 | Autonomy Module      | `packages/gateway/src/autonomy/`                   | Levels, risk assessment, approval workflow, budget controls                                                    |
 | Autonomy Routes      | `packages/gateway/src/routes/autonomy.ts`          | REST API for autonomy configuration, approvals, budgets, tool permissions                                      |
 | AutonomyPage         | `packages/ui/src/pages/AutonomyPage.tsx`           | React UI for autonomy level selection, budget management, tool permissions, pending approvals                  |
@@ -168,18 +165,6 @@ CREATE TABLE IF NOT EXISTS trigger_history (
 CREATE INDEX IF NOT EXISTS idx_trigger_history_trigger ON trigger_history(trigger_id);
 CREATE INDEX IF NOT EXISTS idx_trigger_history_fired   ON trigger_history(fired_at DESC);
 ```
-
-### Relationship to `plans` Table
-
-The `plans` table has a foreign key back to `triggers`:
-
-```sql
-trigger_id TEXT REFERENCES triggers(id) ON DELETE SET NULL
-```
-
-When a trigger fires and creates a plan, the plan's `trigger_id` is set so the system can trace which trigger originated the plan. The `source` and `source_id` fields on the plan provide additional provenance tracking. If the trigger is deleted, `trigger_id` on existing plans is set to `NULL` rather than cascading the delete.
-
----
 
 ## Trigger Types
 
@@ -535,71 +520,6 @@ const result = await engine.fireTrigger(triggerId);
 ```
 
 Manual firings are logged to `trigger_history` with the same schema as automatic firings. The payload includes `manual: true` to distinguish manual from automatic executions.
-
----
-
-## Trigger-Plan Integration
-
-Triggers and plans are connected through two mechanisms:
-
-### 1. The `trigger_id` Foreign Key
-
-The `plans` table has a `trigger_id` column that references `triggers(id)`. When a trigger creates a plan:
-
-```typescript
-const plan = await plansRepo.create({
-  name: 'Morning Routine Analysis',
-  goal: 'Provide morning briefing',
-  triggerId: trigger.id, // Links back to the trigger
-  source: 'trigger', // Provenance tracking
-  sourceId: trigger.id, // Additional provenance
-  autonomyLevel: 3,
-});
-```
-
-Plans can be queried by their originating trigger:
-
-```typescript
-const plans = await plansRepo.list({ triggerId: 'trigger_123...' });
-```
-
-### 2. Plan Step Types
-
-Plans consist of ordered steps, each with a type that determines execution behavior:
-
-| Step Type      | Description                                           |
-| -------------- | ----------------------------------------------------- |
-| `tool_call`    | Execute a named tool with arguments                   |
-| `llm_decision` | Send a prompt to the LLM for analysis/decision        |
-| `user_input`   | Pause and wait for user input (text, choice, confirm) |
-| `condition`    | Evaluate a condition and branch (true/false step)     |
-| `parallel`     | Execute multiple steps concurrently                   |
-| `loop`         | Repeat a step with a termination condition            |
-| `sub_plan`     | Execute another plan as a sub-plan                    |
-
-### 3. Execution Flow
-
-```
-Trigger fires
-  |-- Action handler creates a Plan with trigger_id set
-  |-- Plan status: pending -> running
-  |-- Steps execute in order_num sequence
-  |-- Dependencies are checked before each step
-  |-- Progress is recalculated after each step completion
-  |-- Plan status: running -> completed | failed
-  |-- History events logged at each state change
-```
-
-### 4. Plan Status Tracking
-
-| Status      | Description                                     |
-| ----------- | ----------------------------------------------- |
-| `pending`   | Created but not yet started                     |
-| `running`   | Currently executing steps                       |
-| `paused`    | Execution paused (e.g., waiting for user input) |
-| `completed` | All steps finished successfully                 |
-| `failed`    | One or more steps failed beyond retry limits    |
-| `cancelled` | Manually cancelled by user or system            |
 
 ---
 
@@ -1178,55 +1098,12 @@ await initializeDefaultTriggers(userId);
 
 ---
 
-## Seed Data
-
-The seed script creates 10 sample triggers and 5 sample plans with detailed step configurations.
-
-**Source:** `packages/gateway/scripts/seed-triggers-plans.ts`
-
-**Run with:**
-
-```bash
-npx tsx packages/gateway/scripts/seed-triggers-plans.ts
-```
-
-The script requires the gateway API to be running (default: `http://localhost:3001/api`). Set the `API_URL` environment variable to override.
-
-### Sample Triggers
-
-| Name                        | Type        | Description                                                |
-| --------------------------- | ----------- | ---------------------------------------------------------- |
-| Daily Morning Summary       | `schedule`  | Cron `0 8 * * *`, chat action for morning briefing         |
-| Weekly Review               | `schedule`  | Cron `0 18 * * 0`, goal_check action                       |
-| Memory Consolidation        | `schedule`  | Cron `0 2 * * *`, memory_summary action (disabled)         |
-| Goal Completed Celebration  | `event`     | On `goal_completed`, notification action                   |
-| High Priority Message Alert | `event`     | On `message_received` (high priority), notification action |
-| New Memory Learning         | `event`     | On `memory_added` (fact type), tool action (disabled)      |
-| Stale Goals Reminder        | `condition` | `stale_goals` 7-day threshold, chat action                 |
-| Deadline Approaching        | `condition` | `upcoming_deadline` 24-hour threshold, notification action |
-| Memory Storage Check        | `condition` | `memory_threshold` 80%, notification action (disabled)     |
-| GitHub Webhook              | `webhook`   | External GitHub integration (disabled)                     |
-| External API Webhook        | `webhook`   | Generic webhook processor (disabled)                       |
-
-### Sample Plans
-
-| Name                      | Steps | Autonomy Level | Description                                                                                               |
-| ------------------------- | ----- | -------------- | --------------------------------------------------------------------------------------------------------- |
-| Morning Routine Analysis  | 4     | 3              | Fetch calendar, fetch tasks, prioritize (LLM), send briefing                                              |
-| Weekly Goal Review        | 5     | 2              | Fetch goals, calculate progress, analyze (LLM), user feedback, conditional action                         |
-| Email Processing Pipeline | 5     | 4              | Fetch emails, categorize (LLM), check urgency, alert, archive                                             |
-| Code Review Assistant     | 6     | 2              | Get PR URL (user input), fetch PR, review (LLM), confirm, conditional post                                |
-| Research Topic Deep Dive  | 7     | 3              | Get topic (user input), web search, fetch articles, check memories, synthesize (LLM), save, create memory |
-
----
-
 ## Source File Map
 
 | File                                               | Purpose                                                                                      |
 | -------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `packages/gateway/src/db/schema.ts`                | SQL schema for `triggers`, `trigger_history`, and `plans` tables with indexes                |
+| `packages/gateway/src/db/schema.ts`                | SQL schema for `triggers` and `trigger_history` tables with indexes                          |
 | `packages/gateway/src/db/repositories/triggers.ts` | `TriggersRepository` class -- all CRUD, history, stats, due trigger queries                  |
-| `packages/gateway/src/db/repositories/plans.ts`    | `PlansRepository` class -- plan/step CRUD, progress tracking, dependency cycle detection     |
 | `packages/gateway/src/services/trigger-service.ts` | TriggerService -- business logic layer for trigger operations, EventBus emission             |
 | `packages/gateway/src/triggers/engine.ts`          | `TriggerEngine` singleton -- polling, condition evaluation, event dispatch, action execution |
 | `packages/gateway/src/triggers/proactive.ts`       | Built-in default trigger definitions and management functions                                |
@@ -1238,5 +1115,4 @@ The script requires the gateway API to be running (default: `http://localhost:30
 | `packages/gateway/src/autonomy/types.ts`           | Autonomy levels, risk types, config, approval flow types                                     |
 | `packages/gateway/src/autonomy/risk.ts`            | Risk assessment logic                                                                        |
 | `packages/gateway/src/autonomy/approvals.ts`       | Approval manager singleton                                                                   |
-| `packages/gateway/scripts/seed-triggers-plans.ts`  | Seed script for sample triggers and plans                                                    |
 | `packages/ui/src/pages/AutonomyPage.tsx`           | React UI for autonomy level, budget, tool permissions, pending approvals                     |

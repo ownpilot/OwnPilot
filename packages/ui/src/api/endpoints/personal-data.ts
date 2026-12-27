@@ -1,7 +1,7 @@
 /**
  * Personal Data API Endpoints
  *
- * Notes, Bookmarks, Contacts, Calendar, Goals, Memories, Plans, Triggers
+ * Notes, Bookmarks, Contacts, Calendar, Goals, Memories, Triggers
  */
 
 import { apiClient } from '../client';
@@ -13,9 +13,6 @@ import type {
   Goal,
   GoalStep,
   Memory,
-  Plan,
-  PlanStep,
-  PlanHistoryEntry,
   Trigger,
   TriggerHistoryParams,
   PaginatedHistory,
@@ -209,45 +206,6 @@ export const memoriesApi = {
   update: (id: string, data: Record<string, unknown>) =>
     apiClient.patch<Memory>(`/memories/${id}`, data),
   delete: (id: string) => apiClient.delete<void>(`/memories/${id}`),
-};
-
-// ---- Plans ----
-
-/** Run outcome returned by /execute, /start and /resume (gateway PlanExecutor ExecutionResult). */
-export interface PlanRunResult {
-  planId: string;
-  status: Plan['status'];
-  completedSteps: number;
-  totalSteps: number;
-  duration: number;
-  error?: string;
-}
-
-/** Body of POST /plans/:id/{execute|start|resume|pause|abort} — none of them returns a Plan. */
-export type PlanActionResponse =
-  | { result: PlanRunResult; message: string }
-  | { paused: boolean; message: string }
-  | { aborted: boolean; message: string };
-
-/** Body of POST /plans/:id/rollback — the restored checkpoint data, not the Plan. */
-export interface PlanRollbackResponse {
-  message: string;
-  checkpoint: unknown;
-}
-
-export const plansApi = {
-  list: (params?: Record<string, string>) => apiClient.get<{ plans: Plan[] }>('/plans', { params }),
-  create: (data: Record<string, unknown>) => apiClient.post<Plan>('/plans', data),
-  update: (id: string, data: Record<string, unknown>) =>
-    apiClient.patch<Plan>(`/plans/${id}`, data),
-  delete: (id: string) => apiClient.delete<void>(`/plans/${id}`),
-  action: (id: string, endpoint: string) =>
-    apiClient.post<PlanActionResponse>(`/plans/${id}/${endpoint}`),
-  rollback: (id: string) => apiClient.post<PlanRollbackResponse>(`/plans/${id}/rollback`),
-  history: (id: string) => apiClient.get<{ history: PlanHistoryEntry[] }>(`/plans/${id}/history`),
-  steps: (id: string) => apiClient.get<{ steps: PlanStep[] }>(`/plans/${id}/steps`),
-  addStep: (id: string, data: Record<string, unknown>) =>
-    apiClient.post<PlanStep>(`/plans/${id}/steps`, data),
 };
 
 // ---- Captures ----

@@ -6,7 +6,7 @@
  *
  *   agent.ts            — agent CRUD, chat, autonomy, command center,
  *                         agent-to-agent messaging, subagents
- *   productivity.ts     — plans, goals, memories, expenses, pomodoro/habits/
+ *   productivity.ts     — goals, memories, expenses, pomodoro/habits/
  *                         captures
  *   workflow-claws.ts   — workflows, custom tools, claws, triggers, artifacts,
  *                         pulse directives, tool execution
@@ -43,10 +43,6 @@ export {
 } from './schemas/agent.js';
 
 export {
-  createPlanSchema,
-  updatePlanSchema,
-  createPlanStepSchema,
-  updatePlanStepSchema,
   createGoalSchema,
   updateGoalSchema,
   createGoalStepsSchema,

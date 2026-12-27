@@ -265,7 +265,7 @@ The composer assembles sections in this order:
    - Step 1: `search_tools("keyword")` to discover tools.
    - Step 2: `get_tool_help("tool_name")` to learn parameters.
    - Step 3: `use_tool("tool_name", { params })` to execute.
-5. **Automation System** -- trigger and plan documentation (only if automation tools are registered).
+5. **Automation System** -- trigger and workflow documentation (only if automation tools are registered).
 6. **Workspace Context** -- allowed directories for file operations.
 7. **Capabilities** -- what the agent can do (code execution, file access, web browsing, memory, scheduling).
 8. **Autonomy Guidelines** -- behavioral rules based on autonomy level.
@@ -706,7 +706,7 @@ The gateway manages the full lifecycle of runtime Agent instances:
       - Personal data tools (tasks, bookmarks, notes, calendar, contacts)
       - Config center tools
       - Trigger management tools
-      - Plan management tools
+      - Workflow tools
       - Dynamic tool meta-tools (search_tools, get_tool_help, use_tool)
       - Active custom tools (user-created)
       - Channel tools

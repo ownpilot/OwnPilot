@@ -33,7 +33,6 @@ const log = getLog('OrphanReconciliation');
  * Any workflow run that has been in 'running' state without completing
  * for longer than this threshold is considered orphaned (failed here); younger
  * runs are resumed by the boot workflow recovery in server.ts.
- * Plans do not use it: they have no resume (see reconcileOrphanedPlans).
  */
 const ORPHAN_THRESHOLD_MS = 5 * 60 * 1000; // 5 minutes
 
@@ -101,73 +100,6 @@ async function reconcileOrphanedWorkflows(): Promise<ReconciliationResult> {
 }
 
 // ============================================================================
-// Plan Reconciliation
-// ============================================================================
-
-/**
- * Reconcile orphaned plan executions.
- * Marks EVERY plan with status='running' as 'failed' with reason
- * 'orphan_recovery', whatever its age: plan runs live only in the process
- * that started them (PlanExecutor's in-memory run map), plans have no boot
- * resume, and this sweep runs before anything in this process can start one.
- * An age threshold left a plan started < 5 min before the restart 'running'
- * with no run behind it — execute/resume refused, pause/abort no-ops.
- * Steps left 'running' (in any plan, e.g. one paused mid-step) go back to
- * 'pending' so a re-execute / resume runs the interrupted step again.
- */
-async function reconcileOrphanedPlans(): Promise<ReconciliationResult> {
-  const result: ReconciliationResult = {
-    system: 'plan',
-    orphaned: 0,
-    recovered: 0,
-    errors: [],
-  };
-
-  try {
-    const { createPlansRepository } = await import('../db/repositories/plans.js');
-    const repo = createPlansRepository();
-
-    const orphaned = await repo.getOrphanedPlans(0);
-    result.orphaned = orphaned.length;
-
-    for (const plan of orphaned) {
-      try {
-        await repo.markPlanFailed(plan.id, 'orphan_recovery');
-        result.recovered++;
-        log.warn(`[reconcile] Plan orphan recovered: ${plan.id} [${plan.name}]`);
-      } catch (err) {
-        const msg = `Failed to reconcile plan ${plan.id}: ${err}`;
-        log.error(msg);
-        result.errors.push(msg);
-      }
-    }
-
-    if (orphaned.length > 0) {
-      log.warn(
-        `[reconcile] Plan: found ${orphaned.length} orphaned executions, recovered ${result.recovered}`
-      );
-    }
-
-    try {
-      const resetSteps = await repo.resetInterruptedSteps('interrupted by gateway restart');
-      if (resetSteps > 0) {
-        log.warn(`[reconcile] Plan: reset ${resetSteps} interrupted step(s) to pending`);
-      }
-    } catch (err) {
-      const msg = `Failed to reset interrupted plan steps: ${err}`;
-      log.error(msg);
-      result.errors.push(msg);
-    }
-  } catch (err) {
-    const msg = `Plan reconciliation failed: ${err}`;
-    log.error(msg);
-    result.errors.push(msg);
-  }
-
-  return result;
-}
-
-// ============================================================================
 // Master Reconciliation
 // ============================================================================
 
@@ -180,10 +112,7 @@ async function reconcileOrphanedPlans(): Promise<ReconciliationResult> {
 export async function reconcileOrphanedSessions(): Promise<ReconciliationResult[]> {
   log.info('[reconcile] Starting orphan session reconciliation...');
 
-  const results = await Promise.allSettled([
-    reconcileOrphanedWorkflows(),
-    reconcileOrphanedPlans(),
-  ]);
+  const results = await Promise.allSettled([reconcileOrphanedWorkflows()]);
 
   const summaries = results.map((r) =>
     r.status === 'fulfilled'

@@ -27,7 +27,6 @@ import type { IMemoryService } from './memory-service.js';
 import type { IDatabaseService } from './database-service.js';
 import type { IGoalService } from './goal-service.js';
 import type { ITriggerService } from './trigger-service.js';
-import type { IPlanService } from './plan-service.js';
 import type { IResourceService } from './resource-service.js';
 import type { IWorkflowService } from './workflow-service.js';
 import type { IMcpClientService } from './mcp-client-service.js';
@@ -93,9 +92,6 @@ export const Services = {
 
   /** Proactive trigger management */
   Trigger: new ServiceToken<ITriggerService>('trigger'),
-
-  /** Autonomous plan execution */
-  Plan: new ServiceToken<IPlanService>('plan'),
 
   /** Resource type registry (metadata for tools & audit) */
   Resource: new ServiceToken<IResourceService>('resource'),

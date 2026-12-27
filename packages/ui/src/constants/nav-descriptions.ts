@@ -23,7 +23,6 @@ export const NAV_DESCRIPTIONS: Record<string, string> = {
   // AI & Automation
   '/memories': 'Long-term facts the AI remembers about you',
   '/goals': 'Set and track personal or project goals',
-  '/plans': 'AI-generated step-by-step action plans',
   '/triggers': 'Automate actions on events or schedules',
   '/workflows': 'Build and run multi-step automations',
   '/autonomous': 'Scheduled profiles and team coordination',

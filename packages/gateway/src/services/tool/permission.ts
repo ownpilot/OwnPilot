@@ -2,7 +2,7 @@
  * Tool Permission Service
  *
  * Centralized permission enforcement for ALL tool execution paths.
- * Every tool execution — whether from chat, triggers, plans, workflows,
+ * Every tool execution — whether from chat, triggers, workflows,
  * or skills — passes through this service before proceeding.
  *
  * Check order (first rejection wins):

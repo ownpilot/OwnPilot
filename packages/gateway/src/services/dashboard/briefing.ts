@@ -32,7 +32,7 @@ export function calculateDataHash(data: DailyBriefingData): string {
     `g:${data.goals.stats.activeCount},${Math.round(data.goals.stats.averageProgress)}`,
     `h:${data.habits.todayProgress.completed}/${data.habits.todayProgress.total}`,
     `tr:${data.triggers.counts.scheduledToday}`,
-    `p:${data.plans.running.length},${data.plans.pendingApproval.length}`,
+    `w:${data.workflows.running},${data.workflows.awaitingApproval}`,
   ];
 
   return hashParts.join('|');
@@ -300,7 +300,7 @@ ${streaksAtRiskList || '  (no streaks at risk)'}
 
 ### Running Automations
 - ${data.triggers.counts.scheduledToday} triggers scheduled for today
-- ${data.plans.running.length} plans currently running
+- ${data.workflows.running} workflows running, ${data.workflows.awaitingApproval} waiting for the approval of the user
 
 Generate a daily briefing with:
 1. A natural language SUMMARY (2-3 sentences) of the day ahead

@@ -45,7 +45,6 @@ export { GoalService, getGoalService } from './goal-service.js';
 export { TriggerService, getTriggerService } from './trigger-service.js';
 
 // Plan Service
-export { PlanService, getPlanService } from './plan-service.js';
 
 // Resource Service
 export { ResourceServiceImpl, createResourceServiceImpl } from './resource/service.js';

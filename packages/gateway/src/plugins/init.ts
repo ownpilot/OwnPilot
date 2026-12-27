@@ -649,7 +649,7 @@ function getAllBuiltinPlugins(): BuiltinPluginEntry[] {
   return [
     // Core plugin — built-in tools (file system, code exec, web fetch, utilities, etc.)
     buildCorePlugin(),
-    // Gateway plugin — service tools (memory, goals, custom data, personal data, triggers, plans)
+    // Gateway plugin — service tools (memory, goals, custom data, personal data, triggers, workflows)
     buildGatewayPlugin(),
     // Built-in plugins
     buildNewsRssPlugin(),

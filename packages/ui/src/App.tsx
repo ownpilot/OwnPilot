@@ -58,7 +58,6 @@ const GoalsPage = lazy(() => import('./pages/GoalsPage').then((m) => ({ default:
 const TriggersPage = lazy(() =>
   import('./pages/TriggersPage').then((m) => ({ default: m.TriggersPage }))
 );
-const PlansPage = lazy(() => import('./pages/PlansPage').then((m) => ({ default: m.PlansPage })));
 const AutonomyPage = lazy(() =>
   import('./pages/AutonomyPage').then((m) => ({ default: m.AutonomyPage }))
 );
@@ -247,7 +246,7 @@ export function App() {
         <Route path="memories" element={page(<MemoriesPage />)} />
         <Route path="goals" element={page(<GoalsPage />)} />
         <Route path="triggers" element={page(<TriggersPage />)} />
-        <Route path="plans" element={page(<PlansPage />)} />
+        <Route path="plans" element={<Navigate to="/workflows" replace />} />
         <Route path="autonomy" element={page(<AutonomyPage />)} />
         <Route path="workflows" element={page(<WorkflowsPage />)} />
         <Route path="workflows/:id" element={page(<WorkflowEditorPage />)} />

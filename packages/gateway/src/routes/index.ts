@@ -17,7 +17,6 @@ export { customDataRoutes } from './custom-data.js';
 export { memoriesRoutes } from './memories.js';
 export { goalsRoutes } from './goals.js';
 export { triggersRoutes } from './triggers.js';
-export { plansRoutes } from './plans.js';
 export { autonomyRoutes } from './autonomy.js';
 export { auditRoutes } from './audit.js';
 export { workspaceRoutes } from './workspaces/index.js';

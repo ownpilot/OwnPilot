@@ -17,18 +17,22 @@ export interface WorkflowStep {
   prompt?: string;
   /** Ids of the steps it waits for: the one before when left out, none when empty */
   after?: string[];
+  /** tool and ai: how often it is tried again, and how long it may take */
+  retries?: number;
+  timeoutMs?: number;
 }
 
 const START = 'start';
 const ROW_HEIGHT = 140;
 
 function nodeData(step: WorkflowStep, after: string[]): Pick<WorkflowNode, 'type' | 'data'> {
-  const label = step.name;
+  const { name: label, retries: retryCount, timeoutMs } = step;
+  const limits = { ...(retryCount && { retryCount }), ...(timeoutMs && { timeoutMs }) };
   switch (step.type) {
     case 'tool':
       return {
         type: 'toolNode',
-        data: { label, toolName: step.tool ?? '', toolArgs: step.arguments ?? {} },
+        data: { label, toolName: step.tool ?? '', toolArgs: step.arguments ?? {}, ...limits },
       };
     case 'ai': {
       // An AI step sees what the steps before it gave, unless it says itself what to use.
@@ -43,6 +47,7 @@ function nodeData(step: WorkflowStep, after: string[]): Pick<WorkflowNode, 'type
           provider: 'default',
           model: 'default',
           userMessage: [prompt, ...results].join('\n\n'),
+          ...limits,
         },
       };
     }

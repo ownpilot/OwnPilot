@@ -25,7 +25,6 @@ import {
   CheckCircle2,
   FileText,
   Target,
-  ListChecks,
   Brain,
   Bookmark,
   Users,
@@ -53,7 +52,6 @@ import {
   tasksApi,
   notesApi,
   goalsApi,
-  plansApi,
   memoriesApi,
   bookmarksApi,
   contactsApi,
@@ -380,22 +378,6 @@ export const SIDEBAR_DATA_SECTIONS: Record<string, SidebarDataSectionDef> = {
           (res.goals ?? [])
             .slice(0, 5)
             .map((g) => ({ id: g.id, label: g.title ?? g.name ?? g.id, route: `/goals` }))
-        ),
-  },
-  plans: {
-    id: 'plans',
-    icon: ListChecks,
-    route: '/plans',
-    group: 'personal',
-    maxItems: 5,
-    showPlus: true,
-    fetchItems: () =>
-      plansApi
-        .list()
-        .then((res: { plans?: { id: string; title?: string; name?: string }[] }) =>
-          (res.plans ?? [])
-            .slice(0, 5)
-            .map((p) => ({ id: p.id, label: p.title ?? p.name ?? p.id, route: `/plans` }))
         ),
   },
   memories: {

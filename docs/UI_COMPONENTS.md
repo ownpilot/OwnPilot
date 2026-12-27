@@ -162,7 +162,6 @@ All routes are nested under a single `<Layout />` component that provides the si
 | `/memories`               | `MemoriesPage`      | AI                 |
 | `/goals`                  | `GoalsPage`         | AI                 |
 | `/triggers`               | `TriggersPage`      | AI                 |
-| `/plans`                  | `PlansPage`         | AI                 |
 | `/autonomy`               | `AutonomyPage`      | AI                 |
 | `/agents`                 | `AgentsPage`        | System             |
 | `/tools`                  | `ToolsPage`         | System             |
@@ -591,7 +590,7 @@ The sidebar organizes navigation into main items and collapsible groups:
 | Group    | ID         | Items                                                                            |
 | -------- | ---------- | -------------------------------------------------------------------------------- |
 | Data     | `data`     | Tasks, Notes, Calendar, Contacts, Bookmarks, Expenses, Custom Data, Data Browser |
-| AI       | `ai`       | Memories, Goals, Triggers, Plans, Autonomy                                       |
+| AI       | `ai`       | Memories, Goals, Triggers, Autonomy                                              |
 | System   | `system`   | Agents, Tools, Custom Tools, Plugins, Workspaces, Models, Costs, Logs            |
 | Settings | `settings` | Config Center, API Keys, Providers, AI Models, Integrations, Media, System       |
 
@@ -1334,13 +1333,12 @@ All data pages follow a consistent pattern: fetch data from REST API, display in
 
 ### AI Pages
 
-| Page           | Path        | Purpose                                              |
-| -------------- | ----------- | ---------------------------------------------------- |
-| `MemoriesPage` | `/memories` | View and manage AI persistent memories               |
-| `GoalsPage`    | `/goals`    | Long-term goal tracking and progress                 |
-| `TriggersPage` | `/triggers` | Event-based automation triggers                      |
-| `PlansPage`    | `/plans`    | Multi-step execution plans                           |
-| `AutonomyPage` | `/autonomy` | Autonomy settings, trigger management, plan overview |
+| Page           | Path        | Purpose                                |
+| -------------- | ----------- | -------------------------------------- |
+| `MemoriesPage` | `/memories` | View and manage AI persistent memories |
+| `GoalsPage`    | `/goals`    | Long-term goal tracking and progress   |
+| `TriggersPage` | `/triggers` | Event-based automation triggers        |
+| `AutonomyPage` | `/autonomy` | Autonomy settings, trigger management  |
 
 ---
 

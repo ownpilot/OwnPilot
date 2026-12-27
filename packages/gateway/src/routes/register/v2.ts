@@ -51,7 +51,6 @@ import {
   productivityRoutes,
   // Automation
   triggersRoutes,
-  plansRoutes,
   workflowRoutes,
   autonomyRoutes,
   executionPermissionsRoutes,
@@ -170,7 +169,6 @@ export function registerV2Routes(app: Hono): void {
   // ── Automation Domain ────────────────────────────────────────────────────────
 
   app.route('/api/v2/triggers', triggersRoutes);
-  app.route('/api/v2/plans', plansRoutes);
   app.route('/api/v2/workflows', workflowRoutes);
   app.route('/api/v2/autonomy', autonomyRoutes);
   app.route('/api/v2/execution-permissions', executionPermissionsRoutes);

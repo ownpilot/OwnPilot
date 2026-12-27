@@ -188,14 +188,6 @@ export const CORE_RESOURCE_TYPES: ResourceTypeDefinition[] = [
     capabilities: { ...FULL_CRUD, search: false },
     userScoped: false,
   },
-  {
-    name: 'plan',
-    displayName: 'Plans',
-    description: 'Multi-step execution plans for complex tasks',
-    ownerType: 'system',
-    capabilities: { ...FULL_CRUD, search: false },
-    userScoped: false,
-  },
 ];
 
 // ============================================================================

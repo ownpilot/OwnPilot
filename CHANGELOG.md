@@ -29,18 +29,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- Before a claw, a soul or Pulse runs a workflow, the tools, code and requests inside it are checked against its limits. `execute_shell`, `execute_javascript` and `execute_python` count as shell commands for the limits of a claw; only the other names did.
 - An action that is blocked or needs your approval could be put into a trigger, which ran it later. The check now looks at the tool inside a trigger or a workflow as well, for the chat, Pulse, claws, souls, custom tools and extensions.
 
 ### Added
 
-- **The assistant can write and run workflows**: `create_workflow` takes a list of steps (tools, AI, approvals), and `run_workflow` gives back the result of each. You see and change them in the editor. A trigger can run a workflow on a schedule. The tools for plans are gone; workflows do the same and more.
+- **The assistant can write and run workflows**: `create_workflow` takes a list of steps (tools, AI, approvals), and `run_workflow` gives back the result of each. You see and change them in the editor. A trigger can run a workflow on a schedule.
 
 ### Changed
 
 - **PostgreSQL 18** is the database of the compose files and the setup scripts. An existing database has to be moved once; until then PostgreSQL 18 refuses to start and leaves the data alone. `docker-compose.upgrade.yml` does it and keeps the old data: see [From PostgreSQL 16 to 18](docs/DATABASE.md#113-from-postgresql-16-to-18). A PostgreSQL of your own can stay at 16.
 
+### Removed
+
+- **Plans**: the page, the API `/api/v1/plans` and the tools. Workflows do the same and more. Your plans are copied into workflows that are switched off. A plan that asks a question, jumps, repeats or runs another plan has no equal workflow; the server log names it. The tables stay as they are, and `/plans` leads to the workflows. A trigger that calls `execute_plan` has to be changed to the action `workflow`.
+
 ### Fixed
 
+- **`list_tasks`, `complete_task` and `list_bookmarks` in workflows, triggers and the API** looked at files of an old version instead of your data, and failed in Docker.
 - `scripts/setup.ps1` named an image that does not exist, so it could not create the database.
 - The setup scripts opened the database to the whole network, with a password that everybody can read in this repository. It listens on this computer only. A container that exists already keeps its port: remove it and run the script again.
 

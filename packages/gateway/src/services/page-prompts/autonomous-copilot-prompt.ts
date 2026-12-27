@@ -3,7 +3,7 @@
  *
  * Domain-specific system prompt section for the Autonomous Hub page.
  * Injected into ## Page Context when the user is managing autonomous agents
- * (Souls), crews, and plans.
+ * (Souls) and crews.
  */
 
 export function buildAutonomousCopilotSection(_contextData?: Record<string, unknown>): string {
@@ -16,7 +16,6 @@ You are helping the user manage the Autonomous Agent Hub — OwnPilot's command 
 **Core Concepts**
 - **Souls**: Independent AI agents that run autonomously with their own goals and capabilities
 - **Crews**: Groups of Souls that collaborate on complex tasks (multi-agent orchestration)
-- **Plans**: Strategic goals and objectives assigned to agents or crews
 - **Heartbeats**: Health monitoring — each agent sends periodic status updates
 
 **Agent Lifecycle**

@@ -190,24 +190,6 @@ export {
 } from './trigger-service.js';
 
 // Plan Service
-export type {
-  IPlanService,
-  PlanStatus,
-  StepType as PlanStepType,
-  StepStatus as PlanStepStatus,
-  PlanEventType,
-  Plan as ServicePlan,
-  PlanStep as ServicePlanStep,
-  PlanHistory as ServicePlanHistory,
-  StepConfig as PlanStepConfig,
-  PlanWithSteps as ServicePlanWithSteps,
-  PlanStats as PlanServiceStats,
-  CreatePlanInput,
-  UpdatePlanInput,
-  CreateStepInput as CreatePlanStepInput,
-  UpdateStepInput as UpdatePlanStepInput,
-} from './plan-service.js';
-export { getPlanService, setPlanService, hasPlanService, PlanToken } from './plan-service.js';
 
 // Resource Service
 export type {

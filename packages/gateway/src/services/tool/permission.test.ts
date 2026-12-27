@@ -98,7 +98,7 @@ describe('tool-permission-service', () => {
 
     it('blocks tool in plan context when group is disabled', async () => {
       mockGetEnabledToolGroupIds.mockReturnValue(['core']);
-      const result = await checkToolPermission('user1', 'execute_python', { source: 'plan' });
+      const result = await checkToolPermission('user1', 'execute_python', { source: 'workflow' });
       expect(result.allowed).toBe(false);
     });
 
@@ -189,7 +189,7 @@ describe('tool-permission-service', () => {
 
     it('blocks prompt permission in plan context', async () => {
       const result = await checkToolPermission('user1', 'package_manager', {
-        source: 'plan',
+        source: 'workflow',
         executionPermissions: enabledPerms,
       });
       expect(result.allowed).toBe(false);
@@ -363,7 +363,7 @@ describe('tool-permission-service', () => {
       mockGetDynamicRegistry.mockReturnValue({
         tools: new Map([['danger_tool', { requiresApproval: true }]]),
       });
-      const result = await checkToolPermission('user1', 'danger_tool', { source: 'plan' });
+      const result = await checkToolPermission('user1', 'danger_tool', { source: 'workflow' });
       expect(result.allowed).toBe(false);
     });
 

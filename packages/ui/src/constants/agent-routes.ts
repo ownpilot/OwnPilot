@@ -13,7 +13,7 @@ export function agentRoute(pathname: string, search = '', hash = ''): string {
     const tab = new URLSearchParams(search).get('tab');
     path =
       tab === 'plans'
-        ? '/plans'
+        ? '/workflows'
         : ['crews', 'messages', 'activity'].includes(tab ?? '')
           ? '/agents/teams'
           : '/agents/profiles/scheduled';

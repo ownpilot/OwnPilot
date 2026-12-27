@@ -60,12 +60,7 @@ import { customToolsApi } from './custom-tools.js';
 import { composioApi } from './composio.js';
 import { executionPermissionsApi } from './execution-permissions.js';
 import { mcpApi } from './mcp.js';
-import {
-  triggersApi,
-  type PlanActionResponse,
-  type PlanRollbackResponse,
-  type PomodoroStats,
-} from './personal-data.js';
+import { triggersApi, type PomodoroStats } from './personal-data.js';
 import {
   notesApi,
   bookmarksApi,
@@ -75,7 +70,6 @@ import {
   calendarApi,
   goalsApi,
   memoriesApi,
-  plansApi,
   capturesApi,
 } from './personal-data.js';
 import { tasksApi } from './tasks.js';
@@ -1073,7 +1067,7 @@ describe('clawsApi', () => {
 });
 
 // ---------------------------------------------------------------------------
-// personal-data APIs — notes/bookmarks/contacts/habits/pomodoro/calendar/goals/memories/plans/captures
+// personal-data APIs — notes/bookmarks/contacts/habits/pomodoro/calendar/goals/memories/captures
 // ---------------------------------------------------------------------------
 
 describe('personal-data notes/bookmarks/contacts', () => {
@@ -1214,7 +1208,7 @@ describe('habitsApi and pomodoroApi', () => {
   });
 });
 
-describe('calendarApi, goalsApi, memoriesApi, plansApi, capturesApi', () => {
+describe('calendarApi, goalsApi, memoriesApi, capturesApi', () => {
   it('delegates calendar CRUD', async () => {
     mockGet.mockResolvedValue({});
     mockPost.mockResolvedValue({});
@@ -1270,35 +1264,6 @@ describe('calendarApi, goalsApi, memoriesApi, plansApi, capturesApi', () => {
     expect(mockPatch).toHaveBeenLastCalledWith('/memories/mem-1', { text: 'updated' });
     await memoriesApi.delete('mem-1');
     expect(mockDelete).toHaveBeenLastCalledWith('/memories/mem-1');
-  });
-
-  it('delegates plans CRUD, action, rollback, history, steps, and addStep', async () => {
-    mockGet.mockResolvedValue({});
-    mockPost.mockResolvedValue({});
-    mockPatch.mockResolvedValue({});
-    mockDelete.mockResolvedValue(undefined);
-
-    await plansApi.list();
-    expect(mockGet).toHaveBeenLastCalledWith('/plans', { params: undefined });
-    await plansApi.create({ name: 'Roadmap' });
-    expect(mockPost).toHaveBeenLastCalledWith('/plans', { name: 'Roadmap' });
-    await plansApi.update('plan-1', { name: 'Updated' });
-    expect(mockPatch).toHaveBeenLastCalledWith('/plans/plan-1', { name: 'Updated' });
-    await plansApi.delete('plan-1');
-    expect(mockDelete).toHaveBeenLastCalledWith('/plans/plan-1');
-
-    await plansApi.action('plan-1', 'start');
-    expect(mockPost).toHaveBeenLastCalledWith('/plans/plan-1/start');
-
-    await plansApi.rollback('plan-1');
-    expect(mockPost).toHaveBeenLastCalledWith('/plans/plan-1/rollback');
-
-    await plansApi.history('plan-1');
-    expect(mockGet).toHaveBeenLastCalledWith('/plans/plan-1/history');
-    await plansApi.steps('plan-1');
-    expect(mockGet).toHaveBeenLastCalledWith('/plans/plan-1/steps');
-    await plansApi.addStep('plan-1', { title: 'Step 1' });
-    expect(mockPost).toHaveBeenLastCalledWith('/plans/plan-1/steps', { title: 'Step 1' });
   });
 
   it('delegates captures create', async () => {
@@ -3058,30 +3023,8 @@ describe('heartbeatLogsApi', () => {
   });
 });
 
-describe('plansApi.action response type (F1182)', () => {
-  // /execute|/start|/resume answer { result, message }, /pause { paused, message },
-  // /abort { aborted, message } — never a Plan. Enforced by `tsc` (expectTypeOf).
-  it('is typed as the run-control response, not a Plan', async () => {
-    mockPost.mockResolvedValue({ paused: false, message: 'Plan was not running.' });
-
-    const res = await plansApi.action('plan-1', 'pause');
-
-    expectTypeOf(res).toEqualTypeOf<PlanActionResponse>();
-    expectTypeOf(res).not.toHaveProperty('status');
-    expect(res).toEqual({ paused: false, message: 'Plan was not running.' });
-  });
-});
-
 describe('response types match the gateway bodies (F1190, F1193, F1199)', () => {
   // Enforced by `tsc` (expectTypeOf): each type names the fields the route sends.
-  it('plansApi.rollback is { message, checkpoint }, not a Plan', async () => {
-    mockPost.mockResolvedValue({ message: 'Plan rolled back to last checkpoint.', checkpoint: {} });
-    const res = await plansApi.rollback('plan-1');
-    expectTypeOf(res).toEqualTypeOf<PlanRollbackResponse>();
-    expectTypeOf(res).not.toHaveProperty('status');
-    expect(mockPost).toHaveBeenCalledWith('/plans/plan-1/rollback');
-  });
-
   it('pomodoroApi.listSessions counts with `count`; getStats carries totals + today', async () => {
     mockGet.mockResolvedValueOnce({ sessions: [], count: 0 });
     const list = await pomodoroApi.listSessions();

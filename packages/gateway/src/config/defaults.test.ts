@@ -26,12 +26,6 @@ import {
   // Triggers
   TRIGGER_POLL_INTERVAL_MS,
   TRIGGER_CONDITION_CHECK_MS,
-  // Plan Executor
-  PLAN_STEP_TIMEOUT_MS,
-  PLAN_MAX_STALL,
-  PLAN_STALL_RETRY_MS,
-  PLAN_MAX_BACKOFF_MS,
-  PLAN_MAX_LOOP_ITERATIONS,
   // Rate Limiting
   RATE_LIMIT_WINDOW_MS,
   RATE_LIMIT_MAX_REQUESTS,
@@ -142,28 +136,6 @@ describe('defaults — exact values', () => {
 
     it('TRIGGER_CONDITION_CHECK_MS equals 300_000', () => {
       expect(TRIGGER_CONDITION_CHECK_MS).toBe(300_000);
-    });
-  });
-
-  describe('Plan Executor', () => {
-    it('PLAN_STEP_TIMEOUT_MS equals 60_000', () => {
-      expect(PLAN_STEP_TIMEOUT_MS).toBe(60_000);
-    });
-
-    it('PLAN_MAX_STALL equals 3', () => {
-      expect(PLAN_MAX_STALL).toBe(3);
-    });
-
-    it('PLAN_STALL_RETRY_MS equals 1_000', () => {
-      expect(PLAN_STALL_RETRY_MS).toBe(1_000);
-    });
-
-    it('PLAN_MAX_BACKOFF_MS equals 30_000', () => {
-      expect(PLAN_MAX_BACKOFF_MS).toBe(30_000);
-    });
-
-    it('PLAN_MAX_LOOP_ITERATIONS equals 10', () => {
-      expect(PLAN_MAX_LOOP_ITERATIONS).toBe(10);
     });
   });
 
@@ -331,11 +303,6 @@ describe('defaults — types', () => {
       ['SCHEDULER_DEFAULT_TIMEOUT_MS', SCHEDULER_DEFAULT_TIMEOUT_MS],
       ['TRIGGER_POLL_INTERVAL_MS', TRIGGER_POLL_INTERVAL_MS],
       ['TRIGGER_CONDITION_CHECK_MS', TRIGGER_CONDITION_CHECK_MS],
-      ['PLAN_STEP_TIMEOUT_MS', PLAN_STEP_TIMEOUT_MS],
-      ['PLAN_MAX_STALL', PLAN_MAX_STALL],
-      ['PLAN_STALL_RETRY_MS', PLAN_STALL_RETRY_MS],
-      ['PLAN_MAX_BACKOFF_MS', PLAN_MAX_BACKOFF_MS],
-      ['PLAN_MAX_LOOP_ITERATIONS', PLAN_MAX_LOOP_ITERATIONS],
       ['RATE_LIMIT_WINDOW_MS', RATE_LIMIT_WINDOW_MS],
       ['RATE_LIMIT_MAX_REQUESTS', RATE_LIMIT_MAX_REQUESTS],
       ['RATE_LIMIT_BURST', RATE_LIMIT_BURST],
@@ -407,11 +374,6 @@ describe('defaults — types', () => {
       SCHEDULER_DEFAULT_TIMEOUT_MS,
       TRIGGER_POLL_INTERVAL_MS,
       TRIGGER_CONDITION_CHECK_MS,
-      PLAN_STEP_TIMEOUT_MS,
-      PLAN_MAX_STALL,
-      PLAN_STALL_RETRY_MS,
-      PLAN_MAX_BACKOFF_MS,
-      PLAN_MAX_LOOP_ITERATIONS,
       RATE_LIMIT_WINDOW_MS,
       RATE_LIMIT_MAX_REQUESTS,
       RATE_LIMIT_BURST,
@@ -529,9 +491,6 @@ describe('defaults — sensible ranges', () => {
       ['SCHEDULER_DEFAULT_TIMEOUT_MS', SCHEDULER_DEFAULT_TIMEOUT_MS],
       ['TRIGGER_POLL_INTERVAL_MS', TRIGGER_POLL_INTERVAL_MS],
       ['TRIGGER_CONDITION_CHECK_MS', TRIGGER_CONDITION_CHECK_MS],
-      ['PLAN_STEP_TIMEOUT_MS', PLAN_STEP_TIMEOUT_MS],
-      ['PLAN_STALL_RETRY_MS', PLAN_STALL_RETRY_MS],
-      ['PLAN_MAX_BACKOFF_MS', PLAN_MAX_BACKOFF_MS],
       ['RATE_LIMIT_WINDOW_MS', RATE_LIMIT_WINDOW_MS],
       ['IMAP_CONNECT_TIMEOUT_MS', IMAP_CONNECT_TIMEOUT_MS],
       ['EMBEDDING_RATE_LIMIT_DELAY_MS', EMBEDDING_RATE_LIMIT_DELAY_MS],
@@ -552,8 +511,6 @@ describe('defaults — sensible ranges', () => {
       ['WS_MAX_PAYLOAD_BYTES', WS_MAX_PAYLOAD_BYTES],
       ['WS_RATE_LIMIT_MESSAGES_PER_SEC', WS_RATE_LIMIT_MESSAGES_PER_SEC],
       ['WS_RATE_LIMIT_BURST', WS_RATE_LIMIT_BURST],
-      ['PLAN_MAX_STALL', PLAN_MAX_STALL],
-      ['PLAN_MAX_LOOP_ITERATIONS', PLAN_MAX_LOOP_ITERATIONS],
       ['RATE_LIMIT_MAX_REQUESTS', RATE_LIMIT_MAX_REQUESTS],
       ['RATE_LIMIT_BURST', RATE_LIMIT_BURST],
       ['TOOL_ARGS_MAX_SIZE', TOOL_ARGS_MAX_SIZE],
@@ -635,8 +592,6 @@ describe('defaults — sensible ranges', () => {
       ['DB_POOL_MAX', DB_POOL_MAX],
       ['WS_PORT', WS_PORT],
       ['WS_MAX_CONNECTIONS', WS_MAX_CONNECTIONS],
-      ['PLAN_MAX_STALL', PLAN_MAX_STALL],
-      ['PLAN_MAX_LOOP_ITERATIONS', PLAN_MAX_LOOP_ITERATIONS],
       ['RATE_LIMIT_MAX_REQUESTS', RATE_LIMIT_MAX_REQUESTS],
       ['RATE_LIMIT_BURST', RATE_LIMIT_BURST],
       ['MAX_AGENT_CACHE_SIZE', MAX_AGENT_CACHE_SIZE],
@@ -756,10 +711,6 @@ describe('defaults — constraint relationships', () => {
     expect(WS_SESSION_TIMEOUT_MS).toBeGreaterThanOrEqual(5 * WS_HEARTBEAT_INTERVAL_MS);
   });
 
-  it('PLAN_MAX_BACKOFF_MS is greater than PLAN_STALL_RETRY_MS', () => {
-    expect(PLAN_MAX_BACKOFF_MS).toBeGreaterThan(PLAN_STALL_RETRY_MS);
-  });
-
   it('EMBEDDING_QUEUE_MAX_SIZE is greater than EMBEDDING_QUEUE_BATCH_SIZE', () => {
     expect(EMBEDDING_QUEUE_MAX_SIZE).toBeGreaterThan(EMBEDDING_QUEUE_BATCH_SIZE);
   });
@@ -817,12 +768,6 @@ describe('defaults — export completeness', () => {
     // Triggers
     ['TRIGGER_POLL_INTERVAL_MS', TRIGGER_POLL_INTERVAL_MS],
     ['TRIGGER_CONDITION_CHECK_MS', TRIGGER_CONDITION_CHECK_MS],
-    // Plan Executor
-    ['PLAN_STEP_TIMEOUT_MS', PLAN_STEP_TIMEOUT_MS],
-    ['PLAN_MAX_STALL', PLAN_MAX_STALL],
-    ['PLAN_STALL_RETRY_MS', PLAN_STALL_RETRY_MS],
-    ['PLAN_MAX_BACKOFF_MS', PLAN_MAX_BACKOFF_MS],
-    ['PLAN_MAX_LOOP_ITERATIONS', PLAN_MAX_LOOP_ITERATIONS],
     // Rate Limiting
     ['RATE_LIMIT_WINDOW_MS', RATE_LIMIT_WINDOW_MS],
     ['RATE_LIMIT_MAX_REQUESTS', RATE_LIMIT_MAX_REQUESTS],
@@ -867,8 +812,8 @@ describe('defaults — export completeness', () => {
     ['EMBEDDING_QUEUE_MAX_SIZE', EMBEDDING_QUEUE_MAX_SIZE],
   ];
 
-  it('exports exactly 51 constants', () => {
-    expect(allExports).toHaveLength(51);
+  it('exports exactly 46 constants', () => {
+    expect(allExports).toHaveLength(46);
   });
 
   allExports.forEach(([name, value]) => {

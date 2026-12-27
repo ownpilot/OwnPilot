@@ -191,7 +191,6 @@ v0.9.0
 - **Pulse System** — Proactive AI engine that gathers context, evaluates signals, and executes actions on an adaptive 5-15 min timer with configurable directives and 4 preset templates. Off until you turn it on under Autonomy
 - **Triggers** — Schedule-based (cron), event-driven, condition-based, webhook
 - **Heartbeats** — Natural language to cron conversion for periodic tasks ("every weekday at 9am")
-- **Plans** — Multi-step autonomous execution with checkpoints, retry logic, and timeout handling
 - **Risk Assessment** — Automatic risk scoring for tool executions with approval workflows
 - **Model Routing** — Per-process model selection (chat, channel, pulse) with fallback chains
 - **Extended Thinking** — Anthropic extended thinking support for deeper reasoning in complex tasks
@@ -420,7 +419,6 @@ ownpilot/
 │   │   │   ├── channels/        # Telegram + WhatsApp channel plugins
 │   │   │   ├── plugins/         # Plugin initialization & registration
 │   │   │   ├── triggers/        # Proactive automation engine
-│   │   │   ├── plans/           # Plan executor with step handlers
 │   │   │   ├── autonomy/        # Risk assessment, approval manager, pulse
 │   │   │   ├── ws/              # WebSocket server & real-time broadcasts
 │   │   │   ├── middleware/      # Auth, rate limiting, CORS, audit
@@ -492,7 +490,7 @@ The API server built on [Hono](https://hono.dev/). Handles HTTP/WebSocket commun
 | **AI Configuration**   | `models.ts`, `providers.ts`, `model-configs.ts`, `local-providers.ts`, `model-routing.ts`                                                                                         |
 | **Personal Data**      | `personal-data.ts`, `personal-data-tools.ts`, `memories.ts`, `goals.ts`, `expenses.ts`, `custom-data.ts`                                                                          |
 | **Productivity**       | `productivity.ts` (Pomodoro, Habits, Captures)                                                                                                                                    |
-| **Automation**         | `triggers.ts`, `heartbeats.ts`, `plans.ts`, `autonomy.ts`, `workflows.ts`, `workflow-copilot.ts`, `souls.ts`                                                                      |
+| **Automation**         | `triggers.ts`, `heartbeats.ts`, `autonomy.ts`, `workflows.ts`, `workflow-copilot.ts`, `souls.ts`                                                                                  |
 | **Tools & Extensions** | `tools.ts`, `custom-tools.ts`, `plugins.ts`, `extensions.ts`, `skills.ts`, `mcp.ts`, `composio.ts`                                                                                |
 | **Coding & CLI**       | `coding-agents.ts`, `cli-tools.ts`, `cli-providers.ts`                                                                                                                            |
 | **Orchestration**      | `artifacts.ts`, `browser.ts`, `voice.ts`, `bridges.ts`                                                                                                                            |
@@ -529,7 +527,7 @@ Modern web interface built with React 19, Vite 8, and Tailwind CSS 4. Minimal de
 | **Expenses**                                        | Financial tracking with categories                                                         |
 | **Memories**                                        | AI long-term memory browser                                                                |
 | **Goals**                                           | Goal tracking with progress and step management                                            |
-| **Triggers / Plans / Autonomy / Workflows**         | Automation configuration                                                                   |
+| **Triggers / Autonomy / Workflows**                 | Automation configuration                                                                   |
 | **Coding Agents**                                   | External AI coding CLI sessions (Claude Code, Codex, Gemini CLI)                           |
 | **Agents**                                          | Agent selection and configuration                                                          |
 | **Tools / Custom Tools**                            | Tool browser and custom tool management                                                    |
@@ -1076,15 +1074,6 @@ Natural language periodic scheduling:
 
 The AI parses natural language into cron expressions for trigger scheduling.
 
-### Plans
-
-Multi-step autonomous execution:
-
-- **Step types**: tool, parallel, loop, conditional, wait, pause
-- **Status tracking**: draft, running, paused, completed, failed, cancelled
-- **Timeout and retry** logic with configurable backoff
-- **Step dependencies** for execution ordering
-
 ### Workflows
 
 Visual multi-step automation with a workflow editor:
@@ -1092,6 +1081,7 @@ Visual multi-step automation with a workflow editor:
 - **Drag-and-drop** workflow builder in the web UI
 - **Step types**: prompt, tool, conditional, loop
 - **Workflow Copilot** — AI-assisted workflow creation and editing
+- **By chat** — the assistant writes and runs workflows, and a trigger runs them on a schedule
 - **Execution logs** with per-step status tracking
 
 ---
@@ -1303,7 +1293,6 @@ Fixed window algorithm with configurable window (default 60s), max requests (def
 | ---------- | -------------------- | -------------------- |
 | `GET/POST` | `/api/v1/triggers`   | Trigger management   |
 | `GET/POST` | `/api/v1/heartbeats` | Heartbeat scheduling |
-| `GET/POST` | `/api/v1/plans`      | Plan management      |
 | `GET/POST` | `/api/v1/workflows`  | Workflow management  |
 | `GET/PUT`  | `/api/v1/autonomy`   | Autonomy settings    |
 

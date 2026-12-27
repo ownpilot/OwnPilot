@@ -118,25 +118,6 @@ export const TRIGGER_POLL_INTERVAL_MS = 60_000;
 export const TRIGGER_CONDITION_CHECK_MS = 300_000;
 
 // ============================================================================
-// Plan Executor
-// ============================================================================
-
-/** Default step execution timeout (ms) */
-export const PLAN_STEP_TIMEOUT_MS = 60_000;
-
-/** Maximum stall iterations before deadlock detection */
-export const PLAN_MAX_STALL = 3;
-
-/** Delay before retrying a stalled step (ms) */
-export const PLAN_STALL_RETRY_MS = 1_000;
-
-/** Maximum backoff delay for retries (ms) */
-export const PLAN_MAX_BACKOFF_MS = 30_000;
-
-/** Maximum iterations for loop steps */
-export const PLAN_MAX_LOOP_ITERATIONS = 10;
-
-// ============================================================================
 // Public URL (override via PUBLIC_BASE_URL env var)
 // ============================================================================
 

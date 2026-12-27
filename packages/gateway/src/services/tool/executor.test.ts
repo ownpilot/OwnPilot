@@ -760,7 +760,7 @@ describe('Tool Executor', () => {
       });
 
       const result = await executeTool('blocked_tool', {}, 'user-1', undefined, {
-        source: 'plan',
+        source: 'workflow',
       });
 
       expect(result.success).toBe(false);

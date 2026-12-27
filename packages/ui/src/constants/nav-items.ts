@@ -24,7 +24,6 @@ import {
   Brain,
   Target,
   Zap,
-  ListChecks,
   Shield,
   Puzzle,
   HardDrive,
@@ -99,7 +98,6 @@ export const navGroups: NavGroup[] = [
     items: [
       { to: '/memories', icon: Brain, label: 'Memories' },
       { to: '/goals', icon: Target, label: 'Goals' },
-      { to: '/plans', icon: ListChecks, label: 'Plans' },
       { to: '/triggers', icon: Zap, label: 'Triggers' },
       { to: '/workflows', icon: GitBranch, label: 'Workflows' },
       { to: '/agents', icon: Bot, label: 'Agents' },

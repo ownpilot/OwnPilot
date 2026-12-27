@@ -71,10 +71,7 @@ function createMockBriefingData(overrides: Partial<DailyBriefingData> = {}): Dai
       tables: [],
       totalRecords: 0,
     },
-    plans: {
-      running: [],
-      pendingApproval: [],
-    },
+    workflows: { running: 0, awaitingApproval: 0 },
     generatedAt: new Date().toISOString(),
     ...overrides,
   };
@@ -173,16 +170,13 @@ describe('calculateDataHash', () => {
     expect(hash).toContain('tr:3');
   });
 
-  it('includes plan counts in hash', () => {
+  it('includes workflow counts in hash', () => {
     const data = createMockBriefingData({
-      plans: {
-        running: [{ id: '1' }, { id: '2' }] as DailyBriefingData['plans']['running'],
-        pendingApproval: [{ id: '3' }] as DailyBriefingData['plans']['pendingApproval'],
-      },
+      workflows: { running: 2, awaitingApproval: 1 },
     });
 
     const hash = calculateDataHash(data);
-    expect(hash).toContain('p:2,1');
+    expect(hash).toContain('w:2,1');
   });
 
   it('produces different hashes for different data', () => {
@@ -430,21 +424,18 @@ describe('buildBriefingPrompt', () => {
     expect(prompt).toContain('This month: $1.50');
   });
 
-  it('includes trigger and plan counts', () => {
+  it('includes trigger and workflow counts', () => {
     const data = createMockBriefingData({
       triggers: {
         ...createMockBriefingData().triggers,
         counts: { enabled: 10, scheduledToday: 3 },
       },
-      plans: {
-        running: [{ id: '1' }] as DailyBriefingData['plans']['running'],
-        pendingApproval: [{ id: '2' }] as DailyBriefingData['plans']['pendingApproval'],
-      },
+      workflows: { running: 1, awaitingApproval: 1 },
     });
     const prompt = buildBriefingPrompt(data);
 
     expect(prompt).toContain('3 triggers scheduled for today');
-    expect(prompt).toContain('1 plans currently running');
+    expect(prompt).toContain('1 workflows running, 1 waiting');
   });
 
   it('includes JSON format instructions', () => {

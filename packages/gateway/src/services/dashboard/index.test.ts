@@ -19,7 +19,7 @@ import {
   type AIBriefing,
   type HabitProgressItem,
 } from './index.js';
-import { type Plan, type CalendarEvent, type Task } from '../../db/repositories/index.js';
+import { type CalendarEvent, type Task } from '../../db/repositories/index.js';
 
 // ---------------------------------------------------------------------------
 // Mocks for aggregateDailyData / generateAIBriefing
@@ -93,9 +93,10 @@ const mockDatabaseService = {
   getTableStats: vi.fn(async () => ({ recordCount: 0 })),
 };
 
-const mockPlanService = {
-  listPlans: vi.fn(async () => []),
-};
+const mockGetRecentLogs = vi.fn(async (): Promise<{ status: string }[]> => []);
+vi.mock('../../db/repositories/workflows/index.js', () => ({
+  createWorkflowsRepository: () => ({ getRecentLogs: mockGetRecentLogs }),
+}));
 
 vi.mock('@ownpilot/core/services', async (importOriginal) => {
   const original = await importOriginal<Record<string, unknown>>();
@@ -108,7 +109,6 @@ vi.mock('@ownpilot/core/services', async (importOriginal) => {
           trigger: mockTriggerService,
           memory: mockMemoryService,
           database: mockDatabaseService,
-          plan: mockPlanService,
         };
         return services[token.name];
       }),
@@ -118,7 +118,6 @@ vi.mock('@ownpilot/core/services', async (importOriginal) => {
     getGoalService: vi.fn(() => mockGoalService),
     getTriggerService: vi.fn(() => mockTriggerService),
     getDatabaseService: vi.fn(() => mockDatabaseService),
-    getPlanService: vi.fn(() => mockPlanService),
   };
 });
 
@@ -177,7 +176,7 @@ function makeBriefingData(overrides: Partial<DailyBriefingData> = {}): DailyBrie
       monthly: { totalTokens: 100000, totalCost: 3.5, totalCalls: 200 },
     },
     customData: { tables: [], totalRecords: 0 },
-    plans: { running: [], pendingApproval: [] },
+    workflows: { running: 0, awaitingApproval: 0 },
     generatedAt: new Date().toISOString(),
     ...overrides,
   };
@@ -266,10 +265,10 @@ describe('Dashboard Service', () => {
       expect(calculateDataHash(data1)).toBe(calculateDataHash(data2));
     });
 
-    it('includes plan counts', () => {
+    it('includes workflow counts', () => {
       const data1 = makeBriefingData();
       const data2 = makeBriefingData({
-        plans: { running: [{ id: 'p1' } as unknown as Plan], pendingApproval: [] },
+        workflows: { running: 1, awaitingApproval: 0 },
       });
 
       expect(calculateDataHash(data1)).not.toBe(calculateDataHash(data2));
@@ -664,7 +663,6 @@ describe('Dashboard Service', () => {
       mockNotesRecent.mockResolvedValue([]);
       mockCostsGetDailyCosts.mockResolvedValue([]);
       mockDatabaseService.listTables.mockResolvedValue([]);
-      mockPlanService.listPlans.mockResolvedValue([]);
 
       const service = new DashboardService('user-1');
       const data = await service.aggregateDailyData();
@@ -695,7 +693,6 @@ describe('Dashboard Service', () => {
       mockNotesRecent.mockResolvedValue([]);
       mockCostsGetDailyCosts.mockResolvedValue([]);
       mockDatabaseService.listTables.mockResolvedValue([]);
-      mockPlanService.listPlans.mockResolvedValue([]);
 
       const service = new DashboardService('user-1');
       const data = await service.aggregateDailyData();
@@ -722,7 +719,6 @@ describe('Dashboard Service', () => {
       mockNotesRecent.mockResolvedValue([]);
       mockCostsGetDailyCosts.mockResolvedValue([]);
       mockDatabaseService.listTables.mockResolvedValue([]);
-      mockPlanService.listPlans.mockResolvedValue([]);
 
       const service = new DashboardService('user-1');
       const data = await service.aggregateDailyData();
@@ -747,7 +743,6 @@ describe('Dashboard Service', () => {
       mockNotesRecent.mockResolvedValue([]);
       mockCostsGetDailyCosts.mockResolvedValue([]);
       mockDatabaseService.listTables.mockResolvedValue([]);
-      mockPlanService.listPlans.mockResolvedValue([]);
 
       const service = new DashboardService('user-1');
       const data = await service.aggregateDailyData();
@@ -772,7 +767,6 @@ describe('Dashboard Service', () => {
       mockNotesRecent.mockResolvedValue([]);
       mockCostsGetDailyCosts.mockResolvedValue([]);
       mockDatabaseService.listTables.mockResolvedValue([]);
-      mockPlanService.listPlans.mockResolvedValue([]);
 
       const service = new DashboardService('user-1');
       const data = await service.aggregateDailyData();
@@ -797,7 +791,6 @@ describe('Dashboard Service', () => {
       mockNotesRecent.mockResolvedValue([]);
       mockCostsGetDailyCosts.mockResolvedValue([]);
       mockDatabaseService.listTables.mockResolvedValue([]);
-      mockPlanService.listPlans.mockResolvedValue([]);
 
       const service = new DashboardService('user-1');
       const data = await service.aggregateDailyData();
@@ -822,7 +815,6 @@ describe('Dashboard Service', () => {
       mockNotesRecent.mockRejectedValue(new Error('Notes error'));
       mockCostsGetDailyCosts.mockResolvedValue([]);
       mockDatabaseService.listTables.mockResolvedValue([]);
-      mockPlanService.listPlans.mockResolvedValue([]);
 
       const service = new DashboardService('user-1');
       const data = await service.aggregateDailyData();
@@ -847,7 +839,6 @@ describe('Dashboard Service', () => {
       mockNotesRecent.mockResolvedValue([]);
       mockCostsGetDailyCosts.mockRejectedValue(new Error('Costs error'));
       mockDatabaseService.listTables.mockResolvedValue([]);
-      mockPlanService.listPlans.mockResolvedValue([]);
 
       const service = new DashboardService('user-1');
       const data = await service.aggregateDailyData();
@@ -872,7 +863,6 @@ describe('Dashboard Service', () => {
       mockNotesRecent.mockResolvedValue([]);
       mockCostsGetDailyCosts.mockResolvedValue([]);
       mockDatabaseService.listTables.mockRejectedValue(new Error('Custom data error'));
-      mockPlanService.listPlans.mockResolvedValue([]);
 
       const service = new DashboardService('user-1');
       const data = await service.aggregateDailyData();
@@ -881,7 +871,7 @@ describe('Dashboard Service', () => {
       expect(data.customData.totalRecords).toBe(0);
     });
 
-    it('gracefully degrades when plans fail', async () => {
+    it('gracefully degrades when workflows fail', async () => {
       mockTasksList.mockResolvedValue([]);
       mockCalendarGetToday.mockResolvedValue([]);
       mockCalendarGetUpcoming.mockResolvedValue([]);
@@ -897,13 +887,12 @@ describe('Dashboard Service', () => {
       mockNotesRecent.mockResolvedValue([]);
       mockCostsGetDailyCosts.mockResolvedValue([]);
       mockDatabaseService.listTables.mockResolvedValue([]);
-      mockPlanService.listPlans.mockRejectedValue(new Error('Plans error'));
+      mockGetRecentLogs.mockRejectedValueOnce(new Error('Workflows error'));
 
       const service = new DashboardService('user-1');
       const data = await service.aggregateDailyData();
 
-      expect(data.plans.running).toHaveLength(0);
-      expect(data.plans.pendingApproval).toHaveLength(0);
+      expect(data.workflows).toEqual({ running: 0, awaitingApproval: 0 });
     });
 
     it('gracefully degrades when triggers fail', async () => {
@@ -922,7 +911,6 @@ describe('Dashboard Service', () => {
       mockNotesRecent.mockResolvedValue([]);
       mockCostsGetDailyCosts.mockResolvedValue([]);
       mockDatabaseService.listTables.mockResolvedValue([]);
-      mockPlanService.listPlans.mockResolvedValue([]);
 
       const service = new DashboardService('user-1');
       const data = await service.aggregateDailyData();
@@ -962,7 +950,6 @@ describe('Dashboard Service', () => {
       mockNotesRecent.mockResolvedValue([]);
       mockCostsGetDailyCosts.mockResolvedValue([]);
       mockDatabaseService.listTables.mockResolvedValue([]);
-      mockPlanService.listPlans.mockResolvedValue([]);
 
       const service = new DashboardService('user-1');
       const data = await service.aggregateDailyData();
@@ -972,7 +959,7 @@ describe('Dashboard Service', () => {
       expect(data.triggers.counts.enabled).toBe(3); // t1, t2, t4 are enabled
     });
 
-    it('filters plans by status', async () => {
+    it('counts workflow runs by status', async () => {
       mockTasksList.mockResolvedValue([]);
       mockCalendarGetToday.mockResolvedValue([]);
       mockCalendarGetUpcoming.mockResolvedValue([]);
@@ -988,18 +975,14 @@ describe('Dashboard Service', () => {
       mockNotesRecent.mockResolvedValue([]);
       mockCostsGetDailyCosts.mockResolvedValue([]);
       mockDatabaseService.listTables.mockResolvedValue([]);
-      mockPlanService.listPlans.mockResolvedValue([
-        { id: 'p1', status: 'running' },
-        { id: 'p2', status: 'pending' },
-        { id: 'p3', status: 'completed' },
-        { id: 'p4', status: 'running' },
-      ]);
+      mockGetRecentLogs.mockResolvedValueOnce(
+        ['running', 'awaiting_approval', 'running', 'completed'].map((status) => ({ status }))
+      );
 
       const service = new DashboardService('user-1');
       const data = await service.aggregateDailyData();
 
-      expect(data.plans.running).toHaveLength(2);
-      expect(data.plans.pendingApproval).toHaveLength(1);
+      expect(data.workflows).toEqual({ running: 2, awaitingApproval: 1 });
     });
 
     it('limits pending tasks to 10 in output', async () => {
@@ -1026,7 +1009,6 @@ describe('Dashboard Service', () => {
       mockNotesRecent.mockResolvedValue([]);
       mockCostsGetDailyCosts.mockResolvedValue([]);
       mockDatabaseService.listTables.mockResolvedValue([]);
-      mockPlanService.listPlans.mockResolvedValue([]);
 
       const service = new DashboardService('user-1');
       const data = await service.aggregateDailyData();
@@ -1079,7 +1061,6 @@ describe('Dashboard Service', () => {
       mockNotesRecent.mockResolvedValue([]);
       mockCostsGetDailyCosts.mockResolvedValue([]);
       mockDatabaseService.listTables.mockResolvedValue([]);
-      mockPlanService.listPlans.mockResolvedValue([]);
 
       const service = new DashboardService('user-1');
       const data = await service.aggregateDailyData();
@@ -1114,7 +1095,6 @@ describe('Dashboard Service', () => {
       mockDatabaseService.getTableStats
         .mockResolvedValueOnce({ recordCount: 50 })
         .mockResolvedValueOnce({ recordCount: 120 });
-      mockPlanService.listPlans.mockResolvedValue([]);
 
       const service = new DashboardService('user-1');
       const data = await service.aggregateDailyData();
@@ -1145,7 +1125,6 @@ describe('Dashboard Service', () => {
           { totalTokens: 7000, totalCost: 0.25, totalCalls: 15 },
         ]);
       mockDatabaseService.listTables.mockResolvedValue([]);
-      mockPlanService.listPlans.mockResolvedValue([]);
 
       const service = new DashboardService('user-1');
       const data = await service.aggregateDailyData();
@@ -1173,7 +1152,6 @@ describe('Dashboard Service', () => {
       mockNotesRecent.mockResolvedValue([]);
       mockCostsGetDailyCosts.mockResolvedValue([]); // both calls return empty
       mockDatabaseService.listTables.mockResolvedValue([]);
-      mockPlanService.listPlans.mockResolvedValue([]);
 
       const service = new DashboardService('user-1');
       const data = await service.aggregateDailyData();
@@ -1632,23 +1610,20 @@ describe('Dashboard Service', () => {
       expect(prompt).toContain('(no tasks)');
     });
 
-    it('includes running plans and triggers', () => {
+    it('includes running workflows and triggers', () => {
       const data = makeBriefingData({
         triggers: {
           scheduledToday: [],
           recentHistory: [],
           counts: { enabled: 2, scheduledToday: 3 },
         },
-        plans: {
-          running: [{ id: 'p1' } as unknown as Plan, { id: 'p2' } as unknown as Plan],
-          pendingApproval: [],
-        },
+        workflows: { running: 2, awaitingApproval: 0 },
       });
 
       const prompt = buildBriefingPrompt(data);
 
       expect(prompt).toContain('3 triggers scheduled for today');
-      expect(prompt).toContain('2 plans currently running');
+      expect(prompt).toContain('2 workflows running');
     });
 
     it('includes JSON format instructions', () => {

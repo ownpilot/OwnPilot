@@ -53,7 +53,7 @@ packages/gateway/src/db/
     ... (40+ repository files)
   seeds/                 # Seed data modules
     default-agents.ts    # Loads agent configs from JSON
-    plans-seed.ts        # Example plan seeds
+    copy-plans.ts        # Copies plans of earlier versions into workflows
     config-services-seed.ts  # Known service definitions
     index.ts             # seedDefaultAgents(), runSeeds()
   schema.ts              # SCHEMA_SQL, MIGRATIONS_SQL, INDEXES_SQL, initializeSchema()
@@ -636,7 +636,7 @@ Execution log for triggers.
 
 #### `plans`
 
-Autonomous multi-step plan definitions and execution state.
+No longer used: plans of versions up to 0.9 (see 8.2).
 
 | Column           | Type      | Constraints                                                                                          | Description                         |
 | ---------------- | --------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------- |
@@ -1551,7 +1551,6 @@ Each repository exports: the repository class, a factory function, TypeScript in
 | `memories.ts`           | `MemoriesRepository`          | memories                                                           |
 | `goals.ts`              | `GoalsRepository`             | goals, goal_steps                                                  |
 | `triggers.ts`           | `TriggersRepository`          | triggers, trigger_history                                          |
-| `plans.ts`              | `PlansRepository`             | plans, plan_steps, plan_history                                    |
 | `oauth-integrations.ts` | `OAuthIntegrationsRepository` | oauth_integrations                                                 |
 | `media-settings.ts`     | `MediaSettingsRepository`     | media_provider_settings                                            |
 | `model-configs.ts`      | `ModelConfigsRepository`      | user_model_configs, custom_providers, user_provider_configs        |
@@ -1662,19 +1661,11 @@ Loads agent configurations from the JSON file at `packages/gateway/data/seeds/de
 
 The `seedDefaultAgents()` function (in `seeds/index.ts`) only seeds when the `agents` table is empty. It uses the `agentsRepo` singleton to insert each agent.
 
-### 8.2 Example Plans
+### 8.2 Plans of Earlier Versions
 
-**File:** `packages/gateway/src/db/seeds/plans-seed.ts`
+**File:** `packages/gateway/src/db/seeds/copy-plans.ts`
 
-Creates three example plans with steps:
-
-| Plan Name           | Steps                                  | Purpose                                   |
-| ------------------- | -------------------------------------- | ----------------------------------------- |
-| Weekly Goal Review  | 3 (tool_call, tool_call, llm_decision) | Review active goals and generate insights |
-| Daily Memory Digest | 2 (tool_call, llm_decision)            | Summarize recent memories                 |
-| Task Cleanup        | 2 (tool_call, llm_decision)            | Find overdue or stale tasks               |
-
-The `seedExamplePlans()` function checks existing plans by name and skips duplicates.
+Up to 0.9 there were plans beside workflows. `copyPlans()` copies each stored plan once into a workflow that is switched off. Plans with a question to the user, a jump, a loop or a sub-plan have no equal workflow; the server log names them. The tables `plans`, `plan_steps` and `plan_history` are no longer used and keep their data.
 
 ### 8.3 Config Services
 
@@ -1701,18 +1692,6 @@ npx tsx scripts/seed-database.ts
 ```
 
 Seeds: agents (from JSON), sample tasks, sample notes, sample memories, and sample goals.
-
-### 8.5 Trigger and Plan Seeds
-
-**File:** `packages/gateway/scripts/seed-triggers-plans.ts`
-
-A standalone script that seeds trigger and plan data via the REST API:
-
-```bash
-npx tsx scripts/seed-triggers-plans.ts
-```
-
-Seeds 10 sample triggers across all four types (schedule, event, condition, webhook) and 5 sample plans with full step definitions (Morning Routine Analysis, Weekly Goal Review, Email Processing Pipeline, Code Review Assistant, Research Topic Deep Dive).
 
 ---
 

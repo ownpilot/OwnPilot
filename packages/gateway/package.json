@@ -44,7 +44,6 @@
     "typecheck:ci": "tsc --noEmit --skipLibCheck false",
     "clean": "rimraf dist coverage",
     "seed": "tsx scripts/seed-database.ts",
-    "seed:triggers-plans": "tsx scripts/seed-triggers-plans.ts",
     "migrate:postgres": "tsx scripts/migrate-to-postgres.ts",
     "migrate:postgres:dry": "tsx scripts/migrate-to-postgres.ts --dry-run",
     "migration:smoke": "tsx scripts/migration-smoke-test.ts"

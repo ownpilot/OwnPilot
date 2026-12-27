@@ -1,7 +1,7 @@
 /**
  * Shared Tool Executor Service
  *
- * Provides a reusable tool execution capability for triggers, plans,
+ * Provides a reusable tool execution capability for triggers,
  * and any other system that needs to run tools outside of a chat session.
  * Creates and caches a ToolRegistry with ALL tools registered:
  *   - Core tools (file system, code exec, web fetch, etc.)
@@ -81,7 +81,7 @@ let eventUnsubscribers: Array<() => void> = [];
 
 /**
  * Get or create a shared ToolRegistry with ALL tools registered.
- * This is the single registry used by routes, triggers, plans, agents, etc.
+ * This is the single registry used by routes, triggers, agents, etc.
  *
  * Tool sources registered:
  * 1. Core tools (source: 'core')
@@ -573,7 +573,7 @@ const TOOL_RESULT_DEDUP_TTL_MS = 30_000;
  * (in case plugin tools haven't been synced yet due to async initialization).
  * Returns a standardized result object.
  *
- * @param execContext - Execution context identifying the caller (trigger, plan, workflow, etc.).
+ * @param execContext - Execution context identifying the caller (trigger, workflow, etc.).
  *                      When provided, the ToolPermissionService enforces tool group checks,
  *                      execution permissions, CLI policies, and custom tool approval requirements.
  */

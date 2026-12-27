@@ -49,7 +49,6 @@ const spies = vi.hoisted(() => {
     resetHeartbeatService: make(),
     resetMemoryService: make(),
     resetGoalService: make(),
-    resetPlanService: make(),
     resetExtensionService: make(),
     resetCliToolService: make(),
     resetCodingAgentService: make(),
@@ -113,7 +112,6 @@ vi.mock('./heartbeat/service.js', () => ({
 }));
 vi.mock('./memory-service.js', () => ({ resetMemoryService: spies.resetMemoryService }));
 vi.mock('./goal-service.js', () => ({ resetGoalService: spies.resetGoalService }));
-vi.mock('./plan-service.js', () => ({ resetPlanService: spies.resetPlanService }));
 vi.mock('./extension/service.js', () => ({ resetExtensionService: spies.resetExtensionService }));
 vi.mock('./cli/tool-service.js', () => ({ resetCliToolService: spies.resetCliToolService }));
 vi.mock('./coding-agent/service.js', () => ({

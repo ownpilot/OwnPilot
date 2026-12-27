@@ -3,7 +3,7 @@
  *
  * The use_tool proxy's `applyToolLimits` only caps values above a tool's max
  * (and defaults missing/NaN ones): 0, negative and fractional values pass
- * through, and the direct executeTool path (triggers, workflows, plans) skips
+ * through, and the direct executeTool path (triggers, workflows) skips
  * it entirely. The repos drop LIMIT for a falsy limit (0 = whole table) and
  * Postgres rejects negative / fractional LIMIT and OFFSET, so executors
  * normalize here using the same TOOL_MAX_LIMITS entries.

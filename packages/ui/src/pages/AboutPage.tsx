@@ -52,8 +52,8 @@ export function AboutPage() {
             <p className="text-sm text-text-secondary dark:text-dark-text-secondary leading-relaxed">
               OwnPilot is a self-hosted, privacy-first AI assistant gateway that gives you full
               control over your AI interactions. Connect 100+ AI providers, manage personal data,
-              automate workflows with triggers and plans, and interact through multiple channels
-              &mdash; all from your own infrastructure.
+              automate workflows with triggers, and interact through multiple channels &mdash; all
+              from your own infrastructure.
             </p>
             <div className="flex flex-wrap gap-2 mt-4">
               {highlights.map((h) => (

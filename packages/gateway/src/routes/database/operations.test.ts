@@ -438,7 +438,6 @@ afterEach(async () => {
     { resetEmbeddingService },
     { resetMemoryService },
     { resetGoalService },
-    { resetPlanService },
     { resetTriggerService },
     { resetCodingAgentService },
     { resetCodingAgentSessionManager },
@@ -451,7 +450,6 @@ afterEach(async () => {
     import('../../services/embedding/service.js').catch(() => ({ resetEmbeddingService: vi.fn() })),
     import('../../services/memory-service.js').catch(() => ({ resetMemoryService: vi.fn() })),
     import('../../services/goal-service.js').catch(() => ({ resetGoalService: vi.fn() })),
-    import('../../services/plan-service.js').catch(() => ({ resetPlanService: vi.fn() })),
     import('../../services/trigger-service.js').catch(() => ({ resetTriggerService: vi.fn() })),
     import('../../services/coding-agent/service.js').catch(() => ({
       resetCodingAgentService: vi.fn(),
@@ -466,7 +464,6 @@ afterEach(async () => {
   resetCodingAgentSessionManager();
   resetCodingAgentService();
   resetTriggerService();
-  resetPlanService();
   resetGoalService();
   resetMemoryService();
   resetEmbeddingService();

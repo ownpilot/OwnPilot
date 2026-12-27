@@ -30,7 +30,6 @@ import {
   setMcpClientService,
   setMemoryService,
   setMessageBus,
-  setPlanService,
   setPluginService,
   setProviderService,
   setPulseService,
@@ -62,7 +61,7 @@ import { initializeSettingsRepo } from './db/repositories/settings/index.js';
 import { initializeUISessionsRepo } from './db/repositories/ui-sessions.js';
 import { createWorkflowsRepository } from './db/repositories/workflows/index.js';
 import { seedConfigServices } from './db/seeds/config-services-seed.js';
-import { seedExamplePlans } from './db/seeds/plans-seed.js';
+import { copyPlans } from './db/seeds/copy-plans.js';
 import { getDataDirectoryInfo, initializeDataDirectories } from './paths/index.js';
 import { autoMigrateIfNeeded } from './paths/migration.js';
 import { getDefaultPluginRegistry, initializePlugins } from './plugins/index.js';
@@ -93,7 +92,6 @@ import { registerPipelineMiddleware } from './services/middleware/index.js';
 import { reconcileOrphanedSessions } from './services/orphan-reconciliation.js';
 import { getOwnerUserId, getPairingKey, printPairingBanner } from './services/pairing-service.js';
 import { installPermissionGate } from './services/permission/gate.js';
-import { getPlanService } from './services/plan-service.js';
 import { createPluginService } from './services/plugin-service.js';
 import { createProviderService } from './services/provider/service.js';
 import { createResourceServiceImpl } from './services/resource/service.js';
@@ -322,7 +320,6 @@ async function startServices(optional: Optional): Promise<void> {
     await extensions.activateMissingTriggers(OWNER);
   });
 
-  setPlanService(getPlanService());
   setToolService(createToolService());
   setProviderService(createProviderService());
   setAuditService(createAuditService());
@@ -377,8 +374,5 @@ async function startAutomation(optional: Optional, log: ILogService): Promise<vo
 
   await optional('Memory retention', () => startMemoryRetention(OWNER));
 
-  await optional('Seeding example plans', async () => {
-    const seeded = await seedExamplePlans(OWNER);
-    if (seeded.created > 0) log.info(`Seeded ${seeded.created} example plans.`);
-  });
+  await optional('Copying plans into workflows', () => copyPlans(OWNER));
 }

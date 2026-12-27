@@ -2,7 +2,7 @@
  * Core Tool Registration
  *
  *  - registerGatewayTools  — gateway domain tools (memory, goals, custom-data,
- *                            personal-data, config, triggers, plans, soul-comms,
+ *                            personal-data, config, triggers, workflows, soul-comms,
  *                            crew, habits, claw, etc.). Artifact tools need
  *                            conversationId from context and are wired separately.
  *  - registerDynamicTools  — CRUD meta-tools (create/list/etc.), special meta-

@@ -336,7 +336,6 @@ describe('CORE_RESOURCE_TYPES', () => {
     expect(names).toContain('task');
     expect(names).toContain('custom_table');
     expect(names).toContain('trigger');
-    expect(names).toContain('plan');
   });
 
   it('user-scoped resources are marked correctly', () => {
@@ -366,7 +365,6 @@ describe('getResourceRegistry / resetResourceRegistry', () => {
     expect(reg.has('task')).toBe(true);
     expect(reg.has('custom_table')).toBe(true);
     expect(reg.has('trigger')).toBe(true);
-    expect(reg.has('plan')).toBe(true);
   });
 
   it('returns the same instance on repeated calls', () => {

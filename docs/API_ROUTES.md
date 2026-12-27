@@ -55,32 +55,31 @@ Error responses:
 15. [Memories](#15-memories)
 16. [Goals](#16-goals)
 17. [Triggers](#17-triggers)
-18. [Plans](#18-plans)
-19. [Autonomy](#19-autonomy)
-20. [Expenses](#20-expenses)
-21. [Database](#21-database)
-22. [Integrations](#22-integrations)
-23. [Media Settings](#23-media-settings)
-24. [Productivity](#24-productivity)
-25. [Dashboard](#25-dashboard)
-26. [Profile](#26-profile)
-27. [Auth](#27-auth)
-28. [Workspaces](#28-workspaces)
-29. [File Workspaces](#29-file-workspaces)
-30. [Config Services](#30-config-services)
-31. [Plugins](#31-plugins)
-32. [Debug](#32-debug)
-33. [Audit](#33-audit)
-34. [CLI Tools](#34-cli-tools)
-35. [Coding Agents](#35-coding-agents)
-36. [CLI Providers](#36-cli-providers)
-37. [Model Routing](#37-model-routing)
-38. [Artifacts](#38-artifacts)
-39. [Voice](#39-voice)
-40. [Browser](#40-browser)
-41. [Bridges (UCP)](#41-bridges-ucp)
-42. [Skills](#42-skills)
-43. [Edge Devices](#43-edge-devices)
+18. [Autonomy](#19-autonomy)
+19. [Expenses](#20-expenses)
+20. [Database](#21-database)
+21. [Integrations](#22-integrations)
+22. [Media Settings](#23-media-settings)
+23. [Productivity](#24-productivity)
+24. [Dashboard](#25-dashboard)
+25. [Profile](#26-profile)
+26. [Auth](#27-auth)
+27. [Workspaces](#28-workspaces)
+28. [File Workspaces](#29-file-workspaces)
+29. [Config Services](#30-config-services)
+30. [Plugins](#31-plugins)
+31. [Debug](#32-debug)
+32. [Audit](#33-audit)
+33. [CLI Tools](#34-cli-tools)
+34. [Coding Agents](#35-coding-agents)
+35. [CLI Providers](#36-cli-providers)
+36. [Model Routing](#37-model-routing)
+37. [Artifacts](#38-artifacts)
+38. [Voice](#39-voice)
+39. [Browser](#40-browser)
+40. [Bridges (UCP)](#41-bridges-ucp)
+41. [Skills](#42-skills)
+42. [Edge Devices](#43-edge-devices)
 
 ---
 
@@ -1223,45 +1222,6 @@ Proactive trigger management. Triggers fire based on schedules (cron), events, o
 | `type`    | string  | Trigger type filter      |
 | `enabled` | boolean | Filter by enabled status |
 | `limit`   | number  | Pagination limit         |
-
----
-
-## 18. Plans
-
-**Mount:** `/api/v1/plans`
-**Source:** `packages/gateway/src/routes/plans.ts`
-
-Autonomous plan management. Plans consist of ordered steps that can be executed, paused, and resumed. Plans can be linked to goals and triggers.
-
-### Endpoints
-
-| Method   | Path                       | Description           |
-| -------- | -------------------------- | --------------------- |
-| `GET`    | `/plans`                   | List plans            |
-| `POST`   | `/plans`                   | Create a plan         |
-| `GET`    | `/plans/:id`               | Get plan details      |
-| `PATCH`  | `/plans/:id`               | Update plan           |
-| `DELETE` | `/plans/:id`               | Delete plan           |
-| `POST`   | `/plans/:id/execute`       | Execute plan          |
-| `POST`   | `/plans/:id/pause`         | Pause plan execution  |
-| `POST`   | `/plans/:id/resume`        | Resume plan execution |
-| `GET`    | `/plans/:id/history`       | Get execution history |
-| `GET`    | `/plans/:id/steps`         | List plan steps       |
-| `POST`   | `/plans/:id/steps`         | Add plan step         |
-| `PATCH`  | `/plans/:id/steps/:stepId` | Update step           |
-| `DELETE` | `/plans/:id/steps/:stepId` | Delete step           |
-
-### GET /plans
-
-**Query Parameters:**
-
-| Parameter   | Type   | Default | Description                                        |
-| ----------- | ------ | ------- | -------------------------------------------------- |
-| `status`    | string | --      | `draft`, `active`, `paused`, `completed`, `failed` |
-| `goalId`    | string | --      | Filter by linked goal                              |
-| `triggerId` | string | --      | Filter by linked trigger                           |
-| `limit`     | number | `20`    | Pagination limit                                   |
-| `offset`    | number | `0`     | Pagination offset                                  |
 
 ---
 

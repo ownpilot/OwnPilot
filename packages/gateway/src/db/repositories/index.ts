@@ -42,7 +42,6 @@ export { ContactsRepository, type ContactQuery } from './contacts.js';
 export { MemoriesRepository } from './memories.js';
 export { GoalsRepository, type Goal, type GoalStep } from './goals.js';
 export { createTriggersRepository, type Trigger, type TriggerHistory } from './triggers.js';
-export type { Plan } from './plans.js';
 
 // Productivity
 export { HabitsRepository } from './habits.js';

@@ -87,7 +87,7 @@ const CATEGORY_INFO: Record<string, { icon: string; description: string }> = {
   image: { icon: '🖼️', description: 'Image generation & analysis' },
   audio: { icon: '🔊', description: 'Audio & speech' },
   weather: { icon: '🌤️', description: 'Weather information' },
-  automation: { icon: '🤖', description: 'Triggers & plans' },
+  automation: { icon: '🤖', description: 'Triggers & workflows' },
 };
 
 /**

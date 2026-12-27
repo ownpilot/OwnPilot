@@ -64,7 +64,6 @@ vi.mock('./routes/index.js', async (importOriginal) => {
     memoriesRoutes: createMockRoutes(),
     goalsRoutes: createMockRoutes(),
     triggersRoutes: createMockRoutes(),
-    plansRoutes: createMockRoutes(),
     autonomyRoutes: createMockRoutes(),
     auditRoutes: createMockRoutes(),
     workspaceRoutes: createMockRoutes(),
@@ -470,14 +469,6 @@ describe('createApp', () => {
     it('mounts triggers routes at /api/v1/triggers', async () => {
       const app = createApp();
       const res = await app.request('/api/v1/triggers');
-      expect(res.status).toBe(200);
-      const body = await res.json();
-      expect(body.ok).toBe(true);
-    });
-
-    it('mounts plans routes at /api/v1/plans', async () => {
-      const app = createApp();
-      const res = await app.request('/api/v1/plans');
       expect(res.status).toBe(200);
       const body = await res.json();
       expect(body.ok).toBe(true);

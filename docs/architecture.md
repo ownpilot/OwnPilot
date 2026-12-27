@@ -190,7 +190,7 @@ HTTP Request
 │  │  registerPlatformRoutes()  → health, auth, profile          │ │
 │  │  registerAgentRoutes()     → agents, tools, chat            │ │
 │  │  registerDataRoutes()       → personal data, memories       │ │
-│  │  registerAutomationRoutes() → goals, triggers, plans,       │ │
+│  │  registerAutomationRoutes() → goals, triggers,              │ │
 │  │                               autonomy, workflows, heartbeats │ │
 │  │  registerIntegrationRoutes()→ channels, plugins, extensions,│ │
 │  │                               skills, MCP, browser, edge      │ │
@@ -589,7 +589,6 @@ runtime).
 | ------------------ | ------------------------------------------- | --------------------------------------------------- |
 | GoalService        | `core/src/services/goal-service.ts`         | `gateway/src/services/goal-service.ts`              |
 | TriggerService     | `core/src/services/trigger-service.ts`      | `gateway/src/services/trigger-service.ts`           |
-| PlanService        | `core/src/services/plan-service.ts`         | `gateway/src/services/plan-service.ts`              |
 | DatabaseService    | `core/src/services/database-service.ts`     | `gateway/src/services/custom-data-service.ts`       |
 | ExtensionService   | `core/src/services/extension-service.ts`    | `gateway/src/services/extension-service.ts`         |
 | McpClientService   | `core/src/services/mcp-client-service.ts`   | `gateway/src/services/mcp-client-service.ts`        |
@@ -673,7 +672,7 @@ packages/gateway/src/
 │   │   ├── platform.ts     → health, auth, profile
 │   │   ├── agent.ts       → agents, tools, chat
 │   │   ├── data.ts        → personal data, memories
-│   │   ├── automation.ts   → goals, triggers, plans, autonomy, workflows, heartbeats
+│   │   ├── automation.ts   → goals, triggers, autonomy, workflows, heartbeats
 │   │   ├── integration.ts  → channels, plugins, extensions, skills, MCP, browser, edge
 │   │   └── v2.ts          → side-by-side v2 routes
 │   ├── agents/             # Agent routes
@@ -715,7 +714,6 @@ packages/gateway/src/
 │   ├── notifications/      # Notification routes
 │   ├── openapi.ts          # OpenAPI spec
 │   ├── personal-data/      # Personal data routes
-│   ├── plans/              # Plan routes
 │   ├── plugins/           # Plugin routes
 │   ├── productivity/       # Productivity routes
 │   ├── profile/            # Profile routes
@@ -801,7 +799,6 @@ packages/gateway/src/
 │   │   ├── jobs.ts          # Job queue repository
 │   │   ├── memories.ts       # Memory repository (pgvector)
 │   │   ├── orchestrator/    # Orchestrator repository
-│   │   ├── plans/          # Plan repository
 │   │   ├── settings/        # Settings repository
 │   │   ├── souls/          # Soul repository
 │   │   ├── triggers/        # Trigger repository
@@ -844,7 +841,6 @@ packages/gateway/src/
 │   ├── memory-tools.ts           # Memory tools
 │   ├── notification-tools.ts      # Notification tools
 │   ├── personal-data-tools.ts    # Personal data (bookmarks, notes, tasks, etc.)
-│   ├── plan-tools.ts             # Plan tools
 │   ├── provider-manifest.ts      # All gateway tool providers manifest
 │   ├── pulse-tools.ts            # Pulse engine tools
 │   ├── skill/                   # Skill tools (definitions, introspection, learning)
@@ -1564,7 +1560,6 @@ registerDataRoutes()
 registerAutomationRoutes()
   ├── /api/v1/goals
   ├── /api/v1/triggers
-  ├── /api/v1/plans
   ├── /api/v1/autonomy
   ├── /api/v1/workflows
   ├── /api/v1/heartbeats
@@ -1833,7 +1828,7 @@ jobs.ts (repo)                — claimJob, complete, fail (exponential backoff)
 retention-service.ts          — Nightly cleanup across 13 tables. See ADR-002 +
                                 section 24.3
 orphan-reconciliation.ts      — Boot-time reclamation of crashed Claw /
-                                Workflow / Plan sessions. See 24.5
+                                Workflow sessions. See 24.5
 provider-health-service.ts    — Boot-time /models probe for all configured
                                 providers. See 24.10
 metrics-service.ts            — In-process Prometheus exporter (GET /metrics).
@@ -2262,7 +2257,7 @@ Repository methods added:
   - Key: SHA-256(userId + toolName + JSON.stringify(args))
   - On cache hit: returns cached ToolExecutionResult without re-execution
   - On cache miss: executes and stores result with 24h TTL
-  - Deduplicates duplicate calls from retried triggers, plans, workflows, webhooks
+  - Deduplicates duplicate calls from retried triggers, workflows, webhooks
   - Idempotency failures are non-blocking (fire-and-forget with try/catch)
   - Test mock added: `mockIdempotencyRepo` with getRecord/setRecord in tool-executor.test.ts
 
@@ -2280,7 +2275,7 @@ Repository methods added:
 
 - `docs/ADR/ADR-001-persistent-job-queue.md` — full architecture decision record
 - pg-boss over Postgres chosen (no extra infra; FOR UPDATE SKIP LOCKED)
-- 4-phase plan: infrastructure → workflows → triggers/plans
+- 4-phase plan: infrastructure → workflows → triggers
 - **Phase 1+2 infrastructure done:** `jobs` + `job_history` tables in schema/core.ts + migration 031_job_queue.sql; `JobsRepository` with claimJob (FOR UPDATE SKIP LOCKED), create, complete, fail (exponential backoff), cancel, cleanupOld, cleanupHistory; `JobQueueService` with enqueue, enqueueSystem, startWorker, getStats; `workflowRunId`/`nodeId` fields in `CreateJobInput` and `JobRecord`; `persistNodeOutputs()` and `getLogForRecovery()` in WorkflowsRepository; orphan reconciliation in place
 - **Phase 2 done:** worker pool boot wiring in server.ts; `WorkflowNodeJobHandler` with `enqueueWorkflowLevel()` and `resumeWorkflowFromRecovery()`; `jobifiedExecuteLevel()` in WorkflowService (level-by-level polling, 500ms interval); `listRunningLogs()` + `cleanupOldWorkflowLogs()` in WorkflowsRepository; hybrid sync/jobified node execution (SYNC_ONLY_TYPES: forEach, approval, parallel, subWorkflow, errorHandler, trigger, stickyNote stay inline; all others use job queue); crash recovery wired at boot
 

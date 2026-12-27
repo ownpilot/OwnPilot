@@ -169,13 +169,6 @@ const RESETTERS: ServiceEntry[] = [
     },
   },
   {
-    label: 'Plan service',
-    getResetter: async () => {
-      const { resetPlanService } = await import('./plan-service.js');
-      return resetPlanService;
-    },
-  },
-  {
     label: 'Extension service',
     getResetter: async () => {
       const { resetExtensionService } = await import('./extension/service.js');

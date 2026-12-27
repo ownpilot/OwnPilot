@@ -747,7 +747,7 @@ Amounts in different currencies are never added up. Where only one figure fits, 
 
 ## 5. Autonomous AI
 
-Tables that power the AI's autonomous capabilities: persistent memory, goal management, trigger automation, and multi-step plan execution.
+Tables that power the AI's autonomous capabilities: persistent memory, goal management, and trigger automation.
 
 ### 5.1 `memories`
 
@@ -956,7 +956,7 @@ Execution log for triggers. Each row records a single firing of a trigger and it
 
 ### 5.6 `plans`
 
-Autonomous multi-step plan execution. Plans are sequences of steps the AI executes to achieve a goal, with retry logic, checkpoints, and configurable autonomy levels.
+No longer used. Up to 0.9 a plan was a sequence of steps; workflows took their place, and stored plans are copied into them.
 
 | Column           | Type                     | Default     | Nullable | Constraint                                                                    | Description                                              |
 | ---------------- | ------------------------ | ----------- | -------- | ----------------------------------------------------------------------------- | -------------------------------------------------------- |
@@ -1003,19 +1003,6 @@ Autonomous multi-step plan execution. Plans are sequences of steps the AI execut
 - `idx_plans_priority` on `(priority DESC)`
 - `idx_plans_goal` on `(goal_id)`
 - `idx_plans_trigger` on `(trigger_id)`
-
-**AI Tools (PLAN_TOOLS):**
-Available via the gateway tools layer for creating, running, pausing, resuming, and cancelling plans.
-
-**API Routes:**
-
-| Method   | Path                | Description                     |
-| -------- | ------------------- | ------------------------------- |
-| `GET`    | `/api/v1/plans`     | List plans                      |
-| `POST`   | `/api/v1/plans`     | Create a plan                   |
-| `GET`    | `/api/v1/plans/:id` | Get plan with steps and history |
-| `PATCH`  | `/api/v1/plans/:id` | Update a plan                   |
-| `DELETE` | `/api/v1/plans/:id` | Delete a plan                   |
 
 ---
 

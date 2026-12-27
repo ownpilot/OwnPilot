@@ -354,8 +354,6 @@ export function createApp(config: Partial<GatewayConfig> = {}): Hono {
         goals: '/api/v1/goals',
         // Triggers (proactive automation)
         triggers: '/api/v1/triggers',
-        // Plans (autonomous execution)
-        plans: '/api/v1/plans',
         // Autonomy (risk assessment, approvals)
         autonomy: '/api/v1/autonomy',
         // Debug info (AI request/response logs)
@@ -447,7 +445,6 @@ export function createApp(config: Partial<GatewayConfig> = {}): Hono {
         memories: '/api/v2/memories',
         goals: '/api/v2/goals',
         triggers: '/api/v2/triggers',
-        plans: '/api/v2/plans',
         autonomy: '/api/v2/autonomy',
         debug: '/api/v2/debug',
         workspaces: '/api/v2/workspaces',

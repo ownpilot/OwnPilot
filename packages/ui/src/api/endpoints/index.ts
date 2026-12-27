@@ -89,7 +89,6 @@ export {
   calendarApi,
   goalsApi,
   memoriesApi,
-  plansApi,
   capturesApi,
   triggersApi,
 } from './personal-data';
@@ -155,10 +154,6 @@ export type {
   Goal,
   GoalStep,
   Memory,
-  Plan,
-  PlanStep,
-  PlanEventType,
-  PlanHistoryEntry,
   Trigger,
   TriggerConfig,
   TriggerAction,
