@@ -204,8 +204,8 @@ type ToolApprovalResult = {
 };
 
 /** The calls to judge; a call that names no tool is judged as the wrapper itself. */
-function callsToJudge(name: string, args: Record<string, unknown>) {
-  return (governedCalls(name, args) ?? [{ name, args }]).flatMap((call) =>
+async function callsToJudge(name: string, args: Record<string, unknown>) {
+  return ((await governedCalls(name, args)) ?? [{ name, args }]).flatMap((call) =>
     toolSpellings(call.name).map((spelling) => ({ name: spelling, args: call.args ?? {} }))
   );
 }
@@ -226,7 +226,7 @@ export async function checkToolCallApproval(
 
   // Every dispatched call must pass; the first rejection rejects the whole call.
   let approvedResult: ToolApprovalResult | undefined;
-  for (const call of callsToJudge(toolCall.name, parsedArgs)) {
+  for (const call of await callsToJudge(toolCall.name, parsedArgs)) {
     const result = await checkSingleToolCall(userId, config, call.name, call.args, context);
     if (!result.approved) return result;
     if (!approvedResult || (result.risk?.score ?? 0) > (approvedResult.risk?.score ?? 0)) {

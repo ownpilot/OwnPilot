@@ -20,7 +20,10 @@ vi.mock('../services/workflow/index.js', () => ({ getWorkflowService: () => h.se
 vi.mock('../ws/server.js', () => ({ wsGateway: { broadcast: h.broadcast } }));
 vi.mock('@ownpilot/core/services', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  getToolService: () => ({ has: (name: string) => name.startsWith('core.') }),
+  getToolService: () => ({
+    has: (name: string) => name.startsWith('core.'),
+    getDefinition: (name: string) => ({ workflowUsable: name !== 'core.use_tool' }),
+  }),
 }));
 
 const { WORKFLOW_TOOLS, executeWorkflowTool } = await import('./workflow-tools.js');
@@ -72,6 +75,10 @@ describe('workflow tools', () => {
   it.each([
     [{ name: 'x', steps: [{ name: 'T', type: 'tool', tool: 'nope' }] }, /Not found: nope/],
     [{ name: 'x', steps: [{ name: 'T', type: 'tool' }] }, /toolName/],
+    [
+      { name: 'x', steps: [{ name: 'T', type: 'tool', tool: 'core.use_tool' }] },
+      /Cannot be a step/,
+    ],
     [{ name: 'x' }, /at least one step/],
     [{ steps: [{ name: 'A', type: 'ai', prompt: 'p' }] }, /name/],
   ])('do not save %j', async (args, message) => {
@@ -91,6 +98,11 @@ describe('workflow tools', () => {
   });
 
   it('say why a run failed or waits', async () => {
+    const nodeResults = { a: { status: 'error', error: 'no access' } };
+    h.service.executeWorkflow.mockResolvedValueOnce(log({ status: 'failed', nodeResults }));
+    expect((await executeWorkflowTool('run_workflow', byId)).error).toBe(
+      'The run failed; a: no access'
+    );
     h.service.executeWorkflow.mockResolvedValueOnce(log({ status: 'failed', error: 'no mail' }));
     expect(await executeWorkflowTool('run_workflow', byId)).toMatchObject({
       success: false,

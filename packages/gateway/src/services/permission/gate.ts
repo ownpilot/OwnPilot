@@ -133,6 +133,9 @@ const SHELL_TOOLS = new Set<string>([
   'execute_command',
   'run_command',
   'execute_code',
+  'execute_shell',
+  'execute_javascript',
+  'execute_python',
   'bash',
   'shell',
 ]);
@@ -420,14 +423,25 @@ export function evaluateAutonomyPolicy(
 }
 
 export class DefaultPermissionGate implements IPermissionGate {
+  /** The call itself, and all that it runs or stores for later. Any deny wins. */
   async check(request: PermissionRequest): Promise<PermissionDecision> {
     const { tool, context } = request;
+    // No context = nothing to enforce.
+    if (!context) return { type: 'allow' };
 
-    // No context = nothing to enforce. Allow by default; sandbox/approval
-    // layers (Phase B) will tighten this when they migrate.
-    if (!context) {
-      return { type: 'allow' };
-    }
+    const own = this.checkOne(request);
+    if (own.type === 'deny') return own;
+    const calls = await governedCalls(tool, context.args);
+    if (!calls) return { type: 'deny', reason: `${tool} call has no verifiable target tool` };
+    const others = calls.filter((call) => call.name !== tool || call.args !== context.args);
+    const inside = this.checkCalls(others, request);
+    return inside.type === 'allow' ? own : inside;
+  }
+
+  /** One tool with its arguments, whatever they may run in turn. */
+  private checkOne(request: PermissionRequest): PermissionDecision {
+    const { tool, context } = request;
+    if (!context) return { type: 'allow' };
 
     const { skillAccessBlocked, skillAccessAllowed, allowedTools, autonomyPolicy, workspaceDir } =
       context;
@@ -482,12 +496,6 @@ export class DefaultPermissionGate implements IPermissionGate {
       if (decision.type !== 'allow') return decision;
     }
 
-    // 5. The tools that the call runs or stores for later.
-    const calls = governedCalls(tool, context.args);
-    if (!calls) return { type: 'deny', reason: `${tool} call has no verifiable target tool` };
-    const others = calls.filter((call) => call.name !== tool || call.args !== context.args);
-    if (others.length > 0) return this.checkCalls(others, request);
-
     return { type: 'allow' };
   }
 
@@ -496,10 +504,7 @@ export class DefaultPermissionGate implements IPermissionGate {
    * unknown name through the alias map, so both spellings are checked. Any deny wins, then any
    * require_approval.
    */
-  private async checkCalls(
-    calls: DispatchedCall[],
-    request: PermissionRequest
-  ): Promise<PermissionDecision> {
+  private checkCalls(calls: DispatchedCall[], request: PermissionRequest): PermissionDecision {
     let pending: PermissionDecision | null = null;
     for (const call of calls) {
       const names = toolSpellings(call.name);
@@ -515,8 +520,20 @@ export class DefaultPermissionGate implements IPermissionGate {
           return { type: 'deny', reason: `Tool ${unlisted} not in actor's allowed tools` };
         }
       }
+      const base = toolBaseName(call.name);
+      if (
+        call.templated &&
+        request.context?.autonomyPolicy &&
+        (SHELL_TOOLS.has(base) || FILE_TOOLS.has(base)) &&
+        JSON.stringify(call.args ?? {}).includes('{{')
+      ) {
+        pending ??= {
+          type: 'require_approval',
+          reason: `"${call.name}" gets a path or command only when the workflow runs`,
+        };
+      }
       for (const name of names) {
-        const decision = await this.check({
+        const decision = this.checkOne({
           ...request,
           tool: name,
           context: { ...request.context, args: call.args, allowedTools: undefined },

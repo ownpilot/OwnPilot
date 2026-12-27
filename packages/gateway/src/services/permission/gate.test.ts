@@ -337,6 +337,35 @@ describe('DefaultPermissionGate', () => {
       }
     });
 
+    it('judges what a workflow or a trigger would do later', async () => {
+      const ask = (tool: string, args: Record<string, unknown>, over = {}) =>
+        gate.check({
+          actorId: 'claw-1',
+          tool,
+          context: {
+            actorType: 'claw',
+            autonomyPolicy: policy({ destructiveActionPolicy: 'block' }),
+            args,
+            ...over,
+          },
+        });
+      const step = (tool: string, args: object) => ({
+        steps: [{ type: 'tool', tool, arguments: args }],
+      });
+      const mail = { action_type: 'tool', action_payload: { tool: 'core.send_email' } };
+      expect((await ask('create_trigger', mail)).type).toBe('deny');
+      expect((await ask('create_workflow', step('core.send_email', {}))).type).toBe('deny');
+      expect((await ask('create_workflow', step('core.add_task', { t: '{{a}}' }))).type).toBe(
+        'allow'
+      );
+      // The path is not known yet.
+      expect((await ask('create_workflow', step('read_file', { path: '{{a}}' }))).type).toBe(
+        'require_approval'
+      );
+      const listed = { allowedTools: ['create_workflow'] };
+      expect((await ask('create_workflow', step('add_task', {}), listed)).type).toBe('deny');
+    });
+
     it('admits an allowlisted tool that is also an alias key (write_file -> file_write)', async () => {
       // The executor runs write_file itself (it is registered); file_write is no tool.
       toolSvc.names = ['write_file', 'read_file'];

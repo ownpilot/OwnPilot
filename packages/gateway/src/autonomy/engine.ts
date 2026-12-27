@@ -112,13 +112,10 @@ const TOOL_PULSE_ACTION: Record<string, string> = {
   archive_memory: 'run_memory_cleanup',
 };
 
-/** Base names of the tools of a call: all it governs, or only those that run now. */
-export function resolvePulseToolNames(
-  toolCall: { name?: string; arguments?: string },
-  callsOf: typeof governedCalls = governedCalls
-): string[] {
+/** Base names of the tools that a call runs now. */
+export function resolvePulseToolNames(toolCall: { name?: string; arguments?: string }): string[] {
   const name = toolCall.name ?? '';
-  const calls = callsOf(name, toolArgs(toolCall.arguments)) ?? [{ name }];
+  const calls = dispatchedCalls(name, toolArgs(toolCall.arguments)) ?? [{ name }];
   return calls.map((call) => toolBaseName(call.name));
 }
 
@@ -654,7 +651,10 @@ export class AutonomyEngine implements IPulseService {
       const blocked = new Set(directives.blockedActions);
       const result = await agent.chat(userMessage, {
         onBeforeToolCall: async (tc) => {
-          for (const name of resolvePulseToolNames(tc)) {
+          // Also what it puts into a trigger or a workflow.
+          const calls = await governedCalls(tc.name, toolArgs(tc.arguments));
+          for (const call of calls ?? [{ name: tc.name }]) {
+            const name = toolBaseName(call.name);
             const action = toPulseActionType(name);
             let reason: string | undefined;
             if (blocked.has(action) || blocked.has(name)) {
@@ -689,7 +689,7 @@ export class AutonomyEngine implements IPulseService {
           return decision;
         },
         onToolEnd: (tc, res) => {
-          for (const name of resolvePulseToolNames(tc, dispatchedCalls)) {
+          for (const name of resolvePulseToolNames(tc)) {
             toolCalls.push({
               name: toPulseActionType(name),
               arguments: tc.arguments,

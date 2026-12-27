@@ -161,6 +161,11 @@ function describeRun(run: WorkflowLog, { nodes }: Workflow) {
   };
 }
 
+function whyFailed({ status, error }: WorkflowLog, steps: { id: string; error?: string }[]) {
+  const failed = steps.filter((step) => step.error).map((step) => `${step.id}: ${step.error}`);
+  return [error ?? `The run ${status}`, ...failed].join('; ');
+}
+
 async function create(args: Record<string, unknown>, userId: string): Promise<Outcome> {
   const { name, description } = args;
   const steps = (Array.isArray(args.steps) ? args.steps : []) as WorkflowStep[];
@@ -169,6 +174,13 @@ async function create(args: Record<string, unknown>, userId: string): Promise<Ou
   if (unknown.length > 0) {
     const names = unknown.map((s) => s.tool).join(', ');
     return { success: false, error: `Not found: ${names}. Look for tools with search_tools.` };
+  }
+  const notHere = steps.filter(
+    (s) => s.tool && tools.getDefinition(s.tool)?.workflowUsable === false
+  );
+  if (notHere.length > 0) {
+    const names = notHere.map((s) => s.tool).join(', ');
+    return { success: false, error: `Cannot be a step of a workflow: ${names}` };
   }
   const input = validateBody(createWorkflowSchema, { name, description, ...stepsToGraph(steps) });
   const errors = validateWorkflow(input.nodes, input.edges);
@@ -203,7 +215,7 @@ async function run(workflow: Workflow, inputs: unknown, userId: string): Promise
     const result = describeRun(finished, workflow);
     return ok
       ? { success: true, result }
-      : { success: false, result, error: finished.error ?? `The run ${finished.status}` };
+      : { success: false, result, error: whyFailed(finished, result.steps) };
   } finally {
     clearTimeout(timer);
   }

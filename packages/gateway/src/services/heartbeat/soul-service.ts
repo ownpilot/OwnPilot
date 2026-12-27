@@ -114,11 +114,11 @@ function toolMatchesSoulActions(toolName: string, actions: string[]): boolean {
  * The tools that the soul action lists must judge: one entry per tool, with its possible
  * spellings. The meta-tools themselves govern nothing. Null when a call names no tool.
  */
-function soulGovernedTools(
+async function soulGovernedTools(
   toolName: string,
   args: Record<string, unknown> | undefined
-): string[][] | null {
-  const calls = governedCalls(toolName, args);
+): Promise<string[][] | null> {
+  const calls = await governedCalls(toolName, args);
   if (!calls) return null;
   return calls
     .map((call) => toolSpellings(call.name))
@@ -617,7 +617,7 @@ class SoulHeartbeatService {
                     // tool(s) that will actually run: the meta-tools themselves are
                     // never blocked (they are how the agent reaches any tool), but
                     // a use_tool / batch_use_tool call is judged by what it dispatches.
-                    const governed = soulGovernedTools(toolCall.name, parsedArgs);
+                    const governed = await soulGovernedTools(toolCall.name, parsedArgs);
                     if (governed === null) {
                       return {
                         approved: false,

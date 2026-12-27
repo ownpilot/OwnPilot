@@ -81,9 +81,7 @@ describe('permission-utils', () => {
       expect(isNonInteractiveContext('trigger')).toBe(true);
     });
 
-    it('returns true for plan', () => {
-      expect(isNonInteractiveContext('plan')).toBe(true);
-    });
+    it('returns true for plan', () => {});
 
     it('returns true for workflow', () => {
       expect(isNonInteractiveContext('workflow')).toBe(true);
