@@ -1,73 +1,90 @@
 /**
- * Extension Permission Checker
+ * Which tools the code of an extension may call through `utils.callTool()`.
  *
- * Maps SkillPermission categories to tool name patterns and checks
- * whether a tool call is allowed by an extension's granted permissions.
+ * A tool that is in none of the lists here is refused, so a new tool is out of reach until
+ * somebody puts it into one. permissions.test.ts compares the lists with the tools that exist.
  */
 
-import { readsFromWeb } from '@ownpilot/core/tools';
+import { isCallToolHardBlocked, readsFromWeb } from '@ownpilot/core/tools';
 import type { SkillPermission } from './types.js';
+import { toolArgs } from '../permission/tool-calls.js';
 import { getLog } from '../log.js';
 
 const log = getLog('ExtPerms');
 
-// =============================================================================
-// Permission → Tool Mapping
-// =============================================================================
-
-/**
- * Maps each SkillPermission to tool name patterns that require it.
- * Patterns support prefix matching with `*` wildcard at end.
- */
-const PERMISSION_TOOL_MAP: Record<SkillPermission, string[]> = {
+export const PERMISSION_TOOLS: Record<SkillPermission, readonly string[]> = {
   memories: [
-    'add_memory',
+    'create_memory',
+    'batch_create_memories',
     'search_memories',
-    'delete_memory',
-    'get_memory',
+    'recall_memory',
     'list_memories',
-    'update_memory',
+    'delete_memory',
+    'update_memory_importance',
+    'get_memory_stats',
   ],
   goals: [
     'create_goal',
-    'update_goal',
-    'delete_goal',
     'list_goals',
-    'get_goal',
-    'add_goal_step',
-    'update_goal_step',
+    'update_goal',
+    'decompose_goal',
+    'get_next_actions',
+    'complete_step',
+    'get_goal_details',
+    'get_goal_stats',
   ],
-  tasks: ['create_task', 'update_task', 'delete_task', 'list_tasks', 'get_task', 'complete_task'],
+  tasks: [
+    'add_task',
+    'batch_add_tasks',
+    'list_tasks',
+    'complete_task',
+    'update_task',
+    'delete_task',
+  ],
   contacts: [
-    'create_contact',
+    'add_contact',
+    'batch_add_contacts',
+    'list_contacts',
     'update_contact',
     'delete_contact',
-    'list_contacts',
-    'search_contacts',
-    'get_contact',
   ],
-  calendar: ['create_event', 'update_event', 'delete_event', 'list_events', 'get_event'],
-  notes: ['create_note', 'update_note', 'delete_note', 'list_notes', 'get_note', 'search_notes'],
+  calendar: [
+    'add_calendar_event',
+    'batch_add_calendar_events',
+    'list_calendar_events',
+    'update_calendar_event',
+    'delete_calendar_event',
+  ],
+  notes: ['add_note', 'batch_add_notes', 'list_notes', 'update_note', 'delete_note'],
   'custom-data': [
-    'create_table',
-    'add_record',
-    'update_record',
-    'delete_record',
-    'query_records',
-    'list_tables',
-    'get_table',
-    'delete_table',
-    'batch_add_records',
+    'list_custom_tables',
+    'describe_custom_table',
+    'create_custom_table',
+    'delete_custom_table',
+    'add_custom_record',
+    'batch_add_custom_records',
+    'list_custom_records',
+    'search_custom_records',
+    'get_custom_record',
+    'update_custom_record',
+    'delete_custom_record',
   ],
+  // Not fire_trigger and enable_trigger: what a stored trigger does is not known here.
   triggers: [
     'create_trigger',
-    'update_trigger',
-    'delete_trigger',
+    'cron_from_natural_language',
     'list_triggers',
-    'get_trigger',
-    'toggle_trigger',
+    'delete_trigger',
+    'trigger_stats',
   ],
-  network: ['http_request', 'fetch_web_page', 'search_web', 'call_json_api'],
+  network: [
+    'http_request',
+    'fetch_web_page',
+    'search_web',
+    'call_json_api',
+    'get_weather',
+    'get_weather_forecast',
+  ],
   browser: [
     'browse_web',
     'browser_click',
@@ -82,8 +99,10 @@ const PERMISSION_TOOL_MAP: Record<SkillPermission, string[]> = {
     'browser_navigate_back',
     'browser_hover',
     'browser_get_state',
+    'browser_accessibility_tree',
   ],
-  config: ['get_config', 'set_config', 'list_config'],
+  // Not config_set_entry: it could send the keys of the user to another address.
+  config: ['config_list_services', 'config_get_service'],
   expenses: [
     'add_expense',
     'batch_add_expenses',
@@ -111,50 +130,70 @@ const PERMISSION_TOOL_MAP: Record<SkillPermission, string[]> = {
   ],
 };
 
-// Pre-build reverse lookup: tool base name → required permission
-const _toolToPermission = new Map<string, SkillPermission>();
-for (const [perm, tools] of Object.entries(PERMISSION_TOOL_MAP)) {
-  for (const tool of tools) {
-    _toolToPermission.set(tool, perm as SkillPermission);
-  }
-}
+/** Tools that only work with what they are given. */
+export const FREE_TOOLS: ReadonlySet<string> = new Set([
+  'get_current_datetime',
+  'date_diff',
+  'date_add',
+  'calculate_statistics',
+  'convert_units',
+  'generate_uuid',
+  'generate_password',
+  'random_number',
+  'hash_text',
+  'encode_decode',
+  'count_text',
+  'extract_from_text',
+  'transform_text',
+  'compare_text',
+  'format_json',
+  'parse_csv',
+  'generate_csv',
+  'array_operations',
+  'validate_data',
+]);
+
+const permissionOf = new Map(
+  Object.entries(PERMISSION_TOOLS).flatMap(([permission, tools]) =>
+    tools.map((tool) => [tool, permission as SkillPermission] as const)
+  )
+);
+
+/** The name of a tool of OwnPilot itself. Those of plugins, MCP and others have a namespace. */
+const coreName = (toolName: string) => toolName.replace(/^core\./, '');
 
 // =============================================================================
 // Public API
 // =============================================================================
 
-/**
- * Get the permission required to call a given tool.
- * Returns null if the tool doesn't require any specific permission.
- */
+/** The permission a tool needs. Null when it needs none, or when no permission opens it. */
 export function getRequiredPermission(
   toolName: string,
   args?: Record<string, unknown>
 ): SkillPermission | null {
   if (readsFromWeb(toolName, args)) return 'network';
-  // Strip namespace prefix (e.g. "core.create_task" → "create_task")
-  const baseName = toolName.includes('.') ? toolName.split('.').pop()! : toolName;
-  return _toolToPermission.get(baseName) ?? null;
+  return permissionOf.get(coreName(toolName)) ?? null;
 }
 
-/**
- * Check if a tool call is allowed by the granted permissions.
- * - If the tool doesn't require a specific permission, it's always allowed.
- * - Extensions with no granted permissions get only unrestricted tools.
- */
+/** What a trigger runs later, without this check. */
+function isTriggerAllowed(args: Record<string, unknown>, granted: SkillPermission[]): boolean {
+  if (args.action_type === 'workflow') return false;
+  if (args.action_type !== 'tool') return true;
+  const { tool, ...rest } = toolArgs(args.action_payload) ?? {};
+  return typeof tool === 'string' && checkPermission(tool, granted, rest);
+}
+
 export function checkPermission(
   toolName: string,
   grantedPermissions: SkillPermission[] | undefined,
   args?: Record<string, unknown>
 ): boolean {
+  if (isCallToolHardBlocked(toolName)) return false;
   const required = getRequiredPermission(toolName, args);
-  // Tool doesn't need a specific permission → allowed
-  if (!required) return true;
-
-  // No granted permissions → deny anything that requires a permission.
-  if (!grantedPermissions) return false;
-
-  return grantedPermissions.includes(required);
+  if (!required) return FREE_TOOLS.has(coreName(toolName));
+  if (!grantedPermissions?.includes(required)) return false;
+  const creates = ['create_trigger', 'cron_from_natural_language'].includes(coreName(toolName));
+  return !creates || isTriggerAllowed(args ?? {}, grantedPermissions);
 }
 
 /**
@@ -195,7 +234,7 @@ export function getPermissionSensitivity(permission: SkillPermission): 'low' | '
  * Get all available permission categories.
  */
 export function getAllPermissions(): SkillPermission[] {
-  return Object.keys(PERMISSION_TOOL_MAP) as SkillPermission[];
+  return Object.keys(PERMISSION_TOOLS) as SkillPermission[];
 }
 
 /**

@@ -23,14 +23,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- `ownpilot config get` and `config list` showed every setting as "(not set)".
-- In a container without a volume for `/app/data`, the settings in the Config Center were lost with every update, because their encryption key was in the container. They are stored as plain text there now, with a warning in the log. The example on the website had no volume.
 - **False positive resolved**: The flagged "4 eval() calls in production" were all `page.$eval()` (Puppeteer DOM API) — not JavaScript's `eval()`. All real eval() usage is correctly blocked by the security layer.
 
 ## [Unreleased]
 
 ### Security
 
+- **What the code of an extension may call was checked with a list of names that no tool has any more.** An extension without any permission could add tasks, read files, change settings, start claws and send messages. Now each tool needs its permission, and a tool that is not in the list is closed. The same goes for `claw_execute`. A trigger that an extension creates is checked for what it runs.
 - **API keys and logins of providers, the keys of the gateway, and the environment and headers of MCP servers are encrypted in the database** (AES-256-GCM), as the documentation said already. The first start encrypts what is stored. The key is in `credentials/data-encryption.key` of the data directory: a backup of the database needs that file, or your `OWNPILOT_ENCRYPTION_KEY`. Before you go back to an older version, start once with `OWNPILOT_DISABLE_DATA_ENCRYPTION=1`, which writes them as plain text again.
 - The `ownpilot` command does not save a secret when it has another encryption key than the server, which could not read it.
 - Before a claw, a soul or Pulse runs a workflow, the tools, code and requests inside it are checked against its limits. `execute_shell`, `execute_javascript` and `execute_python` count as shell commands for the limits of a claw; only the other names did.
@@ -46,10 +45,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- The six extensions that came with OwnPilot (Daily Briefing, Knowledge Base, Project Tracker, Smart Search, Automation Builder, Contact Enricher). No installation could load them, and the assistant does the same with its own tools.
 - **Plans**: the page, the API `/api/v1/plans` and the tools. Workflows do the same and more. Your plans are copied into workflows that are switched off. A plan that asks a question, jumps, repeats or runs another plan has no equal workflow; the server log names it. The tables stay as they are, and `/plans` leads to the workflows. A trigger that calls `execute_plan` has to be changed to the action `workflow`.
 
 ### Fixed
 
+- **Extensions and skills could not be installed**: the database lacked a column, and the log did not say so. The nine example skills are there now, switched off. Permissions that you give an extension count at once, and stay after a restart.
+- **Agents could not send each other messages**, delegate tasks or ask for a review: the database refused every message.
+- Names that models often get wrong, such as `add_memory`, `web_search` or `list_events`, led to tools that do not exist.
+- `ownpilot config get` and `config list` showed every setting as "(not set)".
+- In a container without a volume for `/app/data`, the settings in the Config Center were lost with every update, because their encryption key was in the container. They are stored as plain text there now, with a warning in the log. The example on the website had no volume.
 - **`list_tasks`, `complete_task` and `list_bookmarks` in workflows, triggers and the API** looked at files of an old version instead of your data, and failed in Docker. The old `create_task`, `create_note`, `create_bookmark` and `search_notes` are gone as well: workflows run `add_task`, `add_note`, `add_bookmark` and `list_notes` in their place, and a trigger needs the new name.
 - `GET /chat/logs` gave the length of the page as `total`.
 - `scripts/setup.ps1` named an image that does not exist, so it could not create the database.

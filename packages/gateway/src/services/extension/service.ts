@@ -32,6 +32,7 @@ import {
 } from './trigger-manager.js';
 import {
   getAllScanDirectories,
+  isBundled,
   resolveManagedSkillDir,
   scanSingleDirectory,
   type ScanResult,
@@ -274,6 +275,8 @@ export class ExtensionService implements IExtensionService {
       authorName: manifest.author?.name,
       manifest,
       sourcePath: normalizedSourcePath,
+      // Only for a new one: what came with OwnPilot waits until the user switches it on.
+      status: normalizedSourcePath && isBundled(normalizedSourcePath) ? 'disabled' : 'enabled',
       toolCount: manifest.tools.length,
       triggerCount: manifest.triggers?.length ?? 0,
     });

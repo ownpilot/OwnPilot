@@ -14,35 +14,12 @@
 import { randomUUID } from 'node:crypto';
 import { getErrorMessage } from '@ownpilot/core/services';
 import { validateToolCode } from '@ownpilot/core/sandbox';
+import { getAllPermissions } from '../../services/extension/permissions.js';
 import { getClawContext } from '../../services/claw/context.js';
 import { validatePackageName, validateToolName, truncateScriptOutput } from './validation.js';
 import { buildSandboxEnv } from './sandbox-env.js';
 
 type ExecResult = { success: boolean; result?: unknown; error?: string };
-
-/**
- * Data-access categories granted to programmatic execution. Mirrors the claw's
- * existing tool authority — the genuinely dangerous categories (shell, file
- * mutation, email, git, code-exec) are hard-blocked by the sandbox's callTool
- * handler regardless of what is granted here.
- */
-const CLAW_EXEC_PERMISSIONS = [
-  'memories',
-  'goals',
-  'tasks',
-  'contacts',
-  'calendar',
-  'notes',
-  'custom-data',
-  'triggers',
-  'plans',
-  'network',
-  'browser',
-  'config',
-  'expenses',
-  'bookmarks',
-  'habits',
-];
 
 const CLAW_EXEC_TIMEOUT_MS = 30_000;
 
@@ -462,7 +439,8 @@ export async function executeProgrammaticCode(
       toolName: 'claw_execute',
       code,
       args: (args.args as Record<string, unknown>) ?? {},
-      grantedPermissions: CLAW_EXEC_PERMISSIONS,
+      // The data of the user and the web; everything else is closed to code in the sandbox.
+      grantedPermissions: getAllPermissions(),
       ownerUserId: userId,
       maxExecutionTime: CLAW_EXEC_TIMEOUT_MS,
     });

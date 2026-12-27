@@ -10,7 +10,7 @@
  */
 
 import { existsSync, readdirSync } from 'fs';
-import { join, dirname, resolve } from 'path';
+import { join, dirname, resolve, sep } from 'path';
 import { fileURLToPath } from 'url';
 import { getDataDirectoryInfo } from '../../paths/index.js';
 import { getLog } from '../log.js';
@@ -37,20 +37,10 @@ export function getWorkspaceSkillsDirectory(): string | null {
   return existsSync(candidate) ? candidate : null;
 }
 
-function getBundledDefaultExtensionsDirectory(): string | null {
-  try {
-    const thisDir = dirname(fileURLToPath(import.meta.url));
-    const candidate = join(thisDir, '..', '..', 'data', 'default-extensions');
-    return existsSync(candidate) ? candidate : null;
-  } catch {
-    return null;
-  }
-}
-
 function getBundledExampleSkillsDirectory(): string | null {
   try {
     const thisDir = dirname(fileURLToPath(import.meta.url));
-    const candidate = join(thisDir, '..', '..', 'data', 'example-skills');
+    const candidate = join(thisDir, '..', '..', '..', 'data', 'example-skills');
     return existsSync(candidate) ? candidate : null;
   } catch {
     return null;
@@ -69,6 +59,12 @@ function getBundledExampleSkillsDirectory(): string | null {
  * (`project` reserved for a future repo-local tier).
  */
 type SkillTier = 'bundled' | 'managed' | 'personal' | 'project' | 'workspace';
+
+/** Whether a manifest came with OwnPilot, and not from the user. */
+export function isBundled(sourcePath: string): boolean {
+  const dir = getBundledExampleSkillsDirectory();
+  return dir !== null && resolve(sourcePath).startsWith(resolve(dir) + sep);
+}
 
 /** Higher number = higher precedence (wins on duplicate id). */
 export const SKILL_TIER_RANK: Record<SkillTier, number> = {
@@ -103,7 +99,6 @@ export function orderScanCandidates(
  */
 export function getScanDirectories(): ScanDirectory[] {
   return orderScanCandidates([
-    { dir: getBundledDefaultExtensionsDirectory(), tier: 'bundled' },
     { dir: getBundledExampleSkillsDirectory(), tier: 'bundled' },
     { dir: getDefaultExtensionsDirectory(), tier: 'managed' },
     { dir: getDefaultSkillsDirectory(), tier: 'personal' },

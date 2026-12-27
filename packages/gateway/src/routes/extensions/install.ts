@@ -25,6 +25,8 @@ import {
   normalizeArchiveEntryPath,
   sanitizeFilenameSegment,
 } from '../../utils/file-safety.js';
+import { extensionsRepo, type ExtensionRecord } from '../../db/repositories/extensions.js';
+import { getAllPermissions } from '../../services/extension/permissions.js';
 import { getAllScanDirectories } from '../../services/extension/scanner.js';
 import { createLoginThrottle } from '../../utils/login-throttle.js';
 import { getClientIp } from '../../utils/client-ip.js';
@@ -32,6 +34,15 @@ import { MS_PER_MINUTE } from '../../config/defaults.js';
 import { getEventSystem } from '@ownpilot/core/events';
 
 export const installRoutes = new Hono();
+
+/** The user chose to install it, so it gets what it cannot do without. A scan grants nothing. */
+async function grantRequired(record: ExtensionRecord): Promise<ExtensionRecord> {
+  const known = getAllPermissions();
+  const required = (record.manifest.permissions?.required ?? []).filter((p) => known.includes(p));
+  if (required.length === 0) return record;
+  const granted = new Set([...(record.grantedPermissions ?? []), ...required]);
+  return (await extensionsRepo.updatePermissions(record.id, [...granted])) ?? record;
+}
 
 // RATE-002: Per-endpoint throttle for extension upload/install. Both
 // endpoints unzip-and-stage 5MB ZIPs and write multiple files to
@@ -239,7 +250,7 @@ installRoutes.post('/install', async (c) => {
 
   try {
     const service = getExtService();
-    const record = await service.install(requestedPath, userId);
+    const record = await grantRequired(await service.install(requestedPath, userId));
     wsGateway.broadcast('data:changed', { entity: 'extension', action: 'created', id: record.id });
     // Audit extension install — registers new code, tools, and triggers
     // in the runtime, plus any permissions the manifest declared.
@@ -423,7 +434,7 @@ installRoutes.post('/upload', async (c) => {
         }
 
         const service = getExtService();
-        const record = await service.install(manifestPath, userId);
+        const record = await grantRequired(await service.install(manifestPath, userId));
         wsGateway.broadcast('data:changed', {
           entity: 'extension',
           action: 'created',
@@ -483,7 +494,7 @@ installRoutes.post('/upload', async (c) => {
 
       try {
         const service = getExtService();
-        const record = await service.install(destPath, userId);
+        const record = await grantRequired(await service.install(destPath, userId));
         wsGateway.broadcast('data:changed', {
           entity: 'extension',
           action: 'created',

@@ -77,8 +77,7 @@ v0.9.0
 - **Tool Namespaces** — Qualified tool names with prefixes (`core.`, `custom.`, `plugin.`, `skill.`, `mcp.`) for clear origin tracking
 - **MCP Client** — Connect to external MCP servers (Filesystem, GitHub, Brave Search, etc.) and use their tools natively
 - **MCP Server** — Expose OwnPilot's tools as an MCP endpoint for Claude Desktop and other MCP clients
-- **User Extensions** — Installable tool bundles with custom tools, triggers, services, and configurations; Extension SDK provides `utils.callTool()` to invoke any of 250+ built-in tools
-- **6 Default Extensions** — Daily Briefing, Knowledge Base, Project Tracker, Smart Search, Automation Builder, Contact Enricher bundled out-of-the-box
+- **User Extensions** — Installable tool bundles with custom tools, triggers, services, and configurations; their code reaches tasks, notes, memories, the web and more through `utils.callTool()`, each with a permission that you give
 - **Extension Security Audit** — LLM-powered security analysis for skills and extensions before installation
 - **Skills** — Open standard SKILL.md format (AgentSkills.io) for instruction-based AI knowledge packages
 - **Custom Tools** — Create new tools at runtime via LLM (sandboxed JavaScript)

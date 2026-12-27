@@ -267,7 +267,6 @@ crudRoutes.patch('/:id', async (c) => {
       status: record.status,
       sourcePath: record.sourcePath,
       settings: record.settings,
-      // upsert() overwrites granted_permissions with `?? []`; carry them over or a rename revokes them
       grantedPermissions: record.grantedPermissions,
       toolCount: record.toolCount,
       triggerCount: record.triggerCount,

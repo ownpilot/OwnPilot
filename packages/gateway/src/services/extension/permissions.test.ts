@@ -14,7 +14,12 @@ vi.mock('../log.js', () => ({
   getLog: vi.fn(() => ({ warn: mockWarn, info: vi.fn(), error: vi.fn(), debug: vi.fn() })),
 }));
 
+import { ToolRegistry, isCallToolHardBlocked, registerAllTools } from '@ownpilot/core/tools';
+import { registerGatewayTools } from '../../tools/registry/core-registration.js';
+import type { SkillPermission } from './types.js';
 import {
+  FREE_TOOLS,
+  PERMISSION_TOOLS,
   getRequiredPermission,
   checkPermission,
   getPermissionDescription,
@@ -27,167 +32,67 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-// ============================================================================
-// getRequiredPermission
-// ============================================================================
+describe('the lists of tools', () => {
+  const registry = new ToolRegistry();
+  registerAllTools(registry);
+  registerGatewayTools(registry, 'default');
+  const tools = new Set(
+    registry.getAllTools().map((t) => t.definition.name.replace(/^core\./, ''))
+  );
 
-describe('getRequiredPermission', () => {
-  it('returns null for unknown tool', () => {
-    expect(getRequiredPermission('completely_unknown_tool')).toBeNull();
+  it('name only tools that exist, and none that is blocked anyway', () => {
+    const listed = [...Object.values(PERMISSION_TOOLS).flat(), ...FREE_TOOLS];
+    expect(listed.filter((name) => !tools.has(name))).toEqual([]);
+    expect(listed.filter((name) => isCallToolHardBlocked(name))).toEqual([]);
+    expect(new Set(listed).size).toBe(listed.length);
   });
 
-  it('returns tasks permission for create_task', () => {
-    expect(getRequiredPermission('create_task')).toBe('tasks');
+  it('leave every other tool closed, whatever is granted', () => {
+    const listed = new Set([...Object.values(PERMISSION_TOOLS).flat(), ...FREE_TOOLS]);
+    const others = [...tools].filter((name) => !listed.has(name));
+    expect(others).toEqual(
+      expect.arrayContaining(['config_set_entry', 'run_cli_tool', 'start_claw', 'read_file'])
+    );
+    expect(others.filter((name) => checkPermission(name, getAllPermissions()))).toEqual([]);
   });
 
-  it('returns tasks permission for update_task', () => {
-    expect(getRequiredPermission('update_task')).toBe('tasks');
-  });
-
-  it('returns tasks permission for delete_task', () => {
-    expect(getRequiredPermission('delete_task')).toBe('tasks');
-  });
-
-  it('returns tasks permission for list_tasks', () => {
-    expect(getRequiredPermission('list_tasks')).toBe('tasks');
-  });
-
-  it('returns tasks permission for complete_task', () => {
-    expect(getRequiredPermission('complete_task')).toBe('tasks');
-  });
-
-  it('strips namespace prefix before lookup', () => {
-    expect(getRequiredPermission('core.create_task')).toBe('tasks');
-  });
-
-  it('strips deep namespace prefix', () => {
-    expect(getRequiredPermission('skill.abc123.add_memory')).toBe('memories');
-  });
-
-  it('returns memories for add_memory', () => {
-    expect(getRequiredPermission('add_memory')).toBe('memories');
-  });
-
-  it('returns memories for search_memories', () => {
-    expect(getRequiredPermission('search_memories')).toBe('memories');
-  });
-
-  it('returns goals for create_goal', () => {
-    expect(getRequiredPermission('create_goal')).toBe('goals');
-  });
-
-  it('returns contacts for create_contact', () => {
-    expect(getRequiredPermission('create_contact')).toBe('contacts');
-  });
-
-  it('returns calendar for create_event', () => {
-    expect(getRequiredPermission('create_event')).toBe('calendar');
-  });
-
-  it('returns notes for create_note', () => {
-    expect(getRequiredPermission('create_note')).toBe('notes');
-  });
-
-  it('returns custom-data for create_table', () => {
-    expect(getRequiredPermission('create_table')).toBe('custom-data');
-  });
-
-  it('returns custom-data for add_record', () => {
-    expect(getRequiredPermission('add_record')).toBe('custom-data');
-  });
-
-  it('returns triggers for create_trigger', () => {
-    expect(getRequiredPermission('create_trigger')).toBe('triggers');
-  });
-
-  it('returns network for http_request', () => {
-    expect(getRequiredPermission('http_request')).toBe('network');
-  });
-
-  it('returns network for fetch_web_page', () => {
-    expect(getRequiredPermission('fetch_web_page')).toBe('network');
-  });
-
-  it('returns network for search_web', () => {
-    expect(getRequiredPermission('search_web')).toBe('network');
-  });
-
-  it('returns browser for browse_web', () => {
-    expect(getRequiredPermission('browse_web')).toBe('browser');
-  });
-
-  it('returns browser for browser_screenshot', () => {
-    expect(getRequiredPermission('browser_screenshot')).toBe('browser');
-  });
-
-  it('returns config for get_config', () => {
-    expect(getRequiredPermission('get_config')).toBe('config');
-  });
-
-  it('returns expenses for add_expense', () => {
-    expect(getRequiredPermission('add_expense')).toBe('expenses');
-  });
-
-  it('returns bookmarks for add_bookmark', () => {
-    expect(getRequiredPermission('add_bookmark')).toBe('bookmarks');
-  });
-
-  it('returns habits for create_habit', () => {
-    expect(getRequiredPermission('create_habit')).toBe('habits');
-  });
-
-  it('returns null for tool with no dot but unknown', () => {
-    expect(getRequiredPermission('send_message')).toBeNull();
+  it('are closed without the permission, and open with it', () => {
+    for (const [permission, names] of Object.entries(PERMISSION_TOOLS)) {
+      const rest = getAllPermissions().filter((p) => p !== permission);
+      for (const name of names) {
+        expect(checkPermission(name, rest), name).toBe(false);
+        expect(checkPermission(name, undefined), name).toBe(false);
+        expect(checkPermission(`core.${name}`, [permission as SkillPermission]), name).toBe(true);
+      }
+    }
+    expect(checkPermission('date_diff', undefined)).toBe(true);
   });
 });
 
-// ============================================================================
-// checkPermission
-// ============================================================================
-
 describe('checkPermission', () => {
-  it('returns false when permissions is undefined and tool requires a permission', () => {
-    expect(checkPermission('create_task', undefined)).toBe(false);
+  it('does not take the tool of a plugin or another extension for one of OwnPilot', () => {
+    expect(checkPermission('custom.add_task', ['tasks'])).toBe(false);
+    expect(checkPermission('ext.other.date_diff', ['tasks'])).toBe(false);
   });
 
-  it('returns true when permissions is undefined and tool needs no permission', () => {
-    expect(checkPermission('send_message', undefined)).toBe(true);
+  it('asks for network when a tool gets a web address', () => {
+    const args = { path: 'https://example.com/a.pdf' };
+    expect(getRequiredPermission('read_pdf', args)).toBe('network');
+    expect(checkPermission('read_pdf', ['tasks'], args)).toBe(false);
+    expect(checkPermission('read_pdf', ['network'], args)).toBe(true);
+    expect(checkPermission('read_pdf', ['network'], { path: 'a.pdf' })).toBe(false);
   });
 
-  it('returns true when tool requires no permission', () => {
-    expect(checkPermission('send_message', ['tasks'])).toBe(true);
-  });
-
-  it('returns true when granted permissions include required', () => {
-    expect(checkPermission('create_task', ['tasks', 'memories'])).toBe(true);
-  });
-
-  it('returns false when required permission not in granted list', () => {
-    expect(checkPermission('create_task', ['memories', 'network'])).toBe(false);
-  });
-
-  it('returns false for empty permissions array when tool needs permission', () => {
-    expect(checkPermission('add_memory', [])).toBe(false);
-  });
-
-  it('returns true for unknown tool even with empty permissions', () => {
-    expect(checkPermission('unknown_tool', [])).toBe(true);
-  });
-
-  it('strips namespace before checking', () => {
-    expect(checkPermission('core.create_task', ['tasks'])).toBe(true);
-  });
-
-  it('returns false for namespaced tool when permission not granted', () => {
-    expect(checkPermission('core.create_task', ['memories'])).toBe(false);
-  });
-
-  it('returns true for network tool with network permission', () => {
-    expect(checkPermission('http_request', ['network'])).toBe(true);
-  });
-
-  it('returns false for network tool without network permission', () => {
-    expect(checkPermission('http_request', ['tasks', 'memories'])).toBe(false);
+  it.each(['create_trigger', 'cron_from_natural_language'])('judges what %s runs later', (name) => {
+    const may = (action_type: string, action_payload: unknown) =>
+      checkPermission(name, ['triggers', 'tasks'], { action_type, action_payload });
+    expect(may('chat', { prompt: 'Hi' })).toBe(true);
+    expect(may('tool', { tool: 'add_task' })).toBe(true);
+    expect(may('tool', '{"tool":"add_task"}')).toBe(true);
+    expect(may('tool', { tool: 'add_note' })).toBe(false);
+    expect(may('tool', { tool: 'execute_shell' })).toBe(false);
+    expect(may('tool', {})).toBe(false);
+    expect(may('workflow', { workflowId: 'w' })).toBe(false);
   });
 });
 

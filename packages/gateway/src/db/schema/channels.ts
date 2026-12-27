@@ -126,6 +126,8 @@ DO $$ BEGIN
   END IF;
 END $$;
 
+ALTER TABLE IF EXISTS user_extensions ADD COLUMN IF NOT EXISTS granted_permissions JSONB NOT NULL DEFAULT '[]';
+
 -- Add format column to user_extensions (for AgentSkills.io support)
 DO $$ BEGIN
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'user_extensions')
@@ -161,6 +163,7 @@ CREATE TABLE IF NOT EXISTS user_extensions (
     CHECK(status IN ('enabled', 'disabled', 'error')),
   source_path TEXT,
   settings JSONB NOT NULL DEFAULT '{}',
+  granted_permissions JSONB NOT NULL DEFAULT '[]',
   error_message TEXT,
   tool_count INTEGER NOT NULL DEFAULT 0,
   trigger_count INTEGER NOT NULL DEFAULT 0,

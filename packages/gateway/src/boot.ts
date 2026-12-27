@@ -283,6 +283,7 @@ async function startCapabilities(optional: Optional, log: ILogService): Promise<
     log.info(
       `Extensions: ${extensions.getAll().length} installed, ${scan.installed} of them just now`
     );
+    for (const { path, error } of scan.errors) log.warn(`Not installed: ${path}`, { error });
     setExtensionService(extensions);
   });
 

@@ -1241,7 +1241,7 @@ describe('Tool Executor', () => {
 
       const handler = vi.mocked(mockSandbox.setCallToolHandler).mock.calls[0][0];
       const result = await handler(
-        'regular_tool',
+        'date_diff',
         { arg: 'value' },
         {
           extensionId: 'ext-default',
@@ -1253,7 +1253,7 @@ describe('Tool Executor', () => {
       expect(result.success).toBe(true);
       expect(result.result).toBe('tool output');
       expect(mockToolRegistry.execute).toHaveBeenCalledWith(
-        'regular_tool',
+        'date_diff',
         { arg: 'value' },
         { userId: 'default', conversationId: 'sandbox' }
       );
@@ -1275,7 +1275,7 @@ describe('Tool Executor', () => {
       expect(refused.error).toContain('requires "network" permission');
       expect(mockToolRegistry.execute).not.toHaveBeenCalled();
       expect((await read('https://example.com/a.pdf', ['network'])).success).toBe(true);
-      expect((await read('a.pdf', [])).success).toBe(true);
+      expect((await read('a.pdf', ['network'])).error).toContain('is not open to extensions');
     });
 
     it('sandbox handler returns failure when registry execute fails', async () => {
@@ -1289,7 +1289,7 @@ describe('Tool Executor', () => {
 
       const handler = vi.mocked(mockSandbox.setCallToolHandler).mock.calls[0][0];
       const result = await handler(
-        'failing_tool',
+        'date_diff',
         {},
         {
           extensionId: 'ext-default',
@@ -1313,7 +1313,7 @@ describe('Tool Executor', () => {
 
       const handler = vi.mocked(mockSandbox.setCallToolHandler).mock.calls[0][0];
       const result = await handler(
-        'error_tool',
+        'date_diff',
         {},
         {
           extensionId: 'ext-default',

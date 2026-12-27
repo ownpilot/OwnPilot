@@ -307,7 +307,6 @@ function registerSingleExtensionTool(
     );
   }
   const useSandbox = !(wantsHostAccess && hostAccessAllowed);
-  const grantedPermissions = (extRecord.grantedPermissions ?? []) as SkillPermission[];
 
   const toolDef: ToolDefinition = {
     name: qName,
@@ -326,7 +325,8 @@ function registerSingleExtensionTool(
           toolName: def.name,
           code: def.extensionTool.code,
           args: args as Record<string, unknown>,
-          grantedPermissions: grantedPermissions.map(String),
+          // As they are now: the user can give and take them while the tool is registered.
+          grantedPermissions: extensionsRepo.getById(def.extensionId)?.grantedPermissions ?? [],
           ownerUserId: extRecord.userId,
           maxMemory: extRecord.manifest?.runtime?.maxMemory,
           maxExecutionTime: extRecord.manifest?.runtime?.maxExecutionTime,
@@ -514,7 +514,9 @@ function setupSandboxCallToolHandler(registry: ToolRegistry): void {
       }
       return {
         success: false,
-        error: `permission_denied: tool "${toolName}" requires "${requiredPermission}" permission`,
+        error: requiredPermission
+          ? `permission_denied: tool "${toolName}" requires "${requiredPermission}" permission`
+          : `permission_denied: tool "${toolName}" is not open to extensions`,
       };
     }
 
