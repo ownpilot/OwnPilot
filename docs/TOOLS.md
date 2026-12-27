@@ -966,13 +966,12 @@ Text-to-speech, speech-to-text (Whisper), and audio processing. For free local
 audio, configure `audio_service.provider_type = local` with a whisper.cpp server
 and Piper voice model.
 
-| Tool              | Description                        | Required Params       |
-| ----------------- | ---------------------------------- | --------------------- |
-| `text_to_speech`  | Convert text to speech audio       | `text`                |
-| `speech_to_text`  | Transcribe audio to text (Whisper) | `audio`               |
-| `translate_audio` | Translate audio content            | `audio`               |
-| `audio_info`      | Get audio file metadata            | `path`                |
-| `split_audio`     | Split audio at specified points    | `path`, `splitPoints` |
+| Tool             | Description                        | Required Params       |
+| ---------------- | ---------------------------------- | --------------------- |
+| `text_to_speech` | Convert text to speech audio       | `text`                |
+| `speech_to_text` | Transcribe audio to text (Whisper) | `audio`               |
+| `audio_info`     | Get audio file metadata            | `path`                |
+| `split_audio`    | Split audio at specified points    | `path`, `splitPoints` |
 
 ---
 
@@ -1457,7 +1456,7 @@ All tool source files are located under `packages/core/src/agent/tools/`.
 | 11  | Web & API       | 4          | `http_request`, `fetch_web_page`, `search_web`, `json_api`                                                                                                                                                                                                                                                                                                |
 | 12  | Email           | 6          | `send_email`, `list_emails`, `read_email`, `delete_email`, `search_emails`, `reply_email`                                                                                                                                                                                                                                                                 |
 | 13  | Image           | 5          | `analyze_image`, `generate_image`, `edit_image`, `image_variation`, `resize_image`                                                                                                                                                                                                                                                                        |
-| 14  | Audio           | 5          | `text_to_speech`, `speech_to_text`, `translate_audio`, `audio_info`, `split_audio`                                                                                                                                                                                                                                                                        |
+| 14  | Audio           | 4          | `text_to_speech`, `speech_to_text`, `audio_info`, `split_audio`                                                                                                                                                                                                                                                                                           |
 | 15  | Translation     | 4          | `translate_text`, `detect_language`, `list_languages`, `batch_translate`                                                                                                                                                                                                                                                                                  |
 | 16  | Data Extraction | 4          | `extract_structured_data`, `extract_entities`, `extract_table_data`, `summarize_text`                                                                                                                                                                                                                                                                     |
 | 17  | Vector Search   | 7          | `create_embedding`, `semantic_search`, `upsert_vectors`, `delete_vectors`, `list_vector_collections`, `create_vector_collection`, `similarity_score`                                                                                                                                                                                                      |

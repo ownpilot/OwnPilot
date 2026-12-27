@@ -6,8 +6,7 @@ vi.mock('../usage-tracking.js', () => ({ isFree: () => h.free }));
 
 const { meterMedia } = await import('./media-meter.js');
 const { IMAGE_PROVIDERS } = await import('../image-generation.js');
-const { TTS_MODELS } = await import('../voice-service.js');
-const { recognitionModel } = await import('../voice/providers.js');
+const { RECOGNITION_MODEL, SPEECH_MODELS } = await import('../voice/models.js');
 
 const meter = { check: vi.fn(), record: vi.fn() };
 const speech = {
@@ -95,12 +94,10 @@ describe('the price list', () => {
         return [id, provider.listedAs?.(model) ?? model];
       })
     );
-  it.each([
-    ...images,
-    ...Object.entries(TTS_MODELS),
-    ['openai', recognitionModel({} as never, 'transcriptions')],
-    ['openai', 'gpt-transcribe'],
-  ])('has the default model of %s: %s', (provider, model) => {
-    expect(findMediaPrice(provider!, model!)).toBeDefined();
-  });
+  it.each([...images, ...Object.entries(SPEECH_MODELS), ['openai', RECOGNITION_MODEL]])(
+    'has the default model of %s: %s',
+    (provider, model) => {
+      expect(findMediaPrice(provider!, model!)).toBeDefined();
+    }
+  );
 });

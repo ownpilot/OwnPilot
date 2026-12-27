@@ -15,6 +15,11 @@ describe('readLiteLLMPrices', () => {
           litellm_provider: 'openai',
           input_cost_per_character: 1.5e-5,
         },
+        'gpt-audio': {
+          mode: 'chat',
+          litellm_provider: 'openai',
+          output_cost_per_audio_token: 6.4e-5,
+        },
         'gpt-5': { mode: 'chat', litellm_provider: 'openai', input_cost_per_token: 1 },
         'azure/tts': {
           mode: 'audio_speech',
@@ -26,7 +31,11 @@ describe('readLiteLLMPrices', () => {
         'bad-3': { ...image, litellm_provider: 'constructor', output_cost_per_image: 1 },
         'bad-4': null,
       })
-    ).toEqual({ 'fal/fal-ai/flux': { image: 0.04 }, 'openai/tts-1': { character: 1.5e-5 } });
+    ).toEqual({
+      'fal/fal-ai/flux': { image: 0.04 },
+      'openai/tts-1': { character: 1.5e-5 },
+      'openai/gpt-audio': { outputAudioToken: 6.4e-5 },
+    });
   });
 });
 

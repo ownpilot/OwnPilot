@@ -593,7 +593,7 @@ The system organizes tools into these categories:
 | Web and API     | `http_request`, `fetch_web_page`, `search_web`, `json_api`                                         |
 | Email           | `send_email`, `list_emails`, `read_email`, `delete_email`, `search_emails`, `reply_email`          |
 | Image           | `analyze_image`, `generate_image`, `edit_image`, `image_variation`, `resize_image`                 |
-| Audio           | `text_to_speech`, `speech_to_text`, `translate_audio`, `audio_info`, `split_audio`                 |
+| Audio           | `text_to_speech`, `speech_to_text`, `audio_info`, `split_audio`                                    |
 | Translation     | `translate_text`, `detect_language`, `list_languages`, `batch_translate`                           |
 | Data Extraction | `extract_structured_data`, `extract_entities`, `extract_table_data`, `summarize_text`              |
 | Vector Search   | `create_embedding`, `semantic_search`, `upsert_vectors`, `delete_vectors`, ...                     |

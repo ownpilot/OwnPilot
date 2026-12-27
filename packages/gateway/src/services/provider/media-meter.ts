@@ -65,7 +65,11 @@ export async function meterMedia<T>(
       tokens = {
         input:
           tokens.input + (use.textTokens ?? 0) + (use.imageTokens ?? 0) + (use.audioTokens ?? 0),
-        output: tokens.output + (use.outputTextTokens ?? 0) + (use.outputImageTokens ?? 0),
+        output:
+          tokens.output +
+          (use.outputTextTokens ?? 0) +
+          (use.outputImageTokens ?? 0) +
+          (use.outputAudioTokens ?? 0),
       };
     });
   } catch (error) {

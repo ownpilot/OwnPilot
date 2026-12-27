@@ -185,7 +185,6 @@ describe('isToolCallAllowed', () => {
       ['core.get_pdf_info', 'path'],
       ['analyze_image', 'source'],
       ['speech_to_text', 'source'],
-      ['translate_audio', 'source'],
     ])('%s needs network for an address, not for a path', (tool, argument) => {
       const { definition } = [...PDF_TOOLS, ...IMAGE_TOOLS, ...AUDIO_TOOLS].find(
         (known) => known.definition.name === tool.replace('core.', '')

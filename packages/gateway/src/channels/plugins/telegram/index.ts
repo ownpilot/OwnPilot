@@ -164,7 +164,7 @@ export function buildTelegramChannelPlugin() {
             voice: {
               type: 'string',
               description:
-                'Optional TTS voice ID (for OpenAI: alloy, echo, fable, onyx, nova, shimmer)',
+                'Optional TTS voice ID (for OpenAI, e.g. alloy, coral, marin, onyx, sage)',
             },
             speed: {
               type: 'number',

@@ -214,7 +214,8 @@ export const KNOWN_CONFIG_SERVICES: CreateConfigServiceInput[] = [
         label: 'Speech-to-Text Model',
         type: 'string',
         required: false,
-        placeholder: 'whisper-1',
+        placeholder: 'gpt-transcribe',
+        description: 'Empty: the default of the provider.',
         order: 3,
       },
       {
@@ -222,7 +223,8 @@ export const KNOWN_CONFIG_SERVICES: CreateConfigServiceInput[] = [
         label: 'Text-to-Speech Model',
         type: 'string',
         required: false,
-        placeholder: 'tts-1 or eleven_multilingual_v2',
+        placeholder: 'gpt-audio-1.5 or eleven_multilingual_v2',
+        description: 'Empty: the default of the provider.',
         order: 4,
       },
       {
@@ -288,7 +290,7 @@ export const KNOWN_CONFIG_SERVICES: CreateConfigServiceInput[] = [
         label: 'Model',
         type: 'string',
         required: false,
-        placeholder: 'gpt-image-2.5-sunburst',
+        placeholder: 'gpt-image-2.6-sunburst',
         description: 'Empty: the default of the provider.',
         order: 3,
       },

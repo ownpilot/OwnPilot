@@ -25,7 +25,7 @@ const DEFINITIONS: ToolDefinition[] = [
         voice: {
           type: 'string',
           description:
-            'Leave it out for the voice of the settings. OpenAI: alloy, echo, fable, onyx, nova, shimmer. ElevenLabs: the ID of a voice.',
+            'Leave it out for the voice of the settings. OpenAI: alloy, ash, ballad, cedar, coral, echo, fable, marin, nova, onyx, sage, shimmer. ElevenLabs: the ID of a voice.',
         },
         speed: { type: 'number', description: 'Speech speed (0.25 to 4.0, default: 1.0)' },
         format: {
@@ -42,7 +42,8 @@ const DEFINITIONS: ToolDefinition[] = [
   {
     name: 'speech_to_text',
     brief: 'Transcribe audio to text',
-    description: 'Transcribe an audio file of up to 25 MB. Split a longer one with split_audio.',
+    description:
+      'Transcribe an audio file of up to 25 MB, in the language that is spoken. Split a longer one with split_audio.',
     parameters: {
       type: 'object',
       properties: {
@@ -55,18 +56,12 @@ const DEFINITIONS: ToolDefinition[] = [
         prompt,
         timestamps: {
           type: 'boolean',
-          description: 'Also return when each part was said (default: false)',
+          description:
+            'Also return when each part was said, if the model can tell (Whisper can; default: false)',
         },
       },
       required: ['source'],
     },
-    configRequirements: AUDIO,
-  },
-  {
-    name: 'translate_audio',
-    brief: 'Translate audio from any language to English',
-    description: 'Translate audio from any language to English text',
-    parameters: { type: 'object', properties: { source, prompt }, required: ['source'] },
     configRequirements: AUDIO,
   },
   {

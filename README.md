@@ -799,7 +799,7 @@ OwnPilot has **250+ tools** organized into **33 categories**. Rather than sendin
 | **Web & API**        | http_request, fetch_web_page, search_web                                 |
 | **Email**            | send_email, list_emails, read_email, search_emails                       |
 | **Image**            | analyze_image, resize_image                                              |
-| **Audio**            | audio_info, translate_audio                                              |
+| **Audio**            | audio_info                                                               |
 | **Finance**          | add_expense, query_expenses, expense_summary                             |
 | **Memory**           | remember, recall, forget, list_memories, memory_stats                    |
 | **Goals**            | create_goal, list_goals, decompose_goal, get_next_actions, complete_step |

@@ -206,13 +206,7 @@ describe('TOOL_SEARCH_TAGS — category presence', () => {
   });
 
   it('contains all 5 audio tools', () => {
-    const audioTools = [
-      'text_to_speech',
-      'speech_to_text',
-      'translate_audio',
-      'get_audio_info',
-      'split_audio',
-    ];
+    const audioTools = ['text_to_speech', 'speech_to_text', 'get_audio_info', 'split_audio'];
     for (const tool of audioTools) {
       expect(allKeys, `missing audio tool: ${tool}`).toContain(tool);
     }
@@ -631,13 +625,7 @@ describe('TOOL_SEARCH_TAGS — tag content / keyword coverage', () => {
   });
 
   it('audio tools all contain "audio" tag', () => {
-    const audioTools = [
-      'text_to_speech',
-      'speech_to_text',
-      'translate_audio',
-      'get_audio_info',
-      'split_audio',
-    ];
+    const audioTools = ['text_to_speech', 'speech_to_text', 'get_audio_info', 'split_audio'];
     for (const tool of audioTools) {
       expect(hasAnyTag(tool, ['audio']), `${tool} should have audio tag`).toBe(true);
     }
@@ -1065,11 +1053,11 @@ describe('TOOL_SEARCH_TAGS — aggregate statistics', () => {
     }
   });
 
-  it('the exact tool count matches the source (231 tools)', () => {
+  it('the exact tool count matches the source (230 tools)', () => {
     // Total entry count is asserted; specific category breakdowns change as
     // tools are added/removed. Keep this assertion in sync with TOOL_SEARCH_TAGS.
     // 226 -> 230: added claw_save_skill, claw_recall_skill, browser_accessibility_tree, claw_execute.
     // 230 -> 232: added browser_navigate_back, browser_hover.
-    expect(Object.keys(TOOL_SEARCH_TAGS).length).toBe(231);
+    expect(Object.keys(TOOL_SEARCH_TAGS).length).toBe(230);
   });
 });

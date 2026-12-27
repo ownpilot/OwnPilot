@@ -20,7 +20,6 @@ const OVERRIDDEN = [
   'analyze_image',
   'text_to_speech',
   'speech_to_text',
-  'translate_audio',
   'add_expense',
   'query_expenses',
 ];

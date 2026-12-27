@@ -216,7 +216,6 @@ export const TOOL_SEARCH_TAGS: Record<string, readonly string[]> = {
   // ─────────────────────────────────────────────
   text_to_speech: ['audio', 'speak', 'tts', 'voice', 'speech synthesis'],
   speech_to_text: ['transcribe', 'stt', 'listen', 'audio to text', 'transcript'],
-  translate_audio: ['audio translate', 'language'],
   get_audio_info: ['audio info', 'duration', 'format', 'detail'],
   split_audio: ['audio split', 'cut', 'segment'],
 

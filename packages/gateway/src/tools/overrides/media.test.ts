@@ -112,7 +112,6 @@ it.each([
   ['resize_image', { source: 'photo.png', width: 5, outputPath: join(OUTSIDE, 'new.png') }],
   ['generate_image', { prompt: 'a cat', outputPath: join(OUTSIDE, 'new.png') }],
   ['speech_to_text', { source: join(OUTSIDE, 'voice.mp3') }],
-  ['translate_audio', { source: join(OUTSIDE, 'voice.mp3') }],
   ['get_audio_info', { path: join(OUTSIDE, 'voice.mp3') }],
   ['split_audio', { source: join(OUTSIDE, 'voice.mp3') }],
   ['split_audio', { source: 'voice.mp3', outputDir: OUTSIDE }],
@@ -226,7 +225,7 @@ describe('generate_image', () => {
       headers: { Authorization: 'Bearer k' },
     });
     expect(request().body).toEqual({
-      model: 'gpt-image-2.5-sunburst',
+      model: 'gpt-image-2.6-sunburst',
       prompt: 'a cat, anime style, Japanese animation, cel-shaded',
       n: 1,
       size: '1024x1536',
@@ -353,7 +352,39 @@ describe('speech', () => {
     segments: [{ id: 0, start: 0, end: 2, text: 'hello', tokens: [1, 2] }],
   };
 
-  it('transcribes with the settings, and gives the times only when asked to', async () => {
+  it('transcribes with the model of OpenAI, and names the length and the language', async () => {
+    h.fetch.mockResolvedValue(
+      Response.json({
+        text: 'merhaba',
+        languages: [{ code: 'tr' }],
+        usage: { type: 'duration', seconds: 60 },
+      })
+    );
+    const result = await run('speech_to_text', {
+      source: 'voice.mp3',
+      language: 'tr',
+      timestamps: true,
+    });
+    expect(result).toEqual({
+      isError: false,
+      success: true,
+      text: 'merhaba',
+      language: 'tr',
+      duration: 60,
+      segments: 'The transcription model gives no timestamps',
+    });
+    expect(request().url).toBe('https://api.openai.com/v1/audio/transcriptions');
+    expect(request().body).toMatchObject({
+      model: 'gpt-transcribe',
+      response_format: 'json',
+      'languages[]': 'tr',
+    });
+    expect(request().body).not.toHaveProperty('language');
+    expect(bills()).toEqual([['openai', 'audio', 0, 4.5]]);
+  });
+
+  it('keeps Whisper on a server of your own, with the times when asked to', async () => {
+    h.config.audio_service = { api_key: 'k', base_url: 'https://speech.test' };
     h.fetch.mockImplementation(async () => Response.json(transcript));
     expect(await run('speech_to_text', { source: 'voice.mp3', language: 'en' })).toEqual({
       success: true,
@@ -362,7 +393,6 @@ describe('speech', () => {
       language: 'english',
       duration: 2,
     });
-    expect(request().url).toBe('https://api.openai.com/v1/audio/transcriptions');
     expect(request().body).toMatchObject({
       model: 'whisper-1',
       response_format: 'verbose_json',
@@ -371,18 +401,16 @@ describe('speech', () => {
     expect(
       (await run('speech_to_text', { source: 'voice.mp3', timestamps: true })).segments
     ).toEqual([{ start: 0, end: 2, text: 'hello' }]);
-    // Two seconds each.
-    expect(bills()).toEqual(Array(2).fill(['openai', 'audio', 0, 0.2]));
   });
 
-  it('asks a newer model for the format that it has', async () => {
-    h.config.audio_service = { api_key: 'k', stt_model: 'gpt-transcribe' };
-    h.fetch.mockResolvedValue(
-      Response.json({ text: 'hello', usage: { type: 'duration', seconds: 60 } })
-    );
+  it('does not use a model that OpenAI ends, also when the settings name it', async () => {
+    h.config.audio_service = { api_key: 'k', stt_model: 'whisper-1', tts_model: 'tts-1-hd' };
+    h.fetch.mockResolvedValueOnce(Response.json({ text: 'hello' }));
     await run('speech_to_text', { source: 'voice.mp3' });
-    expect(request().body).toMatchObject({ model: 'gpt-transcribe', response_format: 'json' });
-    expect(bills()).toEqual([['openai', 'audio', 0, 4.5]]);
+    expect(request().body.model).toBe('gpt-transcribe');
+    h.fetch.mockResolvedValueOnce(spokenAnswer('hi'));
+    await run('text_to_speech', { text: 'hi' });
+    expect(request(1).body.model).toBe('gpt-audio-1.5');
   });
 
   it('estimates the length for the budget, and where the server does not say it', async () => {
@@ -391,8 +419,8 @@ describe('speech', () => {
     h.fetch.mockResolvedValue(Response.json({ text: 'hello' }));
     await run('speech_to_text', { source: 'long.ogg' });
     // A minute.
-    expect(h.check.mock.calls[0]![0].cost).toBeCloseTo(0.006);
-    expect(bills()).toEqual([['openai', 'audio', 0, 6]]);
+    expect(h.check.mock.calls[0]![0].cost).toBeCloseTo(0.0045);
+    expect(bills()).toEqual([['openai', 'audio', 0, 4.5]]);
   });
 
   it('names a download by its type', async () => {
@@ -417,7 +445,7 @@ describe('speech', () => {
   it('never sends the ElevenLabs key to a transcription API', async () => {
     h.config.audio_service = { provider_type: 'elevenlabs', api_key: 'k' };
     expect((await run('speech_to_text', { source: 'voice.mp3' })).error).toMatch(/not supported/);
-    expect((await run('translate_audio', { source: 'voice.mp3' })).error).toMatch(/not supported/);
+    expect((await run('speech_to_text', { source: 'voice.mp3' })).error).toMatch(/not supported/);
     expect(h.fetch).not.toHaveBeenCalled();
   });
 
@@ -434,17 +462,76 @@ describe('speech', () => {
     });
   });
 
-  it('speaks in the format of the output path', async () => {
+  const spokenAnswer = (transcript: string, finish_reason = 'stop') =>
+    Response.json({
+      choices: [
+        {
+          finish_reason,
+          message: { audio: { data: Buffer.from('sound').toString('base64'), transcript } },
+        },
+      ],
+      usage: {
+        prompt_tokens: 60,
+        completion_tokens: 120,
+        completion_tokens_details: { audio_tokens: 100 },
+      },
+    });
+  const question = 'Akşam yemeğine kaç kişi geliyor?';
+
+  it('has the text read aloud by a chat model, in the format of the output path', async () => {
+    h.fetch.mockResolvedValue(spokenAnswer('akşam yemeğine kaç kişi geliyor'));
+    const result = await run('text_to_speech', {
+      text: question,
+      voice: 'Coral',
+      speed: 1.5,
+      outputPath: 'out/a.wav',
+    });
+    expect(result).toMatchObject({ path: 'out/a.wav', format: 'wav', size: 5 });
+    expect(await readFile(join(workspace, 'out/a.wav'), 'utf8')).toBe('sound');
+    expect(request().url).toBe('https://api.openai.com/v1/chat/completions');
+    expect(request().body).toMatchObject({
+      model: 'gpt-audio-1.5',
+      modalities: ['text', 'audio'],
+      audio: { voice: 'coral', format: 'wav' },
+      messages: [{ role: 'system' }, { role: 'user', content: question }],
+    });
+    expect(request().body.messages[0].content).toContain('1.5 times the normal speed');
+    expect(bills()).toEqual([['openai', 'audio', 180, 6.75]]);
+  });
+
+  it('tries again when the model answers the text, and saves nothing but the text', async () => {
+    h.fetch
+      .mockResolvedValueOnce(spokenAnswer('Altı kişi, masayı hazırlıyorum.'))
+      .mockResolvedValueOnce(spokenAnswer(question));
+    expect((await run('text_to_speech', { text: question })).isError).toBe(false);
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+
+    h.fetch.mockImplementation(async () => spokenAnswer('Altı kişi, masayı hazırlıyorum.'));
+    const result = await run('text_to_speech', { text: question, outputPath: 'no.mp3' });
+    expect(result.error).toMatch(/did not read the text/);
+    expect(await readdir(workspace)).not.toContain('no.mp3');
+    expect(h.fetch).toHaveBeenCalledTimes(4);
+    // Each try is paid for.
+    expect(bills()).toEqual(Array(2).fill(['openai', 'audio', 360, 13.5]));
+  });
+
+  it('does not take half a recording for a whole one', async () => {
+    h.fetch.mockResolvedValue(spokenAnswer(question, 'length'));
+    expect((await run('text_to_speech', { text: question })).error).toMatch(/too long/);
+  });
+
+  it('uses the speech API of a server of your own', async () => {
+    h.config.audio_service = { api_key: 'k', base_url: 'https://speech.test' };
     h.fetch.mockResolvedValue(new Response('sound'));
     const result = await run('text_to_speech', { text: 'hi', outputPath: 'out/a.wav', speed: 9 });
     expect(result).toMatchObject({ path: 'out/a.wav', format: 'wav', size: 5 });
+    expect(request().url).toBe('https://speech.test/v1/audio/speech');
     expect(request().body).toMatchObject({
       model: 'tts-1',
       voice: 'alloy',
       speed: 4,
       response_format: 'wav',
     });
-    expect(await readFile(join(workspace, 'out/a.wav'), 'utf8')).toBe('sound');
   });
 
   it('uses a voice that ElevenLabs knows, and names the MP3 as one', async () => {

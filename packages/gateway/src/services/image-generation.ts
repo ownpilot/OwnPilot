@@ -230,7 +230,7 @@ interface ImageProvider {
   listedAs?: (model: string) => string;
 }
 
-const OPENAI_MODEL = 'gpt-image-2.5-sunburst';
+const OPENAI_MODEL = 'gpt-image-2.6-sunburst';
 
 export const IMAGE_PROVIDERS: Record<string, ImageProvider> = {
   openai: { baseUrl: 'https://api.openai.com', model: () => OPENAI_MODEL, generate: openai },

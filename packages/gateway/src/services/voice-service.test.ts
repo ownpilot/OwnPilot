@@ -39,7 +39,7 @@ describe('VoiceService', () => {
   });
 
   it.each([
-    ['openai', true, 6],
+    ['openai', true, 12],
     ['elevenlabs', false, 0],
     ['local', true, 0],
   ])('tells what %s can do', async (provider_type, sttSupported, voices) => {
@@ -64,6 +64,7 @@ describe('VoiceService', () => {
 
   it('hands on the wishes and the signal, and names the content type', async () => {
     const { signal } = new AbortController();
+    h.config = { api_key: 'k', base_url: 'https://speech.test' };
     const result = await getVoiceService().synthesize('hi', {
       voice: 'nova',
       model: 'tts-1-hd',

@@ -132,6 +132,60 @@
    "image": 0.035,
    "pixel": 3.337860107421875e-8
   },
+  "openai/gpt-4o-audio-preview-2024-12-17": {
+   "textToken": 0.0000025,
+   "audioToken": 0.00004,
+   "outputTextToken": 0.00001,
+   "outputAudioToken": 0.00008
+  },
+  "openai/gpt-4o-audio-preview-2025-06-03": {
+   "textToken": 0.0000025,
+   "audioToken": 0.00004,
+   "outputTextToken": 0.00001,
+   "outputAudioToken": 0.00008
+  },
+  "openai/gpt-audio": {
+   "textToken": 0.0000025,
+   "audioToken": 0.000032,
+   "outputTextToken": 0.00001,
+   "outputAudioToken": 0.000064
+  },
+  "openai/gpt-audio-1.5": {
+   "textToken": 0.0000025,
+   "audioToken": 0.000032,
+   "outputTextToken": 0.00001,
+   "outputAudioToken": 0.000064
+  },
+  "openai/gpt-audio-2025-08-28": {
+   "textToken": 0.0000025,
+   "audioToken": 0.000032,
+   "outputTextToken": 0.00001,
+   "outputAudioToken": 0.000064
+  },
+  "openai/gpt-audio-mini": {
+   "textToken": 6e-7,
+   "audioToken": 0.00001,
+   "outputTextToken": 0.0000024,
+   "outputAudioToken": 0.00002
+  },
+  "openai/gpt-audio-mini-2025-10-06": {
+   "textToken": 6e-7,
+   "audioToken": 0.00001,
+   "outputTextToken": 0.0000024,
+   "outputAudioToken": 0.00002
+  },
+  "openai/gpt-audio-mini-2025-12-15": {
+   "textToken": 6e-7,
+   "audioToken": 0.00001,
+   "outputTextToken": 0.0000024,
+   "outputAudioToken": 0.00002
+  },
+  "openai/gpt-4o-mini-audio-preview-2024-12-17": {
+   "textToken": 1.5e-7,
+   "audioToken": 0.00001,
+   "outputTextToken": 6e-7,
+   "outputAudioToken": 0.00002
+  },
   "openai/gpt-4o-mini-transcribe": {
    "second": 0.00005,
    "textToken": 0.00000125,
@@ -141,12 +195,14 @@
   "openai/gpt-4o-mini-tts": {
    "outputSecond": 0.00025,
    "textToken": 6e-7,
-   "outputTextToken": 0.00001
+   "outputTextToken": 0.00001,
+   "outputAudioToken": 0.000012
   },
   "openai/gpt-4o-mini-tts-2025-03-20": {
    "outputSecond": 0.00025,
    "textToken": 6e-7,
-   "outputTextToken": 0.00001
+   "outputTextToken": 0.00001,
+   "outputAudioToken": 0.000012
   },
   "openai/gpt-4o-transcribe": {
    "second": 0.0001,
@@ -264,7 +320,8 @@
   "openai/gpt-4o-mini-tts-2025-12-15": {
    "outputSecond": 0.00025,
    "textToken": 6e-7,
-   "outputTextToken": 0.00001
+   "outputTextToken": 0.00001,
+   "outputAudioToken": 0.000012
   },
   "openai/gpt-4o-mini-transcribe-2025-03-20": {
    "second": 0.00005,

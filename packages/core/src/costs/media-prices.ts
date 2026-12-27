@@ -26,6 +26,7 @@ export interface MediaPrice {
   audioToken?: number;
   outputTextToken?: number;
   outputImageToken?: number;
+  outputAudioToken?: number;
 }
 
 /** What a call used; whatever the provider reports, or else what is known of it. */
@@ -41,6 +42,7 @@ export interface MediaUse {
   audioTokens?: number;
   outputTextTokens?: number;
   outputImageTokens?: number;
+  outputAudioTokens?: number;
 }
 
 const FIELDS: Record<keyof MediaPrice, string> = {
@@ -54,6 +56,7 @@ const FIELDS: Record<keyof MediaPrice, string> = {
   audioToken: 'input_cost_per_audio_token',
   outputTextToken: 'output_cost_per_token',
   outputImageToken: 'output_cost_per_image_token',
+  outputAudioToken: 'output_cost_per_audio_token',
 };
 
 /** The providers that images and speech can come from, and their names in the list. */
@@ -74,7 +77,9 @@ export function readLiteLLMPrices(list: Record<string, unknown>): Record<string,
     const entry = (value ?? {}) as Record<string, unknown>;
     const listed = String(entry.litellm_provider);
     const provider = Object.hasOwn(PROVIDERS, listed) ? PROVIDERS[listed] : undefined;
-    if (!provider || !MODES.has(String(entry.mode))) continue;
+    // A chat model that speaks is listed as one for chat.
+    const speaks = entry.mode === 'chat' && entry.output_cost_per_audio_token;
+    if (!provider || !(MODES.has(String(entry.mode)) || speaks)) continue;
     const model = key.startsWith(`${listed}/`) ? key.slice(listed.length + 1) : key;
     // An entry for one size or quality, such as "high/1024-x-1024/gpt-image-1".
     if (/(^|\/)\d+-x-\d+\//.test(model)) continue;
@@ -112,6 +117,7 @@ export function mediaCost(price: MediaPrice | undefined, use: MediaUse): number 
     [use.audioTokens, price.audioToken ?? price.textToken],
     [use.outputTextTokens, price.outputTextToken],
     [use.outputImageTokens, price.outputImageToken ?? price.outputTextToken],
+    [use.outputAudioTokens, price.outputAudioToken ?? price.outputTextToken],
     // Larger images cost more where there is a price for a pixel.
     [use.images, Math.max(price.image ?? 0, (price.pixel ?? 0) * (use.pixels ?? 0)) || undefined],
     [use.characters, price.character],

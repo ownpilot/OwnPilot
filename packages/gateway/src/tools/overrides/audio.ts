@@ -122,15 +122,6 @@ export const AUDIO_EXECUTORS: ExecutorTable = {
     };
   },
 
-  async translate_audio(args, context) {
-    const { data, filename } = await readAudio(args.source, context);
-    const result = await getVoiceService().translate(data, filename, {
-      prompt: text(args.prompt),
-      signal: context.signal,
-    });
-    return { text: result.text, targetLanguage: 'English', duration: result.duration };
-  },
-
   async get_audio_info(args, context) {
     const path = await resolveAudioPath(args.path, context);
     const { size, mtime } = await stat(path);

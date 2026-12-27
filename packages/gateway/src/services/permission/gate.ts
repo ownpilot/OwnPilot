@@ -176,7 +176,6 @@ export const FILE_TOOLS = new Set<string>([
   'resize_image',
   'get_audio_info',
   'speech_to_text',
-  'translate_audio',
   'split_audio',
   'generate_image',
   'text_to_speech',

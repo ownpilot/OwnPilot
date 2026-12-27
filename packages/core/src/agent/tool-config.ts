@@ -234,7 +234,6 @@ export const TOOL_GROUPS: Record<string, ToolGroupConfig> = {
       // Audio
       'text_to_speech',
       'speech_to_text',
-      'translate_audio',
       'get_audio_info',
       'split_audio',
       // PDF

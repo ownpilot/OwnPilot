@@ -64,6 +64,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Speech with OpenAI goes on after 6 January 2027**, when OpenAI turns off its speech API with `tts-1` and `gpt-4o-mini-tts`. The default is `gpt-audio-1.5` now, a chat model that is told to read the text aloud; what it said is compared with the text. Speaking costs more with it, about $0.08 a minute.
+- **Transcription with OpenAI uses `gpt-transcribe`**, because `whisper-1` ends on 26 February 2027. It gives no timestamps. Settings that name a model that ends use the new one. Servers of your own keep their models.
+- **Removed the `translate_audio` tool**, whose API ends too: the assistant transcribes the audio and translates the text, into any language.
+- **Image generation** uses `gpt-image-2.6-sunburst` by default.
 - **Images and speech count toward costs and budgets**: they were left out, so a limit did not stop them and the usage pages did not show them. What the provider reports counts, or else the number of images, characters or seconds. The prices come from the price list of LiteLLM and are updated together with the model catalog. Behind an address of your own there is no known price, and the call is listed without a cost.
 - **Stability AI**: when one of several images fails, you get the others.
 - **Files in the web chat**: besides images you can attach PDF and text files, and the assistant reads them. Each file is also saved in the workspace of the conversation (`uploads/`), where the tools find the rest of a long one and files such as spreadsheets.

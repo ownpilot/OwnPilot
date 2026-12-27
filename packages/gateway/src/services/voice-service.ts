@@ -4,13 +4,15 @@ import { extname } from 'node:path';
 import { AUDIO_NOT_CONFIGURED, resolveAudioConfig, type AudioConfig } from './voice/config.js';
 import { diagnoseAudioSetup, type AudioDiagnostics } from './voice/diagnostics.js';
 import {
-  recognitionModel,
+  OPENAI_VOICES,
   recognize,
+  speakWithChatModel,
   speakWithElevenLabs,
   speakWithOpenAI,
   speakWithPiper,
   type Transcript,
 } from './voice/providers.js';
+import { recognitionModel, speechModel } from './voice/models.js';
 import { getLog } from './log.js';
 import { meterMedia } from './provider/media-meter.js';
 
@@ -51,15 +53,6 @@ interface VoiceConfigInfo {
   voices: Array<{ id: string; name: string }>;
 }
 
-const OPENAI_VOICES = [
-  { id: 'alloy', name: 'Alloy' },
-  { id: 'echo', name: 'Echo' },
-  { id: 'fable', name: 'Fable' },
-  { id: 'onyx', name: 'Onyx' },
-  { id: 'nova', name: 'Nova' },
-  { id: 'shimmer', name: 'Shimmer' },
-];
-
 const FORMAT_CONTENT_TYPE: Record<string, string> = {
   mp3: 'audio/mpeg',
   opus: 'audio/opus',
@@ -89,10 +82,9 @@ async function recognizer(): Promise<AudioConfig> {
   return config;
 }
 
-export const TTS_MODELS = { openai: 'tts-1', elevenlabs: 'eleven_multilingual_v2' };
-
 /** Slow speech: rather too much than too little. */
 const CHARACTERS_PER_SECOND = 12;
+const AUDIO_TOKENS_PER_SECOND = 20;
 
 /** Bytes of a second of speech at a low bit rate, so that the estimate is not too short. */
 const BYTES_PER_SECOND: Record<string, number> = { '.wav': 16_000, '.flac': 12_000, '.mp3': 4000 };
@@ -100,26 +92,26 @@ const COMPRESSED_BYTES_PER_SECOND = 2000;
 
 /** A local server has no key and costs nothing. */
 async function hear(
-  kind: 'transcriptions' | 'translations',
   audio: Buffer,
   filename: string,
   options: TranscribeOptions
 ): Promise<Transcript> {
   const config = await recognizer();
-  if (config.providerType === 'local') return recognize(config, kind, audio, filename, options);
+  const model = recognitionModel(config);
+  if (config.providerType === 'local') return recognize(config, model, audio, filename, options);
   const rate = BYTES_PER_SECOND[extname(filename).toLowerCase()] ?? COMPRESSED_BYTES_PER_SECOND;
   const expected = { seconds: audio.length / rate };
   return meterMedia(
     {
       baseUrl: config.baseUrl,
-      model: recognitionModel(config, kind),
+      model,
       provider: config.account ?? config.providerType,
       account: config.account,
       requestType: 'audio',
       expected,
     },
     (answered) =>
-      recognize(config, kind, audio, filename, options, (use) =>
+      recognize(config, model, audio, filename, options, (use) =>
         // Not every server says how long it was.
         answered(use.seconds || use.audioTokens ? use : expected)
       )
@@ -132,18 +124,9 @@ export class VoiceService {
     filename: string,
     options: TranscribeOptions = {}
   ): Promise<Transcript> {
-    const result = await hear('transcriptions', audio, filename, options);
+    const result = await hear(audio, filename, options);
     log.info(`Transcribed ${filename}: ${result.text.length} chars`);
     return result;
-  }
-
-  /** What was said, in English. */
-  async translate(
-    audio: Buffer,
-    filename: string,
-    options: Omit<TranscribeOptions, 'language'> = {}
-  ): Promise<Transcript> {
-    return hear('translations', audio, filename, options);
   }
 
   /** The format in the result follows the provider: only OpenAI's API has a choice. */
@@ -159,14 +142,17 @@ export class VoiceService {
     } else {
       const eleven = config.providerType === 'elevenlabs';
       if (eleven) format = 'mp3';
-      // A model in the request is one of OpenAI.
-      const model =
-        (eleven ? undefined : options.model) ?? config.ttsModel ?? TTS_MODELS[config.providerType];
-      const use = {
+      const model = speechModel(config, options.model);
+      const chat = /^gpt-audio/.test(model);
+      const seconds = text.length / CHARACTERS_PER_SECOND / speed;
+      const expected = {
         characters: text.length,
         textTokens: Math.ceil(text.length / 4),
-        outputSeconds: text.length / CHARACTERS_PER_SECOND / speed,
+        ...(chat
+          ? { outputAudioTokens: Math.ceil(seconds * AUDIO_TOKENS_PER_SECOND) }
+          : { outputSeconds: seconds }),
       };
+      const request = { ...speech, model };
       audio = await meterMedia(
         {
           baseUrl: config.baseUrl,
@@ -174,13 +160,14 @@ export class VoiceService {
           provider: config.account ?? config.providerType,
           account: config.account,
           requestType: 'audio',
-          expected: use,
+          expected,
         },
         async (answered) => {
+          if (chat) return speakWithChatModel(config, request, format, answered);
           const spoken = await (eleven
-            ? speakWithElevenLabs(config, { ...speech, model })
-            : speakWithOpenAI(config, { ...speech, model }, format));
-          answered(use);
+            ? speakWithElevenLabs(config, request)
+            : speakWithOpenAI(config, request, format));
+          answered(expected);
           return spoken;
         }
       );
@@ -224,7 +211,10 @@ export class VoiceService {
       ttsSupported,
       sttAvailable: sttSupported,
       ttsAvailable: ttsSupported,
-      voices: config.providerType === 'openai' ? OPENAI_VOICES : [],
+      voices:
+        config.providerType === 'openai'
+          ? OPENAI_VOICES.map((id) => ({ id, name: id[0]!.toUpperCase() + id.slice(1) }))
+          : [],
     };
   }
 

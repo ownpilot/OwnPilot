@@ -87,7 +87,6 @@ const PERMISSION_GATED_TOOLS: Record<string, DynamicToolPermission> = {
   get_pdf_info: 'filesystem',
   analyze_image: 'filesystem',
   speech_to_text: 'filesystem',
-  translate_audio: 'filesystem',
   get_audio_info: 'filesystem',
   // Can save attachments.
   read_email: 'filesystem',
@@ -106,7 +105,6 @@ const SOURCE_ARGUMENTS: Record<string, string> = {
   get_pdf_info: 'path',
   analyze_image: 'source',
   speech_to_text: 'source',
-  translate_audio: 'source',
 };
 
 /** Such a call downloads a file, so it needs `network` whatever the tool needs. */
