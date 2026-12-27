@@ -37,7 +37,7 @@ OwnPilot implements multiple layers of security:
 
 ### Data from outside
 
-- What a webhook trigger with a prompt receives goes to the model, marked as data. A caller needs the secret of the trigger. The model can still be misled by such text, as by a web page or an email: actions with consequences are refused there, but it can read and write your notes, files in the workspace and memories. Give the secret only to programs that you trust
+- What a webhook trigger with a prompt receives goes to the model, marked as data. A caller needs the secret of the trigger. Such text can try to give orders, so the assistant can only look things up, add a task, a note and the like, and notify you there. It cannot reach the web, change or delete anything, write a memory, or run other tools
 
 ### Code Execution Sandbox
 

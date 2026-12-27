@@ -100,4 +100,13 @@ describe('trigger chat handler', () => {
     expect(busy.reset).not.toHaveBeenCalled();
     expect(mockProcess).not.toHaveBeenCalled();
   });
+
+  it('marks a turn with the data of a webhook, and no other', async () => {
+    mockGetOrCreateChatAgent.mockResolvedValue(fakeAgent());
+    const chat = captureChatHandler();
+    await chat('hi', { triggerId: 't', __webhook: { body: 'x' } });
+    await chat('hi', { triggerId: 't' });
+    const marks = mockProcess.mock.calls.map(([, options]) => options.context.outsideData);
+    expect(marks).toEqual([true, false]);
+  });
 });

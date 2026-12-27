@@ -12,14 +12,15 @@ const { openRecord, openText, protectSecretColumns, sealRecord, sealText } =
 const { resetDataEncryptionKeyCache } = await import('./data-encryption.js');
 
 /** Runs the start with these rows, and gives what it writes. */
-async function start(apiKey: string, env: unknown) {
+async function start(apiKey: string, env: unknown, hook: string) {
   adapter.query
     .mockResolvedValueOnce([{ id: 'p', secret: apiKey }])
     .mockResolvedValueOnce([
       { id: 'm', secret: env },
       { id: 'empty', secret: {} },
     ])
-    .mockResolvedValueOnce([]);
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce([{ id: 't', config: hook }]);
   adapter.execute.mockResolvedValue({ changes: 1 });
   await protectSecretColumns();
   return adapter.execute.mock.calls.map(([sql, params]) => ({
@@ -58,15 +59,21 @@ describe('secret columns', () => {
   });
 
   it('encrypts what is stored at the start, once, and can take it back', async () => {
-    const first = await start('sk-1', { T: 'sk-2' });
-    expect(first.map((w) => w.column)).toEqual(['api_key', 'env']);
+    const first = await start('sk-1', { T: 'sk-2' }, '{"secret":"sk-1","x":1}');
+    expect(first.map((w) => w.column)).toEqual(['api_key', 'env', 'config']);
+    expect(JSON.parse(first[2]!.value).x).toBe(1);
     expect(JSON.stringify(first)).not.toMatch(/sk-[12]/);
 
     adapter.execute.mockClear();
     const [apiKey, env] = [first[0]!.value, JSON.parse(first[1]!.value)];
-    expect(await start(apiKey, env)).toEqual([]);
+    const hook = first[2]!.value;
+    expect(await start(apiKey, env, hook)).toEqual([]);
 
     process.env.OWNPILOT_DISABLE_DATA_ENCRYPTION = '1';
-    expect((await start(apiKey, env)).map((w) => w.value)).toEqual(['sk-1', '{"T":"sk-2"}']);
+    expect((await start(apiKey, env, hook)).map((w) => w.value)).toEqual([
+      'sk-1',
+      '{"T":"sk-2"}',
+      '{"secret":"sk-1","x":1}',
+    ]);
   });
 });

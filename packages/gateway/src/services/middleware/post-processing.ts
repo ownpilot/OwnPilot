@@ -34,6 +34,9 @@ export function createPostProcessingMiddleware(): MessageMiddleware {
     }>('agentResult');
     if (!agentResult?.ok) return result;
 
+    // What somebody else wrote starts no trigger and becomes no memory.
+    if (ctx.get('outsideData')) return result;
+
     const userId = ctx.get<string>('userId') ?? 'default';
     const content = result.response.content;
     // The text of a file is not what the user says, so it must not start a trigger

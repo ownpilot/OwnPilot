@@ -47,6 +47,7 @@ interface ChatAgent {
  *   ctx.get('userId')   — user ID for autonomy checks
  *   ctx.get('provider') — AI provider name
  *   ctx.get('model')    — AI model name
+ *   ctx.get('outsideData') — the message has text of somebody else in it, so few tools may run
  *   ctx.get('askPerson') — asks the person in the chat for a yes, where that is possible
  *
  * Sets:
@@ -115,7 +116,7 @@ export function createAgentExecutionMiddleware(): MessageMiddleware {
           const approval = await decideToolCall(
             userId,
             toolCall,
-            { agentId, conversationId, provider, model },
+            { agentId, conversationId, provider, model, outsideData: ctx.get('outsideData') },
             ctx.get<AskPerson>('askPerson')
           );
 

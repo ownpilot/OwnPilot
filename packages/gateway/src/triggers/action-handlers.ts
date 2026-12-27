@@ -88,11 +88,18 @@ export function registerTriggerActionHandlers(triggerEngine: TriggerEngine): voi
   // Chat handler — routes through the MessageBus pipeline so trigger-initiated
   // chats get context injection, persistence, audit logging, and post-processing.
   triggerEngine.setChatHandler(async (message, payload) => {
+    const outsideData = payload.__webhook !== undefined;
     const { getOrCreateChatAgent } = await import('../services/agent/service.js');
     const { getLLMRouter } = await import('@ownpilot/core');
     const resolved = await getLLMRouter().pick({ process: 'pulse' });
     const provider = resolved.provider ?? 'openai';
     const model = resolved.model ?? fallbackModel(provider);
+    // A command line agent has tools of its own, which nothing here can refuse.
+    if (outsideData && [provider, resolved.fallbackProvider].some((id) => id?.startsWith('cli-'))) {
+      throw new Error(
+        'A webhook with a prompt needs a model with an API, not a command line agent'
+      );
+    }
     const fallback =
       resolved.fallbackProvider && resolved.fallbackModel
         ? { provider: resolved.fallbackProvider, model: resolved.fallbackModel }
@@ -140,6 +147,7 @@ export function registerTriggerActionHandlers(triggerEngine: TriggerEngine): voi
         provider,
         model,
         conversationId,
+        outsideData,
       },
     });
 

@@ -81,6 +81,25 @@ class SecretColumns extends BaseRepository {
         await this.execute(`UPDATE ${table} SET ${column} = $1 WHERE id = $2`, [next, id]);
       }
     }
+    await this.protectWebhooks(encrypt);
+  }
+
+  /** The secret of a webhook is one field of the config of its trigger. */
+  private async protectWebhooks(encrypt: boolean): Promise<void> {
+    const rows = await this.query<{ id: string; config: string }>(
+      `SELECT id, config FROM triggers WHERE type = 'webhook'`
+    );
+    for (const { id, config } of rows) {
+      const parsed = parseJsonField<{ secret?: unknown }>(config, {});
+      const { secret } = parsed;
+      if (typeof secret !== 'string' || secret.startsWith('{"__enc"') === encrypt) continue;
+      const value = openText(secret, `The secret of trigger ${id}`);
+      if (!value) continue;
+      await this.execute(`UPDATE triggers SET config = $1 WHERE id = $2`, [
+        JSON.stringify({ ...parsed, secret: sealText(value) }),
+        id,
+      ]);
+    }
   }
 }
 

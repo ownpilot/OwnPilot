@@ -36,7 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Webhook triggers work.** They were refused, because nothing gave them a secret, and the form asked for a path that nobody listens to. Now each has an address and a secret, which you see when you open the trigger. All actions run, not only workflows. A prompt and a workflow get what the caller sent, so give the secret only to programs that you trust. Open and save a webhook trigger of before once.
+- **Webhook triggers work.** They were refused, because nothing gave them a secret, and the form asked for a path that nobody listens to. Now each has an address and a secret, which you see when you open the trigger. All actions run, not only workflows. A prompt and a workflow get what the caller sent. With such a prompt the assistant can only look things up, add something and notify you, because the text is not yours. Open and save a webhook trigger of before once.
 - A tool group that is off is off for all of its tools. About 60 tools were in no group, so for example `git_stash` stayed available with the developer tools off. Turn a group on under Settings → Tool Groups if you miss a tool.
 - A tool that you have blocked stays blocked also when it is a command line tool with a policy of its own.
 - The Enter key no longer approves in the approval window: it could belong to a message that you were typing.

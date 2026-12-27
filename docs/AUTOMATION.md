@@ -29,7 +29,7 @@ It then runs a prompt, a tool or a workflow, or sends a notification.
 - `X-Webhook-Timestamp`: the time in seconds since 1970
 - `X-Webhook-Signature`: HMAC-SHA256 of `<timestamp>.<body>` with the secret, in hex
 
-A prompt gets the body of the call as data, and a workflow as `{{inputs.__webhook.body}}`. A tool runs as you set it up. While the trigger still runs, or the trigger engine is stopped, the answer is 409, and the caller can try again.
+A workflow gets the body of the call as `{{inputs.__webhook.body}}`. A prompt gets it as data, and because somebody else wrote it, the assistant can only look things up, add something and notify you there. Take a workflow for more. A tool runs as you set it up. While the trigger still runs, or the trigger engine is stopped, the answer is 409, and the caller can try again.
 
 ## Workflows
 

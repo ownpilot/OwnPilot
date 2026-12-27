@@ -4,6 +4,7 @@
  */
 
 import { checkToolCallApproval } from '../../assistant/index.js';
+import { refusedWithOutsideData } from './outside-data.js';
 import { dispatchedCalls, toolArgs, type DispatchedCall } from './tool-calls.js';
 
 export interface ApprovalQuestion {
@@ -63,12 +64,17 @@ export function questionFor(
   };
 }
 
+/** @param context `outsideData`: the prompt has text of somebody else in it. */
 export async function decideToolCall(
   userId: string,
   toolCall: Parameters<typeof checkToolCallApproval>[1],
   context: Record<string, unknown>,
   ask?: AskPerson
 ): Promise<{ approved: boolean; reason?: string }> {
+  if (context.outsideData) {
+    const refusal = await refusedWithOutsideData(toolCall);
+    if (refusal) return { approved: false, reason: refusal };
+  }
   const { approved, reason, ask: calls } = await checkToolCallApproval(userId, toolCall, context);
   if (approved || !calls) return { approved, reason };
   if (!ask) {
