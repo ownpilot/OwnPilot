@@ -117,7 +117,7 @@ CREATE TABLE IF NOT EXISTS coding_agent_subscriptions (
   UNIQUE(user_id, provider_ref)
 );
 
--- Orchestration runs: multi-step CLI tool orchestration
+-- Orchestration runs: unused since the pipelines were removed, kept for older rows
 CREATE TABLE IF NOT EXISTS orchestration_runs (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL DEFAULT 'default',

@@ -61,7 +61,3 @@ export const STATE_LABELS: Record<CodingAgentSessionState, string> = {
   failed: 'Failed',
   terminated: 'Terminated',
 };
-
-export type TabId = 'agents' | 'pipelines';
-
-export const TAB_LABELS: Record<TabId, string> = { agents: 'Agents', pipelines: 'Pipelines' };

@@ -76,7 +76,7 @@ import { tasksApi } from './tasks.js';
 import { costsApi, summaryApi } from './summary.js';
 import { voiceApi } from './voice.js';
 import { clawsApi } from './claws.js';
-import { codingAgentsApi, orchestrationApi } from './coding-agents.js';
+import { codingAgentsApi } from './coding-agents.js';
 import { skillsApi } from './skills.js';
 import { cliToolsApi } from './cli-tools.js';
 import { providerAuthApi } from './providerAuth.js';
@@ -852,47 +852,6 @@ describe('codingAgentsApi', () => {
       await codingAgentsApi.deleteSubscription('claude');
       expect(mockDelete).toHaveBeenLastCalledWith('/coding-agents/subscriptions/claude');
     });
-  });
-});
-
-// ---------------------------------------------------------------------------
-// orchestrationApi — agent orchestration runs
-// ---------------------------------------------------------------------------
-
-describe('orchestrationApi', () => {
-  it('delegates start, list with pagination, get, continue, cancel, and delete', async () => {
-    mockPost.mockResolvedValue({});
-    mockGet.mockResolvedValue({});
-    mockDelete.mockResolvedValue({});
-
-    const startInput = {
-      goal: 'Refactor auth module',
-      provider: 'claude',
-      cwd: 'D:/Code',
-      maxSteps: 8,
-      autoMode: true,
-    };
-    await orchestrationApi.start(startInput);
-    expect(mockPost).toHaveBeenLastCalledWith('/coding-agents/orchestrate', startInput);
-
-    await orchestrationApi.list();
-    expect(mockGet).toHaveBeenLastCalledWith('/coding-agents/orchestrate?limit=20&offset=0');
-    await orchestrationApi.list(50, 100);
-    expect(mockGet).toHaveBeenLastCalledWith('/coding-agents/orchestrate?limit=50&offset=100');
-
-    await orchestrationApi.get('run-1');
-    expect(mockGet).toHaveBeenLastCalledWith('/coding-agents/orchestrate/run-1');
-
-    await orchestrationApi.continue('run-1', 'Yes, proceed');
-    expect(mockPost).toHaveBeenLastCalledWith('/coding-agents/orchestrate/run-1/continue', {
-      prompt: 'Yes, proceed',
-    });
-
-    await orchestrationApi.cancel('run-1');
-    expect(mockPost).toHaveBeenLastCalledWith('/coding-agents/orchestrate/run-1/cancel');
-
-    await orchestrationApi.delete('run-1');
-    expect(mockDelete).toHaveBeenLastCalledWith('/coding-agents/orchestrate/run-1');
   });
 });
 

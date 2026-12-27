@@ -3,8 +3,8 @@
 /**
  * CodingAgentsPage smoke test — see docs/archive/IMPROVEMENT_PLAN_2026-08-12.md (WI-5).
  *
- * Heavy child components (xterm terminal, ACP and auto-mode panels, pipelines
- * tab) are stubbed: they own their own behaviour and, in xterm's case, need
+ * Heavy child components (xterm terminal, ACP and auto-mode
+ * panels) are stubbed: they own their own behaviour and, in xterm's case, need
  * canvas/measurement APIs happy-dom does not provide. This test covers the
  * page's own contract — mount, fetch, render, tear down.
  */
@@ -63,11 +63,6 @@ vi.mock('../components/AcpPanel', async () => {
 vi.mock('../components/AutoModePanel', async () => {
   const { createElement } = await import('react');
   return { AutoModePanel: () => createElement('div', { 'data-testid': 'auto-mode-panel' }) };
-});
-
-vi.mock('./coding-agents/PipelinesTab', async () => {
-  const { createElement } = await import('react');
-  return { PipelinesTab: () => createElement('div', { 'data-testid': 'pipelines-tab' }) };
 });
 
 vi.mock('../components/icons', async () => {

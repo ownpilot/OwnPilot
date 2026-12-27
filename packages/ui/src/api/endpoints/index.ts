@@ -58,7 +58,7 @@ export { evalApi } from './eval';
 export { mcpApi } from './mcp';
 export { composioApi } from './composio';
 
-export { codingAgentsApi, orchestrationApi } from './coding-agents';
+export { codingAgentsApi } from './coding-agents';
 
 export { cliToolsApi } from './cli-tools';
 export { securityApi } from './security';

@@ -4,7 +4,7 @@ import { agentContextPath, agentRoute } from './agent-routes';
 describe('agent workspace compatibility', () => {
   it.each([
     ['/claws', '?claw=existing', '/agents/runners?claw=existing#history'],
-    ['/coding-agents', '?tab=pipelines', '/agents/code?tab=pipelines#history'],
+    ['/coding-agents', '?session=old', '/agents/code?session=old#history'],
     ['/autonomous', '?tab=messages&agentId=old', '/agents/teams?tab=messages&agentId=old#history'],
     ['/autonomous', '?tab=home', '/agents/profiles/scheduled?tab=home#history'],
     ['/autonomous', '?tab=plans', '/workflows?tab=plans#history'],

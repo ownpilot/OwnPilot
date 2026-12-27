@@ -257,10 +257,7 @@ export function App() {
         <Route path="custom-data" element={page(<CustomDataPage />)} />
         <Route path="data-browser" element={page(<DataBrowserPage />)} />
 
-        <Route
-          path="orchestration"
-          element={<Navigate to="/coding-agents?tab=pipelines" replace />}
-        />
+        <Route path="orchestration" element={<Navigate to="/coding-agents" replace />} />
 
         <Route path="agents" element={<AgentsCenterPage />}>
           <Route index element={<Navigate to="runners" replace />} />

@@ -275,12 +275,6 @@ The codes are in `ERROR_CODES` (`packages/gateway/src/routes/helpers.ts`). `POST
 
 ## coding-agents
 
-- `GET /api/v1/coding-agents/orchestrate`
-- `POST /api/v1/coding-agents/orchestrate`
-- `DELETE /api/v1/coding-agents/orchestrate/:id`
-- `GET /api/v1/coding-agents/orchestrate/:id`
-- `POST /api/v1/coding-agents/orchestrate/:id/cancel`
-- `POST /api/v1/coding-agents/orchestrate/:id/continue`
 - `GET /api/v1/coding-agents/permissions`
 - `DELETE /api/v1/coding-agents/permissions/:providerRef`
 - `GET /api/v1/coding-agents/permissions/:providerRef`

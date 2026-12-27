@@ -138,14 +138,9 @@ A parameter with `?` can be left out.
 
 | Tool | What it does | Parameters | In the chat |
 | --- | --- | --- | --- |
-| `cancel_orchestration` | Cancel a running or paused orchestration run. | `run_id` |  |
-| `check_orchestration` | Check the status of an orchestration run. | `run_id` |  |
-| `continue_orchestration` | Continue a paused orchestration run by providing the next instruction. | `run_id`, `response` |  |
 | `get_task_result` | Get the result of a previously executed coding agent task by its result ID. | `result_id` |  |
 | `list_coding_agents` | List available coding agents (built-in and custom) with their status (installed, configured, version). |  |  |
-| `list_orchestrations` | List recent orchestration runs with their status, step count, and goal summary. | `limit`? |  |
 | `list_task_results` | List recent coding agent task results. | `limit`? |  |
-| `orchestrate_coding_task` | Start a multi-step coding orchestration. | `goal`, `provider`?, `cwd`, `auto_mode`?, `max_steps`?, `model`? |  |
 | `run_coding_task` | Delegate a coding task to an external AI coding agent. | `provider`, `prompt`, `cwd`?, `model`?, `max_budget_usd`?, `max_turns`?, `timeout_seconds`? |  |
 
 ## Communication & Weather

@@ -58,6 +58,7 @@ Parts that no page, no tool and no command used. Their tables stay in the databa
 
 These had a page, but have little to do with a personal assistant. Their tables stay as well, and a menu that you arranged yourself leaves the missing pages out:
 
+- **Pipelines of coding agents**: the tab, the API `/api/v1/coding-agents/orchestrate` and the tools `orchestrate_coding_task`, `check_orchestration`, `continue_orchestration`, `cancel_orchestration` and `list_orchestrations`. Sessions with Claude Code, Codex and Gemini CLI and `run_coding_task` stay; a claw does a task in several steps.
 - **Live Canvas**: the page, the API `/api/v1/canvas` and the `canvas_*` tools. Artifacts and widgets show what the assistant draws.
 - **Edge devices**: the page, the API `/api/v1/edge`, the tools and the MQTT broker in `docker-compose.yml`. A broker that you run goes on without us; its container is yours to stop, and its volumes stay.
 

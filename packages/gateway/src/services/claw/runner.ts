@@ -505,7 +505,6 @@ export class ClawRunner {
     parts.push('## Coding Agents');
     parts.push('Delegate coding tasks to specialized AI assistants:');
     parts.push('- **run_coding_task**: Execute via Claude Code/Codex/Gemini CLI');
-    parts.push('- **orchestrate_coding_task**: Multi-step coding pipeline');
     if (this.config.codingAgentProvider) {
       parts.push(`Active: **${this.config.codingAgentProvider}**`);
     }

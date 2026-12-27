@@ -99,7 +99,7 @@ export function EventMonitorPage() {
   statusRef.current = status;
 
   // Subscribe to event:message, event:subscribed, event:publish:ack, event:publish:error
-  // Also subscribe to raw legacy WS events (claw:*, orchestration:*, etc.)
+  // Also subscribe to raw legacy WS events (claw:*, crew:*, etc.)
   useEffect(() => {
     const unsubs = [
       subscribe<{ type: string; source: string; data: unknown; timestamp: string }>(
@@ -155,12 +155,6 @@ export function EventMonitorPage() {
           'claw:cycle:start',
           'claw:cycle:complete',
           'claw:cycle:skipped',
-          'orchestration:created',
-          'orchestration:step:started',
-          'orchestration:step:completed',
-          'orchestration:finished',
-          'orchestration:cancelled',
-          'orchestration:error',
           'soul:heartbeat:completed',
           'crew:task:created',
           'crew:task:claimed',
