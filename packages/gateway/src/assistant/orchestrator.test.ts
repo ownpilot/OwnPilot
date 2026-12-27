@@ -1730,13 +1730,13 @@ describe('checkToolCallApproval enforces the dispatched tool and deny lists', ()
     expect((await checkToolCallApproval(USER_ID, useTool('core.send_email'))).approved).toBe(true);
   });
 
-  it('judges a malformed use_tool call (no tool_name) as the wrapper itself', async () => {
+  it('refuses a malformed use_tool call (no tool_name)', async () => {
     const result = await checkToolCallApproval(
       USER_ID,
       makeToolCall('use_tool', '{"arguments":{}}')
     );
-    expect(result.approved).toBe(true);
-    expect(vi.mocked(assessRisk).mock.calls.map((c) => c[1])).toEqual(['use_tool']);
+    expect(result).toMatchObject({ approved: false, reason: expect.stringContaining('use_tool') });
+    expect(assessRisk).not.toHaveBeenCalled();
   });
 });
 

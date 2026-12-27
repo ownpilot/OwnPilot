@@ -19,7 +19,6 @@ import { getApprovalManager, assessRisk, type ActionCategory } from '../autonomy
 import { needsConfirmation } from '../autonomy/risk.js';
 import type { AutonomyConfig } from '../autonomy/types.js';
 import {
-  dispatchedCalls,
   governedCalls,
   toolArgs,
   toolBaseName,
@@ -206,8 +205,6 @@ type ToolApprovalResult = {
 
 /** The calls to judge, or null when it cannot be known what would run. */
 async function callsToJudge(name: string, args: Record<string, unknown>) {
-  // The dispatcher itself refuses a call that names no tool.
-  if (!dispatchedCalls(name, args)) return [{ name, args }];
   return (await governedCalls(name, args))?.flatMap((call) =>
     toolSpellings(call.name).map((spelling) => ({ name: spelling, args: call.args ?? {} }))
   );

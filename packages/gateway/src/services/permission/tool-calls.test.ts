@@ -167,4 +167,24 @@ describe('tool calls', () => {
   ])('refuses %s with an id that is no text: %j', async (name, args) => {
     expect(await governedCalls(name, args)).toBeNull();
   });
+
+  it.each([
+    [{ type: 'tool', tool: 'use_tool', arguments: { tool_name: '{{a.output}}' } }],
+    [{ type: 'tool', tool: 'core.fire_trigger', arguments: { trigger_id: '{{a.output}}' } }],
+    [{ type: 'tool', tool: 'core.run_workflow', arguments: { workflow_id: 'x{{a.output}}' } }],
+  ])('refuses a step that only a template can name: %j', async (step) => {
+    expect(await governedCalls('create_workflow', { steps: [step] })).toBeNull();
+  });
+
+  it('comes to an end with a trigger that switches itself on, and with endless calls', async () => {
+    const payload = { tool: 'enable_trigger', trigger_id: 't', enabled: true };
+    getTrigger.mockResolvedValue({ action: { type: 'tool', payload } });
+    expect(names(await governedCalls('fire_trigger', { trigger_id: 't' }))).toEqual([
+      'fire_trigger',
+      'enable_trigger',
+      'enable_trigger',
+    ]);
+    const calls = Array.from({ length: 1_001 }, () => ({ tool_name: 'a' }));
+    expect(await governedCalls('batch_use_tool', { calls })).toBeNull();
+  });
 });

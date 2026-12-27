@@ -66,6 +66,12 @@ export function dispatchedCalls(name: string, args: Args | undefined): Dispatche
 
 type Node = { type: string; data: unknown };
 
+/** More than any workflow has, and little enough to look at for one call. */
+const MAX_CALLS = 1_000;
+
+/** What a template fills in is only known when the workflow runs. */
+const isOpen = (value: unknown) => typeof value === 'string' && value.includes('{{');
+
 /** The tool that a workflow runs for a name; it also takes names without their dots. */
 const runName = (name: string) =>
   hasToolService() ? resolveWorkflowToolName(name, getToolService()) : name;
@@ -145,22 +151,24 @@ export async function governedCalls(
   args: Args | undefined
 ): Promise<DispatchedCall[] | null> {
   const governed: DispatchedCall[] = [];
-  // A workflow is looked into once, so one that runs itself comes to an end.
-  const workflows = new Set<unknown>();
+  // Each workflow and trigger is looked into once, so one that runs itself comes to an end.
+  const seen = new Set<string>();
   const open: DispatchedCall[] = [{ name, args }];
   for (let call = open.shift(); call; call = open.shift()) {
     const inner = dispatchedCalls(call.name, call.args);
-    if (!inner) return null;
+    if (!inner || governed.length + inner.length > MAX_CALLS) return null;
     for (const run of inner) {
-      const known = { ...run, ...(call.templated && { templated: true }) };
-      governed.push(known);
-      if (toolBaseName(known.name) === 'run_workflow') {
-        const id = known.args?.workflow_id;
-        if (workflows.has(id)) continue;
-        workflows.add(id);
-      }
-      const stored = await storedCalls(known);
+      const { workflow_id: workflow, trigger_id: trigger } = run.args ?? {};
+      if (call.templated && [run.name, workflow, trigger].some(isOpen)) return null;
+      governed.push({ ...run, ...(call.templated && { templated: true }) });
+
+      const stored = await storedCalls(run);
       if (!stored) return null;
+      const id = `${toolBaseName(run.name)} ${workflow ?? trigger}`;
+      if ((workflow ?? trigger) !== undefined) {
+        if (seen.has(id)) continue;
+        seen.add(id);
+      }
       open.push(...stored);
     }
   }
