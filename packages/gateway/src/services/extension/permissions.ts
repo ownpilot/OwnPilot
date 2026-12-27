@@ -171,14 +171,23 @@ export function getRequiredPermission(
   toolName: string,
   args?: Record<string, unknown>
 ): SkillPermission | null {
-  if (readsFromWeb(toolName, args)) return 'network';
-  return permissionOf.get(coreName(toolName)) ?? null;
+  const name = coreName(toolName);
+  if (!name.includes('.') && readsFromWeb(name, args)) return 'network';
+  return permissionOf.get(name) ?? null;
 }
+
+/** Not `chat`: that is a message to the assistant, which may use all of its tools. */
+const HARMLESS_ACTIONS = new Set<unknown>([
+  'notification',
+  'goal_check',
+  'memory_summary',
+  undefined, // a notification
+]);
 
 /** What a trigger runs later, without this check. */
 function isTriggerAllowed(args: Record<string, unknown>, granted: SkillPermission[]): boolean {
-  if (args.action_type === 'workflow') return false;
-  if (args.action_type !== 'tool') return true;
+  if (HARMLESS_ACTIONS.has(args.action_type)) return true;
+  if (args.action_type !== 'tool') return false;
   const { tool, ...rest } = toolArgs(args.action_payload) ?? {};
   return typeof tool === 'string' && checkPermission(tool, granted, rest);
 }

@@ -5,6 +5,7 @@
  * tool definitions, system prompt sections, scan, reload, and singleton.
  */
 
+import { resolve } from 'node:path';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // =============================================================================
@@ -290,6 +291,25 @@ describe('ExtensionService', () => {
   // ==========================================================================
 
   describe('installFromManifest()', () => {
+    it.each([
+      ['the same place', '/a/extension.json', ['tasks']],
+      ['another place', '/b/extension.json', []],
+    ])('keeps the permissions it still asks for, from %s', async (_, sourcePath, kept) => {
+      const path = resolve('/a/extension.json');
+      const before = {
+        ...makeRecord({ sourcePath: path }),
+        grantedPermissions: ['tasks', 'notes'],
+      };
+      mockRepo.getById.mockReturnValueOnce(before);
+      mockRepo.upsert.mockResolvedValue(makeRecord());
+      await svc.installFromManifest(
+        makeManifest({ permissions: { required: ['tasks'], optional: ['network'] } }),
+        'default',
+        sourcePath
+      );
+      expect(mockRepo.upsert.mock.calls[0]![0].grantedPermissions).toEqual(kept);
+    });
+
     it('installs valid ownpilot extension and emits events', async () => {
       const manifest = makeManifest();
       const record = makeRecord();

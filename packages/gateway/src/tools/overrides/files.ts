@@ -20,8 +20,9 @@ export async function readSource(
   { workspaceDir, signal }: { workspaceDir?: string; signal?: AbortSignal }
 ): Promise<SourceFile> {
   if (typeof source !== 'string' || !source.trim()) throw new Error('source is required');
-  if (/^https?:\/\//i.test(source)) {
-    const { data, mimeType } = await download(source, maxBytes, { signal });
+  // As readsFromWeb() in core: what counts as a web address there is never a path here.
+  if (/^\s*https?:/i.test(source)) {
+    const { data, mimeType } = await download(new URL(source).href, maxBytes, { signal });
     return { data, mimeType, filename: basename(new URL(source).pathname) };
   }
 

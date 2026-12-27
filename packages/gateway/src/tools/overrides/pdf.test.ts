@@ -44,6 +44,16 @@ it('has an executor for each tool that the model sees', () => {
   );
 });
 
+it.each([' https:a.pdf', 'https:/../a.pdf', 'HTTP:a.pdf'])(
+  'takes %s for a web address, as the permission check does, and not for a file',
+  async (path) => {
+    await writeFile(join(workspace, 'a.pdf'), await book(['secret']));
+    const result = await run('read_pdf', { path });
+    expect(result.isError).toBe(true);
+    expect(JSON.stringify(result)).not.toMatch(/secret|File not found|Access denied to path/);
+  }
+);
+
 describe('create_pdf', () => {
   it('writes Markdown with Turkish letters, and read_pdf reads them', async () => {
     const content = [

@@ -19,7 +19,6 @@ import {
   getPermissionDescription,
   getPermissionSensitivity,
 } from '../services/extension/permissions.js';
-import type { SkillPermission } from '../services/extension/types.js';
 import { extensionsRepo } from '../db/repositories/extensions.js';
 import { readBody } from '../middleware/validation.js';
 import { wsGateway } from '../ws/server.js';
@@ -228,7 +227,6 @@ skillsRoutes.post('/permissions/:id', async (c) => {
     const userId = LOCAL_OWNER_ID;
     const id = c.req.param('id');
     const body = await readBody(c, grantPermissionsSchema);
-    const grantedPermissions = body.grantedPermissions as SkillPermission[];
 
     const ext = extensionsRepo.getById(id);
     if (!ext || ext.userId !== userId) {
@@ -239,7 +237,11 @@ skillsRoutes.post('/permissions/:id', async (c) => {
       );
     }
 
-    // Store granted permissions in dedicated DB column
+    // Only what the extension asks for.
+    const { required = [], optional = [] } = ext.manifest.permissions ?? {};
+    const grantedPermissions = [...required, ...optional].filter((p) =>
+      body.grantedPermissions.includes(p)
+    );
     await extensionsRepo.updatePermissions(id, grantedPermissions);
 
     return apiResponse(c, { grantedPermissions });

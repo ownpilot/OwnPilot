@@ -371,22 +371,23 @@ describe('Skills Routes', () => {
       ...overrides,
     });
 
-    it('stores granted permissions and returns them', async () => {
-      mockExtensionsRepo.getById.mockReturnValue(makeExtRecord());
+    it('stores the granted permissions that the extension asks for, and returns them', async () => {
+      const permissions = { required: ['network'], optional: ['tasks'] };
+      mockExtensionsRepo.getById.mockReturnValue(makeExtRecord({ manifest: { permissions } }));
       mockExtensionsRepo.updatePermissions.mockResolvedValue(undefined);
 
       const res = await app.request('/skills/permissions/ext-1', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ grantedPermissions: ['network', 'filesystem'] }),
+        body: JSON.stringify({ grantedPermissions: ['network', 'tasks', 'config'] }),
       });
 
       expect(res.status).toBe(200);
       const json = await res.json();
-      expect(json.data.grantedPermissions).toEqual(['network', 'filesystem']);
+      expect(json.data.grantedPermissions).toEqual(['network', 'tasks']);
       expect(mockExtensionsRepo.updatePermissions).toHaveBeenCalledWith('ext-1', [
         'network',
-        'filesystem',
+        'tasks',
       ]);
     });
 

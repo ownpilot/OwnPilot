@@ -73,6 +73,8 @@ describe('checkPermission', () => {
   it('does not take the tool of a plugin or another extension for one of OwnPilot', () => {
     expect(checkPermission('custom.add_task', ['tasks'])).toBe(false);
     expect(checkPermission('ext.other.date_diff', ['tasks'])).toBe(false);
+    const args = { path: 'https://example.com/a.pdf' };
+    expect(checkPermission('custom.read_pdf', ['network'], args)).toBe(false);
   });
 
   it('asks for network when a tool gets a web address', () => {
@@ -86,7 +88,9 @@ describe('checkPermission', () => {
   it.each(['create_trigger', 'cron_from_natural_language'])('judges what %s runs later', (name) => {
     const may = (action_type: string, action_payload: unknown) =>
       checkPermission(name, ['triggers', 'tasks'], { action_type, action_payload });
-    expect(may('chat', { prompt: 'Hi' })).toBe(true);
+    expect(may('notification', { message: 'Hi' })).toBe(true);
+    expect(may('chat', { prompt: 'Hi' })).toBe(false);
+    expect(may('run_heartbeat', {})).toBe(false);
     expect(may('tool', { tool: 'add_task' })).toBe(true);
     expect(may('tool', '{"tool":"add_task"}')).toBe(true);
     expect(may('tool', { tool: 'add_note' })).toBe(false);

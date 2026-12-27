@@ -263,7 +263,19 @@ export class ExtensionService implements IExtensionService {
       });
     }
 
+    // The user gave the permissions to the code from this place, and for what it asked then.
+    const before = extensionsRepo.getById(manifest.id);
+    const declared = [
+      ...(manifest.permissions?.required ?? []),
+      ...(manifest.permissions?.optional ?? []),
+    ];
+    const grantedPermissions =
+      before && before.sourcePath === normalizedSourcePath
+        ? (before.grantedPermissions ?? []).filter((p) => declared.some((d) => d === p))
+        : [];
+
     const record = await extensionsRepo.upsert({
+      grantedPermissions,
       id: manifest.id,
       userId,
       name: manifest.name,

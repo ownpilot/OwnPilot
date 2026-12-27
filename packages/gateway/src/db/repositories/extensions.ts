@@ -228,8 +228,7 @@ export class ExtensionsRepository extends BaseRepository {
          author_name = EXCLUDED.author_name,
          manifest = EXCLUDED.manifest,
          source_path = EXCLUDED.source_path,
-         granted_permissions = CASE WHEN $17 THEN EXCLUDED.granted_permissions
-           ELSE user_extensions.granted_permissions END,
+         granted_permissions = EXCLUDED.granted_permissions,
          tool_count = EXCLUDED.tool_count,
          trigger_count = EXCLUDED.trigger_count,
          updated_at = NOW()`,
@@ -250,7 +249,6 @@ export class ExtensionsRepository extends BaseRepository {
         JSON.stringify(input.grantedPermissions ?? []),
         input.toolCount ?? input.manifest.tools.length,
         input.triggerCount ?? input.manifest.triggers?.length ?? 0,
-        input.grantedPermissions !== undefined,
       ]
     );
 
