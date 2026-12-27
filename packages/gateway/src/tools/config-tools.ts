@@ -23,6 +23,7 @@ import {
 const listConfigServicesTool: ToolDefinition = {
   name: 'config_list_services',
   workflowUsable: false,
+  category: 'Settings',
   description:
     'List all available Config Center services (API integrations, email providers, etc.). ' +
     'Shows which services are configured and which still need setup.',
@@ -40,6 +41,7 @@ const listConfigServicesTool: ToolDefinition = {
 const getConfigServiceTool: ToolDefinition = {
   name: 'config_get_service',
   workflowUsable: false,
+  category: 'Settings',
   description:
     'Get full details for a Config Center service: its schema (required fields), ' +
     'current entries/accounts, and status. Use this before setting values to see what fields are needed.',
@@ -58,6 +60,7 @@ const getConfigServiceTool: ToolDefinition = {
 const setConfigEntryTool: ToolDefinition = {
   name: 'config_set_entry',
   workflowUsable: false,
+  category: 'Settings',
   description:
     'Create or update a Config Center entry for a service. ' +
     'Pass the service name and a data object with field values matching the service schema. ' +

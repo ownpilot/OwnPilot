@@ -1,5 +1,14 @@
 import { describe, it, expect } from 'vitest';
 import { TOOL_GROUPS, DEFAULT_ENABLED_GROUPS, getGroupsForTool } from './tool-config.js';
+import {
+  CUSTOM_DATA_TOOLS,
+  GOAL_TOOLS,
+  MEMORY_TOOLS,
+  PERSONAL_DATA_TOOLS,
+  ToolRegistry,
+  registerAllTools,
+  registerCoreTools,
+} from './tools/index.js';
 
 // ===========================================================================
 // TOOL_GROUPS constant
@@ -34,6 +43,22 @@ describe('TOOL_GROUPS', () => {
     ]) {
       expect(TOOL_GROUPS[id]).toBeDefined();
     }
+  });
+
+  it('has every tool of core, or a disabled group would leave tools open', () => {
+    const registry = new ToolRegistry();
+    registerAllTools(registry);
+    registerCoreTools(registry);
+    const tools = [
+      ...registry.getDefinitions(),
+      ...CUSTOM_DATA_TOOLS,
+      ...GOAL_TOOLS,
+      ...MEMORY_TOOLS,
+      ...PERSONAL_DATA_TOOLS,
+    ].map((tool) => tool.name);
+
+    expect(tools.length).toBeGreaterThan(150);
+    expect(tools.filter((name) => getGroupsForTool(name).length === 0)).toEqual([]);
   });
 
   it('has exactly 15 groups', () => {

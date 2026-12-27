@@ -192,6 +192,7 @@ A parameter with `?` can be left out.
 | Tool | What it does | Parameters | In the chat |
 | --- | --- | --- | --- |
 | `add_custom_record` | Add a new record to a custom data table. | `table`, `data` |  |
+| `batch_add_custom_records` | Add multiple records to a custom data table at once. | `table`, `records` |  |
 | `create_custom_table` | Create a new custom data table with specified columns. | `name`, `displayName`, `description`?, `columns` |  |
 | `delete_custom_record` | Delete a record from a custom table. | `recordId` |  |
 | `delete_custom_table` | Delete a custom table and ALL its data. | `table`, `confirm` |  |
@@ -218,11 +219,14 @@ A parameter with `?` can be left out.
 | Tool | What it does | Parameters | In the chat |
 | --- | --- | --- | --- |
 | `git_add` | Stage files for commit | `path`?, `files`?, `all`? |  |
+| `git_blame` | Run git blame on a file to see, for each line, the commit + author that last touched it. | `path`?, `file`, `startLine`?, `endLine`?, `ref`? |  |
 | `git_branch` | List, create, or delete branches | `path`?, `action`?, `name`?, `newName`?, `remote`? |  |
 | `git_checkout` | Switch branches or restore files | `path`?, `branch`?, `file`?, `createBranch`? |  |
 | `git_commit` | Create a new commit with staged changes | `path`?, `message`, `all`?, `amend`? |  |
 | `git_diff` | Show changes between commits, working tree, and staging area | `path`?, `file`?, `staged`?, `commit`?, `commitRange`?, `stat`? |  |
 | `git_log` | Show commit history | `path`?, `limit`?, `oneline`?, `author`?, `since`?, `until`?, `file`?, `branch`? |  |
+| `git_show` | Show the contents of a git object — typically a commit (message + diff) or a file at a given revision. | `path`?, `ref`?, `file`?, `statOnly`? |  |
+| `git_stash` | Manage git stashes — a way to set aside working-directory changes without committing them, then bring them back later. | `path`?, `action`?, `message`?, `ref`?, `includeUntracked`? |  |
 | `git_status` | Get the current git repository status including staged, modified, and untracked files | `path`?, `short`? |  |
 
 ## Docker
@@ -257,11 +261,18 @@ A parameter with `?` can be left out.
 
 | Tool | What it does | Parameters | In the chat |
 | --- | --- | --- | --- |
+| `copy_file` | Copy or move a file or directory. | `source`, `destination`, `move`?, `overwrite`? |  |
+| `create_directory` | Create an empty directory at the given path. | `path` |  |
 | `create_folder` | Create a folder (directory) in the workspace. | `path` |  |
 | `delete_file` | Delete a file or directory. | `path`, `recursive`? | asks |
+| `download_file` | Download a file from a URL and save it locally. | `url`, `path`, `overwrite`? |  |
+| `edit_file` | Replace `oldText` with `newText` in a file in-place. | `path`, `oldText`, `newText`, `replaceAll`? |  |
+| `get_file_info` | Get detailed information about a file or directory. | `path` |  |
+| `list_directory` | List files and directories in a path. | `path`, `recursive`?, `pattern`?, `includeHidden`? |  |
 | `list_files` | List files and folders in a directory within the workspace | `path`?, `recursive`? |  |
 | `move_file` | Atomically move (or rename) a file or directory from source to destination. | `source`, `destination`, `overwrite`? |  |
 | `read_file` | Read the contents of a file. | `path`, `encoding`?, `startLine`?, `endLine`? |  |
+| `search_files` | Search for text content in files. | `path`, `query`, `filePattern`?, `caseSensitive`?, `maxResults`? |  |
 | `write_file` | Write content to a file. | `path`, `content`, `append`?, `createDirs`? |  |
 
 ## Finance
@@ -297,6 +308,7 @@ A parameter with `?` can be left out.
 | `create_goal` | Create a new goal to track long-term objectives. | `title`, `description`?, `priority`?, `dueDate`?, `parentId`? |  |
 | `decompose_goal` | Break down a goal into actionable steps. | `goalId`, `steps` |  |
 | `get_goal_details` | Get detailed information about a specific goal including its steps. | `goalId` |  |
+| `get_goal_stats` | Get statistics about the user's goals. |  |  |
 | `get_next_actions` | Get the next actionable steps across all active goals. | `limit`? |  |
 | `list_goals` | List current goals, optionally filtered by status. | `status`?, `limit`? |  |
 | `update_goal` | Update a goal's status, progress, or details. | `goalId`, `status`?, `progress`?, `title`?, `description`?, `priority`?, `dueDate`? |  |
@@ -326,76 +338,14 @@ A parameter with `?` can be left out.
 
 | Tool | What it does | Parameters | In the chat |
 | --- | --- | --- | --- |
+| `batch_create_memories` | Store multiple pieces of information in persistent memory at once. | `memories` |  |
 | `create_memory` | Store important information in persistent memory for future reference. | `content`, `type`, `importance`?, `tags`? |  |
 | `delete_memory` | Remove a specific memory. | `memoryId` |  |
-| `list_memories` | List recent memories, optionally filtered by type. | `type`?, `limit`?, `minImportance`? |  |
-| `search_memories` | Search persistent memory for relevant information. | `query`, `type`?, `tags`?, `limit`? |  |
-
-## Other
-
-| Tool | What it does | Parameters | In the chat |
-| --- | --- | --- | --- |
-| `add_to_date` | Add or subtract time from a date | `date`?, `amount`, `unit` |  |
-| `base64_decode` | Decode Base64 to text | `encoded` |  |
-| `base64_encode` | Encode text to Base64 | `text` |  |
-| `batch_add_bookmarks` | Add multiple bookmarks at once. | `bookmarks` |  |
-| `batch_add_calendar_events` | Add multiple calendar events at once. | `events` |  |
-| `batch_add_contacts` | Add multiple contacts at once. | `contacts` |  |
-| `batch_add_custom_records` | Add multiple records to a custom data table at once. | `table`, `records` |  |
-| `batch_add_notes` | Add multiple notes at once. | `notes` |  |
-| `batch_add_tasks` | Add multiple tasks at once. | `tasks` |  |
-| `batch_create_memories` | Store multiple pieces of information in persistent memory at once. | `memories` |  |
-| `calculate_percentage` | Calculate percentage (what % is X of Y, X% of Y, % change) | `operation`, `value1`, `value2` |  |
-| `change_case` | Change text case (camelCase, PascalCase, snake_case, kebab-case, CONSTANT_CASE) | `text`, `case_type` |  |
-| `compare_texts` | Compare two texts and show differences | `text1`, `text2`, `mode`? |  |
-| `config_get_service` | Get full details for a Config Center service: its schema (required fields), current entries/accounts, and status. | `service` |  |
-| `config_list_services` | List all available Config Center services (API integrations, email providers, etc.). | `category`? |  |
-| `config_set_entry` | Create or update a Config Center entry for a service. | `service`, `data`, `label`? | asks |
-| `convert_color` | Convert between color formats (HEX, RGB, HSL) | `color`, `to`? |  |
-| `convert_currency` | Convert between currencies (uses approximate rates) | `amount`, `from`, `to` |  |
-| `copy_file` | Copy or move a file or directory. | `source`, `destination`, `move`?, `overwrite`? |  |
-| `count_words` | Count word frequency in text | `text`, `top`?, `min_length`? |  |
-| `create_directory` | Create an empty directory at the given path. | `path` |  |
-| `create_table` | Create a formatted table from data | `headers`, `rows`, `format`? |  |
-| `csv_to_json` | Convert CSV to JSON array | `csv`, `delimiter`?, `headers`? |  |
-| `deduplicate` | Remove duplicate items from a list | `items`, `case_sensitive`? |  |
-| `download_file` | Download a file from a URL and save it locally. | `url`, `path`, `overwrite`? |  |
-| `edit_file` | Replace `oldText` with `newText` in a file in-place. | `path`, `oldText`, `newText`, `replaceAll`? |  |
-| `extract_emails` | Extract all email addresses from text | `text` |  |
-| `extract_numbers` | Extract all numbers from text | `text`, `include_decimals`? |  |
-| `extract_urls` | Extract all URLs from text | `text` |  |
-| `find_and_replace_bulk` | Find and replace multiple patterns at once | `text`, `replacements` |  |
-| `format_date` | Format a date in various formats | `date`, `format`?, `timezone`? |  |
-| `generate_lorem_ipsum` | Generate Lorem Ipsum placeholder text | `type`?, `count`? |  |
-| `get_file_info` | Get detailed information about a file or directory. | `path` |  |
-| `get_goal_stats` | Get statistics about the user's goals. |  |  |
 | `get_memory_stats` | Get statistics about stored memories. |  |  |
-| `git_blame` | Run git blame on a file to see, for each line, the commit + author that last touched it. | `path`?, `file`, `startLine`?, `endLine`?, `ref`? |  |
-| `git_show` | Show the contents of a git object — typically a commit (message + diff) or a file at a given revision. | `path`?, `ref`?, `file`?, `statOnly`? |  |
-| `git_stash` | Manage git stashes — a way to set aside working-directory changes without committing them, then bring them back later. | `path`?, `action`?, `message`?, `ref`?, `includeUntracked`? |  |
-| `json_to_csv` | Convert JSON array to CSV format | `json`, `delimiter`? |  |
-| `list_directory` | List files and directories in a path. | `path`, `recursive`?, `pattern`?, `includeHidden`? |  |
-| `markdown_to_html` | Convert Markdown to HTML | `markdown` |  |
-| `parse_json` | Parse and validate JSON string, optionally extract specific fields | `json`, `path`? |  |
-| `random_choice` | Randomly select from a list of options | `options`, `count`? |  |
-| `random_string` | Generate a random string | `length`?, `charset`?, `custom`? |  |
+| `list_memories` | List recent memories, optionally filtered by type. | `type`?, `limit`?, `minImportance`? |  |
 | `recall_memory` | Recall what is remembered about a topic and get back a concise, synthesized answer rather than a raw list. | `query`, `limit`? |  |
-| `search_files` | Search for text content in files. | `path`, `query`, `filePattern`?, `caseSensitive`?, `maxResults`? |  |
-| `search_replace` | Search and replace text with support for regex | `text`, `search`, `replace`, `regex`?, `global`? |  |
-| `sort_list` | Sort a list of items | `items`, `order`?, `numeric`? |  |
-| `strip_markdown` | Remove Markdown formatting and return plain text | `markdown` |  |
-| `test_regex` | Test a regular expression against text | `pattern`, `text`, `flags`? |  |
-| `text_stats` | Get statistics about text (word count, character count, line count, etc.) | `text` |  |
-| `text_transform` | Transform text (uppercase, lowercase, title case, reverse, etc.) | `text`, `operation` |  |
-| `to_slug` | Convert text to URL-friendly slug | `text`, `separator`? |  |
-| `truncate_text` | Truncate text to specified length with ellipsis | `text`, `length`?, `suffix`?, `word_boundary`? |  |
-| `update_bookmark` | Update an existing bookmark. | `bookmarkId`, `url`?, `title`?, `description`?, `category`?, `tags`?, `isFavorite`? |  |
-| `update_calendar_event` | Update an existing calendar event. | `eventId`, `title`?, `startTime`?, `endTime`?, `isAllDay`?, `location`?, `description`?, `category`?, `reminder`? |  |
+| `search_memories` | Search persistent memory for relevant information. | `query`, `type`?, `tags`?, `limit`? |  |
 | `update_memory_importance` | Increase a memory's importance when it becomes more relevant. | `memoryId`, `amount`? |  |
-| `url_encode` | URL encode/decode text | `text`, `decode`? |  |
-| `validate_email` | Validate if a string is a valid email address | `email` |  |
-| `validate_url` | Validate if a string is a valid URL | `url` |  |
-| `wrap_text` | Wrap text to specified line width | `text`, `width`? |  |
 
 ## Personal Data
 
@@ -406,6 +356,11 @@ A parameter with `?` can be left out.
 | `add_contact` | Add a new contact. | `name`, `email`?, `phone`?, `company`?, `jobTitle`?, `relationship`?, `birthday`?, `address`?, `notes`?, `isFavorite`? |  |
 | `add_note` | Create a new note. | `title`, `content`, `category`?, `tags`?, `isPinned`? |  |
 | `add_task` | Add a new task/todo item. | `title`, `dueDate`?, `priority`?, `category`?, `notes`? |  |
+| `batch_add_bookmarks` | Add multiple bookmarks at once. | `bookmarks` |  |
+| `batch_add_calendar_events` | Add multiple calendar events at once. | `events` |  |
+| `batch_add_contacts` | Add multiple contacts at once. | `contacts` |  |
+| `batch_add_notes` | Add multiple notes at once. | `notes` |  |
+| `batch_add_tasks` | Add multiple tasks at once. | `tasks` |  |
 | `complete_task` | Mark a task as completed. | `taskId` |  |
 | `delete_bookmark` | Delete a bookmark. | `bookmarkId` |  |
 | `delete_calendar_event` | Delete a calendar event. | `eventId` |  |
@@ -417,9 +372,19 @@ A parameter with `?` can be left out.
 | `list_contacts` | List contacts with optional filtering. | `relationship`?, `company`?, `favorite`?, `search`?, `limit`? |  |
 | `list_notes` | List user's notes with optional filtering. | `category`?, `pinned`?, `search`?, `limit`? |  |
 | `list_tasks` | List user's tasks with optional filtering. | `status`?, `priority`?, `category`?, `search`?, `limit`? |  |
+| `update_bookmark` | Update an existing bookmark. | `bookmarkId`, `url`?, `title`?, `description`?, `category`?, `tags`?, `isFavorite`? |  |
+| `update_calendar_event` | Update an existing calendar event. | `eventId`, `title`?, `startTime`?, `endTime`?, `isAllDay`?, `location`?, `description`?, `category`?, `reminder`? |  |
 | `update_contact` | Update an existing contact's information. | `contactId`, `name`?, `email`?, `phone`?, `company`?, `notes`? |  |
 | `update_note` | Update an existing note. | `noteId`, `title`?, `content`?, `category`? |  |
 | `update_task` | Update an existing task's details. | `taskId`, `title`?, `dueDate`?, `priority`?, `status`?, `category`?, `notes`? |  |
+
+## Settings
+
+| Tool | What it does | Parameters | In the chat |
+| --- | --- | --- | --- |
+| `config_get_service` | Get full details for a Config Center service: its schema (required fields), current entries/accounts, and status. | `service` |  |
+| `config_list_services` | List all available Config Center services (API integrations, email providers, etc.). | `category`? |  |
+| `config_set_entry` | Create or update a Config Center entry for a service. | `service`, `data`, `label`? | asks |
 
 ## Skills
 
@@ -457,25 +422,60 @@ A parameter with `?` can be left out.
 
 | Tool | What it does | Parameters | In the chat |
 | --- | --- | --- | --- |
+| `add_to_date` | Add or subtract time from a date | `date`?, `amount`, `unit` |  |
 | `array_operations` | Perform operations on a list/array of items. | `array`, `operation`, `options`? |  |
+| `base64_decode` | Decode Base64 to text | `encoded` |  |
+| `base64_encode` | Encode text to Base64 | `text` |  |
+| `calculate_percentage` | Calculate percentage (what % is X of Y, X% of Y, % change) | `operation`, `value1`, `value2` |  |
+| `change_case` | Change text case (camelCase, PascalCase, snake_case, kebab-case, CONSTANT_CASE) | `text`, `case_type` |  |
 | `compare_text` | Compare two texts and show differences. | `text1`, `text2`, `mode`? |  |
+| `compare_texts` | Compare two texts and show differences | `text1`, `text2`, `mode`? |  |
+| `convert_color` | Convert between color formats (HEX, RGB, HSL) | `color`, `to`? |  |
+| `convert_currency` | Convert between currencies (uses approximate rates) | `amount`, `from`, `to` |  |
 | `convert_units` | Convert between units of measurement. | `value`, `from`, `to` |  |
 | `count_text` | Count characters, words, sentences, lines, and paragraphs in text. | `text` |  |
+| `count_words` | Count word frequency in text | `text`, `top`?, `min_length`? |  |
+| `create_table` | Create a formatted table from data | `headers`, `rows`, `format`? |  |
+| `csv_to_json` | Convert CSV to JSON array | `csv`, `delimiter`?, `headers`? |  |
 | `date_add` | Add or subtract time from a date. | `date`, `amount`, `unit` |  |
 | `date_diff` | Calculate the difference between two dates. | `date1`, `date2`, `unit`? |  |
+| `deduplicate` | Remove duplicate items from a list | `items`, `case_sensitive`? |  |
 | `encode_decode` | Encode or decode text. | `text`, `method`, `operation` |  |
+| `extract_emails` | Extract all email addresses from text | `text` |  |
 | `extract_entities` | Extract named entities from text (people, organizations, locations, dates, etc.) | `text`, `entityTypes`?, `includeConfidence`? |  |
 | `extract_from_text` | Extract structured data from text: URLs, email addresses, phone numbers, dates, numbers, hashtags, or @mentions. | `text`, `pattern` |  |
+| `extract_numbers` | Extract all numbers from text | `text`, `include_decimals`? |  |
 | `extract_table_data` | Extract tabular data from text or HTML | `content`, `format`?, `hasHeader`?, `delimiter`? |  |
+| `extract_urls` | Extract all URLs from text | `text` |  |
+| `find_and_replace_bulk` | Find and replace multiple patterns at once | `text`, `replacements` |  |
+| `format_date` | Format a date in various formats | `date`, `format`?, `timezone`? |  |
 | `format_json` | Format, minify, or query JSON data. | `json`, `operation`, `path`?, `indent`? |  |
 | `generate_csv` | Generate CSV text from JSON data. | `data`, `delimiter`?, `includeHeader`? |  |
+| `generate_lorem_ipsum` | Generate Lorem Ipsum placeholder text | `type`?, `count`? |  |
 | `generate_password` | Generate a secure random password. | `length`?, `includeUppercase`?, `includeLowercase`?, `includeNumbers`?, `includeSymbols`?, `excludeAmbiguous`?, `count`? |  |
 | `hash_text` | Generate a cryptographic hash of text. | `text`, `algorithm`? |  |
+| `json_to_csv` | Convert JSON array to CSV format | `json`, `delimiter`? |  |
+| `markdown_to_html` | Convert Markdown to HTML | `markdown` |  |
 | `parse_csv` | Parse CSV/TSV text into structured JSON data. | `csv`, `delimiter`?, `hasHeader`?, `trimValues`? |  |
+| `parse_json` | Parse and validate JSON string, optionally extract specific fields | `json`, `path`? |  |
+| `random_choice` | Randomly select from a list of options | `options`, `count`? |  |
 | `random_number` | Generate random numbers. | `min`?, `max`?, `count`?, `integer`? |  |
+| `random_string` | Generate a random string | `length`?, `charset`?, `custom`? |  |
 | `run_regex` | Test, match, or replace text using regular expressions. | `text`, `pattern`, `operation`, `replacement`?, `flags`? |  |
+| `search_replace` | Search and replace text with support for regex | `text`, `search`, `replace`, `regex`?, `global`? |  |
+| `sort_list` | Sort a list of items | `items`, `order`?, `numeric`? |  |
+| `strip_markdown` | Remove Markdown formatting and return plain text | `markdown` |  |
+| `test_regex` | Test a regular expression against text | `pattern`, `text`, `flags`? |  |
+| `text_stats` | Get statistics about text (word count, character count, line count, etc.) | `text` |  |
+| `text_transform` | Transform text (uppercase, lowercase, title case, reverse, etc.) | `text`, `operation` |  |
+| `to_slug` | Convert text to URL-friendly slug | `text`, `separator`? |  |
 | `transform_text` | Transform text format. | `text`, `operation`, `options`? |  |
+| `truncate_text` | Truncate text to specified length with ellipsis | `text`, `length`?, `suffix`?, `word_boundary`? |  |
+| `url_encode` | URL encode/decode text | `text`, `decode`? |  |
 | `validate_data` | Validate data format correctness. | `value`, `type` |  |
+| `validate_email` | Validate if a string is a valid email address | `email` |  |
+| `validate_url` | Validate if a string is a valid URL | `url` |  |
+| `wrap_text` | Wrap text to specified line width | `text`, `width`? |  |
 
 ## Web & API
 
