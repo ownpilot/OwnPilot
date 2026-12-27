@@ -22,13 +22,16 @@ export const chatLogsRoutes = new Hono();
 chatLogsRoutes.get('/', async (c) => {
   const { limit, offset } = getPaginationParams(c, 100);
   const errors = c.req.query('errors');
-  const logs = await logsRepo().list({
-    limit,
-    offset,
+  const query = {
     type: validateQueryEnum(c.req.query('type'), LOG_TYPES),
     hasError: errors === 'true' ? true : errors === 'false' ? false : undefined,
     conversationId: c.req.query('conversationId'),
-  });
+  };
+  const repo = logsRepo();
+  const [logs, total] = await Promise.all([
+    repo.list({ ...query, limit, offset }),
+    repo.count(query),
+  ]);
 
   return apiResponse(c, {
     logs: logs.map((log) => ({
@@ -44,7 +47,7 @@ chatLogsRoutes.get('/', async (c) => {
       error: log.error,
       createdAt: log.createdAt.toISOString(),
     })),
-    total: logs.length,
+    total,
     limit,
     offset,
   });

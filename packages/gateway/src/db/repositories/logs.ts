@@ -247,7 +247,8 @@ export class LogsRepository extends BaseRepository {
     return row ? rowToLog(row) : null;
   }
 
-  async list(query: LogQuery = {}): Promise<RequestLog[]> {
+  /** The rows that a query means, for its page and for its total. */
+  private filter(query: LogQuery): { where: string; params: unknown[] } {
     const conditions: string[] = ['user_id = $1'];
     const params: unknown[] = [this.userId];
     let paramIndex = 2;
@@ -285,18 +286,32 @@ export class LogsRepository extends BaseRepository {
       params.push(query.endDate.toISOString());
     }
 
+    return { where: conditions.join(' AND '), params };
+  }
+
+  async list(query: LogQuery = {}): Promise<RequestLog[]> {
+    const { where, params } = this.filter(query);
     const limit = query.limit ?? 100;
     const offset = query.offset ?? 0;
 
     const rows = await this.query<LogRow>(
       `SELECT * FROM request_logs
-       WHERE ${conditions.join(' AND ')}
+       WHERE ${where}
        ORDER BY created_at DESC
-       LIMIT $${paramIndex++} OFFSET $${paramIndex}`,
+       LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
       [...params, limit, offset]
     );
 
     return rows.map(rowToLog);
+  }
+
+  async count(query: LogQuery = {}): Promise<number> {
+    const { where, params } = this.filter(query);
+    const row = await this.queryOne<{ count: string }>(
+      `SELECT COUNT(*) AS count FROM request_logs WHERE ${where}`,
+      params
+    );
+    return Number(row?.count ?? 0);
   }
 
   /**

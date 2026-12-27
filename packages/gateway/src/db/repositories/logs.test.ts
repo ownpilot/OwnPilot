@@ -348,6 +348,15 @@ describe('LogsRepository', () => {
   // list
   // =========================================================================
 
+  it('counts what the same query lists', async () => {
+    mockAdapter.queryOne.mockResolvedValueOnce({ count: '7' });
+    expect(await repo.count({ type: 'chat', hasError: true, limit: 5 })).toBe(7);
+    const [sql, params] = mockAdapter.queryOne.mock.calls.at(-1)!;
+    expect(sql).toContain('type = $2 AND error IS NOT NULL');
+    expect(sql).not.toContain('LIMIT');
+    expect(params).toHaveLength(2);
+  });
+
   describe('list', () => {
     it('should return empty array when no logs', async () => {
       mockAdapter.query.mockResolvedValueOnce([]);

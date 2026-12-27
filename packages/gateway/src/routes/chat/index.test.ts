@@ -26,6 +26,7 @@ const mockChatRepo = vi.hoisted(() => ({
 }));
 
 const mockLogsRepo = vi.hoisted(() => ({
+  count: vi.fn(async () => 0),
   list: vi.fn(),
   getStats: vi.fn(),
   getLog: vi.fn(),

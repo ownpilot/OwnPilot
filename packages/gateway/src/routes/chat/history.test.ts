@@ -12,7 +12,7 @@ const h = vi.hoisted(() => {
       ...(['deleteConversation', 'deleteConversations', 'deleteAllConversations'] as const),
       ...(['deleteOldConversations', 'archiveConversations', 'addMessage'] as const)
     ),
-    logs: mocks('list', 'getStats', 'getLog', 'clearAll', 'deleteOldLogs'),
+    logs: mocks('list', 'count', 'getStats', 'getLog', 'clearAll', 'deleteOldLogs'),
     agents: mocks(
       ...(['resetChatAgentContext', 'clearAllChatAgentCaches', 'getDefaultModel'] as const),
       ...(['getContextBreakdown', 'compactContext'] as const)
@@ -345,8 +345,9 @@ describe('logs', () => {
     h.logs.list.mockResolvedValue([
       { id: 'l', type: 'chat', createdAt: date, requestBody: 'secret' },
     ]);
+    h.logs.count.mockResolvedValue(42);
     const { data } = await call('GET', '/logs?type=chat&errors=false&conversationId=c&limit=5');
-    expect(data).toMatchObject({ total: 1, limit: 5, logs: [{ id: 'l', type: 'chat' }] });
+    expect(data).toMatchObject({ total: 42, limit: 5, logs: [{ id: 'l', type: 'chat' }] });
     expect(data.logs[0]).not.toHaveProperty('requestBody');
     expect(h.logs.list).toHaveBeenCalledWith({
       limit: 5,
