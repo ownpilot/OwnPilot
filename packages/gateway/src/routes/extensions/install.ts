@@ -25,9 +25,9 @@ import {
   normalizeArchiveEntryPath,
   sanitizeFilenameSegment,
 } from '../../utils/file-safety.js';
-import type { ExtensionRecord } from '../../db/repositories/extensions.js';
+import { extensionsRepo, type ExtensionRecord } from '../../db/repositories/extensions.js';
 import { getAllPermissions } from '../../services/extension/permissions.js';
-import { setExtensionPermissions } from '../../services/extension/trigger-manager.js';
+import { activateExtensionTriggers } from '../../services/extension/trigger-manager.js';
 import { getAllScanDirectories } from '../../services/extension/scanner.js';
 import { createLoginThrottle } from '../../utils/login-throttle.js';
 import { getClientIp } from '../../utils/client-ip.js';
@@ -42,7 +42,12 @@ async function grantRequired(record: ExtensionRecord): Promise<ExtensionRecord> 
   const required = (record.manifest.permissions?.required ?? []).filter((p) => known.includes(p));
   if (required.length === 0) return record;
   const granted = new Set([...(record.grantedPermissions ?? []), ...required]);
-  return (await setExtensionPermissions(record.id, [...granted])) ?? record;
+  const updated = await extensionsRepo.updatePermissions(record.id, [...granted]);
+  // It was installed just now, and its triggers were made before it had them.
+  if (updated?.status === 'enabled') {
+    await activateExtensionTriggers(updated.manifest, updated.userId);
+  }
+  return updated ?? record;
 }
 
 // RATE-002: Per-endpoint throttle for extension upload/install. Both

@@ -13,10 +13,18 @@
 import { getTriggerService } from '@ownpilot/core/services';
 import type { ExtensionManifest, SkillPermission } from './types.js';
 import { isActionAllowed } from './permissions.js';
-import { extensionsRepo, type ExtensionRecord } from '../../db/repositories/extensions.js';
+import { extensionsRepo } from '../../db/repositories/extensions.js';
 import { getLog } from '../log.js';
 
 const log = getLog('ExtTriggerManager');
+
+type TriggerAction = NonNullable<ExtensionManifest['triggers']>[number]['action'];
+
+/** More than type and payload, such as a tool that runs before, is for the user to judge. */
+function isAllowed(action: TriggerAction, granted: SkillPermission[] | undefined): boolean {
+  const { type, payload, ...more } = action;
+  return Object.keys(more).length === 0 && isActionAllowed(type, payload, granted);
+}
 
 /**
  * Activate all triggers defined in an extension manifest.
@@ -54,9 +62,7 @@ export async function activateExtensionTriggers(
     try {
       // Without the permission, or as a message to the assistant, it waits until the user
       // switches it on.
-      // More than these two, such as a tool that runs before, is for the user to judge as well.
-      const { type, payload, ...more } = trigger.action;
-      const allowed = Object.keys(more).length === 0 && isActionAllowed(type, payload, granted);
+      const allowed = isAllowed(trigger.action, granted);
       if (!allowed) log.info(`"${trigger.name}" of ${manifest.id} waits to be switched on`);
       await triggerService.createTrigger(userId, {
         name: `${prefix} ${trigger.name}`,
@@ -75,16 +81,27 @@ export async function activateExtensionTriggers(
   }
 }
 
-/** Gives an extension exactly these permissions, and makes its triggers anew with them. */
-export async function setExtensionPermissions(
-  id: string,
-  permissions: string[]
-): Promise<ExtensionRecord | null> {
+/**
+ * Gives an extension exactly these permissions. A trigger that ran because of one that is gone
+ * is switched off. None is switched on: the user may have switched it off.
+ */
+export async function setExtensionPermissions(id: string, permissions: string[]): Promise<void> {
+  const before = extensionsRepo.getById(id)?.grantedPermissions as SkillPermission[] | undefined;
   const updated = await extensionsRepo.updatePermissions(id, permissions);
-  if (updated?.status === 'enabled') {
-    await activateExtensionTriggers(updated.manifest, updated.userId);
+  if (!updated) return;
+  const lost = (updated.manifest.triggers ?? [])
+    .filter(
+      ({ action }) =>
+        isAllowed(action, before) && !isAllowed(action, permissions as SkillPermission[])
+    )
+    .map((trigger) => `[Ext:${id}] ${trigger.name}`);
+  if (lost.length === 0) return;
+  const service = getTriggerService();
+  for (const trigger of await service.listTriggers(updated.userId)) {
+    if (trigger.enabled && lost.includes(trigger.name)) {
+      await service.updateTrigger(updated.userId, trigger.id, { enabled: false });
+    }
   }
-  return updated;
 }
 
 /**

@@ -6,6 +6,7 @@ const mockTriggerService = {
   listTriggers: vi.fn(async () => []),
   createTrigger: vi.fn(async () => ({ id: 'trig-1' })),
   deleteTrigger: vi.fn(async () => true),
+  updateTrigger: vi.fn(async () => null),
 };
 
 vi.mock('@ownpilot/core/services', async (importOriginal) => ({
@@ -46,18 +47,29 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-it('makes the triggers anew when the permissions change, unless the extension is off', async () => {
-  const triggers = [{ name: 'T', type: 'schedule', config: {}, action: { type: 'chat' } }];
-  const record = { status: 'enabled', userId: 'user-1', manifest: { id: 'ext-1', triggers } };
-  vi.mocked(extensionsRepo.updatePermissions).mockResolvedValueOnce(record as never);
-  await setExtensionPermissions('ext-1', []);
-  expect(extensionsRepo.updatePermissions).toHaveBeenCalledWith('ext-1', []);
-  expect(mockTriggerService.createTrigger).toHaveBeenCalledOnce();
+it('switches off only what ran because of a permission that is gone, and nothing on', async () => {
+  const tool = (name: string, tool: string) => ({
+    name,
+    action: { type: 'tool', payload: { tool } },
+  });
+  const triggers = [
+    tool('Task', 'add_task'),
+    tool('Note', 'add_note'),
+    { name: 'Chat', action: { type: 'chat', payload: {} } },
+  ];
+  const record = { userId: 'user-1', manifest: { id: 'ext-1', triggers } };
+  vi.mocked(extensionsRepo.updatePermissions).mockResolvedValue(record as never);
+  mockTriggerService.listTriggers.mockResolvedValue(
+    triggers.map(({ name }) => ({ id: name, name: `[Ext:ext-1] ${name}`, enabled: true })) as never
+  );
 
-  const off = { ...record, status: 'disabled' };
-  vi.mocked(extensionsRepo.updatePermissions).mockResolvedValueOnce(off as never);
+  await setExtensionPermissions('ext-1', ['tasks', 'notes']);
+  expect(mockTriggerService.updateTrigger).not.toHaveBeenCalled();
   await setExtensionPermissions('ext-1', []);
-  expect(mockTriggerService.createTrigger).toHaveBeenCalledOnce();
+  expect(mockTriggerService.updateTrigger.mock.calls).toEqual([
+    ['user-1', 'Task', { enabled: false }],
+  ]);
+  expect(mockTriggerService.createTrigger).not.toHaveBeenCalled();
 });
 
 describe('activateExtensionTriggers', () => {
