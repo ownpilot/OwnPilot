@@ -384,6 +384,11 @@ export function evaluateAutonomyPolicy(
     return { type: 'deny', reason: 'Use claw_spawn_subclaw, which hands on the limits' };
   }
 
+  // With a claw goes the record of what it spent, which counts for the budget of this one.
+  if (base === 'delete_claw') {
+    return { type: 'deny', reason: 'Only the owner deletes claws; use claw_stop_subclaw' };
+  }
+
   // 3. Filesystem scope containment for file tools.
   const scopes = policy.filesystemScopes ?? [];
   if (FILE_TOOLS.has(base) && (scopes.length > 0 || workspaceDir)) {

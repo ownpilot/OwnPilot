@@ -15,8 +15,8 @@ const META_TOOLS = new Set<string>(AI_META_TOOL_NAMES);
 const MAIL_TOOLS = new Set(['send_email', 'reply_email', 'delete_email']);
 
 /**
- * They make something that does not know the limits of this identity: code that calls tools
- * itself, or a claw without the identity. (`claw_spawn_subclaw` hands it on.)
+ * They reach what does not know the limits of this identity: code that calls tools itself, or a
+ * claw that may have another identity or none. (`claw_spawn_subclaw` hands it on.)
  */
 const LEAVES_LIMITS = new Set([
   'claw_execute',
@@ -26,6 +26,12 @@ const LEAVES_LIMITS = new Set([
   'create_claw',
   'update_claw',
   'apply_claw_fixes',
+  'start_claw',
+  'restart_claw',
+  'resume_claw',
+  'message_claw',
+  'claw_send_agent_message',
+  'skill_install',
 ]);
 
 const RUNS_CODE = new Set([

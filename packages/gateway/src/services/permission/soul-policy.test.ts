@@ -26,7 +26,13 @@ describe('soulForbids', () => {
 
   it('refuses what could go around its lists, unless it is allowed by name', async () => {
     const soul = { blockedActions: ['delete_file'] };
-    for (const tool of ['claw_execute', 'create_tool', 'create_claw', 'update_claw']) {
+    for (const tool of [
+      'claw_execute',
+      'create_tool',
+      'create_claw',
+      'message_claw',
+      'start_claw',
+    ]) {
       expect(await soulForbids(soul, tool, {}), tool).toContain('could do what this soul may not');
       expect(await soulForbids({ ...soul, allowedActions: [tool] }, tool, {})).toBeUndefined();
       expect(await soulForbids({}, tool, {})).toBeUndefined();
