@@ -180,7 +180,13 @@ const OPTIONAL_PATH_TOOLS = new Set<string>([
 ]);
 
 /** Tools gated by `allowSelfModify`. */
-const SELF_MODIFY_TOOLS = new Set<string>(['claw_update_config', 'update_config']);
+const SELF_MODIFY_TOOLS = new Set<string>([
+  'claw_update_config',
+  'update_config',
+  // These take the id of any claw, also its own.
+  'update_claw',
+  'apply_claw_fixes',
+]);
 
 /** Tools gated by `allowSubclaws`. */
 const SUBCLAW_TOOLS = new Set<string>(['claw_spawn_subclaw', 'spawn_subclaw', 'start_claw']);
@@ -371,6 +377,11 @@ export function evaluateAutonomyPolicy(
   // poll handle to the caller.
   if (policy.allowSubclaws === false && SUBCLAW_TOOLS.has(base)) {
     return { type: 'deny', reason: 'Sub-claws are disabled by autonomy policy' };
+  }
+
+  // A claw made this way would have none of the limits of this one.
+  if (base === 'create_claw') {
+    return { type: 'deny', reason: 'Use claw_spawn_subclaw, which hands on the limits' };
   }
 
   // 3. Filesystem scope containment for file tools.

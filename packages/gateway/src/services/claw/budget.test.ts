@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const getCostSince = vi.hoisted(() => vi.fn());
+const getByIdAnyUser = vi.hoisted(() => vi.fn());
 vi.mock('../../db/repositories/claws.js', () => ({
-  getClawsRepository: () => ({ getCostSince }),
+  getClawsRepository: () => ({ getCostSince, getByIdAnyUser }),
 }));
 
 import { DEFAULT_CLAW_LIMITS } from '@ownpilot/core/services/claw';
@@ -33,5 +34,17 @@ describe('spentPeriod', () => {
     const spent = await spentPeriod(claw({ monthlyBudgetUsd: 1 }), new Date(2026, 4, 3));
     expect(getCostSince).toHaveBeenCalledWith('c1', new Date(2026, 4, 1));
     expect(spent).toMatchObject({ period: 'month', waitMs: 86_400_000 });
+  });
+
+  it('counts what its subclaws have spent for the budget of its whole life', async () => {
+    expect(await spentPeriod(claw({ totalBudgetUsd: 2 }), NOW)).toMatchObject({ period: 'claw' });
+    expect(getCostSince).toHaveBeenCalledWith('c1', new Date(0));
+  });
+
+  it('stops a claw when one that started it has no budget left', async () => {
+    getByIdAnyUser.mockResolvedValue({ ...claw({ dailyBudgetUsd: 2 }), id: 'parent' });
+    const child = { ...claw({ dailyBudgetUsd: 9 }), parentClawId: 'parent' };
+    expect(await spentPeriod(child, NOW)).toMatchObject({ period: 'day', budget: 2 });
+    expect(getCostSince.mock.calls.map(([id]) => id)).toEqual(['c1', 'parent']);
   });
 });

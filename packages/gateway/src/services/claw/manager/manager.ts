@@ -750,7 +750,17 @@ export class ClawManager {
       managed.dirty = true;
 
       // Decided by the signal: the runner returns a cancelled cycle as a failed one.
-      if (signal.aborted) return this.handleAbortedCycle(clawId, managed, cycleNumber);
+      if (signal.aborted) {
+        const cost = safeCost(result.costUsd);
+        if (cost > 0) {
+          await getClawsRepository()
+            .saveCancelled(clawId, cycleNumber, cost)
+            .catch((err: unknown) => {
+              log.warn(`[${clawId}] Failed to save the cost: ${getErrorMessage(err)}`);
+            });
+        }
+        return this.handleAbortedCycle(clawId, managed, cycleNumber);
+      }
 
       const consumed = Math.max(0, inboxLengthAtStart - managed.inboxEvictedDuringCycle);
       managed.session.inbox = managed.session.inbox.slice(consumed);

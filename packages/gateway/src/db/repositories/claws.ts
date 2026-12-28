@@ -230,7 +230,7 @@ function rowToHistory(row: HistoryRow): ClawHistoryEntry {
     id: row.id,
     clawId: row.claw_id,
     cycleNumber: row.cycle_number,
-    entryType: row.entry_type as 'cycle' | 'escalation',
+    entryType: row.entry_type as ClawHistoryEntry['entryType'],
     success: row.success,
     toolCalls: parseJsonField<ClawToolCall[]>(row.tool_calls, []),
     outputMessage: row.output_message,
@@ -829,11 +829,27 @@ export class ClawsRepository extends BaseRepository {
     );
   }
 
-  /** What the cycles since then have cost. */
+  /** A cancelled cycle is no part of the work, but what it cost counts. */
+  async saveCancelled(clawId: string, cycleNumber: number, costUsd: number): Promise<void> {
+    await this.execute(
+      `INSERT INTO claw_history
+       (id, claw_id, cycle_number, entry_type, success, output_message, cost_usd, duration_ms)
+       VALUES ($1, $2, $3, 'cancelled', FALSE, 'Cancelled', $4, 0)`,
+      [generateId('ch'), clawId, cycleNumber, costUsd]
+    );
+  }
+
+  /** What the cycles since then have cost, with those of the claws that it started. */
   async getCostSince(clawId: string, since: Date): Promise<number> {
     const row = await this.queryOne<{ total: string }>(
-      `SELECT COALESCE(SUM(cost_usd), 0) AS total FROM claw_history
-       WHERE claw_id = $1 AND executed_at >= $2`,
+      `WITH RECURSIVE family AS (
+         SELECT id FROM claws WHERE id = $1
+         UNION
+         SELECT c.id FROM claws c JOIN family f ON c.parent_claw_id = f.id
+       )
+       SELECT COALESCE(SUM(h.cost_usd), 0) AS total
+       FROM claw_history h JOIN family f ON h.claw_id = f.id
+       WHERE h.executed_at >= $2`,
       [clawId, since.toISOString()]
     );
     return Number(row?.total ?? 0);

@@ -9,13 +9,28 @@ describe('soulForbids', () => {
       'blockedActions'
     );
     const noCode = { blockedActions: ['execute_code'] };
-    for (const tool of ['execute_shell', 'claw_run_script', 'claw_execute', 'claw_create_tool']) {
+    for (const tool of [
+      'execute_shell',
+      'claw_run_script',
+      'claw_execute',
+      'run_coding_task',
+      'run_cli_tool',
+    ]) {
       expect(await soulForbids(noCode, tool, {}), tool).toContain('blockedActions');
     }
     expect(
       await soulForbids(noCode, 'use_tool', { tool_name: 'execute_shell', arguments: {} })
     ).toContain('execute_shell');
     expect(await soulForbids(noCode, 'search_web', {})).toBeUndefined();
+  });
+
+  it('refuses what could go around its lists, unless it is allowed by name', async () => {
+    const soul = { blockedActions: ['delete_file'] };
+    for (const tool of ['claw_execute', 'create_tool', 'create_claw', 'update_claw']) {
+      expect(await soulForbids(soul, tool, {}), tool).toContain('could do what this soul may not');
+      expect(await soulForbids({ ...soul, allowedActions: [tool] }, tool, {})).toBeUndefined();
+      expect(await soulForbids({}, tool, {})).toBeUndefined();
+    }
   });
 
   it('refuses what would need a yes, because nobody is there', async () => {

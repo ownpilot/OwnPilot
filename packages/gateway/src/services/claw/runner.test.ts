@@ -960,6 +960,16 @@ describe('ClawRunner autonomy guardrail', () => {
     });
   });
 
+  it('gives no skill when those of the claw and of its identity have nothing in common', async () => {
+    mockSoulsGetById.mockResolvedValue(makeSoul({ skillAccess: { allowed: ['a'], blocked: [] } }));
+    const check = vi.fn().mockResolvedValue({ type: 'allow' });
+    await probeGuard(makeConfig({ soulId: 'soul-1', skills: ['b'] }), check, [
+      { name: 'x', arguments: '{}' },
+    ]);
+    // Empty would mean all of them.
+    expect(check.mock.calls[0]![0].context.skillAccessAllowed).toEqual(['(none)']);
+  });
+
   it('passes a guardrail that approves when the gate allows', async () => {
     const check = vi.fn().mockResolvedValue({ type: 'allow' });
     const config = makeConfig({

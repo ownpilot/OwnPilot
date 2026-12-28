@@ -124,6 +124,7 @@ function setupRepo(config: ClawConfig) {
     saveSession: vi.fn().mockResolvedValue(undefined),
     saveHistory: vi.fn().mockResolvedValue(undefined),
     getCostSince: vi.fn().mockResolvedValue(0),
+    saveCancelled: vi.fn().mockResolvedValue(undefined),
     saveEscalationHistory: vi.fn().mockResolvedValue(undefined),
     appendToInbox: vi.fn().mockResolvedValue(undefined),
     deleteSession: vi.fn().mockResolvedValue(undefined),
@@ -641,6 +642,18 @@ describe('ClawManager', () => {
       await manager.startClaw('claw-1', 'user-1');
       const result = await manager.steerClaw('claw-1', 'user-1', '   ');
       expect(result).toBe(false);
+    });
+
+    it('counts what a cancelled cycle has cost', async () => {
+      const repo = setupRepo(makeConfig({ mode: 'continuous' }));
+      let finish: (result: ClawCycleResult) => void = () => {};
+      mockRunCycle.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+      await manager.startClaw('claw-1', 'user-1');
+      await vi.advanceTimersByTimeAsync(15_000);
+      await manager.steerClaw('claw-1', 'user-1', 'something else');
+      finish(makeCycleResult({ success: false, costUsd: 0.5 }));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(repo.saveCancelled).toHaveBeenCalledWith('claw-1', 1, 0.5);
     });
 
     it('aborts the in-flight cycle when steering during a cycle', async () => {

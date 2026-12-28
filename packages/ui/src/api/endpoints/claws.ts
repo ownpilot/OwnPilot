@@ -175,7 +175,7 @@ export interface ClawHistoryEntry {
   id: string;
   clawId: string;
   cycleNumber: number;
-  entryType: 'cycle' | 'escalation';
+  entryType: 'cycle' | 'escalation' | 'cancelled';
   success: boolean;
   toolCalls: ClawToolCall[];
   outputMessage: string;

@@ -24,6 +24,8 @@ import { toolBaseName } from '../permission/tool-calls.js';
 
 const log = getLog('ClawService');
 
+const MAX_BUDGET_USD = 10_000;
+
 /**
  * Validate user-provided claw limits/intervals before they reach the runtime.
  * Catches values that would make a claw unrunnable (zero/negative caps),
@@ -49,9 +51,9 @@ function validateClawLimitsAndMode(input: CreateClawInput | UpdateClawInput): vo
     }
     for (const field of ['totalBudgetUsd', 'dailyBudgetUsd', 'monthlyBudgetUsd'] as const) {
       const value = limits[field];
-      if (value !== undefined && value !== null && !(Number.isFinite(value) && value >= 0)) {
+      if (value !== undefined && value !== null && !(value >= 0 && value <= MAX_BUDGET_USD)) {
         throw new Error(
-          `Invalid limits.${field}: must be a non-negative finite number (got ${value})`
+          `Invalid limits.${field}: must be a number between 0 and ${MAX_BUDGET_USD} (got ${value})`
         );
       }
     }

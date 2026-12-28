@@ -502,6 +502,12 @@ describe('evaluateAutonomyPolicy (pure)', () => {
   });
 
   it('denies claw_spawn_subclaw when allowSubclaws is false', () => {
+    for (const tool of ['create_claw', 'update_claw', 'apply_claw_fixes']) {
+      // They would make, or change, a claw without the limits of the caller.
+      expect(evaluateAutonomyPolicy(tool, {}, policy({ allowSelfModify: false })).type).toBe(
+        'deny'
+      );
+    }
     const d = evaluateAutonomyPolicy('claw_spawn_subclaw', {}, policy({ allowSubclaws: false }));
     expect(d.type).toBe('deny');
   });

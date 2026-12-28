@@ -14,9 +14,30 @@ const META_TOOLS = new Set<string>(AI_META_TOOL_NAMES);
 /** Tools that send or destroy mail. */
 const MAIL_TOOLS = new Set(['send_email', 'reply_email', 'delete_email']);
 
+/**
+ * They make something that does not know the limits of this identity: code that calls tools
+ * itself, or a claw without the identity. (`claw_spawn_subclaw` hands it on.)
+ */
+const LEAVES_LIMITS = new Set([
+  'claw_execute',
+  'claw_create_tool',
+  'create_tool',
+  'update_custom_tool',
+  'create_claw',
+  'update_claw',
+  'apply_claw_fixes',
+]);
+
 const RUNS_CODE = new Set([
   'compile_code',
   'package_manager',
+  'npm_install',
+  'run_cli_tool',
+  'install_cli_tool',
+  'run_coding_task',
+  'create_tool',
+  'update_custom_tool',
+  'skill_install',
   'claw_execute',
   'claw_run_script',
   'claw_create_tool',
@@ -75,6 +96,14 @@ export async function soulForbids(
   const asks = names.find((name) => matches(name, requiresApproval));
   if (asks) {
     return `Tool '${asks}' requires approval and cannot be auto-approved in an unattended run`;
+  }
+  const escape = names.find(
+    (name) =>
+      LEAVES_LIMITS.has(toolBaseName(name)) &&
+      !allowedActions.some((action) => toolBaseName(action) === toolBaseName(name))
+  );
+  if (escape && allowedActions.length + blockedActions.length + requiresApproval.length > 0) {
+    return `Tool '${escape}' could do what this soul may not; it must be listed in allowedActions`;
   }
   // Mail cannot be taken back and leaves the machine.
   const mail = names.find(

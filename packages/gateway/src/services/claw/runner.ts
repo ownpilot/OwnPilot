@@ -77,6 +77,13 @@ const OWN_TOOLS: ReadonlySet<string> = new Set([
  */
 const MAX_CLAW_FILE_PROMPT_CHARS = 32_000;
 
+/** An empty list allows all, so when two lists have nothing in common one with no real id says it. */
+function bothAllow(a: string[] = [], b: string[] = []): string[] | undefined {
+  if (!a.length || !b.length) return a.length ? a : b.length ? b : undefined;
+  const common = a.filter((id) => b.includes(id));
+  return common.length ? common : ['(none)'];
+}
+
 /** Read a .claw/ file from workspace, return (size-capped) content or null */
 function readClawFile(workspaceId: string | undefined, filename: string): string | null {
   if (!workspaceId) return null;
@@ -620,9 +627,7 @@ That is who you are. What you have to do now is the mission below. Stay in chara
     const allowedTools = this.config.allowedTools?.length
       ? resolveToolFilter(this.config.allowedTools, this.config.skills, this.config.id)
       : undefined;
-    const skillAccessAllowed = this.config.skills?.length
-      ? this.config.skills
-      : this.soul?.skillAccess?.allowed;
+    const skillAccessAllowed = bothAllow(this.config.skills, this.soul?.skillAccess?.allowed);
     const endedReason = 'Claw cycle has already ended (cancelled or timed out)';
 
     const refuse = (tool: string, args: Record<string, unknown>, reason = 'not allowed') => {
