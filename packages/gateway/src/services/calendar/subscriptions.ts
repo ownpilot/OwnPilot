@@ -70,8 +70,14 @@ function readAddress(value: unknown): string {
   return address;
 }
 
+interface Calendar {
+  events: IcsEvent[];
+  complete: boolean;
+  from: Date;
+}
+
 /** Reads the calendar. No error says the address, because errors are logged and shown. */
-async function load(address: string, now: Date): Promise<{ from: Date; events: IcsEvent[] }> {
+async function load(address: string, now: Date): Promise<Calendar> {
   let body: string;
   try {
     body = (await download(address, MAX_BYTES)).data.toString('utf8');
@@ -88,7 +94,7 @@ async function load(address: string, now: Date): Promise<{ from: Date; events: I
   }
   const from = new Date(now.getTime() - PAST_MS);
   try {
-    return { from, events: readIcs(body, from, new Date(now.getTime() + FUTURE_MS)) };
+    return { from, ...readIcs(body, from, new Date(now.getTime() + FUTURE_MS)) };
   } catch (error) {
     log.warn('Could not read a calendar', { error: getErrorMessage(error) });
     throw new SubscriptionError(
@@ -99,13 +105,14 @@ async function load(address: string, now: Date): Promise<{ from: Date; events: I
 
 async function store(
   entry: ConfigEntry,
-  { from, events }: { from: Date; events: IcsEvent[] },
+  { from, events, complete }: Calendar,
   now: Date
 ): Promise<boolean> {
   const source = sourceOf(entry.id);
   const changes = await new CalendarRepository(LOCAL_OWNER_ID).replaceSubscribed(
     source,
-    from,
+    // What could not be read is not gone.
+    complete ? from : undefined,
     events.map(({ key, ...event }) => ({
       ...event,
       // The same id at every sync, so that a reminder is not sent again.
@@ -115,7 +122,11 @@ async function store(
       reminderMinutes: reminderOf(entry),
     }))
   );
-  await setState(entry.id, { at: now.getTime(), events: events.length });
+  await setState(entry.id, {
+    at: now.getTime(),
+    events: events.length,
+    error: complete ? undefined : 'It has too many repeating events. Some may be missing or old.',
+  });
   return changes > 0;
 }
 

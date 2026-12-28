@@ -53,8 +53,15 @@ function isDeclined(event: VEvent, owner: string): boolean {
   });
 }
 
-/** Throws when the text is not a whole calendar. */
-export function readIcs(body: string, from: Date, to: Date): IcsEvent[] {
+/**
+ * Throws when the text is not a whole calendar. `complete` is false when there was
+ * no time for all repeating events: one that is missing then is not gone.
+ */
+export function readIcs(
+  body: string,
+  from: Date,
+  to: Date
+): { events: IcsEvent[]; complete: boolean } {
   // A page to log in, or half a file, must not look like an empty calendar.
   if (!/^\s*BEGIN:VCALENDAR/i.test(body) || !/END:VCALENDAR\s*$/i.test(body)) {
     throw new Error('Not a calendar');
@@ -62,23 +69,28 @@ export function readIcs(body: string, from: Date, to: Date): IcsEvent[] {
   const owner = (/^X-WR-CALNAME:(.*)$/im.exec(body)?.[1] ?? '').trim().toLowerCase();
 
   let repeatingMs = 0;
+  let complete = true;
   const found = new Map<string, IcsEvent>();
   for (const component of Object.values(ical.sync.parseICS(body))) {
     if (component?.type !== 'VEVENT' || !component.start) continue;
+    if (component.rrule && repeatingMs > MAX_REPEATING_MS) {
+      complete = false;
+      continue;
+    }
     let instances;
+    const started = Date.now();
     try {
-      if (component.rrule) {
-        if (STRANGE_RULE.test(component.rrule.toString())) throw new Error('Repeats too often');
-        if (repeatingMs > MAX_REPEATING_MS) throw new Error('Too many repeating events');
+      if (component.rrule && STRANGE_RULE.test(component.rrule.toString())) {
+        throw new Error('Repeats too often');
       }
-      const started = Date.now();
       instances = ical.expandRecurringEvent(component, { from, to, expandOngoing: true });
-      if (component.rrule) repeatingMs += Date.now() - started;
       if (instances.length > MAX_REPEATS) throw new Error('Repeats too often');
     } catch (error) {
       // Anybody can send an invitation: a strange one must not stop the calendar.
       log.warn('Left out an event', { error: getErrorMessage(error) });
       continue;
+    } finally {
+      if (component.rrule) repeatingMs += Date.now() - started;
     }
     for (const { start, end, isFullDay, isRecurring, event } of instances) {
       if (text(event.status, 20) === 'CANCELLED' || isDeclined(event, owner)) continue;
@@ -99,5 +111,5 @@ export function readIcs(body: string, from: Date, to: Date): IcsEvent[] {
       if (found.size > MAX_EVENTS) throw new Error('Too many events');
     }
   }
-  return [...found.values()];
+  return { events: [...found.values()], complete };
 }

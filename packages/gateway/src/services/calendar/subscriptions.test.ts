@@ -50,6 +50,9 @@ vi.mock('../../utils/download.js', () => ({ download: h.download }));
 vi.mock('../../ws/server.js', () => ({ wsGateway: { broadcast: h.broadcast } }));
 vi.mock('../log.js', () => ({ getLog: () => ({ warn: h.warn, info: vi.fn() }) }));
 
+vi.mock('./ics.js', { spy: true });
+
+import * as reader from './ics.js';
 import { listSubscriptions, subscribe, syncCalendars, unsubscribe } from './subscriptions.js';
 
 const SECRET = 'https://calendar.google.com/calendar/ical/me/private-abc123/basic.ics';
@@ -141,6 +144,14 @@ describe('calendar subscriptions', () => {
     answer(ics());
     await syncCalendars({ now: later(60) });
     expect(listSubscriptions()[0]!.error).toBeUndefined();
+  });
+
+  it('removes nothing, and says so, when not all could be read', async () => {
+    h.entries = [entry('c1')];
+    vi.mocked(reader.readIcs).mockReturnValueOnce({ events: [], complete: false });
+    await syncCalendars({ now: NOW });
+    expect(h.replace).toHaveBeenCalledWith('ical:c1', undefined, []);
+    expect(listSubscriptions()[0]!.error).toContain('too many repeating events');
   });
 
   it('reads a calendar every 15 minutes, also when the gateway starts often', async () => {

@@ -305,9 +305,14 @@ export class CalendarRepository extends BaseRepository {
 
   /**
    * Makes the copy of a subscribed calendar equal to `events`. What is older than
-   * `from` stays, because the events do not reach further back. Returns how many rows changed.
+   * `from` stays, because the events do not reach further back. Without `from`, nothing is
+   * removed. Returns how many rows changed.
    */
-  async replaceSubscribed(source: string, from: Date, events: SubscribedEvent[]): Promise<number> {
+  async replaceSubscribed(
+    source: string,
+    from: Date | undefined,
+    events: SubscribedEvent[]
+  ): Promise<number> {
     return this.transaction(async () => {
       const written = await this.execute(
         `INSERT INTO calendar_events (id, user_id, title, description, location, start_time, end_time,
@@ -329,6 +334,7 @@ export class CalendarRepository extends BaseRepository {
              EXCLUDED.reminder_minutes, EXCLUDED.category)`,
         [this.userId, source, JSON.stringify(events)]
       );
+      if (!from) return written.changes;
       const removed = await this.execute(
         `DELETE FROM calendar_events
          WHERE user_id = $1 AND external_source = $2 AND start_time >= $3 AND NOT (id = ANY($4::text[]))`,

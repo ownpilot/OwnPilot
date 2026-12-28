@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readIcs } from './ics.js';
 
 const ORIGINAL_TZ = process.env.TZ;
@@ -63,7 +63,7 @@ const trip = lines(
   'SUMMARY:Trip\\, by train'
 );
 
-const read = (...events: string[]) => readIcs(calendar(...events), FROM, TO);
+const read = (...events: string[]) => readIcs(calendar(...events), FROM, TO).events;
 
 describe('readIcs', () => {
   afterEach(() => {
@@ -142,6 +142,25 @@ describe('readIcs', () => {
       trip
     ).map((e) => e.title);
     expect(titles).toEqual(['Trip, by train']);
+  });
+
+  it('says when there was no time for all repeating events, and keeps the single ones', () => {
+    let now = 0;
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => (now += 1500));
+    try {
+      const again = (uid: string) => weekly.replace('weekly@', `${uid}@`);
+      const { events, complete } = readIcs(
+        calendar(again('a'), again('b'), again('c'), trip),
+        FROM,
+        TO
+      );
+      expect(complete).toBe(false);
+      const uids = new Set(events.map((e) => e.key.split('@')[0]));
+      expect([...uids]).toEqual(['a', 'b', 'trip']);
+    } finally {
+      clock.mockRestore();
+    }
+    expect(readIcs(calendar(weekly, trip), FROM, TO).complete).toBe(true);
   });
 
   it('makes one line without hidden characters of a title', () => {
