@@ -908,14 +908,15 @@ describe('ConfigServicesRepository', () => {
         return [makeEntryRow({ id: insertParams[0] as string })];
       });
 
-      await repo.createEntry('openai', { data: { api_key: 'key', url: 'http://example.com' } });
+      await repo.createEntry('openai', { data: { api_key: 'a-key', url: 'http://example.com' } });
 
       const params = mockAdapter.execute.mock.calls[0]![1] as unknown[];
       // Data is stored as an encrypted envelope, never as plaintext JSON
       const stored = JSON.parse(params[3] as string) as EncryptedJsonEnvelope;
-      expect(params[3]).not.toContain('key');
+      // Not a word that base64 can spell by chance
+      expect(params[3]).not.toContain('a-key');
       expect(isEncryptedEnvelope(stored)).toBe(true);
-      expect(decryptJsonData(stored)).toEqual({ api_key: 'key', url: 'http://example.com' });
+      expect(decryptJsonData(stored)).toEqual({ api_key: 'a-key', url: 'http://example.com' });
     });
   });
 

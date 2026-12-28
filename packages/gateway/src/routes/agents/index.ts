@@ -32,7 +32,7 @@ import {
 } from '../../config/defaults.js';
 
 // Internal imports from split modules
-import { safeStringArray } from '../../tools/agent-tool-registry.js';
+import { safeStringArray } from '../../tools/registry/utils.js';
 import {
   resolveToolGroups,
   resolveRecordTools,

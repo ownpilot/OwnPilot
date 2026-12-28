@@ -32,7 +32,7 @@ import {
   LOCAL_OWNER_ID,
 } from '../../config/defaults.js';
 import { getLog } from '../log.js';
-import { safeStringArray } from '../../tools/agent-tool-registry.js';
+import { safeStringArray } from '../../tools/registry/utils.js';
 
 const log = getLog('AgentCache');
 

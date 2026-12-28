@@ -13,6 +13,11 @@ vi.mock('../../services/claw/service.js', () => ({
   getClawService: mockGetClawService,
 }));
 
+vi.mock('@ownpilot/core/services/claw', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@ownpilot/core/services/claw')>()),
+  getClawService: mockGetClawService,
+}));
+
 vi.mock('../../services/claw/manager.js', () => ({
   getClawManager: mockGetClawManager,
 }));

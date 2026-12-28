@@ -8,7 +8,7 @@
 
 import type { ToolDefinition } from '@ownpilot/core/tools';
 import { getErrorMessage } from '@ownpilot/core/services';
-import { getClawService } from '../../services/claw/service.js';
+import { getClawService } from '@ownpilot/core/services/claw';
 
 // =============================================================================
 // Tool Definitions
