@@ -36,6 +36,7 @@ const {
     delete: vi.fn(),
   };
   const mockCalendarRepo = {
+    whyReadOnly: vi.fn(),
     create: vi.fn(),
     list: vi.fn(),
     update: vi.fn(),
@@ -374,6 +375,17 @@ describe('executePersonalDataTool', () => {
 
       expect(result.success).toBe(true);
       expect((result.result as Record<string, unknown>).message).toContain('2 event(s)');
+    });
+
+    it('does not change or delete an event of a connected calendar', async () => {
+      mockCalendarRepo.whyReadOnly.mockResolvedValue('It comes from "Google"');
+      for (const tool of ['update_calendar_event', 'delete_calendar_event']) {
+        const result = await executePersonalDataTool(tool, { eventId: 'e-1', title: 'New' });
+        expect(result).toEqual({ success: false, error: 'It comes from "Google"' });
+      }
+      mockCalendarRepo.whyReadOnly.mockResolvedValue(undefined);
+      expect(mockCalendarRepo.update).not.toHaveBeenCalled();
+      expect(mockCalendarRepo.delete).not.toHaveBeenCalled();
     });
 
     it('delete_calendar_event: should delete event', async () => {

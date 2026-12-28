@@ -169,6 +169,35 @@ export const KNOWN_CONFIG_SERVICES: CreateConfigServiceInput[] = [
   },
 
   // ---------------------------------------------------------------------------
+  // Calendars of other services (services/calendar/subscriptions.ts)
+  // ---------------------------------------------------------------------------
+  {
+    name: 'calendar_subscription',
+    displayName: 'Subscribed Calendar',
+    category: 'calendar',
+    description: 'Shows the events of Google Calendar and others here. The Calendar page adds one.',
+    docsUrl: 'https://support.google.com/calendar/answer/37648',
+    multiEntry: true,
+    configSchema: [
+      {
+        name: 'url',
+        label: 'Secret Address in iCal Format',
+        type: 'secret',
+        required: true,
+        description: 'Whoever has this address can read the calendar',
+        order: 0,
+      },
+      {
+        name: 'reminder_minutes',
+        label: 'Reminder (minutes before)',
+        type: 'number',
+        description: 'Leave it empty for no reminders',
+        order: 1,
+      },
+    ],
+  },
+
+  // ---------------------------------------------------------------------------
   // Media (TTS / STT)
   // ---------------------------------------------------------------------------
   {

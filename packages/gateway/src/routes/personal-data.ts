@@ -38,6 +38,7 @@ import {
   notFoundError,
 } from './helpers.js';
 import {
+  readBody,
   validateBody,
   createTaskSchema,
   updateTaskSchema,
@@ -49,8 +50,16 @@ import {
   updateContactSchema,
   createCalendarEventSchema,
   updateCalendarEventSchema,
+  subscribeCalendarSchema,
 } from '../middleware/validation.js';
 import { MAX_DAYS_LOOKBACK, MAX_PAGINATION_OFFSET } from '../config/defaults.js';
+import {
+  listSubscriptions,
+  subscribe,
+  SubscriptionError,
+  syncCalendars,
+  unsubscribe,
+} from '../services/calendar/subscriptions.js';
 import { periodRange } from '../services/expenses.js';
 import { wsGateway } from '../ws/server.js';
 import type { ServerEvents } from '../ws/types.js';
@@ -489,6 +498,29 @@ calendarRoutes.get('/categories', async (c) => {
   return apiResponse(c, categories);
 });
 
+calendarRoutes.get('/subscriptions', (c) => apiResponse(c, listSubscriptions()));
+
+calendarRoutes.post('/subscriptions', async (c) => {
+  const input = await readBody(c, subscribeCalendarSchema);
+  try {
+    return apiResponse(c, await subscribe(input), 201);
+  } catch (error) {
+    if (!(error instanceof SubscriptionError)) throw error;
+    return apiError(c, { code: ERROR_CODES.VALIDATION_ERROR, message: error.message }, 400);
+  }
+});
+
+calendarRoutes.post('/subscriptions/sync', async (c) => {
+  await syncCalendars({ all: true });
+  return apiResponse(c, listSubscriptions());
+});
+
+calendarRoutes.delete('/subscriptions/:id', async (c) => {
+  const id = c.req.param('id');
+  if (!(await unsubscribe(id))) return notFoundError(c, 'Calendar', id);
+  return apiResponse(c, { deleted: true });
+});
+
 calendarRoutes.get('/:id', async (c) => {
   const repo = new CalendarRepository(LOCAL_OWNER_ID);
   const event = await repo.get(c.req.param('id'));
@@ -557,6 +589,8 @@ calendarRoutes.patch('/:id', async (c) => {
   }
 
   const repo = new CalendarRepository(LOCAL_OWNER_ID);
+  const readOnly = await repo.whyReadOnly(c.req.param('id'));
+  if (readOnly) return apiError(c, { code: ERROR_CODES.PROTECTED, message: readOnly }, 409);
   const event = await repo.update(c.req.param('id'), updateInput);
   if (!event) {
     return notFoundError(c, 'Event', c.req.param('id'));
@@ -568,6 +602,8 @@ calendarRoutes.patch('/:id', async (c) => {
 calendarRoutes.delete('/:id', async (c) => {
   const repo = new CalendarRepository(LOCAL_OWNER_ID);
   const id = c.req.param('id');
+  const readOnly = await repo.whyReadOnly(id);
+  if (readOnly) return apiError(c, { code: ERROR_CODES.PROTECTED, message: readOnly }, 409);
   const deleted = await repo.delete(id);
   if (!deleted) {
     return notFoundError(c, 'Event', c.req.param('id'));

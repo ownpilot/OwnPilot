@@ -10,6 +10,7 @@ import type {
   BookmarkItem,
   Contact,
   CalendarEvent,
+  CalendarSubscription,
   Goal,
   GoalStep,
   Memory,
@@ -138,6 +139,12 @@ export const calendarApi = {
   update: async (id: string, body: Record<string, unknown>) =>
     toCalendarEvent(await apiClient.patch<StoredEvent>(`/calendar/${id}`, body)),
   delete: (id: string) => apiClient.delete<void>(`/calendar/${id}`),
+  subscriptions: () => apiClient.get<CalendarSubscription[]>('/calendar/subscriptions'),
+  subscribe: (body: { url: string; name: string; reminderMinutes?: number }) =>
+    apiClient.post<CalendarSubscription>('/calendar/subscriptions', body),
+  syncSubscriptions: () =>
+    apiClient.post<CalendarSubscription[]>('/calendar/subscriptions/sync', {}),
+  unsubscribe: (id: string) => apiClient.delete<void>(`/calendar/subscriptions/${id}`),
 };
 
 // ---- Goals ----

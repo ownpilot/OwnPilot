@@ -491,6 +491,8 @@ async function handleCalendarTool(
         category?: string;
         reminder?: number;
       };
+      const readOnly = await repo.whyReadOnly(eventId);
+      if (readOnly) return { success: false, error: readOnly };
       const updated = await repo.update(eventId, {
         ...updates,
         // Pass the times through as given, like add_calendar_event: start_time
@@ -516,6 +518,8 @@ async function handleCalendarTool(
     }
 
     case 'delete_calendar_event': {
+      const readOnly = await repo.whyReadOnly(params.eventId as string);
+      if (readOnly) return { success: false, error: readOnly };
       const deleted = await repo.delete(params.eventId as string);
       if (!deleted) {
         return {

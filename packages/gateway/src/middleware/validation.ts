@@ -61,6 +61,7 @@ export {
   updateContactSchema,
   createCalendarEventSchema,
   updateCalendarEventSchema,
+  subscribeCalendarSchema,
 } from './schemas/productivity.js';
 
 export {

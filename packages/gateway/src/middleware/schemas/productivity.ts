@@ -292,6 +292,12 @@ export const createCalendarEventSchema = z
   })
   .passthrough();
 
+export const subscribeCalendarSchema = z.object({
+  url: z.string().min(1).max(2000),
+  name: z.string().trim().min(1).max(100),
+  reminderMinutes: z.number().int().min(0).max(43_200).optional(),
+});
+
 export const updateCalendarEventSchema = z
   .object({
     title: z.string().min(1).max(500).optional(),

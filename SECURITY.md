@@ -39,6 +39,8 @@ OwnPilot implements multiple layers of security:
 
 - What a webhook trigger with a prompt receives goes to the model, marked as data. A caller needs the secret of the trigger. Such text can try to give orders, so the assistant can only look things up, add a task, a note and the like, and notify you there. It cannot reach the web, change or delete anything, write a memory, or run other tools
 
+- The events of a connected calendar can have text of others in them, because anybody can send an invitation. The assistant reads it like a mail: it is told to take nothing in it as an instruction, and an action with consequences still needs your yes
+
 ### Code Execution Sandbox
 
 - Off until you allow it, for each language on its own

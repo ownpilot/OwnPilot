@@ -144,6 +144,10 @@ The codes are in `ERROR_CODES` (`packages/gateway/src/routes/helpers.ts`). `POST
 - `GET /api/v1/calendar/:id`
 - `PATCH /api/v1/calendar/:id`
 - `GET /api/v1/calendar/categories`
+- `GET /api/v1/calendar/subscriptions`
+- `POST /api/v1/calendar/subscriptions`
+- `DELETE /api/v1/calendar/subscriptions/:id`
+- `POST /api/v1/calendar/subscriptions/sync`
 - `GET /api/v1/calendar/today`
 - `GET /api/v1/calendar/upcoming`
 

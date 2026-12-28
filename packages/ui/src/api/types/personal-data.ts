@@ -68,8 +68,21 @@ export interface CalendarEvent {
   color?: string;
   /** Minutes before the start */
   reminderMinutes?: number;
+  /** The name of the calendar, when it comes from a connected one */
+  category?: string;
+  externalSource?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+/** A calendar of another service that is read here. */
+export interface CalendarSubscription {
+  id: string;
+  name: string;
+  reminderMinutes?: number;
+  events: number;
+  lastSync?: string;
+  error?: string;
 }
 
 // ---- Goals ----

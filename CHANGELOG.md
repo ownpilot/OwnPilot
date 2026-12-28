@@ -46,6 +46,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Your Google Calendar is in OwnPilot.** On the Calendar page, choose **Connect Google** and enter the secret iCal address of the calendar. Its events are read every 15 minutes, with a reminder if you want one, and the assistant, the briefing and Pulse know them. Calendars of Outlook, Apple and others with an iCal address work as well. They are only read: change an event where it comes from.
+- An event that takes several days is in the calendar, the briefing and the answers of the assistant on each of them, not only on the first.
 - A schedule trigger can run once at a time that you choose, in the form or by the chat: "tomorrow at three, look up the weather and tell me". It is switched off afterwards.
 - The answer to a scheduled prompt can come to you as a message, with **Send me the answer** in the form of the trigger. New triggers have it on. Triggers that you have already stay as they are: open one and switch it on if you want its answers.
 

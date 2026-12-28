@@ -79,6 +79,7 @@ import { installLLMRouter } from './services/llm/router.js';
 import { createLogService } from './services/log-service.js';
 import { mcpClientService } from './services/mcp/client.js';
 import { startMemoryRetention } from './services/memory/retention.js';
+import { startCalendarSync } from './services/calendar/subscriptions.js';
 import { getMemoryService } from './services/memory-service.js';
 import { createMessageBus } from './services/message-bus.js';
 import { getPulseMetricsServiceForRegistry } from './services/metric/pulse.js';
@@ -387,6 +388,8 @@ async function startAutomation(
   void optional('Claw manager', () => getClawService().start());
 
   await optional('Memory retention', () => startMemoryRetention(OWNER));
+
+  await optional('Calendar sync', startCalendarSync);
 
   await optional('Copying plans into workflows', () => copyPlans(OWNER));
 }

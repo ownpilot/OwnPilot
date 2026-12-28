@@ -58,6 +58,7 @@ const mockNotesRepo = {
 };
 
 const mockCalendarRepo = {
+  whyReadOnly: vi.fn(),
   list: vi.fn(async () => []),
   get: vi.fn(),
   create: vi.fn(),
@@ -655,6 +656,35 @@ describe('Personal Data Routes', () => {
   // ========================================================================
 
   describe('Calendar', () => {
+    it('does not change or delete an event of a connected calendar', async () => {
+      mockCalendarRepo.whyReadOnly.mockResolvedValue('It comes from "Google"');
+      for (const method of ['PATCH', 'DELETE']) {
+        const res = await app.request('/pd/calendar/e1', {
+          method,
+          headers: { 'Content-Type': 'application/json' },
+          body: method === 'PATCH' ? JSON.stringify({ title: 'New' }) : undefined,
+        });
+        expect(res.status).toBe(409);
+        expect((await res.json()).error.message).toContain('Google');
+      }
+      expect(mockCalendarRepo.update).not.toHaveBeenCalled();
+      expect(mockCalendarRepo.delete).not.toHaveBeenCalled();
+      mockCalendarRepo.whyReadOnly.mockResolvedValue(undefined);
+    });
+
+    it('answers with 400 and the reason when a calendar cannot be connected', async () => {
+      const post = (body: unknown) =>
+        app.request('/pd/calendar/subscriptions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+      const res = await post({ url: 'http://example.com/a.ics', name: 'A' });
+      expect(res.status).toBe(400);
+      expect((await res.json()).error.message).toContain('https://');
+      expect((await post({ url: 'https://example.com/a.ics' })).status).toBe(400);
+    });
+
     it('GET /calendar - returns event list', async () => {
       mockCalendarRepo.list.mockResolvedValue([{ id: 'e1', title: 'Meeting' }]);
 

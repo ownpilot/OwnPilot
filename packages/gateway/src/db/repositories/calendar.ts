@@ -154,6 +154,15 @@ function toRangeBound(value: string | Date): string {
   return value instanceof Date ? toLocalWallClock(value) : value;
 }
 
+/** `external_source` of an event that is a copy of one in a subscribed calendar starts with this. */
+export const SUBSCRIPTION_SOURCE = 'ical:';
+
+/** An event of a subscribed calendar. Its id has to be the same at every sync. */
+export type SubscribedEvent = Pick<
+  CreateEventInput,
+  'title' | 'description' | 'location' | 'allDay' | 'reminderMinutes' | 'category' | 'externalId'
+> & { id: string; startTime: string; endTime?: string };
+
 /** The hour from which a reminder of a whole day counts. */
 export const ALL_DAY_REMINDER_HOUR = 9;
 const ALL_DAY_START = `CASE WHEN all_day THEN INTERVAL '${ALL_DAY_REMINDER_HOUR} hours' ELSE INTERVAL '0' END`;
@@ -276,13 +285,66 @@ export class CalendarRepository extends BaseRepository {
     return result.changes > 0;
   }
 
+  /** Why the event cannot be changed here, or undefined when it can. */
+  async whyReadOnly(id: string): Promise<string | undefined> {
+    const event = await this.get(id);
+    if (!event?.externalSource?.startsWith(SUBSCRIPTION_SOURCE)) return undefined;
+    return `"${event.title}" comes from the calendar "${event.category}", which can only be read here. Change it in that calendar.`;
+  }
+
+  /**
+   * Makes the copy of a subscribed calendar equal to `events`. What is older than
+   * `from` stays, because the events do not reach further back. Returns how many rows changed.
+   */
+  async replaceSubscribed(source: string, from: Date, events: SubscribedEvent[]): Promise<number> {
+    return this.transaction(async () => {
+      const written = await this.execute(
+        `INSERT INTO calendar_events (id, user_id, title, description, location, start_time, end_time,
+          all_day, reminder_minutes, category, external_id, external_source)
+         SELECT e.id, $1, e.title, e.description, e.location, e."startTime", e."endTime",
+           e."allDay", e."reminderMinutes", e.category, e."externalId", $2
+         FROM jsonb_to_recordset($3::jsonb) AS e(id text, title text, description text,
+           location text, "startTime" timestamp, "endTime" timestamp, "allDay" boolean,
+           "reminderMinutes" integer, category text, "externalId" text)
+         ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, description = EXCLUDED.description,
+           location = EXCLUDED.location, start_time = EXCLUDED.start_time, end_time = EXCLUDED.end_time,
+           all_day = EXCLUDED.all_day, reminder_minutes = EXCLUDED.reminder_minutes,
+           category = EXCLUDED.category, updated_at = NOW()
+         WHERE (calendar_events.title, calendar_events.description, calendar_events.location,
+             calendar_events.start_time, calendar_events.end_time, calendar_events.all_day,
+             calendar_events.reminder_minutes, calendar_events.category)
+           IS DISTINCT FROM (EXCLUDED.title, EXCLUDED.description, EXCLUDED.location,
+             EXCLUDED.start_time, EXCLUDED.end_time, EXCLUDED.all_day,
+             EXCLUDED.reminder_minutes, EXCLUDED.category)`,
+        [this.userId, source, JSON.stringify(events)]
+      );
+      const removed = await this.execute(
+        `DELETE FROM calendar_events
+         WHERE user_id = $1 AND external_source = $2 AND start_time >= $3 AND NOT (id = ANY($4::text[]))`,
+        [this.userId, source, toLocalWallClock(from), events.map(({ id }) => id)]
+      );
+      return written.changes + removed.changes;
+    });
+  }
+
+  /** Removes the copies of the calendars that are not subscribed any more. */
+  async deleteSubscribedExcept(sources: string[]): Promise<number> {
+    const { changes } = await this.execute(
+      `DELETE FROM calendar_events
+       WHERE user_id = $1 AND external_source LIKE $2 AND NOT (external_source = ANY($3::text[]))`,
+      [this.userId, `${SUBSCRIPTION_SOURCE}%`, sources]
+    );
+    return changes;
+  }
+
   async list(query: EventQuery = {}): Promise<CalendarEvent[]> {
     let sql = `SELECT * FROM calendar_events WHERE user_id = $1`;
     const params: unknown[] = [this.userId];
     let paramIndex = 2;
 
     if (query.startAfter) {
-      sql += ` AND start_time >= $${paramIndex++}`;
+      // One that started before and still goes on, such as a holiday, counts as well.
+      sql += ` AND (start_time >= $${paramIndex} OR end_time > $${paramIndex++})`;
       params.push(toRangeBound(query.startAfter));
     }
 

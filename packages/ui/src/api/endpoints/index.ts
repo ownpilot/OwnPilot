@@ -149,6 +149,7 @@ export type {
   BookmarkItem,
   Contact,
   CalendarEvent,
+  CalendarSubscription,
   Goal,
   GoalStep,
   Memory,

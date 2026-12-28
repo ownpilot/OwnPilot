@@ -8,14 +8,16 @@ import {
   MapPin,
   RefreshCw,
   AlertTriangle,
+  Link,
 } from '../components/icons';
 import { useDialog } from '../components/ConfirmDialog';
 import { useToast } from '../components/ToastProvider';
 import { useModalClose, useDebouncedCallback } from '../hooks';
 import { SkeletonCard } from '../components/Skeleton';
 import { EmptyState } from '../components/EmptyState';
+import { CalendarSubscriptionsModal } from '../components/CalendarSubscriptionsModal';
 import { calendarApi } from '../api';
-import type { CalendarEvent } from '../api';
+import type { CalendarEvent, CalendarSubscription } from '../api';
 import { localDayString } from '../utils/formatters';
 
 const colorOptions = [
@@ -42,6 +44,8 @@ export function CalendarPage() {
   const [selectedDate, setSelectedDate] = useState(localToday);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
+  const [subscriptions, setSubscriptions] = useState<CalendarSubscription[]>([]);
+  const [showSubscriptions, setShowSubscriptions] = useState(false);
   const [viewMode, setViewMode] = useState<'day' | 'week' | 'month'>('week');
 
   const fetchEvents = useCallback(async () => {
@@ -69,7 +73,22 @@ export function CalendarPage() {
     fetchEvents();
   }, [fetchEvents]);
 
-  const debouncedRefresh = useDebouncedCallback(() => fetchEvents(), 2000);
+  const fetchSubscriptions = useCallback(async () => {
+    try {
+      setSubscriptions(await calendarApi.subscriptions());
+    } catch {
+      // The events are worth showing without them
+    }
+  }, []);
+
+  useEffect(() => {
+    void fetchSubscriptions();
+  }, [fetchSubscriptions]);
+
+  const debouncedRefresh = useDebouncedCallback(() => {
+    void fetchEvents();
+    void fetchSubscriptions();
+  }, 2000);
 
   useEffect(() => {
     const unsub = subscribe<{ entity: string }>('data:changed', (data) => {
@@ -98,7 +117,10 @@ export function CalendarPage() {
     }
   };
 
-  const todayEvents = events.filter((e) => e.startDate === localToday);
+  const todayEvents = events.filter(
+    (e) => e.startDate === localToday || (e.startDate < localToday && isOnDay(e, localToday))
+  );
+  const broken = subscriptions.filter((s) => s.error);
 
   const upcomingEvents = events.filter((e) => e.startDate > localToday);
 
@@ -133,6 +155,13 @@ export function CalendarPage() {
             ))}
           </div>
           <button
+            onClick={() => setShowSubscriptions(true)}
+            className="flex items-center gap-2 px-4 py-2 border border-border dark:border-dark-border text-text-secondary dark:text-dark-text-secondary hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary rounded-lg transition-colors"
+          >
+            <Link className="w-4 h-4" />
+            {subscriptions.length > 0 ? 'Calendars' : 'Connect Google'}
+          </button>
+          <button
             onClick={() => setShowCreateModal(true)}
             className="flex items-center gap-2 px-4 py-2 bg-primary hover:bg-primary-dark text-white rounded-lg transition-colors"
           >
@@ -141,6 +170,16 @@ export function CalendarPage() {
           </button>
         </div>
       </header>
+
+      {broken.length > 0 && (
+        <button
+          onClick={() => setShowSubscriptions(true)}
+          className="flex items-center gap-2 px-6 py-2 text-sm text-left text-warning bg-warning/10"
+        >
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          Not up to date: {broken.map((s) => s.name).join(', ')}
+        </button>
+      )}
 
       <>
         {/* Date Navigation */}
@@ -202,25 +241,38 @@ export function CalendarPage() {
             />
           ) : (
             <div className="space-y-3">
-              {groupEventsByDate(events).map(([date, dateEvents]) => (
-                <div key={date} className="space-y-2">
-                  <h4 className="text-sm font-medium text-text-secondary dark:text-dark-text-secondary sticky top-0 bg-bg-primary dark:bg-dark-bg-primary py-1">
-                    {formatDateHeader(date)}
-                  </h4>
-                  {dateEvents.map((event) => (
-                    <EventItem
-                      key={event.id}
-                      event={event}
-                      onEdit={() => setEditingEvent(event)}
-                      onDelete={() => handleDelete(event.id)}
-                    />
-                  ))}
-                </div>
-              ))}
+              {groupEventsByDate(events, getViewStartDate(selectedDate, viewMode)).map(
+                ([date, dateEvents]) => (
+                  <div key={date} className="space-y-2">
+                    <h4 className="text-sm font-medium text-text-secondary dark:text-dark-text-secondary sticky top-0 bg-bg-primary dark:bg-dark-bg-primary py-1">
+                      {formatDateHeader(date)}
+                    </h4>
+                    {dateEvents.map((event) => (
+                      <EventItem
+                        key={event.id}
+                        event={event}
+                        onEdit={() => setEditingEvent(event)}
+                        onDelete={() => handleDelete(event.id)}
+                      />
+                    ))}
+                  </div>
+                )
+              )}
             </div>
           )}
         </div>
       </>
+
+      {showSubscriptions && (
+        <CalendarSubscriptionsModal
+          subscriptions={subscriptions}
+          onChange={() => {
+            void fetchSubscriptions();
+            void fetchEvents();
+          }}
+          onClose={() => setShowSubscriptions(false)}
+        />
+      )}
 
       {/* Create/Edit Modal */}
       {(showCreateModal || editingEvent) && (
@@ -260,12 +312,17 @@ interface EventItemProps {
 
 function EventItem({ event, onEdit, onDelete }: EventItemProps) {
   const colorClass = colorOptions.find((c) => c.value === event.color)?.class ?? 'bg-primary';
+  // A copy from a connected calendar is changed there.
+  const isReadOnly = event.externalSource?.startsWith('ical:') === true;
 
   return (
     <div className="flex items-start gap-3 p-4 bg-bg-secondary dark:bg-dark-bg-secondary border border-border dark:border-dark-border rounded-lg hover:border-primary transition-colors">
       <div className={`w-1 h-full min-h-[40px] rounded-full ${colorClass}`} />
 
-      <div className="flex-1 min-w-0 cursor-pointer" onClick={onEdit}>
+      <div
+        className={`flex-1 min-w-0 ${isReadOnly ? '' : 'cursor-pointer'}`}
+        onClick={isReadOnly ? undefined : onEdit}
+      >
         <div className="flex items-center gap-2">
           <span className="font-medium text-text-primary dark:text-dark-text-primary">
             {event.title}
@@ -273,6 +330,14 @@ function EventItem({ event, onEdit, onDelete }: EventItemProps) {
           {event.isAllDay && (
             <span className="px-2 py-0.5 text-xs bg-bg-tertiary dark:bg-dark-bg-tertiary rounded-full text-text-muted dark:text-dark-text-muted">
               All day
+            </span>
+          )}
+          {isReadOnly && (
+            <span
+              className="px-2 py-0.5 text-xs bg-primary/10 text-primary rounded-full"
+              title="Change it in the calendar that it comes from"
+            >
+              {event.category}
             </span>
           )}
         </div>
@@ -300,13 +365,15 @@ function EventItem({ event, onEdit, onDelete }: EventItemProps) {
         </div>
       </div>
 
-      <button
-        onClick={onDelete}
-        className="p-1 text-text-muted dark:text-dark-text-muted hover:text-error transition-colors"
-        aria-label="Delete event"
-      >
-        <Trash2 className="w-4 h-4" />
-      </button>
+      {!isReadOnly && (
+        <button
+          onClick={onDelete}
+          className="p-1 text-text-muted dark:text-dark-text-muted hover:text-error transition-colors"
+          aria-label="Delete event"
+        >
+          <Trash2 className="w-4 h-4" />
+        </button>
+      )}
     </div>
   );
 }
@@ -652,10 +719,17 @@ function formatDateHeader(date: string): string {
   return d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 }
 
-function groupEventsByDate(events: CalendarEvent[]): [string, CalendarEvent[]][] {
+/** Whether an event that started before `day` still goes on then. An end at midnight is the day before. */
+function isOnDay(event: CalendarEvent, day: string): boolean {
+  if (!event.endDate) return false;
+  return event.endDate > day || (event.endDate === day && event.endTime !== '00:00');
+}
+
+/** One that started before the view, such as a holiday, is shown on its first day. */
+function groupEventsByDate(events: CalendarEvent[], firstDay: string): [string, CalendarEvent[]][] {
   const grouped = events.reduce(
     (acc, event) => {
-      const date = event.startDate;
+      const date = event.startDate < firstDay ? firstDay : event.startDate;
       if (!acc[date]) acc[date] = [];
       acc[date].push(event);
       return acc;

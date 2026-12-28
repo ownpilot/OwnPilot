@@ -20,6 +20,8 @@ A task can have a time to remind you, an event a number of minutes before its st
 
 A reminder comes in the web interface and over one channel: the first of Telegram, WhatsApp, Discord, Slack, Matrix, email and SMS that is connected and where you are the owner. So do the notifications of triggers, workflows and the assistant.
 
+**Your Google Calendar** can remind you as well: on the Calendar page, choose **Connect Google** and enter the “Secret address in iCal format” from the settings of that calendar. The iCal address of another calendar works, too. OwnPilot reads the events of the last 30 days and the next year every 15 minutes, and does not write to the calendar. An invitation that you declined is left out when Google names the calendar after your email address, as it does with the main one. Whoever has the address can read the calendar: if it gets out, reset it in Google.
+
 The time is that of the computer where the gateway runs. Docker runs in UTC: set `TZ`, for example `TZ=Europe/Istanbul`, in `.env`. Schedules go by the same clock.
 
 ## Triggers

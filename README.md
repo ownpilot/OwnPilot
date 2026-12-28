@@ -41,7 +41,7 @@ To run it from source, to use the finished image, or when something does not wor
 
 **Chat with any model.** OpenAI, Anthropic, Google and everything that speaks the OpenAI API, also local models of Ollama or LM Studio. Models, prices and limits come from the catalog of [models.dev](https://models.dev). You set a model for each kind of work, one to fall back on, and a budget.
 
-**Your things in one place.** Tasks, notes, calendar, contacts, bookmarks, expenses, habits, goals, and tables of your own. The assistant reads and changes them, and it remembers what matters about you.
+**Your things in one place.** Tasks, notes, calendar, contacts, bookmarks, expenses, habits, goals, and tables of your own. The assistant reads and changes them, and it remembers what matters about you. It can also read your Google Calendar, or another one with an iCal address.
 
 **Where you are.** Web, Telegram, WhatsApp, Discord, Slack, Matrix, email and SMS. Each channel is linked to you with a pairing key; nobody else gets an answer. Voice messages and files such as PDFs work as well.
 

@@ -31,6 +31,7 @@ const mockList = vi.fn();
 
 vi.mock('../api', () => ({
   calendarApi: {
+    subscriptions: vi.fn().mockResolvedValue([]),
     list: (...args: unknown[]) => mockList(...args),
     create: vi.fn(),
     update: vi.fn(),

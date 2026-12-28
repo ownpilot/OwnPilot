@@ -62,6 +62,13 @@ const RESETTERS: ServiceEntry[] = [
     },
   },
   {
+    label: 'Calendar sync',
+    getResetter: async () => {
+      const { stopCalendarSync } = await import('./calendar/subscriptions.js');
+      return stopCalendarSync;
+    },
+  },
+  {
     label: 'Rate limiters',
     getResetter: async () => {
       const { stopAllRateLimiters } = await import('../middleware/rate-limit.js');
