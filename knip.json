@@ -17,9 +17,6 @@
     "packages/cli": {},
     "packages/ui": {
       "entry": ["dev-proxy.mjs", "e2e/**/*.ts"]
-    },
-    "website": {
-      "entry": ["index.html"]
     }
   }
 }

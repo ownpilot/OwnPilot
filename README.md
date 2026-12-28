@@ -91,7 +91,8 @@ pnpm dev        # API on :8080, web interface on http://localhost:8199
 | [`packages/gateway`](packages/gateway) | HTTP and WebSocket server, database, channels, automation   |
 | [`packages/ui`](packages/ui)           | web interface                                               |
 | [`packages/cli`](packages/cli)         | the `ownpilot` command                                      |
-| [`website`](website)                   | the project website, with dependencies of its own           |
+
+The website, [ownpilot.dev](https://ownpilot.dev), has a [repository of its own](https://github.com/ownpilot/ownpilot-site).
 
 TypeScript, Hono, PostgreSQL with pgvector, React, Vite, Tailwind CSS and Vitest. [CONTRIBUTING.md](CONTRIBUTING.md) has the rules for code, tests, pull requests and releases.
 
