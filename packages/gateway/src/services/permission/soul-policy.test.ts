@@ -39,6 +39,15 @@ describe('soulForbids', () => {
     }
   });
 
+  it('lets no prompt run later as the assistant, which has other limits', async () => {
+    const soul = { blockedActions: ['delete_file'] };
+    const trigger = (action_type?: string) =>
+      soulForbids(soul, 'create_trigger', { action_type, action_payload: {} });
+    expect(await trigger('chat')).toContain('could do what this soul may not');
+    expect(await trigger()).toContain('could do what this soul may not');
+    expect(await trigger('notification')).toBeUndefined();
+  });
+
   it('refuses what would need a yes, because nobody is there', async () => {
     expect(
       await soulForbids({ requiresApproval: ['send_message'] }, 'send_channel_message', {})

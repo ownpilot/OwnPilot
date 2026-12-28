@@ -6,7 +6,7 @@
 import type { SoulAutonomy } from '@ownpilot/core/agent';
 import { AI_META_TOOL_NAMES } from '../../config/defaults.js';
 import { spellingsToAllow } from './gate.js';
-import { governedCalls, toolBaseName, toolSpellings } from './tool-calls.js';
+import { governedCalls, toolBaseName, toolSpellings, type DispatchedCall } from './tool-calls.js';
 
 /** They only pass a call on, and that call is judged. */
 const META_TOOLS = new Set<string>(AI_META_TOOL_NAMES);
@@ -32,7 +32,23 @@ const LEAVES_LIMITS = new Set([
   'message_claw',
   'claw_send_agent_message',
   'skill_install',
+  'skill_toggle',
+  'skill_auto_create',
+  'toggle_extension',
 ]);
+
+/** What a trigger may do on behalf of this identity. A prompt would run as the assistant. */
+const JUDGED_ACTIONS = new Set<unknown>(['tool', 'workflow', 'notification']);
+
+const leavesLimits = ({ name, args }: DispatchedCall): boolean =>
+  toolSpellings(name).some((spelling) => {
+    const tool = toolBaseName(spelling);
+    return (
+      LEAVES_LIMITS.has(tool) ||
+      ((tool === 'create_trigger' || tool === 'cron_from_natural_language') &&
+        !JUDGED_ACTIONS.has(args?.action_type))
+    );
+  });
 
 const RUNS_CODE = new Set([
   'compile_code',
@@ -44,6 +60,7 @@ const RUNS_CODE = new Set([
   'create_tool',
   'update_custom_tool',
   'skill_install',
+  'skill_auto_create',
   'claw_execute',
   'claw_run_script',
   'claw_create_tool',
@@ -103,11 +120,12 @@ export async function soulForbids(
   if (asks) {
     return `Tool '${asks}' requires approval and cannot be auto-approved in an unattended run`;
   }
-  const escape = names.find(
-    (name) =>
-      LEAVES_LIMITS.has(toolBaseName(name)) &&
-      !allowedActions.some((action) => toolBaseName(action) === toolBaseName(name))
-  );
+  const allowedNames = new Set(allowedActions.map(toolBaseName));
+  const escape = calls.find(
+    (call) =>
+      leavesLimits(call) &&
+      !toolSpellings(call.name).some((name) => allowedNames.has(toolBaseName(name)))
+  )?.name;
   if (escape && allowedActions.length + blockedActions.length + requiresApproval.length > 0) {
     return `Tool '${escape}' could do what this soul may not; it must be listed in allowedActions`;
   }
