@@ -27,7 +27,9 @@ export interface ClawLimits {
   maxToolCallsPerCycle: number;
   maxCyclesPerHour: number;
   cycleTimeoutMs: number;
-  totalBudgetUsd?: number;
+  totalBudgetUsd?: number | null;
+  dailyBudgetUsd?: number | null;
+  monthlyBudgetUsd?: number | null;
 }
 
 export interface ClawMissionContract {

@@ -44,6 +44,7 @@ import {
   scheduleNext,
 } from '../manager-scheduling.js';
 import { shouldStop } from '../manager-stop-conditions.js';
+import { spentPeriod } from '../budget.js';
 import type { ManagedClaw } from '../manager-types.js';
 import { ClawRunner } from '../runner.js';
 import {
@@ -774,25 +775,16 @@ export class ClawManager {
     }
   }
 
-  /** Check the hourly limit and the budget. The claw waits or stops when one is used up. */
+  /** Check the hourly limit and the budgets. The claw waits or stops when one is used up. */
   private async mayRun(clawId: string, managed: ManagedClaw): Promise<boolean> {
     const wait = msUntilNextCycleAllowed(managed);
     if (wait > 0) {
-      log.warn(`Claw ${clawId} rate limited (${managed.cyclesThisHour} cycles this hour)`);
-      emitManagerEvent('claw.progress', {
+      this.waitForLimit(
         clawId,
-        message: 'Hourly cycle limit reached, continues with the next hour',
-      });
-      clearScheduling(managed);
-      // Not a pause: that would last until the user ends it, also over a restart.
-      managed.timer = setTimeout(() => {
-        managed.timer = null;
-        if (managed.session.config.mode === 'single-shot') {
-          void this.runSingleShotSafely(clawId, managed);
-        } else {
-          void this.executeCycle(clawId);
-        }
-      }, wait);
+        managed,
+        wait,
+        'Hourly cycle limit reached, continues with the next hour'
+      );
       return false;
     }
 
@@ -802,7 +794,35 @@ export class ClawManager {
       await this.stopClawInternal(clawId, managed, 'budget_exceeded');
       return false;
     }
+
+    const spent = await spentPeriod(managed.session.config);
+    if (spent) {
+      const reason = `The budget of this ${spent.period} ($${spent.budget}) is used up`;
+      if (managed.session.config.mode === 'single-shot') {
+        // Whatever starts it, such as a schedule, will do so again.
+        managed.session.lastCycleError = reason;
+        await this.stopClawInternal(clawId, managed, 'budget_exceeded');
+      } else {
+        this.waitForLimit(clawId, managed, spent.waitMs, `${reason}, continues after it`);
+      }
+      return false;
+    }
     return true;
+  }
+
+  /** Not a pause: that would last until the user ends it, also over a restart. */
+  private waitForLimit(clawId: string, managed: ManagedClaw, ms: number, message: string): void {
+    log.warn(`Claw ${clawId}: ${message}`);
+    emitManagerEvent('claw.progress', { clawId, message });
+    clearScheduling(managed);
+    managed.timer = setTimeout(() => {
+      managed.timer = null;
+      if (managed.session.config.mode === 'single-shot') {
+        void this.runSingleShotSafely(clawId, managed);
+      } else {
+        void this.executeCycle(clawId);
+      }
+    }, ms);
   }
 
   private announceCycle(

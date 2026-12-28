@@ -14,6 +14,33 @@ import { getClawService } from '@ownpilot/core/services/claw';
 // Tool Definitions
 // =============================================================================
 
+const LIMIT_FIELDS = {
+  max_turns_per_cycle: 'maxTurnsPerCycle',
+  max_tool_calls_per_cycle: 'maxToolCallsPerCycle',
+  max_cycles_per_hour: 'maxCyclesPerHour',
+  cycle_timeout_ms: 'cycleTimeoutMs',
+  total_budget_usd: 'totalBudgetUsd',
+  daily_budget_usd: 'dailyBudgetUsd',
+  monthly_budget_usd: 'monthlyBudgetUsd',
+} as const;
+
+const LIMITS = {
+  type: 'object',
+  description: 'Resource limits. The budgets are for its whole life, for a day and for a month',
+  properties: Object.fromEntries(
+    Object.keys(LIMIT_FIELDS).map((field) => [field, { type: 'number' as const }])
+  ),
+} as const;
+
+function readLimits(value: unknown): Record<string, unknown> {
+  const given = (value ?? {}) as Record<string, unknown>;
+  return Object.fromEntries(
+    Object.entries(LIMIT_FIELDS)
+      .filter(([field]) => given[field] !== undefined)
+      .map(([field, name]) => [name, given[field]])
+  );
+}
+
 const createClawDef: ToolDefinition = {
   name: 'create_claw',
   workflowUsable: true,
@@ -60,6 +87,7 @@ Each claw gets an isolated workspace with .claw/ directive files (INSTRUCTIONS.m
         items: { type: 'string' },
         description: 'Skill IDs to grant access (optional)',
       },
+      limits: LIMITS,
     },
     required: ['name', 'mission'],
   },
@@ -238,17 +266,7 @@ Use this to adjust a claw's behavior without deleting and recreating it.`,
         description: 'Skill IDs to grant (replaces existing)',
       },
       auto_start: { type: 'boolean', description: 'Auto-start when server boots' },
-      limits: {
-        type: 'object',
-        description: 'Resource limits',
-        properties: {
-          max_turns_per_cycle: { type: 'number' },
-          max_tool_calls_per_cycle: { type: 'number' },
-          max_cycles_per_hour: { type: 'number' },
-          cycle_timeout_ms: { type: 'number' },
-          total_budget_usd: { type: 'number' },
-        },
-      },
+      limits: LIMITS,
     },
     required: ['claw_id'],
   },
@@ -386,6 +404,7 @@ export async function executeClawManagementTool(
           codingAgentProvider: args.coding_agent as string | undefined,
           autoStart: (args.auto_start as boolean) ?? false,
           skills: args.skills as string[] | undefined,
+          limits: readLimits(args.limits),
         });
 
         // Auto-start if requested
@@ -447,7 +466,20 @@ export async function executeClawManagementTool(
       }
 
       case 'start_claw': {
-        const session = await service.startClaw(args.claw_id as string, userId);
+        const clawId = args.claw_id as string;
+        const running = service.getSession(clawId, userId);
+        if (running) {
+          // Not an error: a schedule can come while the last run still goes on.
+          return {
+            success: true,
+            result: { state: running.state, message: 'Claw is already running' },
+          };
+        }
+        const session = await service.startClaw(clawId, userId);
+        // A single-shot claw has run to its end by now.
+        if (session.config?.mode === 'single-shot' && session.lastCycleError) {
+          return { success: false, error: session.lastCycleError };
+        }
         return {
           success: true,
           result: { state: session.state, message: `Claw started` },
@@ -569,7 +601,7 @@ export async function executeClawManagementTool(
         if (args.coding_agent !== undefined) updates.codingAgentProvider = args.coding_agent;
         if (args.skills !== undefined) updates.skills = args.skills;
         if (args.auto_start !== undefined) updates.autoStart = args.auto_start;
-        if (args.limits !== undefined) updates.limits = args.limits;
+        if (args.limits !== undefined) updates.limits = readLimits(args.limits);
 
         const updated = await service.updateClaw(clawId, userId, updates as never);
         if (!updated) return { success: false, error: 'Claw not found' };

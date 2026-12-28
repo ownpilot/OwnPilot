@@ -18,7 +18,8 @@
 import { CLAW_TOOL_NAMES } from '../../tools/claw/definitions.js';
 import { getErrorMessage } from '@ownpilot/core/services';
 import { CLAW_REFLECTION_THRESHOLD, CLAW_TASK_STALL_THRESHOLD } from '@ownpilot/core/services/claw';
-import type { Agent } from '@ownpilot/core/agent';
+import { buildSoulPrompt } from '@ownpilot/core/agent';
+import type { Agent, AgentSoul } from '@ownpilot/core/agent';
 import type { ToolCall } from '@ownpilot/core/tools';
 import type {
   ClawConfig,
@@ -37,6 +38,7 @@ import {
   executeAgentPipeline,
   buildDateTimeContext,
 } from '../agent/runner-utils.js';
+import { soulForbids } from '../permission/soul-policy.js';
 import { runInClawContext } from './context.js';
 import { getExtensionService } from '../extension/service.js';
 import { findLearnedSkills } from './skill-distiller.js';
@@ -48,6 +50,23 @@ import {
 } from '../../workspace/file-workspace.js';
 
 const log = getLog('ClawRunner');
+
+/** With these a claw keeps its plan and reports to the owner. No identity has to allow them. */
+const OWN_TOOLS: ReadonlySet<string> = new Set([
+  'claw_complete_report',
+  'claw_get_context',
+  'claw_list_tasks',
+  'claw_plan',
+  'claw_recall_skill',
+  'claw_reflect',
+  'claw_request_escalation',
+  'claw_send_output',
+  'claw_set_context',
+  'claw_set_next_intent',
+  'claw_split_task',
+  'claw_think',
+  'claw_update_task',
+]);
 
 /**
  * Max characters of one .claw/ directive file injected into a cycle prompt.
@@ -83,6 +102,7 @@ function readClawFile(workspaceId: string | undefined, filename: string): string
 export class ClawRunner {
   private config: ClawConfig;
   private agent: Agent | null = null;
+  private soul: AgentSoul | null = null;
   private cachedProvider = '';
   private cachedModel = '';
   /** Spent, but not yet in the result of a cycle. A call that was cut off reports late. */
@@ -160,6 +180,7 @@ export class ClawRunner {
     const cycleState = { ended: false };
 
     try {
+      await this.loadSoul();
       // Reuse cached agent if provider/model unchanged, otherwise create and cache
       if (!this.agent || this.cachedProvider !== provider || this.cachedModel !== model) {
         const newAgent = await this.createAgent(provider, model, fallbackProvider, fallbackModel);
@@ -280,11 +301,7 @@ export class ClawRunner {
 
     const basePrompt = this.buildSystemPrompt();
 
-    // Soul-aware: prepend identity section when this claw is bound to an
-    // AgentSoul (config.soulId). Previously documented as "Soul-aware" but
-    // the field was accepted, stored, and ignored — claws ran with generic
-    // identity even when the operator configured a persona.
-    const soulSection = await this.buildSoulSection();
+    const soulSection = this.buildSoulSection();
     const promptWithSoul = soulSection ? `${soulSection}\n${basePrompt}` : basePrompt;
 
     let systemPrompt = promptWithSoul;
@@ -342,40 +359,24 @@ export class ClawRunner {
   }
 
   /**
-   * Fetch the configured soul (if any) and render an identity section to
-   * prepend to the system prompt. Falls back to empty string on error so a
-   * temporary DB hiccup doesn't block the cycle.
+   * The identity of this claw, read for each cycle because the owner may have changed what it
+   * may do. When it cannot be read the cycle fails: it would run without those limits.
    */
-  private async buildSoulSection(): Promise<string> {
-    if (!this.config.soulId) return '';
-    try {
-      const { getSoulsRepository } = await import('../../db/repositories/souls.js');
-      const soul = await getSoulsRepository().getById(this.config.soulId);
-      if (!soul) return '';
+  private async loadSoul(): Promise<void> {
+    const { soulId } = this.config;
+    const { getSoulsRepository } = await import('../../db/repositories/souls.js');
+    const soul = soulId ? await getSoulsRepository().getById(soulId) : null;
+    if (soulId && !soul) throw new Error(`The identity ${soulId} of this claw does not exist`);
+    if (soul?.updatedAt?.getTime() !== this.soul?.updatedAt?.getTime()) this.agent = null;
+    this.soul = soul;
+  }
 
-      const id = soul.identity;
-      const lines: string[] = [];
-      lines.push('## Your Identity');
-      lines.push(`You are ${id.emoji} ${id.name} — ${id.role}.`);
-      if (id.personality) lines.push(`Personality: ${id.personality}`);
-      if (id.voice?.tone) lines.push(`Voice: ${id.voice.tone}`);
-      if (id.boundaries?.length) {
-        lines.push('Hard boundaries you must always respect:');
-        for (const b of id.boundaries) lines.push(`- ${b}`);
-      }
-      if (id.backstory) lines.push(`Backstory: ${id.backstory}`);
-      lines.push('');
-      lines.push(
-        'Stay in character — your identity, voice, and boundaries override default tone choices but never override mission constraints or autonomy policy.'
-      );
-      lines.push('');
-      return lines.join('\n');
-    } catch (err) {
-      log.warn(
-        `[${this.config.id}] Failed to load soul ${this.config.soulId}: ${getErrorMessage(err)}`
-      );
-      return '';
-    }
+  private buildSoulSection(): string {
+    if (!this.soul) return '';
+    return `${buildSoulPrompt(this.soul, [], 0)}
+
+That is who you are. What you have to do now is the mission below. Stay in character, but the constraints of the mission and the autonomy policy come first.
+`;
   }
 
   private buildSystemPrompt(): string {
@@ -619,8 +620,18 @@ export class ClawRunner {
     const allowedTools = this.config.allowedTools?.length
       ? resolveToolFilter(this.config.allowedTools, this.config.skills, this.config.id)
       : undefined;
-    const skillAccessAllowed = this.config.skills?.length ? this.config.skills : undefined;
+    const skillAccessAllowed = this.config.skills?.length
+      ? this.config.skills
+      : this.soul?.skillAccess?.allowed;
     const endedReason = 'Claw cycle has already ended (cancelled or timed out)';
+
+    const refuse = (tool: string, args: Record<string, unknown>, reason = 'not allowed') => {
+      log.warn(`[${this.config.id}] Guardrail blocked tool "${tool}": ${reason}`);
+      this.saveBlockedAudit(cycleNumber, tool, args, reason).catch((err) =>
+        log.warn(`[${this.config.id}] Failed to save blocked-audit entry: ${getErrorMessage(err)}`)
+      );
+      return { approved: false, reason };
+    };
 
     return async (tc: ToolCall) => {
       if (cycle.ended) return { approved: false, reason: endedReason };
@@ -632,6 +643,10 @@ export class ClawRunner {
         args = {};
       }
 
+      const forbidden =
+        this.soul && (await soulForbids(this.soul.autonomy, tc.name, args, OWN_TOOLS));
+      if (forbidden) return refuse(tc.name, args, forbidden);
+
       const decision = await this.runtime.permissions.check({
         actorId: this.config.id,
         tool: tc.name,
@@ -639,6 +654,7 @@ export class ClawRunner {
           actorType: 'claw',
           allowedTools,
           skillAccessAllowed,
+          skillAccessBlocked: this.soul?.skillAccess?.blocked,
           autonomyPolicy: policy,
           workspaceDir,
           args,
@@ -649,12 +665,7 @@ export class ClawRunner {
         return cycle.ended ? { approved: false, reason: endedReason } : { approved: true };
       }
 
-      const reason = decision.reason;
-      log.warn(`[${this.config.id}] Guardrail blocked tool "${tc.name}": ${reason}`);
-      this.saveBlockedAudit(cycleNumber, tc.name, args, reason).catch((err) =>
-        log.warn(`[${this.config.id}] Failed to save blocked-audit entry: ${getErrorMessage(err)}`)
-      );
-      return { approved: false, reason };
+      return refuse(tc.name, args, decision.reason);
     };
   }
 

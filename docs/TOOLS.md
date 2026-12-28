@@ -110,7 +110,7 @@ A parameter with `?` can be left out.
 | Tool | What it does | Parameters | In the chat |
 | --- | --- | --- | --- |
 | `apply_claw_fixes` | Apply auto-fixable patches recommended by get_claw_doctor. | `claw_id` |  |
-| `create_claw` | Create a new Claw autonomous agent. | `name`, `mission`, `mode`?, `sandbox`?, `provider`?, `model`?, `coding_agent`?, `auto_start`?, `skills`? |  |
+| `create_claw` | Create a new Claw autonomous agent. | `name`, `mission`, `mode`?, `sandbox`?, `provider`?, `model`?, `coding_agent`?, `auto_start`?, `skills`?, `limits`? |  |
 | `delete_claw` | Permanently delete a Claw agent and its session data. | `claw_id`, `confirm`? |  |
 | `get_claw_doctor` | Run diagnostic checks on a Claw agent and get recommended fixes. | `claw_id` |  |
 | `get_claw_history` | Get recent execution history of a Claw agent — cycle results, tool calls made, costs, and outputs. | `claw_id`, `limit`? |  |

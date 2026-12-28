@@ -201,6 +201,23 @@ vi.mock('../../workspace/file-workspace.js', () => ({
 }));
 
 const mockSoulsGetById = vi.fn();
+const makeSoul = (overrides: object = {}) => ({
+  id: 'soul-1',
+  identity: {
+    name: 'Scout',
+    emoji: '🔍',
+    role: 'Trend Researcher',
+    personality: 'Curious',
+    voice: { tone: 'analytical', language: 'en' },
+    boundaries: ['Never fabricate sources'],
+  },
+  purpose: { mission: 'Watch trends', goals: [], expertise: [], toolPreferences: [] },
+  autonomy: { level: 3, allowedActions: [], blockedActions: [], requiresApproval: [] },
+  relationships: { delegates: [], peers: [], channels: [] },
+  evolution: { version: 1, learnings: [] },
+  updatedAt: new Date(1),
+  ...overrides,
+});
 vi.mock('../../db/repositories/souls.js', () => ({
   getSoulsRepository: () => ({
     getById: mockSoulsGetById,
@@ -755,51 +772,42 @@ describe('ClawRunner', () => {
       expect(basePromptArg).toContain('max_cycles:50');
     });
 
-    it('prepends soul identity when soulId is configured', async () => {
-      mockSoulsGetById.mockResolvedValue({
-        id: 'soul-1',
-        identity: {
-          name: 'Scout',
-          emoji: '🔍',
-          role: 'Trend Researcher',
-          personality: 'Curious and methodical',
-          voice: { tone: 'analytical' },
-          boundaries: ['Never fabricate sources'],
-          backstory: 'Born from a thousand RSS feeds',
-        },
-      });
-
+    it('begins with the identity of the claw', async () => {
+      mockSoulsGetById.mockResolvedValue(makeSoul());
       runner = new ClawRunner(makeConfig({ soulId: 'soul-1' }));
       await runner.runCycle(makeSession());
 
-      const promptWithSoul = mockBuildEnhancedSystemPrompt.mock.calls[0][0] as string;
-      expect(promptWithSoul).toContain('Your Identity');
-      expect(promptWithSoul).toContain('Scout');
-      expect(promptWithSoul).toContain('Trend Researcher');
-      expect(promptWithSoul).toContain('Curious and methodical');
-      expect(promptWithSoul).toContain('Never fabricate sources');
-      expect(promptWithSoul).toContain('Born from a thousand RSS feeds');
+      const prompt = mockBuildEnhancedSystemPrompt.mock.calls[0][0] as string;
+      expect(prompt.startsWith('## Who You Are')).toBe(true);
+      for (const part of ['Scout', 'Trend Researcher', 'Never fabricate sources', 'Claw Tools']) {
+        expect(prompt).toContain(part);
+      }
     });
 
-    it('falls back gracefully when soul is not found', async () => {
+    it('reads the identity for each cycle and takes a change over', async () => {
+      runner = new ClawRunner(makeConfig({ soulId: 'soul-1' }));
+      mockSoulsGetById.mockResolvedValue(makeSoul());
+      await runner.runCycle(makeSession());
+      await runner.runCycle(makeSession());
+      expect(mockBuildEnhancedSystemPrompt).toHaveBeenCalledTimes(1);
+
+      const changed = makeSoul({ updatedAt: new Date(2) });
+      changed.identity.name = 'Radar';
+      mockSoulsGetById.mockResolvedValue(changed);
+      await runner.runCycle(makeSession());
+      expect(mockBuildEnhancedSystemPrompt.mock.calls[1][0]).toContain('Radar');
+    });
+
+    it('does not run without the limits of its identity', async () => {
+      runner = new ClawRunner(makeConfig({ soulId: 'soul-1' }));
       mockSoulsGetById.mockResolvedValue(null);
-      runner = new ClawRunner(makeConfig({ soulId: 'soul-missing' }));
-      await runner.runCycle(makeSession());
-
-      const promptWithSoul = mockBuildEnhancedSystemPrompt.mock.calls[0][0] as string;
-      expect(promptWithSoul).not.toContain('Your Identity');
-      // The base prompt should still be there
-      expect(promptWithSoul).toContain('Claw Tools');
-    });
-
-    it('falls back gracefully when soul lookup throws', async () => {
+      expect(await runner.runCycle(makeSession())).toMatchObject({
+        success: false,
+        error: expect.stringContaining('does not exist'),
+      });
       mockSoulsGetById.mockRejectedValue(new Error('db down'));
-      runner = new ClawRunner(makeConfig({ soulId: 'soul-1' }));
-      await runner.runCycle(makeSession());
-
-      const promptWithSoul = mockBuildEnhancedSystemPrompt.mock.calls[0][0] as string;
-      expect(promptWithSoul).not.toContain('Your Identity');
-      expect(promptWithSoul).toContain('Claw Tools');
+      expect(await runner.runCycle(makeSession())).toMatchObject({ error: 'db down' });
+      expect(mockChat).not.toHaveBeenCalled();
     });
   });
 
@@ -923,6 +931,33 @@ describe('ClawRunner autonomy guardrail', () => {
         })
       )
     );
+  });
+
+  it('refuses what its identity may not do, before it asks the gate', async () => {
+    mockSoulsGetById.mockResolvedValue(
+      makeSoul({
+        autonomy: {
+          level: 3,
+          allowedActions: ['search_web'],
+          blockedActions: ['execute_code'],
+          requiresApproval: [],
+        },
+        skillAccess: { allowed: ['good'], blocked: ['bad'] },
+      })
+    );
+    const check = vi.fn().mockResolvedValue({ type: 'allow' });
+    const { decisions } = await probeGuard(makeConfig({ soulId: 'soul-1' }), check, [
+      { name: 'claw_run_script', arguments: '{}' },
+      { name: 'core.add_task', arguments: '{}' },
+      { name: 'core.search_web', arguments: '{}' },
+      { name: 'claw_plan', arguments: '{}' },
+    ]);
+    expect(decisions.map((d) => d.approved)).toEqual([false, false, true, true]);
+    expect(check).toHaveBeenCalledTimes(2);
+    expect(check.mock.calls[0]![0].context).toMatchObject({
+      skillAccessAllowed: ['good'],
+      skillAccessBlocked: ['bad'],
+    });
   });
 
   it('passes a guardrail that approves when the gate allows', async () => {

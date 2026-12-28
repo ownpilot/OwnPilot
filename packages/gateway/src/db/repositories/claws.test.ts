@@ -135,6 +135,36 @@ describe('ClawsRepository', () => {
 
   // ---- CRUD ----
 
+  describe('budgets', () => {
+    it('keeps what is left out of a change and takes away what is null', async () => {
+      const row = makeClawRow({
+        limits: JSON.stringify({ maxTurnsPerCycle: 5, totalBudgetUsd: 3, dailyBudgetUsd: 1 }),
+      });
+      mockAdapter.queryOne.mockResolvedValue(row);
+      await repo.update('claw-1', 'user-1', {
+        limits: { totalBudgetUsd: null, monthlyBudgetUsd: 9 },
+      });
+      const stored = mockAdapter.queryOne.mock.calls
+        .concat(mockAdapter.query.mock.calls, mockAdapter.execute.mock.calls)
+        .flatMap(([, params]) => (params ?? []) as unknown[])
+        .find((param) => typeof param === 'string' && param.includes('monthlyBudgetUsd'));
+      expect(JSON.parse(stored as string)).toEqual({
+        maxTurnsPerCycle: 5,
+        dailyBudgetUsd: 1,
+        monthlyBudgetUsd: 9,
+      });
+    });
+
+    it('adds up the cycles since a time', async () => {
+      mockAdapter.queryOne.mockResolvedValue({ total: '1.25' });
+      expect(await repo.getCostSince('claw-1', new Date(0))).toBe(1.25);
+      expect(mockAdapter.queryOne.mock.calls.at(-1)![1]).toEqual([
+        'claw-1',
+        '1970-01-01T00:00:00.000Z',
+      ]);
+    });
+  });
+
   describe('create', () => {
     it('should insert a claw and return config', async () => {
       const row = makeClawRow();

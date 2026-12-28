@@ -386,8 +386,17 @@ export const clawLimitsSchema = z
     // Hard ceiling on total spend. Operators who need higher caps should set
     // CLAW_MAX_BUDGET_USD env override (not yet implemented — request first).
     totalBudgetUsd: z.number().min(0).max(10_000).optional(),
+    dailyBudgetUsd: z.number().min(0).max(10_000).optional(),
+    monthlyBudgetUsd: z.number().min(0).max(10_000).optional(),
   })
   .strict();
+
+/** null takes a budget away. */
+const clawLimitsPatchSchema = clawLimitsSchema.extend({
+  totalBudgetUsd: clawLimitsSchema.shape.totalBudgetUsd.nullable(),
+  dailyBudgetUsd: clawLimitsSchema.shape.dailyBudgetUsd.nullable(),
+  monthlyBudgetUsd: clawLimitsSchema.shape.monthlyBudgetUsd.nullable(),
+});
 
 export const createClawSchema = z.object({
   name: z.string().min(1).max(200),
@@ -420,7 +429,7 @@ export const updateClawSchema = z.object({
   mode: z.enum(['continuous', 'interval', 'event', 'single-shot']).optional(),
   allowed_tools: z.array(z.string().max(200)).max(500).optional(),
   allowedTools: z.array(z.string().max(200)).max(500).optional(),
-  limits: clawLimitsSchema.optional(),
+  limits: clawLimitsPatchSchema.optional(),
   interval_ms: z.number().int().min(1000).nullable().optional(),
   intervalMs: z.number().int().min(1000).nullable().optional(),
   event_filters: z.array(z.string().max(500)).max(100).optional(),

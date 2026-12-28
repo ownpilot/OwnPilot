@@ -14,11 +14,15 @@ import type {
   CreateClawInput,
   UpdateClawInput,
 } from '@ownpilot/core/services/claw';
-import { generateId } from '@ownpilot/core/services';
+import { generateId, getErrorMessage, getTriggerService } from '@ownpilot/core/services';
 import { DEFAULT_CLAW_LIMITS, MAX_CLAW_DEPTH } from '@ownpilot/core/services/claw';
 import { getClawManager } from './manager.js';
 import { getClawsRepository } from '../../db/repositories/claws.js';
 import { notifyDataChanged } from '../../ws/data-changed.js';
+import { getLog } from '../log.js';
+import { toolBaseName } from '../permission/tool-calls.js';
+
+const log = getLog('ClawService');
 
 /**
  * Validate user-provided claw limits/intervals before they reach the runtime.
@@ -43,13 +47,13 @@ function validateClawLimitsAndMode(input: CreateClawInput | UpdateClawInput): vo
         );
       }
     }
-    if (
-      limits.totalBudgetUsd !== undefined &&
-      (!Number.isFinite(limits.totalBudgetUsd) || limits.totalBudgetUsd < 0)
-    ) {
-      throw new Error(
-        `Invalid limits.totalBudgetUsd: must be a non-negative finite number (got ${limits.totalBudgetUsd})`
-      );
+    for (const field of ['totalBudgetUsd', 'dailyBudgetUsd', 'monthlyBudgetUsd'] as const) {
+      const value = limits[field];
+      if (value !== undefined && value !== null && !(Number.isFinite(value) && value >= 0)) {
+        throw new Error(
+          `Invalid limits.${field}: must be a non-negative finite number (got ${value})`
+        );
+      }
     }
   }
 
@@ -67,6 +71,20 @@ function validateClawLimitsAndMode(input: CreateClawInput | UpdateClawInput): vo
         `Invalid intervalMs: must be between 1000 (1s) and 86400000 (24h) (got ${intervalMs})`
       );
     }
+  }
+}
+
+/** Triggers that only start this claw would fail for ever. */
+async function deleteSchedules(clawId: string, userId: string): Promise<void> {
+  try {
+    const triggers = getTriggerService();
+    for (const { id, action } of await triggers.listTriggers(userId, { type: 'schedule' })) {
+      const { tool, claw_id: target } = action.payload ?? {};
+      if (action.type !== 'tool' || target !== clawId) continue;
+      if (toolBaseName(String(tool)) === 'start_claw') await triggers.deleteTrigger(userId, id);
+    }
+  } catch (err) {
+    log.warn(`The schedules of claw ${clawId} were not removed: ${getErrorMessage(err)}`);
   }
 }
 
@@ -167,6 +185,7 @@ export class ClawServiceImpl implements IClawService {
     const deleted = await repo.delete(clawId, userId);
     if (!deleted) return false;
     notifyDataChanged('claw', 'deleted', clawId);
+    await deleteSchedules(clawId, userId);
 
     if (workspaceId) {
       try {
@@ -229,7 +248,7 @@ export class ClawServiceImpl implements IClawService {
       throw new Error('Claw is waiting on an escalation — approve or deny it first');
     }
     const result = await manager.executeNow(clawId);
-    if (!result) throw new Error('Cycle in progress or hourly limit reached — try again later');
+    if (!result) throw new Error('Cycle in progress or a limit is reached — try again later');
     return result;
   }
 

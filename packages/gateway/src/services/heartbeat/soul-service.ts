@@ -51,10 +51,9 @@ import { getSessionWorkspacePath } from '../../workspace/file-workspace.js';
 import { getLog } from '@ownpilot/core/services';
 import { HeartbeatCircuitBreaker, HeartbeatMetricsCollector } from '@ownpilot/core/agent';
 import type { BudgetForecaster } from '@ownpilot/core/agent';
-import { HEARTBEAT_CREW_CONTEXT_CACHE_TTL_MS, AI_META_TOOL_NAMES } from '../../config/defaults.js';
+import { HEARTBEAT_CREW_CONTEXT_CACHE_TTL_MS } from '../../config/defaults.js';
 import { TTLCache } from '../../utils/ttl-cache.js';
-import { governedCalls, toolBaseName, toolSpellings } from '../permission/tool-calls.js';
-import { spellingsToAllow } from '../permission/gate.js';
+import { soulForbids } from '../permission/soul-policy.js';
 
 const log = getLog('SoulHeartbeatService');
 
@@ -69,62 +68,6 @@ const TOOL_CALL_PREVIEW_MAX_CHARS = 500;
 const HEARTBEAT_MEMORY_RECALL_LIMIT = 5;
 /** Min task-prompt length before we bother with relevance recall. */
 const HEARTBEAT_MEMORY_RECALL_MIN_CHARS = 8;
-
-const META_TOOL_BASE_NAMES = new Set<string>(AI_META_TOOL_NAMES);
-
-/**
- * Coarse soul-autonomy categories → the tool base names they govern. Soul
- * `allowedActions`/`blockedActions`/`requiresApproval` may be exact tool names
- * (e.g. 'search_web') OR capability categories (e.g. crew defaults
- * 'execute_code'/'delete_data'). Map both so a soul's configured restrictions are
- * ENFORCED at the heartbeat tool gate, not merely described in the system prompt.
- */
-const SOUL_ACTION_CATEGORY_MATCHERS: Record<string, (toolBase: string) => boolean> = {
-  execute_code: (b) => b.startsWith('execute_') || b === 'compile_code' || b === 'package_manager',
-  code_execution: (b) =>
-    b.startsWith('execute_') || b === 'compile_code' || b === 'package_manager',
-  delete_data: (b) => b.startsWith('delete_'),
-  modify_files: (b) =>
-    [
-      'write_file',
-      'edit_file',
-      'delete_file',
-      'move_file',
-      'copy_file',
-      'create_directory',
-    ].includes(b),
-  send_email: (b) => b === 'send_email' || b === 'reply_email',
-  send_message: (b) => b.startsWith('send_') || b.startsWith('broadcast_'),
-};
-
-/** Tools that send or destroy mail. */
-const MAIL_ACTION_TOOLS = new Set(['send_email', 'reply_email', 'delete_email']);
-
-/** Whether a tool is governed by any of the given soul autonomy actions. */
-function toolMatchesSoulActions(toolName: string, actions: string[]): boolean {
-  const toolBase = toolBaseName(toolName);
-  for (const action of actions) {
-    if (toolBaseName(action) === toolBase) return true;
-    const matcher = SOUL_ACTION_CATEGORY_MATCHERS[action];
-    if (matcher && matcher(toolBase)) return true;
-  }
-  return false;
-}
-
-/**
- * The tools that the soul action lists must judge: one entry per tool, with its possible
- * spellings. The meta-tools themselves govern nothing. Null when a call names no tool.
- */
-async function soulGovernedTools(
-  toolName: string,
-  args: Record<string, unknown> | undefined
-): Promise<string[][] | null> {
-  const calls = await governedCalls(toolName, args);
-  if (!calls) return null;
-  return calls
-    .map((call) => toolSpellings(call.name))
-    .filter((names) => !names.some((name) => META_TOOL_BASE_NAMES.has(toolBaseName(name))));
-}
 
 function truncate(value: string, max: number): string {
   if (value.length <= max) return value;
@@ -552,23 +495,9 @@ class SoulHeartbeatService {
         const skillAccessAllowed = request.context?.skillAccessAllowed as string[] | undefined;
         const skillAccessBlocked = request.context?.skillAccessBlocked as string[] | undefined;
 
-        // Soul-level autonomy lists (allowed/blocked/requiresApproval). These were
-        // previously injected into the system prompt only — never enforced at the
-        // tool gate — so a heartbeat (fully unattended) could call any tool the
-        // model chose. Load them so the gate below ENFORCES them.
-        let soulAllowedActions: string[] = [];
-        let soulBlockedActions: string[] = [];
-        let soulRequiresApproval: string[] = [];
-        try {
-          const soul = await getSoulsRepository().getByAgentId(request.agentId);
-          soulAllowedActions = soul?.autonomy?.allowedActions ?? [];
-          soulBlockedActions = soul?.autonomy?.blockedActions ?? [];
-          soulRequiresApproval = soul?.autonomy?.requiresApproval ?? [];
-        } catch (err) {
-          log.warn(
-            `[Heartbeat ${request.agentId}] Could not load soul autonomy; tool gate runs without per-soul action lists: ${err instanceof Error ? err.message : String(err)}`
-          );
-        }
+        // Read again for every task. If that fails the task fails too: without the lists it
+        // would run with no limits.
+        const autonomy = (await getSoulsRepository().getByAgentId(request.agentId))?.autonomy;
 
         // Authorization gate. ALWAYS install it for non-claw heartbeats (claw mode
         // = autonomy level 5 is deliberately unrestricted). Previously the gate was
@@ -614,68 +543,8 @@ class SoulHeartbeatService {
                       }
                     }
 
-                    // Soul autonomy enforcement (deny lists first), applied to the
-                    // tool(s) that will actually run: the meta-tools themselves are
-                    // never blocked (they are how the agent reaches any tool), but
-                    // a use_tool / batch_use_tool call is judged by what it dispatches.
-                    const governed = await soulGovernedTools(toolCall.name, parsedArgs);
-                    if (governed === null) {
-                      return {
-                        approved: false,
-                        reason: `Tool '${toolCall.name}' call has no verifiable target tool`,
-                      };
-                    }
-                    // Deny lists match ANY spelling.
-                    const spellings = governed.flat();
-                    const blocked = spellings.find((n) =>
-                      toolMatchesSoulActions(n, soulBlockedActions)
-                    );
-                    if (blocked) {
-                      return {
-                        approved: false,
-                        reason: `Tool '${blocked}' is blocked by this soul's autonomy policy (blockedActions)`,
-                      };
-                    }
-                    // requiresApproval in an UNATTENDED heartbeat = no UI to
-                    // approve → fail closed (block), matching the non-interactive
-                    // downgrade the trigger 'tool' action applies.
-                    const needsApproval = spellings.find((n) =>
-                      toolMatchesSoulActions(n, soulRequiresApproval)
-                    );
-                    if (needsApproval) {
-                      return {
-                        approved: false,
-                        reason: `Tool '${needsApproval}' requires approval and cannot be auto-approved in an unattended heartbeat`,
-                      };
-                    }
-                    // Mail is irreversible and leaves the machine: unattended
-                    // runs may touch it only when the soul allows it by name.
-                    const unlistedMail = spellings.find(
-                      (n) =>
-                        MAIL_ACTION_TOOLS.has(toolBaseName(n)) &&
-                        !toolMatchesSoulActions(n, soulAllowedActions)
-                    );
-                    if (unlistedMail) {
-                      return {
-                        approved: false,
-                        reason: `Tool '${unlistedMail}' must be listed in this soul's allowedActions to run in an unattended heartbeat`,
-                      };
-                    }
-                    // allowedActions, when set, is an allowlist: anything not on
-                    // it (and not a meta-tool) is denied. It must admit the
-                    // spelling the dispatcher will actually run.
-                    const notAllowed =
-                      soulAllowedActions.length > 0
-                        ? governed
-                            .flatMap(([name, alias]) => spellingsToAllow(name!, alias ?? null))
-                            .find((n) => !toolMatchesSoulActions(n, soulAllowedActions))
-                        : undefined;
-                    if (notAllowed) {
-                      return {
-                        approved: false,
-                        reason: `Tool '${notAllowed}' is not in this soul's allowedActions`,
-                      };
-                    }
+                    const forbidden = await soulForbids(autonomy, toolCall.name, parsedArgs);
+                    if (forbidden) return { approved: false, reason: forbidden };
 
                     const decision = await gate.check({
                       actorId: request.agentId,

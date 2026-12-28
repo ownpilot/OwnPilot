@@ -61,7 +61,18 @@ export interface ClawLimits {
   cycleTimeoutMs: number;
   /** Optional total budget cap in USD — undefined = unlimited */
   totalBudgetUsd?: number;
+  /** What it may spend on one day. It goes on with the next one. */
+  dailyBudgetUsd?: number;
+  /** What it may spend in one calendar month. */
+  monthlyBudgetUsd?: number;
 }
+
+type ClawBudget = 'totalBudgetUsd' | 'dailyBudgetUsd' | 'monthlyBudgetUsd';
+
+/** A change of the limits: what is left out stays, and null takes a budget away. */
+export type ClawLimitsPatch = Partial<Omit<ClawLimits, ClawBudget>> & {
+  [K in ClawBudget]?: number | null;
+};
 
 /**
  * Default resource limits — generous by design.
@@ -232,7 +243,7 @@ export interface UpdateClawInput {
   mission?: string;
   mode?: ClawMode;
   allowedTools?: string[];
-  limits?: Partial<ClawLimits>;
+  limits?: ClawLimitsPatch;
   intervalMs?: number;
   eventFilters?: string[];
   autoStart?: boolean;

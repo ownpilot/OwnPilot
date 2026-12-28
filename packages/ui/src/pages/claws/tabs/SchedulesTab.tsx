@@ -1,7 +1,8 @@
-import { Clock, AlertTriangle, CheckCircle2, ExternalLink } from '../../../components/icons';
+import { Clock, AlertTriangle, CheckCircle2 } from '../../../components/icons';
 import type { ClawConfig } from '../../../api/endpoints/claws';
 import { labelClass as lbl } from '../utils';
 import { formatDuration, timeAgo } from '../utils';
+import { ClawSchedules } from './ClawSchedules';
 
 function calcNextRun(lastRun: string | null | undefined, intervalMs: number): string | null {
   if (!lastRun) return null;
@@ -241,74 +242,7 @@ export function SchedulesTab({ claw }: { claw: ClawConfig }) {
         </div>
       )}
 
-      {/* All claws schedule table (overview section) */}
-      <div className="p-3 rounded-lg bg-bg-secondary dark:bg-dark-bg-secondary border border-border dark:border-dark-border">
-        <div className="flex items-center justify-between mb-2">
-          <p className={lbl}>All Claw Schedules</p>
-          <a
-            href="/api/v1/claws"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center gap-1 text-xs text-primary hover:underline"
-          >
-            API <ExternalLink className="w-3 h-3" />
-          </a>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs">
-            <thead>
-              <tr className="border-b border-border dark:border-dark-border">
-                <th className="text-left py-1.5 px-2 text-text-muted font-medium">Name</th>
-                <th className="text-left py-1.5 px-2 text-text-muted font-medium">Mode</th>
-                <th className="text-left py-1.5 px-2 text-text-muted font-medium">Interval</th>
-                <th className="text-left py-1.5 px-2 text-text-muted font-medium">Last Run</th>
-                <th className="text-left py-1.5 px-2 text-text-muted font-medium">Next</th>
-                <th className="text-left py-1.5 px-2 text-text-muted font-medium">State</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr className="border-b border-border dark:border-dark-border last:border-0">
-                <td className="py-1.5 px-2 font-medium text-text-primary dark:text-dark-text-primary truncate max-w-[120px]">
-                  {claw.name}
-                </td>
-                <td className="py-1.5 px-2">
-                  <span className="px-1.5 py-0.5 rounded text-[10px] bg-blue-500/10 text-blue-600">
-                    {claw.mode}
-                  </span>
-                </td>
-                <td className="py-1.5 px-2 font-mono text-text-secondary dark:text-dark-text-secondary">
-                  {claw.intervalMs ? `${Math.round(claw.intervalMs / 1000)}s` : '-'}
-                </td>
-                <td className="py-1.5 px-2 text-text-muted">
-                  {session?.lastCycleAt ? timeAgo(session.lastCycleAt) : 'Never'}
-                </td>
-                <td className="py-1.5 px-2">
-                  {nextRun ? (
-                    <span className={isOverdue ? 'text-red-500' : 'text-text-muted'}>
-                      {isOverdue ? 'OVERDUE' : timeAgo(nextRun)}
-                    </span>
-                  ) : (
-                    '-'
-                  )}
-                </td>
-                <td className="py-1.5 px-2">
-                  <span
-                    className={`px-1.5 py-0.5 rounded text-[10px] ${
-                      session?.state === 'running'
-                        ? 'bg-green-500/10 text-green-600'
-                        : session?.state === 'paused'
-                          ? 'bg-amber-500/10 text-amber-600'
-                          : 'bg-gray-500/10 text-gray-500'
-                    }`}
-                  >
-                    {session?.state ?? 'stopped'}
-                  </span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <ClawSchedules claw={claw} />
     </div>
   );
 }

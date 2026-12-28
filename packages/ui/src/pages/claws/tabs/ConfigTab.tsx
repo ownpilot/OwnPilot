@@ -43,6 +43,12 @@ export function ConfigTab({ claw }: { claw: ClawConfig }) {
       label: 'Total Budget',
       value: claw.limits.totalBudgetUsd ? `$${claw.limits.totalBudgetUsd}` : 'unlimited',
     },
+    {
+      label: 'Budget per Day / Month',
+      value: [claw.limits.dailyBudgetUsd, claw.limits.monthlyBudgetUsd]
+        .map((budget) => (budget ? `$${budget}` : 'unlimited'))
+        .join(' / '),
+    },
     { label: 'Interval', value: claw.intervalMs ? `${claw.intervalMs / 1000}s` : '-' },
     { label: 'Stop Condition', value: claw.stopCondition ?? '-' },
     { label: 'Preset', value: claw.preset ?? '-' },

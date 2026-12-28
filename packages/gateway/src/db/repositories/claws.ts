@@ -8,6 +8,7 @@ import { generateId } from '@ownpilot/core/services';
 import type {
   ClawConfig,
   ClawLimits,
+  ClawLimitsPatch,
   ClawMode,
   ClawState,
   ClawSandboxMode,
@@ -416,7 +417,7 @@ export class ClawsRepository extends BaseRepository {
       mission: string;
       mode: ClawMode;
       allowedTools: string[];
-      limits: Partial<ClawLimits>;
+      limits: ClawLimitsPatch;
       intervalMs: number;
       eventFilters: string[];
       autoStart: boolean;
@@ -438,7 +439,9 @@ export class ClawsRepository extends BaseRepository {
     if (updates.limits !== undefined) {
       const current = await this.getById(id, userId);
       if (!current) return null;
-      mergedLimits = { ...current.limits, ...updates.limits };
+      mergedLimits = Object.fromEntries(
+        Object.entries({ ...current.limits, ...updates.limits }).filter(([, v]) => v !== null)
+      ) as unknown as ClawLimits;
     }
 
     const sets: string[] = [];
@@ -824,6 +827,16 @@ export class ClawsRepository extends BaseRepository {
         `Escalation requested: ${escalation.type} — ${escalation.reason}`,
       ]
     );
+  }
+
+  /** What the cycles since then have cost. */
+  async getCostSince(clawId: string, since: Date): Promise<number> {
+    const row = await this.queryOne<{ total: string }>(
+      `SELECT COALESCE(SUM(cost_usd), 0) AS total FROM claw_history
+       WHERE claw_id = $1 AND executed_at >= $2`,
+      [clawId, since.toISOString()]
+    );
+    return Number(row?.total ?? 0);
   }
 
   async getHistory(

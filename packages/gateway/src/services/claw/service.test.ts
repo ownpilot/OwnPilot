@@ -55,6 +55,12 @@ vi.mock('../../workspace/file-workspace.js', () => ({
   deleteSessionWorkspace: mockDeleteSessionWorkspace,
 }));
 
+const triggers = vi.hoisted(() => ({ listTriggers: vi.fn(), deleteTrigger: vi.fn() }));
+vi.mock('@ownpilot/core/services', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@ownpilot/core/services')>()),
+  getTriggerService: () => triggers,
+}));
+
 import { ClawServiceImpl } from './service.js';
 
 describe('ClawService authorization', () => {
@@ -63,6 +69,26 @@ describe('ClawService authorization', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     service = new ClawServiceImpl();
+  });
+
+  it('takes the schedules of a claw away with it', async () => {
+    mockGetById.mockResolvedValue({ id: 'claw-1' });
+    mockDelete.mockResolvedValue(true);
+    const starts = (id: string, tool: string, target: string) => ({
+      id,
+      action: { type: 'tool', payload: { tool, claw_id: target } },
+    });
+    triggers.listTriggers.mockResolvedValue([
+      starts('own', 'core.start_claw', 'claw-1'),
+      starts('of-another', 'start_claw', 'claw-2'),
+      starts('something-else', 'get_claw', 'claw-1'),
+      { id: 'chat', action: { type: 'chat', payload: {} } },
+    ]);
+    expect(await service.deleteClaw('claw-1', 'u')).toBe(true);
+    expect(triggers.deleteTrigger.mock.calls).toEqual([['u', 'own']]);
+
+    triggers.listTriggers.mockRejectedValue(new Error('down'));
+    expect(await service.deleteClaw('claw-1', 'u')).toBe(true);
   });
 
   describe('executeNow', () => {

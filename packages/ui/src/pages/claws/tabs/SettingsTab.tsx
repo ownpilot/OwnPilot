@@ -35,6 +35,8 @@ export function SettingsTab({
   const [editProvider, setEditProvider] = useState(claw.provider ?? '');
   const [editModel, setEditModel] = useState(claw.model ?? '');
   const [editBudget, setEditBudget] = useState(claw.limits.totalBudgetUsd ?? 0);
+  const [editDailyBudget, setEditDailyBudget] = useState(claw.limits.dailyBudgetUsd ?? 0);
+  const [editMonthlyBudget, setEditMonthlyBudget] = useState(claw.limits.monthlyBudgetUsd ?? 0);
   const [editMaxTurns, setEditMaxTurns] = useState(claw.limits.maxTurnsPerCycle);
   const [editMaxToolCalls, setEditMaxToolCalls] = useState(claw.limits.maxToolCallsPerCycle);
   const [editSuccessCriteria, setEditSuccessCriteria] = useState(
@@ -90,6 +92,8 @@ export function SettingsTab({
     setEditProvider(claw.provider ?? '');
     setEditModel(claw.model ?? '');
     setEditBudget(claw.limits.totalBudgetUsd ?? 0);
+    setEditDailyBudget(claw.limits.dailyBudgetUsd ?? 0);
+    setEditMonthlyBudget(claw.limits.monthlyBudgetUsd ?? 0);
     setEditMaxTurns(claw.limits.maxTurnsPerCycle);
     setEditMaxToolCalls(claw.limits.maxToolCallsPerCycle);
     setEditSuccessCriteria((claw.missionContract?.successCriteria ?? []).join('\n'));
@@ -145,7 +149,9 @@ export function SettingsTab({
         },
         limits: {
           ...claw.limits,
-          totalBudgetUsd: editBudget > 0 ? editBudget : undefined,
+          totalBudgetUsd: editBudget > 0 ? editBudget : null,
+          dailyBudgetUsd: editDailyBudget > 0 ? editDailyBudget : null,
+          monthlyBudgetUsd: editMonthlyBudget > 0 ? editMonthlyBudget : null,
           maxTurnsPerCycle: editMaxTurns,
           maxToolCallsPerCycle: editMaxToolCalls,
         },
@@ -404,6 +410,30 @@ Current mission: ${userBrief}`;
               placeholder="0 = no limit"
             />
           </div>
+          <label className="block">
+            <span className={lbl}>Budget per Day (USD)</span>
+            <input
+              type="number"
+              value={editDailyBudget}
+              onChange={(e) => setEditDailyBudget(Number(e.target.value))}
+              min={0}
+              step={0.1}
+              className={ic}
+              placeholder="0 = no limit"
+            />
+          </label>
+          <label className="block">
+            <span className={lbl}>Budget per Month (USD)</span>
+            <input
+              type="number"
+              value={editMonthlyBudget}
+              onChange={(e) => setEditMonthlyBudget(Number(e.target.value))}
+              min={0}
+              step={0.1}
+              className={ic}
+              placeholder="0 = no limit"
+            />
+          </label>
         </div>
       )}
 

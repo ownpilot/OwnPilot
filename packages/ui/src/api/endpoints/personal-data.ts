@@ -197,6 +197,8 @@ export const triggersApi = {
     });
   },
   delete: (id: string) => apiClient.delete<void>(`/triggers/${id}`),
+  create: (data: Pick<Trigger, 'name' | 'type' | 'config' | 'action' | 'enabled'>) =>
+    apiClient.post<Trigger>('/triggers', data),
   update: (id: string, data: Record<string, unknown>) =>
     apiClient.patch<Trigger>(`/triggers/${id}`, data),
   fire: (id: string) => apiClient.post<Record<string, unknown>>(`/triggers/${id}/fire`),

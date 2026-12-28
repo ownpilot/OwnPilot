@@ -323,6 +323,7 @@ export type {
   ClawSandboxMode,
   ClawCreator,
   ClawLimits,
+  ClawLimitsPatch,
   ClawMissionContract,
   ClawAutonomyPolicy,
   AutonomyDisposition,

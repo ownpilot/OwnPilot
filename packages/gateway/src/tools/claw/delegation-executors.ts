@@ -95,6 +95,7 @@ export async function executeSpawnSubclaw(
     createdBy: 'claw',
     autonomyPolicy: inheritedAutonomyPolicy,
     skills: inheritedSkills,
+    soulId: parentConfig?.soulId,
     codingAgentProvider: inheritedCodingAgent,
     missionContract: inheritedMissionContract,
   });

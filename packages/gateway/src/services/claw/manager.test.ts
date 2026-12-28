@@ -123,6 +123,7 @@ function setupRepo(config: ClawConfig) {
     loadSession: vi.fn().mockResolvedValue(null),
     saveSession: vi.fn().mockResolvedValue(undefined),
     saveHistory: vi.fn().mockResolvedValue(undefined),
+    getCostSince: vi.fn().mockResolvedValue(0),
     saveEscalationHistory: vi.fn().mockResolvedValue(undefined),
     appendToInbox: vi.fn().mockResolvedValue(undefined),
     deleteSession: vi.fn().mockResolvedValue(undefined),
@@ -2201,6 +2202,35 @@ describe('ClawManager', () => {
 
       expect(repo.saveSession.mock.calls.at(-1)?.[1]?.state).toBe('failed');
       expect(reasons).toEqual(['budget_exceeded']);
+    });
+
+    it('does not start a single-shot claw whose budget of the day is used up', async () => {
+      const reasons = captureStopEvents();
+      const repo = setupRepo(
+        makeConfig({ mode: 'single-shot', limits: { ...makeConfig().limits, dailyBudgetUsd: 1 } })
+      );
+      repo.getCostSince.mockResolvedValue(1);
+
+      const session = await manager.startClaw('claw-1', 'user-1');
+
+      expect(mockRunCycle).not.toHaveBeenCalled();
+      expect(reasons).toEqual(['budget_exceeded']);
+      expect(session.lastCycleError).toContain('budget of this day');
+    });
+
+    it('lets a repeating claw go on with the next day', async () => {
+      const repo = setupRepo(
+        makeConfig({ mode: 'continuous', limits: { ...makeConfig().limits, dailyBudgetUsd: 1 } })
+      );
+      repo.getCostSince.mockResolvedValue(1);
+      await manager.startClaw('claw-1', 'user-1');
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(mockRunCycle).not.toHaveBeenCalled();
+      expect(manager.getSession('claw-1')?.state).toBe('running');
+
+      repo.getCostSince.mockResolvedValue(0);
+      await vi.advanceTimersByTimeAsync(25 * 3_600_000);
+      expect(mockRunCycle).toHaveBeenCalled();
     });
 
     it('single-shot paused mid-cycle stays paused instead of completing', async () => {

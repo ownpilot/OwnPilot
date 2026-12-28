@@ -60,6 +60,45 @@ describe('claw management tools', () => {
     mockGetClawManager.mockReturnValue({ updateClawConfig: vi.fn() });
   });
 
+  it('hands the limits over under the names that the claw uses', async () => {
+    const updateClaw = vi.fn().mockResolvedValue(weakClaw);
+    const createClaw = vi.fn().mockResolvedValue(weakClaw);
+    mockGetClawService.mockReturnValue({ updateClaw, createClaw });
+    const limits = { daily_budget_usd: 2, max_turns_per_cycle: 5, made_up: 1 };
+
+    await executeClawManagementTool('update_claw', { claw_id: 'claw-1', limits });
+    await executeClawManagementTool('create_claw', { name: 'a', mission: 'b', limits });
+
+    const expected = { dailyBudgetUsd: 2, maxTurnsPerCycle: 5 };
+    expect(updateClaw.mock.calls[0]![2]).toEqual({ limits: expected });
+    expect(createClaw.mock.calls[0]![0].limits).toEqual(expected);
+  });
+
+  describe('start_claw', () => {
+    const start = (service: object) => {
+      mockGetClawService.mockReturnValue({ getSession: () => null, ...service });
+      return executeClawManagementTool('start_claw', { claw_id: 'claw-1' });
+    };
+
+    it('is no failure while the claw still runs, as when a schedule comes early', async () => {
+      const startClaw = vi.fn();
+      const result = await start({ startClaw, getSession: () => ({ state: 'running' }) });
+      expect(result).toMatchObject({ success: true, result: { state: 'running' } });
+      expect(startClaw).not.toHaveBeenCalled();
+    });
+
+    it('reports a single run that failed', async () => {
+      const session = { config: { mode: 'single-shot' }, state: 'completed', lastCycleError: 'no' };
+      expect(await start({ startClaw: async () => session })).toEqual({
+        success: false,
+        error: 'no',
+      });
+      expect(
+        await start({ startClaw: async () => ({ ...session, lastCycleError: null }) })
+      ).toMatchObject({ success: true });
+    });
+  });
+
   describe('get_claw_doctor / apply_claw_fixes', () => {
     // Regression: both tools called fetch('/api/v1/claws/...') — a relative URL
     // Node's fetch rejects ("Failed to parse URL"), so they failed on every
