@@ -157,6 +157,17 @@ function toRangeBound(value: string | Date): string {
 /** `external_source` of an event that is a copy of one in a subscribed calendar starts with this. */
 export const SUBSCRIPTION_SOURCE = 'ical:';
 
+/**
+ * The title for a prompt of something that can act without its owner. Anybody can
+ * send an invitation, so the title of an event from outside is left out there.
+ */
+export const titleWithoutOutsideText = (
+  event: Pick<CalendarEvent, 'title' | 'category' | 'externalSource'>
+) =>
+  event.externalSource?.startsWith(SUBSCRIPTION_SOURCE)
+    ? `an event of the calendar "${event.category}"`
+    : event.title;
+
 /** An event of a subscribed calendar. Its id has to be the same at every sync. */
 export type SubscribedEvent = Pick<
   CreateEventInput,

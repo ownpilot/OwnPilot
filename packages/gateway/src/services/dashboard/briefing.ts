@@ -6,6 +6,7 @@
  */
 
 import { fallbackModel } from '../llm/fallback-model.js';
+import { titleWithoutOutsideText } from '../../db/repositories/calendar.js';
 import type { DailyBriefingData, AIBriefing } from './types.js';
 import { getLog } from '../log.js';
 
@@ -133,11 +134,10 @@ export async function generateAIBriefing(
   if (existing) return existing;
 
   const promise = (async (): Promise<AIBriefing> => {
-    const prompt = buildBriefingPrompt(data);
-
     const { getDefaultProvider, getDefaultModel } = await import('../app-settings.js');
     const provider = options?.provider ?? (await getDefaultProvider()) ?? 'openai';
     const model = options?.model ?? (await getDefaultModel(provider)) ?? fallbackModel(provider);
+    const prompt = buildBriefingPrompt(data, provider);
 
     try {
       const { getOrCreateChatAgent } = await import('../agent/service.js');
@@ -187,7 +187,7 @@ export async function generateAIBriefingStreaming(
   onChunk: (chunk: string) => Promise<void>
 ): Promise<AIBriefing> {
   const dataHash = calculateDataHash(data);
-  const prompt = buildBriefingPrompt(data);
+  const prompt = buildBriefingPrompt(data, options.provider);
 
   const { getDefaultModel } = await import('../app-settings.js');
   const model = options.model ?? (await getDefaultModel(options.provider)) ?? 'default';
@@ -236,7 +236,11 @@ export async function generateAIBriefingStreaming(
 /**
  * Build the prompt for AI briefing generation.
  */
-export function buildBriefingPrompt(data: DailyBriefingData): string {
+export function buildBriefingPrompt(data: DailyBriefingData, provider?: string): string {
+  // A command line tool runs its own tools, whatever `refuseTools` says.
+  const titleOf = provider?.startsWith('cli-')
+    ? titleWithoutOutsideText
+    : (event: { title: string }) => event.title;
   const today = new Date().toLocaleDateString('en-US', {
     weekday: 'long',
     year: 'numeric',
@@ -260,7 +264,7 @@ export function buildBriefingPrompt(data: DailyBriefingData): string {
     .map((e) => {
       // The stored time is what the clock shows, although it ends in "Z".
       const time = e.allDay ? 'All day' : e.startTime.slice(11, 16);
-      return `  - ${time}: ${e.title}`;
+      return `  - ${time}: ${titleOf(e)}`;
     })
     .join('\n');
 

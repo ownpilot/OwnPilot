@@ -133,9 +133,14 @@ describe('readIcs', () => {
   it('leaves out a strange invitation, and keeps the rest', () => {
     const odd = (uid: string, rule: string) =>
       lines('DTSTART:20261120T220000Z', `UID:${uid}`, 'SUMMARY:Odd', `RRULE:${rule}`);
-    const titles = read(odd('a', 'FREQ=SECONDLY'), odd('b', 'FREQ=MINUTELY;INTERVAL=20'), trip).map(
-      (e) => e.title
-    );
+    const titles = read(
+      odd('a', 'FREQ=SECONDLY'),
+      odd('b', 'FREQ=MINUTELY;INTERVAL=20'),
+      ...Array.from({ length: 50 }, (_, i) =>
+        odd(`c${i}`, `FREQ=DAILY;BYSECOND=${[...Array(60).keys()]}`)
+      ),
+      trip
+    ).map((e) => e.title);
     expect(titles).toEqual(['Trip, by train']);
   });
 

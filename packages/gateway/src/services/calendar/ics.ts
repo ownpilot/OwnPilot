@@ -23,8 +23,10 @@ export interface IcsEvent {
 const MAX_EVENTS = 5000;
 /** Every day for a year is less. */
 const MAX_REPEATS = 1000;
-/** Reading blocks the gateway, and one strange rule can take a second. */
-const MAX_READ_MS = 3000;
+/** Reading blocks the gateway. A calendar with hundreds of repeating events takes a small part of this. */
+const MAX_REPEATING_MS = 2000;
+/** Rules for seconds or minutes, which no appointment has and which take long to work out */
+const STRANGE_RULE = /FREQ=(SECONDLY|MINUTELY|HOURLY)|BY(MINUTE|SECOND)=\d+,/;
 
 /** Text of a property. Others may have written it, so it has a limit and no hidden characters. */
 function text(value: ParameterValue | undefined, max: number): string | undefined {
@@ -59,14 +61,19 @@ export function readIcs(body: string, from: Date, to: Date): IcsEvent[] {
   }
   const owner = (/^X-WR-CALNAME:(.*)$/im.exec(body)?.[1] ?? '').trim().toLowerCase();
 
-  const started = Date.now();
+  let repeatingMs = 0;
   const found = new Map<string, IcsEvent>();
   for (const component of Object.values(ical.sync.parseICS(body))) {
     if (component?.type !== 'VEVENT' || !component.start) continue;
-    if (Date.now() - started > MAX_READ_MS) throw new Error('Takes too long to read');
     let instances;
     try {
+      if (component.rrule) {
+        if (STRANGE_RULE.test(component.rrule.toString())) throw new Error('Repeats too often');
+        if (repeatingMs > MAX_REPEATING_MS) throw new Error('Too many repeating events');
+      }
+      const started = Date.now();
       instances = ical.expandRecurringEvent(component, { from, to, expandOngoing: true });
+      if (component.rrule) repeatingMs += Date.now() - started;
       if (instances.length > MAX_REPEATS) throw new Error('Repeats too often');
     } catch (error) {
       // Anybody can send an invitation: a strange one must not stop the calendar.

@@ -104,8 +104,8 @@ vi.mock('../db/repositories/index.js', () => ({
 // context.ts resolves CalendarRepository through the barrel, but the barrel
 // mock alone did not reach it (the real class hit the adapter), so pin the
 // source module as well.
-vi.mock('../db/repositories/calendar.js', () => ({
-  SUBSCRIPTION_SOURCE: 'ical:',
+vi.mock('../db/repositories/calendar.js', async (original) => ({
+  ...(await original<object>()),
   CalendarRepository: vi.fn(function () {
     return mockCalendarRepo;
   }),
