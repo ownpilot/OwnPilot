@@ -55,6 +55,9 @@ interface SafeFetchOptions extends Omit<RequestInit, 'redirect'> {
   maxRequestBodySize?: number;
 }
 
+/** What a log or an error may say: the rest of an address can be a secret, as with calendars and webhooks. */
+const hostOf = (url: string) => URL.parse(url)?.host || 'an address that is not valid';
+
 interface RedirectChain {
   urls: string[];
 }
@@ -105,8 +108,8 @@ export async function safeFetch(url: string, options: SafeFetchOptions = {}): Pr
       // obfuscation in redirects — the original code only checked these on
       // the entry URL and re-checked `isPrivateUrl` (DNS) on redirects.
       if (isBlockedUrl(currentUrl)) {
-        log.warn('safeFetch: blocked URL by sync policy', { url: currentUrl });
-        throw new SafeFetchError(`Request to blocked URL: ${currentUrl}`, 'SSRF_BLOCKED');
+        log.warn('safeFetch: blocked URL by sync policy', { host: hostOf(currentUrl) });
+        throw new SafeFetchError(`Request to blocked URL: ${hostOf(currentUrl)}`, 'SSRF_BLOCKED');
       }
 
       // H-S4 fix: SSRF check on every hop, with a FRESH uncached DNS lookup
@@ -115,19 +118,19 @@ export async function safeFetch(url: string, options: SafeFetchOptions = {}): Pr
       // here — it minimises the window in which an attacker DNS can return a
       // public IP to our check and a private IP to the fetch's own lookup.
       if (await isPrivateUrlAsync(currentUrl)) {
-        log.warn('safeFetch: blocked private URL (cached)', { url: currentUrl });
+        log.warn('safeFetch: blocked private URL (cached)', { host: hostOf(currentUrl) });
         throw new SafeFetchError(
-          `Request to private/internal address not allowed: ${currentUrl}`,
+          `Request to private/internal address not allowed: ${hostOf(currentUrl)}`,
           'SSRF_BLOCKED'
         );
       }
       const publicAddresses = await resolvePublicAddressesFresh(currentUrl);
       if (!publicAddresses) {
         log.warn('safeFetch: blocked private URL (fresh lookup — possible DNS rebinding)', {
-          url: currentUrl,
+          host: hostOf(currentUrl),
         });
         throw new SafeFetchError(
-          `Request to private/internal address not allowed (post-rebind check): ${currentUrl}`,
+          `Request to private/internal address not allowed (post-rebind check): ${hostOf(currentUrl)}`,
           'SSRF_BLOCKED'
         );
       }
@@ -171,7 +174,7 @@ export async function safeFetch(url: string, options: SafeFetchOptions = {}): Pr
       // Too many redirects
       if (attempt >= maxRedirects) {
         throw new SafeFetchError(
-          `Too many redirects (${attempt}) following URL chain: ${chain.urls.join(' → ')}`,
+          `Too many redirects (${attempt}) following URL chain: ${chain.urls.map(hostOf).join(' → ')}`,
           'TOO_MANY_REDIRECTS'
         );
       }

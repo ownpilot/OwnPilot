@@ -43,10 +43,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 
 - **An MCP server that runs on your computer no longer gets the keys of the gateway.** It was started with the whole environment, with the API keys of your providers and the password of the database in it. Now it gets the environment without secrets, and what you enter in its own settings. If a server needs a key that it took from there, enter it under Settings → MCP Servers.
+- The daily briefing runs no tools. All that it needs is in its prompt, and that can have text of others in it.
+- When an address is refused, the log and the error name only its host, because the rest can be a secret.
 
 ### Added
 
-- **Your Google Calendar is in OwnPilot.** On the Calendar page, choose **Connect Google** and enter the secret iCal address of the calendar. Its events are read every 15 minutes, with a reminder if you want one, and the assistant, the briefing and Pulse know them. Calendars of Outlook, Apple and others with an iCal address work as well. They are only read: change an event where it comes from.
+- **Your Google Calendar is in OwnPilot.** On the Calendar page, choose **Connect Google** and enter the secret iCal address of the calendar. Its events are read every 15 minutes, with a reminder if you want one, and the assistant and the briefing know them. Pulse sees only when there is one, because anybody can send an invitation. Calendars of Outlook, Apple and others with an iCal address work as well. They are only read: change an event where it comes from.
 - An event that takes several days is in the calendar, the briefing and the answers of the assistant on each of them, not only on the first.
 - A schedule trigger can run once at a time that you choose, in the form or by the chat: "tomorrow at three, look up the weather and tell me". It is switched off afterwards.
 - The answer to a scheduled prompt can come to you as a message, with **Send me the answer** in the form of the trigger. New triggers have it on. Triggers that you have already stay as they are: open one and switch it on if you want its answers.
@@ -71,6 +73,7 @@ These had a page, but have little to do with a personal assistant. Their tables 
 
 - **Reminders arrive.** The time of a reminder for an event or a habit was stored, but nothing looked at it, and a task could not have one from the chat. Now you are told in the web interface and over your channel, once, also after a restart. "Remind me at six to call mom" makes such a task, and the forms of tasks and events have a field for it.
 - **A notification of a trigger or a workflow arrives.** That of a trigger was only written to the log, and that of a workflow showed up only in an open browser window. They now take the same way as reminders, over the first channel that works and not only Telegram. When nobody was reached, the history says so.
+- The daily briefing gives the time of an event as the calendar shows it. It was wrong by the distance to UTC.
 - The calendar shows events on their day. It read the day and the time from fields that the server does not send.
 - Quiet hours for notifications go by the time of the server, not by UTC.
 - **Webhook triggers work.** They were refused, because nothing gave them a secret, and the form asked for a path that nobody listens to. Now each has an address and a secret, which you see when you open the trigger. All actions run, not only workflows. A prompt and a workflow get what the caller sent. With such a prompt the assistant can only look things up, add something and notify you, because the text is not yours. Open and save a webhook trigger of before once.

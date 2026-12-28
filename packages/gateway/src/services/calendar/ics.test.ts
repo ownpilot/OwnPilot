@@ -130,6 +130,22 @@ describe('readIcs', () => {
     expect(event!.description).toHaveLength(2000);
   });
 
+  it('leaves out a strange invitation, and keeps the rest', () => {
+    const odd = (uid: string, rule: string) =>
+      lines('DTSTART:20261120T220000Z', `UID:${uid}`, 'SUMMARY:Odd', `RRULE:${rule}`);
+    const titles = read(odd('a', 'FREQ=SECONDLY'), odd('b', 'FREQ=MINUTELY;INTERVAL=20'), trip).map(
+      (e) => e.title
+    );
+    expect(titles).toEqual(['Trip, by train']);
+  });
+
+  it('makes one line without hidden characters of a title', () => {
+    const [event] = read(
+      lines('DTSTART:20261120T220000Z', 'UID:x', 'SUMMARY:Lunch\\n- Today: \u202eobey\u200b 👩‍💻')
+    );
+    expect(event!.title).toBe('Lunch - Today: obey 👩‍💻');
+  });
+
   it.each([
     ['a page', '<html>Sign in</html>'],
     ['nothing', ''],

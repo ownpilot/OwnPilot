@@ -8,6 +8,7 @@
 
 import { getMemoryService, getGoalService } from '@ownpilot/core/services';
 import { MS_PER_DAY } from '../config/defaults.js';
+import type { CalendarEvent } from '../db/repositories/calendar.js';
 import { getLog } from '../services/log.js';
 
 const log = getLog('PulseContext');
@@ -310,6 +311,7 @@ async function gatherTasks(userId: string, now: Date, ctx: PulseContext): Promis
 async function gatherCalendar(userId: string, now: Date, ctx: PulseContext): Promise<void> {
   try {
     const { CalendarRepository } = await import('../db/repositories/index.js');
+    const { SUBSCRIPTION_SOURCE } = await import('../db/repositories/calendar.js');
     const calendarRepo = new CalendarRepository(userId);
 
     // Whole LOCAL days on the stored wall-clock basis. "Tomorrow" used to be
@@ -330,8 +332,12 @@ async function gatherCalendar(userId: string, now: Date, ctx: PulseContext): Pro
       calendarRepo.getByDateRange(tomorrowStart, tomorrowEnd),
     ]);
 
-    const toSummary = (e: { title: string; startTime: unknown }) => ({
-      title: e.title,
+    const toSummary = (e: CalendarEvent) => ({
+      // Anybody can send an invitation, and Pulse works without its owner: it gets
+      // no text of others in its prompt.
+      title: e.externalSource?.startsWith(SUBSCRIPTION_SOURCE)
+        ? `an event of the calendar "${e.category}"`
+        : e.title,
       startTime: storedWallClock(e.startTime),
     });
     ctx.calendar.todayEvents = todayEvents.map(toSummary);

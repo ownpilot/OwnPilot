@@ -12,10 +12,11 @@ import { Agent } from 'undici';
 // Mocks
 // =============================================================================
 
+const warn = vi.hoisted(() => vi.fn());
 vi.mock('../services/log.js', () => ({
   getLog: vi.fn(() => ({
     info: vi.fn(),
-    warn: vi.fn(),
+    warn,
     error: vi.fn(),
     debug: vi.fn(),
   })),
@@ -117,6 +118,18 @@ describe('safeFetch', () => {
   // ---------------------------------------------------------------------------
   // Request body size cap
   // ---------------------------------------------------------------------------
+
+  it.each([
+    'https://127.0.0.1/private-abc123/basic.ics?key=abc123',
+    'https://10.0.0.1/private-abc123/basic.ics',
+    'http://user:abc123@example.com/',
+  ])('names only the host of an address that it refuses: %s', async (url) => {
+    const error = await safeFetch(url).catch((e: Error) => e);
+    expect(error).toBeInstanceOf(SafeFetchError);
+    expect((error as Error).message).toContain(new URL(url).host);
+    expect((error as Error).message).not.toContain('abc123');
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('abc123');
+  });
 
   it('throws BODY_TOO_LARGE when request body exceeds maxRequestBodySize', async () => {
     const hugeBody = 'x'.repeat(DEFAULT_MAX_REQUEST_BODY_SIZE + 1);

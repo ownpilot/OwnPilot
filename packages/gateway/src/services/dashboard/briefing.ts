@@ -150,7 +150,7 @@ export async function generateAIBriefing(
         null,
         'dashboard-briefing'
       );
-      const result = await agent.chat(prompt, { stream: false });
+      const result = await agent.chat(prompt, { stream: false, onBeforeToolCall: refuseTools });
 
       if (!result.ok) {
         throw new Error(result.error.message);
@@ -170,6 +170,12 @@ export async function generateAIBriefing(
   inFlightBriefings.set(userId, promise);
   return promise;
 }
+
+/**
+ * All that a briefing needs is in its prompt, and that can have text of others in it,
+ * such as the title of an invitation. So it runs nothing.
+ */
+const refuseTools = async () => ({ approved: false, reason: 'A briefing runs no tools.' });
 
 /**
  * Generate AI briefing with streaming support.
@@ -202,6 +208,7 @@ export async function generateAIBriefingStreaming(
 
     const result = await agent.chat(prompt, {
       stream: true,
+      onBeforeToolCall: refuseTools,
       onChunk: (chunk) => {
         if (chunk.content) {
           fullContent += chunk.content;
@@ -251,10 +258,8 @@ export function buildBriefingPrompt(data: DailyBriefingData): string {
   const eventsList = data.calendar.todayEvents
     .slice(0, 5)
     .map((e) => {
-      const time = new Date(e.startTime).toLocaleTimeString('en-US', {
-        hour: '2-digit',
-        minute: '2-digit',
-      });
+      // The stored time is what the clock shows, although it ends in "Z".
+      const time = e.allDay ? 'All day' : e.startTime.slice(11, 16);
       return `  - ${time}: ${e.title}`;
     })
     .join('\n');

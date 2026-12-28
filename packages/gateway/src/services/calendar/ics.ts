@@ -1,7 +1,11 @@
 /** Reads a calendar in the iCal format (RFC 5545) into the events of a span of time. */
 
 import ical, { type Attendee, type ParameterValue, type VEvent } from 'node-ical';
+import { getErrorMessage } from '../../utils/common.js';
 import { toWallClock } from '../../utils/wall-clock.js';
+import { getLog } from '../log.js';
+
+const log = getLog('Calendar');
 
 export interface IcsEvent {
   /** The same for this event at every read, also after it was moved */
@@ -17,15 +21,23 @@ export interface IcsEvent {
 
 /** More than this is not a calendar of a person. */
 const MAX_EVENTS = 5000;
+/** Every day for a year is less. */
+const MAX_REPEATS = 1000;
+/** Reading blocks the gateway, and one strange rule can take a second. */
+const MAX_READ_MS = 3000;
 
-/** Text of a property. Others may have written it, so it has a limit. */
+/** Text of a property. Others may have written it, so it has a limit and no hidden characters. */
 function text(value: ParameterValue | undefined, max: number): string | undefined {
   const raw = typeof value === 'object' && value !== null ? value.val : value;
   const clean = String(raw ?? '')
-    .replaceAll('\0', '')
+    .replace(/[^\P{C}\n\t\u200d]/gu, '')
     .trim();
   return clean ? clean.slice(0, max) : undefined;
 }
+
+/** The same in one line: a title must not look like more than one entry of a list. */
+const line = (value: ParameterValue | undefined, max: number) =>
+  text(value, max)?.replace(/\s+/g, ' ');
 
 /** Google names the calendar of a person after their address, so their answer to an invitation can be found. */
 function isDeclined(event: VEvent, owner: string): boolean {
@@ -47,10 +59,20 @@ export function readIcs(body: string, from: Date, to: Date): IcsEvent[] {
   }
   const owner = (/^X-WR-CALNAME:(.*)$/im.exec(body)?.[1] ?? '').trim().toLowerCase();
 
+  const started = Date.now();
   const found = new Map<string, IcsEvent>();
   for (const component of Object.values(ical.sync.parseICS(body))) {
     if (component?.type !== 'VEVENT' || !component.start) continue;
-    const instances = ical.expandRecurringEvent(component, { from, to, expandOngoing: true });
+    if (Date.now() - started > MAX_READ_MS) throw new Error('Takes too long to read');
+    let instances;
+    try {
+      instances = ical.expandRecurringEvent(component, { from, to, expandOngoing: true });
+      if (instances.length > MAX_REPEATS) throw new Error('Repeats too often');
+    } catch (error) {
+      // Anybody can send an invitation: a strange one must not stop the calendar.
+      log.warn('Left out an event', { error: getErrorMessage(error) });
+      continue;
+    }
     for (const { start, end, isFullDay, isRecurring, event } of instances) {
       if (text(event.status, 20) === 'CANCELLED' || isDeclined(event, owner)) continue;
       // The end of a whole day is the midnight after it: the table has the last second instead.
@@ -60,9 +82,9 @@ export function readIcs(body: string, from: Date, to: Date): IcsEvent[] {
         : component.uid;
       found.set(key, {
         key,
-        title: text(event.summary, 500) ?? '(No title)',
+        title: line(event.summary, 500) ?? '(No title)',
         description: text(event.description, 2000),
-        location: text(event.location, 500),
+        location: line(event.location, 500),
         startTime: toWallClock(start),
         endTime: last > start ? toWallClock(last) : undefined,
         allDay: isFullDay,
