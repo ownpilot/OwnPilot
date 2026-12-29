@@ -5,9 +5,7 @@
  * the circuit open when the threshold is exceeded. A tripped circuit
  * causes the ClawManager to skip scheduling new cycles until the
  * cooldown elapses and a half-open probe succeeds.
- *
- * Shares the same state machine (closed → open → half-open → closed)
- * as HeartbeatCircuitBreaker but operates on clawId instead of agentId.
+ * It goes from closed to open to half-open, and back to closed.
  */
 
 import { getLog } from '../../services/get-log.js';

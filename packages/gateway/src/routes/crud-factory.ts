@@ -40,7 +40,7 @@ type CrudMethod = 'list' | 'get' | 'create' | 'update' | 'delete';
 
 /** Configuration for the CRUD route factory. */
 interface CrudRouteConfig<TService = unknown, TCreate = unknown, TUpdate = unknown> {
-  /** Entity name used for error messages, broadcast events, and response keys. e.g. 'heartbeat' */
+  /** Entity name used for error messages, broadcast events, and response keys. e.g. 'trigger' */
   entity: DataChangedEntity;
 
   /** ServiceToken to resolve the service from ServiceRegistry. */

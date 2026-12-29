@@ -25,7 +25,7 @@ LM Studio, Ollama, LocalAI, vLLM and others with an OpenAI-compatible API can be
 | `chat`          | the web chat                             |
 | `channel`       | messages from messengers                 |
 | `channel_media` | messages with pictures or files          |
-| `pulse`         | work without you: Pulse, souls, triggers |
+| `pulse`         | work without you: Pulse, claws, triggers |
 
 What is not set there uses the default model.
 

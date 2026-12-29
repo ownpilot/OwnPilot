@@ -1,9 +1,8 @@
-/** Unified profile directory; scheduling belongs to the same identity. */
+/** The directory of chat profiles and identities. */
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { agentsApi } from '../api/endpoints/agents';
 import type { ProfileDirectoryItem, ProfileDirectoryPage } from '../api/endpoints/agents';
-import { soulsApi } from '../api/endpoints/souls';
 import { useDialog } from '../components/ConfirmDialog';
 import { useToast } from '../components/ToastProvider';
 import { LoadingSpinner } from '../components/LoadingSpinner';
@@ -33,8 +32,8 @@ export function AgentsPage() {
   const { confirm } = useDialog();
   const [params, setParams] = useSearchParams();
   const kind =
-    params.get('filter') === 'scheduled'
-      ? 'scheduled'
+    params.get('filter') === 'identity'
+      ? 'identity'
       : params.get('filter') === 'chat'
         ? 'chat'
         : 'all';
@@ -116,19 +115,6 @@ export function AgentsPage() {
       setBusy(null);
     }
   };
-  const setSchedule = (item: ProfileDirectoryItem, enabled: boolean) => {
-    const profile = item.scheduledProfile;
-    if (!profile) return;
-    if (enabled && !profile.heartbeat.checklist.length) {
-      navigate(`/agents/profiles/${encodeURIComponent(item.id)}`);
-      return;
-    }
-    void runAction(
-      item.id,
-      () => soulsApi.update(item.id, { heartbeat: { ...profile.heartbeat, enabled } }),
-      enabled ? 'Schedule enabled' : 'Schedule paused'
-    );
-  };
   const removeChatProfile = async (item: ProfileDirectoryItem) => {
     if (!(await confirm({ message: `Delete chat profile "${item.name}"?`, variant: 'danger' })))
       return;
@@ -154,7 +140,7 @@ export function AgentsPage() {
             Profiles
           </h2>
           <p className="text-sm text-text-muted dark:text-dark-text-muted">
-            Reusable identity, chat settings, and scheduled tasks.
+            Reusable chat settings, and identities for your claws.
           </p>
         </div>
         <button
@@ -198,7 +184,7 @@ export function AgentsPage() {
           >
             <option value="all">All profiles</option>
             <option value="chat">Chat only</option>
-            <option value="scheduled">With scheduled tasks</option>
+            <option value="identity">With an identity</option>
           </select>
           <button
             onClick={() => void refresh()}
@@ -241,9 +227,9 @@ export function AgentsPage() {
             </p>
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
               {directory.items.map((item) => {
-                const model: UnifiedAgent = item.scheduledProfile
+                const model: UnifiedAgent = item.identity
                   ? {
-                      ...fromSoul(item.scheduledProfile, []),
+                      ...fromSoul(item.identity),
                       name: item.name,
                       provider: item.provider,
                       model: item.model,
@@ -255,7 +241,6 @@ export function AgentsPage() {
                       emoji: '👤',
                       role: 'Chat profile',
                       mission: '',
-                      status: 'idle',
                       provider: item.provider,
                       model: item.model,
                     };
@@ -267,30 +252,18 @@ export function AgentsPage() {
                   >
                     <AgentCard
                       agent={model}
-                      onView={item.scheduledProfile ? undefined : () => setSelected(item)}
+                      onView={item.identity ? undefined : () => setSelected(item)}
                       onChat={item.hasChatProfile ? () => chat(item) : undefined}
                       onConfigure={item.hasChatProfile ? () => setEditing(item.id) : undefined}
                       onDelete={
-                        !item.scheduledProfile && item.hasChatProfile
+                        !item.identity && item.hasChatProfile
                           ? () => void removeChatProfile(item)
-                          : undefined
-                      }
-                      onPause={item.scheduledProfile ? () => setSchedule(item, false) : undefined}
-                      onResume={item.scheduledProfile ? () => setSchedule(item, true) : undefined}
-                      onTestRun={
-                        item.scheduledProfile
-                          ? () =>
-                              void runAction(
-                                item.id,
-                                () => soulsApi.runTest(item.id),
-                                'Profile test completed'
-                              )
                           : undefined
                       }
                     />
                     {!item.hasChatProfile && (
                       <p className="mt-1 text-xs text-warning">
-                        Chat configuration missing. Scheduled profile settings remain available.
+                        Chat configuration missing. Its identity remains available.
                       </p>
                     )}
                   </div>
@@ -334,9 +307,9 @@ export function AgentsPage() {
               onClick={() => updateParams({ create: 'scheduled' })}
               className="block w-full rounded-lg border border-border p-4 text-left dark:border-dark-border"
             >
-              <strong>Scheduled tasks</strong>
+              <strong>Profile with an identity</strong>
               <p className="text-sm text-text-muted">
-                Create a profile with a mission, checklist, schedule, and budget.
+                A name, a personality and a mission, which can run at set times.
               </p>
             </button>
             <button
@@ -345,7 +318,7 @@ export function AgentsPage() {
             >
               <strong>Design with AI</strong>
               <p className="text-sm text-text-muted">
-                Review an AI proposal for scheduled profile tasks.
+                Describe what you need and review the proposal.
               </p>
             </button>
           </div>

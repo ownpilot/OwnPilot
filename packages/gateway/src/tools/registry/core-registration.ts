@@ -2,8 +2,8 @@
  * Core Tool Registration
  *
  *  - registerGatewayTools  — gateway domain tools (memory, goals, custom-data,
- *                            personal-data, config, triggers, workflows, soul-comms,
- *                            crew, habits, claw, etc.). Artifact tools need
+ *                            personal-data, config, triggers, workflows,
+ *                            habits, claw, etc.). Artifact tools need
  *                            conversationId from context and are wired separately.
  *  - registerDynamicTools  — CRUD meta-tools (create/list/etc.), special meta-
  *                            tools (search_tools, use_tool, batch_use_tool,
@@ -46,10 +46,6 @@ import {
   executeEventTool,
   ARTIFACT_TOOLS,
   executeArtifactTool,
-  SOUL_COMMUNICATION_TOOLS,
-  executeSoulCommunicationTool,
-  CREW_TOOLS,
-  executeCrewTool,
   HABIT_TOOLS,
   executeHabitTool,
   CLAW_TOOLS,
@@ -119,16 +115,6 @@ export function registerGatewayTools(tools: ToolRegistry, userId: string): void 
     { definitions: NOTIFICATION_TOOLS, executor: executeNotificationTool, needsUserId: true },
     { definitions: EVENT_TOOLS, executor: executeEventTool, needsUserId: true },
     {
-      definitions: SOUL_COMMUNICATION_TOOLS,
-      executor: executeSoulCommunicationTool,
-      needsUserId: true,
-    },
-    {
-      definitions: CREW_TOOLS,
-      executor: executeCrewTool,
-      needsUserId: true,
-    },
-    {
       definitions: HABIT_TOOLS,
       executor: executeHabitTool,
       needsUserId: true,
@@ -156,7 +142,7 @@ export function registerGatewayTools(tools: ToolRegistry, userId: string): void 
     {
       // Browser automation (puppeteer-core). Previously only registered on the
       // chat path via tool-providers/index.ts, so autonomous agents (claws,
-      // heartbeats, channels) could not drive the browser at all. Exposing it
+      // channels) could not drive the browser at all. Exposing it
       // here gives them the full toolkit: browse_web, click, type, fill_form,
       // screenshot, extract.
       definitions: BROWSER_TOOLS,
@@ -166,8 +152,8 @@ export function registerGatewayTools(tools: ToolRegistry, userId: string): void 
     {
       // CLI tool execution (catalog-allowlisted spawn). Same chat-only gap as
       // browser tools: autonomous agents could not call run_cli_tool /
-      // list_cli_tools / install_cli_tool. Registering here lets claws and
-      // heartbeats invoke eslint, tsc, vitest, git, gh, docker, jq, rg, etc.
+      // list_cli_tools / install_cli_tool. Registering here lets claws
+      // invoke eslint, tsc, vitest, git, gh, docker, jq, rg, etc.
       // through the existing safe catalog (no shell injection, per-tool risk
       // policies enforced by CliToolService).
       definitions: CLI_TOOL_TOOLS,

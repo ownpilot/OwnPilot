@@ -384,22 +384,6 @@ describe('TriggersRepository', () => {
     });
   });
 
-  describe('deleteHeartbeatTriggersForAgent', () => {
-    it('detaches history and deletes heartbeat triggers for agent', async () => {
-      mockAdapter.execute
-        .mockResolvedValueOnce({ changes: 0 }) // detach history
-        .mockResolvedValueOnce({ changes: 2 }); // delete triggers
-
-      const count = await repo.deleteHeartbeatTriggersForAgent('agent-123');
-
-      expect(count).toBe(2);
-      const detachSql = mockAdapter.execute.mock.calls[0]![0] as string;
-      expect(detachSql).toContain('trigger_history');
-      const deleteSql = mockAdapter.execute.mock.calls[1]![0] as string;
-      expect(deleteSql).toContain("type' = 'run_heartbeat'");
-    });
-  });
-
   // ==========================================================================
   // List & Filtering
   // ==========================================================================

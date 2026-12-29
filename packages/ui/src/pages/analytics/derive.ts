@@ -74,7 +74,7 @@ export function toCountSeries(counts: Record<string, number> | undefined) {
 
 export function toAgentBars(counts: { souls: number; claws: number; workflows: number }) {
   return [
-    { name: 'Soul Agents', count: counts.souls, fill: '#6366f1' },
+    { name: 'Identities', count: counts.souls, fill: '#6366f1' },
     { name: 'Claws', count: counts.claws, fill: '#ec4899' },
     { name: 'Workflows', count: counts.workflows, fill: '#22c55e' },
   ];

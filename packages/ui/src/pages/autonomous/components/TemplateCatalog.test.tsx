@@ -6,7 +6,7 @@ import { cleanup, render } from '../../../test-harness';
 import { TemplateCatalog } from './TemplateCatalog';
 afterEach(cleanup);
 describe('Scheduled profile catalog', () => {
-  it('selects a source-backed profile and keeps one-shot and team creation in their own views', () => {
+  it('selects a source-backed profile and keeps one-shot work in its own view', () => {
     const select = vi.fn();
     const container = render(
       <MemoryRouter>
@@ -33,8 +33,6 @@ describe('Scheduled profile catalog', () => {
         tools: expect.arrayContaining(['fetch_web_page']),
       })
     );
-    expect(container.querySelector('a[href="/agents/teams"]')).not.toBeNull();
     expect(container.querySelector('a[href="/agents/tasks"]')).not.toBeNull();
-    expect(container.textContent).not.toContain('Deploy Crew');
   });
 });

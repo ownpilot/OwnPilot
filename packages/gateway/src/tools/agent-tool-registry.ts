@@ -28,7 +28,6 @@ import {
   EXTENSION_TOOLS,
   NOTIFICATION_TOOLS,
   EVENT_TOOLS,
-  SOUL_COMMUNICATION_TOOLS,
 } from './index.js';
 import { CONFIG_TOOLS } from './config-tools.js';
 
@@ -62,5 +61,4 @@ export {
   WORKFLOW_TOOLS,
   NOTIFICATION_TOOLS,
   EVENT_TOOLS,
-  SOUL_COMMUNICATION_TOOLS,
 };

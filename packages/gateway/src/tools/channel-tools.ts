@@ -1,7 +1,7 @@
 /**
  * Channel Tools — Executor
  *
- * Exposes the channel subsystem to agents (Claws, soul heartbeats, chat) via
+ * Exposes the channel subsystem to agents (claws, chat) via
  * the standard tool-call path. Without these tools an agent had no way to
  * reach Telegram / WhatsApp / Discord / etc. except through hard-wired
  * triggers, which is what made autonomous Claws feel locked away from the

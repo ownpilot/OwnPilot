@@ -1,8 +1,7 @@
 /**
  * Pulse Engine Routes
  *
- * REST API for Pulse Engine observability — tracks both souls (heartbeat)
- * and claws (autonomous agents) in a unified monitoring layer.
+ * What the Pulse Engine measures of the claws.
  *
  * GET /claws          — per-claw circuit state and cycle metrics
  */

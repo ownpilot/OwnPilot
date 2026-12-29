@@ -27,12 +27,7 @@ import {
 import { getAgent } from './agents/index.js';
 import { getSharedToolRegistry } from '../services/tool/executor.js';
 import { initToolSourceMappings, getToolSource } from '../services/tool/source.js';
-import {
-  TRIGGER_TOOLS,
-  WORKFLOW_TOOLS,
-  EXTENSION_TOOLS,
-  SOUL_COMMUNICATION_TOOLS,
-} from '../tools/index.js';
+import { TRIGGER_TOOLS, WORKFLOW_TOOLS, EXTENSION_TOOLS } from '../tools/index.js';
 
 export const toolsRoutes = new Hono();
 
@@ -45,7 +40,6 @@ initToolSourceMappings({
   triggerNames: TRIGGER_TOOLS.map((t) => t.name),
   workflowNames: WORKFLOW_TOOLS.map((t) => t.name),
   extensionNames: EXTENSION_TOOLS.map((t) => t.name),
-  soulCommunicationNames: SOUL_COMMUNICATION_TOOLS.map((t) => t.name),
 });
 
 // Standalone tool registry for direct execution (no agent required)

@@ -1,51 +1,21 @@
-/**
- * AgentProfilePage Tab Components
- *
- * Extracted from AgentProfilePage.tsx for maintainability.
- * Contains: OverviewTab, MessagesTab, ActivityTab, BudgetTab, ToolsTab,
- * and shared helpers (StatCard, InfoRow, TabContent).
- */
+/** The tabs of a profile with an identity. */
 
-import { useState, useEffect, useCallback } from 'react';
-import { soulsApi, agentMessagesApi } from '../../api/endpoints/souls';
-import type {
-  AgentSoul,
-  HeartbeatLog,
-  HeartbeatStats,
-  AgentMessage,
-} from '../../api/endpoints/souls';
+import { useState, useEffect } from 'react';
+import { Link } from 'react-router';
+import { soulsApi } from '../../api/endpoints/souls';
+import type { AgentSoul } from '../../api/endpoints/souls';
+import type { ClawConfig } from '../../api/endpoints/claws';
 import type { AgentDetail } from '../../types';
 import { providersApi } from '../../api/endpoints/providers';
-import {
-  Heart,
-  Send,
-  RefreshCw,
-  CheckCircle2,
-  AlertCircle,
-  Cpu,
-  Settings2,
-  Check,
-  X,
-  MessageSquare,
-} from '../../components/icons';
+import { Check, Cpu, Settings2, X } from '../../components/icons';
 import { LoadingSpinner } from '../../components/LoadingSpinner';
 import { useToast } from '../../components/ToastProvider';
 import { ToolSelector } from './components/ToolSelector';
-import { formatTimeAgo, formatCost, formatDuration } from './helpers';
 import type { Tool } from './components/ToolSelector';
 
 // =============================================================================
 // Shared helpers
 // =============================================================================
-
-function StatCard({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="border border-border dark:border-dark-border rounded-lg p-4 text-center">
-      <div className="text-xl font-bold text-text-primary dark:text-dark-text-primary">{value}</div>
-      <div className="text-xs text-text-muted dark:text-dark-text-muted mt-1">{label}</div>
-    </div>
-  );
-}
 
 function InfoRow({ label, value }: { label: string; value: string }) {
   return (
@@ -71,17 +41,12 @@ export function TabContent({ children }: { children: React.ReactNode }) {
 export function OverviewTab({
   soul,
   agentData,
-  stats,
-  heartbeats,
-  messages,
+  claws,
   onUpdate,
 }: {
-  agentId: string;
   soul: AgentSoul | null;
   agentData: AgentDetail | null;
-  stats: HeartbeatStats | null;
-  heartbeats: HeartbeatLog[];
-  messages: AgentMessage[];
+  claws: ClawConfig[];
   onUpdate: () => void;
 }) {
   const toast = useToast();
@@ -174,32 +139,17 @@ export function OverviewTab({
 
   return (
     <div className="space-y-4">
-      {/* Stat cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <StatCard label="Heartbeat Cycles" value={stats ? String(stats.totalCycles) : '—'} />
-        <StatCard
-          label="Success Rate"
-          value={stats ? `${((1 - stats.failureRate) * 100).toFixed(0)}%` : '—'}
-        />
-        <StatCard label="Total Cost" value={stats ? formatCost(stats.totalCost) : '—'} />
-        <StatCard label="Recent Messages" value={String(messages.length)} />
-      </div>
-
       {/* Agent info */}
       <div className="border border-border dark:border-dark-border rounded-xl p-4">
         <h3 className="text-sm font-semibold text-text-primary dark:text-dark-text-primary mb-3">
           Agent Info
         </h3>
         <div className="grid grid-cols-2 gap-2 text-xs">
-          <InfoRow label="Type" value="Scheduled profile" />
+          <InfoRow label="Type" value="Profile with an identity" />
           {soul && (
             <>
               <InfoRow label="Profile Version" value={`v${soul.evolution.version}`} />
               <InfoRow label="Autonomy Level" value={String(soul.autonomy.level)} />
-              <InfoRow
-                label="Heartbeat"
-                value={soul.heartbeat.enabled ? soul.heartbeat.interval : 'Disabled'}
-              />
               <InfoRow label="Mission" value={soul.purpose.mission} />
               <InfoRow
                 label="Skills"
@@ -374,329 +324,33 @@ export function OverviewTab({
         )}
       </div>
 
-      {/* Recent heartbeats */}
-      {heartbeats.length > 0 && (
-        <div className="border border-border dark:border-dark-border rounded-xl p-4">
-          <h3 className="text-sm font-semibold text-text-primary dark:text-dark-text-primary mb-3">
-            Recent Heartbeats
-          </h3>
-          <div className="space-y-2">
-            {heartbeats.slice(0, 5).map((hb) => (
-              <div
-                key={hb.id}
-                className="text-xs flex items-center gap-2 text-text-muted dark:text-dark-text-muted"
-              >
-                <Heart
-                  className={`w-3 h-3 ${
-                    hb.tasksFailed.length > 0 ? 'text-danger' : 'text-success'
-                  }`}
-                />
-                <span>
-                  {hb.tasksRun.length} tasks · {formatDuration(hb.durationMs)} ·{' '}
-                  {formatCost(hb.cost)}
-                </span>
-                <span className="ml-auto">{formatTimeAgo(hb.createdAt)}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-// =============================================================================
-// MessagesTab
-// =============================================================================
-
-export function MessagesTab({
-  agentId,
-  messages,
-  onRefresh,
-}: {
-  agentId: string;
-  messages: AgentMessage[];
-  onRefresh: () => void;
-}) {
-  const toast = useToast();
-  const [composeTo, setComposeTo] = useState('');
-  const [composeContent, setComposeContent] = useState('');
-
-  const handleSend = useCallback(async () => {
-    if (!composeTo.trim() || !composeContent.trim()) return;
-    try {
-      await agentMessagesApi.send({
-        from: agentId,
-        to: composeTo,
-        content: composeContent,
-        type: 'coordination',
-      });
-      toast.success('Message sent');
-      setComposeTo('');
-      setComposeContent('');
-      onRefresh();
-    } catch {
-      toast.error('Failed to send');
-    }
-  }, [agentId, composeTo, composeContent, toast, onRefresh]);
-
-  const inputClass =
-    'w-full rounded-lg border border-border dark:border-dark-border bg-bg-primary dark:bg-dark-bg-primary text-text-primary dark:text-dark-text-primary px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary';
-
-  return (
-    <div className="space-y-4">
-      {/* Compose */}
-      <div className="border border-border dark:border-dark-border rounded-xl p-4 space-y-3">
-        <h3 className="text-sm font-semibold text-text-primary dark:text-dark-text-primary">
-          Send Message
+      <section className="border border-border dark:border-dark-border rounded-xl p-4">
+        <h3 className="text-sm font-semibold text-text-primary dark:text-dark-text-primary mb-1">
+          Claws with this identity
         </h3>
-        <input
-          type="text"
-          value={composeTo}
-          onChange={(e) => setComposeTo(e.target.value)}
-          placeholder="Recipient agent ID..."
-          className={inputClass}
-        />
-        <textarea
-          value={composeContent}
-          onChange={(e) => setComposeContent(e.target.value)}
-          placeholder="Message..."
-          rows={2}
-          className={inputClass}
-        />
-        <button
-          onClick={handleSend}
-          disabled={!composeTo || !composeContent}
-          className="flex items-center gap-1.5 px-3 py-1.5 text-sm bg-primary hover:bg-primary-dark text-white rounded-lg disabled:opacity-50"
-        >
-          <Send className="w-3.5 h-3.5" /> Send
-        </button>
-      </div>
-
-      {/* Message list */}
-      <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold text-text-primary dark:text-dark-text-primary">
-          Messages ({messages.length})
-        </h3>
-        <button
-          onClick={onRefresh}
-          aria-label="Refresh messages"
-          className="text-text-muted hover:text-text-primary dark:hover:text-dark-text-primary transition-colors"
-        >
-          <RefreshCw className="w-4 h-4" />
-        </button>
-      </div>
-      {messages.length === 0 ? (
-        <p className="text-sm text-text-muted dark:text-dark-text-muted text-center py-8">
-          No messages yet.
+        <p className="text-xs text-text-muted dark:text-dark-text-muted mb-3">
+          They do its work and stay within its limits. Each has its own schedule, budget and
+          history.
         </p>
-      ) : (
-        <div className="space-y-2">
-          {messages.map((msg) => (
-            <div
-              key={msg.id}
-              className="border border-border dark:border-dark-border rounded-lg p-3 text-xs"
-            >
-              <div className="flex items-center gap-2">
-                <MessageSquare className="w-3 h-3 text-primary" />
-                <span className="font-medium text-text-primary dark:text-dark-text-primary">
-                  {msg.from === agentId ? `→ ${msg.to}` : `← ${msg.from}`}
-                </span>
-                <span className="text-text-muted dark:text-dark-text-muted">{msg.type}</span>
-                <span className="text-text-muted dark:text-dark-text-muted ml-auto">
-                  {formatTimeAgo(msg.createdAt)}
-                </span>
-              </div>
-              {msg.subject && (
-                <p className="font-medium text-text-primary dark:text-dark-text-primary mt-1">
-                  {msg.subject}
-                </p>
-              )}
-              <p className="text-text-muted dark:text-dark-text-muted mt-0.5">{msg.content}</p>
-            </div>
+        {claws.length === 0 && (
+          <p className="text-xs text-text-muted dark:text-dark-text-muted">None yet.</p>
+        )}
+        <ul className="space-y-1.5 text-xs">
+          {claws.map((claw) => (
+            <li key={claw.id} className="flex gap-2">
+              <span className="flex-1 text-text-primary dark:text-dark-text-primary">
+                {claw.name}
+              </span>
+              <span className="text-text-muted dark:text-dark-text-muted">
+                {claw.session?.state ?? 'stopped'}
+              </span>
+            </li>
           ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-// =============================================================================
-// ActivityTab
-// =============================================================================
-
-export function ActivityTab({
-  heartbeats,
-  onRefresh,
-}: {
-  heartbeats: HeartbeatLog[];
-  onRefresh: () => void;
-}) {
-  const hasHeartbeats = heartbeats.length > 0;
-  const isEmpty = !hasHeartbeats;
-
-  return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold text-text-primary dark:text-dark-text-primary">
-          Activity History
-        </h3>
-        <button
-          onClick={onRefresh}
-          aria-label="Refresh activity"
-          className="text-text-muted hover:text-text-primary dark:hover:text-dark-text-primary transition-colors"
-        >
-          <RefreshCw className="w-4 h-4" />
-        </button>
-      </div>
-
-      {isEmpty ? (
-        <p className="text-sm text-text-muted dark:text-dark-text-muted text-center py-8">
-          No activity history yet.
-        </p>
-      ) : (
-        <div className="space-y-2">
-          {/* Heartbeat entries */}
-          {hasHeartbeats && (
-            <>
-              <h4 className="text-xs font-medium text-text-muted dark:text-dark-text-muted uppercase tracking-wider">
-                Heartbeat Cycles ({heartbeats.length})
-              </h4>
-              {heartbeats.map((hb) => {
-                const hasFailed = hb.tasksFailed.length > 0;
-                return (
-                  <div
-                    key={hb.id}
-                    className="border border-border dark:border-dark-border rounded-lg p-3 text-xs"
-                  >
-                    <div className="flex items-center gap-2">
-                      {hasFailed ? (
-                        <AlertCircle className="w-3.5 h-3.5 text-danger" />
-                      ) : (
-                        <CheckCircle2 className="w-3.5 h-3.5 text-success" />
-                      )}
-                      <span className="font-medium text-text-primary dark:text-dark-text-primary">
-                        {hb.tasksRun.length} task{hb.tasksRun.length !== 1 ? 's' : ''} run
-                      </span>
-                      {hasFailed && (
-                        <span className="text-danger">{hb.tasksFailed.length} failed</span>
-                      )}
-                      <span className="text-text-muted dark:text-dark-text-muted ml-auto">
-                        {formatDuration(hb.durationMs)} · {formatCost(hb.cost)} ·{' '}
-                        {formatTimeAgo(hb.createdAt)}
-                      </span>
-                    </div>
-                    {hb.tasksRun.length > 0 && (
-                      <div className="mt-1 pl-5 flex flex-wrap gap-1">
-                        {hb.tasksRun.map((t) => (
-                          <span
-                            key={t.id}
-                            className="px-2 py-0.5 rounded bg-success/10 text-success"
-                          >
-                            {t.name}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                    {hb.tasksFailed.length > 0 && (
-                      <div className="mt-1 pl-5">
-                        {hb.tasksFailed.map((t) => (
-                          <p key={t.id} className="text-danger">
-                            {t.id}: {t.error || 'failed'}
-                          </p>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-// =============================================================================
-// BudgetTab
-// =============================================================================
-
-export function BudgetTab({
-  soul,
-  stats,
-}: {
-  soul: AgentSoul | null;
-  stats: HeartbeatStats | null;
-}) {
-  const totalCost = stats?.totalCost ?? 0;
-  const dailyLimit = soul?.autonomy.maxCostPerDay ?? 0;
-  const monthlyLimit = soul?.autonomy.maxCostPerMonth ?? 0;
-
-  return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <StatCard label="Total Spent" value={formatCost(totalCost)} />
-        <StatCard
-          label="Daily Limit"
-          value={dailyLimit > 0 ? formatCost(dailyLimit) : 'No limit'}
-        />
-        <StatCard
-          label="Monthly Limit"
-          value={monthlyLimit > 0 ? formatCost(monthlyLimit) : 'No limit'}
-        />
-      </div>
-
-      {/* Budget bar */}
-      {dailyLimit > 0 && (
-        <div className="border border-border dark:border-dark-border rounded-xl p-4">
-          <h3 className="text-sm font-semibold text-text-primary dark:text-dark-text-primary mb-3">
-            Daily Budget Usage
-          </h3>
-          <div className="w-full bg-bg-secondary dark:bg-dark-bg-secondary rounded-full h-3 overflow-hidden">
-            <div
-              className={`h-full rounded-full transition-all ${
-                totalCost / dailyLimit > 0.8
-                  ? 'bg-danger'
-                  : totalCost / dailyLimit > 0.5
-                    ? 'bg-warning'
-                    : 'bg-success'
-              }`}
-              style={{ width: `${Math.min((totalCost / dailyLimit) * 100, 100)}%` }}
-            />
-          </div>
-          <p className="text-xs text-text-muted dark:text-dark-text-muted mt-1">
-            {formatCost(totalCost)} / {formatCost(dailyLimit)} (
-            {((totalCost / dailyLimit) * 100).toFixed(0)}%)
-          </p>
-        </div>
-      )}
-
-      {/* Budget settings */}
-      {soul && (
-        <div className="border border-border dark:border-dark-border rounded-xl p-4">
-          <h3 className="text-sm font-semibold text-text-primary dark:text-dark-text-primary mb-3">
-            Budget Configuration
-          </h3>
-          <div className="grid grid-cols-2 gap-2 text-xs">
-            <InfoRow label="Per Cycle" value={formatCost(soul.autonomy.maxCostPerCycle)} />
-            <InfoRow label="Per Day" value={formatCost(soul.autonomy.maxCostPerDay)} />
-            <InfoRow label="Per Month" value={formatCost(soul.autonomy.maxCostPerMonth)} />
-            <InfoRow
-              label="Pause on Budget"
-              value={soul.autonomy.pauseOnBudgetExceeded ? 'Yes' : 'No'}
-            />
-            <InfoRow
-              label="Pause on Errors"
-              value={`After ${soul.autonomy.pauseOnConsecutiveErrors} consecutive`}
-            />
-            <InfoRow
-              label="Notify on Pause"
-              value={soul.autonomy.notifyUserOnPause ? 'Yes' : 'No'}
-            />
-          </div>
-        </div>
-      )}
+        </ul>
+        <Link to="/agents/runners" className="mt-3 inline-block text-xs text-primary">
+          Open runners →
+        </Link>
+      </section>
     </div>
   );
 }

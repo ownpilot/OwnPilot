@@ -1,4 +1,4 @@
-/** A single observed snapshot; profiles and teams configure the two runtimes. */
+/** A single observed snapshot of the two runtimes. */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { Activity, RefreshCw } from '../components/icons';
@@ -11,8 +11,6 @@ const EVENTS = [
   'claw:started',
   'claw:stopped',
   'claw:update',
-  'soul:heartbeat:completed',
-  'crew:task:completed',
   'coding-agent:session:created',
   'coding-agent:session:state',
 ];
@@ -116,10 +114,8 @@ export function AgentsObservabilityPage() {
     return () => unsubscribe.forEach((stop) => stop());
   }, [subscribe, refresh]);
 
-  const profile = snapshot?.soul;
   const claw = snapshot?.claw;
   const coding = snapshot?.coding;
-  const teams = snapshot?.crew;
   return (
     <div className="flex h-full min-h-0 flex-col">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-4 dark:border-dark-border sm:px-6">
@@ -129,7 +125,7 @@ export function AgentsObservabilityPage() {
             Runtime Metrics
           </h2>
           <p className="text-sm text-text-muted dark:text-dark-text-muted">
-            Claw and Code execute work. Profiles and teams configure it.
+            Claw and Code execute work. Profiles say who does it.
           </p>
         </div>
         <button
@@ -201,49 +197,10 @@ export function AgentsObservabilityPage() {
                 </p>
               )}
             </MetricsCard>
-            <MetricsCard
-              title="Scheduled profiles"
-              health={profile?.health}
-              idleLabel="No recorded cycles"
-              to="/agents/profiles/scheduled"
-              rows={[
-                ['Configured profiles', number(snapshot?.summary.totalSouls)],
-                ['Enabled schedules', number(snapshot?.summary.activeSouls)],
-                ['Recorded cycles', number(profile?.stats?.totalCycles)],
-                ['Recorded cost', cost(profile?.stats?.totalCost)],
-                [
-                  'Cycle failure rate',
-                  profile?.stats
-                    ? `${(profile.stats.failureRate * 100).toFixed(1)}%`
-                    : 'Unavailable',
-                ],
-              ]}
-            />
-            <MetricsCard
-              title="Teams"
-              health={teams?.health}
-              to="/agents/teams"
-              rows={[
-                ['Configured teams', number(teams?.stats?.totalCrews)],
-                [
-                  'Active configuration',
-                  teams?.stats ? number(teams.stats.byStatus.active ?? 0) : 'Unavailable',
-                ],
-                [
-                  'Paused configuration',
-                  teams?.stats ? number(teams.stats.byStatus.paused ?? 0) : 'Unavailable',
-                ],
-              ]}
-            >
-              <p className="mt-3 text-xs text-text-muted dark:text-dark-text-muted">
-                Team membership does not count as a running session. Work is recorded by member
-                profiles.
-              </p>
-            </MetricsCard>
           </div>
           <p className="text-xs text-text-muted dark:text-dark-text-muted">
-            Open a runner or profile to inspect its detailed activity. Profile history, live Claw
-            sessions, and retained code sessions have different observation windows.
+            Open a runner to inspect its detailed activity. Live Claw sessions and retained code
+            sessions have different observation windows.
           </p>
         </div>
       </div>

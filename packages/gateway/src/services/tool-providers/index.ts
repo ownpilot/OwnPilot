@@ -36,6 +36,20 @@ import {
   executeBrowserTool,
   SKILL_TOOLS,
   executeSkillTool,
+  PULSE_TOOLS,
+  executePulseTool,
+  NOTIFICATION_TOOLS,
+  executeNotificationTool,
+  EVENT_TOOLS,
+  executeEventTool,
+  HABIT_TOOLS,
+  executeHabitTool,
+  CLAW_MANAGEMENT_TOOLS,
+  executeClawManagementTool,
+  CHANNEL_TOOLS,
+  executeChannelTool,
+  ARTIFACT_TOOLS,
+  executeArtifactTool,
 } from '../../tools/index.js';
 import { CONFIG_TOOLS, executeConfigTool } from '../../tools/config-tools.js';
 import { getErrorMessage } from '../../utils/common.js';
@@ -302,4 +316,30 @@ export function createSkillToolProvider(userId: string): ToolProvider {
         executor: wrapGatewayExecutor(def, executeSkillTool, userId),
       })),
   };
+}
+
+/** Tools of the gateway for triggers and workflows, which need nothing but the user. */
+export function createGatewayToolProviders(userId: string): ToolProvider[] {
+  const groups: Array<[string, ToolDefinition[], GatewayExecutor]> = [
+    ['pulse', PULSE_TOOLS, executePulseTool],
+    ['notification', NOTIFICATION_TOOLS, executeNotificationTool],
+    ['event', EVENT_TOOLS, executeEventTool],
+    ['habit', HABIT_TOOLS, executeHabitTool],
+    ['claw-management', CLAW_MANAGEMENT_TOOLS, executeClawManagementTool],
+    ['channel', CHANNEL_TOOLS, executeChannelTool],
+    [
+      'artifact',
+      ARTIFACT_TOOLS,
+      // Outside of a chat an artifact belongs to no conversation.
+      (name, args, user) => executeArtifactTool(name, args, user ?? userId, ''),
+    ],
+  ];
+  return groups.map(([name, definitions, execute]) => ({
+    name,
+    getTools: () =>
+      definitions.map((def) => ({
+        definition: def,
+        executor: wrapGatewayExecutor(def, execute, userId),
+      })),
+  }));
 }

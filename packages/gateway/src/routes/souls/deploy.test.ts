@@ -1,431 +1,127 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Hono } from 'hono';
-import { HeartbeatRunner } from '@ownpilot/core';
+import { errorHandler } from '../../middleware/error-handler.js';
 
-// ── Mocks ──
-
-const mockSoulRepo = {
-  create: vi.fn(async (data: Record<string, unknown>) => ({ id: 'soul-1', ...data })),
-};
-const mockAgentsRepo = { create: vi.fn(async () => ({ id: 'agent-1' })) };
-const mockTriggerRepo = { create: vi.fn(async () => ({ id: 'trigger-1' })) };
-const mockAdapter = { transaction: vi.fn(async (fn: () => Promise<unknown>) => fn()) };
+const h = vi.hoisted(() => ({
+  agent: vi.fn(),
+  soul: vi.fn(),
+  claw: vi.fn(),
+  trigger: vi.fn(),
+  transaction: vi.fn(),
+}));
 
 vi.mock('../../db/repositories/souls.js', () => ({
-  getSoulsRepository: vi.fn(() => mockSoulRepo),
+  getSoulsRepository: () => ({ create: h.soul }),
 }));
-vi.mock('../../db/repositories/agents/index.js', () => ({
-  agentsRepo: mockAgentsRepo,
-}));
+vi.mock('../../db/repositories/agents/index.js', () => ({ agentsRepo: { create: h.agent } }));
 vi.mock('../../db/repositories/triggers.js', () => ({
-  createTriggersRepository: vi.fn(() => mockTriggerRepo),
+  createTriggersRepository: () => ({ create: h.trigger }),
 }));
+vi.mock('../../db/repositories/settings/index.js', () => ({ settingsRepo: { get: () => null } }));
 vi.mock('../../db/adapters/index.js', () => ({
-  getAdapterSync: vi.fn(() => mockAdapter),
-  getAdapter: vi.fn(() => Promise.resolve(mockAdapter)),
+  getAdapter: async () => ({ transaction: h.transaction }),
 }));
-vi.mock('../../db/repositories/index.js', () => ({
-  settingsRepo: { get: vi.fn(() => null) },
-}));
-vi.mock('../../services/log.js', () => ({
-  getLog: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
+vi.mock('@ownpilot/core/services/claw', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  getClawService: () => ({ createClaw: h.claw }),
 }));
 
 const { soulDeployRoutes } = await import('./deploy.js');
 
-function createApp() {
-  const app = new Hono();
-  app.route('/souls', soulDeployRoutes);
-  return app;
-}
-
-// ── Tests ──
+const app = new Hono().route('/souls', soulDeployRoutes);
+app.onError(errorHandler);
+const deploy = async (body: object) => {
+  const response = await app.request('/souls/deploy', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  return { status: response.status, ...(await response.json()) };
+};
+const briefing = {
+  identity: { name: 'Briefing' },
+  purpose: { mission: 'Write a daily briefing.', toolPreferences: ['list_tasks'] },
+};
 
 beforeEach(() => {
-  vi.clearAllMocks();
-  mockAdapter.transaction.mockImplementation(async (fn: () => Promise<unknown>) => fn());
+  vi.resetAllMocks();
+  h.transaction.mockImplementation((run: () => Promise<unknown>) => run());
+  h.soul.mockImplementation(async (soul: object) => ({ id: 'soul-1', ...soul }));
+  h.claw.mockResolvedValue({ id: 'claw-1' });
 });
 
 describe('POST /souls/deploy', () => {
-  it('fails the transaction when its heartbeat trigger cannot be created', async () => {
-    let inTransaction = false;
-    mockAdapter.transaction.mockImplementationOnce(async (fn: () => Promise<unknown>) => {
-      inTransaction = true;
-      try {
-        return await fn();
-      } finally {
-        inTransaction = false;
-      }
-    });
-    mockTriggerRepo.create.mockImplementationOnce(async () => {
-      expect(inTransaction).toBe(true);
-      throw new Error('Trigger storage unavailable');
-    });
-    const response = await createApp().request('/souls/deploy', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        identity: { name: 'Atomic profile' },
-        purpose: { mission: 'Write a briefing.' },
-        heartbeat: { enabled: true },
-      }),
-    });
-    expect(response.status).toBe(500);
-  });
-  it('turns a new scheduled profile mission into a task the heartbeat engine can execute', async () => {
-    const response = await createApp().request('/souls/deploy', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        identity: { name: 'Briefing' },
-        purpose: {
-          mission: 'Review pending tasks and write a daily briefing.',
-          toolPreferences: ['list_tasks', 'create_note'],
-        },
-        heartbeat: { enabled: true, interval: '0 9 * * *', checklist: [] },
-      }),
-    });
-    const { data } = await response.json();
-    expect(response.status).toBe(201);
-    expect(data.soul.heartbeat.checklist).toHaveLength(1);
-    expect(data.soul.heartbeat.checklist[0]).toMatchObject({
-      description: 'Review pending tasks and write a daily briefing.',
-      schedule: 'every',
-      tools: ['list_tasks', 'create_note'],
-      priority: 'medium',
-      stalenessHours: 0,
-    });
-    const engine = {
-      processMessage: vi.fn().mockResolvedValue({
-        content: 'Actual briefing output',
-        tokenUsage: { input: 1, output: 1 },
-        cost: 0,
-      }),
-    };
-    type Dependencies = ConstructorParameters<typeof HeartbeatRunner>;
-    const runner = new HeartbeatRunner(
-      engine,
-      {
-        getByAgentId: async () => data.soul,
-        updateHeartbeatChecklist: vi.fn().mockResolvedValue(undefined),
-      } as unknown as Dependencies[1],
-      {} as Dependencies[2],
-      { create: vi.fn().mockResolvedValue(undefined) } as unknown as Dependencies[3],
-      {
-        checkBudget: async () => true,
-        recordSpend: async () => {},
-        getDailySpend: async () => 0,
-      } as unknown as Dependencies[4]
+  it('makes a profile with an identity, and no claw without a schedule', async () => {
+    const { status, data } = await deploy(briefing);
+    expect(status).toBe(201);
+    expect(data).toMatchObject({ clawId: null, provider: 'default', model: 'default' });
+    expect(h.agent).toHaveBeenCalledWith(
+      expect.objectContaining({ id: data.agentId, name: 'Briefing' })
     );
-    const result = await runner.runHeartbeat(data.agentId, true);
-    expect(result.ok).toBe(true);
-    if (result.ok) expect(result.value.tasks).toHaveLength(1);
-    expect(engine.processMessage).toHaveBeenCalledWith(
-      expect.objectContaining({
-        agentId: data.agentId,
-        message: expect.stringContaining('Review pending tasks and write a daily briefing.'),
-      })
-    );
+    expect(data.soul).toMatchObject({
+      agentId: data.agentId,
+      identity: { name: 'Briefing', emoji: '🤖', voice: { tone: 'neutral', language: 'en' } },
+      autonomy: { level: 3, blockedActions: ['delete_data', 'execute_code'] },
+      evolution: { version: 1, learnings: [] },
+    });
+    expect(h.claw).not.toHaveBeenCalled();
+    expect(h.trigger).not.toHaveBeenCalled();
   });
 
-  it('rejects an enabled schedule without a mission or executable checklist before writing', async () => {
-    const response = await createApp().request('/souls/deploy', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        identity: { name: 'Empty worker' },
-        heartbeat: { enabled: true, interval: '0 9 * * *' },
-      }),
+  it('runs the mission of a schedule with a claw that has this identity', async () => {
+    const { data } = await deploy({
+      ...briefing,
+      schedule: { cron: '0 9 * * *', dailyBudgetUsd: 5, monthlyBudgetUsd: 100 },
     });
-    expect(response.status).toBe(400);
-    expect(mockAgentsRepo.create).not.toHaveBeenCalled();
-    expect(mockSoulRepo.create).not.toHaveBeenCalled();
-    expect(mockTriggerRepo.create).not.toHaveBeenCalled();
-  });
-  it('preserves an explicit executable checklist instead of replacing it with the mission', async () => {
-    const task = {
-      id: 'existing-task-id',
+    expect(data.clawId).toBe('claw-1');
+    expect(h.claw).toHaveBeenCalledWith({
+      userId: 'default',
       name: 'Briefing',
-      description: 'Review saved tasks.',
-      schedule: 'daily',
-      dailyAt: '09:30',
-      tools: ['list_tasks'],
-      prompt: 'Cite task identifiers.',
-      outputTo: { type: 'note', category: 'Briefings' },
-      priority: 2,
-      stalenessHours: 24,
-    };
-    const response = await createApp().request('/souls/deploy', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        identity: { name: 'Explicit tasks' },
-        purpose: { mission: 'Different mission label' },
-        heartbeat: { enabled: true, checklist: [task] },
-      }),
+      mission: 'Write a daily briefing.',
+      mode: 'single-shot',
+      soulId: 'soul-1',
+      allowedTools: [],
+      limits: { dailyBudgetUsd: 5, monthlyBudgetUsd: 100 },
     });
-    expect(response.status).toBe(201);
-    expect((await response.json()).data.soul.heartbeat.checklist).toEqual([task]);
+    expect(h.trigger).toHaveBeenCalledWith({
+      name: 'Briefing: 0 9 * * *',
+      type: 'schedule',
+      config: { cron: '0 9 * * *' },
+      action: { type: 'tool', payload: { tool: 'start_claw', claw_id: 'claw-1' } },
+      enabled: true,
+    });
   });
 
   it.each([
-    null,
-    'task',
-    [{}],
-    [{ name: 'Conditional', description: 'Review tasks', schedule: 'condition' }],
-  ])('rejects malformed checklist %j before writing', async (checklist) => {
-    const response = await createApp().request('/souls/deploy', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        identity: { name: 'Invalid tasks' },
-        heartbeat: { enabled: true, checklist },
-      }),
-    });
-    expect(response.status).toBe(400);
-    expect(mockAdapter.transaction).not.toHaveBeenCalled();
-    expect(mockAgentsRepo.create).not.toHaveBeenCalled();
+    ['an expression that nobody can read', { ...briefing, schedule: { cron: 'not a cron' } }],
+    ['no mission', { identity: { name: 'Empty' }, schedule: { cron: '0 9 * * *' } }],
+    ['an unknown level', { ...briefing, autonomy: { level: 5 } }],
+    ['no name', { identity: {} }],
+  ])('refuses %s before it writes anything', async (_, body) => {
+    expect((await deploy(body)).status).toBe(400);
+    expect(h.transaction).not.toHaveBeenCalled();
   });
 
-  it('deploys a soul agent with minimal input', async () => {
-    const app = createApp();
-    const res = await app.request('/souls/deploy', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        identity: { name: 'TestBot' },
-      }),
-    });
-
-    expect(res.status).toBe(201);
-    const json = await res.json();
-    expect(json.data.agentId).toBeTruthy();
-    expect(json.data.soul).toBeTruthy();
-    expect(mockAgentsRepo.create).toHaveBeenCalled();
-    expect(mockSoulRepo.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        identity: expect.objectContaining({ name: 'TestBot' }),
-      })
-    );
+  it('takes another name when one is in use', async () => {
+    h.agent.mockRejectedValueOnce(new Error('duplicate key value violates "agents_name_key"'));
+    const { status, data } = await deploy(briefing);
+    expect(status).toBe(201);
+    expect(data.soul.identity.name).toMatch(/^Briefing \([0-9a-f]{6}\)$/);
   });
 
-  it('returns 400 for invalid autonomy.level', async () => {
-    const app = createApp();
-    const res = await app.request('/souls/deploy', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        identity: { name: 'Bot' },
-        autonomy: { level: 10 },
-      }),
+  it('fails as a whole when the claw or its trigger cannot be stored', async () => {
+    let inside = false;
+    h.transaction.mockImplementation(async (run: () => Promise<unknown>) => {
+      inside = true;
+      return run().finally(() => (inside = false));
     });
-
-    expect(res.status).toBe(400);
-    const json = await res.json();
-    expect(json.error.message).toContain('autonomy.level');
-  });
-
-  it('returns 400 for non-integer autonomy.level', async () => {
-    const app = createApp();
-    const res = await app.request('/souls/deploy', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        identity: { name: 'Bot' },
-        autonomy: { level: 2.5 },
-      }),
+    h.trigger.mockImplementation(async () => {
+      expect(inside).toBe(true);
+      throw new Error('Trigger storage unavailable');
     });
-
-    expect(res.status).toBe(400);
-  });
-
-  it('creates heartbeat trigger when enabled', async () => {
-    const app = createApp();
-    const res = await app.request('/souls/deploy', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        identity: { name: 'HBBot' },
-        purpose: { mission: 'Produce the configured briefing.' },
-        heartbeat: { enabled: true, interval: '0 */6 * * *' },
-      }),
-    });
-
-    expect(res.status).toBe(201);
-    const json = await res.json();
-    expect(json.data.triggerCreated).toBe(true);
-    expect(mockTriggerRepo.create).toHaveBeenCalled();
-  });
-
-  it('returns 400 for invalid cron in heartbeat.interval', async () => {
-    const app = createApp();
-    const res = await app.request('/souls/deploy', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        identity: { name: 'Bot' },
-        heartbeat: { enabled: true, interval: 'not a cron' },
-      }),
-    });
-
-    expect(res.status).toBe(400);
-    const json = await res.json();
-    expect(json.error.message).toContain('cron');
-  });
-
-  // F490: `config: { expression }` was rejected by TriggersRepository (it keys
-  // schedules on `cron`) and the engine only hands the handler `action.payload`.
-  it('creates a cron-keyed run_heartbeat trigger whose payload carries the agentId', async () => {
-    const app = createApp();
-    const res = await app.request('/souls/deploy', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        identity: { name: 'HBBot' },
-        purpose: { mission: 'Produce the configured briefing.' },
-        heartbeat: { enabled: true, interval: '*/15 * * * *' },
-      }),
-    });
-
-    expect(res.status).toBe(201);
-    const { data } = await res.json();
-    expect(mockTriggerRepo.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        type: 'schedule',
-        config: { cron: '*/15 * * * *' },
-        // Top-level agentId is what deleteHeartbeatTriggersForAgent matches on.
-        action: {
-          type: 'run_heartbeat',
-          agentId: data.agentId,
-          payload: { agentId: data.agentId },
-        },
-        enabled: true,
-      })
-    );
-  });
-
-  // F491: the interval used to be validated after the agent + soul committed.
-  it.each(['not a cron', '99 99 99 99 99'])(
-    'rejects heartbeat.interval %j before creating the agent or soul',
-    async (interval) => {
-      const app = createApp();
-      const res = await app.request('/souls/deploy', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ identity: { name: 'Bot' }, heartbeat: { enabled: true, interval } }),
-      });
-
-      expect(res.status).toBe(400);
-      expect(mockAdapter.transaction).not.toHaveBeenCalled();
-      expect(mockAgentsRepo.create).not.toHaveBeenCalled();
-      expect(mockSoulRepo.create).not.toHaveBeenCalled();
-      expect(mockTriggerRepo.create).not.toHaveBeenCalled();
-    }
-  );
-
-  // F492: the soul stored "enabled every 6h" but no trigger was created.
-  it('schedules the default interval when heartbeat is enabled without one', async () => {
-    const app = createApp();
-    const res = await app.request('/souls/deploy', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        identity: { name: 'Bot' },
-        purpose: { mission: 'Produce the configured briefing.' },
-        heartbeat: { enabled: true },
-      }),
-    });
-
-    expect(res.status).toBe(201);
-    expect((await res.json()).data.triggerCreated).toBe(true);
-    expect(mockSoulRepo.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        heartbeat: expect.objectContaining({ enabled: true, interval: '0 */6 * * *' }),
-      })
-    );
-    expect(mockTriggerRepo.create).toHaveBeenCalledWith(
-      expect.objectContaining({ config: { cron: '0 */6 * * *' } })
-    );
-  });
-
-  it('retries on duplicate name conflict', async () => {
-    mockAdapter.transaction
-      .mockRejectedValueOnce(
-        new Error('duplicate key value violates unique constraint "agents_name_unique"')
-      )
-      .mockImplementationOnce(async (fn: () => Promise<unknown>) => fn());
-
-    const app = createApp();
-    const res = await app.request('/souls/deploy', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ identity: { name: 'DupeBot' } }),
-    });
-
-    expect(res.status).toBe(201);
-    expect(mockAdapter.transaction).toHaveBeenCalledTimes(2);
-  });
-
-  it('uses 6-char hex suffix on name collision retry', async () => {
-    mockAdapter.transaction
-      .mockRejectedValueOnce(
-        new Error('duplicate key value violates unique constraint "agents_name_unique"')
-      )
-      .mockImplementationOnce(async (fn: () => Promise<unknown>) => fn());
-
-    const app = createApp();
-    const res = await app.request('/souls/deploy', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ identity: { name: 'DupeBot' } }),
-    });
-
-    expect(res.status).toBe(201);
-    const call = mockAgentsRepo.create.mock.calls[0] as [{ name: string }];
-    const name = call[0].name;
-    expect(name).toMatch(/^DupeBot \([0-9a-f]{6}\)$/);
-  });
-
-  it('returns 500 when transaction fails with non-name error', async () => {
-    mockAdapter.transaction.mockRejectedValue(new Error('connection refused'));
-
-    const app = createApp();
-    const res = await app.request('/souls/deploy', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ identity: { name: 'Bot' } }),
-    });
-
-    expect(res.status).toBe(500);
-  });
-
-  it('uses default provider/model when not specified', async () => {
-    const app = createApp();
-    await app.request('/souls/deploy', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ identity: { name: 'Bot' } }),
-    });
-
-    expect(mockAgentsRepo.create).toHaveBeenCalledWith(
-      expect.objectContaining({ provider: 'default', model: 'default' })
-    );
-  });
-
-  it('uses specified provider/model', async () => {
-    const app = createApp();
-    await app.request('/souls/deploy', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        identity: { name: 'Bot' },
-        provider: 'anthropic',
-        model: 'claude-3-5-sonnet',
-      }),
-    });
-
-    expect(mockAgentsRepo.create).toHaveBeenCalledWith(
-      expect.objectContaining({ provider: 'anthropic', model: 'claude-3-5-sonnet' })
-    );
+    const { status, error } = await deploy({ ...briefing, schedule: { cron: '0 9 * * *' } });
+    expect(status).toBe(500);
+    expect(error.message).toContain('Trigger storage unavailable');
+    expect(h.transaction).toHaveBeenCalledTimes(1);
   });
 });

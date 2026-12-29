@@ -15,12 +15,7 @@ export { CLI_WRAPPER_TOOLS, executeCliWrapperTool } from './cli-wrapper-tools.js
 export { EVENT_TOOLS, executeEventTool } from './event-tools.js';
 export { ARTIFACT_TOOLS, executeArtifactTool } from './artifact-tools.js';
 export { BROWSER_TOOLS, executeBrowserTool } from './browser-tools.js';
-export {
-  SOUL_COMMUNICATION_TOOLS,
-  executeSoulCommunicationTool,
-} from './soul-communication-tools.js';
 export { SKILL_TOOLS, executeSkillTool } from './skill/tools.js';
-export { CREW_TOOLS, executeCrewTool } from './crew-tools.js';
 export { HABIT_TOOLS, executeHabitTool } from './habit-tools.js';
 export { CLAW_TOOLS, executeClawTool } from './claw/tools.js';
 export { CLAW_MANAGEMENT_TOOLS, executeClawManagementTool } from './claw/management-tools.js';

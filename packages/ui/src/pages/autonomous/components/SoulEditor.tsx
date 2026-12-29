@@ -1,4 +1,4 @@
-/** Scheduled profile settings editor shared by the profile detail view. */
+/** Edits an identity. */
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { soulsApi } from '../../../api/endpoints/souls';
@@ -6,32 +6,20 @@ import type { AgentSoul, SoulVersion } from '../../../api/endpoints/souls';
 import { Save, X, History, Star } from '../../../components/icons';
 import { useToast } from '../../../components/ToastProvider';
 import { SkillSelector } from './SkillSelector';
-import { CyclesTab } from './CyclesTab';
 
 interface Props {
   agentId: string;
   onSaved?: (profile: AgentSoul) => void;
 }
 
-type TabId =
-  | 'identity'
-  | 'purpose'
-  | 'autonomy'
-  | 'heartbeat'
-  | 'relationships'
-  | 'evolution'
-  | 'skills'
-  | 'cycles';
+type TabId = 'identity' | 'purpose' | 'autonomy' | 'evolution' | 'skills';
 
 const soulTabs: { id: TabId; label: string }[] = [
   { id: 'identity', label: 'Identity' },
   { id: 'purpose', label: 'Purpose' },
   { id: 'autonomy', label: 'Autonomy' },
-  { id: 'heartbeat', label: 'Heartbeat' },
-  { id: 'relationships', label: 'Relationships' },
   { id: 'evolution', label: 'Evolution' },
   { id: 'skills', label: 'Skills' },
-  { id: 'cycles', label: 'Cycles' },
 ];
 
 const inputClass =
@@ -65,7 +53,7 @@ export function SoulEditor({ agentId, onSaved }: Props) {
       setEdited(deepClone(data));
     } catch {
       setSoul(null);
-      toast.error('Failed to load soul data');
+      toast.error('Failed to load the identity');
     } finally {
       setIsLoading(false);
     }
@@ -93,7 +81,7 @@ export function SoulEditor({ agentId, onSaved }: Props) {
     setIsSaving(true);
     try {
       const updated = await soulsApi.update(edited.agentId, edited);
-      toast.success('Soul saved');
+      toast.success('Identity saved');
       setSoul(updated);
       setEdited(deepClone(updated));
       onSaved?.(updated);
@@ -128,7 +116,7 @@ export function SoulEditor({ agentId, onSaved }: Props) {
   if (isLoading) {
     return (
       <p className="text-sm text-text-muted dark:text-dark-text-muted py-8 text-center">
-        Loading soul...
+        Loading identity...
       </p>
     );
   }
@@ -137,7 +125,7 @@ export function SoulEditor({ agentId, onSaved }: Props) {
     return (
       <div className="py-8 text-center">
         <p className="text-sm text-text-muted dark:text-dark-text-muted">
-          This agent doesn't have a soul configured yet.
+          This agent has no identity yet.
         </p>
       </div>
     );
@@ -270,27 +258,6 @@ export function SoulEditor({ agentId, onSaved }: Props) {
               className={inputClass}
             />
           </FieldGroup>
-          <FieldGroup label="Workspace ID">
-            <input
-              type="text"
-              value={edited.workspaceId || ''}
-              onChange={(e) =>
-                setEdited((prev) =>
-                  prev ? { ...prev, workspaceId: e.target.value || undefined } : prev
-                )
-              }
-              placeholder="e.g. session-id or sandbox name"
-              className={inputClass}
-            />
-            <p className="text-xs text-text-muted dark:text-dark-text-muted mt-1">
-              Optional sandbox directory. When set, file and CLI tools the soul runs during
-              heartbeats are scoped to{' '}
-              <code>
-                ${'{dataPath}'}/workspace/{'{workspaceId}'}
-              </code>
-              . Leave empty for default behavior.
-            </p>
-          </FieldGroup>
         </div>
       )}
 
@@ -323,134 +290,20 @@ export function SoulEditor({ agentId, onSaved }: Props) {
 
       {activeTab === 'autonomy' && (
         <div className="space-y-3">
-          <FieldGroup
-            label={`Autonomy Level: ${edited.autonomy.level}${edited.autonomy.level === 5 ? ' (Claw)' : ''}`}
-          >
+          <FieldGroup label={`Autonomy Level: ${edited.autonomy.level}`}>
             <input
               type="range"
               min={0}
-              max={5}
+              max={4}
               value={edited.autonomy.level}
-              onChange={(e) => {
-                const newLevel = Number(e.target.value);
-                updateField('autonomy', 'level', newLevel);
-                // Auto-initialize clawMode when level reaches 5
-                if (newLevel === 5 && !edited.autonomy.clawMode) {
-                  updateField('autonomy', 'clawMode', {
-                    enabled: true,
-                    canManageAgents: false,
-                    canCreateTools: false,
-                    selfImprovement: 'disabled',
-                  });
-                }
-              }}
+              onChange={(e) => updateField('autonomy', 'level', Number(e.target.value))}
               className="w-full"
             />
             <div className="flex justify-between text-xs text-text-muted dark:text-dark-text-muted mt-1">
-              <span>0 - Manual</span>
-              <span>5 - Claw</span>
+              <span>0 - Asks for everything</span>
+              <span>4 - Acts on its own</span>
             </div>
           </FieldGroup>
-          {/* Claw mode settings — visible when level === 5 */}
-          {edited.autonomy.level === 5 && (
-            <div className="border border-orange-500/30 rounded-lg p-3 bg-orange-500/5 space-y-2">
-              <div className="flex items-center gap-2 mb-2">
-                <span className="text-xs font-semibold text-orange-500">CLAW MODE</span>
-                <span className="text-xs text-text-muted dark:text-dark-text-muted">
-                  Unrestricted tool access and elevated autonomy
-                </span>
-              </div>
-              <label className="flex items-center gap-2 cursor-pointer text-sm">
-                <input
-                  type="checkbox"
-                  checked={edited.autonomy.clawMode?.enabled ?? false}
-                  onChange={(e) =>
-                    updateField('autonomy', 'clawMode', {
-                      ...(edited.autonomy.clawMode ?? {
-                        enabled: false,
-                        canManageAgents: false,
-                        canCreateTools: false,
-                        selfImprovement: 'disabled' as const,
-                      }),
-                      enabled: e.target.checked,
-                    })
-                  }
-                />
-                Enable Claw Mode
-              </label>
-              <label className="flex items-center gap-2 cursor-pointer text-sm">
-                <input
-                  type="checkbox"
-                  checked={edited.autonomy.clawMode?.canManageAgents ?? false}
-                  onChange={(e) =>
-                    updateField('autonomy', 'clawMode', {
-                      ...edited.autonomy.clawMode!,
-                      canManageAgents: e.target.checked,
-                    })
-                  }
-                />
-                Can manage agents (spawn subclaws)
-              </label>
-              <label className="flex items-center gap-2 cursor-pointer text-sm">
-                <input
-                  type="checkbox"
-                  checked={edited.autonomy.clawMode?.canCreateTools ?? false}
-                  onChange={(e) =>
-                    updateField('autonomy', 'clawMode', {
-                      ...edited.autonomy.clawMode!,
-                      canCreateTools: e.target.checked,
-                    })
-                  }
-                />
-                Can create tools at runtime
-              </label>
-              <FieldGroup label="Self-Improvement">
-                <select
-                  value={edited.autonomy.clawMode?.selfImprovement ?? 'disabled'}
-                  onChange={(e) =>
-                    updateField('autonomy', 'clawMode', {
-                      ...edited.autonomy.clawMode!,
-                      selfImprovement: e.target.value,
-                    })
-                  }
-                  className={inputClass}
-                >
-                  <option value="disabled">Disabled</option>
-                  <option value="suggest">Suggest (needs approval)</option>
-                  <option value="auto">Auto (applies learnings automatically)</option>
-                </select>
-              </FieldGroup>
-            </div>
-          )}
-          <div className="grid grid-cols-3 gap-3">
-            <FieldGroup label="Max $/cycle">
-              <input
-                type="number"
-                value={edited.autonomy.maxCostPerCycle}
-                onChange={(e) => updateField('autonomy', 'maxCostPerCycle', Number(e.target.value))}
-                step={0.1}
-                className={inputClass}
-              />
-            </FieldGroup>
-            <FieldGroup label="Max $/day">
-              <input
-                type="number"
-                value={edited.autonomy.maxCostPerDay}
-                onChange={(e) => updateField('autonomy', 'maxCostPerDay', Number(e.target.value))}
-                step={1}
-                className={inputClass}
-              />
-            </FieldGroup>
-            <FieldGroup label="Max $/month">
-              <input
-                type="number"
-                value={edited.autonomy.maxCostPerMonth}
-                onChange={(e) => updateField('autonomy', 'maxCostPerMonth', Number(e.target.value))}
-                step={10}
-                className={inputClass}
-              />
-            </FieldGroup>
-          </div>
           <FieldGroup label="Allowed Actions">
             <TagList
               items={edited.autonomy.allowedActions}
@@ -468,144 +321,12 @@ export function SoulEditor({ agentId, onSaved }: Props) {
         </div>
       )}
 
-      {activeTab === 'heartbeat' && (
-        <div className="space-y-3">
-          <FieldGroup label="Enabled">
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={edited.heartbeat.enabled}
-                onChange={(e) => updateField('heartbeat', 'enabled', e.target.checked)}
-                className="rounded"
-              />
-              <span className="text-sm text-text-primary dark:text-dark-text-primary">
-                {edited.heartbeat.enabled ? 'Active' : 'Disabled'}
-              </span>
-            </label>
-          </FieldGroup>
-          <FieldGroup label="Cron Interval">
-            <input
-              type="text"
-              value={edited.heartbeat.interval}
-              onChange={(e) => updateField('heartbeat', 'interval', e.target.value)}
-              placeholder="0 */6 * * *"
-              className={inputClass}
-            />
-          </FieldGroup>
-          <div className="grid grid-cols-2 gap-3">
-            <FieldGroup label="Self-Healing">
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={edited.heartbeat.selfHealingEnabled}
-                  onChange={(e) => updateField('heartbeat', 'selfHealingEnabled', e.target.checked)}
-                  className="rounded"
-                />
-                <span className="text-sm text-text-primary dark:text-dark-text-primary">
-                  Enabled
-                </span>
-              </label>
-            </FieldGroup>
-            <FieldGroup label="Max Duration (ms)">
-              <input
-                type="number"
-                value={edited.heartbeat.maxDurationMs}
-                onChange={(e) => updateField('heartbeat', 'maxDurationMs', Number(e.target.value))}
-                className={inputClass}
-              />
-            </FieldGroup>
-          </div>
-          <FieldGroup label="Auto-recall relevant memories">
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={edited.heartbeat.injectRelevantMemories === true}
-                onChange={(e) =>
-                  updateField('heartbeat', 'injectRelevantMemories', e.target.checked)
-                }
-                className="rounded"
-              />
-              <span className="text-sm text-text-primary dark:text-dark-text-primary">
-                Prepend top-matching memories to each task prompt
-              </span>
-            </label>
-            <p className="text-xs text-text-muted dark:text-dark-text-muted mt-1">
-              When enabled, the runtime runs a hybrid (vector + FTS) search against this soul's
-              memories for every task and prepends a "Relevant memories" block — the same affordance
-              chat gets via context injection. Off by default to keep prompts small.
-            </p>
-          </FieldGroup>
-          {edited.heartbeat.checklist.length > 0 && (
-            <FieldGroup label={`Tasks (${edited.heartbeat.checklist.length})`}>
-              <div className="space-y-1">
-                {edited.heartbeat.checklist.map((t) => (
-                  <div
-                    key={t.id}
-                    className="text-xs flex items-center gap-2 p-2 rounded border border-border dark:border-dark-border"
-                  >
-                    <span className="font-medium text-text-primary dark:text-dark-text-primary">
-                      {t.name}
-                    </span>
-                    <span className="text-text-muted dark:text-dark-text-muted">{t.schedule}</span>
-                    <span className="text-xs px-1.5 py-0.5 rounded bg-primary/10 text-primary ml-auto">
-                      {t.priority}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </FieldGroup>
-          )}
-        </div>
-      )}
-
-      {activeTab === 'relationships' && (
-        <div className="space-y-3">
-          <FieldGroup label="Reports To">
-            <input
-              type="text"
-              value={edited.relationships.reportsTo || ''}
-              onChange={(e) =>
-                updateField('relationships', 'reportsTo', e.target.value || undefined)
-              }
-              placeholder="Agent ID of supervisor"
-              className={inputClass}
-            />
-          </FieldGroup>
-          <FieldGroup label="Delegates">
-            <TagList
-              items={edited.relationships.delegates}
-              onChange={(v) => updateField('relationships', 'delegates', v)}
-              placeholder="Add delegate..."
-            />
-          </FieldGroup>
-          <FieldGroup label="Peers">
-            <TagList
-              items={edited.relationships.peers}
-              onChange={(v) => updateField('relationships', 'peers', v)}
-              placeholder="Add peer..."
-            />
-          </FieldGroup>
-          {edited.relationships.crewId && (
-            <FieldGroup label="Crew ID">
-              <p className="text-sm text-text-primary dark:text-dark-text-primary">
-                {edited.relationships.crewId}
-              </p>
-            </FieldGroup>
-          )}
-        </div>
-      )}
-
       {activeTab === 'evolution' && (
         <div className="space-y-3">
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 gap-3">
             <FieldGroup label="Version">
               <p className="text-sm text-text-primary dark:text-dark-text-primary font-medium">
                 {edited.evolution.version}
-              </p>
-            </FieldGroup>
-            <FieldGroup label="Mode">
-              <p className="text-sm text-text-primary dark:text-dark-text-primary">
-                {edited.evolution.evolutionMode}
               </p>
             </FieldGroup>
             <FieldGroup label="Core Traits">
@@ -699,8 +420,6 @@ export function SoulEditor({ agentId, onSaved }: Props) {
           )}
         </div>
       )}
-
-      {activeTab === 'cycles' && <CyclesTab agentId={agentId} />}
     </div>
   );
 }

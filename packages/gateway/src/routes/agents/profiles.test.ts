@@ -33,20 +33,20 @@ beforeEach(() => {
 const request = (query = '') =>
   new Hono().route('/profiles', profileDirectoryRoutes).request('/profiles' + query);
 describe('Profile directory', () => {
-  it('returns one item per identity with both chat and scheduled capabilities', async () => {
+  it('returns one item per identity with both a chat profile and an identity', async () => {
     const response = await request();
     expect(response.status).toBe(200);
     const { data } = await response.json();
     expect(data.items.map((item: { id: string }) => item.id)).toEqual(['chat', 'shared', 'orphan']);
     expect(data.items[0]).toMatchObject({
-      scheduledProfile: null,
+      identity: null,
       hasChatProfile: true,
       tools: ['create_note'],
     });
-    expect(data.items[1].scheduledProfile.agentId).toBe('shared');
+    expect(data.items[1].identity.agentId).toBe('shared');
     expect(data.items[2]).toMatchObject({
       hasChatProfile: false,
-      scheduledProfile: { agentId: 'orphan' },
+      identity: { agentId: 'orphan' },
     });
     expect(mocks.profiles).toHaveBeenCalledExactlyOnceWith(['chat', 'shared', 'orphan']);
   });
@@ -54,10 +54,10 @@ describe('Profile directory', () => {
     mocks.page.mockResolvedValue([record('shared')]);
     mocks.count.mockResolvedValue(205);
     const { data } = await (
-      await request('?kind=scheduled&search=review&limit=1&offset=100')
+      await request('?kind=identity&search=review&limit=1&offset=100')
     ).json();
-    expect(mocks.page).toHaveBeenCalledWith(1, 100, { kind: 'scheduled', search: 'review' });
-    expect(mocks.count).toHaveBeenCalledWith({ kind: 'scheduled', search: 'review' });
+    expect(mocks.page).toHaveBeenCalledWith(1, 100, { kind: 'identity', search: 'review' });
+    expect(mocks.count).toHaveBeenCalledWith({ kind: 'identity', search: 'review' });
     expect(data).toMatchObject({ total: 205, offset: 100, limit: 1, hasMore: true });
   });
   it.each(['?kind=invalid', '?search=' + 'x'.repeat(201)])(
@@ -67,11 +67,11 @@ describe('Profile directory', () => {
       expect(mocks.page).not.toHaveBeenCalled();
     }
   );
-  it('reports failed schedule enrichment instead of relabeling scheduled entries as chat-only', async () => {
-    mocks.profiles.mockRejectedValue(new Error('Schedule data unavailable'));
+  it('reports an identity that cannot be read instead of showing the profile as chat-only', async () => {
+    mocks.profiles.mockRejectedValue(new Error('Identities unavailable'));
     const response = await request();
     expect(response.status).toBe(500);
-    expect((await response.json()).error.message).toBe('Schedule data unavailable');
+    expect((await response.json()).error.message).toBe('Identities unavailable');
   });
   it('stops pagination at the bounded offset instead of returning an endlessly repeated page', async () => {
     mocks.count.mockResolvedValue(20000);

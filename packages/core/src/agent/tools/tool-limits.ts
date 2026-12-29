@@ -56,11 +56,6 @@ export const TOOL_MAX_LIMITS: Record<string, ToolLimit> = {
   get_next_actions: { paramName: 'limit', maxValue: 20, defaultValue: 5 },
 
   // ─────────────────────────────────────────────
-  // CREW (soul agents)
-  // ─────────────────────────────────────────────
-  get_crew_memory: { paramName: 'limit', maxValue: 50, defaultValue: 10 },
-
-  // ─────────────────────────────────────────────
   // CUSTOM DATA
   // ─────────────────────────────────────────────
   list_custom_records: { paramName: 'limit', maxValue: 50, defaultValue: 20 },

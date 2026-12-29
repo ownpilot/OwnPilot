@@ -43,7 +43,7 @@ function rowToAgent(row: AgentRow): AgentRecord {
 }
 
 interface DirectoryFilter {
-  kind?: 'all' | 'chat' | 'scheduled';
+  kind?: 'all' | 'chat' | 'identity';
   search?: string;
 }
 interface DirectoryRow extends AgentRow {
@@ -54,7 +54,7 @@ function directoryWhere(filter: DirectoryFilter): { sql: string; params: string[
   const clauses: string[] = [];
   const params: string[] = [];
   if (filter.kind === 'chat') clauses.push('s.agent_id IS NULL');
-  if (filter.kind === 'scheduled') clauses.push('s.agent_id IS NOT NULL');
+  if (filter.kind === 'identity') clauses.push('s.agent_id IS NOT NULL');
   if (filter.search) {
     params.push(`%${filter.search}%`);
     clauses.push(
@@ -69,7 +69,7 @@ export class AgentsRepository extends BaseRepository {
     await this.query('SELECT id FROM agents WHERE id = $1 FOR UPDATE', [id]);
   }
 
-  /** One row per identity, including legacy scheduled profiles without a chat record. */
+  /** One row per identity, also of an identity without a chat record. */
   async getDirectoryPage(
     limit: number,
     offset: number,

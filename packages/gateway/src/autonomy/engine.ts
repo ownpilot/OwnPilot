@@ -93,7 +93,7 @@ export const DEFAULT_PULSE_DIRECTIVES: PulseDirectives = {
 
 /**
  * Dedicated chat-agent cache key for the pulse. The bare (provider, model, fallback)
- * key is shared with the soul heartbeat / scheduler / channel routing, and the pulse
+ * key is shared with the scheduler / channel routing, and the pulse
  * swaps (loadConversation) and deletes its own conversation on that agent.
  */
 const PULSE_AGENT_CONVERSATION_KEY = 'autonomy-pulse';

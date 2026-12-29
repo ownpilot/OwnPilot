@@ -27,6 +27,6 @@ export function registerAutomationRoutes(app: Hono): void {
   // Execution Permissions (granular code execution security)
   app.route('/api/v1/execution-permissions', executionPermissionsRoutes);
 
-  // Pulse Engine routes (soul + claw monitoring)
+  // Pulse Engine routes (claw monitoring)
   app.route('/api/v1/pulse', pulseRoutes);
 }

@@ -28,7 +28,7 @@ export function ConfigTab({ claw }: { claw: ClawConfig }) {
     { label: 'Model', value: claw.model ?? 'default' },
     { label: 'Coding Agent', value: claw.codingAgentProvider ?? '-' },
     { label: 'Workspace', value: claw.workspaceId ? `${claw.workspaceId.slice(0, 16)}...` : '-' },
-    { label: 'Soul', value: claw.soulId ?? '-' },
+    { label: 'Identity', value: claw.soulId ?? '-' },
     { label: 'Parent', value: claw.parentClawId ? `${claw.parentClawId.slice(0, 16)}...` : '-' },
     { label: 'Auto-start', value: claw.autoStart ? 'yes' : 'no' },
     { label: 'Created', value: timeAgo(claw.createdAt) },

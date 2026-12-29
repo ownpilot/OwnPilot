@@ -26,8 +26,8 @@ describe('Profile proposal preview', () => {
           emoji: 'R',
           role: 'Reviewer',
           mission: 'Review notes.',
-          heartbeatEnabled: false,
-          heartbeatInterval: '0 9 * * *',
+          scheduled: false,
+          schedule: '0 9 * * *',
         }}
       />
     );

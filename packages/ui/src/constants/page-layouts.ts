@@ -141,9 +141,9 @@ const DASHBOARD_PAGE: PageLayout = {
       label: 'Agents Tab',
       lines: [201, 350],
       file: 'pages/DashboardPage.tsx',
-      description: 'Soul agents overview',
+      description: 'Claws overview',
       subComponents: [
-        { name: 'SoulAgentsWidget', file: 'components/dashboard/SoulAgentsWidget.tsx', lines: 80 },
+        { name: 'ClawsWidget', file: 'components/dashboard/ClawsWidget.tsx', lines: 80 },
       ],
     },
     {
@@ -151,10 +151,9 @@ const DASHBOARD_PAGE: PageLayout = {
       label: 'Automation Tab',
       lines: [351, 450],
       file: 'pages/DashboardPage.tsx',
-      description: 'Workflows, claws, heartbeat logs',
+      description: 'Workflows',
       subComponents: [
         { name: 'WorkflowsWidget', file: 'components/dashboard/WorkflowsWidget.tsx', lines: 80 },
-        { name: 'ClawsWidget', file: 'components/dashboard/ClawsWidget.tsx', lines: 80 },
       ],
     },
     {
@@ -162,10 +161,9 @@ const DASHBOARD_PAGE: PageLayout = {
       label: 'Extensions Tab',
       lines: [451, 563],
       file: 'pages/DashboardPage.tsx',
-      description: 'Skills, crews',
+      description: 'Skills',
       subComponents: [
         { name: 'SkillsWidget', file: 'components/dashboard/SkillsWidget.tsx', lines: 80 },
-        { name: 'CrewsWidget', file: 'components/dashboard/CrewsWidget.tsx', lines: 80 },
       ],
     },
   ],

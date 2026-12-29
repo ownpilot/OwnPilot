@@ -2,7 +2,7 @@
  * Agent Lifecycle Abstraction
  *
  * Unified interface for all agent types (regular, coding, background,
- * soul, claw). Provides a common state machine, lifecycle methods,
+ * claw). Provides a common state machine, lifecycle methods,
  * and resource tracking.
  */
 
@@ -11,7 +11,7 @@
 // ============================================================================
 
 /** All possible agent types in the system. */
-export type AgentType = 'regular' | 'coding' | 'background' | 'soul' | 'claw';
+export type AgentType = 'regular' | 'coding' | 'background' | 'claw';
 
 /**
  * Unified agent state. Each agent type maps its internal states to these.
@@ -19,7 +19,6 @@ export type AgentType = 'regular' | 'coding' | 'background' | 'soul' | 'claw';
  *   Regular:    isProcessing → running, else idle
  *   Coding:     starting → starting, running/waiting → running, completed → completed, failed → failed, terminated → cancelled
  *   Background: starting → starting, running/waiting → running, paused → paused, completed → completed, failed → failed, stopped → cancelled
- *   Soul:       heartbeat executing → running, idle → idle
  *   Claw:       running → running, paused → paused, completed → completed, failed → failed, stopped → cancelled
  */
 export type UnifiedAgentState =

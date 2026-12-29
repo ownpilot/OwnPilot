@@ -1,4 +1,4 @@
-/** Shared identity/model edits for chat and scheduled profile configuration. */
+/** Shared identity/model edits of a chat profile and its identity. */
 import type { AgentSoul } from '@ownpilot/core/agent';
 import { agentsRepo, type AgentRecord } from '../../db/repositories/agents/index.js';
 import { getSoulsRepository } from '../../db/repositories/souls.js';
@@ -112,16 +112,7 @@ function provider(value: unknown, previous: AgentSoul['provider']): AgentSoul['p
 
 function mergeProfile(current: AgentSoul, patch: Partial<AgentSoul>): AgentSoul {
   const updated = { ...current, updatedAt: new Date() };
-  for (const field of [
-    'identity',
-    'purpose',
-    'autonomy',
-    'heartbeat',
-    'relationships',
-    'evolution',
-    'bootSequence',
-    'skillAccess',
-  ] as const) {
+  for (const field of ['identity', 'purpose', 'autonomy', 'evolution', 'skillAccess'] as const) {
     const value = patch[field];
     if (value === undefined) continue;
     if (!value || typeof value !== 'object' || Array.isArray(value))
@@ -135,27 +126,21 @@ function mergeProfile(current: AgentSoul, patch: Partial<AgentSoul>): AgentSoul 
     };
   if (patch.identity?.voice)
     updated.identity.voice = { ...current.identity.voice, ...patch.identity.voice };
-  if (typeof patch.heartbeat?.interval === 'string')
-    updated.heartbeat = { ...updated.heartbeat, interval: updated.heartbeat.interval.trim() };
   if (patch.provider !== undefined) updated.provider = provider(patch.provider, current.provider);
-  if (patch.workspaceId !== undefined) updated.workspaceId = patch.workspaceId;
   return updated;
 }
 
-export async function updateScheduledProfile(
+export async function updateIdentity(
   id: string,
   patch: Partial<AgentSoul>,
-  hooks: {
-    validate?: (current: AgentSoul, updated: AgentSoul) => void;
-    afterSave?: (updated: AgentSoul) => Promise<void>;
-  } = {}
+  validate?: (current: AgentSoul) => void
 ): Promise<AgentSoul | null> {
   const result = await locked(id, async () => {
     const profiles = getSoulsRepository();
     const current = await profiles.getByAgentId(id);
     if (!current) return null;
     const updated = mergeProfile(current, patch);
-    hooks.validate?.(current, updated);
+    validate?.(current);
     const agent = await agentsRepo.getById(id);
     const primaryChanged =
       patch.provider !== undefined &&
@@ -178,7 +163,6 @@ export async function updateScheduledProfile(
         throw new Error('Failed to update agent');
     }
     await profiles.update(updated);
-    await hooks.afterSave?.(updated);
     return profiles.getByAgentId(id);
   });
   if (result) evictAgentFromCache(id);

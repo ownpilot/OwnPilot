@@ -260,17 +260,6 @@ export interface ServerEvents {
   'event:message': { type: string; source: string; data: unknown; timestamp: string };
   'event:publish:ack': { type: string };
   'event:publish:error': { type: string; error: string };
-  // Soul heartbeat completion event
-  'soul:heartbeat:completed': {
-    agentId: string;
-    soulVersion: number;
-    tasksRun: Array<{ id: string; name: string }>;
-    tasksSkipped: Array<{ id: string; reason?: string }>;
-    tasksFailed: Array<{ id: string; error?: string }>;
-    durationMs: number;
-    tokenUsage: { input: number; output: number };
-    cost: number;
-  };
   // Claw lifecycle events (from ClawManager)
   'claw:started': { clawId: string; name: string };
   // `reason` is optional — present when paused by the runtime (e.g. 'rate_limit')
@@ -342,34 +331,6 @@ export interface ServerEvents {
     startedAt?: string | null;
   };
   'tunnel:url': { url: string };
-
-  // Crew task lifecycle events (from crew-tools)
-  'crew:task:created': {
-    crewId: string;
-    taskId: string;
-    taskName: string;
-    priority: string;
-    delegatedTo: string;
-    createdBy: string;
-  };
-  'crew:task:claimed': {
-    crewId: string;
-    taskId: string;
-    taskName: string;
-    claimedBy: string;
-  };
-  'crew:task:completed': {
-    crewId: string;
-    taskId: string;
-    taskName: string;
-    submittedBy: string;
-  };
-  'crew:task:failed': {
-    crewId: string;
-    taskId: string;
-    taskName: string;
-    submittedBy: string;
-  };
 }
 
 /**

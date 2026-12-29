@@ -1,28 +1,12 @@
 /**
  * Unified Agent Types
  *
- * Unified agent types for the Autonomous Hub.
+ * What a profile looks like in the directory.
  */
 
-import type { AgentSoul, AgentCrew } from '../../api/endpoints/souls';
+import type { AgentSoul } from '../../api/endpoints/souls';
 
 export type AgentKind = 'chat' | 'soul';
-
-export type AgentStatus =
-  | 'needs_setup'
-  | 'scheduled'
-  | 'running'
-  | 'paused'
-  | 'idle'
-  | 'error'
-  | 'stopped'
-  | 'starting'
-  | 'waiting';
-
-export function getProfileStatus(soul?: AgentSoul | null): AgentStatus {
-  if (!soul?.heartbeat.enabled) return 'idle';
-  return soul.heartbeat.checklist?.length ? 'scheduled' : 'needs_setup';
-}
 
 export interface UnifiedAgent {
   id: string;
@@ -33,25 +17,15 @@ export interface UnifiedAgent {
   mission: string;
   provider?: string;
   model?: string;
-  status: AgentStatus;
-  crewId?: string;
-  crewName?: string;
-  lastActiveAt?: string;
-  todayCost?: number;
-  unreadMessages?: number;
-  heartbeatEnabled?: boolean;
 
   // Source data for detail views
   soul?: AgentSoul;
 }
 
-export type ProfileTab = 'overview' | 'soul' | 'tools' | 'messages' | 'activity' | 'budget';
+export type ProfileTab = 'overview' | 'soul' | 'tools';
 
 /** Build a UnifiedAgent from a soul */
-export function fromSoul(soul: AgentSoul, crews: AgentCrew[]): UnifiedAgent {
-  const crew = soul.relationships?.crewId
-    ? crews.find((c) => c.id === soul.relationships.crewId)
-    : undefined;
+export function fromSoul(soul: AgentSoul): UnifiedAgent {
   return {
     id: soul.agentId,
     kind: 'soul',
@@ -59,10 +33,6 @@ export function fromSoul(soul: AgentSoul, crews: AgentCrew[]): UnifiedAgent {
     emoji: soul.identity.emoji,
     role: soul.identity.role,
     mission: soul.purpose.mission,
-    status: getProfileStatus(soul),
-    crewId: soul.relationships?.crewId,
-    crewName: crew?.name,
-    heartbeatEnabled: soul.heartbeat.enabled,
     soul,
   };
 }

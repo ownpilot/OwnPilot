@@ -61,7 +61,10 @@ describe('connected calendars', () => {
     api.list.mockResolvedValue([]);
     api.subscriptions.mockResolvedValue([]);
   });
-  afterEach(cleanup);
+  afterEach(() => {
+    vi.useRealTimers();
+    cleanup();
+  });
 
   it('connects a calendar with a reminder and loads its events', async () => {
     api.subscribe.mockResolvedValue(google);
@@ -102,6 +105,8 @@ describe('connected calendars', () => {
   });
 
   it('shows an event that started earlier and still goes on under the first day', async () => {
+    // A Monday, the first day of the week that the page shows.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 28, 12) });
     const day = (offset: number) => localDayString(new Date(Date.now() + offset * 86_400_000));
     api.list.mockResolvedValue([
       event('Holiday', { startDate: day(-20), endDate: day(3) }),

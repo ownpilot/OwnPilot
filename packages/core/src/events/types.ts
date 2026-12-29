@@ -29,7 +29,6 @@ export type EventCategory =
   | 'mcp'
   | 'audit'
   | 'claw'
-  | 'crew'
   | 'soul'
   | 'workflow'
   | 'coding-agent';
@@ -123,7 +122,6 @@ export function deriveCategory(type: string): EventCategory {
     'mcp',
     'audit',
     'claw',
-    'crew',
     'soul',
     'workflow',
     'coding-agent',

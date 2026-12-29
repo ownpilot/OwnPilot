@@ -6,10 +6,7 @@ import { CreateAgentWizard } from './CreateAgentWizard';
 import { AGENT_TEMPLATES } from '../data/agent-templates';
 
 const { deploy, settings } = vi.hoisted(() => ({ deploy: vi.fn(), settings: vi.fn() }));
-vi.mock('../../../api/endpoints/souls', () => ({
-  soulsApi: { deploy },
-  crewsApi: { deploy: vi.fn() },
-}));
+vi.mock('../../../api/endpoints/souls', () => ({ soulsApi: { deploy } }));
 vi.mock('../../../api/endpoints/settings', () => ({ settingsApi: { get: settings } }));
 vi.mock('../../../components/ToastProvider', () => ({
   useToast: () => ({ success: vi.fn(), error: vi.fn() }),
@@ -43,8 +40,8 @@ async function confirm(template = AGENT_TEMPLATES[0]!) {
 
 describe('Profile creation contract', () => {
   it('does not turn an unscheduled template into a recurring background job', async () => {
-    const input = await confirm({ ...AGENT_TEMPLATES[0]!, heartbeatInterval: '' });
-    expect(input.heartbeat.enabled).toBe(false);
+    const input = await confirm({ ...AGENT_TEMPLATES[0]!, schedule: '' });
+    expect(input).not.toHaveProperty('schedule');
   });
   it('preserves an explicitly empty tool permission list', async () => {
     const input = await confirm({ ...AGENT_TEMPLATES[0]!, tools: [] });

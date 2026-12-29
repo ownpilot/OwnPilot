@@ -33,7 +33,6 @@ import {
 import { getProviderConnection } from '../provider/connection.js';
 import { localProvidersRepo } from '../../db/repositories/local-providers.js';
 import { getSoulsRepository } from '../../db/repositories/souls.js';
-import { getAgentMessagesRepository } from '../../db/repositories/agents/messages.js';
 import { getLog } from '../log.js';
 import { BASE_SYSTEM_PROMPT, CLI_SYSTEM_PROMPT } from './prompt.js';
 import {
@@ -54,7 +53,6 @@ import {
   EXTENSION_TOOLS,
   NOTIFICATION_TOOLS,
   EVENT_TOOLS,
-  SOUL_COMMUNICATION_TOOLS,
   DYNAMIC_TOOL_DEFINITIONS,
 } from '../../tools/agent-tool-registry.js';
 import {
@@ -188,7 +186,6 @@ async function createAgentFromRecord(
     ...EXTENSION_TOOLS,
     ...NOTIFICATION_TOOLS,
     ...EVENT_TOOLS,
-    ...SOUL_COMMUNICATION_TOOLS,
   ];
 
   // These tools ALWAYS bypass toolGroup filtering:
@@ -230,8 +227,7 @@ async function createAgentFromRecord(
   try {
     const soul = await getSoulsRepository().getByAgentId(record.id);
     if (soul) {
-      const pendingInbox = await getAgentMessagesRepository().countUnread(record.id);
-      soulSection = buildSoulPrompt(soul, [], pendingInbox);
+      soulSection = buildSoulPrompt(soul);
       soulAutonomy = soul.autonomy;
     }
   } catch {
@@ -557,7 +553,6 @@ async function createChatAgentInstance(
     ...EXTENSION_TOOLS,
     ...NOTIFICATION_TOOLS,
     ...EVENT_TOOLS,
-    ...SOUL_COMMUNICATION_TOOLS,
   ];
   const chatAlwaysIncluded = [
     ...DYNAMIC_TOOL_DEFINITIONS,

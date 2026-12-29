@@ -51,33 +51,16 @@ function makeSoulRow(overrides: Record<string, unknown> = {}) {
       allowedActions: [],
       blockedActions: [],
       requiresApproval: [],
-      maxCostPerCycle: 1,
-      maxCostPerDay: 10,
-      maxCostPerMonth: 100,
-      pauseOnConsecutiveErrors: 5,
-      pauseOnBudgetExceeded: true,
-      notifyUserOnPause: false,
     }),
-    heartbeat: JSON.stringify({
-      enabled: true,
-      interval: '*/30 * * * *',
-      checklist: [],
-      selfHealingEnabled: false,
-      maxDurationMs: 120_000,
-    }),
-    relationships: JSON.stringify({ delegates: [], peers: [], channels: [] }),
     evolution: JSON.stringify({
       version: 1,
-      evolutionMode: 'supervised',
       coreTraits: [],
       mutableTraits: [],
       learnings: [],
       feedbackLog: [],
     }),
-    boot_sequence: JSON.stringify({ onStart: [], onHeartbeat: [], onMessage: [] }),
     provider: null,
     skill_access: null,
-    workspace_id: null,
     created_at: '2024-01-10T00:00:00Z',
     updated_at: '2024-01-10T00:00:00Z',
     ...overrides,
@@ -143,14 +126,6 @@ describe('SoulsRepository', () => {
       expect(await repo.getByAgentId('agent-1')).toBeNull();
     });
 
-    it('parses JSON fields from DB row', async () => {
-      mockAdapter.queryOne.mockResolvedValue(makeSoulRow());
-      const soul = await repo.getByAgentId('agent-1');
-      expect(soul?.identity.name).toBe('Scout');
-      expect(soul?.heartbeat.enabled).toBe(true);
-      expect(soul?.evolution.version).toBe(1);
-    });
-
     it('parses optional provider field when present', async () => {
       mockAdapter.queryOne.mockResolvedValue(
         makeSoulRow({ provider: JSON.stringify({ providerId: 'anthropic', modelId: 'claude-3' }) })
@@ -194,30 +169,14 @@ describe('SoulsRepository', () => {
           allowedActions: [],
           blockedActions: [],
           requiresApproval: [],
-          maxCostPerCycle: 1,
-          maxCostPerDay: 10,
-          maxCostPerMonth: 100,
-          pauseOnConsecutiveErrors: 5,
-          pauseOnBudgetExceeded: true,
-          notifyUserOnPause: false,
         },
-        heartbeat: {
-          enabled: true,
-          interval: '*/30 * * * *',
-          checklist: [],
-          selfHealingEnabled: false,
-          maxDurationMs: 120_000,
-        },
-        relationships: { delegates: [], peers: [], channels: [] },
         evolution: {
           version: 1,
-          evolutionMode: 'supervised' as const,
           coreTraits: [],
           mutableTraits: [],
           learnings: [],
           feedbackLog: [],
         },
-        bootSequence: { onStart: [], onHeartbeat: [], onMessage: [] },
       };
       const soul = await repo.create(data);
       expect(mockAdapter.execute).toHaveBeenCalledOnce();
@@ -248,30 +207,14 @@ describe('SoulsRepository', () => {
             allowedActions: [],
             blockedActions: [],
             requiresApproval: [],
-            maxCostPerCycle: 0,
-            maxCostPerDay: 0,
-            maxCostPerMonth: 0,
-            pauseOnConsecutiveErrors: 5,
-            pauseOnBudgetExceeded: true,
-            notifyUserOnPause: false,
           },
-          heartbeat: {
-            enabled: false,
-            interval: '',
-            checklist: [],
-            selfHealingEnabled: false,
-            maxDurationMs: 120_000,
-          },
-          relationships: { delegates: [], peers: [], channels: [] },
           evolution: {
             version: 1,
-            evolutionMode: 'manual' as const,
             coreTraits: [],
             mutableTraits: [],
             learnings: [],
             feedbackLog: [],
           },
-          bootSequence: { onStart: [], onHeartbeat: [], onMessage: [] },
         })
       ).rejects.toThrow('Failed to create soul');
     });
@@ -280,27 +223,14 @@ describe('SoulsRepository', () => {
   // ── list ───────────────────────────────────────────────────
 
   describe('list()', () => {
-    it('filters by workspace_id when userId is provided', async () => {
-      await repo.list('user-1', 10, 0);
-      const [sql, params] = mockAdapter.query.mock.calls[0];
-      expect(sql).toContain('workspace_id');
-      expect(params).toContain('user-1');
-    });
-
-    it('queries all when userId is null', async () => {
-      await repo.list(null, 10, 0);
-      const [sql, params] = mockAdapter.query.mock.calls[0];
-      expect(sql).not.toContain('workspace_id');
-      expect(params).toEqual([10, 0]);
-    });
-
     it('returns mapped souls', async () => {
       mockAdapter.query.mockResolvedValue([
         makeSoulRow(),
         makeSoulRow({ id: 'soul-2', agent_id: 'agent-2' }),
       ]);
-      const souls = await repo.list(null, 10, 0);
+      const souls = await repo.list(10, 0);
       expect(souls).toHaveLength(2);
+      expect(mockAdapter.query.mock.calls[0][1]).toEqual([10, 0]);
     });
   });
 
@@ -326,21 +256,12 @@ describe('SoulsRepository', () => {
 
   describe('count()', () => {
     it('returns 0 when DB row is null', async () => {
-      expect(await repo.count(null)).toBe(0);
+      expect(await repo.count()).toBe(0);
     });
 
-    it('filters by workspace_id when userId is provided', async () => {
-      mockAdapter.queryOne.mockResolvedValue({ count: '5' });
-      const n = await repo.count('user-1');
-      expect(n).toBe(5);
-      const [sql, params] = mockAdapter.queryOne.mock.calls[0];
-      expect(sql).toContain('workspace_id');
-      expect(params).toContain('user-1');
-    });
-
-    it('counts all when userId is null', async () => {
+    it('counts all', async () => {
       mockAdapter.queryOne.mockResolvedValue({ count: '42' });
-      const n = await repo.count(null);
+      const n = await repo.count();
       expect(n).toBe(42);
     });
   });
@@ -366,30 +287,14 @@ describe('SoulsRepository', () => {
           allowedActions: [],
           blockedActions: [],
           requiresApproval: [],
-          maxCostPerCycle: 0,
-          maxCostPerDay: 0,
-          maxCostPerMonth: 0,
-          pauseOnConsecutiveErrors: 5,
-          pauseOnBudgetExceeded: true,
-          notifyUserOnPause: false,
         },
-        heartbeat: {
-          enabled: true,
-          interval: '',
-          checklist: [],
-          selfHealingEnabled: false,
-          maxDurationMs: 120_000,
-        },
-        relationships: { delegates: [], peers: [], channels: [] },
         evolution: {
           version: 2,
-          evolutionMode: 'supervised' as const,
           coreTraits: [],
           mutableTraits: [],
           learnings: [],
           feedbackLog: [],
         },
-        bootSequence: { onStart: [], onHeartbeat: [], onMessage: [] },
         createdAt: new Date(),
         updatedAt: new Date(),
       };
@@ -412,43 +317,6 @@ describe('SoulsRepository', () => {
     it('returns false when no row matched', async () => {
       mockAdapter.execute.mockResolvedValue({ changes: 0 });
       expect(await repo.delete('agent-x')).toBe(false);
-    });
-  });
-
-  // ── setHeartbeatEnabled ────────────────────────────────────
-
-  describe('setHeartbeatEnabled()', () => {
-    it('updates heartbeat.enabled via jsonb_set', async () => {
-      await repo.setHeartbeatEnabled('agent-1', false);
-      const [sql, params] = mockAdapter.execute.mock.calls[0];
-      expect(sql).toContain('jsonb_set');
-      expect(sql).toContain("'{enabled}'");
-      expect(params).toContain('false'); // JSON.stringify(false)
-      expect(params).toContain('agent-1');
-    });
-  });
-
-  // ── updateHeartbeatChecklist ───────────────────────────────
-
-  describe('updateHeartbeatChecklist()', () => {
-    it('updates checklist via jsonb_set with serialized array', async () => {
-      const checklist = [
-        {
-          id: 't1',
-          name: 'Task',
-          schedule: 'every' as const,
-          description: '',
-          tools: [],
-          priority: 'medium' as const,
-          stalenessHours: 0,
-        },
-      ];
-      await repo.updateHeartbeatChecklist('agent-1', checklist);
-      const [sql, params] = mockAdapter.execute.mock.calls[0];
-      expect(sql).toContain('jsonb_set');
-      expect(sql).toContain("'{checklist}'");
-      expect(params[0]).toBe(JSON.stringify(checklist));
-      expect(params[1]).toBe('agent-1');
     });
   });
 
@@ -493,106 +361,6 @@ describe('SoulsRepository', () => {
       const ver = await repo.getVersion('soul-1', 3);
       expect(ver?.version).toBe(3);
       expect(ver?.changeReason).toBe('feedback');
-    });
-  });
-
-  // ── updateTaskStatus ───────────────────────────────────────
-
-  describe('updateTaskStatus()', () => {
-    it('returns early without executing when soul is not found', async () => {
-      // getByAgentId returns null
-      mockAdapter.queryOne.mockResolvedValue(null);
-      await repo.updateTaskStatus('agent-x', 'task-1', {
-        lastRunAt: new Date(),
-        lastResult: 'ok',
-        consecutiveFailures: 0,
-      });
-      // execute should not be called (early return)
-      expect(mockAdapter.execute).not.toHaveBeenCalled();
-    });
-
-    it('maps matching task in checklist and executes UPDATE', async () => {
-      const soulRow = makeSoulRow({
-        heartbeat: JSON.stringify({
-          enabled: true,
-          interval: '*/30 * * * *',
-          selfHealingEnabled: false,
-          maxDurationMs: 120_000,
-          checklist: [
-            {
-              id: 'task-1',
-              name: 'Check',
-              schedule: 'daily',
-              description: '',
-              tools: [],
-              priority: 'medium',
-              stalenessHours: 0,
-            },
-            {
-              id: 'task-2',
-              name: 'Other',
-              schedule: 'daily',
-              description: '',
-              tools: [],
-              priority: 'low',
-              stalenessHours: 0,
-            },
-          ],
-        }),
-      });
-      // getByAgentId → queryOne returns the soul row
-      mockAdapter.queryOne.mockResolvedValueOnce(soulRow);
-
-      const lastRunAt = new Date('2025-01-01T00:00:00Z');
-      await repo.updateTaskStatus('agent-1', 'task-1', {
-        lastRunAt,
-        lastResult: 'done',
-        lastError: undefined,
-        consecutiveFailures: 0,
-      });
-
-      const [sql, params] = mockAdapter.execute.mock.calls[0];
-      expect(sql).toContain('jsonb_set');
-      expect(sql).toContain("'{checklist}'");
-      const checklist = JSON.parse(params[0]);
-      expect(checklist[0].id).toBe('task-1');
-      expect(checklist[0].lastResult).toBe('done');
-      // task-2 should be unchanged
-      expect(checklist[1].id).toBe('task-2');
-    });
-
-    it('returns t unchanged for non-matching task', async () => {
-      const soulRow = makeSoulRow({
-        heartbeat: JSON.stringify({
-          enabled: true,
-          interval: '*/30 * * * *',
-          selfHealingEnabled: false,
-          maxDurationMs: 120_000,
-          checklist: [
-            {
-              id: 'task-99',
-              name: 'Other',
-              schedule: 'daily',
-              description: '',
-              tools: [],
-              priority: 'low',
-              stalenessHours: 0,
-            },
-          ],
-        }),
-      });
-      mockAdapter.queryOne.mockResolvedValueOnce(soulRow);
-
-      await repo.updateTaskStatus('agent-1', 'no-such-task', {
-        lastRunAt: new Date(),
-        lastResult: 'ignored',
-        consecutiveFailures: 0,
-      });
-
-      const [, params] = mockAdapter.execute.mock.calls[0];
-      const checklist = JSON.parse(params[0]);
-      // task-99 stays as-is (no lastResult added)
-      expect(checklist[0].lastResult).toBeUndefined();
     });
   });
 

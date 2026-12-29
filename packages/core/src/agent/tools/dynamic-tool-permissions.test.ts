@@ -207,7 +207,7 @@ describe('isToolCallAllowed', () => {
     });
 
     it('blocks powerful non-readonly tools in strict mode that are allowed by default', () => {
-      for (const name of ['start_claw', 'send_channel_message', 'create_trigger', 'store_memory']) {
+      for (const name of ['create_trigger', 'create_memory', 'create_habit']) {
         // Default (non-strict): allowed.
         expect(isToolCallAllowed(name, []).allowed).toBe(true);
         // Strict: denied with a clear reason mentioning the flag.
@@ -215,6 +215,15 @@ describe('isToolCallAllowed', () => {
         expect(strict.allowed).toBe(false);
         expect(strict.reason).toContain('strict callTool mode');
       }
+    });
+
+    it('never lets code start a claw or write to other people', () => {
+      for (const name of ['start_claw', 'core.create_claw', 'send_channel_message']) {
+        expect(isToolCallAllowed(name, [], { strict: false }).allowed).toBe(false);
+      }
+      // Also not later, with a trigger.
+      const args = { action_type: 'tool', action_payload: { tool: 'start_claw', claw_id: 'c' } };
+      expect(isToolCallAllowed('create_trigger', [], { strict: false, args }).allowed).toBe(false);
     });
 
     it('still permits permission-gated tools in strict mode when the permission is granted', () => {

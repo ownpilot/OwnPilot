@@ -155,11 +155,6 @@ const SecurityPage = lazy(() =>
 const SecurityDashboardPage = lazy(() =>
   import('./pages/SecurityDashboardPage').then((m) => ({ default: m.SecurityDashboardPage }))
 );
-const AutonomousHubPage = lazy(() =>
-  import('./pages/autonomous/AutonomousHubPage').then((m) => ({
-    default: m.AutonomousHubPage,
-  }))
-);
 const AgentProfilePage = lazy(() =>
   import('./pages/autonomous/AgentProfilePage').then((m) => ({
     default: m.AgentProfilePage,
@@ -262,7 +257,7 @@ export function App() {
           <Route path="profiles" element={page(<AgentsPage />)} />
           <Route path="profiles/scheduled" element={<ScheduledProfilesRedirect />} />
           <Route path="profiles/:id" element={page(<AgentProfilePage />)} />
-          <Route path="teams" element={page(<AutonomousHubPage />)} />
+          <Route path="teams" element={<Navigate to="/agents/profiles" replace />} />
           <Route path="tasks" element={page(<AgentTasksPage />)} />
           <Route path="activity" element={page(<MissionControlPage />)} />
           <Route path="activity/metrics" element={page(<AgentsObservabilityPage />)} />
@@ -279,10 +274,10 @@ export function App() {
         {/* /customize removed — CustomizePage is now a persistent panel in Layout */}
         {/* Old autonomous routes → redirect to unified hub */}
         <Route path="background-agents" element={<Navigate to="/autonomous" replace />} />
-        <Route path="crews" element={<Navigate to="/autonomous?tab=crews" replace />} />
+        <Route path="crews" element={<Navigate to="/autonomous" replace />} />
         <Route path="souls" element={<Navigate to="/autonomous" replace />} />
-        <Route path="agent-comms" element={<Navigate to="/autonomous?tab=messages" replace />} />
-        <Route path="heartbeat-logs" element={<Navigate to="/autonomous?tab=activity" replace />} />
+        <Route path="agent-comms" element={<Navigate to="/autonomous" replace />} />
+        <Route path="heartbeat-logs" element={<Navigate to="/autonomous" replace />} />
         <Route path="event-monitor" element={page(<EventMonitorPage />)} />
         <Route path="channels" element={page(<ChannelsPage />)} />
         <Route path="inbox" element={<Navigate to="/history" replace />} />

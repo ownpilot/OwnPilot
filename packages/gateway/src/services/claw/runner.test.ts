@@ -213,7 +213,6 @@ const makeSoul = (overrides: object = {}) => ({
   },
   purpose: { mission: 'Watch trends', goals: [], expertise: [], toolPreferences: [] },
   autonomy: { level: 3, allowedActions: [], blockedActions: [], requiresApproval: [] },
-  relationships: { delegates: [], peers: [], channels: [] },
   evolution: { version: 1, learnings: [] },
   updatedAt: new Date(1),
   ...overrides,
@@ -796,6 +795,28 @@ describe('ClawRunner', () => {
       mockSoulsGetById.mockResolvedValue(changed);
       await runner.runCycle(makeSession());
       expect(mockBuildEnhancedSystemPrompt.mock.calls[1][0]).toContain('Radar');
+    });
+
+    it('runs with the model of its identity, unless it has its own', async () => {
+      const provider = {
+        providerId: 'identity-provider',
+        modelId: 'identity-model',
+        fallbackProviderId: 'backup',
+        fallbackModelId: 'backup-model',
+      };
+      mockSoulsGetById.mockResolvedValue(makeSoul({ provider }));
+      await new ClawRunner(makeConfig({ soulId: 'soul-1' })).runCycle(makeSession());
+      expect(mockLLMRouter.pick).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          explicitProvider: 'identity-provider',
+          explicitModel: 'identity-model',
+        })
+      );
+      const own = makeConfig({ soulId: 'soul-1', provider: 'own', model: 'own-model' });
+      await new ClawRunner(own).runCycle(makeSession());
+      expect(mockLLMRouter.pick).toHaveBeenLastCalledWith(
+        expect.objectContaining({ explicitProvider: 'own', explicitModel: 'own-model' })
+      );
     });
 
     it('does not run without the limits of its identity', async () => {

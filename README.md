@@ -49,19 +49,19 @@ To run it from source, to use the finished image, or when something does not wor
 
 **Work without you.**
 
-|                     |                                                                                           |
-| ------------------- | ----------------------------------------------------------------------------------------- |
-| **Triggers**        | run something on a schedule, after an event, under a condition or by webhook              |
-| **Workflows**       | join tools, AI and approvals into an automation, in an editor or by chat                  |
-| **Claws**           | work on a larger task in cycles, each with a workspace of its own                         |
-| **Souls and crews** | are agents with a role and a mission, which wake up on a schedule and work together       |
-| **Pulse**           | looks at your data now and then and acts on what it finds. It is off until you turn it on |
+|               |                                                                                           |
+| ------------- | ----------------------------------------------------------------------------------------- |
+| **Triggers**  | run something on a schedule, after an event, under a condition or by webhook              |
+| **Workflows** | join tools, AI and approvals into an automation, in an editor or by chat                  |
+| **Claws**     | work on a larger task in cycles, each with a workspace of its own                         |
+| **Profiles**  | give a chat or a claw a name, a role, a mission and limits of its own                     |
+| **Pulse**     | looks at your data now and then and acts on what it finds. It is off until you turn it on |
 
 **For developers.** It runs Claude Code, Codex and Gemini CLI for you, offers its tools as an MCP server and has a [REST API](docs/API_ROUTES.md).
 
 ## Safety
 
-- **It asks before it acts.** Before the assistant sends an email, deletes a file, changes a setting, installs a package or writes to GitHub, it shows what would run and waits for your yes, in the web chat and on Telegram. Where it cannot ask, it does not do it. Claws and souls work alone, so they have limits of their own, which you set for each. You decide under **Autonomy** what needs a yes and what is blocked.
+- **It asks before it acts.** Before the assistant sends an email, deletes a file, changes a setting, installs a package or writes to GitHub, it shows what would run and waits for your yes, in the web chat and on Telegram. Where it cannot ask, it does not do it. Claws work alone, so they have limits of their own, which you set for each. You decide under **Autonomy** what needs a yes and what is blocked.
 - **Code execution is off** until you allow it, for each language on its own. It runs in a Docker container without network, or on the computer itself if you choose that.
 - **Your data stays in your database.** What you write goes to the AI provider that you chose, and to the services that a tool uses. With a local model it stays with you.
 - **API keys, logins and service settings are encrypted** in the database. Everything else there, also conversations and memories, is plain text: encrypt the disk if you need more.

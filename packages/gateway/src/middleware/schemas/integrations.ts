@@ -4,15 +4,13 @@
  *
  *  - config services       (createConfigService)
  *  - costs                 (costEstimate, costBudget, costRecord)
- *  - crews                 (crewDeploy, crewMessage, crewDelegate, crewSync)
  *  - local providers       (create/updateLocalProvider)
  *  - provider config       (providerConfig)
  *  - MCP                   (mcpToolCall, createMcpServer, mcpToolSettings)
  *  - plugins               (pluginSettings)
  *  - settings              (default provider/model, api key, allowed dirs,
  *                           tool groups)
- *  - souls                 (createSoul, soulGoal, soulMission, soulTools,
- *                           soulCommand, soulFeedback)
+ *  - souls                 (createSoul, deploySoul, soulTools, soulFeedback)
  *  - voice                 (synthesizeVoice)
  *  - notifications         (sendNotification, sendChannelNotification,
  *                           broadcastNotification, notificationPreferences)
@@ -138,31 +136,6 @@ export const costRecordSchema = z.object({
   metadata: z.record(z.string(), z.unknown()).optional(),
 });
 
-// ─── Crews ───────────────────────────────────────────────────────
-
-export const crewDeploySchema = z.object({
-  templateId: z.string().min(1).max(200),
-  name: z.string().max(200).optional(),
-  config: z.record(z.string(), z.unknown()).optional(),
-  provider: z.string().max(100).optional(),
-  model: z.string().max(200).optional(),
-});
-
-export const crewMessageSchema = z.object({
-  message: z.string().min(1).max(50000),
-});
-
-export const crewDelegateSchema = z.object({
-  fromAgentId: z.string().min(1).max(200),
-  toAgentId: z.string().min(1).max(200),
-  task: z.string().min(1).max(5000),
-  context: z.record(z.string(), z.unknown()).optional(),
-});
-
-export const crewSyncSchema = z.object({
-  context: z.string().min(1).max(50000),
-});
-
 // ─── Local providers ─────────────────────────────────────────────
 
 export const createLocalProviderSchema = z.object({
@@ -268,72 +241,77 @@ export const setToolGroupsSchema = z.object({
 
 // ─── Souls ───────────────────────────────────────────────────────
 
+const autonomyLevel = z
+  .number()
+  .int()
+  .min(0)
+  .max(4)
+  .transform((level) => level as 0 | 1 | 2 | 3 | 4);
+const names = z.array(z.string().max(200)).max(200);
+
 export const createSoulSchema = z.object({
   agentId: z.string().min(1).max(200),
   identity: z.record(z.string(), z.unknown()),
   purpose: z.record(z.string(), z.unknown()),
-  autonomy: z
-    .object({
-      level: z.number().int().min(0).max(4).optional(),
-    })
-    .passthrough(),
-  heartbeat: z.object({
-    enabled: z.boolean(),
-    interval: z.string().min(1).max(100),
-    checklist: z
-      .array(
-        z
-          .object({
-            id: z.string().optional(),
-            task: z.string().min(1),
-            type: z.string().optional(),
-            priority: z.string().optional(),
-          })
-          .passthrough()
-      )
-      .default([]),
-    quietHours: z
-      .object({
-        start: z.string(),
-        end: z.string(),
-        timezone: z.string().optional(),
-      })
-      .optional(),
-    selfHealingEnabled: z.boolean().default(false),
-    maxDurationMs: z.number().int().positive().default(120000),
-    // Opt-in auto-recall of relevant memories before each task — mirrors the
-    // chat path's context-injection middleware. Wired in soul-service.
-    injectRelevantMemories: z.boolean().optional(),
-  }),
+  autonomy: z.object({ level: autonomyLevel.optional() }).passthrough(),
   evolution: z.record(z.string(), z.unknown()),
-  relationships: z.record(z.string(), z.unknown()).optional(),
-  bootSequence: z.record(z.string(), z.unknown()).optional(),
-  // Optional session workspace id. When set, heartbeats for this soul
-  // run with file-system tools scoped to getSessionWorkspacePath(workspaceId)
-  // via ExecContext (see soul-service.ts).
-  workspaceId: z.string().min(1).max(200).optional(),
   provider: z.string().max(100).optional(),
   skillAccess: z.record(z.string(), z.unknown()).optional(),
 });
 
-export const soulGoalSchema = z.object({
-  goal: z.string().min(1).max(5000),
-});
-
-export const soulMissionSchema = z.object({
-  mission: z.string().min(1).max(5000),
-  autoPlan: z.boolean().optional(),
-  priority: z.enum(['low', 'medium', 'high']).optional(),
+/** A chat profile with an identity, and a claw for its mission when it has a schedule. */
+export const deploySoulSchema = z.object({
+  identity: z.object({
+    name: z.string().trim().min(1).max(100),
+    emoji: z.string().max(20).default('🤖'),
+    role: z.string().max(500).default('Agent'),
+    personality: z.string().max(5000).default('Helpful and professional'),
+    voice: z
+      .object({
+        tone: z.string().max(200).default('neutral'),
+        language: z.enum(['en', 'tr', 'both']).default('en'),
+        quirks: z.array(z.string().max(500)).max(50).default([]),
+      })
+      .prefault({}),
+    boundaries: z.array(z.string().max(2000)).max(50).default([]),
+  }),
+  purpose: z
+    .object({
+      mission: z.string().trim().max(9000).default(''),
+      goals: z.array(z.string().max(5000)).max(50).default([]),
+      expertise: z.array(z.string().max(500)).max(50).default([]),
+      toolPreferences: names.default([]),
+    })
+    .prefault({}),
+  autonomy: z
+    .object({
+      level: autonomyLevel.default(3),
+      allowedActions: names.default([
+        'search_web',
+        'add_note',
+        'fetch_web_page',
+        'search_memories',
+      ]),
+      blockedActions: names.default(['delete_data', 'execute_code']),
+      requiresApproval: names.default([]),
+    })
+    .prefault({}),
+  coreTraits: z.array(z.string().max(5000)).max(50).default([]),
+  provider: z.string().max(100).optional(),
+  model: z.string().max(200).optional(),
+  skillAccess: z.object({ allowed: names.default([]), blocked: names.default([]) }).prefault({}),
+  schedule: z
+    .object({
+      cron: z.string().trim().min(1).max(100),
+      dailyBudgetUsd: z.number().min(0).max(10_000).optional(),
+      monthlyBudgetUsd: z.number().min(0).max(10_000).optional(),
+    })
+    .optional(),
 });
 
 export const soulToolsSchema = z.object({
   allowed: z.array(z.string().max(200)).max(200).optional(),
   blocked: z.array(z.string().max(200)).max(200).optional(),
-});
-
-export const soulCommandSchema = z.object({
-  command: z.string().min(1).max(5000),
-  params: z.record(z.string(), z.unknown()).optional(),
 });
 
 export const soulFeedbackSchema = z.object({

@@ -1,7 +1,7 @@
 /**
  * TTL Cache — generic in-memory cache with time-to-live expiration.
  *
- * Shared by: dashboard-briefing.ts, soul-heartbeat-service.ts, and others.
+ * Shared by: dashboard-briefing.ts and others.
  */
 
 interface CacheEntry<V> {

@@ -30,7 +30,6 @@ describe('TOOL_MAX_LIMITS', () => {
       'list_memories',
       'list_goals',
       'get_next_actions',
-      'get_crew_memory',
       'list_custom_records',
       'search_custom_records',
       'git_log',
@@ -361,11 +360,6 @@ describe('applyToolLimits', () => {
 
     it('normalizes namespaced tool names too', () => {
       expect(applyToolLimits('core.git_log', { limit: -1 }).limit).toBe(1);
-    });
-
-    it('caps get_crew_memory at 50 with default 10', () => {
-      expect(applyToolLimits('get_crew_memory', { limit: 1e9 }).limit).toBe(50);
-      expect(applyToolLimits('get_crew_memory', {}).limit).toBe(10);
     });
   });
 });

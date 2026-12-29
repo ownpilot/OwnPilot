@@ -1,10 +1,11 @@
 /**
  * What the owner has forbidden an identity (soul) to do. It holds for a run without anybody
- * there to ask, whatever runtime it is: a heartbeat or a claw.
+ * there to ask, such as a claw.
  */
 
 import type { SoulAutonomy } from '@ownpilot/core/agent';
 import { AI_META_TOOL_NAMES } from '../../config/defaults.js';
+import { resolveToolAlias } from '../../tools/registry/aliases.js';
 import { spellingsToAllow } from './gate.js';
 import { governedCalls, toolBaseName, toolSpellings, type DispatchedCall } from './tool-calls.js';
 
@@ -89,7 +90,13 @@ const GROUPS: Record<string, (tool: string) => boolean> = {
 
 function matches(toolName: string, actions: string[]): boolean {
   const tool = toolBaseName(toolName);
-  return actions.some((action) => toolBaseName(action) === tool || GROUPS[action]?.(tool));
+  return actions.some(
+    (action) =>
+      GROUPS[action]?.(tool) ||
+      toolBaseName(action) === tool ||
+      // Older profiles name some tools as models do, such as `create_note` for `add_note`.
+      spellingsToAllow(action, resolveToolAlias(action)).some((name) => toolBaseName(name) === tool)
+  );
 }
 
 /**

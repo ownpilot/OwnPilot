@@ -9,8 +9,6 @@ import type { ProfileDirectoryItem, ProfileDirectoryPage } from '../api/endpoint
 
 const mocks = vi.hoisted(() => ({
   listProfiles: vi.fn(),
-  update: vi.fn(),
-  runTest: vi.fn(),
   remove: vi.fn(),
   confirm: vi.fn(),
   success: vi.fn(),
@@ -18,9 +16,6 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock('../api/endpoints/agents', () => ({
   agentsApi: { listProfiles: mocks.listProfiles, delete: mocks.remove },
-}));
-vi.mock('../api/endpoints/souls', () => ({
-  soulsApi: { update: mocks.update, runTest: mocks.runTest },
 }));
 vi.mock('../components/ToastProvider', () => ({
   useToast: () => ({ success: mocks.success, error: mocks.error }),
@@ -39,27 +34,25 @@ const chat: ProfileDirectoryItem = {
   tools: [],
   createdAt: '2026-10-26T12:00:00Z',
   hasChatProfile: true,
-  scheduledProfile: null,
+  identity: null,
 };
-const scheduled = {
+const withIdentity = {
   ...chat,
   id: 'shared',
   name: 'Daily briefing',
-  scheduledProfile: {
+  identity: {
     agentId: 'shared',
     identity: { name: 'Daily briefing', emoji: 'D', role: 'Reviewer' },
     purpose: { mission: 'Review pending tasks' },
-    heartbeat: { enabled: true, interval: '0 9 * * *', checklist: [{ id: 'task-1' }] },
     autonomy: { level: 2 },
-    relationships: {},
   },
 } as ProfileDirectoryItem;
 const orphan = {
-  ...scheduled,
+  ...withIdentity,
   id: 'legacy',
-  name: 'Legacy schedule',
+  name: 'Identity alone',
   hasChatProfile: false,
-  scheduledProfile: { ...scheduled.scheduledProfile!, agentId: 'legacy' },
+  identity: { ...withIdentity.identity!, agentId: 'legacy' },
 };
 const page = (
   items: ProfileDirectoryItem[],
@@ -76,7 +69,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.confirm.mockResolvedValue(true);
   mocks.remove.mockResolvedValue(undefined);
-  mocks.listProfiles.mockResolvedValue(page([chat, scheduled, orphan]));
+  mocks.listProfiles.mockResolvedValue(page([chat, withIdentity, orphan]));
 });
 afterEach(cleanup);
 function Location() {
@@ -97,7 +90,7 @@ function mount(path = '/agents/profiles') {
 }
 
 describe('Unified profile directory', () => {
-  it('shows a shared identity once and preserves orphan schedules without inventing a chat runtime', async () => {
+  it('shows a profile with an identity once, and an identity without a chat profile', async () => {
     const container = mount();
     await flushAsyncUpdates();
     expect(
@@ -119,10 +112,10 @@ describe('Unified profile directory', () => {
     const container = mount('/agents/profiles/scheduled?search=brief#history');
     await flushAsyncUpdates();
     expect(container.querySelector('output')?.textContent).toBe(
-      '/agents/profiles?search=brief&filter=scheduled#history'
+      '/agents/profiles?search=brief&filter=identity#history'
     );
     expect(mocks.listProfiles).toHaveBeenCalledWith({
-      kind: 'scheduled',
+      kind: 'identity',
       search: 'brief',
       offset: 0,
     });
@@ -130,7 +123,7 @@ describe('Unified profile directory', () => {
   it('requests the next page from the directory instead of filtering only the first hundred rows', async () => {
     mocks.listProfiles
       .mockResolvedValueOnce(page([chat], { limit: 1, total: 2, hasMore: true }))
-      .mockResolvedValueOnce(page([scheduled], { limit: 1, total: 2, offset: 1 }));
+      .mockResolvedValueOnce(page([withIdentity], { limit: 1, total: 2, offset: 1 }));
     const container = mount();
     await flushAsyncUpdates();
     await act(async () =>
@@ -143,26 +136,6 @@ describe('Unified profile directory', () => {
     expect(container.textContent).toContain('2–2 of 2 profiles');
     expect(container.textContent).toContain('Daily briefing');
     expect(container.textContent).not.toContain('Chat helper');
-  });
-  it('keeps the schedule visible and reports a failed pause without showing success', async () => {
-    mocks.update.mockRejectedValue(new Error('Schedule storage unavailable'));
-    const container = mount();
-    await flushAsyncUpdates();
-    await act(async () =>
-      Array.from(container.querySelectorAll('button'))
-        .find((button) => button.textContent?.trim() === 'Pause')!
-        .click()
-    );
-    await flushAsyncUpdates();
-    expect(mocks.update).toHaveBeenCalledWith('shared', {
-      heartbeat: scheduled.scheduledProfile!.heartbeat && {
-        ...scheduled.scheduledProfile!.heartbeat,
-        enabled: false,
-      },
-    });
-    expect(mocks.error).toHaveBeenCalledWith('Schedule storage unavailable');
-    expect(mocks.success).not.toHaveBeenCalled();
-    expect(container.textContent).toContain('Scheduled');
   });
   it('does not turn a failed directory request into an empty directory', async () => {
     mocks.listProfiles.mockRejectedValue(new Error('Directory unavailable'));
@@ -179,11 +152,11 @@ describe('Unified profile directory', () => {
           finish = resolve;
         })
       )
-      .mockResolvedValueOnce(page([scheduled]));
+      .mockResolvedValueOnce(page([withIdentity]));
     const container = mount();
     act(() => {
       const select = container.querySelector<HTMLSelectElement>('select')!;
-      select.value = 'scheduled';
+      select.value = 'identity';
       select.dispatchEvent(new Event('change', { bubbles: true }));
     });
     await flushAsyncUpdates();

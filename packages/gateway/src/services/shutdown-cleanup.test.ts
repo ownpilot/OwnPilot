@@ -41,7 +41,6 @@ const spies = vi.hoisted(() => {
     stopMemoryRetention: make(),
     stopWorkflowNodeWorker: make(),
     resetEmbeddingQueue: make(),
-    resetHeartbeatRunner: make(),
     resetPulseMetricsService: make(),
     stopAllCircuitBreakers: make(),
     codingSessionStop: make(),
@@ -92,9 +91,6 @@ vi.mock('./workflow/workflow-node-job-handler.js', () => ({
   stopWorkflowNodeWorker: spies.stopWorkflowNodeWorker,
 }));
 vi.mock('./embedding/queue.js', () => ({ resetEmbeddingQueue: spies.resetEmbeddingQueue }));
-vi.mock('./heartbeat/soul-service.js', () => ({
-  resetHeartbeatRunner: spies.resetHeartbeatRunner,
-}));
 vi.mock('./metric/pulse.js', () => ({
   resetPulseMetricsService: spies.resetPulseMetricsService,
 }));

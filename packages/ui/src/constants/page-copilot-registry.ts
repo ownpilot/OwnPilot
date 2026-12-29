@@ -333,12 +333,12 @@ export const PAGE_COPILOT_REGISTRY: Record<string, PageCopilotConfig> = {
   autonomous: {
     pageType: 'autonomous',
     systemPromptHint:
-      'You are helping the user manage autonomous agents (Souls), crews, and background agent plans. Focus on agent lifecycle, crew collaboration, budget control, and activity monitoring.',
+      'You are helping the user manage the identities of agents (souls): who an agent is, its mission and what it may do. Claws do the work of an identity, also at set times, and have the budgets.',
     suggestions: [
-      'What autonomous agents are currently running?',
-      'Help me create a new agent crew for a task',
-      'Show the activity feed and heartbeat status',
-      'How do I set budget limits for an autonomous agent?',
+      'What does an identity change for a claw?',
+      'Help me write the mission of this profile',
+      'Which tools should this profile be allowed to use?',
+      'How do I run its mission every morning?',
     ],
   },
 

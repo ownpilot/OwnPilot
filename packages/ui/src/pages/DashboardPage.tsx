@@ -35,11 +35,8 @@ import type { SummaryData } from '../types';
 
 import {
   SystemStatsWidget,
-  SoulAgentsWidget,
   WorkflowsWidget,
   SkillsWidget,
-  HeartbeatLogsWidget,
-  CrewsWidget,
   ClawsWidget,
 } from '../components/dashboard';
 
@@ -475,9 +472,7 @@ export function DashboardPage() {
     <div className="space-y-4">
       <SystemStatsWidget />
       <div className="grid gap-4 lg:grid-cols-2">
-        <SoulAgentsWidget limit={8} />
         <ClawsWidget limit={8} />
-        <CrewsWidget limit={8} />
       </div>
     </div>
   );
@@ -488,7 +483,6 @@ export function DashboardPage() {
       <SystemStatsWidget />
       <div className="grid gap-4 lg:grid-cols-2">
         <WorkflowsWidget limit={8} />
-        <HeartbeatLogsWidget limit={8} />
       </div>
     </div>
   );

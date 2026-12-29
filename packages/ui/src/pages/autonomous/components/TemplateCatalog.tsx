@@ -37,7 +37,7 @@ export function TemplateCatalog({ onSelect }: { onSelect: (template: AgentTempla
             <p className="mt-2 text-sm text-text-muted dark:text-dark-text-muted">
               {template.description}
             </p>
-            <p className="mt-2 text-xs text-primary">{cronToHuman(template.heartbeatInterval)}</p>
+            <p className="mt-2 text-xs text-primary">{cronToHuman(template.schedule)}</p>
             <details className="mt-3 text-xs">
               <summary className="cursor-pointer text-primary">Tasks and tools</summary>
               <ul className="mt-2 list-inside list-disc space-y-1">
@@ -73,10 +73,6 @@ export function TemplateCatalog({ onSelect }: { onSelect: (template: AgentTempla
         . Continuous automation belongs in{' '}
         <Link className="text-primary" to="/agents/runners">
           Runners
-        </Link>
-        ; teams are managed in{' '}
-        <Link className="text-primary" to="/agents/teams">
-          Teams
         </Link>
         .
       </p>

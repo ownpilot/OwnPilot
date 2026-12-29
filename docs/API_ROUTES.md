@@ -45,14 +45,6 @@ The codes are in `ERROR_CODES` (`packages/gateway/src/routes/helpers.ts`). `POST
 
 - `GET /api/v1/agent-command/overview`
 
-## agent-messages
-
-- `GET /api/v1/agent-messages`
-- `POST /api/v1/agent-messages`
-- `GET /api/v1/agent-messages/agent/:id`
-- `GET /api/v1/agent-messages/crew/:id`
-- `GET /api/v1/agent-messages/thread/:id`
-
 ## agents
 
 - `GET /api/v1/agents`
@@ -364,26 +356,6 @@ The codes are in `ERROR_CODES` (`packages/gateway/src/routes/helpers.ts`). `POST
 - `GET /api/v1/costs/subscriptions`
 - `GET /api/v1/costs/usage`
 
-## crews
-
-- `GET /api/v1/crews`
-- `DELETE /api/v1/crews/:id`
-- `GET /api/v1/crews/:id`
-- `POST /api/v1/crews/:id/delegate`
-- `GET /api/v1/crews/:id/memory`
-- `DELETE /api/v1/crews/:id/memory/:memoryId`
-- `POST /api/v1/crews/:id/message`
-- `POST /api/v1/crews/:id/pause`
-- `POST /api/v1/crews/:id/resume`
-- `GET /api/v1/crews/:id/status`
-- `POST /api/v1/crews/:id/sync`
-- `GET /api/v1/crews/:id/tasks`
-- `POST /api/v1/crews/deploy`
-- `GET /api/v1/crews/health`
-- `GET /api/v1/crews/stats`
-- `GET /api/v1/crews/templates`
-- `GET /api/v1/crews/templates/:id`
-
 ## custom-data
 
 - `DELETE /api/v1/custom-data/records/:id`
@@ -564,12 +536,6 @@ The codes are in `ERROR_CODES` (`packages/gateway/src/routes/helpers.ts`). `POST
 - `POST /api/v1/health/sandbox/pull-images`
 - `POST /api/v1/health/sandbox/reset`
 - `GET /api/v1/health/tool-dependencies`
-
-## heartbeat-logs
-
-- `GET /api/v1/heartbeat-logs`
-- `GET /api/v1/heartbeat-logs/agent/:id`
-- `GET /api/v1/heartbeat-logs/stats`
 
 ## local-providers
 
@@ -794,24 +760,13 @@ The codes are in `ERROR_CODES` (`packages/gateway/src/routes/helpers.ts`). `POST
 - `DELETE /api/v1/souls/:agentId`
 - `GET /api/v1/souls/:agentId`
 - `PUT /api/v1/souls/:agentId`
-- `POST /api/v1/souls/:agentId/command`
 - `POST /api/v1/souls/:agentId/feedback`
-- `GET /api/v1/souls/:agentId/goals`
-- `POST /api/v1/souls/:agentId/goals`
-- `GET /api/v1/souls/:agentId/logs`
-- `GET /api/v1/souls/:agentId/logs/:logId`
 - `GET /api/v1/souls/:agentId/memories`
-- `POST /api/v1/souls/:agentId/mission`
-- `GET /api/v1/souls/:agentId/stats`
-- `GET /api/v1/souls/:agentId/tasks`
-- `POST /api/v1/souls/:agentId/test`
 - `GET /api/v1/souls/:agentId/tools`
 - `PUT /api/v1/souls/:agentId/tools`
 - `GET /api/v1/souls/:agentId/versions`
 - `GET /api/v1/souls/:agentId/versions/:v`
 - `POST /api/v1/souls/deploy`
-- `GET /api/v1/souls/health`
-- `GET /api/v1/souls/stats`
 
 ## summary
 

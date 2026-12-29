@@ -1,5 +1,5 @@
 /**
- * CreateAgentWizard — multi-step modal for creating soul agents
+ * CreateAgentWizard — creates a profile with an identity, step by step
  */
 
 import { useState, useEffect } from 'react';
@@ -41,12 +41,10 @@ export function CreateAgentWizard({ initialStep, onClose, onCreated, prefilledTe
   const [role, setRole] = useState(prefilledTemplate?.role ?? '');
   const [personality, setPersonality] = useState(prefilledTemplate?.personality ?? '');
   const [mission, setMission] = useState(prefilledTemplate?.mission ?? '');
-  const [heartbeatEnabled, setHeartbeatEnabled] = useState(
-    prefilledTemplate ? Boolean(prefilledTemplate.heartbeatInterval) : true
+  const [scheduled, setScheduled] = useState(
+    prefilledTemplate ? Boolean(prefilledTemplate.schedule) : true
   );
-  const [heartbeatInterval, setHeartbeatInterval] = useState(
-    prefilledTemplate?.heartbeatInterval ?? '0 */6 * * *'
-  );
+  const [schedule, setSchedule] = useState(prefilledTemplate?.schedule ?? '0 */6 * * *');
 
   // Skills selection
   const [selectedSkills, setSelectedSkills] = useState<string[]>(prefilledTemplate?.skills ?? []);
@@ -70,8 +68,8 @@ export function CreateAgentWizard({ initialStep, onClose, onCreated, prefilledTe
     setRole(t.role);
     setPersonality(t.personality);
     setMission(t.mission);
-    setHeartbeatInterval(t.heartbeatInterval);
-    setHeartbeatEnabled(Boolean(t.heartbeatInterval));
+    setSchedule(t.schedule);
+    setScheduled(Boolean(t.schedule));
     // Set template-derived fields
     setTemplateTools(t.tools ?? []);
     setTemplateAutonomyLevel(t.autonomyLevel ?? 2);
@@ -98,8 +96,8 @@ export function CreateAgentWizard({ initialStep, onClose, onCreated, prefilledTe
         tools: templateTools,
         skills: selectedSkills,
         autonomyLevel: templateAutonomyLevel,
-        heartbeatEnabled,
-        heartbeatInterval,
+        scheduled,
+        schedule,
         provider: templateProvider,
         model: templateModel,
       });
@@ -187,10 +185,10 @@ export function CreateAgentWizard({ initialStep, onClose, onCreated, prefilledTe
                     <Bot className="w-6 h-6 text-primary" />
                     <div>
                       <h3 className="font-medium text-text-primary dark:text-dark-text-primary">
-                        Scheduled Profile
+                        Profile with an identity
                       </h3>
                       <p className="text-xs text-text-muted dark:text-dark-text-muted mt-0.5">
-                        Rich personality with heartbeat cycles. Ideal for scheduled tasks like daily
+                        A name, a personality and a mission, which can run at set times. For daily
                         briefings, research monitoring, or periodic reviews.
                       </p>
                     </div>
@@ -282,36 +280,34 @@ export function CreateAgentWizard({ initialStep, onClose, onCreated, prefilledTe
           {step === 'config' && (
             <>
               <p className="text-sm text-text-muted dark:text-dark-text-muted">
-                The heartbeat is your agent&apos;s clock — it wakes up on this schedule, checks its
-                inbox, runs its mission, and goes back to sleep.
+                With a schedule, a claw with this identity starts at these times and does the
+                mission. You find it under Runners, with its history and its budget.
               </p>
               <div className="space-y-3">
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
-                    checked={heartbeatEnabled}
-                    onChange={(e) => setHeartbeatEnabled(e.target.checked)}
+                    checked={scheduled}
+                    onChange={(e) => setScheduled(e.target.checked)}
                     className="rounded"
                   />
                   <span className="text-sm text-text-primary dark:text-dark-text-primary">
-                    Enable heartbeat
+                    Run the mission at set times
                   </span>
                 </label>
-                {heartbeatEnabled && (
+                {scheduled && (
                   <div>
                     <label className="text-xs font-medium text-text-muted dark:text-dark-text-muted">
                       Cron Schedule
                     </label>
                     <input
                       type="text"
-                      value={heartbeatInterval}
-                      onChange={(e) => setHeartbeatInterval(e.target.value)}
+                      value={schedule}
+                      onChange={(e) => setSchedule(e.target.value)}
                       placeholder="0 */6 * * *"
                       className={inputClass}
                     />
-                    <p className="text-xs text-primary mt-1 font-medium">
-                      {cronToHuman(heartbeatInterval)}
-                    </p>
+                    <p className="text-xs text-primary mt-1 font-medium">{cronToHuman(schedule)}</p>
                     <p className="text-xs text-text-muted dark:text-dark-text-muted mt-1">
                       Examples: &quot;0 */6 * * *&quot; (every 6h), &quot;0 9,17 * * *&quot; (9am
                       &amp; 5pm), &quot;*/30 * * * *&quot; (every 30min)
@@ -343,7 +339,7 @@ export function CreateAgentWizard({ initialStep, onClose, onCreated, prefilledTe
                 <div className="flex justify-between">
                   <span className="text-text-muted dark:text-dark-text-muted">Type</span>
                   <span className="text-text-primary dark:text-dark-text-primary">
-                    Scheduled Profile
+                    Profile with an identity
                   </span>
                 </div>
                 <div className="flex justify-between">
@@ -381,7 +377,7 @@ export function CreateAgentWizard({ initialStep, onClose, onCreated, prefilledTe
                 <div className="flex justify-between">
                   <span className="text-text-muted dark:text-dark-text-muted">Schedule</span>
                   <span className="text-text-primary dark:text-dark-text-primary">
-                    {heartbeatEnabled ? cronToHuman(heartbeatInterval) : 'Disabled'}
+                    {scheduled ? cronToHuman(schedule) : 'Disabled'}
                   </span>
                 </div>
                 <div className="flex justify-between">

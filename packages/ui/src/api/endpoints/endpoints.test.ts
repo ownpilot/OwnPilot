@@ -85,7 +85,7 @@ import { tunnelApi } from './tunnel.js';
 import { securityApi } from './security.js';
 import { evalApi } from './eval.js';
 import { artifactsApi } from './artifacts.js';
-import { soulsApi, crewsApi, agentMessagesApi, heartbeatLogsApi } from './souls.js';
+import { soulsApi } from './souls.js';
 
 // ---------------------------------------------------------------------------
 // Setup
@@ -2698,10 +2698,6 @@ describe('soulsApi', () => {
 
     await soulsApi.get('agent-1');
     expect(mockGet).toHaveBeenLastCalledWith('/souls/agent-1');
-    await soulsApi.create({
-      identity: { name: 'Test', emoji: 'T', role: 'dev', personality: 'helpful', boundaries: [] },
-    });
-    expect(mockPost).toHaveBeenLastCalledWith('/souls', expect.any(Object));
     await soulsApi.deploy({ identity: { name: 'Test' } });
     expect(mockPost).toHaveBeenLastCalledWith('/souls/deploy', { identity: { name: 'Test' } });
     await soulsApi.update('agent-1', { identity: { name: 'Updated' } } as never);
@@ -2710,144 +2706,14 @@ describe('soulsApi', () => {
     expect(mockDelete).toHaveBeenLastCalledWith('/souls/agent-1');
     await soulsApi.getVersions('agent-1');
     expect(mockGet).toHaveBeenLastCalledWith('/souls/agent-1/versions');
-    await soulsApi.getVersion('agent-1', 2);
-    expect(mockGet).toHaveBeenLastCalledWith('/souls/agent-1/versions/2');
     await soulsApi.getTools('agent-1');
     expect(mockGet).toHaveBeenLastCalledWith('/souls/agent-1/tools');
     await soulsApi.updateTools('agent-1', { allowed: ['core.search'] });
     expect(mockPut).toHaveBeenLastCalledWith('/souls/agent-1/tools', { allowed: ['core.search'] });
-    await soulsApi.sendCommand('agent-1', 'run_heartbeat');
-    expect(mockPost).toHaveBeenLastCalledWith('/souls/agent-1/command', {
-      command: 'run_heartbeat',
-      params: undefined,
-    });
-    await soulsApi.getStats('agent-1');
-    expect(mockGet).toHaveBeenLastCalledWith('/souls/agent-1/stats');
-    await soulsApi.runTest('agent-1');
-    expect(mockPost).toHaveBeenLastCalledWith('/souls/agent-1/test');
     await soulsApi.feedback('agent-1', { type: 'praise', content: 'Good job' });
     expect(mockPost).toHaveBeenLastCalledWith('/souls/agent-1/feedback', {
       type: 'praise',
       content: 'Good job',
     });
-    await soulsApi.stats();
-    expect(mockGet).toHaveBeenLastCalledWith('/souls/stats');
-    await soulsApi.health();
-    expect(mockGet).toHaveBeenLastCalledWith('/souls/health');
-  });
-
-  it('getLogs builds query string', async () => {
-    mockGet.mockResolvedValueOnce({
-      agentId: 'agent-1',
-      logs: [],
-      stats: { totalCycles: 0, successRate: 0, avgCost: 0, avgDurationMs: 0 },
-    });
-    await soulsApi.getLogs('agent-1', 10, 5);
-    expect(mockGet).toHaveBeenCalledWith('/souls/agent-1/logs?limit=10&offset=5');
-  });
-
-  it('getLogDetail fetches single cycle', async () => {
-    mockGet.mockResolvedValueOnce({} as never);
-    await soulsApi.getLogDetail('agent-1', 'log-1');
-    expect(mockGet).toHaveBeenCalledWith('/souls/agent-1/logs/log-1');
-  });
-});
-
-// ── crewsApi ──
-
-describe('crewsApi', () => {
-  it('list fetches crews', async () => {
-    mockGet.mockResolvedValueOnce({ items: [], total: 0 });
-    await crewsApi.list();
-    expect(mockGet).toHaveBeenCalledWith('/crews');
-  });
-
-  it('delegates crew CRUD, lifecycle, and query methods', async () => {
-    mockGet.mockResolvedValue({});
-    mockPost.mockResolvedValue({});
-    mockDelete.mockResolvedValue(undefined);
-
-    await crewsApi.get('crew-1');
-    expect(mockGet).toHaveBeenLastCalledWith('/crews/crew-1');
-    await crewsApi.deploy('template-1');
-    expect(mockPost).toHaveBeenLastCalledWith('/crews/deploy', { templateId: 'template-1' });
-    await crewsApi.pause('crew-1');
-    expect(mockPost).toHaveBeenLastCalledWith('/crews/crew-1/pause');
-    await crewsApi.resume('crew-1');
-    expect(mockPost).toHaveBeenLastCalledWith('/crews/crew-1/resume');
-    await crewsApi.disband('crew-1');
-    expect(mockDelete).toHaveBeenLastCalledWith('/crews/crew-1');
-    await crewsApi.getTemplates();
-    expect(mockGet).toHaveBeenLastCalledWith('/crews/templates');
-    await crewsApi.getTemplate('tpl-1');
-    expect(mockGet).toHaveBeenLastCalledWith('/crews/templates/tpl-1');
-    await crewsApi.stats();
-    expect(mockGet).toHaveBeenLastCalledWith('/crews/stats');
-    await crewsApi.health();
-    expect(mockGet).toHaveBeenLastCalledWith('/crews/health');
-    await crewsApi.getStatus('crew-1');
-    expect(mockGet).toHaveBeenLastCalledWith('/crews/crew-1/status');
-  });
-
-  it('getMemory builds query params', async () => {
-    mockGet.mockResolvedValueOnce({ entries: [], total: 0 });
-    await crewsApi.getMemory('crew-1', 'notes', 'test', 10, 0);
-    expect(mockGet).toHaveBeenCalledWith(
-      '/crews/crew-1/memory?category=notes&query=test&limit=10&offset=0'
-    );
-  });
-
-  it('getTasks builds query params', async () => {
-    mockGet.mockResolvedValueOnce({ tasks: [], total: 0 });
-    await crewsApi.getTasks('crew-1', 'pending', 5, 0);
-    expect(mockGet).toHaveBeenCalledWith('/crews/crew-1/tasks?status=pending&limit=5&offset=0');
-  });
-});
-
-// ── agentMessagesApi ──
-
-describe('agentMessagesApi', () => {
-  it('list fetches messages', async () => {
-    mockGet.mockResolvedValueOnce({ items: [], total: 0 });
-    await agentMessagesApi.list(10, 0);
-    expect(mockGet).toHaveBeenCalledWith('/agent-messages?limit=10&offset=0');
-  });
-
-  it('delegates scoped queries and send', async () => {
-    mockGet.mockResolvedValue({});
-    mockPost.mockResolvedValue({});
-
-    await agentMessagesApi.listByAgent('agent-1');
-    expect(mockGet).toHaveBeenLastCalledWith('/agent-messages/agent/agent-1?limit=50&offset=0');
-    await agentMessagesApi.getThread('thread-1');
-    expect(mockGet).toHaveBeenLastCalledWith('/agent-messages/thread/thread-1');
-    await agentMessagesApi.getByCrew('crew-1', 20, 10);
-    expect(mockGet).toHaveBeenLastCalledWith('/agent-messages/crew/crew-1?limit=20&offset=10');
-    await agentMessagesApi.send({ to: 'agent-2', content: 'Hello' });
-    expect(mockPost).toHaveBeenLastCalledWith('/agent-messages', {
-      to: 'agent-2',
-      content: 'Hello',
-    });
-  });
-});
-
-// ── heartbeatLogsApi ──
-
-describe('heartbeatLogsApi', () => {
-  it('list fetches logs', async () => {
-    mockGet.mockResolvedValueOnce({ items: [], total: 0 });
-    await heartbeatLogsApi.list(10, 0);
-    expect(mockGet).toHaveBeenCalledWith('/heartbeat-logs?limit=10&offset=0');
-  });
-
-  it('delegates scoped queries and stats', async () => {
-    mockGet.mockResolvedValue({} as never);
-
-    await heartbeatLogsApi.listByAgent('agent-1');
-    expect(mockGet).toHaveBeenLastCalledWith('/heartbeat-logs/agent/agent-1?limit=50&offset=0');
-    await heartbeatLogsApi.getStats();
-    expect(mockGet).toHaveBeenLastCalledWith('/heartbeat-logs/stats');
-    await heartbeatLogsApi.getStats('agent-1');
-    expect(mockGet).toHaveBeenLastCalledWith('/heartbeat-logs/stats?agentId=agent-1');
   });
 });

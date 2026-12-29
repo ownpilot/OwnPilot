@@ -4,7 +4,7 @@
  * Before this capability, three semantically related checks lived in three
  * different shapes across the runtime stack:
  *
- *   1. Soul heartbeat's onBeforeToolCall filter (skillAccessAllowed,
+ *   1. The filter of an unattended run (skillAccessAllowed,
  *      skillAccessBlocked, allowedTools) — fine-grained per-call check
  *   2. ApprovalManager + createApprovalCallback (action categories,
  *      human-in-the-loop approval) — interactive escalation
@@ -27,7 +27,7 @@
 import type { ClawAutonomyPolicy } from './claw-types.js';
 
 /** Where the request came from. Lets the gate apply different defaults per runtime. */
-export type PermissionActorType = 'chat' | 'claw' | 'soul-heartbeat' | 'crew' | 'extension';
+export type PermissionActorType = 'chat' | 'claw' | 'extension';
 
 /** Sandbox tier the actor is running in. Stricter sandbox -> stricter defaults. */
 export type PermissionSandbox = 'restricted' | 'safe' | 'open';
@@ -53,7 +53,7 @@ export interface PermissionContext {
   /** Soul-level extension blocklist. Always denied. */
   skillAccessBlocked?: string[];
   /**
-   * Claw autonomy guardrails. When set (claw / soul-heartbeat clawMode actors),
+   * Claw autonomy guardrails. When set (claws),
    * the gate enforces `destructiveActionPolicy`, `filesystemScopes`,
    * `allowSelfModify`, and `allowSubclaws` against the tool + its args — turning
    * the declared policy into real per-call enforcement instead of prompt-only

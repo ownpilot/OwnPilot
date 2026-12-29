@@ -460,23 +460,6 @@ A parameter with `?` can be left out.
 | `fetch_web_page` | Fetch a web page and extract its content, metadata, and links | `url`, `extractText`?, `extractLinks`?, `extractMetadata`?, `includeRawHtml`? |  |
 | `search_web` | Search the web using DuckDuckGo. | `query`, `maxResults`?, `region`? |  |
 
-## agent_communication
-
-| Tool | What it does | Parameters | In the chat |
-| --- | --- | --- | --- |
-| `broadcast_to_crew` | Send a message to all members of your crew simultaneously. | `type`, `subject`, `content` |  |
-| `claim_task` | Claim a task from the crew task queue. | `task_id`? |  |
-| `coordinate` | Coordinate with your crew: propose a decision/action (broadcasts to all members), or check the status of the crew task queue. | `action`, `subject`, `content`? |  |
-| `delegate_task` | Delegate a specific task to another crew member. | `to_agent`, `task_name`, `task_description`, `context`?, `expected_output`?, `priority`?, `deadline_hours`? |  |
-| `get_crew_members` | Get a list of all agents in your crew — their names, roles, and agent IDs. |  |  |
-| `get_crew_memory` | Search or list knowledge from your crew shared memory. | `category`?, `query`?, `limit`? |  |
-| `read_agent_inbox` | Check your inbox for messages from other agents. | `unread_only`?, `from_agent`? |  |
-| `reply_to_agent` | Reply to a message in an existing conversation thread. | `thread_id`, `content` |  |
-| `request_review` | Ask a crew member to review your work. | `reviewer`, `subject`, `content`, `task_id`? |  |
-| `send_agent_message` | Send a message to another agent in your crew. | `to_agent`, `type`, `subject`, `content`, `priority`?, `requires_response`? |  |
-| `share_knowledge` | Share knowledge with your crew by saving it to the crew shared memory. | `category`, `title`, `content` |  |
-| `submit_result` | Submit the result for a task you claimed from the crew queue. | `task_id`, `result`, `status` |  |
-
 ## channels
 
 | Tool | What it does | Parameters | In the chat |

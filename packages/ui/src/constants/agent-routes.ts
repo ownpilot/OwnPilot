@@ -11,12 +11,7 @@ export function agentRoute(pathname: string, search = '', hash = ''): string {
   let path = AGENT_ROUTE_ALIASES[pathname] ?? pathname;
   if (pathname === '/autonomous') {
     const tab = new URLSearchParams(search).get('tab');
-    path =
-      tab === 'plans'
-        ? '/workflows'
-        : ['crews', 'messages', 'activity'].includes(tab ?? '')
-          ? '/agents/teams'
-          : '/agents/profiles/scheduled';
+    path = tab === 'plans' ? '/workflows' : '/agents/profiles/scheduled';
   } else if (pathname.startsWith('/autonomous/agent/')) {
     path = pathname.replace('/autonomous/agent/', '/agents/profiles/');
   }
@@ -27,8 +22,7 @@ export function agentRoute(pathname: string, search = '', hash = ''): string {
 export function agentContextPath(pathname: string): string {
   if (pathname === '/agents') return '/claws';
   if (pathname === '/agents/profiles') return '/agents';
-  if (pathname === '/agents/profiles/scheduled' || pathname === '/agents/teams')
-    return '/autonomous';
+  if (pathname === '/agents/profiles/scheduled') return '/autonomous';
   if (pathname.startsWith('/agents/profiles/'))
     return pathname.replace('/agents/profiles/', '/autonomous/agent/');
   const alias = Object.entries(AGENT_ROUTE_ALIASES).find(([, path]) => pathname === path);

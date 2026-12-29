@@ -10,7 +10,6 @@ const mocks = vi.hoisted(() => ({
   soul: { getByAgentId: vi.fn(), update: vi.fn(), lockForUpdate: vi.fn() },
   apiKey: vi.fn(),
   evict: vi.fn(),
-  sync: vi.fn(),
 }));
 vi.mock('../../db/repositories/agents/index.js', () => ({ agentsRepo: mocks.agent }));
 vi.mock('../../db/repositories/index.js', () => ({
@@ -18,14 +17,7 @@ vi.mock('../../db/repositories/index.js', () => ({
   settingsRepo: { get: vi.fn() },
 }));
 vi.mock('../../db/repositories/souls.js', () => ({ getSoulsRepository: () => mocks.soul }));
-vi.mock('../../db/repositories/heartbeats/log.js', () => ({ getHeartbeatLogRepository: vi.fn() }));
-vi.mock('../../db/repositories/triggers.js', () => ({ createTriggersRepository: vi.fn() }));
-vi.mock('../souls/heartbeat-triggers.js', () => ({
-  isValidHeartbeatCron: (cron: string) => cron === '0 9 * * *',
-  syncHeartbeatTriggers: mocks.sync,
-}));
 vi.mock('../../services/tool/executor.js', () => ({ getSharedToolRegistry: vi.fn() }));
-vi.mock('../../services/heartbeat/soul-service.js', () => ({ runAgentHeartbeat: vi.fn() }));
 vi.mock('../../services/agent/cache.js', () => ({
   safeStringArray: (value: unknown) => (Array.isArray(value) ? value : []),
   resolveToolGroups: () => [],
@@ -68,20 +60,13 @@ const initialSoul = {
   },
   purpose: { mission: 'Review tasks', goals: [], expertise: [], toolPreferences: [] },
   autonomy: { level: 2 },
-  heartbeat: {
-    enabled: true,
-    interval: '0 9 * * *',
-    checklist: [{ id: 'task-1', name: 'Review', description: 'Review tasks' }],
-  },
   provider: {
     providerId: 'old-provider',
     modelId: 'old-model',
     fallbackProviderId: 'backup',
     fallbackModelId: 'backup-model',
   },
-  relationships: {},
-  evolution: { coreTraits: ['precise'], evolutionMode: 'supervised' },
-  bootSequence: {},
+  evolution: { coreTraits: ['precise'] },
   createdAt: new Date('2026-10-26T12:00:00Z'),
   updatedAt: new Date('2026-10-26T12:00:00Z'),
 };
@@ -119,7 +104,6 @@ beforeEach(() => {
       throw error;
     }
   });
-  mocks.sync.mockResolvedValue(0);
 });
 function request(path: string, method: string, body: unknown) {
   return new Hono()
@@ -133,12 +117,11 @@ function request(path: string, method: string, body: unknown) {
 }
 
 describe('Shared profile configuration', () => {
-  it('applies a chat-side rename to the scheduled identity without replacing its mission or task list', async () => {
+  it('applies a chat-side rename to the scheduled identity without replacing its mission', async () => {
     expect((await request('/agents/profile-1', 'PATCH', { name: 'Renamed' })).status).toBe(200);
     expect(state.soul).toMatchObject({
       identity: { name: 'Renamed', personality: 'Precise' },
       purpose: { mission: 'Review tasks' },
-      heartbeat: { checklist: [{ id: 'task-1' }] },
     });
   });
   it('applies an explicit chat model change to the scheduled runtime and preserves fallbacks', async () => {
@@ -166,31 +149,6 @@ describe('Shared profile configuration', () => {
     expect(state.agent?.name).toBe('Renamed');
     expect(state.soul).toMatchObject({ identity: { name: 'Renamed', personality: 'Precise' } });
     expect(mocks.evict).toHaveBeenCalledWith('profile-1');
-  });
-  it('preserves the existing task checklist and interval on a partial pause', async () => {
-    expect(
-      (await request('/souls/profile-1', 'PUT', { heartbeat: { enabled: false } })).status
-    ).toBe(200);
-    expect(state.soul).toMatchObject({
-      heartbeat: { enabled: false, interval: '0 9 * * *', checklist: [{ id: 'task-1' }] },
-    });
-  });
-  it('rolls back both records and leaves the cache intact when schedule synchronization fails', async () => {
-    mocks.sync.mockRejectedValue(new Error('Trigger storage unavailable'));
-    expect(
-      (
-        await request('/souls/profile-1', 'PUT', {
-          identity: { name: 'Renamed' },
-          heartbeat: { enabled: false },
-        })
-      ).status
-    ).toBe(500);
-    expect(state.agent?.name).toBe('Original');
-    expect(state.soul).toMatchObject({
-      identity: { name: 'Original' },
-      heartbeat: { enabled: true },
-    });
-    expect(mocks.evict).not.toHaveBeenCalled();
   });
   it('uses the new provider default instead of keeping another provider model', async () => {
     expect((await request('/agents/profile-1', 'PATCH', { provider: 'new-provider' })).status).toBe(
@@ -230,13 +188,6 @@ describe('Shared profile configuration', () => {
     ).toBe(200);
     expect(state.agent).toBeNull();
     expect(mocks.agent.update).not.toHaveBeenCalled();
-  });
-  it('rejects an invalid partial interval while the existing schedule is enabled', async () => {
-    expect(
-      (await request('/souls/profile-1', 'PUT', { heartbeat: { interval: 'invalid' } })).status
-    ).toBe(400);
-    expect(mocks.soul.update).not.toHaveBeenCalled();
-    expect(mocks.sync).not.toHaveBeenCalled();
   });
   it('rejects a blank shared name without changing either record', async () => {
     expect((await request('/souls/profile-1', 'PUT', { identity: { name: '   ' } })).status).toBe(

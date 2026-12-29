@@ -1,4 +1,4 @@
-/** Unified read-only directory for chat identities and scheduled profile features. */
+/** Unified read-only directory of chat profiles and their identities. */
 import { Hono } from 'hono';
 import { agentsRepo } from '../../db/repositories/agents/index.js';
 import { getSoulsRepository } from '../../db/repositories/souls.js';
@@ -15,14 +15,14 @@ export const profileDirectoryRoutes = new Hono();
 profileDirectoryRoutes.get('/', async (c) => {
   const kind = c.req.query('kind') ?? 'all';
   const search = (c.req.query('search') ?? '').trim();
-  if (!['all', 'chat', 'scheduled'].includes(kind) || search.length > 200) {
+  if (!['all', 'chat', 'identity'].includes(kind) || search.length > 200) {
     return apiError(
       c,
       { code: ERROR_CODES.VALIDATION_ERROR, message: 'Invalid profile filter or search query' },
       400
     );
   }
-  const filter = { kind: kind as 'all' | 'chat' | 'scheduled', search };
+  const filter = { kind: kind as 'all' | 'chat' | 'identity', search };
   const { limit, offset } = getPaginationParams(c, 100, 100);
   try {
     const [records, total] = await Promise.all([
@@ -40,7 +40,7 @@ profileDirectoryRoutes.get('/', async (c) => {
       createdAt: record.createdAt.toISOString(),
       updatedAt: record.updatedAt.toISOString(),
       hasChatProfile: record.hasChatProfile,
-      scheduledProfile: byId.get(record.id) ?? null,
+      identity: byId.get(record.id) ?? null,
     }));
     return apiResponse(c, {
       items,

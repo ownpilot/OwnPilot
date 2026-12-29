@@ -6,24 +6,13 @@ import { cleanup, flushAsyncUpdates, render } from '../test-harness';
 import { AgentsObservabilityPage } from './AgentsObservabilityPage';
 import type { AgentOverview } from '../api';
 
-const { overview, legacyStats, handlers } = vi.hoisted(() => ({
+const { overview, handlers } = vi.hoisted(() => ({
   overview: vi.fn(),
-  legacyStats: vi.fn(),
   handlers: new Map<string, () => void>(),
 }));
 vi.mock('../api', async (original) => ({
   ...(await original<Record<string, unknown>>()),
   agentsOverviewApi: { overview },
-  soulsApi: {
-    stats: legacyStats,
-    health: async () => ({ status: 'healthy', score: 90, signals: [] }),
-  },
-  crewsApi: {
-    stats: legacyStats,
-    health: async () => ({ status: 'healthy', score: 90, signals: [] }),
-  },
-  clawsApi: { stats: legacyStats },
-  apiClient: { get: async () => ({ status: 'healthy', score: 90, signals: [] }) },
 }));
 vi.mock('../hooks/useWebSocket', () => ({
   useGateway: () => ({
@@ -46,15 +35,7 @@ function snapshot(running = 3): AgentOverview {
     observedAt: '2026-10-25T12:00:00.000Z',
     errors: [],
     totalCost: 1.75,
-    costScope: 'Profile history and live Claw sessions',
-    soul: {
-      stats: { totalCycles: 12, totalCost: 0.5, avgDurationMs: 900, failureRate: 0 },
-      health,
-    },
-    crew: {
-      stats: { totalCrews: 8, byStatus: { active: 8 } },
-      health: { ...health, status: 'not_applicable', score: null },
-    },
+    costScope: 'Live Claw sessions',
     claw: {
       stats: { total: 4, running: 2, totalCost: 1.25, totalCycles: 3, byMode: {}, byState: {} },
       health,
@@ -69,7 +50,7 @@ function snapshot(running = 3): AgentOverview {
       },
       health,
     },
-    summary: { totalSouls: 5, totalCrews: 8, activeSouls: 4, runningRuntimes: running },
+    summary: { totalProfiles: 5, runningRuntimes: running },
   };
 }
 function deferred<T>() {
@@ -91,14 +72,6 @@ const activeCount = (container: HTMLElement) =>
 
 beforeEach(() => {
   overview.mockReset().mockResolvedValue(snapshot());
-  legacyStats.mockReset().mockResolvedValue({
-    totalCycles: 12,
-    totalCost: 0.5,
-    total: 4,
-    running: 2,
-    totalCrews: 8,
-    byStatus: { active: 8 },
-  });
   toast.error.mockReset();
 });
 afterEach(() => {
@@ -107,18 +80,15 @@ afterEach(() => {
 });
 
 describe('Shared runtime metrics', () => {
-  it('loads one snapshot and presents both execution runtimes without counting team configuration as running work', async () => {
+  it('loads one snapshot and presents both runtimes', async () => {
     const container = mount();
     await flushAsyncUpdates();
     expect(overview).toHaveBeenCalledTimes(1);
-    expect(legacyStats).not.toHaveBeenCalled();
     expect(activeCount(container)).toBe('3');
     expect(container.querySelector('section[aria-label="Code runners"]')?.textContent).toContain(
       'codex'
     );
     expect(container.textContent).not.toContain('Avg Health');
-    expect(container.querySelector('a[href="/agents/teams"]')).not.toBeNull();
-    expect(container.querySelector('a[href="/agents/profiles/scheduled"]')).not.toBeNull();
   });
 
   it('shows missing runtime data as unavailable, not a healthy zero', async () => {

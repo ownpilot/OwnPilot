@@ -65,6 +65,12 @@ describe('soulForbids', () => {
     );
   });
 
+  it('knows an allowed tool also by the name that models give it', async () => {
+    const soul = { allowedActions: ['core.create_note'] };
+    expect(await soulForbids(soul, 'add_note', {})).toBeUndefined();
+    expect(await soulForbids(soul, 'delete_note', {})).toContain('allowedActions');
+  });
+
   it('lets mail go only when it is allowed by name', async () => {
     expect(await soulForbids(undefined, 'send_email', {})).toContain('allowedActions');
     expect(await soulForbids({ allowedActions: ['send_email'] }, 'send_email', {})).toBeUndefined();

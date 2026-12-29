@@ -1,5 +1,7 @@
 /**
- * Agent Souls, Crews & Heartbeat Tables
+ * Identities of agents (souls). The tables of crews, agent messages and heartbeats, and the
+ * columns heartbeat, relationships, boot_sequence and workspace_id, are from before claws did
+ * this work. Nothing writes them any more; db/seeds/copy-heartbeats.ts reads the heartbeats once.
  */
 
 export const SOULS_TABLES_SQL = `

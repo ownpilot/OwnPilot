@@ -293,11 +293,11 @@ export function AnalyticsPage() {
         <StatCard
           label="Active Agents"
           value={agentCounts.souls + (clawStats?.running ?? 0)}
-          sub={`${agentCounts.souls} souls, ${clawStats?.running ?? 0} claws`}
+          sub={`${agentCounts.souls} identities, ${clawStats?.running ?? 0} claws`}
           icon={Bot}
           color="text-emerald-500"
           bgColor="bg-emerald-500/10"
-          link="/autonomous"
+          link="/agents/profiles/scheduled"
         />
         <StatCard
           label="Claw Cycles"

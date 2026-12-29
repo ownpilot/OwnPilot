@@ -21,6 +21,7 @@ import {
   createCliWrapperProvider,
   createBrowserToolProvider,
   createSkillToolProvider,
+  createGatewayToolProviders,
 } from '../services/tool-providers/index.js';
 
 interface ProviderEntry {
@@ -63,4 +64,5 @@ export function registerAllGatewayProviders(
   for (const entry of GATEWAY_PROVIDER_MANIFEST) {
     registry.registerProvider(entry.factory(userId));
   }
+  for (const provider of createGatewayToolProviders(userId)) registry.registerProvider(provider);
 }

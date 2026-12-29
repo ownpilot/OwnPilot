@@ -14,7 +14,6 @@ import { getJobsRepository } from '../db/repositories/jobs.js';
 import { getClawsRepository } from '../db/repositories/claws.js';
 import { createWorkflowsRepository } from '../db/repositories/workflows/index.js';
 import { createTriggersRepository } from '../db/repositories/triggers.js';
-import { getHeartbeatLogRepository } from '../db/repositories/heartbeats/log.js';
 import { embeddingCacheRepo } from '../db/repositories/embedding-cache.js';
 import { createLogsRepository } from '../db/repositories/logs.js';
 import { getProviderMetricsRepository } from '../db/repositories/costs/provider-metrics.js';
@@ -35,7 +34,6 @@ const CLEANUP_METHODS: Record<string, () => Promise<number>> = {
   claw_audit_log: () => getClawsRepository().cleanupOldAuditLog(30),
   workflow_logs: () => createWorkflowsRepository('default').cleanupOldWorkflowLogs(90),
   trigger_history: () => createTriggersRepository('default').cleanupHistory(30),
-  heartbeat_log: () => getHeartbeatLogRepository().cleanupOld(30),
   embedding_cache: () => embeddingCacheRepo.cleanupOld(7),
   jobs: () => getJobsRepository().cleanupOld(30),
   job_history: () => getJobsRepository().cleanupHistory(90),
@@ -160,7 +158,6 @@ const RETENTION_DAYS: Record<string, number> = {
   workflow_logs: 90,
   plan_history: 90,
   trigger_history: 30,
-  heartbeat_log: 30,
   embedding_cache: 7,
   jobs: 30,
   job_history: 90,

@@ -1,6 +1,6 @@
 /**
  * Automatic conversation compaction, shared by every agent path (web chat,
- * channels, claws, heartbeats). The Agent decides when to run it; this
+ * channels, claws). The Agent decides when to run it; this
  * summarizes the messages about to be replaced.
  */
 

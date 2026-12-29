@@ -2,7 +2,7 @@
  * DefaultPermissionGate — initial gateway implementation of IPermissionGate.
  *
  * Phase A scope: this gate encapsulates the per-call tool authorization logic
- * that previously lived inline in soul-heartbeat's onBeforeToolCall callback:
+ * that previously lived inline in the runtimes:
  *
  *   1. skillAccessBlocked — hard-deny any tool from a blocked extension/skill
  *   2. skillAccessAllowed — if set, ext./skill. tools must come from an
@@ -117,7 +117,6 @@ const ALWAYS_DESTRUCTIVE_TOOLS = new Set<string>([
   'reply_email',
   'send_channel_message',
   'broadcast_channel_message',
-  'broadcast_to_crew',
   'delete_email',
   'git_push',
   'git_reset',
@@ -207,7 +206,6 @@ const COMMUNICATION_TOOLS = new Set<string>([
   'reply_email',
   'send_channel_message',
   'broadcast_channel_message',
-  'broadcast_to_crew',
   'delete_email',
 ]);
 
@@ -505,7 +503,7 @@ export class DefaultPermissionGate implements IPermissionGate {
     }
 
     // 4. Claw autonomy policy — destructive actions, filesystem scope, and
-    //    self-modify / subclaw gates. Enforced for claw / soul-heartbeat actors
+    //    self-modify / subclaw gates. Enforced for claws
     //    that carry an autonomyPolicy in context.
     if (autonomyPolicy) {
       const decision = evaluateAutonomyPolicy(tool, context.args, autonomyPolicy, workspaceDir);

@@ -1,7 +1,7 @@
 /**
  * RuntimeContext — the canonical bundle of capabilities a runtime needs.
  *
- * Every autonomous runtime (Claw, Soul Heartbeat, Chat, Workflow, etc.)
+ * Every autonomous runtime (Claw, Chat, Workflow, etc.)
  * needs access to roughly the same horizontal capabilities:
  *   - pick an LLM and ask about its context window / cost
  *   - send and receive on user channels (Telegram, Discord, ...)

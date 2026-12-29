@@ -1,44 +1,20 @@
-/**
- * AgentProfilePage — deep-dive view for a single autonomous agent
- *
- * Route: /autonomous/agent/:id
- */
+/** One profile with an identity. Route: /agents/profiles/:id */
 
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate, Navigate } from 'react-router';
-import { soulsApi, heartbeatLogsApi, agentMessagesApi, crewsApi } from '../../api/endpoints/souls';
+import { soulsApi } from '../../api/endpoints/souls';
+import { clawsApi, type ClawConfig } from '../../api/endpoints/claws';
 import { agentsApi } from '../../api/endpoints/agents';
-import type {
-  AgentSoul,
-  AgentCrew,
-  HeartbeatLog,
-  HeartbeatStats,
-  AgentMessage,
-} from '../../api/endpoints/souls';
+import type { AgentSoul } from '../../api/endpoints/souls';
 import type { AgentDetail } from '../../types';
-import {
-  ChevronLeft,
-  Pause,
-  Play,
-  AlertCircle,
-  Trash2,
-  FlaskConical,
-} from '../../components/icons';
+import { ChevronLeft, AlertCircle, Trash2 } from '../../components/icons';
 import { LoadingSpinner } from '../../components/LoadingSpinner';
 import { useToast } from '../../components/ToastProvider';
 import { useDialog } from '../../components/ConfirmDialog';
-import { AgentStatusBadge } from './components/AgentStatusBadge';
 import { SoulEditor } from './components/SoulEditor';
-import { getProfileStatus, type ProfileTab } from './types';
+import type { ProfileTab } from './types';
 import type { Tool } from './components/ToolSelector';
-import {
-  OverviewTab,
-  MessagesTab,
-  ActivityTab,
-  BudgetTab,
-  ToolsTab,
-  TabContent,
-} from './profile-tabs';
+import { OverviewTab, ToolsTab, TabContent } from './profile-tabs';
 
 export function AgentProfilePage() {
   const { id } = useParams<{ id: string }>();
@@ -47,25 +23,17 @@ export function AgentProfilePage() {
   const { confirm } = useDialog();
   const [activeTab, setActiveTab] = useState<ProfileTab>('overview');
   const [isLoading, setIsLoading] = useState(true);
-  const [isActionInFlight, setIsActionInFlight] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
 
   // Agent data
   const [soul, setSoul] = useState<AgentSoul | null>(null);
   const [agentData, setAgentData] = useState<AgentDetail | null>(null);
-  const [stats, setStats] = useState<HeartbeatStats | null>(null);
-  const [heartbeats, setHeartbeats] = useState<HeartbeatLog[]>([]);
-  const [messages, setMessages] = useState<AgentMessage[]>([]);
-  const [crews, setCrews] = useState<AgentCrew[]>([]);
+  const [claws, setClaws] = useState<ClawConfig[]>([]);
 
   // Derived
-  const isSoul = !!soul;
   const name = soul?.identity.name ?? 'Unknown';
   const emoji = soul?.identity.emoji ?? '🤖';
   const role = soul?.identity.role ?? 'Agent';
-  const status = getProfileStatus(soul);
-  const crewId = soul?.relationships?.crewId;
-  const crewName = crewId ? (crews.find((c) => c.id === crewId)?.name ?? crewId) : undefined;
 
   // Data loading
   const fetchData = useCallback(async () => {
@@ -88,20 +56,12 @@ export function AgentProfilePage() {
 
       setSoul(soulData);
 
-      const [statsData, heartbeatsData, messagesData, crewsData, agentInfo] = await Promise.all([
-        heartbeatLogsApi.getStats(id).catch(() => null),
-        heartbeatLogsApi.listByAgent(id, 20, 0).catch(() => [] as HeartbeatLog[]),
-        agentMessagesApi.listByAgent(id, 30, 0).catch(() => [] as AgentMessage[]),
-        crewsApi.list().catch(() => null),
+      const identity = soulData.id;
+      const [allClaws, agentInfo] = await Promise.all([
+        clawsApi.list(100).catch(() => null),
         agentsApi.get(id).catch(() => null),
       ]);
-
-      if (statsData) setStats(statsData);
-      setHeartbeats(heartbeatsData);
-      setMessages(messagesData);
-      if (crewsData) {
-        setCrews(crewsData.items ?? []);
-      }
+      if (allClaws) setClaws(allClaws.claws.filter((claw) => claw.soulId === identity));
       if (agentInfo) {
         setAgentData(agentInfo);
       }
@@ -117,73 +77,23 @@ export function AgentProfilePage() {
   }, [fetchData]);
 
   // Actions
-  const handlePause = useCallback(async () => {
-    if (!id || isActionInFlight || !soul) return;
-    setIsActionInFlight(true);
-    try {
-      await soulsApi.update(id, {
-        ...soul,
-        heartbeat: { ...soul.heartbeat, enabled: false },
-      });
-      toast.success('Agent paused');
-      await fetchData();
-    } catch {
-      toast.error('Failed to pause');
-    } finally {
-      setIsActionInFlight(false);
-    }
-  }, [id, isActionInFlight, soul, toast, fetchData]);
-
-  const handleResume = useCallback(async () => {
-    if (!id || isActionInFlight || !soul) return;
-    setIsActionInFlight(true);
-    try {
-      await soulsApi.update(id, {
-        ...soul,
-        heartbeat: { ...soul.heartbeat, enabled: true },
-      });
-      toast.success('Agent resumed');
-      await fetchData();
-    } catch {
-      toast.error('Failed to resume');
-    } finally {
-      setIsActionInFlight(false);
-    }
-  }, [id, isActionInFlight, soul, toast, fetchData]);
-
   const handleDelete = useCallback(async () => {
     if (!id) return;
     if (
       !(await confirm({
-        message: `Remove scheduled settings for "${name}"? Any separate chat profile will remain.`,
+        message: `Remove the identity of "${name}"? Its chat profile will remain.`,
         variant: 'danger',
       }))
     )
       return;
     try {
       await soulsApi.delete(id);
-      toast.success('Scheduled settings removed');
+      toast.success('Identity removed');
       navigate('/agents/profiles/scheduled');
-    } catch {
-      toast.error('Failed to delete agent');
+    } catch (failure) {
+      toast.error(failure instanceof Error ? failure.message : 'Failed to remove the identity');
     }
   }, [id, name, confirm, toast, navigate]);
-
-  const handleTestRun = useCallback(async () => {
-    if (!id || !soul) return;
-    if (!soul.heartbeat.enabled) {
-      toast.warning('Agent is paused. Resume before testing.');
-      return;
-    }
-    try {
-      const result = await soulsApi.runTest(id);
-      toast.success(result.message);
-      // Run is complete server-side — refresh immediately
-      fetchData();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Test run failed');
-    }
-  }, [id, soul, toast, fetchData]);
 
   // Tools state
   const [tools, setTools] = useState<Tool[]>([]);
@@ -224,11 +134,8 @@ export function AgentProfilePage() {
 
   const profileTabs: { key: ProfileTab; label: string }[] = [
     { key: 'overview', label: 'Overview' },
-    ...(isSoul ? [{ key: 'soul' as const, label: 'Identity' }] : []),
-    ...(isSoul ? [{ key: 'tools' as const, label: 'Tools' }] : []),
-    { key: 'messages', label: 'Messages' },
-    { key: 'activity', label: 'Activity' },
-    { key: 'budget', label: 'Budget' },
+    { key: 'soul', label: 'Identity' },
+    { key: 'tools', label: 'Tools' },
   ];
 
   if (!id) return <Navigate to="/autonomous" replace />;
@@ -284,69 +191,19 @@ export function AgentProfilePage() {
           <div>
             <h2 className="text-lg font-semibold text-text-primary dark:text-dark-text-primary flex items-center gap-3">
               {name}
-              <AgentStatusBadge status={status} />
             </h2>
-            <p className="text-sm text-text-muted dark:text-dark-text-muted">
-              {role}
-              {crewName && <span className="ml-2 text-primary">Crew: {crewName}</span>}
-            </p>
+            <p className="text-sm text-text-muted dark:text-dark-text-muted">{role}</p>
           </div>
         </div>
         <div className="flex items-center gap-2">
-          {/* Run Test - for soul agents only */}
-          {isSoul && (
-            <button
-              onClick={handleTestRun}
-              disabled={!soul?.heartbeat.enabled}
-              title={
-                soul?.heartbeat.enabled
-                  ? 'Run agent immediately (test heartbeat)'
-                  : 'Resume agent to run test'
-              }
-              className="flex items-center gap-1.5 px-3 py-1.5 text-sm border border-primary text-primary rounded-lg hover:bg-primary/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <FlaskConical className="w-4 h-4" /> Run Test
-            </button>
-          )}
-          {(status === 'needs_setup' ||
-            status === 'scheduled' ||
-            status === 'running' ||
-            status === 'waiting') && (
-            <button
-              onClick={handlePause}
-              disabled={isActionInFlight}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-sm border border-warning text-warning rounded-lg hover:bg-warning/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <Pause className="w-4 h-4" /> {isActionInFlight ? 'Pausing...' : 'Pause'}
-            </button>
-          )}
-          {(status === 'paused' || status === 'idle' || status === 'stopped') && (
-            <button
-              onClick={handleResume}
-              disabled={isActionInFlight}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-sm border border-success text-success rounded-lg hover:bg-success/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <Play className="w-4 h-4" /> {isActionInFlight ? 'Resuming...' : 'Resume'}
-            </button>
-          )}
           <button
             onClick={handleDelete}
             className="flex items-center gap-1.5 px-3 py-1.5 text-sm border border-danger text-danger rounded-lg hover:bg-danger/10 transition-colors"
           >
-            <Trash2 className="w-4 h-4" /> Remove scheduled settings
+            <Trash2 className="w-4 h-4" /> Remove identity
           </button>
         </div>
       </header>
-
-      {status === 'needs_setup' && (
-        <div className="mx-4 mt-4 flex flex-wrap items-center gap-3 rounded-lg border border-warning/30 bg-warning/10 p-3 text-sm">
-          This profile has no configured tasks. Add a task under Identity → Heartbeat before running
-          it.
-          <button className="text-primary underline" onClick={() => setActiveTab('soul')}>
-            Configure tasks
-          </button>
-        </div>
-      )}
 
       {/* Tab bar */}
       <div className="flex border-b border-border dark:border-dark-border px-6">
@@ -369,15 +226,7 @@ export function AgentProfilePage() {
       <div className="flex-1 min-h-0 overflow-y-auto p-6">
         {activeTab === 'overview' && (
           <TabContent>
-            <OverviewTab
-              agentId={id}
-              soul={soul}
-              agentData={agentData}
-              stats={stats}
-              heartbeats={heartbeats}
-              messages={messages}
-              onUpdate={fetchData}
-            />
+            <OverviewTab soul={soul} agentData={agentData} claws={claws} onUpdate={fetchData} />
           </TabContent>
         )}
 
@@ -402,24 +251,6 @@ export function AgentProfilePage() {
               isLoading={isToolsLoading}
               onChange={handleToolsChange}
             />
-          </TabContent>
-        )}
-
-        {activeTab === 'messages' && id && (
-          <TabContent>
-            <MessagesTab agentId={id} messages={messages} onRefresh={fetchData} />
-          </TabContent>
-        )}
-
-        {activeTab === 'activity' && (
-          <TabContent>
-            <ActivityTab heartbeats={heartbeats} onRefresh={fetchData} />
-          </TabContent>
-        )}
-
-        {activeTab === 'budget' && (
-          <TabContent>
-            <BudgetTab soul={soul} stats={stats} />
           </TabContent>
         )}
       </div>

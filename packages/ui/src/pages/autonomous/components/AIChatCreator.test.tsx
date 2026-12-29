@@ -38,8 +38,8 @@ const proposal = {
   mission: 'Review saved tasks.',
   tools: [],
   skills: [],
-  heartbeatInterval: '',
-  heartbeatEnabled: false,
+  schedule: '',
+  scheduled: false,
 };
 beforeEach(() => {
   vi.clearAllMocks();
@@ -109,9 +109,9 @@ describe('AI profile designer', () => {
       expect.objectContaining({
         identity: expect.objectContaining({ name: 'Task review' }),
         autonomy: expect.objectContaining({ allowedActions: [] }),
-        heartbeat: expect.objectContaining({ enabled: false }),
       })
     );
+    expect(mocks.deploy.mock.calls[0]![0]).not.toHaveProperty('schedule');
     expect(mocks.deploy.mock.calls[0]![0]).not.toHaveProperty('provider');
     expect(mocks.deploy.mock.calls[0]![0]).not.toHaveProperty('model');
     expect(created).toHaveBeenCalledTimes(1);

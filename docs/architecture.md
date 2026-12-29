@@ -52,7 +52,7 @@ Providers charge much less for the part of a request that they have seen before,
 
 1. The model calls `use_tool`. `governedCalls()` in `services/permission/tool-calls.ts` finds out what that runs, also inside of a trigger or a workflow.
 2. In a chat, `decideToolCall()` in `services/permission/ask.ts` allows it, refuses it, or asks the user.
-3. For claws, souls and Pulse, `DefaultPermissionGate` in `services/permission/gate.ts` checks the limits of that one.
+3. For claws and Pulse, `DefaultPermissionGate` in `services/permission/gate.ts` checks the limits of that one.
 4. The registry checks the parameters and runs the tool.
 
 A path that a tool gets goes through `resolveAllowedPath()`, and an address through `safeFetch()`, which refuses private addresses and checks every redirect.

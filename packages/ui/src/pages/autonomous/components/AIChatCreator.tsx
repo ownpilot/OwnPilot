@@ -80,9 +80,8 @@ function extractAgentConfig(content: string): ProposedAgentConfig | null {
       skills: Array.isArray(parsed.skills)
         ? parsed.skills.filter((skill: unknown) => typeof skill === 'string')
         : [],
-      heartbeatInterval:
-        typeof parsed.heartbeatInterval === 'string' ? parsed.heartbeatInterval : '0 */6 * * *',
-      heartbeatEnabled: parsed.heartbeatEnabled !== false && parsed.heartbeatInterval !== '',
+      schedule: typeof parsed.schedule === 'string' ? parsed.schedule : '0 */6 * * *',
+      scheduled: parsed.scheduled !== false && parsed.schedule !== '',
       autonomyLevel,
       provider,
       model,
@@ -146,8 +145,8 @@ When you have enough information, output a COMPLETE JSON configuration block in 
   "mission": "Clear, actionable mission statement",
   "tools": ["tool1", "tool2"],
   "skills": ["skill-id-1", "skill-id-2"],
-  "heartbeatInterval": "0 */6 * * *",
-  "heartbeatEnabled": true,
+  "schedule": "0 */6 * * *",
+  "scheduled": true,
   "autonomyLevel": 2
 }
 \`\`\`
@@ -163,8 +162,8 @@ When you have enough information, output a COMPLETE JSON configuration block in 
 - **mission**: 2-3 sentences describing what the agent does, when, and how
 - **tools**: Array of tool names (use "core." prefix for built-in tools)
 - **skills**: Array of skill IDs from the INSTALLED SKILLS list below (use exact IDs)
-- **heartbeatInterval**: Valid cron expression for soul agents
-- **heartbeatEnabled**: boolean (true for soul agents with schedules)
+- **schedule**: Valid cron expression for the times at which its mission runs
+- **scheduled**: boolean (true when its mission runs at set times)
 - **autonomyLevel**: 1-4 (1=ask permission, 2=notify, 3=log only, 4=full autonomy)
 Provider and model are optional overrides. Omit both to use the configured gateway defaults. Never invent a provider or model.
 
@@ -173,9 +172,9 @@ Commonly useful tools:
 - "core.search_web" - for web research
 - "core.search_memories" - for recalling past information
 - "core.create_memory" - for storing findings
-- "core.create_note" - for creating documents
+- "core.add_note" - for writing notes
 - "core.fetch_web_page" - for reading web pages
-- "core.send_message_to_user" - for notifying user
+- "core.send_user_notification" - for notifying user
 
 ## INSTALLED SKILLS (Use these exact IDs in the skills array):
 ${formatSkillsForPrompt(skills)}
@@ -204,17 +203,17 @@ ${formatSkillsForPrompt(skills)}
 ## Common Agent Patterns:
 
 **News/Research Agent:**
-- tools: ["core.search_web", "core.fetch_web_page", "core.create_memory", "core.create_note"]
+- tools: ["core.search_web", "core.fetch_web_page", "core.create_memory", "core.add_note"]
 - skills: Look for news, web-search, or RSS skills
 - autonomyLevel: 2
 
 **Monitoring Agent:**
-- tools: ["core.fetch_web_page", "core.create_memory", "core.send_message_to_user"]
+- tools: ["core.fetch_web_page", "core.create_memory", "core.send_user_notification"]
 - skills: Look for monitoring, alerting, or webhook skills
 - autonomyLevel: 2-3
 
 **Content Creation Agent:**
-- tools: ["core.search_memories", "core.create_note", "core.create_memory"]
+- tools: ["core.search_memories", "core.add_note", "core.create_memory"]
 - skills: Look for content, social-media, or writing skills
 - autonomyLevel: 1-2 (usually requires approval)
 

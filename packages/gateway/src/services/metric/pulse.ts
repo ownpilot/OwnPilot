@@ -1,15 +1,13 @@
 /**
  * Pulse Metrics Service
  *
- * Centralizes Pulse Engine monitoring for both souls (heartbeat) and claws.
- * Maintains per-agent/per-claw circuit breakers and metrics collectors,
+ * Monitors the claws. Maintains per-claw circuit breakers and metrics collectors,
  * subscribes to lifecycle events, and exposes aggregated status via REST.
  *
  * - ClawManager emits `claw.cycle.summary` after each cycle → we record it
- * - SoulHeartbeatService already emits `heartbeat.metrics` and `heartbeat.budget.warning`
  * - This service aggregates and provides `getPulseStatus()` for the REST API
  *
- * Architecture: event-driven, fully decoupled from ClawManager and HeartbeatRunner.
+ * Architecture: event-driven, fully decoupled from ClawManager.
  */
 
 import { getEventSystem } from '@ownpilot/core/events';

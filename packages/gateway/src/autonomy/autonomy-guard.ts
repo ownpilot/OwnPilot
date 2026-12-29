@@ -1,7 +1,7 @@
 /**
  * Autonomy Guard
  *
- * Enforces SoulAutonomy.level at runtime for soul agents.
+ * Enforces SoulAutonomy.level in the chat with a profile that has an identity.
  * Integrates with the ApprovalManager to apply per-agent autonomy rules.
  *
  * Autonomy Level Enforcement:

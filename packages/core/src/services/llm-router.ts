@@ -3,8 +3,7 @@
  * context window resolution, and cost calculation.
  *
  * Why this exists:
- *   Before this contract, every runtime (Claw, Chat, Soul Heartbeat,
- *   Workflow) imported a different combination of helpers — some from
+ *   Before this contract, every runtime (Claw, Chat, Workflow) imported a different combination of helpers — some from
  *   `agent-runner-utils.ts`, some from `agent-cache.ts`, some from
  *   `routes/settings.ts`. The same conceptual question ("how does THIS
  *   runtime pick an LLM and figure out its limits?") had three different
@@ -30,7 +29,7 @@ export interface LLMTokenUsage {
  * Process kinds that may have their own per-process default routing.
  * Keep in sync with the gateway's `RoutingProcess` union.
  *
- * - `pulse`         — autonomous loops (Claw, Soul Heartbeat, Pulse)
+ * - `pulse`         — autonomous loops (Claw, Pulse, triggers)
  * - `chat`          — interactive conversation
  * - `channel`       — channel-driven (Telegram/Discord/etc.) text replies
  * - `channel_media` — channel-driven media (image/voice) handling

@@ -21,11 +21,8 @@ vi.mock('../components/AIBriefingCard', () => ({ AIBriefingCard: () => <div>AI b
 vi.mock('../components/TimelineView', () => ({ TimelineView: () => <div>Timeline</div> }));
 vi.mock('../components/dashboard', () => ({
   SystemStatsWidget: () => <div>System stats</div>,
-  SoulAgentsWidget: () => <div>Soul agents</div>,
   WorkflowsWidget: () => <div>Workflows</div>,
   SkillsWidget: () => <div>Skills</div>,
-  HeartbeatLogsWidget: () => <div>Heartbeats</div>,
-  CrewsWidget: () => <div>Crews</div>,
   ClawsWidget: () => <div>Claws</div>,
 }));
 
@@ -65,7 +62,7 @@ describe('DashboardPage navigation and refresh', () => {
     expect(container.querySelector('[role="tabpanel"]')?.getAttribute('aria-labelledby')).toBe(
       tabs[1]?.id
     );
-    expect(container.textContent).toContain('Soul agents');
+    expect(container.textContent).toContain('Claws');
   });
 
   it('navigates tabs with arrows, Home and End while preserving a single tab stop', async () => {

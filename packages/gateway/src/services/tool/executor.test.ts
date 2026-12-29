@@ -336,7 +336,7 @@ describe('Tool Executor', () => {
       expect(createBrowserToolProvider).toHaveBeenCalledWith('user-1');
       expect(createSkillToolProvider).toHaveBeenCalledWith('user-1');
 
-      expect(mockToolRegistry.registerProvider).toHaveBeenCalledTimes(13);
+      expect(mockToolRegistry.registerProvider).toHaveBeenCalledTimes(20);
       expect(mockToolRegistry.registerProvider).toHaveBeenCalledWith(mockMemoryProvider);
       expect(mockToolRegistry.registerProvider).toHaveBeenCalledWith(mockGoalProvider);
       expect(mockToolRegistry.registerProvider).toHaveBeenCalledWith(mockCustomDataProvider);

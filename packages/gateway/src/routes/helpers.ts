@@ -52,7 +52,7 @@ export {
  */
 /**
  * H-D11: hard cap on OFFSET to bound worst-case scan cost on hot tables
- * (messages, channel_messages, request_logs, heartbeat_log, costs, ...).
+ * (messages, channel_messages, request_logs, costs, ...).
  * Deep pagination with `?offset=1000000` forces the planner to discard a
  * million rows per request, so we clamp at 10000 (≥page 100 at limit=100,
  * page 500 at limit=20). Routes that genuinely need deeper paging should

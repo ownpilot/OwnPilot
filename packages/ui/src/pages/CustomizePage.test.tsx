@@ -152,9 +152,7 @@ describe('Main menu browsing', () => {
   it('shows page descriptions and the active parent for a nested route', () => {
     const container = mount();
     const agents = container.querySelector('[data-testid="customize-item-agents"]')!;
-    expect(agents.textContent).toContain(
-      'Agent runners, code sessions, profiles, teams, and activity'
-    );
+    expect(agents.textContent).toContain('Agent runners, code sessions, profiles, and activity');
     expect(agents.getAttribute('data-active')).toBe('true');
     expect(agents.querySelector('a')?.getAttribute('aria-current')).toBe('page');
   });

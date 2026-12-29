@@ -100,8 +100,7 @@ function tellsUser(call: ToolCall): boolean {
 }
 
 /**
- * Wire the chat handler + built-in action handlers (run_heartbeat,
- * profile_learn, memory_extract, memory_consolidate) onto the trigger engine.
+ * Wire the chat handler + built-in action handlers (profile_learn, memory_extract, memory_consolidate) onto the trigger engine.
  */
 export function registerTriggerActionHandlers(triggerEngine: TriggerEngine): void {
   // Chat handler — routes through the MessageBus pipeline so trigger-initiated
@@ -125,7 +124,7 @@ export function registerTriggerActionHandlers(triggerEngine: TriggerEngine): voi
         ? { provider: resolved.fallbackProvider, model: resolved.fallbackModel }
         : undefined;
     // Dedicated per-trigger agent instance. The bare (provider, model, fallback)
-    // key is shared with the autonomy pulse / scheduler / soul heartbeat, and
+    // key is shared with the autonomy pulse / scheduler, and
     // reset() below swaps the conversation AND clears isProcessing — on a shared
     // agent that hijacks whatever chat another subsystem has in flight.
     const triggerId = typeof payload.triggerId === 'string' ? payload.triggerId : 'adhoc';
@@ -185,14 +184,6 @@ export function registerTriggerActionHandlers(triggerEngine: TriggerEngine): voi
     }
     const delivered = await notifyOwner(content, { source: 'trigger' });
     return { content, toolCalls: calls.length, delivered };
-  });
-
-  // 'run_heartbeat' — Soul Heartbeat Runner
-  triggerEngine.registerActionHandler('run_heartbeat', async (payload) => {
-    const agentId = payload.agentId as string;
-    if (!agentId) return { success: false, error: 'Missing agentId in payload' };
-    const { runAgentHeartbeat } = await import('../services/heartbeat/soul-service.js');
-    return await runAgentHeartbeat(agentId);
   });
 
   // 'profile_learn' — dialectic user-modeling loop. Reviews recent

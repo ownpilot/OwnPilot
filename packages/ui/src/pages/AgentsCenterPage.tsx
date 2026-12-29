@@ -5,7 +5,6 @@ const TABS = [
   ['/agents/runners', 'Runners'],
   ['/agents/code', 'Code'],
   ['/agents/profiles', 'Profiles'],
-  ['/agents/teams', 'Teams'],
   ['/agents/tasks', 'Tasks'],
   ['/agents/activity', 'Activity'],
 ] as const;
@@ -18,7 +17,7 @@ export function LegacyAgentRedirect() {
 export function ScheduledProfilesRedirect() {
   const { search, hash } = useLocation();
   const params = new URLSearchParams(search);
-  params.set('filter', 'scheduled');
+  params.set('filter', 'identity');
   return (
     <Navigate to={{ pathname: '/agents/profiles', search: params.toString(), hash }} replace />
   );

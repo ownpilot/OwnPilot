@@ -118,13 +118,6 @@ const RESETTERS: ServiceEntry[] = [
     },
   },
   {
-    label: 'Heartbeat runner',
-    getResetter: async () => {
-      const { resetHeartbeatRunner } = await import('./heartbeat/soul-service.js');
-      return resetHeartbeatRunner;
-    },
-  },
-  {
     label: 'Pulse metrics',
     getResetter: async () => {
       const { resetPulseMetricsService } = await import('./metric/pulse.js');

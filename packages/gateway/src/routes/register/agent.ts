@@ -1,8 +1,8 @@
 /**
  * Agent Domain Route Registration
  *
- * Mounts all agent-related routes: core agents, souls, crews,
- * claws, heartbeats, audit, and agent messaging.
+ * Mounts all agent-related routes: core agents, souls,
+ * claws and audit.
  */
 
 import type { Hono } from 'hono';
@@ -10,9 +10,6 @@ import {
   agentRoutes,
   chatRoutes,
   soulRoutes,
-  crewRoutes,
-  agentMessageRoutes,
-  heartbeatLogRoutes,
   agentCommandCenterRoutes,
   debugRoutes,
   auditRoutes,
@@ -23,11 +20,8 @@ export function registerAgentRoutes(app: Hono): void {
   app.route('/api/v1/agents', agentRoutes);
   app.route('/api/v1/chat', chatRoutes);
 
-  // Agent Souls & Crews
+  // Souls
   app.route('/api/v1/souls', soulRoutes);
-  app.route('/api/v1/crews', crewRoutes);
-  app.route('/api/v1/agent-messages', agentMessageRoutes);
-  app.route('/api/v1/heartbeat-logs', heartbeatLogRoutes);
 
   // Agent Command Center (unified control for all agents)
   app.route('/api/v1/agent-command', agentCommandCenterRoutes);

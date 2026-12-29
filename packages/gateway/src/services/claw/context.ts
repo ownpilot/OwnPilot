@@ -5,7 +5,6 @@
  * identity through tool executions. This allows claw tools (spawn_subclaw,
  * run_script, etc.) to know which claw is executing without interface changes.
  *
- * Modeled after heartbeat-context.ts.
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks';

@@ -64,7 +64,7 @@ describe('legacy-events', () => {
   it('registers all legacy forwarders and returns their unsubscribe callbacks', () => {
     const unsubs = setupLegacyEventForwarding(broadcast);
 
-    expect(unsubs).toHaveLength(14);
+    expect(unsubs).toHaveLength(9);
     expect(mockEventSystem.onPattern).toHaveBeenCalledWith('trigger.*', expect.any(Function));
     expect(mockEventSystem.onPattern).toHaveBeenCalledWith('pulse.*', expect.any(Function));
     expect(mockEventSystem.onPattern).toHaveBeenCalledWith('claw.*', expect.any(Function));

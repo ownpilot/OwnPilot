@@ -8,7 +8,7 @@
  * Extracted from ws/server.ts. Each event family gets ONE typed payload
  * interface documenting the emitter's contract — handlers cast `event.data`
  * to it once instead of per-field `as` casts. The interfaces are assertions,
- * not validations: emitters own the shape (ClawManager, crew-tools, channel
+ * not validations: emitters own the shape (ClawManager, channel
  * service); update the interface here when an emitter's payload changes.
  */
 
@@ -54,18 +54,6 @@ interface ClawEventData {
   cost: number;
   error: string;
   state: string;
-}
-
-/** crew.task.* (tools/crew-tools.ts) */
-interface CrewTaskData {
-  crewId: string;
-  taskId: string;
-  taskName: string;
-  priority: string;
-  delegatedTo: string;
-  createdBy: string;
-  claimedBy: string;
-  submittedBy: string;
 }
 
 /** channel.user.* (channels/service-impl.ts) */
@@ -159,16 +147,6 @@ export function setupLegacyEventForwarding(broadcast: Broadcast): Unsubscribe[] 
     })
   );
 
-  // soul.heartbeat.completed → soul:heartbeat:completed
-  unsubs.push(
-    eventSystem.onAny('soul.heartbeat.completed', (event) => {
-      broadcast(
-        'soul:heartbeat:completed',
-        eventPayload<ServerEvents['soul:heartbeat:completed']>(event)
-      );
-    })
-  );
-
   // claw.* → claw:* (11 events from ClawManager)
   unsubs.push(
     eventSystem.onPattern('claw.*', (event) => {
@@ -233,54 +211,6 @@ export function setupLegacyEventForwarding(broadcast: Broadcast): Unsubscribe[] 
   unsubs.push(
     eventSystem.onAny('claw.output', (event) => {
       broadcast('claw:output', eventPayload<ServerEvents['claw:output']>(event));
-    })
-  );
-
-  // crew.task.* → crew:task:* (task lifecycle events from crew-tools)
-  unsubs.push(
-    eventSystem.onAny('crew.task.created', (event) => {
-      const d = eventPayload<CrewTaskData>(event);
-      broadcast('crew:task:created', {
-        crewId: d.crewId,
-        taskId: d.taskId,
-        taskName: d.taskName,
-        priority: d.priority,
-        delegatedTo: d.delegatedTo,
-        createdBy: d.createdBy,
-      });
-    })
-  );
-  unsubs.push(
-    eventSystem.onAny('crew.task.claimed', (event) => {
-      const d = eventPayload<CrewTaskData>(event);
-      broadcast('crew:task:claimed', {
-        crewId: d.crewId,
-        taskId: d.taskId,
-        taskName: d.taskName,
-        claimedBy: d.claimedBy,
-      });
-    })
-  );
-  unsubs.push(
-    eventSystem.onAny('crew.task.completed', (event) => {
-      const d = eventPayload<CrewTaskData>(event);
-      broadcast('crew:task:completed', {
-        crewId: d.crewId,
-        taskId: d.taskId,
-        taskName: d.taskName,
-        submittedBy: d.submittedBy,
-      });
-    })
-  );
-  unsubs.push(
-    eventSystem.onAny('crew.task.failed', (event) => {
-      const d = eventPayload<CrewTaskData>(event);
-      broadcast('crew:task:failed', {
-        crewId: d.crewId,
-        taskId: d.taskId,
-        taskName: d.taskName,
-        submittedBy: d.submittedBy,
-      });
     })
   );
 

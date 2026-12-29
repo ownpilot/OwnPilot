@@ -89,13 +89,6 @@ interface RuntimeSection<T> {
 export interface AgentOverview {
   observedAt: string;
   errors: string[];
-  soul: RuntimeSection<{
-    totalCycles: number;
-    totalCost: number;
-    avgDurationMs: number;
-    failureRate: number;
-  }>;
-  crew: RuntimeSection<{ totalCrews: number; byStatus: Record<string, number> }>;
   claw: RuntimeSection<{
     total: number;
     running: number;
@@ -112,9 +105,7 @@ export interface AgentOverview {
     byProvider: Record<string, number>;
   }>;
   summary: {
-    totalSouls: number | null;
-    totalCrews: number | null;
-    activeSouls: number | null;
+    totalProfiles: number | null;
     runningRuntimes: number | null;
   };
   totalCost: number | null;

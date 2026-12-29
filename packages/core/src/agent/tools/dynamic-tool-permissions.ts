@@ -58,6 +58,23 @@ const BLOCKED_CALLABLE_TOOLS = new Set([
   'create_workflow',
   'run_workflow',
   'delete_workflow',
+  // A claw works with the rights of the user, and has limits that code must not change.
+  'create_claw',
+  'start_claw',
+  'stop_claw',
+  'pause_claw',
+  'resume_claw',
+  'restart_claw',
+  'update_claw',
+  'delete_claw',
+  'apply_claw_fixes',
+  'message_claw',
+  'run_pulse_now',
+  'update_pulse_settings',
+  // These reach other people, or start the triggers that wait for an event.
+  'send_channel_message',
+  'broadcast_channel_message',
+  'emit_event',
   // Defense-in-depth: `calculate` once shipped a vm-based evaluator; keep it on
   // the hard-block list so a future regression cannot re-introduce a sandbox
   // escape via the `utils.callTool` path.
@@ -147,7 +164,7 @@ const SAFE_READONLY_PREFIXES = [
  * a custom tool may call any built-in tool that is not hard-blocked and not
  * permission-gated (allow-by-default). Strict mode flips that to default-deny:
  * only read-only-safe and explicitly-permissioned tools are reachable, which
- * closes powerful-but-unblocked tools (start_claw, channel send, memory/goal/
+ * closes powerful-but-unblocked tools (memory/goal/
  * trigger mutation, etc.) from being invoked by sandbox code with zero
  * permissions. Opt in with OWNPILOT_STRICT_CALLTOOL=true.
  */

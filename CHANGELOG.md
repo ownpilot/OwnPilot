@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - With Docker, set `TZ` in `.env` to your time zone, for example `TZ=Europe/Istanbul`, and take the new `docker-compose.yml`. Without it, reminders and schedules go by UTC.
 - A workflow, a trigger or a claw of yours that uses a tool of the Pomodoro timer, the Live Canvas, the edge devices or the pipelines of coding agents (`*_orchestration`) fails at that step now. Take the step out. See "Removed" below.
+- The scheduled tasks of your profiles become claws at the first start, each with a schedule and its share of the budget. Look at them under Agents → Runners: a task that a claw cannot do in the same way is paused, and you get a message that says why. A workflow or a trigger that uses a tool for teams or agent messages fails at that step.
 - If you ran the MQTT broker with `--profile mqtt`: leave the profile out, and stop the old container with `docker stop ownpilot-mosquitto` if you do not need it. Its volumes stay.
 
 ### Changed
@@ -38,6 +39,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The assistant asks before it does something with consequences, and goes on when you say yes.** The web chat shows a window and Telegram two buttons, with everything that would run. So far such an action, like sending an email or deleting a file, was only refused. On other channels, in scheduled tasks and in Pulse nobody can be asked, so it is still refused there.
 - It asks now as well before it changes a setting, switches an extension on or off, installs an npm package or runs an npm script, or opens an issue or a pull request on GitHub.
 
+- **One kind of agent works for you: the claw.** A profile gives it a name, a mission and limits. When you make a profile with a schedule, a claw does its mission at these times, with a history, a budget and a pause of its own. Before, profiles had a second scheduler. `POST /api/v1/souls/deploy` takes `schedule: { cron, dailyBudgetUsd, monthlyBudgetUsd }` instead of `heartbeat`.
+- A claw uses the model of its identity, unless it has its own.
+- An identity cannot be deleted while claws have it, because they would not run without it.
 - The README and the documents are new and much shorter. The lists of tools, endpoints and tables are written from the code, so they are complete and stay right. Older reports and descriptions are in `docs/archive`.
 
 ### Security
@@ -64,7 +68,7 @@ Parts that no page, no tool and no command used. Their tables stay in the databa
 - The bridges that copied messages from one channel to another (`/api/v1/bridges`). They could only be made over the API.
 - The API for the browser and its stored workflows (`/api/v1/browser`). The browser tools of the assistant stay.
 - The commands of `/api/v1/agent-command`, except `overview`.
-- Heartbeats written in words (`/api/v1/heartbeats` and the four `*_heartbeat` tools). They only made schedule triggers, which the assistant can make itself. What you made with them goes on, and is on the Triggers page. The heartbeat of a soul is something else and stays.
+- Heartbeats written in words (`/api/v1/heartbeats` and the four `*_heartbeat` tools). They only made schedule triggers, which the assistant can make itself. What you made with them goes on, and is on the Triggers page.
 
 These had a page, but have little to do with a personal assistant. Their tables stay as well, and a menu that you arranged yourself leaves the missing pages out:
 
@@ -73,8 +77,16 @@ These had a page, but have little to do with a personal assistant. Their tables 
 - **Live Canvas**: the page, the API `/api/v1/canvas` and the `canvas_*` tools. Artifacts and widgets show what the assistant draws.
 - **Edge devices**: the page, the API `/api/v1/edge`, the tools and the MQTT broker in `docker-compose.yml`. A broker that you run goes on without us; its container is yours to stop, and its volumes stay.
 
+These did what claws, workflows and triggers do as well:
+
+- **Teams (crews)**: the page, their templates, shared memory and tasks, the API `/api/v1/crews`, the command `ownpilot crew` and nine tools (`delegate_task`, `broadcast_to_crew` and others). A claw starts others for a part of its work.
+- **Messages between agents**: the API `/api/v1/agent-messages`, the command `ownpilot msg` and the tools `send_agent_message`, `read_agent_inbox` and `reply_to_agent`. Claws write to each other with `claw_send_agent_message`.
+- **The heartbeat of profiles**: its schedule, tasks, quiet hours and run log, the API `/api/v1/heartbeat-logs`, the command `ownpilot heartbeat`, and of `/api/v1/souls/:id` the addresses `logs`, `tasks`, `goals`, `mission`, `test`, `command` and `stats`. The “claw mode” of a profile is gone, too: a claw keeps to the limits of its identity in any case.
+
 ### Fixed
 
+- **Triggers and workflows can use the tools for claws, channel messages, notifications, habits, artifacts, events and Pulse.** They answered “not found”, so a schedule could not start a claw, and the text of a trigger with its own channel was not sent. The code of a custom tool still cannot start or change claws, change Pulse, or send messages.
+- **A new profile can write notes.** It was allowed `create_note`, but the tool is called `add_note`, so the call was refused. Both names count now in the lists of a profile.
 - A budget that the assistant gives to a claw counts. It was stored under a name that nothing read. A budget can also be taken away again in the settings of the claw; before, an empty field left it as it was.
 - A schedule that starts a claw while its last run still goes on is no failure, and the history of the trigger says when a single run failed.
 - **Reminders arrive.** The time of a reminder for an event or a habit was stored, but nothing looked at it, and a task could not have one from the chat. Now you are told in the web interface and over your channel, once, also after a restart. "Remind me at six to call mom" makes such a task, and the forms of tasks and events have a field for it.

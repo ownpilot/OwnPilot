@@ -2,15 +2,15 @@
 
 What OwnPilot does without you, from simple to large.
 
-| You want                                          | Take                             |
-| ------------------------------------------------- | -------------------------------- |
-| to be told something at a certain time            | a **reminder**                   |
-| one thing at a certain time or after an event     | a **trigger**                    |
-| several steps that are always the same            | a **workflow**                   |
-| a larger task, whose steps are not known before   | a **claw**                       |
-| a role that keeps coming back, like a news editor | a **soul**, or several as a crew |
-| that it notices things by itself                  | **Pulse**                        |
-| changes in a code project                         | a **coding agent**               |
+| You want                                          | Take                        |
+| ------------------------------------------------- | --------------------------- |
+| to be told something at a certain time            | a **reminder**              |
+| one thing at a certain time or after an event     | a **trigger**               |
+| several steps that are always the same            | a **workflow**              |
+| a larger task, whose steps are not known before   | a **claw**                  |
+| a role that keeps coming back, like a news editor | a claw with an **identity** |
+| that it notices things by itself                  | **Pulse**                   |
+| changes in a code project                         | a **coding agent**          |
 
 You can ask for most of these in the chat: "remind me every weekday at nine", "make a workflow that …", "start a claw that …".
 
@@ -56,9 +56,13 @@ A claw works on a mission in cycles. It has a workspace with files, and keeps it
 - **Safety:** it may not delete, push to git, run destructive commands or change itself, unless you allow it for this claw.
 - When it needs something from you, it asks for it and waits.
 
-## Souls and crews
+## Identities
 
-A soul is an agent with a personality, a mission and a checklist. It wakes up on a schedule (its heartbeat), does the checklist, and can write to you and to other souls. Each has a budget per run, day and month, lists of what it may do, and quiet hours. A crew is a group of souls that hands work to each other.
+An identity gives a claw a name, a role, a personality and a mission, and says what it may do. You make one under **Agents → Profiles**. With a schedule, OwnPilot also makes the claw that does the mission at these times: a single run each time, with a budget for the day and the month. Find it under **Agents → Runners**, where you can pause it, change its times and read what it did.
+
+- The claw keeps to the allowed and blocked actions of its identity, and so do the claws that it starts. When the identity cannot be read, it does not run.
+- It uses the model of the identity, unless it has its own.
+- You can chat with the same profile. An identity that a claw has cannot be removed.
 
 ## Pulse
 
@@ -72,6 +76,6 @@ OwnPilot starts Claude Code, Codex or Gemini CLI on your computer, shows the ter
 
 - **A tool that you put into a trigger or a workflow runs as you wrote it**, without a question. Add an approval step where you want one. Code execution and command line tools whose own permission is to ask are refused there. When the assistant writes it in the chat, it asks you first if there is an action with consequences in it.
 - **When the assistant decides itself what to do** in a trigger with a prompt or in Pulse, nobody is there to ask, so an action with consequences is refused.
-- Claws and souls have limits of their own, see above.
+- Claws have limits of their own, see above.
 
 [Tools](TOOLS.md) shows which ones ask.

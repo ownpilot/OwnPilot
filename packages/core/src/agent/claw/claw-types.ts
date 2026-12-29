@@ -1,8 +1,7 @@
 /**
  * Claw Monitoring — Type Definitions
  *
- * Types for Claw-specific circuit breaker and metrics tracking,
- * complementing the soul heartbeat monitoring system.
+ * Types for the circuit breaker and the metrics of claws.
  */
 
 import type { ClawState } from '../../services/claw-types.js';

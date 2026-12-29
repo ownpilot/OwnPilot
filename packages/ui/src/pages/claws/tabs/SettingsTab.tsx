@@ -554,7 +554,7 @@ Current mission: ${userBrief}`;
               {(
                 [
                   ['filesystem', 'Filesystem (delete / move / rename)'],
-                  ['communication', 'Communication (email / channels / crew)'],
+                  ['communication', 'Communication (email / channels)'],
                   ['vcs', 'Version control (git push / reset / clean)'],
                   ['deploy', 'Deploy (publish / deploy)'],
                   ['shell', 'Shell (destructive commands)'],

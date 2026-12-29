@@ -11,7 +11,7 @@
  *                         pulse directives, tool execution
  *   data.ts             — custom data tables, workspaces (incl. file write +
  *                         code execute), profile
- *   integrations.ts     — config-services, costs, crews,
+ *   integrations.ts     — config-services, costs,
  *                         local + remote providers, MCP, plugins,
  *                         settings, souls, voice
  *   common.ts           — `readBody` and `validateBody`
@@ -34,7 +34,6 @@ export {
   autonomyToolPermissionSchema,
   autonomyAssessSchema,
   autonomyApprovalRequestSchema,
-  sendAgentMessageSchema,
 } from './schemas/agent.js';
 
 export {
@@ -109,10 +108,6 @@ export {
   costEstimateSchema,
   costBudgetSchema,
   costRecordSchema,
-  crewDeploySchema,
-  crewMessageSchema,
-  crewDelegateSchema,
-  crewSyncSchema,
   createLocalProviderSchema,
   updateLocalProviderSchema,
   providerConfigSchema,
@@ -127,10 +122,8 @@ export {
   setAllowedDirsSchema,
   setToolGroupsSchema,
   createSoulSchema,
-  soulGoalSchema,
-  soulMissionSchema,
+  deploySoulSchema,
   soulToolsSchema,
-  soulCommandSchema,
   soulFeedbackSchema,
   synthesizeVoiceSchema,
   sendNotificationSchema,

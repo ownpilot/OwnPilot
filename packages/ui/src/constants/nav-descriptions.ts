@@ -24,7 +24,7 @@ export const NAV_DESCRIPTIONS: Record<string, string> = {
   '/goals': 'Set and track personal or project goals',
   '/triggers': 'Automate actions on events or schedules',
   '/workflows': 'Build and run multi-step automations',
-  '/autonomous': 'Scheduled profiles and team coordination',
+  '/autonomous': 'Profiles with an identity',
   '/claws': 'Unified autonomous agent runtime (single-shot, interval, continuous)',
   '/mission-control':
     'Single-pane operator view of every Claw — live state, escalations, plan activity',
@@ -40,12 +40,11 @@ export const NAV_DESCRIPTIONS: Record<string, string> = {
   '/plugins': 'Extend OwnPilot with community plugins',
 
   // System
-  '/agents': 'Agent runners, code sessions, profiles, teams, and activity',
+  '/agents': 'Agent runners, code sessions, profiles, and activity',
   '/agents/runners': 'Run and monitor autonomous tasks',
   '/agents/code': 'Start and manage external coding sessions',
   '/agents/profiles': 'Configure shared agent identities and behavior',
-  '/agents/profiles/scheduled': 'Configure schedules for autonomous profiles',
-  '/agents/teams': 'Coordinate agents on shared tasks',
+  '/agents/profiles/scheduled': 'Who your claws are and what they may do',
   '/agents/tasks': 'Run a one-off task and see its result',
   '/agents/activity': 'Inspect recent agent runs and events',
   '/agents/activity/metrics': 'Track agent runtime metrics',
@@ -54,7 +53,7 @@ export const NAV_DESCRIPTIONS: Record<string, string> = {
   '/custom-data': 'Define and query your custom data types',
   '/costs': 'Track AI usage costs and budgets',
   '/logs': 'View system and agent activity logs',
-  '/agent-observability': 'Live runtime dashboard — soul, crew, and claw activity',
+  '/agent-observability': 'Live runtime dashboard — claw and code activity',
   '/tunnel': 'Expose OwnPilot via Cloudflare or ngrok tunnel',
 
   // Settings

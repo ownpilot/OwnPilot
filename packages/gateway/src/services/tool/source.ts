@@ -281,7 +281,6 @@ export function initToolSourceMappings(tools: {
   triggerNames: string[];
   workflowNames: string[];
   extensionNames?: string[];
-  soulCommunicationNames?: string[];
 }) {
   addGatewayTools(tools.memoryNames, 'tools/memory-tools.ts', 'executeMemoryTool');
   addGatewayTools(tools.goalNames, 'tools/goal-tools.ts', 'executeGoalTool');
@@ -295,13 +294,6 @@ export function initToolSourceMappings(tools: {
   addGatewayTools(tools.workflowNames, 'tools/workflow-tools.ts', 'executeWorkflowTool');
   if (tools.extensionNames?.length) {
     addGatewayTools(tools.extensionNames, 'tools/extension-tools.ts', 'executeExtensionTool');
-  }
-  if (tools.soulCommunicationNames?.length) {
-    addGatewayTools(
-      tools.soulCommunicationNames,
-      'tools/soul-communication-tools.ts',
-      'executeSoulCommunicationTool'
-    );
   }
 }
 

@@ -8,7 +8,7 @@ import type { AgentSoul } from './souls';
 
 export interface ProfileDirectoryItem extends Agent {
   hasChatProfile: boolean;
-  scheduledProfile: AgentSoul | null;
+  identity: AgentSoul | null;
 }
 export interface ProfileDirectoryPage {
   items: ProfileDirectoryItem[];
@@ -20,7 +20,7 @@ export interface ProfileDirectoryPage {
 
 export const agentsApi = {
   listProfiles: (
-    params: { kind?: 'all' | 'chat' | 'scheduled'; search?: string; offset?: number } = {}
+    params: { kind?: 'all' | 'chat' | 'identity'; search?: string; offset?: number } = {}
   ) => apiClient.get<ProfileDirectoryPage>('/agents/profiles', { params }),
   list: async () => {
     const data = await apiClient.get<{ items: Agent[] }>('/agents');

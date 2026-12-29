@@ -59,6 +59,7 @@ import { initializeSettingsRepo, settingsRepo } from './db/repositories/settings
 import { initializeUISessionsRepo } from './db/repositories/ui-sessions.js';
 import { createWorkflowsRepository } from './db/repositories/workflows/index.js';
 import { seedConfigServices } from './db/seeds/config-services-seed.js';
+import { copyHeartbeats } from './db/seeds/copy-heartbeats.js';
 import { copyPlans } from './db/seeds/copy-plans.js';
 import { getDataDirectoryInfo, initializeDataDirectories } from './paths/index.js';
 import { autoMigrateIfNeeded } from './paths/migration.js';
@@ -326,6 +327,8 @@ async function startServices(optional: Optional): Promise<void> {
   setMemoryService(getMemoryService());
   setGoalService(getGoalService());
   setTriggerService(getTriggerService());
+  // The first call also registers it in core. The copy of the heartbeats and the triggers need it.
+  getClawService();
 
   // The extension scan ran before the trigger service existed.
   await optional('Extension trigger sync', async () => {
@@ -370,6 +373,9 @@ async function startAutomation(
   log: ILogService,
   channelsReady: Promise<unknown>
 ): Promise<void> {
+  // Before the triggers start: nothing runs those of the heartbeats any more.
+  await optional('Copying heartbeats into claws', () => copyHeartbeats(OWNER, channelsReady));
+
   await optional('Trigger engine', async () => {
     registerTriggerActionHandlers(startTriggerEngine({ userId: OWNER, ready: channelsReady }));
     const seeded = await initializeDefaultTriggers(OWNER);

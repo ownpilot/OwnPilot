@@ -249,7 +249,7 @@ export async function createConfiguredAgent(opts: CreateAgentOptions): Promise<A
     tools.setWorkspaceDir(opts.workspaceDir);
   }
 
-  // Provider failover for autonomous runs: a long-running claw/heartbeat
+  // Provider failover for autonomous runs: a long-running claw
   // shouldn't die on a transient primary outage. If a backup provider/model is
   // configured, wrap in a FallbackProvider (the fallback's defaultModel is
   // honored on failover). The compaction summarizer inherits failover too,
@@ -585,9 +585,9 @@ export async function executeAgentPipeline(
 
   // Pre-spend budget enforcement (BIZ-001): the chat HTTP route enforces the
   // operator's budget before dispatching an LLM call, but autonomous runners
-  // (Claw continuous/interval, Soul heartbeat, Subagent) went straight to
+  // (claws) went straight to
   // agent.chat() — a runaway loop could blow the daily/weekly/monthly budget.
-  // executeAgentPipeline is the shared chokepoint for all of them. Fail open on
+  // executeAgentPipeline is the chokepoint for them. Fail open on
   // any budget-subsystem error so a misconfiguration never wedges autonomous
   // execution; only an explicit "not allowed" decision blocks.
   if (provider && model && !provider.startsWith('cli-')) {

@@ -4,25 +4,21 @@
 
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router';
-import { Brain, Users, GitBranch, Heart, Puzzle, AlertCircle, Plus } from '../icons';
-import { soulsApi, crewsApi, workflowsApi, extensionsApi, heartbeatLogsApi } from '../../api';
+import { Brain, GitBranch, Puzzle, AlertCircle, Plus } from '../icons';
+import { soulsApi, workflowsApi, extensionsApi } from '../../api';
 import { Skeleton } from '../Skeleton';
 
 interface SystemStats {
   souls: number;
-  crews: number;
   workflows: number;
   extensions: number;
-  heartbeatLogs: number;
 }
 
 export function SystemStatsWidget() {
   const [stats, setStats] = useState<SystemStats>({
     souls: 0,
-    crews: 0,
     workflows: 0,
     extensions: 0,
-    heartbeatLogs: 0,
   });
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -31,11 +27,9 @@ export function SystemStatsWidget() {
     const fetchData = async () => {
       try {
         setError(null);
-        const [souls, crews, extensions, heartbeats] = await Promise.all([
+        const [souls, extensions] = await Promise.all([
           soulsApi.list().catch(() => ({ items: [], total: 0 })),
-          crewsApi.list().catch(() => ({ items: [], total: 0 })),
           extensionsApi.list().catch(() => []),
-          heartbeatLogsApi.list(1, 0).catch(() => ({ items: [], total: 0 })),
         ]);
 
         // Get workflow count from recent logs
@@ -50,10 +44,8 @@ export function SystemStatsWidget() {
 
         setStats({
           souls: souls.total,
-          crews: crews.total,
           workflows: workflowCount,
           extensions: extensions.length,
-          heartbeatLogs: heartbeats.total,
         });
       } catch {
         setError('Failed to load system stats');
@@ -67,22 +59,13 @@ export function SystemStatsWidget() {
 
   const statItems = [
     {
-      label: 'Souls',
+      label: 'Identities',
       value: stats.souls,
       icon: Brain,
-      link: '/autonomous',
-      createLink: '/autonomous?new=1',
+      link: '/agents/profiles/scheduled',
+      createLink: '/agents/profiles?create=scheduled',
       color: 'text-primary',
       bgColor: 'bg-primary/10',
-    },
-    {
-      label: 'Crews',
-      value: stats.crews,
-      icon: Users,
-      link: '/autonomous?tab=crews',
-      createLink: '/autonomous?new=crew',
-      color: 'text-green-500',
-      bgColor: 'bg-green-500/10',
     },
     {
       label: 'Workflows',
@@ -102,20 +85,12 @@ export function SystemStatsWidget() {
       color: 'text-amber-500',
       bgColor: 'bg-amber-500/10',
     },
-    {
-      label: 'Heartbeats',
-      value: stats.heartbeatLogs,
-      icon: Heart,
-      link: '/autonomous?tab=logs',
-      color: 'text-red-500',
-      bgColor: 'bg-red-500/10',
-    },
   ];
 
   if (isLoading) {
     return (
-      <div className="grid gap-3 grid-cols-2 md:grid-cols-4 lg:grid-cols-6">
-        {[1, 2, 3, 4, 5, 6].map((i) => (
+      <div className="grid gap-3 grid-cols-3">
+        {[1, 2, 3].map((i) => (
           <Skeleton key={i} className="h-20" />
         ))}
       </div>
@@ -139,7 +114,7 @@ export function SystemStatsWidget() {
 
   return (
     <>
-      <div className="grid gap-3 grid-cols-2 md:grid-cols-4 lg:grid-cols-6">
+      <div className="grid gap-3 grid-cols-3">
         {statItems.map((stat) => (
           <Link
             key={stat.label}
@@ -171,18 +146,11 @@ export function SystemStatsWidget() {
           Quick create:
         </span>
         <Link
-          to="/autonomous?new=1"
+          to="/agents/profiles?create=scheduled"
           className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium bg-primary/10 text-primary rounded-lg hover:bg-primary/20 transition-colors"
         >
           <Plus className="w-3 h-3" />
-          Soul
-        </Link>
-        <Link
-          to="/autonomous?new=crew"
-          className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium bg-green-500/10 text-green-600 dark:text-green-400 rounded-lg hover:bg-green-500/20 transition-colors"
-        >
-          <Plus className="w-3 h-3" />
-          Crew
+          Profile
         </Link>
         <Link
           to="/workflows/new"

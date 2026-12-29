@@ -295,13 +295,6 @@ export const PULSE_QUIET_HOURS_END = 7;
 export const PULSE_LOG_RETENTION_DAYS = 30;
 
 // ============================================================================
-// Heartbeat Engine (Pulse)
-// ============================================================================
-
-/** Default TTL for crew context cache per heartbeat cycle (ms) */
-export const HEARTBEAT_CREW_CONTEXT_CACHE_TTL_MS = 30_000;
-
-// ============================================================================
 // HTTP / Security
 // ============================================================================
 

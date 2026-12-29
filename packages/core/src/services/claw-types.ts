@@ -107,7 +107,7 @@ export type AutonomyDisposition = 'ask' | 'block' | 'allow';
  */
 export type ActionCategory =
   | 'filesystem' // deleting / moving / renaming files
-  | 'communication' // email, channel messages, crew broadcasts (outbound, hard to recall)
+  | 'communication' // email, channel messages (outbound, hard to recall)
   | 'vcs' // git push / reset / clean
   | 'deploy' // publish / deploy
   | 'shell'; // arbitrary command execution matching a destructive signature

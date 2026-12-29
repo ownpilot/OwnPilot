@@ -149,11 +149,6 @@ export { createPluginSecurityMiddleware } from './middleware/plugin-security.js'
 // Memory
 export { ConversationMemory, createMemory } from './memory.js';
 
-// Per-call execution context (AsyncLocalStorage) — lets callers thread
-// transient fields (currently workspaceDir) through ToolRegistry.executeToolCall
-// without mutating the shared registry.
-export { runInExecContext, getExecContext, type ExecContext } from './exec-context.js';
-
 // Prompt Composer (Dynamic System Prompts)
 export {
   PromptComposer,
@@ -271,19 +266,17 @@ export {
   isRetryableError,
 } from './retry.js';
 
-// Soul System (persistent identity, heartbeat, crews, communication)
-export {
-  buildSoulPrompt,
-  estimateSoulTokens,
-  AgentCommunicationBus,
-  BudgetTracker,
-  HeartbeatRunner,
-  HeartbeatCircuitBreaker,
-  HeartbeatMetricsCollector,
-  BudgetForecaster,
-  SoulEvolutionEngine,
-  getCrewTemplate,
-  listCrewTemplates,
+// Identities of agents
+export { buildSoulPrompt } from './soul/index.js';
+export type {
+  AgentSoul,
+  SoulIdentity,
+  SoulVoice,
+  SoulPurpose,
+  SoulAutonomy,
+  SoulEvolution,
+  SoulFeedback,
+  SoulVersion,
 } from './soul/index.js';
 
 // Claw Agent (autonomous runtime monitoring)
@@ -294,59 +287,6 @@ export type {
   ClawMetrics,
   ClawCycleSummary,
 } from './claw/index.js';
-
-// Soul Communication Tools (tool definitions for agent-to-agent messaging)
-export {
-  SOUL_COMMUNICATION_TOOLS,
-  SOUL_COMMUNICATION_TOOL_NAMES,
-} from './tools/soul-communication-tools.js';
-
-export type {
-  AgentSoul,
-  SoulIdentity,
-  SoulVoice,
-  SoulPurpose,
-  SoulAutonomy,
-  SoulHeartbeat,
-  QuietHours,
-  HeartbeatTask,
-  HeartbeatOutput,
-  SoulRelationships,
-  SoulEvolution,
-  SoulFeedback,
-  SoulBootSequence,
-  HeartbeatResult,
-  HeartbeatTaskResult,
-  HeartbeatToolCallRecord,
-  AgentCrew,
-  CrewCoordinationPattern,
-  CrewStatus,
-  CrewMember,
-  SoulVersion,
-  AgentMessageType,
-  MessagePriority,
-  MessageStatus,
-  AgentMessage,
-  AgentAttachment,
-  MessageQueryOptions,
-  IAgentCommunicationBus,
-  SoulMemoryRef,
-  IAgentMessageRepository,
-  ICommunicationEventBus,
-  IBudgetDatabase,
-  IHeartbeatAgentEngine,
-  IHeartbeatEventBus,
-  ISoulRepository,
-  IHeartbeatLogRepository,
-  HeartbeatLogEntry,
-  IReflectionEngine,
-  CrewTemplate,
-  AgentSoulTemplate,
-} from './soul/index.js';
-export type { CrewMemberInfo, CrewContextInfo } from './soul/index.js';
-
-// Crew Orchestrator helpers (values — not types)
-export { buildCrewContextSection, COORDINATION_GUIDANCE } from './soul/index.js';
 
 // Debug logging for AI interactions
 export {

@@ -169,25 +169,30 @@ export class ClawRunner {
     const startTime = Date.now();
     const cycleNumber = session.cyclesCompleted + 1;
 
-    const { provider, model, fallbackProvider, fallbackModel } = await this.runtime.llm.pick({
-      explicitProvider: this.config.provider,
-      explicitModel: this.config.model,
-      process: 'pulse',
-    });
-
-    log.info(`[${this.config.id}] Starting cycle ${cycleNumber}`, {
-      dbProvider: this.config.provider ?? '(none)',
-      dbModel: this.config.model ?? '(none)',
-      resolvedProvider: provider,
-      resolvedModel: model,
-    });
-
     // Closed when this cycle returns: tool calls from a chat that outlived its
     // cycle (timeout / stop / steer) are refused by the guardrail.
     const cycleState = { ended: false };
 
     try {
       await this.loadSoul();
+      // Its own model, or that of its identity, or the one that is set for such work.
+      const own = this.config.provider || this.config.model ? undefined : this.soul?.provider;
+      const picked = await this.runtime.llm.pick({
+        explicitProvider: this.config.provider ?? own?.providerId,
+        explicitModel: this.config.model ?? own?.modelId,
+        process: 'pulse',
+      });
+      const { provider, model } = picked;
+      const fallbackProvider = own?.fallbackProviderId ?? picked.fallbackProvider;
+      const fallbackModel = own?.fallbackProviderId ? own.fallbackModelId : picked.fallbackModel;
+
+      log.info(`[${this.config.id}] Starting cycle ${cycleNumber}`, {
+        dbProvider: this.config.provider ?? '(none)',
+        dbModel: this.config.model ?? '(none)',
+        resolvedProvider: provider,
+        resolvedModel: model,
+      });
+
       // Reuse cached agent if provider/model unchanged, otherwise create and cache
       if (!this.agent || this.cachedProvider !== provider || this.cachedModel !== model) {
         const newAgent = await this.createAgent(provider, model, fallbackProvider, fallbackModel);
@@ -380,7 +385,7 @@ export class ClawRunner {
 
   private buildSoulSection(): string {
     if (!this.soul) return '';
-    return `${buildSoulPrompt(this.soul, [], 0)}
+    return `${buildSoulPrompt(this.soul)}
 
 That is who you are. What you have to do now is the mission below. Stay in character, but the constraints of the mission and the autonomy policy come first.
 `;

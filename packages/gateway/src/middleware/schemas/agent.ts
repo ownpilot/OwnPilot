@@ -7,7 +7,6 @@
  *  - autonomy policy + caps  (autonomyConfig/Level/Budget, pulseSettings)
  *  - autonomy decision flow  (autonomyDecision, approve/reject, assess,
  *                             approvalRequest, toolPermission)
- *  - inter-agent messaging   (sendAgentMessage)
  */
 
 import { z } from 'zod';
@@ -135,37 +134,4 @@ export const autonomyApprovalRequestSchema = z.object({
   description: z.string().min(1).max(5000),
   params: z.record(z.string(), z.unknown()).optional(),
   context: z.record(z.string(), z.unknown()).optional(),
-});
-
-// ─── Agent Messages ──────────────────────────────────────────────
-
-const agentAttachmentSchema = z.object({
-  type: z.enum(['note', 'task', 'memory', 'data', 'artifact']),
-  id: z.string().min(1).max(200),
-  title: z.string().max(500).optional(),
-});
-
-export const sendAgentMessageSchema = z.object({
-  to: z.string().min(1).max(200),
-  content: z.string().min(1).max(50000),
-  from: z.string().max(200).optional(),
-  type: z
-    .enum([
-      'task_delegation',
-      'task_result',
-      'status_update',
-      'question',
-      'feedback',
-      'alert',
-      'coordination',
-      'knowledge_share',
-    ])
-    .optional(),
-  subject: z.string().max(500).optional(),
-  attachments: z.array(agentAttachmentSchema).max(20).optional(),
-  priority: z.enum(['low', 'normal', 'high', 'urgent']).optional(),
-  threadId: z.string().max(200).optional(),
-  requiresResponse: z.boolean().optional(),
-  deadline: z.string().max(100).optional(),
-  crewId: z.string().max(200).optional(),
 });

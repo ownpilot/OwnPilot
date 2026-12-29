@@ -16,8 +16,8 @@ export interface ProposedAgentConfig {
   mission: string;
   tools?: string[];
   skills?: string[];
-  heartbeatInterval?: string;
-  heartbeatEnabled?: boolean;
+  schedule?: string;
+  scheduled?: boolean;
   autonomyLevel?: number;
   provider?: string;
   model?: string;
@@ -32,8 +32,8 @@ interface Props {
 
 export function AgentPreviewCard({ config, onConfirm, confirmLabel, isCreating }: Props) {
   const schedule =
-    config.heartbeatEnabled !== false && config.heartbeatInterval
-      ? cronToHuman(config.heartbeatInterval)
+    config.scheduled !== false && config.schedule
+      ? cronToHuman(config.schedule)
       : 'Schedule disabled';
 
   return (
@@ -69,8 +69,8 @@ export function AgentPreviewCard({ config, onConfirm, confirmLabel, isCreating }
         )}
         {config.autonomyLevel != null && <span>Autonomy: {config.autonomyLevel}/4</span>}
         <span>
-          Spending limit: ${PROFILE_BUDGET.maxCostPerCycle.toFixed(2)}/cycle · $
-          {PROFILE_BUDGET.maxCostPerDay.toFixed(2)}/day
+          Spending limit: ${PROFILE_BUDGET.dailyBudgetUsd}/day · ${PROFILE_BUDGET.monthlyBudgetUsd}
+          /month
         </span>
         {(config.provider || config.model) && (
           <span className="flex items-center gap-1">

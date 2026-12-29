@@ -5,7 +5,11 @@ describe('agent workspace compatibility', () => {
   it.each([
     ['/claws', '?claw=existing', '/agents/runners?claw=existing#history'],
     ['/coding-agents', '?session=old', '/agents/code?session=old#history'],
-    ['/autonomous', '?tab=messages&agentId=old', '/agents/teams?tab=messages&agentId=old#history'],
+    [
+      '/autonomous',
+      '?tab=messages&agentId=old',
+      '/agents/profiles/scheduled?tab=messages&agentId=old#history',
+    ],
     ['/autonomous', '?tab=home', '/agents/profiles/scheduled?tab=home#history'],
     ['/autonomous', '?tab=plans', '/workflows?tab=plans#history'],
     ['/autonomous/agent/existing', '', '/agents/profiles/existing#history'],

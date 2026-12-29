@@ -13,14 +13,16 @@ const mocks = vi.hoisted(() => ({
   update: vi.fn(),
   chatUpdate: vi.fn(),
   chatGet: vi.fn(),
+  remove: vi.fn(),
+  claws: [] as object[],
   success: vi.fn(),
   error: vi.fn(),
 }));
 vi.mock('../../api/endpoints/souls', () => ({
-  soulsApi: { get: mocks.get, update: mocks.update },
-  heartbeatLogsApi: { getStats: async () => null, listByAgent: async () => [] },
-  agentMessagesApi: { listByAgent: async () => [] },
-  crewsApi: { list: async () => ({ items: [] }) },
+  soulsApi: { get: mocks.get, update: mocks.update, delete: mocks.remove },
+}));
+vi.mock('../../api/endpoints/claws', () => ({
+  clawsApi: { list: async () => ({ claws: mocks.claws }) },
 }));
 vi.mock('../../api/endpoints/agents', () => ({
   agentsApi: { get: mocks.chatGet, update: mocks.chatUpdate },
@@ -39,7 +41,9 @@ vi.mock('../../api/endpoints/providers', () => ({
 vi.mock('../../components/ToastProvider', () => ({
   useToast: () => ({ success: mocks.success, error: mocks.error, warning: vi.fn() }),
 }));
-vi.mock('../../components/ConfirmDialog', () => ({ useDialog: () => ({ confirm: vi.fn() }) }));
+vi.mock('../../components/ConfirmDialog', () => ({
+  useDialog: () => ({ confirm: async () => true }),
+}));
 vi.mock('../../components/icons', async () => {
   const { createIconStubs } = await import('../../test-harness');
   return createIconStubs();
@@ -62,30 +66,14 @@ const fixture: AgentSoul = {
     allowedActions: [],
     blockedActions: [],
     requiresApproval: [],
-    maxCostPerCycle: 1,
-    maxCostPerDay: 5,
-    maxCostPerMonth: 100,
-    pauseOnConsecutiveErrors: 5,
-    pauseOnBudgetExceeded: true,
-    notifyUserOnPause: true,
   },
-  heartbeat: {
-    enabled: false,
-    interval: '0 9 * * *',
-    checklist: [],
-    selfHealingEnabled: false,
-    maxDurationMs: 120000,
-  },
-  relationships: { delegates: [], peers: [], channels: [] },
   evolution: {
     version: 1,
-    evolutionMode: 'supervised',
     coreTraits: [],
     mutableTraits: [],
     learnings: [],
     feedbackLog: [],
   },
-  bootSequence: { onStart: [], onHeartbeat: [], onMessage: [] },
   provider: {
     providerId: 'primary',
     modelId: 'model',
@@ -125,27 +113,14 @@ function button(container: HTMLElement, text: string) {
   expect(target, text).toBeTruthy();
   return target!;
 }
-function overview(
-  stats: {
-    totalCycles: number;
-    totalCost: number;
-    avgDurationMs: number;
-    failureRate: number;
-  } | null = null
-) {
+function overview() {
   const refreshed = vi.fn();
   return {
     refreshed,
     container: render(
-      <OverviewTab
-        agentId="profile-1"
-        soul={saved}
-        agentData={chat}
-        stats={stats}
-        heartbeats={[]}
-        messages={[]}
-        onUpdate={refreshed}
-      />
+      <MemoryRouter>
+        <OverviewTab soul={saved} agentData={chat} claws={[]} onUpdate={refreshed} />
+      </MemoryRouter>
     ),
   };
 }
@@ -182,20 +157,18 @@ describe('Profile configuration UI', () => {
     });
     expect(refreshed).toHaveBeenCalledTimes(1);
   });
-  it('keeps missing cost statistics unknown instead of showing a measured zero', async () => {
-    const { container } = overview();
+  it('lists the claws with this identity, and says why it cannot be removed', async () => {
+    mocks.claws = [
+      { id: 'c1', name: 'Morning report', soulId: 'soul-1', session: { state: 'waiting' } },
+      { id: 'c2', name: 'Somebody else', soulId: 'soul-2' },
+    ];
+    mocks.remove.mockRejectedValue(new Error('Claws use this identity: "Morning report".'));
+    const container = profile();
     await flushAsyncUpdates();
-    expect(container.textContent).not.toContain('$0.00');
-  });
-  it('preserves a measured zero cost when statistics are available', async () => {
-    const { container } = overview({
-      totalCycles: 0,
-      totalCost: 0,
-      avgDurationMs: 0,
-      failureRate: 0,
-    });
-    await flushAsyncUpdates();
-    expect(container.textContent).toContain('$0.00');
+    expect(container.textContent).toContain('Morning report');
+    expect(container.textContent).not.toContain('Somebody else');
+    await act(async () => button(container, 'Remove identity').click());
+    expect(mocks.error).toHaveBeenCalledWith('Claws use this identity: "Morning report".');
   });
   it('refreshes the profile header after an identity edit is saved', async () => {
     const container = profile();

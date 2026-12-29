@@ -32,9 +32,6 @@ import {
   agentRoutes,
   chatRoutes,
   soulRoutes,
-  crewRoutes,
-  agentMessageRoutes,
-  heartbeatLogRoutes,
   agentCommandCenterRoutes,
   debugRoutes,
   auditRoutes,
@@ -117,11 +114,8 @@ export function registerV2Routes(app: Hono): void {
   app.route('/api/v2/agents', agentRoutes);
   app.route('/api/v2/chat', chatRoutes);
 
-  // Souls & Crews
+  // Souls
   app.route('/api/v2/souls', soulRoutes);
-  app.route('/api/v2/crews', crewRoutes);
-  app.route('/api/v2/agent-messages', agentMessageRoutes);
-  app.route('/api/v2/heartbeat-logs', heartbeatLogRoutes);
 
   // Agent Command Center
   app.route('/api/v2/agent-command', agentCommandCenterRoutes);
