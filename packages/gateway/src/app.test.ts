@@ -318,7 +318,7 @@ describe('createApp', () => {
           .status;
       expect(await post('/api/v1/agents', 2)).toBe(413);
       expect(await post('/api/v1/chat/other', 2)).toBe(413);
-      for (const path of ['chat', 'voice/transcribe', 'extensions/upload', 'database/import']) {
+      for (const path of ['chat', 'voice/transcribe', 'extensions/upload', 'db/import']) {
         expect(await post(`/api/v1/${path}`, 2)).not.toBe(413);
       }
       expect(await post('/api/v1/chat', 31)).toBe(413);

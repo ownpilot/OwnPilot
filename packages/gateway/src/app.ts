@@ -55,7 +55,7 @@ const UI_DIST_PATH = resolve(__appDirname, '../../ui/dist');
 const UI_AVAILABLE = existsSync(resolve(UI_DIST_PATH, 'index.html'));
 /** Chat with attachments, a voice recording, an extension or an import. */
 const TAKES_FILES =
-  /^\/api\/v\d+\/(?:chat|voice\/transcribe|extensions\/upload|database\/import(?:\/.*)?)\/?$/;
+  /^\/api\/v\d+\/(?:chat|voice\/transcribe|extensions\/upload|db\/import(?:\/.*)?)\/?$/;
 const INDEX_HTML = UI_AVAILABLE ? readFileSync(resolve(UI_DIST_PATH, 'index.html'), 'utf-8') : '';
 
 /**

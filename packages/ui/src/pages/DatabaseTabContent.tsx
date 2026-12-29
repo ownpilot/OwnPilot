@@ -10,6 +10,7 @@ import {
   XCircle,
   AlertCircle,
 } from '../components/icons';
+import { useToast } from '../components/ToastProvider';
 import { systemApi } from '../api';
 import type { DatabaseStatus, BackupInfo, DatabaseStats } from '../api';
 import { safeDownloadHref } from '../utils/safe-url';
@@ -62,6 +63,7 @@ export function DatabaseTabContent({
   onCsvImportTableChange,
   onCsvImport,
 }: DatabaseTabContentProps) {
+  const toast = useToast();
   return (
     <div className="flex-1 overflow-y-auto p-6">
       <div className="max-w-4xl mx-auto space-y-6">
@@ -383,11 +385,12 @@ export function DatabaseTabContent({
               <div className="p-4 bg-bg-tertiary dark:bg-dark-bg-tertiary rounded-lg space-y-4">
                 <div>
                   <p className="font-medium text-text-primary dark:text-dark-text-primary">
-                    Full JSON Export
+                    JSON Export
                   </p>
                   <p className="text-sm text-text-muted dark:text-dark-text-muted mt-1">
-                    Export all database tables as JSON (includes agents, conversations, settings,
-                    and more)
+                    Your data as one JSON file: conversations, notes, tasks, workflows, settings and
+                    more. Keys, permissions, channel pairings and running work are left out, and the
+                    file names them. A database backup has everything.
                   </p>
                 </div>
                 <div className="flex gap-2">
@@ -404,8 +407,8 @@ export function DatabaseTabContent({
                         a.download = `ownpilot-export-${new Date().toISOString().split('T')[0]}.json`;
                         a.click();
                         URL.revokeObjectURL(url);
-                      } catch {
-                        // handled by caller
+                      } catch (err) {
+                        toast.error(err instanceof Error ? err.message : 'Export failed');
                       }
                     }}
                     disabled={dbOperationRunning}
@@ -438,9 +441,16 @@ export function DatabaseTabContent({
                             { truncate: false },
                             adminKey || undefined
                           );
+                          toast.success('Import started');
                           onLoadSystemStatus();
-                        } catch {
-                          // handled by caller
+                        } catch (err) {
+                          toast.error(
+                            err instanceof SyntaxError
+                              ? 'This file is not JSON'
+                              : err instanceof Error
+                                ? err.message
+                                : 'Import failed'
+                          );
                         }
                         e.target.value = '';
                       }}

@@ -14,6 +14,9 @@ import { cleanup, flushAsyncUpdates, hasText, render } from '../test-harness';
 import { DatabaseTabContent } from './DatabaseTabContent';
 
 const mockImportJson = vi.fn();
+const toast = { success: vi.fn(), error: vi.fn() };
+
+vi.mock('../components/ToastProvider', () => ({ useToast: () => toast }));
 
 vi.mock('../api', async (importOriginal) => {
   const orig = await importOriginal<Record<string, unknown>>();
@@ -85,6 +88,11 @@ describe('DatabaseTabContent', () => {
     expect(hasText(container, 'Import JSON')).toBe(true);
   });
 
+  it('says that an export is not a complete backup', () => {
+    const container = mount();
+    expect(hasText(container, 'Keys, permissions, channel pairings')).toBe(true);
+  });
+
   it('hides the import controls while disconnected', () => {
     const container = mount(false);
     expect(container.querySelector('#json-import')).toBeNull();
@@ -105,6 +113,7 @@ describe('DatabaseTabContent', () => {
 
     expect(mockImportJson).toHaveBeenCalledWith(exportFile, { truncate: false }, undefined);
     expect(onLoadSystemStatus).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith('400');
   });
 
   it('does not call the API for a file that is not JSON', async () => {
@@ -112,5 +121,6 @@ describe('DatabaseTabContent', () => {
     await chooseJson(container, 'not json');
 
     expect(mockImportJson).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith('This file is not JSON');
   });
 });

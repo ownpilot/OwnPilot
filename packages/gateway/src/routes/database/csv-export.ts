@@ -3,7 +3,7 @@
  *
  * GET /database/export/csv/:table  - Export single table as CSV
  * GET /database/export/csv       - Export all user-facing tables
- * POST /database/import/csv/:table - Import CSV data
+ * POST /db/import/csv/:table - Import CSV data
  */
 
 import { Hono } from 'hono';

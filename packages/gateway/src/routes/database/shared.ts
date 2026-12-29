@@ -10,7 +10,10 @@ import { join } from 'path';
 import { getDataPaths } from '../../paths/index.js';
 import type { DatabaseAdapter } from '../../db/adapters/types.js';
 
-// Tables to export (in dependency order) — also serves as whitelist for SQL operations
+/**
+ * The tables of an export, also the whitelist of every SQL operation here. A table comes after
+ * the ones that it refers to, because an import goes through them in this order.
+ */
 export const EXPORT_TABLES = [
   'settings',
   'agents',
@@ -20,12 +23,16 @@ export const EXPORT_TABLES = [
   'channels',
   'channel_messages',
   'costs',
+  'usage_records',
   'bookmarks',
   'notes',
+  'projects',
   'tasks',
+  'reminders',
   'calendar_events',
   'contacts',
   'captures',
+  'expenses',
   'pomodoro_settings',
   'pomodoro_sessions',
   'pomodoro_daily_stats',
@@ -39,8 +46,10 @@ export const EXPORT_TABLES = [
   'plans',
   'plan_steps',
   'plan_history',
+  'workflows',
+  'workflow_versions',
+  'workflow_data_store',
   'oauth_integrations',
-  'media_provider_settings',
   'user_workspaces',
   'user_containers',
   'code_executions',
@@ -52,38 +61,74 @@ export const EXPORT_TABLES = [
   'custom_tools',
   'custom_table_schemas',
   'custom_data_records',
-  // Agent/Soul system
   'agent_souls',
   'agent_soul_versions',
-  // Browser automation
   'browser_workflows',
-  // Artifacts
   'artifacts',
-  // Crew/Orchestration
+  'artifact_versions',
   'agent_crews',
   'agent_crew_members',
   'crew_shared_memory',
   'crew_task_queue',
-  // Claws
   'claws',
   'claw_sessions',
   'claw_history',
   'claw_audit_log',
-  // Extensions & Plugins
+  'autonomy_log',
   'user_extensions',
+  'user_extension_removals',
+  'skill_usage',
   'plugins',
-  // Providers
   'local_providers',
   'local_models',
-  // Edge
+  'cli_providers',
+  'coding_agent_results',
+  'coding_agent_skill_attachments',
+  'coding_agent_subscriptions',
   'edge_devices',
-  // SECURITY (EXPOSE-002): `system_settings` is intentionally NOT exportable.
-  // It holds only regenerable runtime secrets (gateway API keys, JWT secret,
-  // channel pairing/ownership keys) — never user data — so dumping it into a
-  // portable, unencrypted backup/CSV leaked auth secrets to anyone with the
-  // export. Removing it from this allowlist blocks export, CSV download, and
-  // import of the table. Secrets are recreated by the gateway on next start.
 ];
+
+const REMOVED_PART = 'It belongs to a part that OwnPilot no longer has.';
+const SECRETS = 'It holds keys and passwords. Enter them again after an import.';
+const RULES = 'It holds what is allowed on this installation. An import must not change that.';
+const PAIRING = 'It says who may write over a channel. Connect the channel again after an import.';
+const RUNNING = 'It holds running work, which another installation would start a second time.';
+const REBUILT = 'OwnPilot fills it again by itself.';
+
+/**
+ * The tables that an export leaves out, with the reason. The file names them, so that nobody
+ * takes it for a complete backup. A new table goes here or into EXPORT_TABLES (export-tables.test.ts).
+ */
+export const NOT_EXPORTED: Record<string, string> = {
+  system_settings: SECRETS,
+  config_entries: SECRETS,
+  mcp_servers: SECRETS,
+  ui_sessions: SECRETS,
+  execution_permissions: RULES,
+  cli_tool_policies: RULES,
+  coding_agent_permissions: RULES,
+  channel_users: PAIRING,
+  channel_sessions: PAIRING,
+  channel_verification_tokens: PAIRING,
+  dm_pairing_requests: PAIRING,
+  jobs: RUNNING,
+  job_history: RUNNING,
+  workflow_logs: RUNNING,
+  workflow_approvals: RUNNING,
+  idempotency_keys: RUNNING,
+  channel_assets: 'It lists files that channels sent, which are deleted after a time.',
+  config_services: REBUILT,
+  embedding_cache: REBUILT,
+  provider_metrics: REBUILT,
+  agent_messages: REMOVED_PART,
+  canvas_elements: REMOVED_PART,
+  channel_bridges: REMOVED_PART,
+  edge_commands: REMOVED_PART,
+  edge_telemetry: REMOVED_PART,
+  heartbeats: REMOVED_PART,
+  heartbeat_log: REMOVED_PART,
+  orchestration_runs: REMOVED_PART,
+};
 
 // --- SQL Injection Protection ---
 const SAFE_IDENTIFIER_REGEX = /^[a-z_][a-z0-9_]*$/;
@@ -139,6 +184,9 @@ const PER_USER_TABLES = new Set<string>([
   'calendar_events',
   'contacts',
   'captures',
+  'projects',
+  'reminders',
+  'expenses',
   // pomodoro / habits
   'pomodoro_settings',
   'pomodoro_sessions',
@@ -163,17 +211,22 @@ const PER_USER_TABLES = new Set<string>([
   // custom data
   'custom_data',
   'custom_tools',
-  // CSV-exportable (not in EXPORT_TABLES, but GET /export/csv/:table scopes
-  // through getUserFilter — without this entry it fell through to 'system')
-  'expenses',
-  // browser
+  // workflows
+  'workflows',
   'browser_workflows',
   // artifacts
   'artifacts',
-  // claws
+  // autonomy
   'claws',
+  'autonomy_log',
   // extensions
   'user_extensions',
+  'user_extension_removals',
+  // coding agents
+  'cli_providers',
+  'coding_agent_results',
+  'coding_agent_skill_attachments',
+  'coding_agent_subscriptions',
   // providers / edge
   'local_providers',
   'local_models',
@@ -191,6 +244,8 @@ const CHILD_TABLES: Record<string, { parent: string; fkColumn: string }> = {
   goal_steps: { parent: 'goals', fkColumn: 'goal_id' },
   plan_steps: { parent: 'plans', fkColumn: 'plan_id' },
   plan_history: { parent: 'plans', fkColumn: 'plan_id' },
+  workflow_versions: { parent: 'workflows', fkColumn: 'workflow_id' },
+  artifact_versions: { parent: 'artifacts', fkColumn: 'artifact_id' },
   // crew_* are system-wide in the current schema (agent_crews has no
   // user_id), so they are NOT child tables here — they fall through to
   // the system scope. See plan/follow-up note in the docstring.

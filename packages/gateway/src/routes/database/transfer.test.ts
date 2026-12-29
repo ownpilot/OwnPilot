@@ -147,6 +147,11 @@ describe('Transfer Routes', () => {
       expect(json.exportedAt).toBeDefined();
     });
 
+    it('names the tables that it leaves out', async () => {
+      const body = await (await app.request('/db/export')).json();
+      expect(body.notExported.config_entries).toContain('Enter them again');
+    });
+
     it('includes version info, tableCount and totalRows in response', async () => {
       mockAdapter.queryOne
         .mockResolvedValueOnce({ exists: true })
@@ -603,6 +608,46 @@ describe('Transfer Routes', () => {
       expect(first!.params).toEqual(['n1', 'a', '["x","y"]', '{"k":[1]}']);
       // [] must stay an array (pg would bind it as the ARRAY literal '{}' → JSON object)
       expect(second!.params).toEqual(['n2', 'b', '[]', null]);
+    });
+
+    it('imports a row that comes before the one it refers to', async () => {
+      mockColumnInfo({ id: 'text', parent_id: 'text' }, ['id']);
+      const stored = new Set<unknown>();
+      mockAdapter.execute.mockImplementation((async (_sql: string, [id, parent]: unknown[]) => {
+        if (parent && !stored.has(parent)) throw new Error('violates foreign key constraint');
+        stored.add(id);
+        return { changes: 1 };
+      }) as never);
+      await importAndWait({
+        data: {
+          tables: {
+            tasks: [
+              { id: 'c', parent_id: 'b' },
+              { id: 'b', parent_id: 'a' },
+              { id: 'a', parent_id: null },
+              { id: 'x', parent_id: 'gone' },
+            ],
+          },
+        },
+      });
+      expect([...stored]).toEqual(['a', 'b', 'c']);
+      expect(mockOperationStatus.output).toContain('  tasks: 3 imported, 1 errors');
+      expect(mockOperationStatus.lastResult).toBe('failure');
+    });
+
+    it('empties only the tables of the file, the ones that refer to others first', async () => {
+      mockColumnInfo({ id: 'text' }, ['id']);
+      mockAdapter.execute.mockResolvedValue({ changes: 1 } as never);
+      await importAndWait({
+        data: { tables: { conversations: [{ id: 'c' }], users: [{ id: 'u' }] } },
+        options: { truncate: true },
+      });
+      expect(executed().map(({ sql }) => sql.split(' (')[0])).toEqual([
+        'DELETE FROM "conversations"',
+        'DELETE FROM "users"',
+        'INSERT INTO "users"',
+        'INSERT INTO "conversations"',
+      ]);
     });
 
     it('scopes per-user export tables to LOCAL_OWNER_ID, not the api-key principal (F783)', async () => {
