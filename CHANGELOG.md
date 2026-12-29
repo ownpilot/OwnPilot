@@ -86,6 +86,7 @@ These did what claws, workflows and triggers do as well:
 
 ### Fixed
 
+- Live updates no longer stop when you open or reload the web interface more than ten times in a minute. The limit against guessed keys counted every connection, and with Docker or a proxy all your tabs and devices share it. It counts only refused logins now.
 - The files of a claw can be created, edited and put into folders in the web interface, and HTML, CSS and JavaScript files open. Its Chat tab shows the conversation. All of that ended in an error or stayed empty.
 - On a phone, a restored version of a workflow is shown in the editor. Before, the next save brought the newer version back.
 - Files of a workspace can be downloaded one by one, and its folders have the right path above the list.

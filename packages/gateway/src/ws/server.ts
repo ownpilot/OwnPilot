@@ -37,6 +37,8 @@ import { getLog } from '../services/log.js';
 
 const log = getLog('WebSocket');
 
+// Only failed logins may use up this budget (see `recordSuccess` below): behind a
+// proxy or in Docker, all tabs of the owner come from one address.
 const wsLoginThrottle = createLoginThrottle({
   maxAttempts: 10,
   windowMs: 60_000,
@@ -407,6 +409,8 @@ export class WSGateway {
           return;
         }
 
+        wsLoginThrottle.recordSuccess(clientIp);
+
         // Both accept-path gates (login throttle + auth) have now passed for
         // this request. Mark it so handleConnection — re-entered below via the
         // 'connection' emit carrying this same object — does not run them a
@@ -530,6 +534,7 @@ export class WSGateway {
         socket.close(1008, 'Authentication required');
         return;
       }
+      wsLoginThrottle.recordSuccess(clientIp);
     }
 
     // Create session
