@@ -20,8 +20,8 @@ permissions:
   contents: read
 
 jobs:
-  panel-smoke:
-    name: Panel smoke (Node 26 / PostgreSQL 18)
+  browser-tests:
+    name: Browser tests (Node 26 / PostgreSQL 18)
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -51,7 +51,7 @@ jobs:
           HOST: 127.0.0.1
           PORT: '8080'
           NODE_ENV: development
-          OWNPILOT_DATA_DIR: ${{ runner.temp }}/ownpilot-panel-data
+          OWNPILOT_DATA_DIR: ${{ runner.temp }}/ownpilot-browser-data
       - name: Wait for database and API readiness
         run: |
           for attempt in $(seq 1 30); do
@@ -64,15 +64,15 @@ jobs:
           exit 1
       - name: Install browser
         run: pnpm --filter @ownpilot/ui exec playwright install chromium --with-deps
-      - name: Verify desktop and mobile panel
-        run: pnpm --filter @ownpilot/ui exec playwright test --project=panel-smoke
+      - name: Test the web interface in a browser
+        run: pnpm --filter @ownpilot/ui exec playwright test
         env:
           CI: 'true'
       - name: Retain browser failure evidence
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: panel-smoke-failures
+          name: browser-test-failures
           path: packages/ui/test-results
           retention-days: 7
           if-no-files-found: ignore
@@ -121,21 +121,6 @@ jobs:
 
       - name: Test
         run: TURBO_FORCE=true pnpm test
-
-      - name: Install Playwright Browsers
-        if: github.event_name == 'pull_request' && matrix.node-version == 26
-        run: pnpm --filter @ownpilot/ui exec playwright install chromium --with-deps
-
-      - name: Playwright E2E
-        if: github.event_name == 'pull_request' && matrix.node-version == 26
-        # E2E requires a full backend (Postgres + gateway + a configured
-        # password) that this job does not provision, so run it best-effort.
-        # Until full-stack E2E infra is added, its failure must not block the
-        # required check.
-        continue-on-error: true
-        run: pnpm --filter @ownpilot/ui exec playwright test
-        env:
-          CI: 'true'
 
       - name: Format Check
         run: pnpm format:check

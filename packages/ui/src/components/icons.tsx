@@ -54,7 +54,6 @@ export {
   History,
   Home,
   Image,
-  Inbox,
   Info,
   Key,
   Layers,

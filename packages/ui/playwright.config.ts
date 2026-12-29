@@ -8,7 +8,9 @@ const baseURL = process.env.OWNPILOT_E2E_BASE_URL || 'http://localhost:8199';
 
 export default defineConfig({
   testDir: './e2e',
-  timeout: 30000,
+  timeout: 60000,
+  // Vite compiles a page when it is opened for the first time.
+  expect: { timeout: 15000 },
   retries: 0,
   use: {
     baseURL,
@@ -25,16 +27,7 @@ export default defineConfig({
     },
     {
       name: 'chromium',
-      testIgnore: /(dashboard|provider-settings|model-routing|provider-auth)\.spec\.ts/,
-      use: {
-        browserName: 'chromium',
-        storageState: authFile,
-      },
-      dependencies: ['setup'],
-    },
-    {
-      name: 'panel-smoke',
-      testMatch: /(dashboard|provider-settings|model-routing|provider-auth)\.spec\.ts/,
+      testIgnore: /auth\.setup\.ts/,
       use: {
         browserName: 'chromium',
         ...(process.env.PLAYWRIGHT_CHANNEL ? { channel: process.env.PLAYWRIGHT_CHANNEL } : {}),
