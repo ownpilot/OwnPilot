@@ -138,6 +138,13 @@ describe('AIModelsPage', () => {
     expect(hasText(container, 'Ollama')).toBe(true);
   });
 
+  it('has no button inside another button', async () => {
+    const container = render(<AIModelsPage />);
+    await flushAsyncUpdates();
+    expect(container.querySelectorAll('button').length).toBeGreaterThan(0);
+    expect(container.querySelectorAll('button button')).toHaveLength(0);
+  });
+
   it('renders the empty states', async () => {
     mockModelsList.mockResolvedValue([]);
     mockLocalList.mockResolvedValue([]);

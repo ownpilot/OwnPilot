@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router';
 import { Search, GitBranch, MessageSquare } from './icons';
 import { ALL_NAV_ITEMS, type NavItem } from '../constants/nav-items';
@@ -29,7 +29,6 @@ export function GlobalSearchOverlay({ onClose }: Props) {
     conversations: [],
   });
   const [cachedWorkflows, setCachedWorkflows] = useState<Workflow[]>([]);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Fetch workflows once on mount
   useEffect(() => {
@@ -47,51 +46,47 @@ export function GlobalSearchOverlay({ onClose }: Props) {
   }, []);
 
   // Search logic
-  const performSearch = useCallback(
-    (q: string) => {
-      const lower = q.trim().toLowerCase();
-      if (!lower) {
-        setResults({ pages: [], workflows: [], conversations: [] });
-        return;
-      }
-
-      // Pages: filter by label + description
-      const pages = ALL_NAV_ITEMS.filter((item) => {
-        const desc = NAV_DESCRIPTIONS[item.to] ?? '';
-        return item.label.toLowerCase().includes(lower) || desc.toLowerCase().includes(lower);
-      }).slice(0, 8);
-
-      // Workflows: filter cached
-      const workflows = cachedWorkflows
-        .filter(
-          (w) =>
-            w.name.toLowerCase().includes(lower) ||
-            (w.description ?? '').toLowerCase().includes(lower)
-        )
-        .slice(0, 5);
-
-      setResults((prev) => ({ ...prev, pages, workflows }));
-
-      // Conversations: debounced API call
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-      debounceRef.current = setTimeout(() => {
-        chatApi
-          .listHistory({ search: q.trim(), limit: 5 })
-          .then((res) => {
-            setResults((prev) => ({ ...prev, conversations: res.conversations ?? [] }));
-          })
-          .catch(silentCatch('globalSearch.history'));
-      }, 300);
-    },
-    [cachedWorkflows]
-  );
-
   useEffect(() => {
-    performSearch(query);
+    const lower = query.trim().toLowerCase();
+    if (!lower) {
+      setResults({ pages: [], workflows: [], conversations: [] });
+      return;
+    }
+
+    // Pages: filter by label + description
+    const pages = ALL_NAV_ITEMS.filter((item) => {
+      const desc = NAV_DESCRIPTIONS[item.to] ?? '';
+      return item.label.toLowerCase().includes(lower) || desc.toLowerCase().includes(lower);
+    }).slice(0, 8);
+
+    // Workflows: filter cached
+    const workflows = cachedWorkflows
+      .filter(
+        (w) =>
+          w.name.toLowerCase().includes(lower) ||
+          (w.description ?? '').toLowerCase().includes(lower)
+      )
+      .slice(0, 5);
+
+    setResults((prev) => ({ ...prev, pages, workflows }));
+
+    // Conversations: debounced API call. An answer to an older query is dropped.
+    let isCurrent = true;
+    const timer = setTimeout(() => {
+      chatApi
+        .listHistory({ search: query.trim(), limit: 5 })
+        .then((res) => {
+          if (isCurrent) {
+            setResults((prev) => ({ ...prev, conversations: res.conversations ?? [] }));
+          }
+        })
+        .catch(silentCatch('globalSearch.history'));
+    }, 300);
     return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
+      isCurrent = false;
+      clearTimeout(timer);
     };
-  }, [query, performSearch]);
+  }, [query, cachedWorkflows]);
 
   const handleSelect = (path: string) => {
     onClose();
@@ -173,8 +168,8 @@ export function GlobalSearchOverlay({ onClose }: Props) {
                   key={wf.id}
                   icon={<GitBranch className="w-4 h-4" />}
                   label={wf.name}
-                  hint={`/workflows`}
-                  onClick={() => handleSelect(`/workflows?id=${wf.id}`)}
+                  hint="/workflows"
+                  onClick={() => handleSelect(`/workflows/${wf.id}`)}
                 />
               ))}
             </ResultGroup>
@@ -189,7 +184,7 @@ export function GlobalSearchOverlay({ onClose }: Props) {
                   icon={<MessageSquare className="w-4 h-4" />}
                   label={conv.title || 'Untitled conversation'}
                   hint={new Date(conv.updatedAt).toLocaleDateString()}
-                  onClick={() => handleSelect(`/history/${conv.id}`)}
+                  onClick={() => handleSelect(`/?conversationId=${conv.id}`)}
                 />
               ))}
             </ResultGroup>

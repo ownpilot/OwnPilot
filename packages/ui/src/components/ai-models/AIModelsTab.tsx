@@ -408,11 +408,16 @@ export function AIModelsTab() {
 
       {/* Local AI Providers Section */}
       <div className="border border-success/30 rounded-xl overflow-hidden">
-        <button
-          onClick={() => setShowLocalSection(!showLocalSection)}
-          className="w-full flex items-center justify-between p-4 bg-success/5 hover:bg-success/10 transition-colors"
-        >
-          <div className="flex items-center gap-2">
+        <div className="flex items-center bg-success/5 hover:bg-success/10 transition-colors">
+          <button
+            type="button"
+            aria-expanded={showLocalSection}
+            onClick={() => setShowLocalSection(!showLocalSection)}
+            className="flex min-w-0 flex-1 items-center gap-2 p-4 text-left"
+          >
+            <ChevronDown
+              className={`w-4 h-4 shrink-0 text-text-muted transition-transform ${showLocalSection ? 'rotate-180' : ''}`}
+            />
             <Server className="w-5 h-5 text-success" />
             <h3 className="font-semibold text-text-primary dark:text-dark-text-primary">
               Local AI Providers
@@ -420,22 +425,15 @@ export function AIModelsTab() {
             <span className="text-xs text-text-muted dark:text-dark-text-muted">
               {localProviders.length} provider{localProviders.length !== 1 ? 's' : ''}
             </span>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                setShowAddLocalDialog(true);
-              }}
-              className="px-2.5 py-1 text-xs rounded-lg bg-success text-white hover:bg-success/90 transition-colors flex items-center gap-1"
-            >
-              <Plus className="w-3.5 h-3.5" /> Add
-            </button>
-            <ChevronDown
-              className={`w-4 h-4 text-text-muted transition-transform ${showLocalSection ? 'rotate-180' : ''}`}
-            />
-          </div>
-        </button>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowAddLocalDialog(true)}
+            className="mr-4 px-2.5 py-1 text-xs rounded-lg bg-success text-white hover:bg-success/90 transition-colors flex items-center gap-1"
+          >
+            <Plus className="w-3.5 h-3.5" /> Add
+          </button>
+        </div>
 
         {showLocalSection && (
           <div className="p-4 bg-bg-primary dark:bg-dark-bg-primary">

@@ -4,7 +4,6 @@ import type { ConfigServiceView } from '../api';
 
 function makeService(configSchema: ConfigServiceView['configSchema']): ConfigServiceView {
   return {
-    id: 'svc-1',
     name: 'audio_service',
     displayName: 'Audio Service',
     category: 'ai',

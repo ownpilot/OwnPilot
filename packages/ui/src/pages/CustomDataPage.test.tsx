@@ -112,6 +112,8 @@ describe('CustomDataPage', () => {
     expect(mockRecords).toHaveBeenCalledWith('movies', 100);
     expect(firstCells()).toEqual(['Alien']);
     expect(container.textContent).toContain('Showing 1 of 1 record');
+    // The layout has the <main> of the document.
+    expect(container.querySelector('main')).toBeNull();
   });
 
   it('renders the empty states', async () => {

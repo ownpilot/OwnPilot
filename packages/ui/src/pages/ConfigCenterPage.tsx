@@ -610,7 +610,7 @@ export function ConfigCenterPage() {
               <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
                 {filteredServices.map((service) => (
                   <ServiceCard
-                    key={service.id}
+                    key={service.name}
                     service={service}
                     onConfigure={() => openConfigModal(service)}
                   />

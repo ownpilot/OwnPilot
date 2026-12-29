@@ -39,7 +39,7 @@ describe('WorkflowCanvas', () => {
     const page = show(false);
     expect(flow.props.forceColorMode).toBe('light');
     expect(flow.props.nodesDraggable).toBe(true);
-    expect(hasText(page, 'Drag tools from the left panel')).toBe(true);
+    expect(hasText(page, 'Add a tool to start building')).toBe(true);
   });
 
   it('cannot be changed during a run', () => {

@@ -67,7 +67,6 @@ function service(
   entry: { id: string; data: Record<string, unknown>; secretFields: string[] }
 ): ConfigServiceView {
   return {
-    id: `svc-${name}`,
     name,
     displayName,
     category: name,
@@ -195,6 +194,13 @@ describe('ConfigCenterPage', () => {
     expect(hasText(c, 'SMTP Mail')).toBe(true);
     expect(hasText(c, 'Weather')).toBe(true);
     expect(hasText(c, 'Total Services')).toBe(true);
+  });
+
+  it('gives every service in the list a key', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await mount();
+    expect(logged.mock.calls.filter(([text]) => String(text).includes('unique "key"'))).toEqual([]);
+    logged.mockRestore();
   });
 
   it('renders the empty state when there are no services', async () => {

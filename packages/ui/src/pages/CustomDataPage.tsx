@@ -209,7 +209,7 @@ export function CustomDataPage() {
         </aside>
 
         {/* Main Content */}
-        <main className="flex-1 flex flex-col overflow-hidden">
+        <section className="flex-1 flex flex-col overflow-hidden">
           {selectedTable ? (
             <>
               {/* Table Header */}
@@ -364,7 +364,7 @@ export function CustomDataPage() {
               </div>
             </div>
           )}
-        </main>
+        </section>
       </div>
 
       {/* Create Table Modal */}

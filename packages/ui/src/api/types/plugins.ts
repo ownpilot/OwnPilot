@@ -155,8 +155,8 @@ export interface ConfigEntryView {
   secretFields: string[];
 }
 
+/** The name is what identifies a service. */
 export interface ConfigServiceView {
-  id: string;
   name: string;
   displayName: string;
   category: string;

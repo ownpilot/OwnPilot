@@ -180,7 +180,8 @@ export function MobileWorkflowView({
           />
         )}
 
-        {activeTab === 'canvas' && <div className="w-full h-full min-h-[300px]">{canvas}</div>}
+        {/* The canvas gets its height as an item of a flex box; in any other box it has none. */}
+        {activeTab === 'canvas' && <div className="flex h-full min-h-[300px] w-full">{canvas}</div>}
 
         {activeTab === 'config' &&
           (hasSelection ? (
