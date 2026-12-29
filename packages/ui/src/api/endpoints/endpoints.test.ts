@@ -1533,24 +1533,25 @@ describe('channelsApi', () => {
 // ---------------------------------------------------------------------------
 
 describe('systemApi', () => {
-  it('delegates health, dependencies, database reads, and download URL generation', async () => {
+  it('delegates health, dependencies, database reads and downloads, with the admin key', async () => {
     mockGet.mockResolvedValue({});
 
     await systemApi.health();
     expect(mockGet).toHaveBeenLastCalledWith('/health');
     await systemApi.toolDependencies();
     expect(mockGet).toHaveBeenLastCalledWith('/health/tool-dependencies');
-    await systemApi.databaseStatus();
-    expect(mockGet).toHaveBeenLastCalledWith('/db/status');
-    await systemApi.databaseStats();
-    expect(mockGet).toHaveBeenLastCalledWith('/db/stats');
-    await systemApi.databaseOperationStatus();
-    expect(mockGet).toHaveBeenLastCalledWith('/db/operation/status');
-    await systemApi.listBackups();
-    expect(mockGet).toHaveBeenLastCalledWith('/db/backups');
-    expect(systemApi.downloadBackup('backup 1.sql')).toBe(
-      '/api/v1/db/backups/backup%201.sql/download'
-    );
+    const headers = { 'X-Admin-Key': 'admin-key' };
+    await systemApi.databaseStats('admin-key');
+    expect(mockGet).toHaveBeenLastCalledWith('/db/stats', { headers });
+    await systemApi.databaseOperationStatus('admin-key');
+    expect(mockGet).toHaveBeenLastCalledWith('/db/operation/status', { headers });
+    await systemApi.listBackups('admin-key');
+    expect(mockGet).toHaveBeenLastCalledWith('/db/backups', { headers });
+    await systemApi.downloadBackup('backup 1.sql', 'admin-key');
+    expect(mockGet).toHaveBeenLastCalledWith('/db/backups/backup%201.sql/download', {
+      headers,
+      responseType: 'blob',
+    });
   });
 
   it('passes admin headers and query params for database operations', async () => {
@@ -1572,6 +1573,7 @@ describe('systemApi', () => {
     expect(mockGet).toHaveBeenCalledWith('/db/export', {
       params: { tables: 'users,tasks' },
       headers: { 'X-Admin-Key': 'admin-key' },
+      responseType: 'blob',
     });
     await systemApi.importJson({ users: [] }, { truncate: true }, 'admin-key');
     expect(mockPost).toHaveBeenCalledWith(

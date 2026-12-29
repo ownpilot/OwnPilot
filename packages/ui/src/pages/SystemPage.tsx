@@ -1,17 +1,23 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useSearchParams, useNavigate } from 'react-router';
 import { Database } from '../components/icons';
 import { useToast } from '../components/ToastProvider';
+import { useDialog } from '../components/ConfirmDialog';
+import { followDatabaseOperation, saveFile } from '../utils/database-operations';
 import { systemApi } from '../api';
 import type { SandboxStatus, DatabaseStatus, BackupInfo, DatabaseStats } from '../api';
 import type { ToolDependenciesResponse } from '../api/endpoints/misc';
 import { SystemTabContent } from './SystemTabContent';
 import { DatabaseTabContent } from './DatabaseTabContent';
 
+const errorText = (err: unknown, fallback: string) =>
+  err instanceof Error && err.message ? err.message : fallback;
+
 export function SystemPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const toast = useToast();
+  const { confirm } = useDialog();
 
   type TabId = 'system' | 'database';
   const TAB_LABELS: Record<TabId, string> = { system: 'System', database: 'Database' };
@@ -41,58 +47,64 @@ export function SystemPage() {
   const [dbOperationType, setDbOperationType] = useState<string>('');
   const [dbOperationOutput, setDbOperationOutput] = useState<string[]>([]);
   const [dbOperationResult, setDbOperationResult] = useState<'success' | 'failure' | null>(null);
-  const [backups, setBackups] = useState<BackupInfo[]>([]);
+  // Null until the admin key has opened the list.
+  const [backups, setBackups] = useState<BackupInfo[] | null>(null);
   const [dbStats, setDbStats] = useState<DatabaseStats | null>(null);
   const [adminKey, setAdminKey] = useState<string>('');
   const [adminKeyError, setAdminKeyError] = useState<string>('');
-
-  // Validate admin key on change
-  useEffect(() => {
-    if (adminKey.length === 0) {
-      setAdminKeyError('');
-    } else if (adminKey.length < 32) {
-      setAdminKeyError('Key must be at least 32 characters');
-    } else {
-      setAdminKeyError('');
-    }
-  }, [adminKey]);
 
   // CSV operation states
   const [csvExportLoading, setCsvExportLoading] = useState<string | null>(null);
   const [csvImportLoading, setCsvImportLoading] = useState(false);
   const [csvImportTable, setCsvImportTable] = useState<string>('expenses');
 
+  const mounted = useRef(true);
+
   // Load system status on mount
   useEffect(() => {
+    mounted.current = true;
     loadSystemStatus();
     loadToolDependencies();
+    return () => {
+      mounted.current = false;
+    };
   }, []);
 
   const loadSystemStatus = async () => {
     setIsLoadingSystem(true);
     try {
-      const [healthData, , statsData, backupsData] = await Promise.all([
-        systemApi.health(),
-        systemApi.databaseStatus(),
-        systemApi.databaseStats().catch(() => null),
-        systemApi.listBackups().catch(() => null),
-      ]);
-
+      const healthData = await systemApi.health();
       setSandboxStatus(healthData.sandbox ?? null);
       setDatabaseStatus(healthData.database ?? null);
       setSystemVersion(healthData.version);
       setSystemUptime(healthData.uptime);
-
-      setBackups(backupsData?.backups || []);
-
-      if (statsData) {
-        setDbStats(statsData);
-      }
     } catch {
       // API client handles error reporting
     } finally {
       setIsLoadingSystem(false);
     }
+  };
+
+  // The server gives these only to the holder of the admin key.
+  const loadDatabaseDetails = async () => {
+    if (!adminKey) return;
+    try {
+      const [stats, list] = await Promise.all([
+        systemApi.databaseStats(adminKey),
+        systemApi.listBackups(adminKey),
+      ]);
+      setDbStats(stats);
+      setBackups(list.backups);
+      setAdminKeyError('');
+    } catch (err) {
+      setBackups(null);
+      setAdminKeyError(errorText(err, 'The database details did not load'));
+    }
+  };
+
+  const refresh = () => {
+    loadSystemStatus();
+    loadDatabaseDetails();
   };
 
   const loadToolDependencies = async () => {
@@ -112,13 +124,10 @@ export function SystemPage() {
     setCsvExportLoading(table);
     try {
       const csv = await systemApi.exportCsvTable(table, adminKey || undefined);
-      const blob = new Blob([csv], { type: 'text/csv' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `ownpilot-${table}-${new Date().toISOString().split('T')[0]}.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
+      saveFile(
+        new Blob([csv], { type: 'text/csv' }),
+        `ownpilot-${table}-${new Date().toISOString().split('T')[0]}.csv`
+      );
       toast.success(`${table} exported`);
     } catch {
       toast.error(`Export failed for ${table}`);
@@ -136,7 +145,7 @@ export function SystemPage() {
       const text = await file.text();
       const result = await systemApi.importCsv(csvImportTable, text, adminKey || undefined);
       toast.success(`Imported ${result.imported} rows`);
-      loadSystemStatus();
+      refresh();
     } catch {
       toast.error('CSV import failed');
     } finally {
@@ -145,32 +154,69 @@ export function SystemPage() {
     }
   };
 
-  // Generic database operation handler
-  const runDbOperation = async (
-    endpoint: string,
-    operationType: string,
-    body: Record<string, unknown> = {}
-  ) => {
+  // Starts work on the server and follows it, because only its end says whether it worked.
+  const runDbOperation = async (operationType: string, start: () => Promise<unknown>) => {
     setDbOperationRunning(true);
     setDbOperationType(operationType);
-    setDbOperationOutput([]);
+    setDbOperationOutput([`${operationType} started...`]);
     setDbOperationResult(null);
 
     try {
-      await systemApi.databaseOperation(endpoint, body, adminKey || undefined);
-      setDbOperationOutput([`${operationType} started...`]);
-      loadSystemStatus();
-    } catch {
-      setDbOperationOutput([`Failed to start ${operationType.toLowerCase()}`]);
+      await start();
+      const end = await followDatabaseOperation(
+        adminKey || undefined,
+        (lines) => lines.length > 0 && setDbOperationOutput(lines),
+        () => mounted.current
+      );
+      if (!end) return;
+      if (end.error) setDbOperationOutput((lines) => [...lines, end.error!]);
+      setDbOperationResult(end.ok ? 'success' : 'failure');
+      refresh();
+    } catch (err) {
+      setDbOperationOutput([errorText(err, `${operationType} failed`)]);
       setDbOperationResult('failure');
     } finally {
       setDbOperationRunning(false);
     }
   };
 
-  const createBackup = () => runDbOperation('backup', 'Backup', { format: 'sql' });
+  const startOnServer = (endpoint: string, body: Record<string, unknown>) => () =>
+    systemApi.databaseOperation(endpoint, body, adminKey || undefined);
+
+  const createBackup = () => runDbOperation('Backup', startOnServer('backup', { format: 'sql' }));
   const runMaintenance = (type: string) =>
-    runDbOperation('maintenance', `Maintenance (${type})`, { type });
+    runDbOperation(`Maintenance (${type})`, startOnServer('maintenance', { type }));
+  const importJson = (data: Record<string, unknown>) =>
+    runDbOperation('Import', () =>
+      systemApi.importJson(data, { truncate: false }, adminKey || undefined)
+    );
+
+  const restoreBackup = async (filename: string) => {
+    const yes = await confirm({
+      title: 'Restore this backup?',
+      message: `Everything in the database is replaced by ${filename}. What was added since then is lost, so create a backup of today first. Restart OwnPilot afterwards.`,
+      confirmText: 'Restore',
+      variant: 'danger',
+    });
+    if (yes) await runDbOperation('Restore', startOnServer('restore', { filename }));
+  };
+
+  const deleteBackup = async (filename: string) => {
+    const yes = await confirm({
+      title: 'Delete this backup?',
+      message: `${filename} is deleted from the server. This cannot be undone.`,
+      confirmText: 'Delete',
+      variant: 'danger',
+    });
+    if (!yes) return;
+    try {
+      await systemApi.deleteBackup(filename, adminKey || undefined);
+      toast.success('Backup deleted');
+      loadDatabaseDetails();
+    } catch (err) {
+      toast.error(errorText(err, 'The backup was not deleted'));
+    }
+  };
 
   // Group tool deps by category
   const depsByCategory = toolDeps
@@ -243,11 +289,13 @@ export function SystemPage() {
           adminKey={adminKey}
           adminKeyError={adminKeyError}
           onAdminKeyChange={setAdminKey}
-          onLoadSystemStatus={loadSystemStatus}
+          onAdminKeySubmit={loadDatabaseDetails}
+          onRefresh={refresh}
           onCreateBackup={createBackup}
           onRunMaintenance={runMaintenance}
-          onRestoreBackup={() => {}}
-          onDeleteBackup={() => {}}
+          onRestoreBackup={restoreBackup}
+          onDeleteBackup={deleteBackup}
+          onImportJson={importJson}
           onCsvExport={handleCsvExport}
           csvExportLoading={csvExportLoading}
           csvImportLoading={csvImportLoading}

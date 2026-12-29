@@ -1,19 +1,16 @@
 // @vitest-environment happy-dom
 
-/**
- * DatabaseTabContent smoke test + JSON import regression (round 119, F1196).
- *
- * systemApi.importJson(data, options, adminKey) builds the `{ data, options }` body
- * itself; the tab passed `{ data, options }` as `data`, so POST /db/import received
- * `{ data: { data, options } }` and rejected every file with 400 (no `tables`).
- */
+/** The page itself, with the admin key and the operations, is in SystemPage.test.tsx. */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { cleanup, flushAsyncUpdates, hasText, render } from '../test-harness';
 import { DatabaseTabContent } from './DatabaseTabContent';
 
-const mockImportJson = vi.fn();
+const mockExportJson = vi.fn();
+const saveFile = vi.hoisted(() => vi.fn());
+
+vi.mock('../utils/database-operations', () => ({ saveFile }));
 const toast = { success: vi.fn(), error: vi.fn() };
 
 vi.mock('../components/ToastProvider', () => ({ useToast: () => toast }));
@@ -24,7 +21,7 @@ vi.mock('../api', async (importOriginal) => {
     ...orig,
     systemApi: {
       ...(orig.systemApi as Record<string, unknown>),
-      importJson: (...a: unknown[]) => mockImportJson(...a),
+      exportJson: (...a: unknown[]) => mockExportJson(...a),
     },
   };
 });
@@ -34,7 +31,7 @@ vi.mock('../components/icons', async () => {
 });
 
 const exportFile = { version: '1.0', tables: { notes: [{ id: 'n1' }] } };
-const onLoadSystemStatus = vi.fn();
+const onImportJson = vi.fn();
 const noop = () => {};
 
 function mount(connected = true, adminKey = 'admin-key') {
@@ -50,7 +47,9 @@ function mount(connected = true, adminKey = 'admin-key') {
       adminKey={adminKey}
       adminKeyError=""
       onAdminKeyChange={noop}
-      onLoadSystemStatus={onLoadSystemStatus}
+      onAdminKeySubmit={noop}
+      onRefresh={noop}
+      onImportJson={onImportJson}
       onCreateBackup={noop}
       onRunMaintenance={noop}
       onRestoreBackup={noop}
@@ -78,7 +77,6 @@ async function chooseJson(container: HTMLElement, content: string) {
 describe('DatabaseTabContent', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockImportJson.mockResolvedValue({ message: 'Import started', tables: ['notes'] });
   });
   afterEach(cleanup);
 
@@ -99,29 +97,30 @@ describe('DatabaseTabContent', () => {
     expect(container.querySelector('#json-import')).toBeNull();
   });
 
-  it('passes the parsed export file itself to importJson (F1196)', async () => {
-    const container = mount();
-    await chooseJson(container, JSON.stringify(exportFile));
-
-    expect(mockImportJson).toHaveBeenCalledWith(exportFile, { truncate: false }, 'admin-key');
-    expect(onLoadSystemStatus).toHaveBeenCalledTimes(1);
+  it('hands over the content of the chosen file', async () => {
+    await chooseJson(mount(), JSON.stringify(exportFile));
+    expect(onImportJson).toHaveBeenCalledWith(exportFile);
   });
 
-  it('omits an empty admin key and survives a rejected import', async () => {
-    mockImportJson.mockRejectedValue(new Error('400'));
-    const container = mount(true, '');
-    await chooseJson(container, JSON.stringify(exportFile));
-
-    expect(mockImportJson).toHaveBeenCalledWith(exportFile, { truncate: false }, undefined);
-    expect(onLoadSystemStatus).not.toHaveBeenCalled();
-    expect(toast.error).toHaveBeenCalledWith('400');
+  it('saves an export as the server sent it, and says when it fails', async () => {
+    const container = mount();
+    const button = [...container.querySelectorAll('button')].find((b) =>
+      b.textContent?.includes('Export JSON')
+    )!;
+    const file = new Blob(['{}']);
+    mockExportJson.mockResolvedValueOnce(file).mockRejectedValueOnce(new Error('No key'));
+    await act(async () => button.click());
+    expect(mockExportJson).toHaveBeenCalledWith(undefined, 'admin-key');
+    expect(saveFile).toHaveBeenCalledWith(file, expect.stringMatching(/^ownpilot-export-.*json$/));
+    await act(async () => button.click());
+    expect(toast.error).toHaveBeenCalledWith('No key');
   });
 
   it('does not call the API for a file that is not JSON', async () => {
     const container = mount();
     await chooseJson(container, 'not json');
 
-    expect(mockImportJson).not.toHaveBeenCalled();
+    expect(onImportJson).not.toHaveBeenCalled();
     expect(toast.error).toHaveBeenCalledWith('This file is not JSON');
   });
 });

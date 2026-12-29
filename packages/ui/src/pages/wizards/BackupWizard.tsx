@@ -4,7 +4,7 @@
  * Steps: Choose Action → Configure → Execute → Complete
  */
 
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useMemo, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import { WizardShell, type WizardStep } from '../../components/WizardShell';
 import {
@@ -15,10 +15,9 @@ import {
   useWizardKeyboard,
 } from '../../components/wizard';
 import { systemApi } from '../../api';
-import { silentCatch } from '../../utils/ignore-error';
-import { safeDownloadHref } from '../../utils/safe-url';
+import { followDatabaseOperation, saveFile } from '../../utils/database-operations';
 import type { BackupInfo } from '../../api/types/system';
-import { Check, AlertTriangle, Download, Settings } from '../../components/icons';
+import { Check, AlertTriangle, Settings } from '../../components/icons';
 
 interface Props {
   onComplete: () => void;
@@ -58,7 +57,7 @@ const ACTIONS: { id: Action; label: string; desc: string }[] = [
 ];
 
 const TABLES_PRESETS: { id: string; label: string; tables: string[] }[] = [
-  { id: 'all', label: 'All tables', tables: [] },
+  { id: 'all', label: 'All data', tables: [] },
   {
     id: 'personal',
     label: 'Personal data',
@@ -79,7 +78,8 @@ export function BackupWizard({ onComplete, onCancel }: Props) {
   const [adminKey, setAdminKey] = useState('');
   const [tablesPresetId, setTablesPresetId] = useState('all');
   const [customTables, setCustomTables] = useState('');
-  const [backupsList, setBackupsList] = useState<BackupInfo[]>([]);
+  const [backupsList, setBackupsList] = useState<BackupInfo[] | null>(null);
+  const [listError, setListError] = useState('');
   const [selectedBackup, setSelectedBackup] = useState<string | null>(null);
   const [importFile, setImportFile] = useState<File | null>(null);
   const [importTruncate, setImportTruncate] = useState(false);
@@ -88,21 +88,26 @@ export function BackupWizard({ onComplete, onCancel }: Props) {
   const [result, setResult] = useState<{
     ok: boolean;
     info?: string;
-    downloadUrl?: string;
-    filename?: string;
     error?: string;
   } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const resultDownloadHref = safeDownloadHref(result?.downloadUrl);
+  const mounted = useRef(true);
 
   useEffect(() => {
-    if (action === 'download' && backupsList.length === 0) {
-      systemApi
-        .listBackups()
-        .then((res) => setBackupsList(res.backups || []))
-        .catch(silentCatch('backup.list'));
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  const loadBackups = async () => {
+    try {
+      setBackupsList((await systemApi.listBackups(adminKey || undefined)).backups);
+      setListError('');
+    } catch (err) {
+      setListError(err instanceof Error ? err.message : 'The backups did not load');
     }
-  }, [action, backupsList.length]);
+  };
 
   const tables = useMemo(() => {
     if (customTables.trim()) {
@@ -120,6 +125,7 @@ export function BackupWizard({ onComplete, onCancel }: Props) {
       case 0:
         return true;
       case 1:
+        if (!adminKey) return false;
         if (action === 'download') return !!selectedBackup;
         if (action === 'restore-json') return !!importFile;
         return true;
@@ -128,59 +134,41 @@ export function BackupWizard({ onComplete, onCancel }: Props) {
       default:
         return false;
     }
-  }, [step, action, selectedBackup, importFile, result]);
+  }, [step, action, adminKey, selectedBackup, importFile, result]);
 
   const handleNext = async () => {
     if (step === 1) {
       setIsProcessing(true);
       setResult(null);
       try {
+        // The server answers before the work is done; only its end says whether it worked.
+        const finish = async (info: string) => {
+          const end = await followDatabaseOperation(adminKey, undefined, () => mounted.current);
+          if (end) setResult(end.ok ? { ok: true, info } : { ok: false, error: end.error });
+        };
         if (action === 'backup') {
-          const res = await systemApi.databaseOperation('backup', undefined, adminKey || undefined);
-          setResult({
-            ok: true,
-            info: `Backup created: ${(res as { filename?: string }).filename ?? 'ok'}`,
-            filename: (res as { filename?: string }).filename,
-          });
+          const { filename } = await systemApi.databaseOperation('backup', {}, adminKey);
+          await finish(`Backup created: ${filename}`);
         } else if (action === 'export-json') {
-          const data = await systemApi.exportJson(
-            tables.length ? tables : undefined,
-            adminKey || undefined
-          );
-          // Trigger download in browser
-          const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
           const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-          a.href = url;
-          a.download = `ownpilot-export-${stamp}.json`;
-          document.body.appendChild(a);
-          a.click();
-          document.body.removeChild(a);
-          URL.revokeObjectURL(url);
+          saveFile(
+            await systemApi.exportJson(tables.length ? tables : undefined, adminKey),
+            `ownpilot-export-${stamp}.json`
+          );
           setResult({
             ok: true,
-            info: `Exported ${tables.length || 'all'} table${tables.length === 1 ? '' : 's'}.`,
+            info: tables.length ? `Exported: ${tables.join(', ')}` : 'Exported your data.',
           });
         } else if (action === 'restore-json' && importFile) {
-          const text = await importFile.text();
-          const parsed = JSON.parse(text);
           const res = await systemApi.importJson(
-            parsed,
+            JSON.parse(await importFile.text()),
             { truncate: importTruncate, skipExisting: importSkipExisting },
-            adminKey || undefined
+            adminKey
           );
-          setResult({
-            ok: true,
-            info: `Imported ${res.tables.length} table${res.tables.length === 1 ? '' : 's'}. ${res.message}`,
-          });
+          await finish(`Imported ${res.tables.length} table${res.tables.length === 1 ? '' : 's'}.`);
         } else if (action === 'download' && selectedBackup) {
-          setResult({
-            ok: true,
-            downloadUrl: systemApi.downloadBackup(selectedBackup),
-            filename: selectedBackup,
-            info: `Ready to download ${selectedBackup}`,
-          });
+          saveFile(await systemApi.downloadBackup(selectedBackup, adminKey), selectedBackup);
+          setResult({ ok: true, info: `Downloaded ${selectedBackup}` });
         }
         setStep(2);
       } catch (err) {
@@ -255,21 +243,17 @@ export function BackupWizard({ onComplete, onCancel }: Props) {
             Configure
           </h2>
 
-          {(action === 'backup' || action === 'export-json' || action === 'restore-json') && (
-            <div className="mb-4">
-              <label className="block text-sm font-medium text-text-primary mb-1">
-                Admin Key (optional)
-              </label>
-              <WizardPasswordInput
-                value={adminKey}
-                onChange={setAdminKey}
-                placeholder="Enter only if the server requires it"
-              />
-              <p className="text-[11px] text-text-muted mt-1">
-                Sent as the X-Admin-Key header. Leave blank if disabled.
-              </p>
-            </div>
-          )}
+          <div className="mb-4">
+            <label className="block text-sm font-medium text-text-primary mb-1">Admin Key</label>
+            <WizardPasswordInput
+              value={adminKey}
+              onChange={setAdminKey}
+              placeholder="ADMIN_API_KEY of the server"
+            />
+            <p className="text-[11px] text-text-muted mt-1">
+              The ADMIN_API_KEY that you set in the .env file of the server.
+            </p>
+          </div>
 
           {action === 'export-json' && (
             <>
@@ -290,7 +274,9 @@ export function BackupWizard({ onComplete, onCancel }: Props) {
                   >
                     <span className="text-sm font-medium text-text-primary block">{p.label}</span>
                     <p className="text-[10px] text-text-muted mt-0.5">
-                      {p.tables.length ? `${p.tables.length} tables` : 'Every table'}
+                      {p.tables.length
+                        ? `${p.tables.length} tables`
+                        : 'All that an export can have'}
                     </p>
                   </button>
                 ))}
@@ -358,7 +344,16 @@ export function BackupWizard({ onComplete, onCancel }: Props) {
           {action === 'download' && (
             <>
               <p className="text-sm font-medium text-text-primary mt-4 mb-2">Server-side backups</p>
-              {backupsList.length === 0 ? (
+              {listError && <p className="text-sm text-error mb-2">{listError}</p>}
+              {!backupsList ? (
+                <button
+                  onClick={loadBackups}
+                  disabled={!adminKey}
+                  className="px-3 py-1.5 text-sm rounded-lg bg-primary text-white disabled:opacity-50"
+                >
+                  Show backups
+                </button>
+              ) : backupsList.length === 0 ? (
                 <p className="text-sm text-text-muted text-center py-4">
                   No backups found on disk. Create one first.
                 </p>
@@ -410,15 +405,6 @@ export function BackupWizard({ onComplete, onCancel }: Props) {
               </div>
               <h3 className="text-lg font-semibold text-text-primary">Done!</h3>
               <p className="text-sm text-text-muted mt-1 max-w-md mx-auto">{result.info}</p>
-              {resultDownloadHref && (
-                <a
-                  href={resultDownloadHref}
-                  className="inline-flex items-center gap-1.5 mt-4 px-3 py-1.5 text-sm rounded-lg bg-primary text-white hover:bg-primary/90"
-                >
-                  <Download className="w-4 h-4" />
-                  Download {result.filename}
-                </a>
-              )}
             </div>
           )}
           {result && !result.ok && (
@@ -439,11 +425,11 @@ export function BackupWizard({ onComplete, onCancel }: Props) {
         <WizardCompleteView
           icon={Settings}
           title="All Done!"
-          subtitle="Visit the database settings to manage more backups, schedule regular snapshots, or import additional data."
+          subtitle="Visit the database settings to restore, download or delete a backup."
           actions={[
             {
               label: 'Database Settings',
-              onClick: () => navigate('/settings/database'),
+              onClick: () => navigate('/settings/system?tab=database'),
             },
           ]}
         />

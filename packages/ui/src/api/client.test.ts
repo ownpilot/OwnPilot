@@ -235,6 +235,12 @@ describe('non-JSON request and response bodies (F502)', () => {
     ).resolves.toBe(CSV);
   });
 
+  it("responseType 'blob' returns the file, also one that is JSON without an envelope", async () => {
+    mockFetch.mockResolvedValueOnce(new Response('{"version":"1.0"}', { status: 200 }));
+    const file = await apiClient.get<Blob>('/db/export', { responseType: 'blob' });
+    expect(await file.text()).toBe('{"version":"1.0"}');
+  });
+
   it("responseType 'text' still surfaces the JSON error envelope on failure", async () => {
     mockFetch.mockResolvedValueOnce(
       new Response(

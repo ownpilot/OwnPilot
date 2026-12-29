@@ -46,7 +46,7 @@ export interface RequestOptions {
    * a non-envelope body such as text/csv). Error bodies are still parsed as the
    * JSON envelope. Default: 'json'.
    */
-  responseType?: 'json' | 'text';
+  responseType?: 'json' | 'text' | 'blob';
 }
 
 export interface StreamOptions extends RequestOptions {
@@ -114,7 +114,13 @@ function createApiClient(config: ApiClientConfig) {
   }
 
   /** Unwrap ApiEnvelope — return data on success, throw ApiError on failure */
-  async function unwrap<T>(response: Response, responseType?: 'json' | 'text'): Promise<T> {
+  async function unwrap<T>(
+    response: Response,
+    responseType?: RequestOptions['responseType']
+  ): Promise<T> {
+    if (responseType === 'blob' && response.ok) {
+      return (await response.blob()) as T;
+    }
     if (responseType === 'text' && response.ok) {
       return (await response.text()) as T;
     }

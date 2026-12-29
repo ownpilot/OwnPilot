@@ -172,6 +172,8 @@ export interface ToolDependenciesResponse {
   };
 }
 
+const adminHeaders = (adminKey?: string) => (adminKey ? { 'X-Admin-Key': adminKey } : undefined);
+
 export const systemApi = {
   health: () =>
     apiClient.get<{
@@ -183,31 +185,41 @@ export const systemApi = {
       database?: DatabaseStatus;
     }>('/health'),
   toolDependencies: () => apiClient.get<ToolDependenciesResponse>('/health/tool-dependencies'),
-  databaseStatus: () => apiClient.get<{ backups: BackupInfo[] }>('/db/status'),
-  databaseStats: () => apiClient.get<DatabaseStats>('/db/stats'),
+  databaseStats: (adminKey?: string) =>
+    apiClient.get<DatabaseStats>('/db/stats', { headers: adminHeaders(adminKey) }),
   databaseOperation: (endpoint: string, body?: Record<string, unknown>, adminKey?: string) =>
     apiClient.post<Record<string, unknown>>(
       `/db/${endpoint}`,
       body,
       adminKey ? { headers: { 'X-Admin-Key': adminKey } } : undefined
     ),
-  databaseOperationStatus: () =>
-    apiClient.get<{ output: string[]; isRunning: boolean; lastResult?: string }>(
-      '/db/operation/status'
-    ),
+  databaseOperationStatus: (adminKey?: string) =>
+    apiClient.get<{
+      output?: string[];
+      isRunning: boolean;
+      lastResult?: 'success' | 'failure';
+      lastError?: string;
+    }>('/db/operation/status', { headers: adminHeaders(adminKey) }),
   deleteBackup: (filename: string, adminKey?: string) =>
     apiClient.delete<void>(
-      `/db/backup/${filename}`,
+      `/db/backup/${encodeURIComponent(filename)}`,
       adminKey ? { headers: { 'X-Admin-Key': adminKey } } : undefined
     ),
-  listBackups: () =>
-    apiClient.get<{ backups: BackupInfo[]; count: number; backupDir: string }>('/db/backups'),
-  downloadBackup: (filename: string) =>
-    `/api/v1/db/backups/${encodeURIComponent(filename)}/download`,
+  listBackups: (adminKey?: string) =>
+    apiClient.get<{ backups: BackupInfo[]; count: number; backupDir: string }>('/db/backups', {
+      headers: adminHeaders(adminKey),
+    }),
+  // As files: a link cannot send the admin key, and an export has no envelope.
+  downloadBackup: (filename: string, adminKey?: string) =>
+    apiClient.get<Blob>(`/db/backups/${encodeURIComponent(filename)}/download`, {
+      headers: adminHeaders(adminKey),
+      responseType: 'blob',
+    }),
   exportJson: (tables?: string[], adminKey?: string) =>
-    apiClient.get<Record<string, unknown>>('/db/export', {
+    apiClient.get<Blob>('/db/export', {
       params: tables?.length ? { tables: tables.join(',') } : undefined,
-      headers: adminKey ? { 'X-Admin-Key': adminKey } : undefined,
+      headers: adminHeaders(adminKey),
+      responseType: 'blob',
     }),
   importJson: (
     data: Record<string, unknown>,

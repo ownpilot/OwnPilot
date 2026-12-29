@@ -13,12 +13,13 @@ import {
 import { useToast } from '../components/ToastProvider';
 import { systemApi } from '../api';
 import type { DatabaseStatus, BackupInfo, DatabaseStats } from '../api';
-import { safeDownloadHref } from '../utils/safe-url';
+import { saveFile } from '../utils/database-operations';
 import { CSV_TABLES } from './SystemPage.constants';
 
 interface DatabaseTabContentProps {
   databaseStatus: DatabaseStatus | null;
-  backups: BackupInfo[];
+  /** Null while the admin key has not opened the list. */
+  backups: BackupInfo[] | null;
   dbStats: DatabaseStats | null;
   dbOperationRunning: boolean;
   dbOperationType: string;
@@ -27,11 +28,13 @@ interface DatabaseTabContentProps {
   adminKey: string;
   adminKeyError: string;
   onAdminKeyChange: (key: string) => void;
-  onLoadSystemStatus: () => void;
+  onAdminKeySubmit: () => void;
+  onRefresh: () => void;
   onCreateBackup: () => void;
   onRunMaintenance: (type: string) => void;
   onRestoreBackup: (filename: string) => void;
   onDeleteBackup: (filename: string) => void;
+  onImportJson: (data: Record<string, unknown>) => void;
   onCsvExport: (table: string) => void;
   csvExportLoading: string | null;
   csvImportLoading: boolean;
@@ -51,11 +54,13 @@ export function DatabaseTabContent({
   adminKey,
   adminKeyError,
   onAdminKeyChange,
-  onLoadSystemStatus,
+  onAdminKeySubmit,
+  onRefresh,
   onCreateBackup,
   onRunMaintenance,
   onRestoreBackup,
   onDeleteBackup,
+  onImportJson,
   onCsvExport,
   csvExportLoading,
   csvImportLoading,
@@ -64,6 +69,14 @@ export function DatabaseTabContent({
   onCsvImport,
 }: DatabaseTabContentProps) {
   const toast = useToast();
+
+  const save = async (load: () => Promise<Blob>, filename: string) => {
+    try {
+      saveFile(await load(), filename);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Download failed');
+    }
+  };
   return (
     <div className="flex-1 overflow-y-auto p-6">
       <div className="max-w-4xl mx-auto space-y-6">
@@ -79,7 +92,7 @@ export function DatabaseTabContent({
             </p>
           </div>
           <button
-            onClick={onLoadSystemStatus}
+            onClick={onRefresh}
             disabled={databaseStatus === null}
             className="flex items-center gap-2 px-3 py-1.5 text-sm bg-bg-tertiary dark:bg-dark-bg-tertiary border border-border dark:border-dark-border rounded-lg hover:border-primary transition-colors disabled:opacity-50"
           >
@@ -96,8 +109,8 @@ export function DatabaseTabContent({
                 Admin Key
               </label>
               <p className="text-xs text-text-muted dark:text-dark-text-muted">
-                Required for backup, restore, and maintenance operations. Set ADMIN_KEY env var on
-                server.
+                Everything on this page needs it. It is the ADMIN_API_KEY that you set in the .env
+                file of the server: a long random text of your choice.
               </p>
             </div>
             <div className="w-64">
@@ -105,6 +118,8 @@ export function DatabaseTabContent({
                 type="password"
                 value={adminKey}
                 onChange={(e) => onAdminKeyChange(e.target.value)}
+                onBlur={onAdminKeySubmit}
+                onKeyDown={(e) => e.key === 'Enter' && onAdminKeySubmit()}
                 placeholder="Enter admin key..."
                 className={`w-full px-3 py-2 text-sm bg-bg-primary dark:bg-dark-bg-primary border rounded-lg focus:outline-none ${adminKeyError ? 'border-error' : 'border-border dark:border-dark-border focus:border-primary'}`}
               />
@@ -232,42 +247,42 @@ export function DatabaseTabContent({
               </div>
 
               {/* Backups List */}
-              {backups.length > 0 && (
+              {backups && backups.length > 0 && (
                 <div className="border-t border-border dark:border-dark-border pt-4">
                   <p className="text-sm font-medium text-text-secondary dark:text-dark-text-secondary mb-3">
                     Available Backups ({backups.length})
                   </p>
                   <div className="space-y-2 max-h-64 overflow-y-auto">
-                    {backups.map((backup) => {
-                      const backupHref = safeDownloadHref(
-                        systemApi.downloadBackup(backup.filename)
-                      );
-                      return (
-                        <div
-                          key={backup.filename}
-                          className="flex items-center justify-between p-3 bg-bg-primary dark:bg-dark-bg-primary rounded-lg"
-                        >
-                          <div className="flex-1 min-w-0">
-                            <p className="text-sm font-mono text-text-primary dark:text-dark-text-primary truncate">
-                              {backup.filename}
-                            </p>
-                            <p className="text-xs text-text-muted dark:text-dark-text-muted">
-                              {backup.sizeHuman} • {backup.type.toUpperCase()} •{' '}
-                              {new Date(backup.createdAt).toLocaleString()}
-                            </p>
-                          </div>
-                          <div className="flex gap-1 ml-2">
-                            {backupHref && (
-                              <a
-                                href={backupHref}
-                                download={backup.filename}
-                                className="p-2 text-info hover:bg-info/10 rounded-lg transition-colors"
-                                title="Download backup"
-                                aria-label="Download backup"
-                              >
-                                <Download className="w-4 h-4" />
-                              </a>
-                            )}
+                    {backups.map((backup) => (
+                      <div
+                        key={backup.filename}
+                        className="flex items-center justify-between p-3 bg-bg-primary dark:bg-dark-bg-primary rounded-lg"
+                      >
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-mono text-text-primary dark:text-dark-text-primary truncate">
+                            {backup.filename}
+                          </p>
+                          <p className="text-xs text-text-muted dark:text-dark-text-muted">
+                            {backup.sizeHuman} • {backup.type.toUpperCase()} •{' '}
+                            {new Date(backup.createdAt).toLocaleString()}
+                          </p>
+                        </div>
+                        <div className="flex gap-1 ml-2">
+                          <button
+                            onClick={() =>
+                              save(
+                                () =>
+                                  systemApi.downloadBackup(backup.filename, adminKey || undefined),
+                                backup.filename
+                              )
+                            }
+                            className="p-2 text-info hover:bg-info/10 rounded-lg transition-colors"
+                            title="Download backup"
+                            aria-label="Download backup"
+                          >
+                            <Download className="w-4 h-4" />
+                          </button>
+                          {backup.type !== 'json' && (
                             <button
                               onClick={() => onRestoreBackup(backup.filename)}
                               disabled={dbOperationRunning}
@@ -277,29 +292,31 @@ export function DatabaseTabContent({
                             >
                               <Upload className="w-4 h-4" />
                             </button>
-                            <button
-                              onClick={() => onDeleteBackup(backup.filename)}
-                              disabled={dbOperationRunning}
-                              className="p-2 text-error hover:bg-error/10 rounded-lg transition-colors disabled:opacity-50"
-                              title="Delete backup"
-                              aria-label="Delete backup"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
+                          )}
+                          <button
+                            onClick={() => onDeleteBackup(backup.filename)}
+                            disabled={dbOperationRunning}
+                            className="p-2 text-error hover:bg-error/10 rounded-lg transition-colors disabled:opacity-50"
+                            title="Delete backup"
+                            aria-label="Delete backup"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
                         </div>
-                      );
-                    })}
+                      </div>
+                    ))}
                   </div>
                 </div>
               )}
 
-              {backups.length === 0 && !dbOperationRunning && (
+              {!backups?.length && !dbOperationRunning && (
                 <div className="border-t border-border dark:border-dark-border pt-4">
                   <div className="p-4 bg-bg-primary dark:bg-dark-bg-primary rounded-lg text-center">
                     <Database className="w-8 h-8 text-text-muted mx-auto mb-2" />
                     <p className="text-sm text-text-muted dark:text-dark-text-muted">
-                      No backups available. Create your first backup above.
+                      {backups
+                        ? 'No backups available. Create your first backup above.'
+                        : 'Enter the admin key to see your backups.'}
                     </p>
                   </div>
                 </div>
@@ -396,22 +413,12 @@ export function DatabaseTabContent({
                 </div>
                 <div className="flex gap-2">
                   <button
-                    onClick={async () => {
-                      try {
-                        const data = await systemApi.exportJson(undefined, adminKey || undefined);
-                        const blob = new Blob([JSON.stringify(data, null, 2)], {
-                          type: 'application/json',
-                        });
-                        const url = URL.createObjectURL(blob);
-                        const a = document.createElement('a');
-                        a.href = url;
-                        a.download = `ownpilot-export-${new Date().toISOString().split('T')[0]}.json`;
-                        a.click();
-                        URL.revokeObjectURL(url);
-                      } catch (err) {
-                        toast.error(err instanceof Error ? err.message : 'Export failed');
-                      }
-                    }}
+                    onClick={() =>
+                      save(
+                        () => systemApi.exportJson(undefined, adminKey || undefined),
+                        `ownpilot-export-${new Date().toISOString().split('T')[0]}.json`
+                      )
+                    }
                     disabled={dbOperationRunning}
                     className="flex items-center gap-2 px-3 py-1.5 text-sm bg-primary text-white rounded-lg hover:bg-primary-dark disabled:opacity-50 transition-colors"
                   >
@@ -435,23 +442,9 @@ export function DatabaseTabContent({
                         if (!file) return;
                         try {
                           const text = await file.text();
-                          const data = JSON.parse(text);
-                          // importJson builds the { data, options } body itself.
-                          await systemApi.importJson(
-                            data,
-                            { truncate: false },
-                            adminKey || undefined
-                          );
-                          toast.success('Import started');
-                          onLoadSystemStatus();
-                        } catch (err) {
-                          toast.error(
-                            err instanceof SyntaxError
-                              ? 'This file is not JSON'
-                              : err instanceof Error
-                                ? err.message
-                                : 'Import failed'
-                          );
+                          onImportJson(JSON.parse(text));
+                        } catch {
+                          toast.error('This file is not JSON');
                         }
                         e.target.value = '';
                       }}
