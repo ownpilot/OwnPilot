@@ -5,6 +5,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Hono } from 'hono';
 import { EventEmitter } from 'events';
+import { readFileSync } from 'node:fs';
 import { sep } from 'path';
 
 // Mocks
@@ -56,6 +57,16 @@ vi.mock('./shared.js', () => ({
   getBackupDir: () => mockGetBackupDir(),
 }));
 
+const mockFindBinary = vi.fn();
+vi.mock('../../utils/find-binary.js', () => ({
+  findBinary: (name: string) => mockFindBinary(name),
+}));
+
+const mockInitializeSchema = vi.fn();
+vi.mock('../../db/schema/index.js', () => ({
+  initializeSchema: () => mockInitializeSchema(),
+}));
+
 import { backupRoutes } from './backup.js';
 
 function createApp() {
@@ -88,6 +99,8 @@ describe('Backup Routes', () => {
     mockGetAdapterSync.mockReturnValue({ isConnected: mockIsConnected });
     mockIsConnected.mockReturnValue(true);
     mockGetBackupDir.mockReturnValue('/tmp/backups');
+    mockFindBinary.mockImplementation((name: string) => name);
+    mockInitializeSchema.mockResolvedValue(undefined);
   });
 
   describe('POST /db/backup', () => {
@@ -206,26 +219,38 @@ describe('Backup Routes', () => {
       expect(testOperationStatus.lastError).toContain('pg_dump not found');
     });
 
-    it('passes database connection details to pg_dump args', async () => {
-      const proc = createMockProcess();
-      mockSpawn.mockReturnValue(proc);
+    it('connects as the gateway does, and gives pg_dump no other secret', async () => {
+      vi.stubEnv('OPENAI_API_KEY', 'sk-secret');
+      mockSpawn.mockReturnValue(createMockProcess());
       await app.request('/db/backup', { method: 'POST' });
-      const spawnArgs = mockSpawn.mock.calls[0][1] as string[];
-      expect(spawnArgs).toContain('localhost');
-      expect(spawnArgs).toContain('testdb');
-      expect(spawnArgs).toContain('testuser');
+      vi.unstubAllEnvs();
+      const { env } = mockSpawn.mock.calls[0][2] as { env: Record<string, string> };
+      expect(env).toMatchObject({
+        PGHOST: 'localhost',
+        PGPORT: '5432',
+        PGUSER: 'testuser',
+        PGDATABASE: 'testdb',
+        PGPASSWORD: 'testpass',
+      });
+      expect(JSON.stringify(env)).not.toContain('sk-secret');
     });
 
-    it('sets PGPASSWORD in env and not the full process.env', async () => {
+    it('says that pg_dump is missing, and does not block the next operation', async () => {
+      mockFindBinary.mockReturnValue(null);
+      const res = await app.request('/db/backup', { method: 'POST' });
+      expect(res.status).toBe(503);
+      expect((await res.json()).error.message).toContain('pg_dump is not installed');
+      expect(testOperationStatus.isRunning).toBe(false);
+      expect(mockSpawn).not.toHaveBeenCalled();
+    });
+
+    it('removes the file of a backup that failed', async () => {
       const proc = createMockProcess();
       mockSpawn.mockReturnValue(proc);
-      await app.request('/db/backup', { method: 'POST' });
-      const spawnOpts = mockSpawn.mock.calls[0][2] as { env: Record<string, string> };
-      expect(spawnOpts.env.PGPASSWORD).toBe('testpass');
-      // Should NOT contain any API keys etc. — only minimal env
-      expect(Object.keys(spawnOpts.env)).toEqual(
-        expect.arrayContaining(['PATH', 'HOME', 'PGPASSWORD'])
-      );
+      const res = await app.request('/db/backup', { method: 'POST' });
+      proc.emit('close', 1);
+      const { filename } = (await res.json()).data;
+      expect(mockUnlinkSync).toHaveBeenCalledWith(expect.stringContaining(filename));
     });
 
     it('calls setOperationStatus with isRunning: true and operation backup at start', async () => {
@@ -302,22 +327,47 @@ describe('Backup Routes', () => {
       expect(mockSpawn).toHaveBeenCalledWith('psql', expect.any(Array), expect.any(Object));
     });
 
-    it('starts restore with pg_restore for .dump files and returns 202', async () => {
+    it('restores everything or nothing, also where the tables are already there', async () => {
       mockExistsSync.mockReturnValue(true);
-      const proc = createMockProcess();
-      mockSpawn.mockReturnValue(proc);
+      mockSpawn.mockReturnValue(createMockProcess());
+      await app.request('/db/restore', {
+        method: 'POST',
+        body: JSON.stringify({ filename: 'backup-2026.sql' }),
+      });
+      const args = mockSpawn.mock.calls[0][1] as string[];
+      expect(args).toContain('--single-transaction');
+      expect(args).toContain('ON_ERROR_STOP=1');
+      expect(args.indexOf('DROP SCHEMA public CASCADE; CREATE SCHEMA public;')).toBeLessThan(
+        args.indexOf('--file')
+      );
+    });
+
+    it('turns a .dump file into SQL, restores that and removes it', async () => {
+      mockExistsSync.mockReturnValue(true);
+      const [convert, restore] = [createMockProcess(), createMockProcess()];
+      mockSpawn.mockReturnValueOnce(convert).mockReturnValueOnce(restore);
 
       const res = await app.request('/db/restore', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ filename: 'backup-2026.dump' }),
       });
       expect(res.status).toBe(202);
-      expect(mockSpawn).toHaveBeenCalledWith('pg_restore', expect.any(Array), expect.any(Object));
-      // pg_restore uses --clean and --if-exists
-      const spawnArgs = mockSpawn.mock.calls[0][1] as string[];
-      expect(spawnArgs).toContain('--clean');
-      expect(spawnArgs).toContain('--if-exists');
+      expect(mockSpawn.mock.calls.map(([command]) => command)).toEqual(['pg_restore']);
+      convert.emit('close', 0);
+      expect(mockSpawn.mock.calls.map(([command]) => command)).toEqual(['pg_restore', 'psql']);
+      restore.emit('close', 0);
+      expect(mockUnlinkSync).toHaveBeenCalledWith(expect.stringContaining('backup-2026.dump.tmp'));
+    });
+
+    it('refuses a JSON export', async () => {
+      mockExistsSync.mockReturnValue(true);
+      const res = await app.request('/db/restore', {
+        method: 'POST',
+        body: JSON.stringify({ filename: 'export-2026.json' }),
+      });
+      expect(res.status).toBe(400);
+      expect(testOperationStatus.isRunning).toBe(false);
+      expect(mockSpawn).not.toHaveBeenCalled();
     });
 
     it('handles stdout data from restore process', async () => {
@@ -356,7 +406,10 @@ describe('Backup Routes', () => {
         body: JSON.stringify({ filename: 'backup-2026.sql' }),
       });
       proc.emit('close', 0);
-      expect(testOperationStatus.isRunning).toBe(false);
+      // The tables of an older backup are brought up to date first.
+      expect(testOperationStatus.isRunning).toBe(true);
+      await vi.waitFor(() => expect(testOperationStatus.isRunning).toBe(false));
+      expect(mockInitializeSchema).toHaveBeenCalled();
       expect(testOperationStatus.lastResult).toBe('success');
     });
 
@@ -486,5 +539,15 @@ describe('Backup Routes', () => {
       const calledPath = (mockUnlinkSync.mock.calls[0][0] as string).split(sep).join('/');
       expect(calledPath).toContain('/tmp/backups');
     });
+  });
+});
+
+describe('the client programs of the Docker image', () => {
+  it('are not older than its database, which pg_dump refuses', () => {
+    const read = (file: string) =>
+      readFileSync(new URL(`../../../../../${file}`, import.meta.url), 'utf8');
+    const client = Number(/postgresql(\d+)-client/.exec(read('Dockerfile'))?.[1]);
+    const server = Number(/pgvector:pg(\d+)/.exec(read('docker-compose.yml'))?.[1]);
+    expect(client).toBeGreaterThanOrEqual(server);
   });
 });

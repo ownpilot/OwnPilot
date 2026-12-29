@@ -92,6 +92,8 @@ vi.mock('child_process', async (importOriginal) => {
   };
 });
 
+vi.mock('../../utils/find-binary.js', () => ({ findBinary: (name: string) => name }));
+
 // Mock db/schema/index.js for migrate-schema
 vi.mock('../../db/schema/index.js', () => ({
   initializeSchema: vi.fn(async (exec: (sql: string) => Promise<void>) => {

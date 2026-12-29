@@ -40,8 +40,10 @@ RUN pnpm build \
 # ============================================
 FROM node:26.15.1-alpine AS production
 
-# Install Chromium for headless browser automation (puppeteer-core)
-RUN apk add --no-cache chromium nss freetype harfbuzz ca-certificates ttf-freefont
+# Chromium for browser automation (puppeteer-core), and pg_dump and psql for backups: their
+# version must not be older than the one of the database in docker-compose.yml
+RUN apk add --no-cache chromium nss freetype harfbuzz ca-certificates ttf-freefont \
+  postgresql18-client
 
 # Install pnpm (pinned to match packageManager field)
 RUN npm install --global pnpm@12.31.0

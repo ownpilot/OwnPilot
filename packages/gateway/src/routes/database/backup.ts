@@ -6,9 +6,10 @@
  * DELETE /backup/:filename - Delete a backup file
  */
 
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { spawn, type ChildProcess } from 'child_process';
 import { existsSync, unlinkSync, readdirSync, statSync } from 'fs';
+import { devNull } from 'node:os';
 import { createReadStream } from 'node:fs';
 import { Readable } from 'node:stream';
 import { join, basename } from 'path';
@@ -16,10 +17,13 @@ import { z } from 'zod';
 import { apiResponse, apiError, ERROR_CODES, sanitizeId, getErrorMessage } from '../helpers.js';
 import { getDatabaseConfig } from '../../db/adapters/types.js';
 import { getAdapter } from '../../db/adapters/index.js';
+import { initializeSchema } from '../../db/schema/index.js';
 import { getLog } from '../../services/log.js';
 import { operationStatus, setOperationStatus, getBackupDir } from './shared.js';
 import { attachmentDisposition } from '../../utils/file-safety.js';
 import { validateBody } from '../../middleware/validation.js';
+import { createSanitizedEnv } from '../../services/binary-utils.js';
+import { findBinary } from '../../utils/find-binary.js';
 import { getEventSystem } from '@ownpilot/core/events';
 import { getClientIp } from '../../utils/client-ip.js';
 
@@ -59,25 +63,80 @@ function sanitizePgStderr(line: string): string | null {
 }
 
 /**
- * Spawn pg_dump/pg_restore/psql with a hard timeout. If the timeout fires,
- * the child is SIGKILL'd and the operation-status is marked failure so the
- * isRunning gate releases.
+ * Run pg_dump, pg_restore or psql on the database of the gateway. `done` is called once, with
+ * what went wrong, or null.
  */
-function attachTimeout(child: ChildProcess, label: string): void {
-  const t = setTimeout(() => {
-    log.warn(`[${label}] timed out after ${BACKUP_TIMEOUT_MS}ms — killing process`);
-    try {
-      child.kill('SIGKILL');
-    } catch {
-      /* already exited */
-    }
-    operationStatus.isRunning = false;
-    operationStatus.lastResult = 'failure';
-    operationStatus.lastError = `${label} timed out after ${BACKUP_TIMEOUT_MS}ms`;
+function runPgTool(command: string, args: string[], done: (error: string | null) => void): void {
+  const config = getDatabaseConfig();
+  const child: ChildProcess = spawn(command, args, {
+    env: {
+      ...createSanitizedEnv('postgres'),
+      PGHOST: config.postgresHost || 'localhost',
+      PGPORT: String(config.postgresPort),
+      PGUSER: config.postgresUser || 'ownpilot',
+      PGDATABASE: config.postgresDatabase || 'ownpilot',
+      PGPASSWORD: config.postgresPassword || '',
+      PGOPTIONS: '-c client_min_messages=warning',
+    },
+  });
+
+  let ended = false;
+  const end = (error: string | null) => {
+    if (ended) return;
+    ended = true;
+    clearTimeout(timer);
+    if (error) log.error(`[${command}] ${error}`);
+    done(error);
+  };
+  const timer = setTimeout(() => {
+    child.kill('SIGKILL');
+    end(`${command} timed out after ${BACKUP_TIMEOUT_MS}ms`);
   }, BACKUP_TIMEOUT_MS);
-  t.unref();
-  child.on('close', () => clearTimeout(t));
-  child.on('error', () => clearTimeout(t));
+  timer.unref();
+
+  child.stdout?.on('data', (data) => {
+    const line = data.toString().trim();
+    if (line) operationStatus.output?.push(line);
+  });
+  child.stderr?.on('data', (data) => {
+    const line = data.toString().trim();
+    if (!line) return;
+    // H-S6: full stderr to server log, sanitized line to operation-status
+    log.warn(`${command} stderr: ${line}`);
+    const safe = sanitizePgStderr(line);
+    if (safe) operationStatus.output?.push(safe);
+  });
+  child.on('close', (code) => end(code === 0 ? null : `${command} exited with code ${code}`));
+  child.on('error', (err) => end(err.message));
+}
+
+function finishOperation(error: string | null, message: string): void {
+  operationStatus.isRunning = false;
+  operationStatus.lastResult = error ? 'failure' : 'success';
+  if (error) operationStatus.lastError = error;
+  else operationStatus.output?.push(message);
+}
+
+function discard(path: string): void {
+  try {
+    unlinkSync(path);
+  } catch {
+    // It was never written.
+  }
+}
+
+/** An answer when a program is missing, before anything starts. */
+function missingTool(c: Context, tools: string[]) {
+  const missing = tools.find((tool) => !findBinary(tool));
+  if (!missing) return null;
+  return apiError(
+    c,
+    {
+      code: ERROR_CODES.SERVICE_UNAVAILABLE,
+      message: `${missing} is not installed where OwnPilot runs. Install the client tools of PostgreSQL, in the version of your database or a newer one. The JSON export works without them.`,
+    },
+    503
+  );
 }
 
 const backupCreateSchema = z.object({
@@ -163,6 +222,9 @@ backupRoutes.post('/backup', async (c) => {
     );
   }
 
+  const missing = missingTool(c, ['pg_dump']);
+  if (missing) return missing;
+
   // Set running flag immediately to prevent TOCTOU race
   setOperationStatus({
     isRunning: true,
@@ -177,8 +239,6 @@ backupRoutes.post('/backup', async (c) => {
   getEventSystem().emit('audit.database.backupStarted', 'db-backup', {
     ip: getClientIp(c.req),
   });
-
-  const config = getDatabaseConfig();
 
   // Check PostgreSQL is connected
   let connected = false;
@@ -210,70 +270,13 @@ backupRoutes.post('/backup', async (c) => {
   const filename = `backup-${timestamp}.${ext}`;
   const backupPath = join(getBackupDir(), filename);
 
-  // Build pg_dump command
-  const args = [
-    '-h',
-    config.postgresHost || 'localhost',
-    '-p',
-    String(config.postgresPort),
-    '-U',
-    config.postgresUser || 'ownpilot',
-    '-d',
-    config.postgresDatabase || 'ownpilot',
-    '-w', // H-S6: never prompt for password — fail fast on auth instead of hanging on stdin
-    '-f',
-    backupPath,
-  ];
-
-  if (format === 'custom') {
-    args.push('-Fc'); // Custom format (compressed, can use pg_restore)
-  } else {
-    args.push('-Fp'); // Plain SQL format
-  }
-
-  // Minimal env — avoids leaking API keys, secrets, etc. to the pg_dump child process
-  const env: Record<string, string> = {
-    PATH: process.env.PATH ?? '/usr/bin:/bin',
-    HOME: process.env.HOME ?? '',
-    PGPASSWORD: config.postgresPassword || '',
-  };
-
-  const backup = spawn('pg_dump', args, { env });
-  attachTimeout(backup, 'pg_dump');
-
-  backup.stdout.on('data', (data) => {
-    const line = data.toString().trim();
-    if (line) {
-      operationStatus.output?.push(line);
-      log.info(`${line}`);
-    }
-  });
-
-  backup.stderr.on('data', (data) => {
-    const line = data.toString().trim();
-    if (!line) return;
-    // H-S6: full stderr to server log, sanitized line to operation-status
-    log.warn(`pg_dump stderr: ${line}`);
-    const safe = sanitizePgStderr(line);
-    if (safe) operationStatus.output?.push(safe);
-  });
-
-  backup.on('close', (code) => {
-    operationStatus.isRunning = false;
-    operationStatus.lastResult = code === 0 ? 'success' : 'failure';
-    if (code !== 0) {
-      operationStatus.lastError = `Backup exited with code ${code}`;
-    } else {
-      operationStatus.output?.push(`Backup saved to: ${filename}`);
-    }
-    log.info(`Completed with code ${code}`);
-  });
-
-  backup.on('error', (err) => {
-    operationStatus.isRunning = false;
-    operationStatus.lastResult = 'failure';
-    operationStatus.lastError = err.message;
-    log.error(`Error: ${err.message}`);
+  // -w: never ask for a password, that would hang.
+  const plain = format === 'sql';
+  const args = ['-w', '--no-owner', '--no-privileges', plain ? '-Fp' : '-Fc', '-f', backupPath];
+  runPgTool('pg_dump', args, (error) => {
+    // Half a file would be listed as a backup.
+    if (error) discard(backupPath);
+    finishOperation(error, `Backup saved to: ${filename}`);
   });
 
   return apiResponse(
@@ -302,6 +305,9 @@ backupRoutes.post('/restore', async (c) => {
     );
   }
 
+  const missing = missingTool(c, ['psql', 'pg_restore']);
+  if (missing) return missing;
+
   // Set running flag immediately to prevent TOCTOU race
   setOperationStatus({
     isRunning: true,
@@ -328,8 +334,21 @@ backupRoutes.post('/restore', async (c) => {
     filename: sanitizeId(basename(body.filename)),
   });
 
-  const config = getDatabaseConfig();
   const backupPath = join(getBackupDir(), basename(body.filename)); // Sanitize path
+
+  const isCustomFormat = body.filename.endsWith('.dump');
+  if (!isCustomFormat && !body.filename.endsWith('.sql')) {
+    operationStatus.isRunning = false;
+    return apiError(
+      c,
+      {
+        code: ERROR_CODES.VALIDATION_ERROR,
+        message:
+          'Only a database backup (.sql or .dump) can be restored. For a JSON export use Import JSON.',
+      },
+      400
+    );
+  }
 
   if (!existsSync(backupPath)) {
     operationStatus.isRunning = false;
@@ -343,80 +362,63 @@ backupRoutes.post('/restore', async (c) => {
     );
   }
 
-  const isCustomFormat = body.filename.endsWith('.dump');
-  const command = isCustomFormat ? 'pg_restore' : 'psql';
-
-  const args = isCustomFormat
-    ? [
-        '-h',
-        config.postgresHost || 'localhost',
-        '-p',
-        String(config.postgresPort),
-        '-U',
-        config.postgresUser || 'ownpilot',
-        '-d',
-        config.postgresDatabase || 'ownpilot',
-        '-w', // H-S6: never prompt for password
-        '--clean', // Drop objects before recreating
-        '--if-exists',
-        backupPath,
-      ]
-    : [
-        '-h',
-        config.postgresHost || 'localhost',
-        '-p',
-        String(config.postgresPort),
-        '-U',
-        config.postgresUser || 'ownpilot',
-        '-d',
-        config.postgresDatabase || 'ownpilot',
-        '-w', // H-S6: never prompt for password
-        '-f',
-        backupPath,
-      ];
-
-  // Minimal env — avoids leaking API keys, secrets, etc. to the pg restore child process
-  const env: Record<string, string> = {
-    PATH: process.env.PATH ?? '/usr/bin:/bin',
-    HOME: process.env.HOME ?? '',
-    PGPASSWORD: config.postgresPassword || '',
+  const restore = (sqlPath: string, done: (error: string | null) => void) =>
+    runPgTool(
+      'psql',
+      [
+        '-w',
+        '--no-psqlrc',
+        '--quiet',
+        '--output',
+        devNull,
+        // All of it or nothing. Without these psql goes on after an error and ends with 0.
+        '--single-transaction',
+        '--set',
+        'ON_ERROR_STOP=1',
+        // The file makes each table, which fails where the table is already there.
+        '--command',
+        'DROP SCHEMA public CASCADE; CREATE SCHEMA public;',
+        '--file',
+        sqlPath,
+      ],
+      done
+    );
+  const finish = (error: string | null) => {
+    if (error) {
+      operationStatus.output?.push('Nothing was changed.');
+      finishOperation(error, '');
+      return;
+    }
+    // The backup can be older than this version of the tables.
+    void getAdapter()
+      .then((adapter) => initializeSchema((sql) => adapter.exec(sql)))
+      .then(
+        () =>
+          finishOperation(null, 'Restored. Restart OwnPilot now: it still has old data in use.'),
+        (err) =>
+          finishOperation(
+            `The data is restored, but its tables could not be updated: ${getErrorMessage(err)}`,
+            ''
+          )
+      );
   };
 
-  const restore = spawn(command, args, { env });
-  attachTimeout(restore, command);
-
-  restore.stdout.on('data', (data) => {
-    const line = data.toString().trim();
-    if (line) {
-      operationStatus.output?.push(line);
-      log.info(`${line}`);
-    }
-  });
-
-  restore.stderr.on('data', (data) => {
-    const line = data.toString().trim();
-    if (!line) return;
-    // H-S6: full stderr to server log, sanitized line to operation-status
-    log.warn(`${command} stderr: ${line}`);
-    const safe = sanitizePgStderr(line);
-    if (safe) operationStatus.output?.push(safe);
-  });
-
-  restore.on('close', (code) => {
-    operationStatus.isRunning = false;
-    operationStatus.lastResult = code === 0 ? 'success' : 'failure';
-    if (code !== 0) {
-      operationStatus.lastError = `Restore exited with code ${code}`;
-    }
-    log.info(`Completed with code ${code}`);
-  });
-
-  restore.on('error', (err) => {
-    operationStatus.isRunning = false;
-    operationStatus.lastResult = 'failure';
-    operationStatus.lastError = err.message;
-    log.error(`Error: ${err.message}`);
-  });
+  if (isCustomFormat) {
+    const sqlPath = `${backupPath}.tmp`;
+    const args = ['--no-owner', '--no-privileges', '-f', sqlPath, backupPath];
+    runPgTool('pg_restore', args, (error) => {
+      if (error) {
+        discard(sqlPath);
+        return finish(error);
+      }
+      restore(sqlPath, (failed) => {
+        discard(sqlPath);
+        finish(failed);
+      });
+    });
+  } else {
+    restore(backupPath, finish);
+  }
 
   return apiResponse(
     c,
