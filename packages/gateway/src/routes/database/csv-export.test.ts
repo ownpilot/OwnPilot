@@ -142,8 +142,7 @@ describe('csvExportRoutes — CSV import header validation (Plan 11 CSV-001)', (
 // beginning with = + - @ TAB or CR is evaluated as a formula/DDE when the
 // export is opened in Excel/LibreOffice/Sheets (OWASP CSV Injection), so the
 // exporter must prefix it with a single apostrophe — Excel's own guard. The
-// prefix is export-side and idempotent; the import parser does not strip it
-// (accepted OWASP trade-off, disclosed on round 56).
+// import takes it off again.
 // ---------------------------------------------------------------------------
 
 describe('csvExportRoutes — CSV export formula-injection sanitization (round 56)', () => {
@@ -202,9 +201,9 @@ describe('csvExportRoutes — CSV export formula-injection sanitization (round 5
     expect(csv).toContain("'\tcmd");
   });
 
-  it('CONTROL: an already-prefixed cell is not double-prefixed (idempotent)', async () => {
+  it('gives a cell that has an apostrophe of its own a second one, for the import', async () => {
     const csv = await exportNotesWithContent("'=already safe");
-    expect(csv).toContain("'=already safe");
+    expect(csv).toContain("''=already safe");
   });
 
   it('CONTROL: plain text cells are exported unchanged', async () => {
@@ -530,4 +529,89 @@ describe('csvExportRoutes — export owner scope (round 78 F783/F785)', () => {
       expect(call![1]).toEqual(['default']);
     });
   }
+});
+
+describe('csvExportRoutes — what is exported comes back as it was', () => {
+  const COLUMNS = [
+    { column_name: 'tags', data_type: 'jsonb' },
+    { column_name: 'target_days', data_type: 'jsonb' },
+  ];
+
+  /** Exports one row of `table`, imports the file, and gives back the values that were stored. */
+  async function roundTrip(table: string, row: Record<string, unknown>) {
+    mockAdapter.query.mockImplementation(async (sql: string) =>
+      sql.includes(`FROM "${table}"`)
+        ? [row]
+        : sql.includes('information_schema.columns')
+          ? COLUMNS
+          : []
+    );
+    const file = await (await createApp().request(`/db/export/csv/${table}`)).text();
+    const response = await postCsv(table, file);
+    expect(await response.json()).toMatchObject({ data: { imported: 1, errors: 0 } });
+    const [sql, values] = mockAdapter.execute.mock.calls[0] as unknown as [string, unknown[]];
+    const names = [...sql.split(' VALUES ')[0]!.matchAll(/"(\w+)"/g)].slice(1).map((m) => m[1]!);
+    return Object.fromEntries(names.map((name, i) => [name, values[i]]));
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.ADMIN_KEY = ADMIN_KEY;
+  });
+
+  afterEach(() => {
+    mockAdapter.query.mockImplementation(async () => []);
+    mockAdapter.execute.mockImplementation(async () => ({ changes: 1 }));
+  });
+
+  it.each(['+90 555', '-title', '=a', "'=a", '@home', '\tx', "'plain'", ' spaces ', 'a\r\n b '])(
+    'keeps the text %j',
+    async (text) => {
+      expect(await roundTrip('notes', { id: 'n1', title: 't', content: text })).toEqual({
+        id: 'n1',
+        title: 't',
+        content: text,
+      });
+    }
+  );
+
+  it('keeps a negative amount a number', async () => {
+    expect(await roundTrip('expenses', { id: 'e1', amount: '-12.50' })).toEqual({
+      id: 'e1',
+      amount: '-12.50',
+    });
+  });
+
+  it.each([[[1, 3]], [['a', 'b']], [['a;b']], [['']], [['[x']], [['-a', 'b']]])(
+    'keeps the list %j',
+    async (list) => {
+      const row = await roundTrip('habits', { id: 'h1', target_days: list });
+      expect(JSON.parse(row.target_days as string)).toEqual(list);
+    }
+  );
+
+  it('gives a row of a file from elsewhere an id', async () => {
+    const response = await postCsv('expenses', 'date,amount\n2026-12-01,5\n2026-12-02,6\n');
+    expect(await response.json()).toMatchObject({ data: { imported: 2, errors: 0 } });
+    const ids = mockAdapter.execute.mock.calls.map(
+      (call) => (call as unknown as [string, unknown[]])[1][0]
+    );
+    expect(new Set(ids).size).toBe(2);
+    expect(ids[0]).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it('says which rows were refused and why', async () => {
+    mockAdapter.execute.mockImplementationOnce(async () => ({ changes: 1 }));
+    mockAdapter.execute.mockImplementationOnce(async () => {
+      throw new Error('invalid input syntax for type numeric: "oops"');
+    });
+    const response = await postCsv('expenses', 'date,amount\n2026-12-01,5\n2026-12-02,oops\n');
+    expect(await response.json()).toMatchObject({
+      data: {
+        imported: 1,
+        errors: 1,
+        reasons: ['Row 3: invalid input syntax for type numeric: "oops"'],
+      },
+    });
+  });
 });

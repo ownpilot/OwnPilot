@@ -131,7 +131,7 @@ export function SystemPage() {
       );
       toast.success(`${table} exported`);
     } catch {
-      toast.error(`Export failed for ${table}`);
+      // The API client has shown the error.
     } finally {
       setCsvExportLoading(null);
     }
@@ -145,10 +145,15 @@ export function SystemPage() {
     try {
       const text = await file.text();
       const result = await systemApi.importCsv(csvImportTable, text, adminKey || undefined);
-      toast.success(`Imported ${result.imported} rows`);
+      const imported = `Imported ${result.imported} ${result.imported === 1 ? 'row' : 'rows'}`;
+      if (result.errors > 0) {
+        toast.warning([`${imported}, ${result.errors} refused.`, ...result.reasons].join(' '));
+      } else {
+        toast.success(imported);
+      }
       refresh();
     } catch {
-      toast.error('CSV import failed');
+      // The API client has shown the error.
     } finally {
       setCsvImportLoading(false);
       e.target.value = '';

@@ -6,9 +6,10 @@
  * POST /db/import/csv/:table - Import CSV data
  */
 
+import { randomUUID } from 'node:crypto';
 import { Hono } from 'hono';
 import { apiResponse, apiError, ERROR_CODES, getErrorMessage } from '../helpers.js';
-import { getAdapter } from '../../db/adapters/index.js';
+import { getAdapter, type DatabaseAdapter } from '../../db/adapters/index.js';
 import { LOCAL_OWNER_ID } from '../../config/defaults.js';
 import {
   quoteIdentifier,
@@ -137,71 +138,54 @@ const CSV_TABLES: Record<string, string[]> = {
   ],
 };
 
-// Tables that accept CSV import
-const IMPORTABLE_TABLES = [
-  'expenses',
-  'habits',
-  'bookmarks',
-  'notes',
-  'tasks',
-  'contacts',
-  'calendar_events',
-  'captures',
-];
+/** How many refused rows an import explains. */
+const MAX_REASONS = 5;
 
 /**
- * Escape a value for CSV: wrap in quotes if contains comma, newline, or quote
+ * Excel, LibreOffice and Sheets run a cell that starts with one of these as a formula
+ * (CWE-1236). The export puts an apostrophe before it, as Excel itself does, and the
+ * import takes it off again. A cell that has one already gets a second, so that each
+ * text comes back as it was.
  */
-function escapeCsvValue(value: unknown): string {
+const FORMULA = /^'*[=+\-@\t\r]/;
+const GUARDED_FORMULA = /^'+[=+\-@\t\r]/;
+/** A negative number is no formula, and with an apostrophe it is no number. */
+const PLAIN_NUMBER = /^-?\d+(\.\d+)?$/;
+
+function toCsvCell(value: unknown): string {
+  let text = cellText(value);
+  if (FORMULA.test(text) && !PLAIN_NUMBER.test(text)) text = `'${text}`;
+  return /[",\r\n]|^\s|\s$/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+function cellText(value: unknown): string {
   if (value === null || value === undefined) return '';
-  let str = String(value);
-  // Handle JSON arrays/objects - serialize them for CSV readability
-  if (typeof value === 'object') {
-    str = JSON.stringify(value);
-  }
-  // Neutralize spreadsheet formula injection (CWE-1236 / OWASP CSV
-  // Injection): cells beginning with = + - @ TAB or CR are evaluated as
-  // formulas/DDE when the export is opened in Excel, LibreOffice, or Sheets.
-  // User-controlled columns (note content, bookmark titles, descriptions,
-  // ...) reach this function verbatim, so prefix a single apostrophe — the
-  // same guard Excel itself uses. Export-side only, and idempotent: a value
-  // that already starts with "'" is left alone, so re-exports never stack
-  // prefixes (the import parser does not strip it — accepted OWASP trade-off).
-  if (/^[=+\-@\t\r]/.test(str)) {
-    str = `'${str}`;
-  }
-  // Escape quotes by doubling them
-  str = str.replace(/"/g, '""');
-  // Wrap in quotes if contains special chars
-  if (str.includes(',') || str.includes('\n') || str.includes('\r') || str.includes('"')) {
-    return `"${str}"`;
-  }
-  return str;
+  if (Array.isArray(value)) return isPlainList(value) ? value.join(';') : JSON.stringify(value);
+  return typeof value === 'object' ? JSON.stringify(value) : String(value);
 }
 
-/**
- * Serialize a row for CSV line
- */
-function rowToCsvLine(values: unknown[]): string {
-  return values.map(escapeCsvValue).join(',');
+/** Whether `a;b` is enough to get the same list back, see `decodeJsonCell`. */
+function isPlainList(list: unknown[]): boolean {
+  return list.every((item) => typeof item === 'string' && /^[^;[{\s'=+\-@][^;]*$/.test(item));
 }
 
-/**
- * Get column indices for a table's columns from raw row keys
- */
-function getColumnValues(row: Record<string, unknown>, columns: string[]): unknown[] {
-  return columns.map((col) => {
-    const val = row[col];
-    // Serialize JSON arrays as semicolon-separated for CSV
-    if (Array.isArray(val)) {
-      return val.join(';');
-    }
-    // Serialize objects as JSON
-    if (val !== null && typeof val === 'object') {
-      return JSON.stringify(val);
-    }
-    return val ?? '';
-  });
+/** The header and the rows of the owner, newest first. */
+async function readTable(
+  adapter: DatabaseAdapter,
+  table: string,
+  columns: string[]
+): Promise<{ columns: string[]; rows: string[] }> {
+  // The owner is LOCAL_OWNER_ID (what every writer stores), never the auth principal:
+  // with an API key that is "apikey:<prefix>...", which owns no rows.
+  const { where, params } = getUserFilter(table, LOCAL_OWNER_ID);
+  const rows = await adapter.query<Record<string, unknown>>(
+    `SELECT ${columns.map(quoteIdentifier).join(', ')} FROM ${quoteIdentifier(table)}${where} ORDER BY created_at DESC`,
+    params
+  );
+  return {
+    columns,
+    rows: rows.map((row) => columns.map((column) => toCsvCell(row[column])).join(',')),
+  };
 }
 
 /**
@@ -227,31 +211,8 @@ csvExportRoutes.get('/export/csv/:table', async (c) => {
       throw new Error('Database not connected');
     }
 
-    const columns = CSV_TABLES[tableName];
-    const quotedCols = columns.map(quoteIdentifier).join(', ');
-
-    // Plan 11 Step 3 (CSV-002): reuse the shared user filter so the
-    // hardcoded list of "8 per-user tables" stops drifting from the
-    // real allowlist. getUserFilter handles per-user, child, and
-    // system scopes. The owner is LOCAL_OWNER_ID (what every writer route
-    // stores), never the auth principal — api-key auth sets userId to
-    // "apikey:<prefix>...", which owns no rows (empty export).
-    const userId = LOCAL_OWNER_ID;
-    const { where, params } = getUserFilter(tableName, userId);
-
-    let query = `SELECT ${quotedCols} FROM ${quoteIdentifier(tableName)}${where}`;
-    query += ` ORDER BY created_at DESC`;
-
-    const rows = await adapter.query<Record<string, unknown>>(query, params);
-
-    // Build CSV
-    const csvLines: string[] = [columns.join(',')];
-    for (const row of rows) {
-      const values = getColumnValues(row, columns);
-      csvLines.push(rowToCsvLine(values));
-    }
-
-    const csvContent = csvLines.join('\n');
+    const { columns, rows } = await readTable(adapter, tableName, CSV_TABLES[tableName]);
+    const csvContent = [columns.join(','), ...rows].join('\n');
     const filename = `ownpilot-${tableName}-${new Date().toISOString().split('T')[0]}.csv`;
 
     c.header('Content-Type', 'text/csv');
@@ -277,39 +238,10 @@ csvExportRoutes.get('/export/csv', async (c) => {
       throw new Error('Database not connected');
     }
 
-    // Same owner as the single-table export (see above).
-    const userId = LOCAL_OWNER_ID;
     const allCsvData: Record<string, { columns: string[]; rows: string[] }> = {};
-
     for (const [tableName, columns] of Object.entries(CSV_TABLES)) {
       try {
-        const quotedCols = columns.map(quoteIdentifier).join(', ');
-        let query = `SELECT ${quotedCols} FROM ${quoteIdentifier(tableName)}`;
-        const params: unknown[] = [];
-
-        if (
-          userId &&
-          [
-            'expenses',
-            'habits',
-            'bookmarks',
-            'notes',
-            'tasks',
-            'contacts',
-            'calendar_events',
-            'captures',
-          ].includes(tableName)
-        ) {
-          query += ` WHERE user_id = $1`;
-          params.push(userId);
-        }
-
-        query += ` ORDER BY created_at DESC`;
-
-        const rows = await adapter.query<Record<string, unknown>>(query, params);
-
-        const csvRows = rows.map((row) => rowToCsvLine(getColumnValues(row, columns)));
-        allCsvData[tableName] = { columns, rows: csvRows };
+        allCsvData[tableName] = await readTable(adapter, tableName, columns);
       } catch {
         // Skip tables that fail
       }
@@ -335,12 +267,13 @@ csvExportRoutes.get('/export/csv', async (c) => {
 csvExportRoutes.post('/import/csv/:table', async (c) => {
   const tableName = c.req.param('table');
 
-  if (!IMPORTABLE_TABLES.includes(tableName)) {
+  const tableColumns = CSV_TABLES[tableName];
+  if (!tableColumns) {
     return apiError(
       c,
       {
         code: ERROR_CODES.INVALID_TABLES,
-        message: `Table '${tableName}' does not support CSV import. Available: ${IMPORTABLE_TABLES.join(', ')}`,
+        message: `Table '${tableName}' does not support CSV import. Available: ${Object.keys(CSV_TABLES).join(', ')}`,
       },
       400
     );
@@ -382,7 +315,7 @@ csvExportRoutes.post('/import/csv/:table', async (c) => {
     const headers: string[] = [];
     for (const h of rawHeaders) {
       try {
-        headers.push(validateColumnName(h));
+        headers.push(validateColumnName(h.trim()));
       } catch (err) {
         return apiError(
           c,
@@ -395,7 +328,6 @@ csvExportRoutes.post('/import/csv/:table', async (c) => {
       }
     }
 
-    const tableColumns = CSV_TABLES[tableName];
     // The file's header order is arbitrary (spreadsheet edits reorder
     // columns), so each table column must be mapped to its position in the
     // FILE's header row. Pairing canonical-order columns[j] with file-order
@@ -403,7 +335,7 @@ csvExportRoutes.post('/import/csv/:table', async (c) => {
     // reordered import (round 59).
     const headerIndex = new Map<string, number>();
     headers.forEach((name, index) => headerIndex.set(name, index));
-    const columns = tableColumns ? tableColumns.filter((col) => headerIndex.has(col)) : headers;
+    const columns = tableColumns.filter((col) => headerIndex.has(col));
     // Cells are decoded by the column's SQL type: only json/jsonb columns
     // carry the exporter's array (a;b) / JSON-text encoding. Decoding every
     // column blindly split TEXT like "milk; eggs" into an array (stored as
@@ -420,6 +352,7 @@ csvExportRoutes.post('/import/csv/:table', async (c) => {
         const index = headerIndex.get(col);
         if (index === undefined) continue;
         let val: unknown = values[index];
+        if (typeof val === 'string' && GUARDED_FORMULA.test(val)) val = val.slice(1);
         if (typeof val === 'string' && val !== '' && jsonColumns.has(col)) {
           val = toJsonParam(decodeJsonCell(val));
         }
@@ -431,8 +364,9 @@ csvExportRoutes.post('/import/csv/:table', async (c) => {
     // Insert rows
     let imported = 0;
     let errors = 0;
+    const reasons: string[] = [];
 
-    for (const row of rows) {
+    for (const [index, row] of rows.entries()) {
       try {
         const rawColumns = Object.keys(row).filter(
           (k) => row[k] !== '' && row[k] !== null && row[k] !== undefined
@@ -444,6 +378,12 @@ csvExportRoutes.post('/import/csv/:table', async (c) => {
         // (round 58). Skip it like a fully empty row.
         if (rawColumns.length === 0 || (rawColumns.length === 1 && rawColumns[0] === 'id')) {
           continue;
+        }
+
+        // A file from elsewhere has no ids.
+        if (!rawColumns.includes('id')) {
+          row.id = randomUUID();
+          rawColumns.unshift('id');
         }
 
         const validColumns = rawColumns;
@@ -460,14 +400,17 @@ csvExportRoutes.post('/import/csv/:table', async (c) => {
 
         await adapter.execute(sql, validValues);
         imported++;
-      } catch {
+      } catch (err) {
         errors++;
+        // The header is row 1.
+        if (reasons.length < MAX_REASONS) reasons.push(`Row ${index + 2}: ${getErrorMessage(err)}`);
       }
     }
 
     return apiResponse(c, {
       imported,
       errors,
+      reasons,
       message: `Imported ${imported} rows${errors > 0 ? `, ${errors} errors` : ''}`,
     });
   } catch (err) {
@@ -508,10 +451,13 @@ function parseCsvRows(csv: string): string[][] {
   let row: string[] = [];
   let current = '';
   let inQuotes = false;
+  let wasQuoted = false;
 
   const endCell = () => {
-    row.push(current.trim());
+    // Spaces at the ends of a quoted cell belong to its text.
+    row.push(wasQuoted ? current : current.trim());
     current = '';
+    wasQuoted = false;
   };
   const endRow = () => {
     endCell();
@@ -533,7 +479,9 @@ function parseCsvRows(csv: string): string[][] {
         current += char;
       }
     } else if (char === '"') {
+      if (current.trim() === '') current = '';
       inQuotes = true;
+      wasQuoted = true;
     } else if (char === ',') {
       endCell();
     } else if (char === '\n') {

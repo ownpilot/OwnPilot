@@ -235,7 +235,7 @@ export const systemApi = {
       responseType: 'text',
     }),
   importCsv: (table: string, csvContent: string, adminKey?: string) =>
-    apiClient.post<{ imported: number; errors: number; message: string }>(
+    apiClient.post<{ imported: number; errors: number; reasons: string[]; message: string }>(
       `/db/import/csv/${table}`,
       csvContent,
       { headers: { 'Content-Type': 'text/csv', ...(adminKey ? { 'X-Admin-Key': adminKey } : {}) } }

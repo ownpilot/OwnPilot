@@ -88,6 +88,7 @@ These did what claws, workflows and triggers do as well:
 
 - Live updates no longer stop when you open or reload the web interface more than ten times in a minute. The limit against guessed keys counted every connection, and with Docker or a proxy all your tabs and devices share it. It counts only refused logins now.
 - A program that uses the API with a key or a JWT reaches the voice routes, single records of your own tables and the sandbox status. They refused every client but the browser.
+- CSV files on the System page: what you export comes back as it was. A refund with a negative amount was lost, and texts and phone numbers that start with `-`, `=`, `+` or `@` came back with an apostrophe. A file without an `id` column, for example from a bank, can be imported, and the page says which rows were refused and why; it reported success also when it had taken none.
 - The files of a claw can be created, edited and put into folders in the web interface, and HTML, CSS and JavaScript files open. Its Chat tab shows the conversation. All of that ended in an error or stayed empty.
 - On a phone, a restored version of a workflow is shown in the editor. Before, the next save brought the newer version back.
 - Files of a workspace can be downloaded one by one, and its folders have the right path above the list.

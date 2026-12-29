@@ -21,9 +21,10 @@ const api = vi.hoisted(() => ({
   databaseOperationStatus: vi.fn(),
   deleteBackup: vi.fn(),
   downloadBackup: vi.fn(),
+  importCsv: vi.fn(),
 }));
 const confirm = vi.hoisted(() => vi.fn());
-const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn() }));
 
 vi.mock('../api', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -178,5 +179,25 @@ describe('SystemPage', () => {
     );
     await click(container, 'Delete backup');
     expect(api.deleteBackup).toHaveBeenCalledWith('backup-1.sql', KEY);
+  });
+
+  it.each([
+    [{ imported: 2, errors: 0, reasons: [] }, 'success', 'Imported 2 rows'],
+    [
+      { imported: 0, errors: 1, reasons: ['Row 2: bad date'] },
+      'warning',
+      'Imported 0 rows, 1 refused. Row 2: bad date',
+    ],
+  ] as const)('tells how a CSV import went: %o', async (result, kind, message) => {
+    api.importCsv.mockResolvedValue(result);
+    const container = await mount();
+    await enterKey(container);
+    const input = container.querySelector('#csv-import') as HTMLInputElement;
+    Object.defineProperty(input, 'files', { value: [new File(['id'], 'a.csv')] });
+    await act(async () => {
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await flushAsyncUpdates();
+    expect(toast[kind]).toHaveBeenCalledWith(message);
   });
 });
