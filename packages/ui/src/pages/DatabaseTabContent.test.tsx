@@ -88,9 +88,10 @@ describe('DatabaseTabContent', () => {
     expect(hasText(container, 'Import JSON')).toBe(true);
   });
 
-  it('says that an export is not a complete backup', () => {
+  it('says that an export is not a complete backup, and private', () => {
     const container = mount();
-    expect(hasText(container, 'Keys, permissions, channel pairings')).toBe(true);
+    expect(hasText(container, 'can hold keys')).toBe(true);
+    expect(hasText(container, 'a database backup has everything')).toBe(true);
   });
 
   it('hides the import controls while disconnected', () => {

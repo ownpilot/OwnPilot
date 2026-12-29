@@ -81,7 +81,6 @@ export const EXPORT_TABLES = [
   'plugins',
   'local_providers',
   'local_models',
-  'cli_providers',
   'coding_agent_results',
   'coding_agent_skill_attachments',
   'coding_agent_subscriptions',
@@ -107,6 +106,7 @@ export const NOT_EXPORTED: Record<string, string> = {
   execution_permissions: RULES,
   cli_tool_policies: RULES,
   coding_agent_permissions: RULES,
+  cli_providers: 'It names programs of this computer. Add them again after an import.',
   channel_users: PAIRING,
   channel_sessions: PAIRING,
   channel_verification_tokens: PAIRING,
@@ -223,7 +223,6 @@ const PER_USER_TABLES = new Set<string>([
   'user_extensions',
   'user_extension_removals',
   // coding agents
-  'cli_providers',
   'coding_agent_results',
   'coding_agent_skill_attachments',
   'coding_agent_subscriptions',

@@ -240,10 +240,12 @@ transferRoutes.post('/import', async (c) => {
         // Not TRUNCATE ... CASCADE: that also empties each table with a mere reference to one
         // of these, such as the sessions of the channels, which no export has.
         if (options.truncate) {
-          for (const table of [...present].reverse()) {
-            await adapter.execute(`DELETE FROM ${quoteIdentifier(table)}`);
-            operationStatus.output?.push(`Emptied ${table}`);
-          }
+          await adapter.transaction(async () => {
+            for (const table of [...present].reverse()) {
+              await adapter.execute(`DELETE FROM ${quoteIdentifier(table)}`);
+            }
+          });
+          operationStatus.output?.push(`Emptied ${present.join(', ')}`);
         }
 
         for (const table of present) {

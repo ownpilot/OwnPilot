@@ -389,8 +389,9 @@ export function DatabaseTabContent({
                   </p>
                   <p className="text-sm text-text-muted dark:text-dark-text-muted mt-1">
                     Your data as one JSON file: conversations, notes, tasks, workflows, settings and
-                    more. Keys, permissions, channel pairings and running work are left out, and the
-                    file names them. A database backup has everything.
+                    more. It names the tables that it leaves out, such as the Config Center,
+                    permissions and channel pairings; a database backup has everything. Keep it
+                    private: workflows and settings can hold keys.
                   </p>
                 </div>
                 <div className="flex gap-2">

@@ -40,7 +40,8 @@ describe('the tables of an export', () => {
     const early = EXPORT_TABLES.flatMap((table, at) =>
       schema
         .get(table)!
-        .parents.filter((parent) => EXPORT_TABLES.indexOf(parent) > at)
+        // One that the export leaves out would be missing in the import.
+        .parents.filter((parent) => !EXPORT_TABLES.slice(0, at + 1).includes(parent))
         .map((parent) => `${table} before ${parent}`)
     );
     expect(early).toEqual([]);

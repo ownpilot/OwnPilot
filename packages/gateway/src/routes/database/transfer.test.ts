@@ -17,6 +17,7 @@ const { mockAdapter, mockWriteFile, mockOperationStatus } = vi.hoisted(() => {
     queryOne: vi.fn(async () => ({ exists: true })),
     query: vi.fn(async () => [{ id: 1, name: 'row1' }]),
     exec: vi.fn(async () => {}),
+    transaction: vi.fn((fn: () => Promise<unknown>) => fn()),
     execute: vi.fn(async () => {}),
   };
   const mockWriteFile = vi.fn(async () => {});
