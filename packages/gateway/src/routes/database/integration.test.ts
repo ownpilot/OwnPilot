@@ -50,6 +50,10 @@ const mockWriteFile = vi.fn(async () => undefined);
 
 vi.mock('fs', () => ({
   existsSync: (...args: unknown[]) => mockExistsSync(...args),
+  statSync: () => ({ size: 40 }),
+  openSync: () => 1,
+  closeSync: () => {},
+  readSync: (_file: number, into: Buffer) => into.write('-- PostgreSQL database dump complete'),
   mkdirSync: (...args: unknown[]) => mockMkdirSync(...args),
   unlinkSync: (...args: unknown[]) => mockUnlinkSync(...args),
 }));

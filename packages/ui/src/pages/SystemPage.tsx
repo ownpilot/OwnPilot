@@ -194,7 +194,7 @@ export function SystemPage() {
   const restoreBackup = async (filename: string) => {
     const yes = await confirm({
       title: 'Restore this backup?',
-      message: `Everything in the database is replaced by ${filename}. What was added since then is lost, so create a backup of today first. Restart OwnPilot afterwards.`,
+      message: `Everything in the database is replaced by ${filename}. What was added since then is lost, so create a backup of today first. Restart OwnPilot afterwards, and log in with the password of that day.`,
       confirmText: 'Restore',
       variant: 'danger',
     });

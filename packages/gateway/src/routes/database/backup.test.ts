@@ -12,6 +12,8 @@ import { sep } from 'path';
 const mockSpawn = vi.fn();
 const mockExistsSync = vi.fn();
 const mockUnlinkSync = vi.fn();
+const COMPLETE = '-- a dump\n--\n-- PostgreSQL database dump complete\n--\n\n\\unrestrict x\n';
+let backupText = COMPLETE;
 
 vi.mock('child_process', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
@@ -27,6 +29,11 @@ vi.mock('fs', async (importOriginal) => {
     ...actual,
     existsSync: (...args: unknown[]) => mockExistsSync(...args),
     unlinkSync: (...args: unknown[]) => mockUnlinkSync(...args),
+    statSync: () => ({ size: backupText.length }),
+    openSync: () => 1,
+    closeSync: () => {},
+    readSync: (_file: number, into: Buffer, offset: number, length: number, position: number) =>
+      into.write(backupText.slice(position, position + length), offset),
   };
 });
 
@@ -89,6 +96,7 @@ describe('Backup Routes', () => {
     vi.clearAllMocks();
     app = createApp();
     testOperationStatus = { isRunning: false };
+    backupText = COMPLETE;
     mockGetDatabaseConfig.mockReturnValue({
       postgresHost: 'localhost',
       postgresPort: 5432,
@@ -358,6 +366,27 @@ describe('Backup Routes', () => {
       restore.emit('close', 0);
       expect(mockUnlinkSync).toHaveBeenCalledWith(expect.stringContaining('backup-2026.dump.tmp'));
     });
+
+    it.each(['', 'COPY public.notes (id) FROM stdin;\n1\n'])(
+      'refuses a backup that was cut off (%j), which would empty the database',
+      async (text) => {
+        mockExistsSync.mockReturnValue(true);
+        backupText = text;
+        const restore = (filename: string) =>
+          app.request('/db/restore', { method: 'POST', body: JSON.stringify({ filename }) });
+
+        expect((await restore('backup-2026.sql')).status).toBe(400);
+        expect(testOperationStatus.isRunning).toBe(false);
+        expect(mockSpawn).not.toHaveBeenCalled();
+
+        const convert = createMockProcess();
+        mockSpawn.mockReturnValue(convert);
+        await restore('backup-2026.dump');
+        convert.emit('close', 0);
+        expect(mockSpawn).toHaveBeenCalledTimes(1);
+        expect(testOperationStatus.lastResult).toBe('failure');
+      }
+    );
 
     it('refuses a JSON export', async () => {
       mockExistsSync.mockReturnValue(true);

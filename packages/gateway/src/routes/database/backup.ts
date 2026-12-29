@@ -8,7 +8,7 @@
 
 import { Hono, type Context } from 'hono';
 import { spawn, type ChildProcess } from 'child_process';
-import { existsSync, unlinkSync, readdirSync, statSync } from 'fs';
+import { existsSync, unlinkSync, readdirSync, statSync, openSync, readSync, closeSync } from 'fs';
 import { devNull } from 'node:os';
 import { createReadStream } from 'node:fs';
 import { Readable } from 'node:stream';
@@ -116,6 +116,28 @@ function finishOperation(error: string | null, message: string): void {
   if (error) operationStatus.lastError = error;
   else operationStatus.output?.push(message);
 }
+
+/**
+ * Whether pg_dump wrote the file to its end. psql takes the end of a file that was cut off for
+ * the end of the data, and would leave a database that is empty or half full.
+ */
+function isCompleteDump(path: string): boolean {
+  let file: number | undefined;
+  try {
+    const { size } = statSync(path);
+    const tail = Buffer.alloc(Math.min(size, 1024));
+    file = openSync(path, 'r');
+    readSync(file, tail, 0, tail.length, size - tail.length);
+    return tail.includes('-- PostgreSQL database dump complete');
+  } catch (err) {
+    log.warn(`Cannot read the backup: ${getErrorMessage(err)}`);
+    return false;
+  } finally {
+    if (file !== undefined) closeSync(file);
+  }
+}
+
+const INCOMPLETE = 'This backup is not complete, so it cannot be restored.';
 
 function discard(path: string): void {
   try {
@@ -362,6 +384,11 @@ backupRoutes.post('/restore', async (c) => {
     );
   }
 
+  if (!isCustomFormat && !isCompleteDump(backupPath)) {
+    operationStatus.isRunning = false;
+    return apiError(c, { code: ERROR_CODES.VALIDATION_ERROR, message: INCOMPLETE }, 400);
+  }
+
   const restore = (sqlPath: string, done: (error: string | null) => void) =>
     runPgTool(
       'psql',
@@ -407,9 +434,10 @@ backupRoutes.post('/restore', async (c) => {
     const sqlPath = `${backupPath}.tmp`;
     const args = ['--no-owner', '--no-privileges', '-f', sqlPath, backupPath];
     runPgTool('pg_restore', args, (error) => {
-      if (error) {
+      const failure = error ?? (isCompleteDump(sqlPath) ? null : INCOMPLETE);
+      if (failure) {
         discard(sqlPath);
-        return finish(error);
+        return finish(failure);
       }
       restore(sqlPath, (failed) => {
         discard(sqlPath);

@@ -15,8 +15,8 @@ PostgreSQL 18 with the extension `vector` (pgvector). The gateway creates the ta
 
 `System → Database` in the web interface writes, restores and downloads backups. Set `ADMIN_API_KEY` in `.env` to a long random text, restart OwnPilot, and enter it there.
 
-- A restore replaces everything, or changes nothing when it fails. Restart OwnPilot after it.
-- It uses `pg_dump` and `psql`. The Docker image has them; without Docker, install the client tools of PostgreSQL 18.
+- A restore replaces everything, or changes nothing when it fails. Restart OwnPilot after it, and log in with the password that the backup has.
+- It uses `pg_dump` and `psql`. The Docker image has them; without Docker, install the client tools of PostgreSQL 18. A restore needs a server of version 17 or newer.
 - The JSON export on the same page is not a complete backup. The file names the tables that it leaves out.
 
 API keys and logins in it are encrypted: keep `credentials/data-encryption.key` of the data directory, or your `OWNPILOT_ENCRYPTION_KEY`, together with it.
