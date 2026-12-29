@@ -1,35 +1,13 @@
 /**
  * Conversion Tool Definitions
  *
- * Tool schemas for unit conversion, currency, encoding, hashing, and color conversion.
+ * Tool schemas for currency, encoding, and color conversion.
  */
 
 import type { ToolDefinition } from '../../types.js';
 
 export const CONVERSION_TOOL_DEFS: readonly ToolDefinition[] = [
   // ===== CONVERSION TOOLS =====
-  {
-    name: 'convert_units',
-    description: 'Convert between units (length, weight, temperature, etc.)',
-    parameters: {
-      type: 'object',
-      properties: {
-        value: {
-          type: 'number',
-          description: 'Value to convert',
-        },
-        from: {
-          type: 'string',
-          description: 'Source unit (e.g., "km", "lb", "celsius")',
-        },
-        to: {
-          type: 'string',
-          description: 'Target unit (e.g., "miles", "kg", "fahrenheit")',
-        },
-      },
-      required: ['value', 'from', 'to'],
-    },
-  },
   {
     name: 'convert_currency',
     description: 'Convert between currencies (uses approximate rates)',
@@ -99,24 +77,6 @@ export const CONVERSION_TOOL_DEFS: readonly ToolDefinition[] = [
       required: ['text'],
     },
   },
-  {
-    name: 'hash_text',
-    description: 'Generate hash of text (MD5, SHA256, etc.)',
-    parameters: {
-      type: 'object',
-      properties: {
-        text: {
-          type: 'string',
-          description: 'Text to hash',
-        },
-        algorithm: {
-          type: 'string',
-          description: 'Hash algorithm: md5, sha1, sha256, sha512 (default: sha256)',
-        },
-      },
-      required: ['text'],
-    },
-  },
   // ===== COLOR TOOLS =====
   {
     name: 'convert_color',
@@ -145,124 +105,12 @@ export const CONVERSION_TOOL_DEFS: readonly ToolDefinition[] = [
 /**
  * Conversion tool executors
  *
- * Executors: convert_units, convert_currency, base64_encode, base64_decode,
- *            url_encode, hash_text, convert_color
+ * Executors: convert_currency, base64_encode, base64_decode, url_encode, convert_color
  */
 
-import { createHash } from 'node:crypto';
 import type { ToolExecutor } from '../../types.js';
 
 export const CONVERSION_EXECUTORS: Record<string, ToolExecutor> = {
-  convert_units: async (args) => {
-    const value = args.value as number;
-    const from = (args.from as string).toLowerCase();
-    const to = (args.to as string).toLowerCase();
-
-    // Conversion factors to base units
-    const conversions: Record<string, Record<string, number>> = {
-      // Length (base: meters)
-      length: {
-        m: 1,
-        meter: 1,
-        meters: 1,
-        km: 1000,
-        kilometer: 1000,
-        kilometers: 1000,
-        cm: 0.01,
-        centimeter: 0.01,
-        centimeters: 0.01,
-        mm: 0.001,
-        millimeter: 0.001,
-        millimeters: 0.001,
-        mi: 1609.344,
-        mile: 1609.344,
-        miles: 1609.344,
-        yd: 0.9144,
-        yard: 0.9144,
-        yards: 0.9144,
-        ft: 0.3048,
-        foot: 0.3048,
-        feet: 0.3048,
-        in: 0.0254,
-        inch: 0.0254,
-        inches: 0.0254,
-      },
-      // Weight (base: grams)
-      weight: {
-        g: 1,
-        gram: 1,
-        grams: 1,
-        kg: 1000,
-        kilogram: 1000,
-        kilograms: 1000,
-        mg: 0.001,
-        milligram: 0.001,
-        milligrams: 0.001,
-        lb: 453.592,
-        pound: 453.592,
-        pounds: 453.592,
-        oz: 28.3495,
-        ounce: 28.3495,
-        ounces: 28.3495,
-        ton: 1000000,
-        tons: 1000000,
-      },
-      // Temperature (special handling)
-      temperature: {
-        c: 1,
-        celsius: 1,
-        f: 1,
-        fahrenheit: 1,
-        k: 1,
-        kelvin: 1,
-      },
-    };
-
-    // Find which category
-    let category: string | null = null;
-    for (const [cat, units] of Object.entries(conversions)) {
-      if (from in units && to in units) {
-        category = cat;
-        break;
-      }
-    }
-
-    if (!category) {
-      return { content: `Error: Cannot convert from ${from} to ${to}`, isError: true };
-    }
-
-    let result: number;
-    if (category === 'temperature') {
-      // Special temperature conversion
-      const fromUnit = from.startsWith('c') ? 'c' : from.startsWith('f') ? 'f' : 'k';
-      const toUnit = to.startsWith('c') ? 'c' : to.startsWith('f') ? 'f' : 'k';
-
-      // Convert to Celsius first
-      let celsius: number;
-      if (fromUnit === 'c') celsius = value;
-      else if (fromUnit === 'f') celsius = ((value - 32) * 5) / 9;
-      else celsius = value - 273.15;
-
-      // Convert from Celsius to target
-      if (toUnit === 'c') result = celsius;
-      else if (toUnit === 'f') result = (celsius * 9) / 5 + 32;
-      else result = celsius + 273.15;
-    } else {
-      const categoryUnits = conversions[category];
-      if (!categoryUnits) {
-        return { content: `Error: Unknown category: ${category}`, isError: true };
-      }
-      const fromFactor = categoryUnits[from];
-      const toFactor = categoryUnits[to];
-      if (fromFactor === undefined || toFactor === undefined) {
-        return { content: `Error: Cannot convert from ${from} to ${to}`, isError: true };
-      }
-      result = (value * fromFactor) / toFactor;
-    }
-
-    return { content: `${value} ${from} = ${result.toFixed(4)} ${to}` };
-  },
-
   convert_currency: async (args) => {
     const amount = args.amount as number;
     const from = (args.from as string).toUpperCase();
@@ -338,22 +186,6 @@ export const CONVERSION_EXECUTORS: Record<string, ToolExecutor> = {
     } catch {
       return { content: 'Error: Invalid URL encoding', isError: true };
     }
-  },
-
-  hash_text: async (args) => {
-    const text = args.text as string;
-    const algorithm = (args.algorithm as string) ?? 'sha256';
-
-    const validAlgorithms = ['md5', 'sha1', 'sha256', 'sha512'];
-    if (!validAlgorithms.includes(algorithm)) {
-      return {
-        content: `Error: Invalid algorithm. Use: ${validAlgorithms.join(', ')}`,
-        isError: true,
-      };
-    }
-
-    const hash = createHash(algorithm).update(text).digest('hex');
-    return { content: `${algorithm.toUpperCase()}: ${hash}` };
   },
 
   convert_color: async (args) => {

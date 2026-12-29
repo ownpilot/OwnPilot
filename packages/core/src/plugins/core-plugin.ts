@@ -33,16 +33,15 @@ export function buildCorePlugin(): { manifest: PluginManifest; implementation: P
       permissions: [],
     });
 
-  // Register all modular tools (file system, code exec, web fetch, PDF, translation, etc.)
-  builder.tools(ALL_TOOLS);
-
-  // Register legacy core tools (get_current_time, calculate, generate_uuid, file ops, etc.)
+  // A later tool replaces one of the same name here. The tool registry keeps the
+  // first, so its order is the other way round.
   for (const def of CORE_TOOLS) {
     const executor = CORE_EXECUTORS[def.name];
     if (executor) {
       builder.tool(def, executor);
     }
   }
+  builder.tools(ALL_TOOLS);
 
   return builder.build();
 }

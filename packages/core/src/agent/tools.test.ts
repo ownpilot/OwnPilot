@@ -280,7 +280,7 @@ describe('registerCoreTools', () => {
     );
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.value.content).toBe('8');
+      expect(JSON.parse(result.value.content as string)).toMatchObject({ result: 8 });
     }
   });
 
@@ -295,7 +295,7 @@ describe('registerCoreTools', () => {
     );
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.value.content).toBe('42');
+      expect(JSON.parse(result.value.content as string)).toMatchObject({ result: 42 });
     }
   });
 
@@ -367,7 +367,7 @@ describe('registerCoreTools', () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       // UUID v4 format check
-      expect(result.value.content).toMatch(
+      expect(JSON.parse(result.value.content as string).uuid).toMatch(
         /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
       );
     }

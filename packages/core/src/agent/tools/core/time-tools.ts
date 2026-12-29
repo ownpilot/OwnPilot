@@ -44,28 +44,6 @@ export const TIME_TOOL_DEFS: readonly ToolDefinition[] = [
     },
   },
   {
-    name: 'date_diff',
-    description: 'Calculate difference between two dates',
-    parameters: {
-      type: 'object',
-      properties: {
-        date1: {
-          type: 'string',
-          description: 'First date (ISO format)',
-        },
-        date2: {
-          type: 'string',
-          description: 'Second date (ISO format, defaults to now)',
-        },
-        unit: {
-          type: 'string',
-          description: 'Unit for result: days, hours, minutes, seconds, weeks, months, years',
-        },
-      },
-      required: ['date1'],
-    },
-  },
-  {
     name: 'add_to_date',
     description: 'Add or subtract time from a date',
     parameters: {
@@ -96,7 +74,7 @@ export const TIME_TOOL_DEFS: readonly ToolDefinition[] = [
 /**
  * Time-related tool executors
  *
- * Executors: get_current_time, format_date, date_diff, add_to_date
+ * Executors: get_current_time, format_date, add_to_date
  */
 
 import type { ToolExecutor } from '../../types.js';
@@ -177,57 +155,6 @@ export const TIME_EXECUTORS: Record<string, ToolExecutor> = {
       }
 
       return { content: result };
-    } catch (error) {
-      return {
-        content: `Error: ${getErrorMessage(error, 'Invalid date')}`,
-        isError: true,
-      };
-    }
-  },
-
-  date_diff: async (args) => {
-    const date1Str = args.date1 as string;
-    const date2Str = (args.date2 as string) ?? new Date().toISOString();
-    const unit = (args.unit as string) ?? 'days';
-
-    try {
-      const date1 = new Date(date1Str);
-      const date2 = new Date(date2Str);
-
-      if (isNaN(date1.getTime()) || isNaN(date2.getTime())) {
-        return { content: 'Error: Invalid date', isError: true };
-      }
-
-      const diffMs = date2.getTime() - date1.getTime();
-      let result: number;
-
-      switch (unit) {
-        case 'seconds':
-          result = diffMs / 1000;
-          break;
-        case 'minutes':
-          result = diffMs / (1000 * 60);
-          break;
-        case 'hours':
-          result = diffMs / (1000 * 60 * 60);
-          break;
-        case 'days':
-          result = diffMs / (1000 * 60 * 60 * 24);
-          break;
-        case 'weeks':
-          result = diffMs / (1000 * 60 * 60 * 24 * 7);
-          break;
-        case 'months':
-          result = diffMs / (1000 * 60 * 60 * 24 * 30.44);
-          break;
-        case 'years':
-          result = diffMs / (1000 * 60 * 60 * 24 * 365.25);
-          break;
-        default:
-          return { content: `Error: Unknown unit: ${unit}`, isError: true };
-      }
-
-      return { content: `${result.toFixed(2)} ${unit}` };
     } catch (error) {
       return {
         content: `Error: ${getErrorMessage(error, 'Invalid date')}`,

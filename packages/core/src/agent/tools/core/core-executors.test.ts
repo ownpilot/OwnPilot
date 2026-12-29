@@ -37,60 +37,6 @@ describe('get_current_time', () => {
 });
 
 // ───────────────────────────────────────────────────────
-// calculate
-// ───────────────────────────────────────────────────────
-describe('calculate', () => {
-  it('evaluates simple addition', async () => {
-    const result = await exec('calculate', { expression: '2 + 3' });
-    expect(result.content).toBe('5');
-  });
-
-  it('evaluates division', async () => {
-    const result = await exec('calculate', { expression: '10 / 3' });
-    expect(parseFloat(result.content)).toBeCloseTo(3.3333, 3);
-  });
-
-  it('evaluates sqrt function', async () => {
-    const result = await exec('calculate', { expression: 'sqrt(16)' });
-    expect(result.content).toBe('4');
-  });
-
-  it('evaluates power expressions', async () => {
-    const result = await exec('calculate', { expression: '2 ^ 10' });
-    expect(result.content).toBe('1024');
-  });
-
-  it('returns error for invalid expression', async () => {
-    const result = await exec('calculate', { expression: 'foo bar baz' });
-    expect(result.isError).toBe(true);
-    expect(result.content).toContain('Error');
-  });
-
-  it('handles pi constant', async () => {
-    const result = await exec('calculate', { expression: 'pi' });
-    expect(parseFloat(result.content)).toBeCloseTo(Math.PI, 10);
-  });
-});
-
-// ───────────────────────────────────────────────────────
-// generate_uuid
-// ───────────────────────────────────────────────────────
-describe('generate_uuid', () => {
-  it('returns a valid UUID v4', async () => {
-    const result = await exec('generate_uuid');
-    expect(result.content).toMatch(
-      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
-    );
-  });
-
-  it('returns a different UUID on each call', async () => {
-    const a = await exec('generate_uuid');
-    const b = await exec('generate_uuid');
-    expect(a.content).not.toBe(b.content);
-  });
-});
-
-// ───────────────────────────────────────────────────────
 // parse_json
 // ───────────────────────────────────────────────────────
 describe('parse_json', () => {
@@ -128,26 +74,6 @@ describe('parse_json', () => {
     const result = await exec('parse_json', { json: '{not valid}' });
     expect(result.isError).toBe(true);
     expect(result.content).toContain('Error');
-  });
-});
-
-// ───────────────────────────────────────────────────────
-// format_json
-// ───────────────────────────────────────────────────────
-describe('format_json', () => {
-  it('formats with default indent of 2', async () => {
-    const result = await exec('format_json', { json: '{"a":1,"b":2}' });
-    expect(result.content).toBe('{\n  "a": 1,\n  "b": 2\n}');
-  });
-
-  it('formats with custom indent', async () => {
-    const result = await exec('format_json', { json: '{"a":1}', indent: 4 });
-    expect(result.content).toBe('{\n    "a": 1\n}');
-  });
-
-  it('returns error for invalid JSON', async () => {
-    const result = await exec('format_json', { json: 'nope' });
-    expect(result.isError).toBe(true);
   });
 });
 
@@ -299,53 +225,6 @@ describe('format_date', () => {
 });
 
 // ───────────────────────────────────────────────────────
-// date_diff
-// ───────────────────────────────────────────────────────
-describe('date_diff', () => {
-  it('calculates difference in days between two dates', async () => {
-    const result = await exec('date_diff', {
-      date1: '2024-01-01T00:00:00Z',
-      date2: '2024-01-11T00:00:00Z',
-      unit: 'days',
-    });
-    expect(result.content).toBe('10.00 days');
-  });
-
-  it('calculates difference in hours', async () => {
-    const result = await exec('date_diff', {
-      date1: '2024-01-01T00:00:00Z',
-      date2: '2024-01-01T06:00:00Z',
-      unit: 'hours',
-    });
-    expect(result.content).toBe('6.00 hours');
-  });
-
-  it('returns negative difference when date2 is before date1', async () => {
-    const result = await exec('date_diff', {
-      date1: '2024-06-01',
-      date2: '2024-01-01',
-      unit: 'days',
-    });
-    expect(parseFloat(result.content)).toBeLessThan(0);
-  });
-
-  it('returns error for invalid date', async () => {
-    const result = await exec('date_diff', { date1: 'invalid' });
-    expect(result.isError).toBe(true);
-  });
-
-  it('returns error for unknown unit', async () => {
-    const result = await exec('date_diff', {
-      date1: '2024-01-01',
-      date2: '2024-02-01',
-      unit: 'fortnights',
-    });
-    expect(result.isError).toBe(true);
-    expect(result.content).toContain('Unknown unit');
-  });
-});
-
-// ───────────────────────────────────────────────────────
 // add_to_date
 // ───────────────────────────────────────────────────────
 describe('add_to_date', () => {
@@ -393,43 +272,6 @@ describe('add_to_date', () => {
       unit: 'days',
     });
     expect(result.isError).toBe(true);
-  });
-});
-
-// ───────────────────────────────────────────────────────
-// convert_units
-// ───────────────────────────────────────────────────────
-describe('convert_units', () => {
-  it('converts km to miles', async () => {
-    const result = await exec('convert_units', { value: 1, from: 'km', to: 'mi' });
-    expect(result.content).toContain('0.6214');
-  });
-
-  it('converts Celsius to Fahrenheit (100C = 212F)', async () => {
-    const result = await exec('convert_units', { value: 100, from: 'c', to: 'f' });
-    expect(result.content).toContain('212');
-  });
-
-  it('converts 0C to 32F', async () => {
-    const result = await exec('convert_units', { value: 0, from: 'c', to: 'f' });
-    expect(result.content).toContain('32');
-  });
-
-  it('converts Kelvin to Celsius', async () => {
-    const result = await exec('convert_units', { value: 273.15, from: 'k', to: 'c' });
-    expect(result.content).toContain('0.0000');
-  });
-
-  it('converts kg to lb', async () => {
-    const result = await exec('convert_units', { value: 1, from: 'kg', to: 'lb' });
-    const parsed = parseFloat(result.content.split('=')[1]!.trim());
-    expect(parsed).toBeCloseTo(2.2046, 3);
-  });
-
-  it('returns error for incompatible units', async () => {
-    const result = await exec('convert_units', { value: 1, from: 'km', to: 'kg' });
-    expect(result.isError).toBe(true);
-    expect(result.content).toContain('Cannot convert');
   });
 });
 
@@ -498,61 +340,6 @@ describe('url_encode', () => {
   it('decodes when decode=true', async () => {
     const result = await exec('url_encode', { text: 'hello%20world', decode: true });
     expect(result.content).toBe('hello world');
-  });
-});
-
-// ───────────────────────────────────────────────────────
-// hash_text
-// ───────────────────────────────────────────────────────
-describe('hash_text', () => {
-  it('produces a known sha256 hash for "hello"', async () => {
-    const result = await exec('hash_text', { text: 'hello' });
-    expect(result.content).toBe(
-      'SHA256: 2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824'
-    );
-  });
-
-  it('produces md5 hash', async () => {
-    const result = await exec('hash_text', { text: 'hello', algorithm: 'md5' });
-    expect(result.content).toMatch(/^MD5: [0-9a-f]{32}$/);
-  });
-
-  it('produces sha1 hash', async () => {
-    const result = await exec('hash_text', { text: 'hello', algorithm: 'sha1' });
-    expect(result.content).toMatch(/^SHA1: [0-9a-f]{40}$/);
-  });
-
-  it('returns error for invalid algorithm', async () => {
-    const result = await exec('hash_text', { text: 'hello', algorithm: 'sha999' });
-    expect(result.isError).toBe(true);
-    expect(result.content).toContain('Invalid algorithm');
-  });
-});
-
-// ───────────────────────────────────────────────────────
-// random_number
-// ───────────────────────────────────────────────────────
-describe('random_number', () => {
-  it('returns an integer between 0 and 100 by default', async () => {
-    const result = await exec('random_number');
-    const num = parseInt(result.content, 10);
-    expect(num).toBeGreaterThanOrEqual(0);
-    expect(num).toBeLessThanOrEqual(100);
-    expect(Number.isInteger(num)).toBe(true);
-  });
-
-  it('respects custom min and max', async () => {
-    const result = await exec('random_number', { min: 50, max: 60 });
-    const num = parseInt(result.content, 10);
-    expect(num).toBeGreaterThanOrEqual(50);
-    expect(num).toBeLessThanOrEqual(60);
-  });
-
-  it('returns a float when integer is false', async () => {
-    const result = await exec('random_number', { min: 0, max: 1, integer: false });
-    const num = parseFloat(result.content);
-    expect(num).toBeGreaterThanOrEqual(0);
-    expect(num).toBeLessThanOrEqual(1);
   });
 });
 
@@ -1179,41 +966,6 @@ describe('calculate_percentage', () => {
 });
 
 // ───────────────────────────────────────────────────────
-// calculate_statistics
-// ───────────────────────────────────────────────────────
-describe('calculate_statistics', () => {
-  it('calculates correct statistics for [1,2,3,4,5]', async () => {
-    const result = await exec('calculate_statistics', { numbers: [1, 2, 3, 4, 5] });
-    expect(result.content).toContain('Count: 5');
-    expect(result.content).toContain('Sum: 15.00');
-    expect(result.content).toContain('Mean: 3.00');
-    expect(result.content).toContain('Median: 3.00');
-    expect(result.content).toContain('Min: 1');
-    expect(result.content).toContain('Max: 5');
-    expect(result.content).toContain('Range: 4');
-  });
-
-  it('calculates median for even-length array', async () => {
-    const result = await exec('calculate_statistics', { numbers: [1, 2, 3, 4] });
-    expect(result.content).toContain('Median: 2.50');
-  });
-
-  it('returns error for empty array', async () => {
-    const result = await exec('calculate_statistics', { numbers: [] });
-    expect(result.isError).toBe(true);
-    expect(result.content).toContain('empty');
-  });
-
-  it('computes std dev and variance', async () => {
-    const result = await exec('calculate_statistics', { numbers: [2, 4, 4, 4, 5, 5, 7, 9] });
-    // Mean = 5, Variance = 4, StdDev = 2
-    expect(result.content).toContain('Mean: 5.00');
-    expect(result.content).toContain('Variance: 4.00');
-    expect(result.content).toContain('Std Dev: 2.00');
-  });
-});
-
-// ───────────────────────────────────────────────────────
 // truncate_text
 // ───────────────────────────────────────────────────────
 describe('truncate_text', () => {
@@ -1337,35 +1089,6 @@ describe('change_case', () => {
     const result = await exec('change_case', { text: 'hello', case_type: 'unknown' });
     expect(result.isError).toBe(true);
     expect(result.content).toContain('Unknown case type');
-  });
-});
-
-// ───────────────────────────────────────────────────────
-// generate_password
-// ───────────────────────────────────────────────────────
-describe('generate_password', () => {
-  it('generates a password with default length', async () => {
-    const result = await exec('generate_password', {});
-    expect(result.content).toContain('Generated Password');
-    expect(result.content).toContain('Length: 16');
-    expect(result.content).toContain('Strong');
-  });
-
-  it('generates a password with custom length', async () => {
-    const result = await exec('generate_password', { length: 8 });
-    expect(result.content).toContain('Length: 8');
-    expect(result.content).toContain('Weak');
-  });
-
-  it('returns error if all character types disabled', async () => {
-    const result = await exec('generate_password', {
-      uppercase: false,
-      lowercase: false,
-      numbers: false,
-      symbols: false,
-    });
-    expect(result.isError).toBe(true);
-    expect(result.content).toContain('At least one character type');
   });
 });
 

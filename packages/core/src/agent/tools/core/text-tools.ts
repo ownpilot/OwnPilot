@@ -27,24 +27,6 @@ export const TEXT_TOOL_DEFS: readonly ToolDefinition[] = [
     },
   },
   {
-    name: 'format_json',
-    description: 'Format/prettify JSON with indentation',
-    parameters: {
-      type: 'object',
-      properties: {
-        json: {
-          type: 'string',
-          description: 'JSON string to format',
-        },
-        indent: {
-          type: 'number',
-          description: 'Number of spaces for indentation (default: 2)',
-        },
-      },
-      required: ['json'],
-    },
-  },
-  {
     name: 'text_stats',
     description: 'Get statistics about text (word count, character count, line count, etc.)',
     parameters: {
@@ -279,7 +261,7 @@ export const TEXT_TOOL_DEFS: readonly ToolDefinition[] = [
 /**
  * Text processing tool executors
  *
- * Executors: parse_json, format_json, text_stats, text_transform, search_replace,
+ * Executors: parse_json, text_stats, text_transform, search_replace,
  *            markdown_to_html, strip_markdown, json_to_csv, csv_to_json,
  *            compare_texts, test_regex, count_words, find_and_replace_bulk
  */
@@ -313,21 +295,6 @@ export const TEXT_EXECUTORS: Record<string, ToolExecutor> = {
     } catch (error) {
       return {
         content: `Error parsing JSON: ${getErrorMessage(error, 'Invalid JSON')}`,
-        isError: true,
-      };
-    }
-  },
-
-  format_json: async (args) => {
-    const jsonStr = args.json as string;
-    const indent = (args.indent as number) ?? 2;
-
-    try {
-      const parsed = JSON.parse(jsonStr);
-      return { content: JSON.stringify(parsed, null, indent) };
-    } catch (error) {
-      return {
-        content: `Error formatting JSON: ${getErrorMessage(error, 'Invalid JSON')}`,
         isError: true,
       };
     }

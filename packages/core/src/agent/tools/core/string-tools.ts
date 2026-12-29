@@ -1,27 +1,12 @@
 /**
  * String Tool Definitions
  *
- * Tool schemas for calculation, text truncation, wrapping, slug/case conversion,
- * and percentage/statistics operations.
+ * Tool schemas for text truncation, wrapping, slug/case conversion, and percentages.
  */
 
 import type { ToolDefinition } from '../../types.js';
 
 export const STRING_TOOL_DEFS: readonly ToolDefinition[] = [
-  {
-    name: 'calculate',
-    description: 'Evaluate a mathematical expression',
-    parameters: {
-      type: 'object',
-      properties: {
-        expression: {
-          type: 'string',
-          description: 'Mathematical expression to evaluate (e.g., "2 + 2 * 3")',
-        },
-      },
-      required: ['expression'],
-    },
-  },
   // ===== STRING TOOLS =====
   {
     name: 'truncate_text',
@@ -128,21 +113,6 @@ export const STRING_TOOL_DEFS: readonly ToolDefinition[] = [
       required: ['operation', 'value1', 'value2'],
     },
   },
-  {
-    name: 'calculate_statistics',
-    description: 'Calculate statistics for a list of numbers',
-    parameters: {
-      type: 'object',
-      properties: {
-        numbers: {
-          type: 'array',
-          items: { type: 'number' },
-          description: 'Array of numbers',
-        },
-      },
-      required: ['numbers'],
-    },
-  },
 ];
 
 // ===========================================================================
@@ -153,23 +123,12 @@ export const STRING_TOOL_DEFS: readonly ToolDefinition[] = [
  * String utility tool executors
  *
  * Executors: truncate_text, wrap_text, to_slug, change_case,
- *            calculate_percentage, calculate_statistics, calculate
+ *            calculate_percentage
  */
 
 import type { ToolExecutor } from '../../types.js';
-import { evaluateMathExpression } from '../../../security/safe-math.js';
 
 export const STRING_EXECUTORS: Record<string, ToolExecutor> = {
-  calculate: async (args) => {
-    const expression = args.expression as string;
-
-    const result = evaluateMathExpression(expression);
-    if (result instanceof Error) {
-      return { content: `Error: ${result.message}`, isError: true };
-    }
-    return { content: String(result) };
-  },
-
   truncate_text: async (args) => {
     const text = args.text as string;
     const length = (args.length as number) ?? 100;
@@ -292,42 +251,5 @@ export const STRING_EXECUTORS: Record<string, ToolExecutor> = {
     }
 
     return { content: description };
-  },
-
-  calculate_statistics: async (args) => {
-    const numbers = args.numbers as number[];
-
-    if (numbers.length === 0) {
-      return { content: 'Error: Array is empty', isError: true };
-    }
-
-    const sorted = [...numbers].sort((a, b) => a - b);
-    const sum = numbers.reduce((a, b) => a + b, 0);
-    const mean = sum / numbers.length;
-    const len = numbers.length;
-    const median =
-      len % 2 === 0
-        ? ((sorted[len / 2 - 1] ?? 0) + (sorted[len / 2] ?? 0)) / 2
-        : (sorted[Math.floor(len / 2)] ?? 0);
-    const variance =
-      numbers.reduce((acc, val) => acc + Math.pow(val - mean, 2), 0) / numbers.length;
-    const stdDev = Math.sqrt(variance);
-    const min = sorted[0] ?? 0;
-    const max = sorted[sorted.length - 1] ?? 0;
-    const range = max - min;
-
-    return {
-      content: `\u{1F4CA} Statistics:
-
-Count: ${numbers.length}
-Sum: ${sum.toFixed(2)}
-Mean: ${mean.toFixed(2)}
-Median: ${median.toFixed(2)}
-Min: ${min}
-Max: ${max}
-Range: ${range}
-Std Dev: ${stdDev.toFixed(2)}
-Variance: ${variance.toFixed(2)}`,
-    };
   },
 };

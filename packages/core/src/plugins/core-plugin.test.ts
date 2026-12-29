@@ -6,6 +6,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
+import { ToolRegistry, registerAllTools, registerCoreTools } from '../agent/tools/index.js';
 import { buildCorePlugin } from './core-plugin.js';
 
 describe('buildCorePlugin', () => {
@@ -60,6 +61,19 @@ describe('buildCorePlugin', () => {
       expect(typeof toolEntry.executor).toBe('function');
       expect(name).toBeTruthy();
     }
+  });
+
+  it('describes the same tools as the tool registry', () => {
+    const registry = new ToolRegistry();
+    registerAllTools(registry);
+    registerCoreTools(registry);
+    const { implementation } = buildCorePlugin();
+    const tools = implementation.tools as Map<string, { executor: unknown }>;
+
+    const other = [...tools].filter(
+      ([name, tool]) => registry.get(`core.${name}`)?.executor !== tool.executor
+    );
+    expect(other.map(([name]) => name)).toEqual([]);
   });
 
   it('should have complete manifest structure', () => {

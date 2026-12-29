@@ -7,6 +7,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { PERSONAL_DATA_TOOL_NAMES } from '../personal-data.js';
+import { UTILITY_TOOL_NAMES } from '../utility-tools.js';
 import { CORE_TOOLS } from './index.js';
 
 describe('CORE_TOOLS', () => {
@@ -15,8 +16,8 @@ describe('CORE_TOOLS', () => {
     expect(CORE_TOOLS.length).toBeGreaterThan(0);
   });
 
-  it('has at least 50 tools', () => {
-    expect(CORE_TOOLS.length).toBeGreaterThanOrEqual(50);
+  it('has at least 40 tools', () => {
+    expect(CORE_TOOLS.length).toBeGreaterThanOrEqual(40);
   });
 
   it('all tools have unique names', () => {
@@ -105,8 +106,6 @@ describe('CORE_TOOLS', () => {
   describe('essential tools are present', () => {
     const essentialTools = [
       'get_current_time',
-      'calculate',
-      'generate_uuid',
       'write_file',
       'read_file',
       'list_files',
@@ -140,12 +139,6 @@ describe('CORE_TOOLS', () => {
   // ==========================================================================
 
   describe('specific tool schemas', () => {
-    it('calculate requires expression', () => {
-      const tool = CORE_TOOLS.find((t) => t.name === 'calculate')!;
-      expect(tool.parameters.required).toContain('expression');
-      expect(tool.parameters.properties.expression.type).toBe('string');
-    });
-
     it('write_file requires path and content', () => {
       const tool = CORE_TOOLS.find((t) => t.name === 'write_file')!;
       expect(tool.parameters.required).toContain('path');
@@ -157,31 +150,17 @@ describe('CORE_TOOLS', () => {
       expect(tool.parameters.required).toContain('path');
     });
 
-    it('hash_text has algorithm property with description', () => {
-      const tool = CORE_TOOLS.find((t) => t.name === 'hash_text')!;
-      expect(tool.parameters.properties.algorithm).toBeDefined();
-      expect(tool.parameters.properties.algorithm.description).toContain('sha256');
-    });
-
-    it('convert_units requires value, from, to', () => {
-      const tool = CORE_TOOLS.find((t) => t.name === 'convert_units')!;
-      expect(tool.parameters.required).toContain('value');
-      expect(tool.parameters.required).toContain('from');
-      expect(tool.parameters.required).toContain('to');
-    });
-
-    it('random_number has min/max parameters', () => {
-      const tool = CORE_TOOLS.find((t) => t.name === 'random_number')!;
-      expect(tool.parameters.properties.min).toBeDefined();
-      expect(tool.parameters.properties.max).toBeDefined();
-    });
-
     it('text_transform requires text and operation', () => {
       const tool = CORE_TOOLS.find((t) => t.name === 'text_transform')!;
       expect(tool.parameters.required).toContain('text');
       expect(tool.parameters.required).toContain('operation');
       expect(tool.parameters.properties.operation.description).toContain('uppercase');
     });
+  });
+
+  it('describes no utility a second time', () => {
+    const names = new Set(CORE_TOOLS.map((tool) => tool.name));
+    expect(UTILITY_TOOL_NAMES.filter((name) => names.has(name))).toEqual([]);
   });
 
   it('has no name of a tool that works on the database', () => {

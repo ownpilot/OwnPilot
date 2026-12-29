@@ -49,6 +49,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A claw with an identity (soul) keeps to what the owner has forbidden it.** The lists of blocked and allowed actions were only text in its prompt. Now each tool call is checked, also those of the claws that it starts, and it does not run when its identity cannot be read.
 - **A claw cannot get around its limits with the help of another one.** `create_claw`, `update_claw`, `delete_claw` and `apply_claw_fixes` are refused to it, and one whose identity has limits cannot start or message other claws, or schedule a prompt, unless that is allowed by name; `claw_spawn_subclaw` hands them on. What its subclaws and its cancelled cycles cost counts for its budget.
 - **An MCP server that runs on your computer no longer gets the keys of the gateway.** It was started with the whole environment, with the API keys of your providers and the password of the database in it. Now it gets the environment without secrets, and what you enter in its own settings. If a server needs a key that it took from there, enter it under Settings → MCP Servers.
+- **The git tools no longer give the keys of the gateway to the hooks of a repository.** A commit or a checkout runs them, and they got the whole environment. A hook of yours that needs a key has to read it from somewhere else.
 - The daily briefing runs no tools. All that it needs is in its prompt, and that can have text of others in it.
 - When an address is refused, the log and the error name only its host, because the rest can be a secret.
 

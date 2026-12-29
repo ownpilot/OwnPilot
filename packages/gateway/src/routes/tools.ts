@@ -6,8 +6,6 @@
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import {
-  ToolRegistry,
-  registerCoreTools,
   MEMORY_TOOLS,
   GOAL_TOOLS,
   CUSTOM_DATA_TOOLS,
@@ -16,7 +14,6 @@ import {
   type ToolDefinition,
 } from '@ownpilot/core/tools';
 import { getPluginService } from '@ownpilot/core/services';
-import { getConfigCenter } from '@ownpilot/core/services';
 import type { ToolInfo } from '../types/index.js';
 import { apiResponse, apiError, ERROR_CODES, notFoundError, getErrorMessage } from './helpers.js';
 import {
@@ -41,18 +38,6 @@ initToolSourceMappings({
   workflowNames: WORKFLOW_TOOLS.map((t) => t.name),
   extensionNames: EXTENSION_TOOLS.map((t) => t.name),
 });
-
-// Standalone tool registry for direct execution (no agent required)
-let toolRegistry: ToolRegistry | undefined;
-
-function getToolRegistry(): ToolRegistry {
-  if (!toolRegistry) {
-    toolRegistry = new ToolRegistry();
-    registerCoreTools(toolRegistry);
-    toolRegistry.setConfigCenter(getConfigCenter());
-  }
-  return toolRegistry;
-}
 
 // Tool categories with icons
 const CATEGORY_INFO: Record<string, { icon: string; description: string }> = {
@@ -522,8 +507,3 @@ toolsRoutes.post('/batch', async (c) => {
     return apiError(c, { code: ERROR_CODES.INTERNAL_ERROR, message: getErrorMessage(err) }, 500);
   }
 });
-
-/**
- * Export tool registry for use in other modules
- */
-export { getToolRegistry };

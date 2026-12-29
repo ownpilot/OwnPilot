@@ -11,6 +11,7 @@ import { createToolId, type ToolId, type PluginId } from '../types/branded.js';
 import { getLog } from '../services/get-log.js';
 import { getErrorMessage } from '../services/error-utils.js';
 import { CORE_TOOLS, CORE_EXECUTORS } from './tools/core/index.js';
+import { UTILITY_TOOLS } from './tools/utility-tools.js';
 
 const log = getLog('ToolRegistry');
 
@@ -1069,9 +1070,14 @@ export function createToolRegistry(): ToolRegistry {
 export { CORE_TOOLS, CORE_EXECUTORS } from './tools/core/index.js';
 
 /**
- * Register core tools in a registry
+ * Register the basic tools: the utilities and the core tools. An agent without a
+ * registry of its own has only these. After registerAllTools() the names that are
+ * there already keep their tool.
  */
 export function registerCoreTools(registry: ToolRegistry): void {
+  for (const { definition, executor } of UTILITY_TOOLS) {
+    registry.register({ ...definition, name: qualifyToolName(definition.name, 'core') }, executor);
+  }
   for (const tool of CORE_TOOLS) {
     const executor = CORE_EXECUTORS[tool.name];
     if (executor) {

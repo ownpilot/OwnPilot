@@ -1,42 +1,13 @@
 /**
  * Generator Tool Definitions
  *
- * Tool schemas for UUID, random number/string/choice, password, and lorem ipsum generation.
+ * Tool schemas for random strings, random choices, and lorem ipsum.
  */
 
 import type { ToolDefinition } from '../../types.js';
 
 export const GENERATOR_TOOL_DEFS: readonly ToolDefinition[] = [
-  {
-    name: 'generate_uuid',
-    description: 'Generate a random UUID',
-    parameters: {
-      type: 'object',
-      properties: {},
-    },
-  },
   // ===== RANDOM GENERATION TOOLS =====
-  {
-    name: 'random_number',
-    description: 'Generate a random number within a range',
-    parameters: {
-      type: 'object',
-      properties: {
-        min: {
-          type: 'number',
-          description: 'Minimum value (default: 0)',
-        },
-        max: {
-          type: 'number',
-          description: 'Maximum value (default: 100)',
-        },
-        integer: {
-          type: 'boolean',
-          description: 'If true, return integer only (default: true)',
-        },
-      },
-    },
-  },
   {
     name: 'random_string',
     description: 'Generate a random string',
@@ -79,35 +50,6 @@ export const GENERATOR_TOOL_DEFS: readonly ToolDefinition[] = [
   },
   // ===== GENERATOR TOOLS =====
   {
-    name: 'generate_password',
-    description: 'Generate a secure random password',
-    parameters: {
-      type: 'object',
-      properties: {
-        length: {
-          type: 'number',
-          description: 'Password length (default: 16)',
-        },
-        uppercase: {
-          type: 'boolean',
-          description: 'Include uppercase letters (default: true)',
-        },
-        lowercase: {
-          type: 'boolean',
-          description: 'Include lowercase letters (default: true)',
-        },
-        numbers: {
-          type: 'boolean',
-          description: 'Include numbers (default: true)',
-        },
-        symbols: {
-          type: 'boolean',
-          description: 'Include symbols (default: true)',
-        },
-      },
-    },
-  },
-  {
     name: 'generate_lorem_ipsum',
     description: 'Generate Lorem Ipsum placeholder text',
     parameters: {
@@ -133,18 +75,11 @@ export const GENERATOR_TOOL_DEFS: readonly ToolDefinition[] = [
 /**
  * Generator tool executors
  *
- * Executors: random_number, random_string, random_choice, generate_password,
- *            generate_lorem_ipsum, generate_uuid
+ * Executors: random_string, random_choice, generate_lorem_ipsum
  */
 
-import { randomUUID, randomInt } from 'node:crypto';
+import { randomInt } from 'node:crypto';
 import type { ToolExecutor } from '../../types.js';
-
-const RANDOM_FLOAT_SCALE = 1_000_000_000;
-
-function randomFloat(min: number, max: number): number {
-  return min + (randomInt(RANDOM_FLOAT_SCALE) / RANDOM_FLOAT_SCALE) * (max - min);
-}
 
 function shuffle<T>(items: readonly T[]): T[] {
   const shuffled = [...items];
@@ -156,36 +91,6 @@ function shuffle<T>(items: readonly T[]): T[] {
 }
 
 export const GENERATOR_EXECUTORS: Record<string, ToolExecutor> = {
-  generate_uuid: async () => {
-    return { content: randomUUID() };
-  },
-
-  random_number: async (args) => {
-    const min = (args.min as number) ?? 0;
-    const max = (args.max as number) ?? 100;
-    const integer = args.integer !== false;
-
-    if (!Number.isFinite(min) || !Number.isFinite(max) || max < min) {
-      return {
-        content: 'Error: min and max must be finite numbers with max >= min',
-        isError: true,
-      };
-    }
-
-    if (integer) {
-      const intMin = Math.ceil(min);
-      const intMax = Math.floor(max);
-      if (intMax < intMin) {
-        return { content: 'Error: range does not contain an integer', isError: true };
-      }
-      return { content: String(randomInt(intMin, intMax + 1)) };
-    }
-
-    const result = randomFloat(min, max);
-
-    return { content: String(result) };
-  },
-
   random_string: async (args) => {
     const length = (args.length as number) ?? 16;
     const charset = (args.charset as string) ?? 'alphanumeric';
@@ -238,37 +143,6 @@ export const GENERATOR_EXECUTORS: Record<string, ToolExecutor> = {
 
     const shuffled = shuffle(options);
     return { content: shuffled.slice(0, count).join(', ') };
-  },
-
-  generate_password: async (args) => {
-    const length = (args.length as number) ?? 16;
-    const useUpper = args.uppercase !== false;
-    const useLower = args.lowercase !== false;
-    const useNumbers = args.numbers !== false;
-    const useSymbols = args.symbols !== false;
-
-    let charset = '';
-    if (useUpper) charset += 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-    if (useLower) charset += 'abcdefghijklmnopqrstuvwxyz';
-    if (useNumbers) charset += '0123456789';
-    if (useSymbols) charset += '!@#$%^&*()_+-=[]{}|;:,.<>?';
-
-    if (!charset) {
-      return { content: 'Error: At least one character type must be enabled', isError: true };
-    }
-
-    let password = '';
-    for (let i = 0; i < length; i++) {
-      password += charset.charAt(randomInt(charset.length));
-    }
-
-    return {
-      content: `\u{1F510} Generated Password:
-${password}
-
-\u{1F4CA} Strength: ${length >= 16 ? 'Strong' : length >= 12 ? 'Medium' : 'Weak'}
-\u{1F4CF} Length: ${length} characters`,
-    };
   },
 
   generate_lorem_ipsum: async (args) => {

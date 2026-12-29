@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { Hono } from 'hono';
-import { toolsRoutes, getToolRegistry } from './tools.js';
+import { toolsRoutes } from './tools.js';
 import { requestId } from '../middleware/request-id.js';
 import { errorHandler } from '../middleware/error-handler.js';
 
@@ -13,9 +13,7 @@ vi.mock('./agents/index.js', async (importOriginal) => {
   };
 });
 
-// tools.ts now reads ConfigCenter through the capability accessor (used
-// for ToolRegistry.setConfigCenter). Stub it so the registry initializes
-// cleanly under test.
+// The shared tool registry asks for the Config Center when it is built.
 vi.mock('@ownpilot/core/services', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   getConfigCenter: () => ({ getApiKey: () => undefined, getFieldValue: () => undefined }),
@@ -434,29 +432,5 @@ describe('Tools Routes', () => {
       const json = await res.json();
       expect(typeof json.data.results[0].duration).toBe('number');
     });
-  });
-});
-
-// ============================================================================
-// getToolRegistry — exported utility
-// ============================================================================
-
-describe('getToolRegistry', () => {
-  it('returns the same singleton instance on repeated calls', () => {
-    const r1 = getToolRegistry();
-    const r2 = getToolRegistry();
-    expect(r1).toBe(r2);
-  });
-
-  it('has core tools registered', () => {
-    const registry = getToolRegistry();
-    // Core tools are registered via registerCoreTools
-    expect(registry.has('core.calculate') || registry.has('calculate')).toBe(true);
-  });
-
-  it('returns an object with has() and get() methods', () => {
-    const registry = getToolRegistry();
-    expect(typeof registry.has).toBe('function');
-    expect(typeof registry.get).toBe('function');
   });
 });
