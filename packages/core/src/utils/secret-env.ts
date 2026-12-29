@@ -49,3 +49,12 @@ export function isSecretEnv(name: string, value = ''): boolean {
   // Without the login of its proxy, a program does not reach the network.
   return LOGIN_IN_URL.test(value) && !upper.endsWith('_PROXY');
 }
+
+/** The environment of this process without its secrets, for a program that it starts. */
+export function envWithoutSecrets(): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const [name, value] of Object.entries(process.env)) {
+    if (value !== undefined && !isSecretEnv(name, value)) env[name] = value;
+  }
+  return env;
+}

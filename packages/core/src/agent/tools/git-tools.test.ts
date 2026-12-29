@@ -1364,4 +1364,21 @@ describe('git tools anchor to ToolContext.workspaceDir (F1215)', () => {
     const { env } = (mockExecFile.mock.calls[0] as unknown[])[2] as { env: NodeJS.ProcessEnv };
     expect(env.GIT_CEILING_DIRECTORIES).toBe(path.resolve('/ws'));
   });
+
+  it('gives git, and so the hooks of a repository, no secret of the gateway', async () => {
+    vi.stubEnv('SOME_API_KEY', 'not-for-hooks');
+    vi.stubEnv('DATABASE_URL', 'postgres://u:p@localhost/db');
+    vi.stubEnv('PLAIN_SETTING', 'visible');
+    try {
+      succeedWith('');
+      await gitStatusExecutor({}, ctx);
+      const { env } = (mockExecFile.mock.calls[0] as unknown[])[2] as { env: NodeJS.ProcessEnv };
+      expect(env).not.toHaveProperty('SOME_API_KEY');
+      expect(env).not.toHaveProperty('DATABASE_URL');
+      expect(env.PLAIN_SETTING).toBe('visible');
+      expect(Object.keys(env).some((name) => name.toUpperCase() === 'PATH')).toBe(true);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 });

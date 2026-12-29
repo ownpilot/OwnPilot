@@ -7,6 +7,7 @@ import type { ToolContext, ToolDefinition, ToolExecutor, ToolExecutionResult } f
 import { execFile } from 'node:child_process';
 import * as path from 'node:path';
 import { promisify } from 'node:util';
+import { envWithoutSecrets } from '../../utils/secret-env.js';
 import { getWorkspaceDir, resolveAllowedPath } from './file-security.js';
 
 const execFileAsync = promisify(execFile);
@@ -52,7 +53,8 @@ function inRepository(
         cwd: repoPath,
         maxBuffer: MAX_OUTPUT_SIZE,
         env: {
-          ...process.env,
+          // A repository runs its hooks and filters with this environment.
+          ...envWithoutSecrets(),
           GIT_DIR: undefined,
           GIT_WORK_TREE: undefined,
           GIT_CEILING_DIRECTORIES: above,

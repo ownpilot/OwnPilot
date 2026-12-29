@@ -12,7 +12,7 @@
  * - Dangerous command blocking (reuses isCommandBlocked)
  */
 
-import { isSecretEnv } from '../utils/secret-env.js';
+import { envWithoutSecrets } from '../utils/secret-env.js';
 import { spawn } from 'child_process';
 import * as os from 'os';
 import type { SandboxResult } from './docker.js';
@@ -51,16 +51,9 @@ const NOT_FOR_CODE = ['AUTH', 'JWT', 'CUSTOMER', 'SESSION'];
  * Strips sensitive variables while preserving PATH and system essentials.
  */
 function createSanitizedEnv(extra?: Record<string, string>): Record<string, string> {
-  const env: Record<string, string> = {};
-  const processEnv = process.env;
-
-  for (const [key, value] of Object.entries(processEnv)) {
-    if (!value) continue;
-    const isSensitive =
-      isSecretEnv(key, value) || NOT_FOR_CODE.some((part) => key.toUpperCase().includes(part));
-    if (!isSensitive) {
-      env[key] = value;
-    }
+  const env = envWithoutSecrets();
+  for (const name of Object.keys(env)) {
+    if (NOT_FOR_CODE.some((part) => name.toUpperCase().includes(part))) delete env[name];
   }
 
   // Merge extra env vars
