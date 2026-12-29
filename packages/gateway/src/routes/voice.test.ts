@@ -36,12 +36,6 @@ const { voiceRoutes } = await import('./voice.js');
 function createApp() {
   const app = new Hono();
   app.use('*', requestId);
-  app.use('*', async (c, next) => {
-    // Simulate authenticated user for all voice routes
-    c.set('userId', 'default');
-    c.set('sessionAuthenticated', true);
-    await next();
-  });
   app.route('/voice', voiceRoutes);
   app.onError(errorHandler);
   return app;

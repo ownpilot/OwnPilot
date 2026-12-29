@@ -79,12 +79,6 @@ const { customDataRoutes } = await import('./custom-data.js');
 function createApp() {
   const app = new Hono();
   app.use('*', requestId);
-  // Simulate authenticated session — required by IDOR-007 fix
-  app.use('*', async (c, next) => {
-    c.set('userId', 'default');
-    c.set('sessionAuthenticated', true);
-    return next();
-  });
   app.route('/custom-data', customDataRoutes);
   app.onError(errorHandler);
   return app;

@@ -7,7 +7,6 @@
  * All business logic is delegated to CustomDataService.
  */
 
-import { LOCAL_OWNER_ID } from '../config/defaults.js';
 import { Hono } from 'hono';
 import {
   apiResponse,
@@ -318,10 +317,6 @@ customDataRoutes.get('/tables/:table/search', async (c) => {
  */
 customDataRoutes.get('/records/:id', async (c) => {
   const recordId = c.req.param('id');
-  const userId = LOCAL_OWNER_ID;
-  if ((!userId || userId === 'default') && !c.get('sessionAuthenticated')) {
-    return apiError(c, { code: ERROR_CODES.UNAUTHORIZED, message: 'Authentication required' }, 401);
-  }
   const service = getDatabaseService();
 
   const record = await service.getRecord(recordId);
@@ -347,10 +342,6 @@ customDataRoutes.get('/records/:id', async (c) => {
  */
 customDataRoutes.put('/records/:id', async (c) => {
   const recordId = c.req.param('id');
-  const userId = LOCAL_OWNER_ID;
-  if ((!userId || userId === 'default') && !c.get('sessionAuthenticated')) {
-    return apiError(c, { code: ERROR_CODES.UNAUTHORIZED, message: 'Authentication required' }, 401);
-  }
   const rawBody = await parseJsonBody(c);
   const { validateBody, updateCustomRecordSchema } = await import('../middleware/validation.js');
   const body = validateBody(updateCustomRecordSchema, rawBody) as { data: Record<string, unknown> };
@@ -408,10 +399,6 @@ customDataRoutes.put('/records/:id', async (c) => {
  */
 customDataRoutes.delete('/records/:id', async (c) => {
   const recordId = c.req.param('id');
-  const userId = LOCAL_OWNER_ID;
-  if ((!userId || userId === 'default') && !c.get('sessionAuthenticated')) {
-    return apiError(c, { code: ERROR_CODES.UNAUTHORIZED, message: 'Authentication required' }, 401);
-  }
   const service = getDatabaseService();
 
   // IDOR-007: Enforce ownership before deleting

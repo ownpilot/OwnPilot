@@ -80,14 +80,14 @@ import { requestId } from '../middleware/request-id.js';
 function createApp(opts: { authenticated?: boolean } = {}) {
   const app = new Hono();
   app.use('*', requestId);
-  // Simulate the authenticated `/api/v1/health` mount: uiSessionMiddleware sets
-  // `sessionAuthenticated` there, which the diagnostic/admin-endpoint guard
+  // Simulate the authenticated `/api/v1/health` mount: whoever passed the
+  // authentication has a `userId` there, which the diagnostic/admin-endpoint guard
   // requires. Default true so the existing handler-logic tests exercise the
   // sandbox/tool-dependencies endpoints; pass { authenticated: false } to
   // exercise the PUBLIC `/health` mount where those endpoints must be blocked.
   if (opts.authenticated !== false) {
     app.use('*', async (c, next) => {
-      c.set('sessionAuthenticated', true);
+      c.set('userId', 'default');
       return next();
     });
   }
@@ -568,8 +568,8 @@ describe('Health Routes — public mount auth gating (HEALTH-AUTH)', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    // No `sessionAuthenticated` set — mirrors the public `/health` mount where
-    // uiSessionMiddleware does not run.
+    // No `userId` set — mirrors the public `/health` mount, where no
+    // authentication runs.
     publicApp = createApp({ authenticated: false });
     mockGetDatabaseConfig.mockReturnValue({
       postgresHost: 'localhost',

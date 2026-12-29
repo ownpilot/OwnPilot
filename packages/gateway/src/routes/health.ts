@@ -25,13 +25,12 @@ export const healthRoutes = new Hono();
 // readiness probes) AND behind auth at `/api/v1/health`. The diagnostic/admin
 // endpoints below disclose host internals (Docker/DB/version/installed-package
 // inventory) or mutate/trigger sandbox state (cache reset, image pulls), so they
-// must NOT be reachable on the public mount. uiSessionMiddleware sets
-// `sessionAuthenticated` on the `/api/*` mount and nothing sets it on the public
-// `/health` mount, so this guard fails closed — public callers get 401, the
-// authenticated admin mount passes through. The probes (`/`, `/live`, `/ready`)
-// remain public.
+// must NOT be reachable on the public mount. Whoever passed the authentication of
+// `/api/*` (browser session, API key or JWT) has a `userId`, and nothing sets one
+// on the public `/health` mount, so this guard fails closed: public callers get a
+// 401. The probes (`/`, `/live`, `/ready`) remain public.
 const requireAuthenticatedHealth = createMiddleware(async (c, next) => {
-  if (!c.get('sessionAuthenticated')) {
+  if (!c.get('userId')) {
     return apiError(c, { code: ERROR_CODES.UNAUTHORIZED, message: 'Authentication required' }, 401);
   }
   return next();
