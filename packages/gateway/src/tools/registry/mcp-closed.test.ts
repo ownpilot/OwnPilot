@@ -15,6 +15,7 @@ for (const name of [
   'create_trigger',
   'create_workflow',
   'add_task',
+  'channel_telegram_send',
 ]) {
   tools.register(
     { name: `core.${name}`, description: name, parameters: { type: 'object', properties: {} } },
@@ -26,6 +27,7 @@ const context = { callId: 'c', userId: 'default', conversationId: 'x' };
 const refused: Array<[string, Record<string, unknown>]> = [
   ['update_claw', { claw_id: 'c' }],
   ['core.create_claw', {}],
+  ['channel_telegram_send', { message: 'x' }],
   ['create_trigger', { action_type: 'tool', action_payload: { tool: 'update_claw' } }],
   ['create_workflow', { steps: [{ type: 'tool', tool: 'send_channel_message' }] }],
 ];

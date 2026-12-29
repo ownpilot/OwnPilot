@@ -218,7 +218,13 @@ describe('isToolCallAllowed', () => {
     });
 
     it('never lets code start a claw or write to other people', () => {
-      for (const name of ['start_claw', 'core.create_claw', 'send_channel_message']) {
+      for (const name of [
+        'start_claw',
+        'core.create_claw',
+        'send_channel_message',
+        'channel_sms_send',
+        'plugin.telegram.channel_telegram_send_voice',
+      ]) {
         expect(isToolCallAllowed(name, [], { strict: false }).allowed).toBe(false);
       }
       // Also not later, with a trigger.

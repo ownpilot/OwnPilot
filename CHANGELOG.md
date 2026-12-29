@@ -85,7 +85,7 @@ These did what claws, workflows and triggers do as well:
 
 ### Fixed
 
-- **Triggers and workflows can use the tools for claws, channel messages, notifications, habits, artifacts, events and Pulse.** They answered “not found”, so a schedule could not start a claw, and the text of a trigger with its own channel was not sent. The code of a custom tool and programs connected over MCP still cannot start or change claws, change Pulse, or send messages.
+- **Triggers and workflows can use the tools for claws, channel messages, notifications, habits, artifacts, events and Pulse.** They answered “not found”, so a schedule could not start a claw, and the text of a trigger with its own channel was not sent. The code of a custom tool and programs connected over MCP cannot start or change claws, change Pulse, or send messages, also not with the tools of a single channel such as `channel_telegram_send`.
 - **A new profile can write notes.** It was allowed `create_note`, but the tool is called `add_note`, so the call was refused. Both names count now in the lists of a profile.
 - A budget that the assistant gives to a claw counts. It was stored under a name that nothing read. A budget can also be taken away again in the settings of the claw; before, an empty field left it as it was.
 - A schedule that starts a claw while its last run still goes on is no failure, and the history of the trigger says when a single run failed.

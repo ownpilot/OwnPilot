@@ -28,6 +28,7 @@ describe('soulForbids', () => {
     const soul = { blockedActions: ['delete_file'] };
     for (const tool of [
       'claw_execute',
+      'run_coding_task',
       'create_tool',
       'create_claw',
       'message_claw',

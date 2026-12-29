@@ -24,6 +24,8 @@ const LEAVES_LIMITS = new Set([
   'claw_create_tool',
   'create_tool',
   'update_custom_tool',
+  // A coding agent gets the tools of the gateway over MCP.
+  'run_coding_task',
   'create_claw',
   'update_claw',
   'apply_claw_fixes',

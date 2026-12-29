@@ -34,8 +34,12 @@ const AGENT_CONTROL_TOOLS = [
   'emit_event',
 ];
 
+/** Each channel has tools of its own, such as `channel_telegram_send_voice`. */
+const SENDS_TO_CHANNEL = /^channel_\w+_send(_\w+)?$/;
+
 export function isAgentControlTool(toolName: string): boolean {
-  return AGENT_CONTROL_TOOLS.includes(getBaseName(toolName));
+  const name = getBaseName(toolName);
+  return AGENT_CONTROL_TOOLS.includes(name) || SENDS_TO_CHANNEL.test(name);
 }
 
 /**
@@ -84,7 +88,6 @@ const BLOCKED_CALLABLE_TOOLS = new Set([
   'create_workflow',
   'run_workflow',
   'delete_workflow',
-  ...AGENT_CONTROL_TOOLS,
   // Defense-in-depth: `calculate` once shipped a vm-based evaluator; keep it on
   // the hard-block list so a future regression cannot re-introduce a sandbox
   // escape via the `utils.callTool` path.
@@ -98,7 +101,7 @@ const BLOCKED_CALLABLE_TOOLS = new Set([
  * `utils.callTool(...)`, regardless of granted permissions.
  */
 export function isCallToolHardBlocked(toolName: string): boolean {
-  return BLOCKED_CALLABLE_TOOLS.has(getBaseName(toolName));
+  return BLOCKED_CALLABLE_TOOLS.has(getBaseName(toolName)) || isAgentControlTool(toolName);
 }
 
 /**
@@ -197,7 +200,7 @@ export function isToolCallAllowed(
   const baseName = getBaseName(toolName);
 
   // Always blocked
-  if (BLOCKED_CALLABLE_TOOLS.has(baseName)) {
+  if (isCallToolHardBlocked(baseName)) {
     return {
       allowed: false,
       reason: `Tool '${toolName}' is blocked for security — custom tools cannot invoke code execution, file mutation, email, or git tools`,
