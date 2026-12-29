@@ -86,6 +86,11 @@ These did what claws, workflows and triggers do as well:
 
 ### Fixed
 
+- The files of a claw can be created, edited and put into folders in the web interface, and HTML, CSS and JavaScript files open. Its Chat tab shows the conversation. All of that ended in an error or stayed empty.
+- On a phone, a restored version of a workflow is shown in the editor. Before, the next save brought the newer version back.
+- Files of a workspace can be downloaded one by one, and its folders have the right path above the list.
+- The Debug Logs tab asks for the admin key. In Docker it was always empty, without a word.
+- Links to an extension, the log of a workflow, a channel and a plugin on the dashboard and at the end of the wizards lead there, and not to the home page.
 - **Backups work.** The Docker image had no `pg_dump`, so none was written there. A restore into a database with data in it changed nothing or half of it, and was reported as a success; now it replaces everything, or changes nothing and says why. The buttons to restore and delete did nothing, the download was refused, and the page stayed empty because it asked without the admin key. Set `ADMIN_API_KEY` in `.env` and enter it on `System → Database`. Backups from before can be restored too.
 - The page and the backup wizard wait for the end of a backup, a restore or an import, and show how it ended. Before, they only said that it had started. The JSON export of the web interface works as well: it always ended in an error that nobody saw.
 - **The JSON export has your workflows, expenses, projects, reminders and older artifact versions now.** They were missing, and nothing said so. If you keep such a file as a backup, make a new one. The Config Center, MCP servers, permissions, channel pairings and running work stay out on purpose, and the file names each table that it leaves out; a database backup has everything. Keep the file private: workflows and settings can hold keys.

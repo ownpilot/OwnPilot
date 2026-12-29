@@ -93,19 +93,6 @@ function AttachmentChip({ attachment }: { attachment: MessageAttachment }) {
   );
 }
 
-function resolveLegacyWorkspaceImagePath(path: string): string | undefined {
-  const cleanPath = path.replace(/^[/\\]+/, '');
-  const isUnsafe =
-    cleanPath.includes('\0') ||
-    /(^|[/\\])\.\.([/\\]|$)/.test(cleanPath) ||
-    /^[a-zA-Z]:[/\\]/.test(cleanPath) ||
-    cleanPath.startsWith('\\\\');
-  if (isUnsafe) return undefined;
-
-  const safePath = cleanPath.split(/[/\\]/).filter(Boolean).map(encodeURIComponent).join('/');
-  return safePath ? `/api/v1/files/workspace/${safePath}` : undefined;
-}
-
 /**
  * The trace of a tool call. Old messages have no ids there, and a CLI provider
  * gives a call another id: then the calls of one tool are matched in order.
@@ -127,13 +114,10 @@ export function resolveAttachmentImageSrc(
     return safeImageSrc(`data:${attachment.mimeType || 'image/png'};base64,${attachment.data}`);
   }
 
-  if (!attachment.path) return undefined;
-  if (workspaceId) {
-    const resolved = resolveImageUrl(attachment.path, workspaceId);
-    return resolved === BLOCKED_IMG_PLACEHOLDER ? undefined : resolved;
-  }
-
-  return resolveLegacyWorkspaceImagePath(attachment.path);
+  // Without a workspace there is no address for the file.
+  if (!attachment.path || !workspaceId) return undefined;
+  const resolved = resolveImageUrl(attachment.path, workspaceId);
+  return resolved === BLOCKED_IMG_PLACEHOLDER ? undefined : resolved;
 }
 
 function MessageBubble({

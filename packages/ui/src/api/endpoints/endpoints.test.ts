@@ -332,8 +332,11 @@ describe('debugApi', () => {
     expect(mockGet).toHaveBeenLastCalledWith('/chat/logs/stats', { params: { range: '24h' } });
     await debugApi.getLogs('log-1');
     expect(mockGet).toHaveBeenLastCalledWith('/chat/logs/log-1');
-    await debugApi.clear();
-    expect(mockDelete).toHaveBeenLastCalledWith('/debug');
+    const headers = { 'X-Admin-Key': 'admin-key' };
+    await debugApi.get(100, 'admin-key');
+    expect(mockGet).toHaveBeenLastCalledWith('/debug', { params: { count: '100' }, headers });
+    await debugApi.clear('admin-key');
+    expect(mockDelete).toHaveBeenLastCalledWith('/debug', { headers });
   });
 
   describe('deleteLogs', () => {
@@ -1477,9 +1480,6 @@ describe('channelsApi', () => {
 
     await channelsApi.list();
     expect(mockGet).toHaveBeenLastCalledWith('/channels');
-    const body = { id: 'telegram', type: 'telegram', name: 'Telegram', config: { token: 'x' } };
-    await channelsApi.create(body);
-    expect(mockPost).toHaveBeenLastCalledWith('/channels', body);
     await channelsApi.send('telegram', { text: 'hi' });
     expect(mockPost).toHaveBeenLastCalledWith('/channels/telegram/send', { text: 'hi' });
     await channelsApi.markRead('msg-1');

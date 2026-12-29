@@ -1,3 +1,4 @@
+import type { WorkspaceFile } from '../../../api';
 import { type Dispatch, type SetStateAction } from 'react';
 import type { ClawConfig } from '../../../api/endpoints/claws';
 import { FileText, FileCode, Image as ImageIcon, Archive } from '../../../components/icons';
@@ -38,13 +39,7 @@ export function FilesTab({
 }: {
   claw: ClawConfig;
   currentFilePath: string;
-  workspaceFiles: Array<{
-    name: string;
-    path: string;
-    isDirectory: boolean;
-    size: number;
-    modifiedAt: string;
-  }>;
+  workspaceFiles: WorkspaceFile[];
   isLoadingFiles: boolean;
   loadFiles: (subPath?: string) => void;
   loadFileContent: (filePath: string) => void;

@@ -389,7 +389,8 @@ function buildFileTree(dirPath: string, rootPath: string, depth = 0): WorkspaceF
     // Never follow a link entry: a dangling one would throw and fail the whole
     // listing, a live one would report the outside target's stats (F341).
     const stat = entry.isSymbolicLink() ? lstatSync(fullPath) : statSync(fullPath);
-    const relativePath = relative(rootPath, fullPath);
+    // With / on Windows too, because it becomes a part of an address.
+    const relativePath = relative(rootPath, fullPath).split(sep).join('/');
 
     const file: WorkspaceFileInfo = {
       name: entry.name,

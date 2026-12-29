@@ -416,7 +416,7 @@ export function PluginInstallWizard({ onComplete, onCancel }: Props) {
             { label: 'Version', value: selected.version },
           ]}
           actions={[
-            { label: 'Plugin Settings', onClick: () => navigate('/settings/plugins') },
+            { label: 'Plugin Settings', onClick: () => navigate('/plugins') },
             { label: 'Go to Chat', onClick: () => navigate('/') },
           ]}
         />

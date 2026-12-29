@@ -22,6 +22,9 @@ export type DebugFilterType =
 interface DebugLogsTabProps {
   debugInfo: DebugInfo | null;
   debugLoading: boolean;
+  /** Why the server did not give the logs. */
+  error: string;
+  onAdminKey: (key: string) => void;
   debugFilter: DebugFilterType;
   onDebugFilterChange: (filter: DebugFilterType) => void;
   selectedEntry: DebugLogEntry | null;
@@ -32,12 +35,44 @@ interface DebugLogsTabProps {
 export function DebugLogsTab({
   debugInfo,
   debugLoading,
+  error,
+  onAdminKey,
   debugFilter,
   onDebugFilterChange,
   selectedEntry,
   onSelectEntry,
   entries: filteredDebugEntries,
 }: DebugLogsTabProps) {
+  if (error) {
+    return (
+      <form
+        className="p-6 max-w-md space-y-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          onAdminKey(String(new FormData(e.currentTarget).get('adminKey') ?? ''));
+        }}
+      >
+        <p className="text-sm text-error">{error}</p>
+        <p className="text-sm text-text-muted dark:text-dark-text-muted">
+          These logs hold what was sent to the models. The server gives them to the holder of its
+          admin key: the ADMIN_API_KEY that you set in its .env file.
+        </p>
+        <div className="flex gap-2">
+          <input
+            name="adminKey"
+            type="password"
+            autoComplete="off"
+            placeholder="Enter admin key..."
+            className="flex-1 px-3 py-2 text-sm bg-bg-primary dark:bg-dark-bg-primary border border-border dark:border-dark-border rounded-lg"
+          />
+          <button type="submit" className="px-3 py-2 text-sm bg-primary text-white rounded-lg">
+            Show
+          </button>
+        </div>
+      </form>
+    );
+  }
+
   return (
     <>
       {/* Debug Stats */}

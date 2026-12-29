@@ -357,6 +357,23 @@ export function useWorkflowEditor() {
     [applyDefinition]
   );
 
+  // The server has restored the version already; the editor has to show it, or the next save
+  // brings the newer one back.
+  const handleRestoreVersion = useCallback(
+    (data: { nodes: unknown[]; edges: unknown[]; variables: Record<string, unknown> }) => {
+      const restored = data.nodes as Node[];
+      // An older version can hold higher node_N ids, and a stale counter hands out duplicates.
+      // Never lower it: undo can bring the nodes of before back.
+      nodeIdCounter.current = Math.max(nodeIdCounter.current, maxNodeNumber(restored));
+      setNodes(restored);
+      setEdges((data.edges as Edge[]).map((e) => ({ ...e, ...getEdgeLabelProps(e.sourceHandle) })));
+      setVariables(data.variables);
+      setHasUnsavedChanges(false);
+      toast.success('Version restored');
+    },
+    [setNodes, setEdges, toast]
+  );
+
   // ========================================================================
   // Derived state
   // ========================================================================
@@ -448,6 +465,7 @@ export function useWorkflowEditor() {
     handleImportWorkflow,
     handleAddNode,
     handleApplyWorkflow,
+    handleRestoreVersion,
     applyDefinition,
     updateNodeData,
     deleteNode,

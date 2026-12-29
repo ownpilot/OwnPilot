@@ -11,7 +11,7 @@ import {
   FileText,
   ListChecks,
 } from '../../../components/icons';
-import { authedFetch } from '../utils';
+import { fileWorkspacesApi } from '../../../api/endpoints/misc';
 
 export function MemoryTab({ claw }: { claw: ClawConfig }) {
   const toast = useToast();
@@ -55,28 +55,18 @@ export function MemoryTab({ claw }: { claw: ClawConfig }) {
 
   useEffect(() => {
     if (!claw.workspaceId) return;
+    const workspaceId = claw.workspaceId;
     setLoadingFiles(clawFiles);
     Promise.all(
-      clawFiles.map(async (f) => {
-        try {
-          const res = await authedFetch(
-            `/api/v1/file-workspaces/${claw.workspaceId}/file/.claw/${f}?raw=true`
-          );
-          const text = res.ok ? await res.text() : '';
-          const status = res.status;
-          if (!res.ok) {
-            console.warn(`[MemoryTab] Failed to load .claw/${f}: ${res.status} ${res.statusText}`);
-          }
-          return { name: f, content: text, status };
-        } catch (err) {
-          console.warn(`[MemoryTab] Exception loading .claw/${f}:`, err);
-          return { name: f, content: '', status: 0 };
-        }
+      clawFiles.map(async (name) => {
+        const file = await fileWorkspacesApi
+          .readFile(workspaceId, `.claw/${name}`)
+          // Not there before the first cycle.
+          .catch(() => ({ content: '' }));
+        return [name, file.content] as const;
       })
-    ).then((results) => {
-      const map: Record<string, string> = {};
-      for (const r of results) map[r.name] = r.content;
-      setMemoryFiles(map);
+    ).then((loaded) => {
+      setMemoryFiles(Object.fromEntries(loaded));
       setLoadingFiles([]);
     });
   }, [claw.workspaceId]);
@@ -90,18 +80,7 @@ export function MemoryTab({ claw }: { claw: ClawConfig }) {
     if (!editingFile || !claw.workspaceId) return;
     setIsSaving(true);
     try {
-      const res = await authedFetch(
-        `/api/v1/file-workspaces/${claw.workspaceId}/file/.claw/${editingFile}`,
-        {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ content: editContent }),
-        }
-      );
-      if (!res.ok) {
-        const errText = await res.text().catch(() => '');
-        throw new Error(`Save failed: ${res.status} ${errText}`);
-      }
+      await fileWorkspacesApi.writeFile(claw.workspaceId, `.claw/${editingFile}`, editContent);
       setMemoryFiles((prev) => ({ ...prev, [editingFile]: editContent }));
       setEditingFile(null);
       toast.success(`${editingFile} saved`);
@@ -207,7 +186,7 @@ export function MemoryTab({ claw }: { claw: ClawConfig }) {
                         </button>
                       )}
                       <a
-                        href={`/api/v1/file-workspaces/${claw.workspaceId}/file/.claw/${name}?download=true`}
+                        href={fileWorkspacesApi.fileUrl(claw.workspaceId!, `.claw/${name}`)}
                         className="text-xs text-text-muted hover:text-text-primary"
                         title="Download"
                       >

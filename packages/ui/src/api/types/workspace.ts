@@ -32,7 +32,8 @@ export interface FileWorkspaceInfo {
 
 export interface WorkspaceFile {
   name: string;
-  path: string;
+  /** From the root of the workspace, as the other calls take it. `path` is the one on the disk. */
+  relativePath: string;
   isDirectory: boolean;
   size: number;
   modifiedAt: string;

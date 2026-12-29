@@ -10,7 +10,7 @@ import { DatabaseTabContent } from './DatabaseTabContent';
 const mockExportJson = vi.fn();
 const saveFile = vi.hoisted(() => vi.fn());
 
-vi.mock('../utils/database-operations', () => ({ saveFile }));
+vi.mock('../utils/save-file', () => ({ saveFile }));
 const toast = { success: vi.fn(), error: vi.fn() };
 
 vi.mock('../components/ToastProvider', () => ({ useToast: () => toast }));

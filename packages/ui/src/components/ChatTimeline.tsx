@@ -266,13 +266,9 @@ function TimelineEntry({ event, idx, isExpanded, onToggle }: TimelineEntryProps)
             {/* Args */}
             {event.tool?.arguments && Object.keys(event.tool.arguments).length > 0 && (
               <div className="border-b border-border dark:border-dark-border">
-                <button
-                  onClick={() => {}}
-                  className="w-full flex items-center gap-2 px-3 py-2 text-xs text-text-secondary dark:text-dark-text-secondary hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary transition-colors"
-                >
-                  <ChevronRight className="w-3 h-3" />
+                <span className="block px-3 pt-2 pb-1 text-xs font-medium text-text-muted dark:text-dark-text-muted">
                   Arguments
-                </button>
+                </span>
                 <div className="px-3 pb-2">
                   <CodeBlock
                     code={JSON.stringify(event.tool.arguments, null, 2)}

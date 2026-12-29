@@ -15,7 +15,8 @@ import {
   useWizardKeyboard,
 } from '../../components/wizard';
 import { systemApi } from '../../api';
-import { followDatabaseOperation, saveFile } from '../../utils/database-operations';
+import { followDatabaseOperation } from '../../utils/database-operations';
+import { saveFile } from '../../utils/save-file';
 import type { BackupInfo } from '../../api/types/system';
 import { Check, AlertTriangle, Settings } from '../../components/icons';
 

@@ -67,6 +67,11 @@ interface WorkflowEditorHandle {
   nodes?: ReactFlowNode[];
   edges?: ReactFlowEdge[];
   handleApplyWorkflow?: (definition: WorkflowDefinition) => Promise<void>;
+  handleRestoreVersion: (data: {
+    nodes: unknown[];
+    edges: unknown[];
+    variables: Record<string, unknown>;
+  }) => void;
 }
 
 // Inline SVG icons
@@ -311,7 +316,7 @@ function PanelContent({ panel, editor }: { panel: string; editor: WorkflowEditor
       return editor.id ? (
         <WorkflowVersionsPanel
           workflowId={editor.id}
-          onRestore={() => {}}
+          onRestore={editor.handleRestoreVersion}
           onClose={() => editor.setShowVersions?.(false)}
           className="w-full"
         />

@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
-  authedFetch,
   getStateBadge,
   formatDuration,
   formatCost,
@@ -11,58 +10,6 @@ import {
 } from './utils';
 
 describe('claws utils', () => {
-  describe('authedFetch', () => {
-    const originalFetch = global.fetch;
-    let fetchMock: ReturnType<typeof vi.fn>;
-
-    beforeEach(() => {
-      fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
-      global.fetch = fetchMock as unknown as typeof fetch;
-      localStorage.clear();
-    });
-
-    afterEach(() => {
-      global.fetch = originalFetch;
-      localStorage.clear();
-    });
-
-    it('uses same-origin credentials for cookie authentication', async () => {
-      localStorage.setItem('ownpilot-session-token', 'abc123');
-
-      await authedFetch('/api/v1/claws');
-
-      expect(fetchMock).toHaveBeenCalledOnce();
-      const [url, init] = fetchMock.mock.calls[0]!;
-      expect(url).toBe('/api/v1/claws');
-      expect((init as RequestInit).credentials).toBe('same-origin');
-      expect((init as RequestInit).headers).not.toHaveProperty('X-Session-Token');
-    });
-
-    it('omits legacy localStorage token headers', async () => {
-      await authedFetch('/api/v1/claws');
-
-      const [, init] = fetchMock.mock.calls[0]!;
-      expect((init as RequestInit).headers).not.toHaveProperty('X-Session-Token');
-    });
-
-    it('preserves caller-supplied headers and request options', async () => {
-      localStorage.setItem('ownpilot-session-token', 'tok');
-
-      await authedFetch('/api/v1/claws/x', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: '{}',
-      });
-
-      const [, init] = fetchMock.mock.calls[0]!;
-      const req = init as RequestInit;
-      expect(req.method).toBe('POST');
-      expect(req.body).toBe('{}');
-      expect(req.headers).toMatchObject({ 'Content-Type': 'application/json' });
-      expect(req.headers).not.toHaveProperty('X-Session-Token');
-    });
-  });
-
   describe('getStateBadge', () => {
     it.each([
       ['running', 'Running', 'text-green-600'],

@@ -250,9 +250,13 @@ export const systemApi = {
 // ---- Debug / Logs ----
 
 export const debugApi = {
-  get: (count?: number) =>
-    apiClient.get<DebugInfo>('/debug', { params: count ? { count: String(count) } : undefined }),
-  clear: () => apiClient.delete<void>('/debug'),
+  get: (count?: number, adminKey?: string) =>
+    apiClient.get<DebugInfo>('/debug', {
+      params: count ? { count: String(count) } : undefined,
+      headers: adminHeaders(adminKey),
+    }),
+  clear: (adminKey?: string) =>
+    apiClient.delete<void>('/debug', { headers: adminHeaders(adminKey) }),
   listLogs: (params?: Record<string, string>) =>
     apiClient.get<{ logs: RequestLog[] }>('/chat/logs', { params }),
   getLogStats: (params?: Record<string, string>) =>
@@ -354,6 +358,10 @@ export const localProvidersApi = {
 
 // ---- File Workspaces ----
 
+const workspaceFilePath = (id: string, path: string) =>
+  // Each part by itself: a `#`, `?` or `%` in a name otherwise leads to another file.
+  `/file-workspaces/${encodeURIComponent(id)}/file/${path.split('/').map(encodeURIComponent).join('/')}`;
+
 export const fileWorkspacesApi = {
   list: () => apiClient.get<{ workspaces: FileWorkspaceInfo[]; count: number }>('/file-workspaces'),
   files: (id: string, path?: string) =>
@@ -361,6 +369,12 @@ export const fileWorkspacesApi = {
       `/file-workspaces/${id}/files`,
       { params: path ? { path } : undefined }
     ),
+  readFile: (id: string, path: string) =>
+    apiClient.get<{ path: string; content: string; size: number }>(workspaceFilePath(id, path)),
+  writeFile: (id: string, path: string, content: string) =>
+    apiClient.put<{ path: string; written: boolean }>(workspaceFilePath(id, path), { content }),
+  /** For a link that downloads the file. */
+  fileUrl: (id: string, path: string) => `/api/v1${workspaceFilePath(id, path)}?download=true`,
   /** Returns URL for browser download (not an API call) */
   downloadUrl: (id: string) => `/api/v1/file-workspaces/${id}/download`,
   delete: (id: string) => apiClient.delete<void>(`/file-workspaces/${id}`),
@@ -401,8 +415,6 @@ export const channelsApi = {
       summary: { total: number; connected: number; disconnected: number };
       availableTypes: string[];
     }>('/channels'),
-  create: (body: { id: string; type: string; name: string; config: Record<string, unknown> }) =>
-    apiClient.post<Channel>('/channels', body),
   send: (channelId: string, body: Record<string, unknown>) =>
     apiClient.post<void>(`/channels/${channelId}/send`, body),
   inbox: (params?: { limit?: number; channelId?: string }) =>

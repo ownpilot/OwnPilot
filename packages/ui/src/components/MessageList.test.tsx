@@ -398,19 +398,20 @@ describe('resolveAttachmentImageSrc', () => {
     ).toBeUndefined();
   });
 
-  it('resolves legacy workspace path without workspaceId', () => {
-    const result = resolveAttachmentImageSrc({
-      type: 'image',
-      path: 'outputs/diagram.png',
-    });
-    expect(result).toBe('/api/v1/files/workspace/outputs/diagram.png');
+  it('has no address for a file without its workspace', () => {
+    expect(
+      resolveAttachmentImageSrc({ type: 'image', path: 'outputs/diagram.png' })
+    ).toBeUndefined();
   });
 
-  it('blocks path traversal in legacy mode', () => {
-    const result = resolveAttachmentImageSrc({
-      type: 'image',
-      path: '../../../etc/passwd',
-    });
+  it('blocks path traversal', () => {
+    const result = resolveAttachmentImageSrc(
+      {
+        type: 'image',
+        path: '../../../etc/passwd',
+      },
+      'ws-1'
+    );
     expect(result).toBeUndefined();
   });
 });

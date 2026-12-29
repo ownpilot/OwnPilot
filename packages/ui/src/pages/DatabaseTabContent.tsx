@@ -13,7 +13,7 @@ import {
 import { useToast } from '../components/ToastProvider';
 import { systemApi } from '../api';
 import type { DatabaseStatus, BackupInfo, DatabaseStats } from '../api';
-import { saveFile } from '../utils/database-operations';
+import { saveFile } from '../utils/save-file';
 import { CSV_TABLES } from './SystemPage.constants';
 
 interface DatabaseTabContentProps {

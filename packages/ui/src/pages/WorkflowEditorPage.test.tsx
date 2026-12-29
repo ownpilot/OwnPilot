@@ -5,12 +5,7 @@
  *
  * The editor state lives in useWorkflowEditor (tested in pages/workflows/);
  * this file covers what the shell itself does: loading/empty states, which
- * side panel it mounts, and the inline version-restore handler.
- *
- * Regression (audit round 113):
- * - F1138: version restore must re-sync nodeIdCounter to the restored graph
- *   (never lowering it) and re-apply edge label props, like every other load
- *   path — otherwise the next added node reuses an existing node_N id.
+ * side panel it mounts.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -26,6 +21,7 @@ type RestoreFn = (d: {
   variables: Record<string, unknown>;
 }) => void;
 
+const mobile = vi.hoisted(() => ({ on: false }));
 const captured = vi.hoisted(() => ({ restore: null as RestoreFn | null }));
 
 const editor = vi.hoisted(() => ({
@@ -54,11 +50,12 @@ const editor = vi.hoisted(() => ({
   setShowVersions: () => {},
   setShowTemplates: vi.fn(),
   applyDefinition: vi.fn(),
+  handleRestoreVersion: vi.fn(),
   toast: { success: () => {}, error: () => {} },
 }));
 
 vi.mock('./workflows/useWorkflowEditor', () => ({ useWorkflowEditor: () => editor }));
-vi.mock('../hooks/useMediaQuery', () => ({ useIsMobile: () => false }));
+vi.mock('../hooks/useMediaQuery', () => ({ useIsMobile: () => mobile.on }));
 vi.mock('../components/workflows/WorkflowVersionsPanel', () => ({
   WorkflowVersionsPanel: (p: { onRestore: RestoreFn }) => {
     captured.restore = p.onRestore;
@@ -83,9 +80,12 @@ vi.mock('../components/workflows/InputParametersPanel', () => ({
 }));
 vi.mock('./workflows/WorkflowEditorToolbar', () => ({ WorkflowEditorToolbar: () => null }));
 vi.mock('./workflows/WorkflowCanvas', () => ({ WorkflowCanvas: () => <div>canvas</div> }));
-vi.mock('./workflows/MobileWorkflowView', () => ({ MobileWorkflowView: () => null }));
-
-const node = (id: string) => ({ id, type: 'toolNode', position: { x: 0, y: 0 }, data: {} });
+vi.mock('./workflows/MobileWorkflowView', () => ({
+  MobileWorkflowView: (p: { editor: { handleRestoreVersion: RestoreFn } }) => {
+    captured.restore = p.editor.handleRestoreVersion;
+    return <div>mobile-view</div>;
+  },
+}));
 
 beforeEach(() => {
   localStorage.clear();
@@ -95,6 +95,7 @@ beforeEach(() => {
   editor.edges = [];
   editor.nodeIdCounter.current = 3;
   captured.restore = null;
+  mobile.on = false;
   editor.showTemplates = false;
   editor.setShowTemplates.mockClear();
 });
@@ -134,27 +135,11 @@ describe('WorkflowEditorPage', () => {
     expect(hasText(c, 'versions-panel')).toBe(true);
   });
 
-  it('F1138: version restore re-syncs the node id counter and edge labels', () => {
-    render(<WorkflowEditorPage />);
-    captured.restore!({
-      nodes: [1, 2, 3, 4, 5, 6].map((i) => node(`node_${i}`)),
-      edges: [
-        { id: 'e1', source: 'node_1', target: 'node_2' },
-        { id: 'e2', source: 'node_2', target: 'node_3', sourceHandle: 'true' },
-      ],
-      variables: {},
-    });
-    // the next add-node call does `counter += 1` → must not collide
-    expect(editor.nodeIdCounter.current).toBe(6);
-    expect(editor.edges.find((e) => e.id === 'e2')?.label).toBe('True');
-    expect(editor.edges.find((e) => e.id === 'e1')?.label).toBeUndefined();
-  });
-
-  it('F1138: restoring a smaller version never lowers the counter', () => {
-    editor.nodeIdCounter.current = 10;
-    render(<WorkflowEditorPage />);
-    captured.restore!({ nodes: [node('node_1')], edges: [], variables: {} });
-    expect(editor.nodeIdCounter.current).toBe(10);
+  it.each([true, false])('gives the versions panel the restore of the editor (mobile: %s)', (m) => {
+    mobile.on = m;
+    const c = render(<WorkflowEditorPage />);
+    expect(hasText(c, m ? 'mobile-view' : 'versions-panel')).toBe(true);
+    expect(captured.restore).toBe(editor.handleRestoreVersion);
   });
 
   it.each([true, false])('closes the templates only when one was applied (%s)', async (applied) => {

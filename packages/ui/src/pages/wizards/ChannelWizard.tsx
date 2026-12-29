@@ -428,7 +428,7 @@ export function ChannelWizard({ onComplete, onCancel }: Props) {
           subtitle={`${platform.name} is connected. Incoming messages will land in your Inbox.`}
           actions={[
             { label: 'Open Inbox', onClick: () => navigate('/inbox') },
-            { label: 'Channel Settings', onClick: () => navigate('/settings/channels') },
+            { label: 'Channel Settings', onClick: () => navigate('/channels') },
           ]}
         />
       )}

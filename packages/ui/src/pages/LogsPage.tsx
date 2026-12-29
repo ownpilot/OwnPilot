@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, useEffect } from 'react';
+import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { useDialog } from '../components/ConfirmDialog';
 import { useToast } from '../components/ToastProvider';
 import { LoadingSpinner } from '../components/LoadingSpinner';
@@ -38,6 +38,8 @@ export function LogsPage() {
   // Debug logs state
   const [debugInfo, setDebugInfo] = useState<DebugInfo | null>(null);
   const [debugLoading, setDebugLoading] = useState(false);
+  const [debugError, setDebugError] = useState('');
+  const adminKey = useRef('');
   const [debugFilter, setDebugFilter] = useState<DebugFilterType>('all');
   const [selectedDebugEntry, setSelectedDebugEntry] = useState<DebugLogEntry | null>(null);
 
@@ -72,10 +74,12 @@ export function LogsPage() {
   const fetchDebugLogs = useCallback(async () => {
     setDebugLoading(true);
     try {
-      const data = await debugApi.get(100);
+      const data = await debugApi.get(100, adminKey.current || undefined);
       setDebugInfo(data);
-    } catch {
-      // Ignore debug errors
+      setDebugError('');
+    } catch (err) {
+      setDebugInfo(null);
+      setDebugError(err instanceof Error ? err.message : 'The debug logs did not load');
     } finally {
       setDebugLoading(false);
     }
@@ -131,11 +135,11 @@ export function LogsPage() {
   const clearDebugLogs = async () => {
     if (!(await confirm({ message: 'Clear all debug logs?', variant: 'danger' }))) return;
     try {
-      await debugApi.clear();
+      await debugApi.clear(adminKey.current || undefined);
       toast.success('Debug logs cleared');
       fetchDebugLogs();
-    } catch {
-      // Ignore
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'The debug logs were not cleared');
     }
   };
 
@@ -589,6 +593,11 @@ export function LogsPage() {
         <DebugLogsTab
           debugInfo={debugInfo}
           debugLoading={debugLoading}
+          error={debugError}
+          onAdminKey={(key) => {
+            adminKey.current = key;
+            fetchDebugLogs();
+          }}
           debugFilter={debugFilter}
           onDebugFilterChange={setDebugFilter}
           selectedEntry={selectedDebugEntry}

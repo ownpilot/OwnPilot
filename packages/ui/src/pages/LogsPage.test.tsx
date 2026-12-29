@@ -7,6 +7,7 @@
  * survives a failing API.
  */
 
+import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, flushAsyncUpdates, hasText, render } from '../test-harness';
 import { LogsPage } from './LogsPage';
@@ -201,6 +202,19 @@ describe('LogsPage', () => {
       // The row renders `entry.type.replace('_', ' ')` and `entry.data.name`.
       expect(hasText(container, 'tool call')).toBe(true);
       expect(hasText(container, 'search_web')).toBe(true);
+    });
+
+    it('says why there are no logs, and takes the admin key', async () => {
+      mockGet.mockRejectedValueOnce(new Error('Valid X-Admin-Key header required'));
+      const container = await openDebugTab();
+      expect(hasText(container, 'Valid X-Admin-Key header required')).toBe(true);
+
+      const input = container.querySelector('input[name="adminKey"]') as HTMLInputElement;
+      input.value = 'the-key';
+      await act(async () => input.form!.requestSubmit());
+      await flushAsyncUpdates();
+      expect(mockGet).toHaveBeenLastCalledWith(100, 'the-key');
+      expect(container.querySelector('input[name="adminKey"]')).toBeNull();
     });
 
     it('renders an empty debug state without crashing', async () => {

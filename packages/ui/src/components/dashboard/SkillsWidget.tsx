@@ -126,7 +126,7 @@ export function SkillsWidget({ limit = 6 }: SkillsWidgetProps) {
         {displayExtensions.map((ext) => (
           <Link
             key={ext.id}
-            to={`/extensions/${ext.id}`}
+            to="/skills"
             className="flex items-center gap-3 p-2 rounded-lg hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary transition-colors group"
           >
             <div className="w-9 h-9 rounded-lg bg-amber-500/10 flex items-center justify-center flex-shrink-0">

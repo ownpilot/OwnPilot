@@ -2,7 +2,8 @@ import { useState, useEffect } from 'react';
 import { useToast } from '../../components/ToastProvider';
 import { LoadingSpinner } from '../../components/LoadingSpinner';
 import { Plus, X, Save, FolderOpen, FileText, Download, ArrowLeft } from '../../components/icons';
-import { authedFetch } from './utils';
+import { fileWorkspacesApi } from '../../api/endpoints/misc';
+import type { WorkspaceFile } from '../../api';
 
 export function FileBrowser({
   workspaceId,
@@ -16,13 +17,7 @@ export function FileBrowser({
 }: {
   workspaceId: string;
   currentPath: string;
-  files: Array<{
-    name: string;
-    path: string;
-    isDirectory: boolean;
-    size: number;
-    modifiedAt: string;
-  }>;
+  files: WorkspaceFile[];
   isLoading: boolean;
   onNavigate: (path: string) => void;
   onOpenFile: (path: string) => void;
@@ -47,12 +42,7 @@ export function FileBrowser({
     setIsCreating(true);
     try {
       const fullPath = currentPath ? `${currentPath}/${newFileName.trim()}` : newFileName.trim();
-      const res = await authedFetch(`/api/v1/file-workspaces/${workspaceId}/file/${fullPath}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/octet-stream' },
-        body: newFileContent,
-      });
-      if (!res.ok) throw new Error('Create failed');
+      await fileWorkspacesApi.writeFile(workspaceId, fullPath, newFileContent);
       toast.success(`Created ${newFileName.trim()}`);
       setShowNewFile(false);
       setNewFileName('');
@@ -75,10 +65,8 @@ export function FileBrowser({
       const fullPath = currentPath
         ? `${currentPath}/${newFolderName.trim()}`
         : newFolderName.trim();
-      const res = await authedFetch(`/api/v1/file-workspaces/${workspaceId}/folder/${fullPath}`, {
-        method: 'PUT',
-      });
-      if (!res.ok) throw new Error('Create folder failed');
+      // The server makes the folders of a file; one without a file cannot be made.
+      await fileWorkspacesApi.writeFile(workspaceId, `${fullPath}/.gitkeep`, '');
       toast.success(`Created ${newFolderName.trim()}/`);
       setShowNewFolder(false);
       setNewFolderName('');
@@ -236,7 +224,7 @@ export function FileBrowser({
         <div className="space-y-1">
           {filteredFiles.map((file) => (
             <button
-              key={file.path}
+              key={file.name}
               onClick={() => {
                 const fPath = currentPath ? `${currentPath}/${file.name}` : file.name;
                 if (file.isDirectory) {
@@ -301,12 +289,7 @@ export function FileEditorModal({
   const saveFile = async () => {
     setIsSaving(true);
     try {
-      const res = await authedFetch(`/api/v1/file-workspaces/${workspaceId}/file/${filePath}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/octet-stream' },
-        body: editContent,
-      });
-      if (!res.ok) throw new Error('Save failed');
+      await fileWorkspacesApi.writeFile(workspaceId, filePath, editContent);
       setEditing(false);
       onSaved();
     } catch {
@@ -390,7 +373,7 @@ export function FileEditorModal({
             </>
           )}
           <a
-            href={`/api/v1/file-workspaces/${workspaceId}/file/${filePath}?download=true`}
+            href={fileWorkspacesApi.fileUrl(workspaceId, filePath)}
             className="p-1.5 rounded-md hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary"
             title="Download"
           >

@@ -173,7 +173,7 @@ export function WorkflowsWidget({ limit = 6 }: WorkflowsWidgetProps) {
           return (
             <Link
               key={log.id}
-              to={`/workflows/${log.workflowId}/logs/${log.id}`}
+              to={`/workflows/logs/${log.id}`}
               className="flex items-center gap-3 p-2 rounded-lg hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary transition-colors group"
             >
               <div

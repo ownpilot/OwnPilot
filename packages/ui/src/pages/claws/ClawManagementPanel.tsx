@@ -2,6 +2,9 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useGateway } from '../../hooks/useWebSocket';
 import { useToast } from '../../components/ToastProvider';
 import { clawsApi } from '../../api/endpoints/claws';
+import { chatApi } from '../../api/endpoints/chat';
+import { fileWorkspacesApi } from '../../api/endpoints/misc';
+import type { WorkspaceFile } from '../../api';
 import type { ClawConfig, ClawDoctorResponse, ClawHistoryEntry } from '../../api/endpoints/claws';
 import { silentCatch } from '../../utils/ignore-error';
 import { clawPlan, needsReflection } from '../../utils/claw-status';
@@ -24,7 +27,7 @@ import {
   Clock,
   Target,
 } from '../../components/icons';
-import { authedFetch, getStateBadge, inputClass as ic } from './utils';
+import { getStateBadge, inputClass as ic } from './utils';
 import {
   OverviewTab,
   PlanTab,
@@ -161,9 +164,7 @@ export function ClawManagementPanel({
   const [isApplyingDoctorFixes, setIsApplyingDoctorFixes] = useState(false);
 
   // Files state
-  const [workspaceFiles, setWorkspaceFiles] = useState<
-    Array<{ name: string; path: string; isDirectory: boolean; size: number; modifiedAt: string }>
-  >([]);
+  const [workspaceFiles, setWorkspaceFiles] = useState<WorkspaceFile[]>([]);
   const [currentFilePath, setCurrentFilePath] = useState('');
   const [fileContent, setFileContent] = useState<string | null>(null);
   const [viewingFile, setViewingFile] = useState<string | null>(null);
@@ -394,9 +395,10 @@ export function ClawManagementPanel({
   useEffect(() => {
     if (tab === 'conversation') {
       setIsLoadingConvo(true);
-      authedFetch(`/api/v1/chat/history/claw-${claw.id}?limit=50`)
-        .then((r) => (r.ok ? r.json() : { messages: [] }))
-        .then((body) => setConversation(body.messages ?? []))
+      chatApi
+        .getHistory(`claw-${claw.id}`)
+        .then(({ messages }) => setConversation(messages))
+        // Not there before the first cycle.
         .catch(() => setConversation([]))
         .finally(() => setIsLoadingConvo(false));
     }
@@ -408,7 +410,6 @@ export function ClawManagementPanel({
       if (!claw.workspaceId) return;
       setIsLoadingFiles(true);
       try {
-        const { fileWorkspacesApi } = await import('../../api/endpoints/misc');
         const data = await fileWorkspacesApi.files(claw.workspaceId, subPath || undefined);
         setWorkspaceFiles(data.files ?? []);
         setCurrentFilePath(subPath);
@@ -426,18 +427,11 @@ export function ClawManagementPanel({
   const loadFileContent = async (filePath: string) => {
     if (!claw.workspaceId) return;
     try {
-      const res = await authedFetch(
-        `/api/v1/file-workspaces/${claw.workspaceId}/file/${filePath}?raw=true`
-      );
-      if (!res.ok) {
-        setFileContent('(failed to read file)');
-        return;
-      }
-      const text = await res.text();
-      setFileContent(text);
+      const { content } = await fileWorkspacesApi.readFile(claw.workspaceId, filePath);
+      setFileContent(content);
       setViewingFile(filePath);
     } catch {
-      setFileContent('(failed to read file)');
+      toast.error('Failed to read file');
     }
   };
 

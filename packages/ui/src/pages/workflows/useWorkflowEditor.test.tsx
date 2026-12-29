@@ -143,6 +143,35 @@ afterEach(() => {
 });
 
 describe('useWorkflowEditor', () => {
+  it('shows a restored version, so that the next save keeps it (F1138)', async () => {
+    seed([manualTrigger, toolNode]);
+    const ed = await mountEditor();
+    const nodes = [1, 2, 3, 4, 5, 6].map((i) => ({ ...toolNode, id: `node_${i}` }));
+    await step(() =>
+      ed.current!.handleRestoreVersion({
+        nodes,
+        edges: [
+          { id: 'e1', source: 'node_1', target: 'node_2' },
+          { id: 'e2', source: 'node_2', target: 'node_3', sourceHandle: 'true' },
+        ],
+        variables: { a: 1 },
+      })
+    );
+    // The next node must not get the id of one that is there.
+    expect(ed.current!.nodeIdCounter.current).toBe(6);
+    expect(ed.current!.edges.map((e) => e.label)).toEqual([undefined, 'True']);
+
+    await step(() => ed.current!.handleSave());
+    expect(db.workflow!.nodes).toHaveLength(6);
+    expect(db.workflow!.variables).toEqual({ a: 1 });
+
+    // Undo can bring the higher ids back, so the counter never goes down.
+    await step(() =>
+      ed.current!.handleRestoreVersion({ nodes: [nodes[0]], edges: [], variables: {} })
+    );
+    expect(ed.current!.nodeIdCounter.current).toBe(6);
+  });
+
   it('keeps tool-node outputAlias / retryCount / timeoutMs across load and save (F770)', async () => {
     seed([
       {

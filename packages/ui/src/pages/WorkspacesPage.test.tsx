@@ -61,7 +61,7 @@ function ws(id: string, name: string): FileWorkspaceInfo {
 function file(path: string, isDirectory = false): WorkspaceFile {
   return {
     name: path.split('/').pop()!,
-    path,
+    relativePath: path,
     isDirectory,
     size: 1,
     modifiedAt: '2026-10-01T00:00:00Z',

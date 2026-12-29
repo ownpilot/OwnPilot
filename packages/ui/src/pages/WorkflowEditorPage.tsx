@@ -12,7 +12,7 @@
  */
 
 import { lazy, Suspense, useState } from 'react';
-import { ReactFlowProvider, type Node, type Edge } from '@xyflow/react';
+import { ReactFlowProvider } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 
 import { useIsMobile } from '../hooks/useMediaQuery';
@@ -25,13 +25,12 @@ import { NodeSearchPalette } from '../components/workflows/NodeSearchPalette';
 import { VariablesPanel } from '../components/workflows/VariablesPanel';
 import { WorkflowVersionsPanel } from '../components/workflows/WorkflowVersionsPanel';
 import { InputParametersPanel } from '../components/workflows/InputParametersPanel';
-import { maxNodeNumber, type WorkflowDefinition } from '../components/workflows/workflowDefinition';
+import type { WorkflowDefinition } from '../components/workflows/workflowDefinition';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { useWorkflowEditor } from './workflows/useWorkflowEditor';
 import { WorkflowEditorToolbar } from './workflows/WorkflowEditorToolbar';
 import { WorkflowCanvas } from './workflows/WorkflowCanvas';
 import { MobileWorkflowView } from './workflows/MobileWorkflowView';
-import { getEdgeLabelProps } from './workflows/shared';
 
 const WorkflowSourceModal = lazy(() =>
   import('../components/workflows/WorkflowSourceModal').then((m) => ({
@@ -229,27 +228,7 @@ function WorkflowEditorInner() {
           ) : editor.showVersions && editor.id ? (
             <WorkflowVersionsPanel
               workflowId={editor.id}
-              onRestore={(data) => {
-                const restoredNodes = data.nodes as Node[];
-                // Same normalization as the other load paths: re-sync the id
-                // counter (an older version can hold higher node_N ids, and a
-                // stale counter hands out duplicates) and restore edge labels.
-                // Never lower it — undo can bring the pre-restore nodes back.
-                editor.nodeIdCounter.current = Math.max(
-                  editor.nodeIdCounter.current,
-                  maxNodeNumber(restoredNodes)
-                );
-                editor.setNodes(restoredNodes);
-                editor.setEdges(
-                  (data.edges as Edge[]).map((e) => ({
-                    ...e,
-                    ...getEdgeLabelProps(e.sourceHandle),
-                  }))
-                );
-                editor.setVariables(data.variables);
-                editor.setHasUnsavedChanges(false);
-                editor.toast.success('Version restored');
-              }}
+              onRestore={editor.handleRestoreVersion}
               onClose={() => editor.setShowVersions(false)}
               className="w-80 shrink-0"
             />

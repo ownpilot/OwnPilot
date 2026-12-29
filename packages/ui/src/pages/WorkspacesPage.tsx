@@ -19,6 +19,7 @@ import { EmptyState } from '../components/EmptyState';
 import { useToast } from '../components/ToastProvider';
 import { fileWorkspacesApi } from '../api';
 import { formatBytes } from '../utils/formatters';
+import { saveFile } from '../utils/save-file';
 import { useModalClose } from '../hooks';
 import type { FileWorkspaceInfo, WorkspaceFile } from '../api';
 
@@ -144,26 +145,18 @@ export function WorkspacesPage() {
     fetchWorkspaceFiles(workspace.id);
   };
 
-  const handleDownload = async (workspaceId: string) => {
+  const download = async (url: string, filename: string) => {
     try {
-      const response = await fetch(fileWorkspacesApi.downloadUrl(workspaceId), {
-        credentials: 'same-origin',
-      });
+      const response = await fetch(url, { credentials: 'same-origin' });
       if (!response.ok) throw new Error('Download failed');
-
-      const blob = await response.blob();
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `workspace-${workspaceId}.zip`;
-      document.body.appendChild(a);
-      a.click();
-      window.URL.revokeObjectURL(url);
-      document.body.removeChild(a);
+      saveFile(await response.blob(), filename);
     } catch {
-      toast.error('Failed to download workspace');
+      toast.error(`Failed to download ${filename}`);
     }
   };
+
+  const handleDownload = (workspaceId: string) =>
+    download(fileWorkspacesApi.downloadUrl(workspaceId), `workspace-${workspaceId}.zip`);
 
   const handleDelete = async (workspaceId: string) => {
     try {
@@ -476,16 +469,16 @@ export function WorkspacesPage() {
                     <div className="space-y-1">
                       {workspaceFiles.map((file) => (
                         <div
-                          key={file.path}
+                          key={file.relativePath}
                           className="flex items-center justify-between p-3 rounded-lg hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary transition-colors"
                         >
                           <div className="flex items-center gap-3 min-w-0 flex-1">
                             {file.isDirectory ? (
                               <button
-                                onClick={() => toggleFolder(file.path)}
+                                onClick={() => toggleFolder(file.relativePath)}
                                 className="flex items-center gap-2"
                               >
-                                {expandedFolders.has(file.path) ? (
+                                {expandedFolders.has(file.relativePath) ? (
                                   <ChevronDown className="w-4 h-4 text-text-muted" />
                                 ) : (
                                   <ChevronRight className="w-4 h-4 text-text-muted" />
@@ -510,32 +503,15 @@ export function WorkspacesPage() {
                             </span>
                             {!file.isDirectory && (
                               <button
-                                onClick={async () => {
-                                  try {
-                                    // Encode each segment: `#`, `?`, `%` in a
-                                    // name otherwise resolve to another path.
-                                    const encodedPath = file.path
-                                      .split('/')
-                                      .map(encodeURIComponent)
-                                      .join('/');
-                                    const res = await fetch(
-                                      `/api/v1/file-workspaces/${encodeURIComponent(selectedWorkspace.id)}/file/${encodedPath}?download=true`,
-                                      { credentials: 'same-origin' }
-                                    );
-                                    if (!res.ok) throw new Error('Download failed');
-                                    const blob = await res.blob();
-                                    const url = window.URL.createObjectURL(blob);
-                                    const a = document.createElement('a');
-                                    a.href = url;
-                                    a.download = file.name;
-                                    document.body.appendChild(a);
-                                    a.click();
-                                    window.URL.revokeObjectURL(url);
-                                    document.body.removeChild(a);
-                                  } catch {
-                                    toast.error('Failed to download file');
-                                  }
-                                }}
+                                onClick={() =>
+                                  download(
+                                    fileWorkspacesApi.fileUrl(
+                                      selectedWorkspace.id,
+                                      file.relativePath
+                                    ),
+                                    file.name
+                                  )
+                                }
                                 className="p-1.5 text-text-muted hover:text-primary rounded transition-colors"
                                 title="Download file"
                               >
