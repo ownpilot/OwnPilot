@@ -13,6 +13,32 @@ import { getBaseName } from '../tool-namespace.js';
 // =============================================================================
 
 /**
+ * They start or change what works alone with the rights of the user, or write to other people.
+ * Neither the code of a tool nor a program that is connected over MCP gets them.
+ */
+const AGENT_CONTROL_TOOLS = [
+  'create_claw',
+  'start_claw',
+  'stop_claw',
+  'pause_claw',
+  'resume_claw',
+  'restart_claw',
+  'update_claw',
+  'delete_claw',
+  'apply_claw_fixes',
+  'message_claw',
+  'run_pulse_now',
+  'update_pulse_settings',
+  'send_channel_message',
+  'broadcast_channel_message',
+  'emit_event',
+];
+
+export function isAgentControlTool(toolName: string): boolean {
+  return AGENT_CONTROL_TOOLS.includes(getBaseName(toolName));
+}
+
+/**
  * Tools that are ALWAYS blocked from being called by custom tools.
  * These tools can execute arbitrary code, modify files, or perform
  * dangerous operations that should never be delegated to sandbox code.
@@ -58,23 +84,7 @@ const BLOCKED_CALLABLE_TOOLS = new Set([
   'create_workflow',
   'run_workflow',
   'delete_workflow',
-  // A claw works with the rights of the user, and has limits that code must not change.
-  'create_claw',
-  'start_claw',
-  'stop_claw',
-  'pause_claw',
-  'resume_claw',
-  'restart_claw',
-  'update_claw',
-  'delete_claw',
-  'apply_claw_fixes',
-  'message_claw',
-  'run_pulse_now',
-  'update_pulse_settings',
-  // These reach other people, or start the triggers that wait for an event.
-  'send_channel_message',
-  'broadcast_channel_message',
-  'emit_event',
+  ...AGENT_CONTROL_TOOLS,
   // Defense-in-depth: `calculate` once shipped a vm-based evaluator; keep it on
   // the hard-block list so a future regression cannot re-introduce a sandbox
   // escape via the `utils.callTool` path.

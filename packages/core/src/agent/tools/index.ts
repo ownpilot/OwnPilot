@@ -77,6 +77,7 @@ export { createPluginSecurityMiddleware } from '../middleware/plugin-security.js
 export { setModuleResolver, tryImport } from './module-resolver.js';
 export {
   isCallToolHardBlocked,
+  isAgentControlTool,
   isToolCallAllowed,
   readsFromWeb,
 } from './dynamic-tool-permissions.js';

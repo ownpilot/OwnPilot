@@ -19,6 +19,7 @@ import {
   buildToolHelpText,
   validateRequiredParams,
   getBaseName,
+  isAgentControlTool,
   TOOL_SEARCH_TAGS,
   type ToolExecutionResult as CoreToolResult,
   type ToolContext,
@@ -34,6 +35,7 @@ import {
 } from '../../config/defaults.js';
 import { getLog } from '../../services/log.js';
 import { checkToolPermission } from '../../services/tool/permission.js';
+import { governedCalls, toolSpellings } from '../../services/permission/tool-calls.js';
 import type { ToolExecContext } from '../../services/permission/utils.js';
 import { resolveToolAlias } from './aliases.js';
 import { findSimilarTools } from './utils.js';
@@ -50,6 +52,26 @@ const META_DISPATCH_TOOLS = new Set(['use_tool', 'batch_use_tool']);
 
 function isMetaDispatchTool(toolName: string): boolean {
   return META_DISPATCH_TOOLS.has(getBaseName(toolName));
+}
+
+/** They run what the owner has stored. */
+const RUNS_STORED = new Set(['run_workflow', 'fire_trigger', 'enable_trigger']);
+
+/**
+ * Why a program that is connected over MCP may not make this call. It can be a coding agent that
+ * a claw started, so it must not get around the limits of that claw, also not with a trigger or
+ * a workflow that runs later.
+ */
+async function closedOverMcp(
+  source: ToolExecContext['source'],
+  name: string,
+  args: Record<string, unknown> | undefined
+): Promise<string | undefined> {
+  if (source !== 'mcp' || RUNS_STORED.has(getBaseName(name))) return undefined;
+  const calls = await governedCalls(name, args);
+  if (!calls) return `Tool '${name}' is not available over MCP: it does not say what it runs`;
+  const closed = calls.flatMap((call) => toolSpellings(call.name)).find(isAgentControlTool);
+  return closed && `Tool '${closed}' is not available over MCP`;
 }
 
 /**
@@ -110,6 +132,8 @@ export async function executeUseTool(
   if (!perm.allowed) {
     return { content: `Tool '${tool_name}' is not available: ${perm.reason}`, isError: true };
   }
+  const closed = await closedOverMcp(execSource, tool_name, toolArgs);
+  if (closed) return { content: closed, isError: true };
 
   // Pre-validate required parameters before execution
   const missingError = validateRequiredParams(tools, tool_name, toolArgs || {});
@@ -221,6 +245,8 @@ export async function executeBatchUseTool(
           content: `Tool '${tool_name}' is not available: ${perm.reason}`,
         };
       }
+      const closed = await closedOverMcp(execSource, tool_name, toolArgs);
+      if (closed) return { idx, tool_name, ok: false, content: closed };
 
       try {
         // Validate tool arguments payload size

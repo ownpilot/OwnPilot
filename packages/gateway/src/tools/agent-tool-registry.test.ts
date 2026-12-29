@@ -23,6 +23,7 @@ const mockGetPluginService = vi.fn(() => mockGetServiceRegistry().get({ name: 'p
 const mockGetExtensionService = vi.fn(() => mockGetServiceRegistry().get({ name: 'extension' }));
 
 vi.mock('@ownpilot/core/tools', () => ({
+  isAgentControlTool: () => false,
   ToolRegistry: vi.fn(),
   registerAllTools: vi.fn(),
   getToolDefinitions: vi.fn().mockReturnValue([]),
@@ -100,6 +101,12 @@ vi.mock('@ownpilot/core/services', () => ({
   getPluginService: mockGetPluginService,
   getExtensionService: mockGetExtensionService,
   Services: { Plugin: { name: 'plugin' }, Extension: { name: 'extension' } },
+}));
+
+// What a call runs in turn has its own tests.
+vi.mock('../services/permission/tool-calls.js', () => ({
+  governedCalls: async (name: string, args: unknown) => [{ name, args }],
+  toolSpellings: (name: string) => [name],
 }));
 
 const mockExecuteMemoryTool = vi.fn();

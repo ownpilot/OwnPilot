@@ -22,6 +22,7 @@ vi.mock('@ownpilot/core/services', async (importOriginal) => ({
   getToolService: () => ({ has: (n: string) => toolSvc.names!.includes(n) }),
 }));
 
+import { DEFAULT_CLAW_AUTONOMY_POLICY } from '@ownpilot/core/services';
 import { ToolRegistry, registerAllTools } from '@ownpilot/core/tools';
 import { DefaultPermissionGate, evaluateAutonomyPolicy, FILE_TOOLS } from './gate.js';
 
@@ -202,6 +203,23 @@ describe('DefaultPermissionGate', () => {
   });
 
   describe('autonomyPolicy enforcement (via check)', () => {
+    it.each(['create_claw', 'delete_claw', 'update_claw', 'apply_claw_fixes'])(
+      'does not let a claw have %s run later by a trigger or a workflow',
+      async (tool) => {
+        for (const [name, args] of [
+          ['create_trigger', { action_type: 'tool', action_payload: { tool, claw_id: 'c' } }],
+          ['create_workflow', { steps: [{ type: 'tool', tool, arguments: { claw_id: 'c' } }] }],
+        ] as const) {
+          const decision = await gate.check({
+            actorId: 'claw-1',
+            tool: name,
+            context: { actorType: 'claw', autonomyPolicy: DEFAULT_CLAW_AUTONOMY_POLICY, args },
+          });
+          expect(decision.type).not.toBe('allow');
+        }
+      }
+    );
+
     it('denies a destructive tool when destructiveActionPolicy is block', async () => {
       const decision = await gate.check({
         actorId: 'claw-1',

@@ -31,7 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - With Docker, set `TZ` in `.env` to your time zone, for example `TZ=Europe/Istanbul`, and take the new `docker-compose.yml`. Without it, reminders and schedules go by UTC.
 - A workflow, a trigger or a claw of yours that uses a tool of the Pomodoro timer, the Live Canvas, the edge devices or the pipelines of coding agents (`*_orchestration`) fails at that step now. Take the step out. See "Removed" below.
-- The scheduled tasks of your profiles become claws at the first start, each with a schedule and its share of the budget. Look at them under Agents → Runners: a task that a claw cannot do in the same way is paused, and you get a message that says why. A workflow or a trigger that uses a tool for teams or agent messages fails at that step.
+- The scheduled tasks of your profiles become claws at the first start, each with a schedule and its share of the budget. Look at them under Agents → Runners: a task that a claw cannot do in the same way does not run by itself, and you get a message that says why. A workflow or a trigger that uses a tool for teams or agent messages fails at that step.
 - If you ran the MQTT broker with `--profile mqtt`: leave the profile out, and stop the old container with `docker stop ownpilot-mosquitto` if you do not need it. Its volumes stay.
 
 ### Changed
@@ -46,7 +46,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- **A claw with an identity (soul) keeps to what the owner has forbidden it.** The lists of blocked and allowed actions were only text in its prompt. Now each tool call is checked, also those of the claws that it starts, and it does not run when its identity cannot be read. A heartbeat whose lists cannot be read does not run either.
+- **A claw with an identity (soul) keeps to what the owner has forbidden it.** The lists of blocked and allowed actions were only text in its prompt. Now each tool call is checked, also those of the claws that it starts, and it does not run when its identity cannot be read.
 - **A claw cannot get around its limits with the help of another one.** `create_claw`, `update_claw`, `delete_claw` and `apply_claw_fixes` are refused to it, and one whose identity has limits cannot start or message other claws, or schedule a prompt, unless that is allowed by name; `claw_spawn_subclaw` hands them on. What its subclaws and its cancelled cycles cost counts for its budget.
 - **An MCP server that runs on your computer no longer gets the keys of the gateway.** It was started with the whole environment, with the API keys of your providers and the password of the database in it. Now it gets the environment without secrets, and what you enter in its own settings. If a server needs a key that it took from there, enter it under Settings → MCP Servers.
 - The daily briefing runs no tools. All that it needs is in its prompt, and that can have text of others in it.
@@ -85,7 +85,7 @@ These did what claws, workflows and triggers do as well:
 
 ### Fixed
 
-- **Triggers and workflows can use the tools for claws, channel messages, notifications, habits, artifacts, events and Pulse.** They answered “not found”, so a schedule could not start a claw, and the text of a trigger with its own channel was not sent. The code of a custom tool still cannot start or change claws, change Pulse, or send messages.
+- **Triggers and workflows can use the tools for claws, channel messages, notifications, habits, artifacts, events and Pulse.** They answered “not found”, so a schedule could not start a claw, and the text of a trigger with its own channel was not sent. The code of a custom tool and programs connected over MCP still cannot start or change claws, change Pulse, or send messages.
 - **A new profile can write notes.** It was allowed `create_note`, but the tool is called `add_note`, so the call was refused. Both names count now in the lists of a profile.
 - A budget that the assistant gives to a claw counts. It was stored under a name that nothing read. A budget can also be taken away again in the settings of the claw; before, an empty field left it as it was.
 - A schedule that starts a claw while its last run still goes on is no failure, and the history of the trigger says when a single run failed.

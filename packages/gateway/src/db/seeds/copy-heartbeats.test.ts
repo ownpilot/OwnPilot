@@ -80,6 +80,8 @@ describe('cronOfTask', () => {
     const quiet = { start: '23:00', end: '07:00' };
     expect(cronOfTask(task(), '0 */4 * * *', quiet)).toBe('0 8,12,16,20 * * *');
     expect(cronOfTask(task(), '0 9 * * 1', quiet)).toBe('0 9 * * 1');
+    const weekly = task({ schedule: 'weekly', weeklyOn: 1 });
+    expect(cronOfTask(weekly, '0 */6 * * *', quiet)).toBe('0 12 * * 1');
     expect(cronOfTask(task(), '0 9 1 * *', quiet)).toBe('0 9 1 * *');
     expect(() => cronOfTask(task(), '0 3 * * *', quiet)).toThrow(/quiet hours/);
     expect(() => cronOfTask(task(), '*/15 * * * *', { start: '22:30', end: '07:00' })).toThrow(
@@ -173,13 +175,21 @@ describe('copyHeartbeats', () => {
       task({ outputTo: { type: 'memory' } }),
       { allowedActions: ['search_web'] },
     ],
-    ['it waits for a condition', task({ schedule: 'condition' }), {}],
   ])('pauses a task and names it when %s', async (reason, given, autonomy) => {
     h.souls = [soul('s1', [given], { autonomy })];
     h.triggers['agent-s1'] = [trigger()];
     const { paused } = await copyHeartbeats('default');
     expect(paused).toEqual([expect.stringContaining(`"Scout: Report": ${reason}`)]);
     expect(h.trigger).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ enabled: false }));
+  });
+
+  it('gives a task whose time cannot be kept no schedule, instead of another one', async () => {
+    h.souls = [soul('s1', [task({ schedule: 'condition' })])];
+    h.triggers['agent-s1'] = [trigger()];
+    const { paused } = await copyHeartbeats('default');
+    expect(paused).toEqual([expect.stringContaining('it waits for a condition')]);
+    expect(h.claw).toHaveBeenCalledTimes(1);
+    expect(h.trigger).not.toHaveBeenCalled();
   });
 
   it('gives a task with a list of tools the one that stores its result, and no more', async () => {

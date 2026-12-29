@@ -1,7 +1,8 @@
 /**
  * Up to 0.10 an identity had a scheduler of its own, with a list of tasks: its heartbeat. Each
  * stored task is copied once into a claw that has this identity, with a schedule trigger that
- * starts it. Where a claw cannot do the same, the schedule is paused and the log says why.
+ * starts it. Where a claw cannot do the same, that schedule is paused or left out, and the log and a
+ * message say why.
  * The stored tasks stay as they are.
  */
 
@@ -120,8 +121,10 @@ export function cronOfTask(task: HeartbeatTask, interval: string, quiet?: QuietH
     }
     cron = [minute, hour, ...interval.trim().split(/\s+/).slice(2)].join(' ');
   } else if (task.schedule === 'weekly') {
-    // It ran the first time that its identity woke up on that day.
-    const first = firesOf(interval, 8).find((at) => at.getDay() === task.weeklyOn);
+    // It ran the first time that its identity woke up on that day, outside the quiet hours.
+    const first = firesOf(interval, 8).find(
+      (at) => at.getDay() === task.weeklyOn && !(quiet && isQuiet(at, quiet))
+    );
     if (!first) throw new Error('its identity does not wake up on its day of the week');
     cron = `${first.getMinutes()} ${first.getHours()} * * ${task.weeklyOn}`;
   } else if (task.schedule !== 'every') {
@@ -195,7 +198,8 @@ async function copyTasks(userId: string, row: SoulRow, triggers: TriggerRow[]) {
       name,
       mission: [work.slice(0, MAX_MISSION), deliver?.text].filter(Boolean).join('\n\n'),
       tools,
-      cron: cron ?? (nextFire({ cron: interval }) ? interval : undefined),
+      // Without its time it gets no schedule: another one could run it more often than before.
+      cron,
       enabled: wasOn && problems.length === 0,
       timeoutMs: Math.min(Math.max(heartbeat.maxDurationMs ?? 120_000, 1000), 3_600_000),
       ...(maxCostPerDay !== undefined && { dailyBudgetUsd: share(maxCostPerDay) }),
@@ -254,7 +258,9 @@ export async function copyHeartbeats(
   if (copied.length > 0) {
     const text = [
       `The scheduled tasks of your profiles are claws now: ${copied.join(', ')}.`,
-      ...(paused.length > 0 ? [`Please check these, they are paused: ${paused.join('; ')}.`] : []),
+      ...(paused.length > 0
+        ? [`Please check these, they do not run by themselves now: ${paused.join('; ')}.`]
+        : []),
     ].join('\n');
     log.warn(text);
     // Not awaited: some channels take long to connect.

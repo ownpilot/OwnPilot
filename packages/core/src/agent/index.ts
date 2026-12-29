@@ -132,6 +132,7 @@ export {
   tryImport,
   // CallTool blocklist (used by extension + custom-tool sandboxes)
   isCallToolHardBlocked,
+  isAgentControlTool,
   isToolCallAllowed,
   // Workspace path containment guard (used by email-overrides, etc.)
   isPathAllowedAsync,
