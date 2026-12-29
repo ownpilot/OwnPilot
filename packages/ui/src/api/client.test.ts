@@ -235,6 +235,24 @@ describe('non-JSON request and response bodies (F502)', () => {
     ).resolves.toBe(CSV);
   });
 
+  it('tells nobody about a quiet error, except that the session has ended', async () => {
+    const heard = vi.fn();
+    const stop = apiClient.addOnError(heard);
+    const refuse = (status: number) =>
+      mockFetch.mockResolvedValueOnce(
+        Response.json({ success: false, error: { code: 'X', message: 'no' } }, { status })
+      );
+    refuse(404);
+    await expect(apiClient.get('/a', { quiet: true })).rejects.toThrow('no');
+    expect(heard).not.toHaveBeenCalled();
+    refuse(401);
+    await expect(apiClient.get('/a', { quiet: true })).rejects.toThrow('no');
+    refuse(404);
+    await expect(apiClient.get('/a')).rejects.toThrow('no');
+    expect(heard).toHaveBeenCalledTimes(2);
+    stop();
+  });
+
   it("responseType 'blob' returns the file, also one that is JSON without an envelope", async () => {
     mockFetch.mockResolvedValueOnce(new Response('{"version":"1.0"}', { status: 200 }));
     const file = await apiClient.get<Blob>('/db/export', { responseType: 'blob' });

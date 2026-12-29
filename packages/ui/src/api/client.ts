@@ -47,6 +47,8 @@ export interface RequestOptions {
    * JSON envelope. Default: 'json'.
    */
   responseType?: 'json' | 'text' | 'blob';
+  /** The caller shows the error itself, or expects it: no message of the app beside that. */
+  quiet?: boolean;
 }
 
 export interface StreamOptions extends RequestOptions {
@@ -116,7 +118,7 @@ function createApiClient(config: ApiClientConfig) {
   /** Unwrap ApiEnvelope — return data on success, throw ApiError on failure */
   async function unwrap<T>(
     response: Response,
-    responseType?: RequestOptions['responseType']
+    { responseType, quiet }: RequestOptions = {}
   ): Promise<T> {
     if (responseType === 'blob' && response.ok) {
       return (await response.blob()) as T;
@@ -134,7 +136,10 @@ function createApiClient(config: ApiClientConfig) {
       throw createError(
         response.status,
         'PARSE_ERROR',
-        `HTTP ${response.status}: Non-JSON response`
+        `HTTP ${response.status}: Non-JSON response`,
+        undefined,
+        undefined,
+        quiet
       );
     }
 
@@ -150,7 +155,8 @@ function createApiClient(config: ApiClientConfig) {
       errorInfo.code,
       errorInfo.message,
       errorInfo.details,
-      body.meta?.requestId
+      body.meta?.requestId,
+      quiet
     );
   }
 
@@ -175,9 +181,12 @@ function createApiClient(config: ApiClientConfig) {
     code: string,
     message: string,
     details?: unknown,
-    requestId?: string
+    requestId?: string,
+    quiet = false
   ): ApiError {
     const err = new ApiError(status, code, message, details, requestId);
+    // A session that has ended leads to the login in any case.
+    if (quiet && status !== 401) return err;
     config.onError?.(err);
     for (const listener of errorListeners) {
       try {
@@ -227,7 +236,7 @@ function createApiClient(config: ApiClientConfig) {
       throw createError(0, 'NETWORK_ERROR', err instanceof Error ? err.message : 'Network error');
     }
 
-    return unwrap<T>(response, options?.responseType);
+    return unwrap<T>(response, options);
   }
 
   return {

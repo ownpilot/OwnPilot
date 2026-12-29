@@ -109,8 +109,8 @@ export function DatabaseTabContent({
                 Admin Key
               </label>
               <p className="text-xs text-text-muted dark:text-dark-text-muted">
-                Everything on this page needs it. It is the ADMIN_API_KEY that you set in the .env
-                file of the server: a long random text of your choice.
+                Everything on this page needs it. It is the ADMIN_API_KEY in the .env file of the
+                server, or ADMIN_KEY in older ones: a long random text of your choice.
               </p>
             </div>
             <div className="w-64">

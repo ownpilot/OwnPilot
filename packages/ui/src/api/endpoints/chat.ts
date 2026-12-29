@@ -63,11 +63,11 @@ export const chatApi = {
     }),
 
   /** Get a single conversation with all messages */
-  getHistory: (id: string) =>
+  getHistory: (id: string, options?: { quiet?: boolean }) =>
     apiClient.get<{
       conversation: Conversation;
       messages: HistoryMessage[];
-    }>(`/chat/history/${id}`),
+    }>(`/chat/history/${id}`, options),
 
   /** Get unified conversation (merges AI + channel messages) */
   getUnifiedHistory: (id: string) =>

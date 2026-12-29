@@ -332,11 +332,14 @@ describe('debugApi', () => {
     expect(mockGet).toHaveBeenLastCalledWith('/chat/logs/stats', { params: { range: '24h' } });
     await debugApi.getLogs('log-1');
     expect(mockGet).toHaveBeenLastCalledWith('/chat/logs/log-1');
-    const headers = { 'X-Admin-Key': 'admin-key' };
+    const admin = { headers: { 'X-Admin-Key': 'admin-key' }, quiet: true };
     await debugApi.get(100, 'admin-key');
-    expect(mockGet).toHaveBeenLastCalledWith('/debug', { params: { count: '100' }, headers });
+    expect(mockGet).toHaveBeenLastCalledWith('/debug', {
+      params: { count: '100' },
+      ...admin,
+    });
     await debugApi.clear('admin-key');
-    expect(mockDelete).toHaveBeenLastCalledWith('/debug', { headers });
+    expect(mockDelete).toHaveBeenLastCalledWith('/debug', admin);
   });
 
   describe('deleteLogs', () => {
@@ -368,13 +371,19 @@ describe('debugApi', () => {
     it('passes count when provided', async () => {
       mockGet.mockResolvedValueOnce({});
       await debugApi.get(50);
-      expect(mockGet).toHaveBeenCalledWith('/debug', { params: { count: '50' } });
+      expect(mockGet).toHaveBeenCalledWith(
+        '/debug',
+        expect.objectContaining({ params: { count: '50' } })
+      );
     });
 
     it('omits params when count is not provided', async () => {
       mockGet.mockResolvedValueOnce({});
       await debugApi.get();
-      expect(mockGet).toHaveBeenCalledWith('/debug', { params: undefined });
+      expect(mockGet).toHaveBeenCalledWith(
+        '/debug',
+        expect.objectContaining({ params: undefined })
+      );
     });
   });
 });
@@ -492,7 +501,7 @@ describe('chatApi', () => {
     mockDelete.mockResolvedValue({});
 
     await chatApi.getHistory('conv-1');
-    expect(mockGet).toHaveBeenLastCalledWith('/chat/history/conv-1');
+    expect(mockGet).toHaveBeenLastCalledWith('/chat/history/conv-1', undefined);
     await chatApi.getUnifiedHistory('conv-1');
     expect(mockGet).toHaveBeenLastCalledWith('/chat/history/conv-1/unified');
     await chatApi.sendChannelMessage('conv-1', 'hello');
@@ -1540,16 +1549,16 @@ describe('systemApi', () => {
     expect(mockGet).toHaveBeenLastCalledWith('/health');
     await systemApi.toolDependencies();
     expect(mockGet).toHaveBeenLastCalledWith('/health/tool-dependencies');
-    const headers = { 'X-Admin-Key': 'admin-key' };
+    const admin = { headers: { 'X-Admin-Key': 'admin-key' }, quiet: true };
     await systemApi.databaseStats('admin-key');
-    expect(mockGet).toHaveBeenLastCalledWith('/db/stats', { headers });
+    expect(mockGet).toHaveBeenLastCalledWith('/db/stats', admin);
     await systemApi.databaseOperationStatus('admin-key');
-    expect(mockGet).toHaveBeenLastCalledWith('/db/operation/status', { headers });
+    expect(mockGet).toHaveBeenLastCalledWith('/db/operation/status', admin);
     await systemApi.listBackups('admin-key');
-    expect(mockGet).toHaveBeenLastCalledWith('/db/backups', { headers });
+    expect(mockGet).toHaveBeenLastCalledWith('/db/backups', admin);
     await systemApi.downloadBackup('backup 1.sql', 'admin-key');
     expect(mockGet).toHaveBeenLastCalledWith('/db/backups/backup%201.sql/download', {
-      headers,
+      ...admin,
       responseType: 'blob',
     });
   });
@@ -1563,23 +1572,25 @@ describe('systemApi', () => {
     expect(mockPost).toHaveBeenCalledWith(
       '/db/vacuum',
       { dryRun: true },
-      { headers: { 'X-Admin-Key': 'admin-key' } }
+      { headers: { 'X-Admin-Key': 'admin-key' }, quiet: true }
     );
     await systemApi.deleteBackup('backup.sql', 'admin-key');
     expect(mockDelete).toHaveBeenCalledWith('/db/backup/backup.sql', {
       headers: { 'X-Admin-Key': 'admin-key' },
+      quiet: true,
     });
     await systemApi.exportJson(['users', 'tasks'], 'admin-key');
     expect(mockGet).toHaveBeenCalledWith('/db/export', {
       params: { tables: 'users,tasks' },
       headers: { 'X-Admin-Key': 'admin-key' },
+      quiet: true,
       responseType: 'blob',
     });
     await systemApi.importJson({ users: [] }, { truncate: true }, 'admin-key');
     expect(mockPost).toHaveBeenCalledWith(
       '/db/import',
       { data: { users: [] }, options: { truncate: true } },
-      { headers: { 'X-Admin-Key': 'admin-key' } }
+      { headers: { 'X-Admin-Key': 'admin-key' }, quiet: true }
     );
     await systemApi.exportCsvTable('users', 'admin-key');
     expect(mockGet).toHaveBeenCalledWith('/db/export/csv/users', {

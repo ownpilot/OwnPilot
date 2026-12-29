@@ -252,7 +252,7 @@ export function BackupWizard({ onComplete, onCancel }: Props) {
               placeholder="ADMIN_API_KEY of the server"
             />
             <p className="text-[11px] text-text-muted mt-1">
-              The ADMIN_API_KEY that you set in the .env file of the server.
+              The ADMIN_API_KEY in the .env file of the server, or ADMIN_KEY in older ones.
             </p>
           </div>
 

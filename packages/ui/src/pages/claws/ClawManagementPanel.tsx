@@ -396,7 +396,7 @@ export function ClawManagementPanel({
     if (tab === 'conversation') {
       setIsLoadingConvo(true);
       chatApi
-        .getHistory(`claw-${claw.id}`)
+        .getHistory(`claw-${claw.id}`, { quiet: true })
         .then(({ messages }) => setConversation(messages))
         // Not there before the first cycle.
         .catch(() => setConversation([]))

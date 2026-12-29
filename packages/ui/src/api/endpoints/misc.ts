@@ -172,7 +172,11 @@ export interface ToolDependenciesResponse {
   };
 }
 
-const adminHeaders = (adminKey?: string) => (adminKey ? { 'X-Admin-Key': adminKey } : undefined);
+/** With the admin key; the pages that ask for it show the errors themselves. */
+const asAdmin = (adminKey?: string) => ({
+  headers: adminKey ? { 'X-Admin-Key': adminKey } : undefined,
+  quiet: true,
+});
 
 export const systemApi = {
   health: () =>
@@ -186,39 +190,32 @@ export const systemApi = {
     }>('/health'),
   toolDependencies: () => apiClient.get<ToolDependenciesResponse>('/health/tool-dependencies'),
   databaseStats: (adminKey?: string) =>
-    apiClient.get<DatabaseStats>('/db/stats', { headers: adminHeaders(adminKey) }),
+    apiClient.get<DatabaseStats>('/db/stats', asAdmin(adminKey)),
   databaseOperation: (endpoint: string, body?: Record<string, unknown>, adminKey?: string) =>
-    apiClient.post<Record<string, unknown>>(
-      `/db/${endpoint}`,
-      body,
-      adminKey ? { headers: { 'X-Admin-Key': adminKey } } : undefined
-    ),
+    apiClient.post<Record<string, unknown>>(`/db/${endpoint}`, body, asAdmin(adminKey)),
   databaseOperationStatus: (adminKey?: string) =>
     apiClient.get<{
       output?: string[];
       isRunning: boolean;
       lastResult?: 'success' | 'failure';
       lastError?: string;
-    }>('/db/operation/status', { headers: adminHeaders(adminKey) }),
+    }>('/db/operation/status', asAdmin(adminKey)),
   deleteBackup: (filename: string, adminKey?: string) =>
-    apiClient.delete<void>(
-      `/db/backup/${encodeURIComponent(filename)}`,
-      adminKey ? { headers: { 'X-Admin-Key': adminKey } } : undefined
-    ),
+    apiClient.delete<void>(`/db/backup/${encodeURIComponent(filename)}`, asAdmin(adminKey)),
   listBackups: (adminKey?: string) =>
     apiClient.get<{ backups: BackupInfo[]; count: number; backupDir: string }>('/db/backups', {
-      headers: adminHeaders(adminKey),
+      ...asAdmin(adminKey),
     }),
   // As files: a link cannot send the admin key, and an export has no envelope.
   downloadBackup: (filename: string, adminKey?: string) =>
     apiClient.get<Blob>(`/db/backups/${encodeURIComponent(filename)}/download`, {
-      headers: adminHeaders(adminKey),
+      ...asAdmin(adminKey),
       responseType: 'blob',
     }),
   exportJson: (tables?: string[], adminKey?: string) =>
     apiClient.get<Blob>('/db/export', {
       params: tables?.length ? { tables: tables.join(',') } : undefined,
-      headers: adminHeaders(adminKey),
+      ...asAdmin(adminKey),
       responseType: 'blob',
     }),
   importJson: (
@@ -229,9 +226,7 @@ export const systemApi = {
     apiClient.post<{ message: string; tables: string[] }>(
       '/db/import',
       { data, options },
-      {
-        headers: adminKey ? { 'X-Admin-Key': adminKey } : undefined,
-      }
+      asAdmin(adminKey)
     ),
   exportCsvTable: (table: string, adminKey?: string) =>
     apiClient.get<string>(`/db/export/csv/${table}`, {
@@ -253,10 +248,9 @@ export const debugApi = {
   get: (count?: number, adminKey?: string) =>
     apiClient.get<DebugInfo>('/debug', {
       params: count ? { count: String(count) } : undefined,
-      headers: adminHeaders(adminKey),
+      ...asAdmin(adminKey),
     }),
-  clear: (adminKey?: string) =>
-    apiClient.delete<void>('/debug', { headers: adminHeaders(adminKey) }),
+  clear: (adminKey?: string) => apiClient.delete<void>('/debug', asAdmin(adminKey)),
   listLogs: (params?: Record<string, string>) =>
     apiClient.get<{ logs: RequestLog[] }>('/chat/logs', { params }),
   getLogStats: (params?: Record<string, string>) =>
@@ -370,9 +364,15 @@ export const fileWorkspacesApi = {
       { params: path ? { path } : undefined }
     ),
   readFile: (id: string, path: string) =>
-    apiClient.get<{ path: string; content: string; size: number }>(workspaceFilePath(id, path)),
+    apiClient.get<{ path: string; content: string; size: number }>(workspaceFilePath(id, path), {
+      quiet: true,
+    }),
   writeFile: (id: string, path: string, content: string) =>
-    apiClient.put<{ path: string; written: boolean }>(workspaceFilePath(id, path), { content }),
+    apiClient.put<{ path: string; written: boolean }>(
+      workspaceFilePath(id, path),
+      { content },
+      { quiet: true }
+    ),
   /** For a link that downloads the file. */
   fileUrl: (id: string, path: string) => `/api/v1${workspaceFilePath(id, path)}?download=true`,
   /** Returns URL for browser download (not an API call) */
