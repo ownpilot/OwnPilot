@@ -21,6 +21,46 @@ test.describe('on a desktop', () => {
     await expect(menu).toBeHidden();
   });
 
+  test('a click right after the hover leaves the menu open', async ({ page }) => {
+    const button = page.getByTestId('sidebar-customize-link');
+    const menu = page.getByRole('dialog', { name: 'Main menu' });
+    const { x, y, width, height } = (await button.boundingBox())!;
+    await page.mouse.move(x + width / 2 - 5, y + height / 2);
+    await page.mouse.move(x + width / 2, y + height / 2);
+    await expect(menu).toBeVisible();
+    // The backdrop is above the button now, so these are clicks at the place, not on the button.
+    await page.mouse.down();
+    await page.mouse.up();
+    await page.waitForTimeout(300);
+    await expect(menu).toBeVisible();
+    await page.waitForTimeout(1000);
+    await page.mouse.down();
+    await page.mouse.up();
+    await expect(menu).toBeHidden();
+  });
+
+  test('a page that loads late does not close the menu', async ({ page }) => {
+    let deliver!: () => void;
+    const held = new Promise<void>((resolve) => (deliver = resolve));
+    await page.route(/HabitsPage/, async (route) => {
+      await held;
+      await route.continue();
+    });
+    const button = page.getByTestId('sidebar-customize-link');
+    const menu = page.getByRole('dialog', { name: 'Main menu' });
+    await button.click();
+    await menu.getByTestId('customize-search').fill('habit');
+    await menu.getByTestId('customize-item-habits').getByRole('link').click();
+    await expect(menu).toBeHidden();
+    await button.click();
+    await expect(menu).toBeVisible();
+    deliver();
+    await expect(
+      page.locator('main').getByRole('heading', { name: 'Habits' }).first()
+    ).toBeVisible();
+    await expect(menu).toBeVisible();
+  });
+
   test('a pinned page stays in the quick access after a reload', async ({ page }) => {
     const pinned = page.getByTestId('sidebar').getByRole('link', { name: 'Habits' });
     await expect(pinned).toHaveCount(0);

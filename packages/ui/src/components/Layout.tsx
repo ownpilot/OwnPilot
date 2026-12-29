@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, lazy, Suspense } from 'react';
+import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import { Outlet, useLocation } from 'react-router';
 import { useGateway, type ConnectionStatus } from '../hooks/useWebSocket';
 import { useIsMobile } from '../hooks/useMediaQuery';
@@ -36,6 +36,9 @@ const CONNECTION_STYLES: Record<
   error: { color: 'bg-error', pulse: false, label: 'Connection Error' },
 };
 
+/** For this long a click on the button belongs to the hover that opened the menu. */
+const CLICK_AFTER_HOVER_MS = 1000;
+
 export function Layout() {
   const { status: wsStatus } = useGateway();
   const isMobile = useIsMobile();
@@ -55,19 +58,41 @@ export function Layout() {
   );
   const location = useLocation();
 
+  // The address changes at once, but `location` only when the code of the page is there.
+  // This is the entry of the address at which the menu was opened.
+  const menuOpenedAt = useRef<string | undefined>(undefined);
+  const menuHoveredAt = useRef(-Infinity);
+
   const handleCustomizeToggle = useCallback(() => {
+    menuOpenedAt.current = window.history.state?.key;
     setIsCustomizePanelOpen((open) => !open);
     setIsSettingsDropdownOpen(false);
     setIsSearchOpen(false);
   }, []);
 
+  /** Opens the menu for a pointer that rests on its button. */
   const handleCustomizeOpen = useCallback(() => {
+    menuHoveredAt.current = Date.now();
+    menuOpenedAt.current = window.history.state?.key;
     setIsCustomizePanelOpen(true);
     setIsSettingsDropdownOpen(false);
     setIsSearchOpen(false);
   }, []);
 
   const handleCloseCustomize = useCallback(() => {
+    setIsCustomizePanelOpen(false);
+  }, []);
+
+  // The backdrop covers the button of the menu. Who points at the button and clicks wants the
+  // menu open, so that click must not close what the pointer opened a moment before.
+  const handleMenuBackdropClick = useCallback((event: React.MouseEvent) => {
+    if (
+      Date.now() - menuHoveredAt.current < CLICK_AFTER_HOVER_MS &&
+      document
+        .elementsFromPoint(event.clientX, event.clientY)
+        .some((element) => element.getAttribute('aria-controls') === 'main-menu')
+    )
+      return;
     setIsCustomizePanelOpen(false);
   }, []);
 
@@ -83,9 +108,10 @@ export function Layout() {
     setIsSearchOpen(true);
   }, []);
 
-  // Navigation from any entry point dismisses the full menu.
+  // Navigation from any entry point dismisses the full menu, unless it was opened after that
+  // navigation, while the page was still loading.
   useEffect(() => {
-    setIsCustomizePanelOpen(false);
+    if (menuOpenedAt.current !== location.key) setIsCustomizePanelOpen(false);
   }, [location.key]);
 
   const handleSidebarToggle = useCallback(() => {
@@ -227,6 +253,7 @@ export function Layout() {
               <MainMenu
                 isMobile={isMobile}
                 onClose={handleCloseCustomize}
+                onBackdropClick={handleMenuBackdropClick}
                 onNavigate={handleCloseCustomize}
               />
             )}

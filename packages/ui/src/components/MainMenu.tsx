@@ -8,10 +8,11 @@ const CustomizePage = lazy(() =>
 interface MainMenuProps {
   isMobile: boolean;
   onClose: () => void;
+  onBackdropClick: (event: React.MouseEvent) => void;
   onNavigate: () => void;
 }
 
-export function MainMenu({ isMobile, onClose, onNavigate }: MainMenuProps) {
+export function MainMenu({ isMobile, onClose, onBackdropClick, onNavigate }: MainMenuProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
@@ -56,7 +57,7 @@ export function MainMenu({ isMobile, onClose, onNavigate }: MainMenuProps) {
     <>
       <div
         className="absolute inset-0 z-30 bg-black/30"
-        onClick={onClose}
+        onClick={onBackdropClick}
         aria-hidden="true"
         data-testid="main-menu-backdrop"
       />
