@@ -261,6 +261,37 @@ describe('CalendarRepository', () => {
     });
   });
 
+  describe('replaceSubscribed', () => {
+    it('removes what is gone, but not the copies of events that could not be read', async () => {
+      mockAdapter.transaction.mockImplementation(async (work: () => Promise<unknown>) => work());
+      mockAdapter.execute
+        .mockResolvedValueOnce({ changes: 1 })
+        .mockResolvedValueOnce({ changes: 2 });
+      const event = {
+        id: 'ical-1',
+        externalId: 'a',
+        title: 'Dentist',
+        startTime: '2026-12-29T15:00:00',
+        allDay: false,
+        category: 'Google',
+      };
+
+      const changes = await repo.replaceSubscribed(
+        'ical:c1',
+        new Date('2026-12-01T00:00:00Z'),
+        [event],
+        ['odd']
+      );
+
+      expect(changes).toBe(3);
+      const [sql, params] = mockAdapter.execute.mock.calls[1]! as [string, unknown[]];
+      expect(sql).toContain('DELETE FROM calendar_events');
+      expect(sql).toContain('NOT (external_id = ANY($5::text[]))');
+      expect(sql).toContain("NOT (regexp_replace(external_id, '/[^/]*$', '') = ANY($5::text[]))");
+      expect(params).toEqual(['user-1', 'ical:c1', expect.any(String), ['ical-1'], ['odd']]);
+    });
+  });
+
   // =========================================================================
   // update
   // =========================================================================
