@@ -11,6 +11,7 @@ import type {
 import { getErrorMessage } from '../../utils/common.js';
 import { getLog } from '../log.js';
 import { getForEachBodyNodes, topologicalSort } from './dag-utils.js';
+import { nodeDataField } from './node-data.js';
 import { errorResult, loopBodyNodes, nodesSkippedBy, skippedResult } from './node-outcome.js';
 import { resolveTemplates } from './template-resolver.js';
 import type { DispatchNodeContext } from './workflow-context.js';
@@ -41,11 +42,10 @@ export async function executeForEachNode(
   };
 
   try {
-    const { items: all } = resolveTemplates(
-      { items: data.arrayExpression },
-      nodeOutputs,
-      workflow.variables
-    );
+    const progress = ctx.loopProgress;
+    const all =
+      progress?.items ??
+      resolveTemplates({ items: data.arrayExpression }, nodeOutputs, workflow.variables).items;
     if (!Array.isArray(all)) {
       // In a dry run the node before it may not have produced the list.
       if (dryRun) return done({ output: { dryRun: true, type: node.type } });
@@ -56,7 +56,8 @@ export async function executeForEachNode(
       );
     }
     const maxIterations = data.maxIterations ?? DEFAULT_MAX_ITERATIONS;
-    const items = all.slice(0, maxIterations);
+    const items = progress?.items ?? all.slice(0, maxIterations);
+    if (progress) progress.items = items;
     if (all.length > maxIterations) {
       log.warn(`ForEach ${node.id}: truncated ${all.length} items to ${maxIterations}`);
     }
@@ -71,8 +72,20 @@ export async function executeForEachNode(
       edges
     );
 
+    const aliases = new Map<string, string>();
+    for (const bodyNode of nodes) {
+      const alias = nodeDataField(bodyNode, 'outputAlias');
+      if (typeof alias === 'string' && alias.trim() && !nodeMap.has(alias.trim())) {
+        aliases.set(bodyNode.id, alias.trim());
+      }
+    }
+    const store = (id: string, result: NodeResult) => {
+      nodeOutputs[id] = result;
+      const alias = aliases.get(id);
+      if (alias) nodeOutputs[alias] = result;
+    };
     const skip = (id: string) => {
-      nodeOutputs[id] = skippedResult(id);
+      store(id, skippedResult(id));
       onProgress?.({ type: 'node_complete', nodeId: id, status: 'skipped' });
     };
 
@@ -85,13 +98,28 @@ export async function executeForEachNode(
       });
     }
 
-    const results: unknown[] = [];
-    const errors: Array<{ index: number; error: string }> = [];
+    let results = progress?.results ?? [];
+    let errors = progress?.errors ?? [];
+    const checkpoint = async () => {
+      cancelIfAborted();
+      await ctx.repo.updateLog(ctx.logId, { nodeResults: nodeOutputs });
+      cancelIfAborted();
+      if (progress) progress.pendingWrite = false;
+    };
+    // The body and its completion notification already succeeded before this write.
+    if (progress?.pendingWrite) await checkpoint();
 
-    for (const [index, item] of items.entries()) {
+    for (let index = results.length; index < items.length; index++) {
+      const item = items[index];
       cancelIfAborted();
       // Nothing of the iteration before may decide what runs in this one.
-      for (const id of body) delete nodeOutputs[id];
+      for (const alias of aliases.values()) delete nodeOutputs[alias];
+      for (const id of body) {
+        // A completed inner loop will not run again to restore its body aliases.
+        const saved = inner.has(id) && progress?.successful.get(id);
+        if (saved) store(id, saved);
+        else delete nodeOutputs[id];
+      }
       onProgress?.({
         type: 'foreach_iteration_start',
         nodeId: node.id,
@@ -114,8 +142,17 @@ export async function executeForEachNode(
       }
 
       let iterationError: string | undefined;
+      const untaken: typeof edges = [];
       const runBodyNode = async (id: string): Promise<void> => {
         const bodyNode = nodeMap.get(id)!;
+        const saved = progress?.successful.get(id);
+        if (saved) {
+          store(id, saved);
+          for (const skipId of nodesSkippedBy(bodyNode, saved, edges, untaken)) {
+            if (!nodeOutputs[skipId]) store(skipId, skippedResult(skipId));
+          }
+          return;
+        }
         let result: NodeResult;
         try {
           result =
@@ -125,10 +162,21 @@ export async function executeForEachNode(
         } catch (error) {
           result = errorResult(id, getErrorMessage(error, 'Unexpected error'));
         }
-        nodeOutputs[id] = result;
+        // A cancelled or timed-out attempt no longer owns the shared outputs.
+        if (abortSignal.aborted) return;
+        store(id, result);
+        if (progress && result.status === 'success') {
+          progress.successful.set(id, result);
+          if (bodyNode.type === 'forEachNode') {
+            for (const childId of getForEachBodyNodes(id, workflow.edges).bodyNodes) {
+              const child = nodeOutputs[childId];
+              if (child) progress.successful.set(childId, child);
+            }
+          }
+        }
         if (result.status === 'error') {
-          iterationError = result.error;
-          onProgress?.({ type: 'node_error', nodeId: id, error: result.error });
+          iterationError = result.error || 'Node execution failed';
+          onProgress?.({ type: 'node_error', nodeId: id, error: iterationError });
         } else {
           onProgress?.({
             type: 'node_complete',
@@ -139,23 +187,34 @@ export async function executeForEachNode(
             branchTaken: result.branchTaken,
           });
         }
-        for (const skipId of nodesSkippedBy(bodyNode, result, edges)) {
+        for (const skipId of nodesSkippedBy(bodyNode, result, edges, untaken)) {
           if (!nodeOutputs[skipId]) skip(skipId);
         }
       };
 
+      let lastNodeId: string | undefined;
       for (const level of levels) {
         cancelIfAborted();
-        await Promise.all(level.filter((id) => !nodeOutputs[id]).map(runBodyNode));
+        const active = level.filter((id) => !nodeOutputs[id]);
+        await Promise.all(active.map(runBodyNode));
+        cancelIfAborted();
+        // Preserve graph order among parallel nodes, ignoring untaken branches.
+        lastNodeId = active.at(-1) ?? lastNodeId;
         if (iterationError && stopOnError) break;
       }
 
-      // The result of an iteration is the output of the last node of the body.
-      const lastNodeId = levels.at(-1)?.at(-1);
-      results.push(lastNodeId ? nodeOutputs[lastNodeId]?.output : item);
+      const output = lastNodeId ? nodeOutputs[lastNodeId]?.output : item;
+      if (iterationError && stopOnError) {
+        // Keep the failed slot in this attempt's report, but leave it open for retry.
+        results = [...results, output];
+        errors = [{ index, error: iterationError }];
+        break;
+      }
+      results.push(output);
+      progress?.successful.clear();
+      progress?.children.clear();
       if (iterationError) {
         errors.push({ index, error: iterationError });
-        if (stopOnError) break;
       }
       onProgress?.({
         type: 'foreach_iteration_complete',
@@ -163,7 +222,8 @@ export async function executeForEachNode(
         iterationIndex: index,
         iterationTotal: items.length,
       });
-      await ctx.repo.updateLog(ctx.logId, { nodeResults: nodeOutputs });
+      if (progress) progress.pendingWrite = true;
+      await checkpoint();
     }
 
     return done({

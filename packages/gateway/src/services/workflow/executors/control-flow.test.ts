@@ -164,6 +164,29 @@ describe('executeSwitchNode', () => {
 // --- executeMergeNode ---
 
 describe('executeMergeNode', () => {
+  it('selects by completion time even when the slower input edge comes first', () => {
+    const node = makeNode('merge', { mode: 'firstCompleted' });
+    const inputs = {
+      slow: { ...makeNodeOutput('later'), completedAt: '2026-03-01T10:00:02Z' },
+      fast: { ...makeNodeOutput(false), completedAt: '2026-03-01T10:00:01Z' },
+    };
+    expect(executeMergeNode(node, inputs, {}, ['slow', 'fast']).output).toMatchObject({
+      selectedNode: 'fast',
+      results: { fast: false },
+    });
+  });
+
+  it('counts only stored outputs, including null but excluding skipped and absent values', () => {
+    const node = makeNode('merge', { mode: 'waitAll' });
+    const inputs: Record<string, NodeResult> = {
+      present: makeNodeOutput(null),
+      skipped: { nodeId: 'skipped', status: 'skipped' },
+      failed: makeNodeOutput(undefined, 'error'),
+    };
+    const result = executeMergeNode(node, inputs, {}, Object.keys(inputs));
+    expect(result.output).toStrictEqual({ mode: 'waitAll', results: { present: null }, count: 1 });
+  });
+
   it('collects all incoming node outputs in waitAll mode', () => {
     const nodeOutputs = {
       n1: makeNodeOutput('result1'),

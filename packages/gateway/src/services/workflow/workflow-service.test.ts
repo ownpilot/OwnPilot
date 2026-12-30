@@ -710,6 +710,50 @@ describe('executeWorkflow', () => {
     expect(service.isRunning('wf-1')).toBe(false);
   });
 
+  it.each(['started', 'node_start', 'node_complete', 'done'])(
+    'keeps the run outcome when the %s observer throws',
+    async (phase) => {
+      mockRepo.get.mockResolvedValue(makeWorkflow([makeNode('n1', 'toolNode')]));
+      mockExecuteNode.mockResolvedValue(makeNodeResult('n1', 'ok'));
+      mockRepo.getLog.mockResolvedValue(makeLog({ status: 'completed' }));
+      const events: string[] = [];
+
+      const result = await service.executeWorkflow('wf-1', 'user1', (event) => {
+        events.push(event.type);
+        if (event.type === phase) throw new Error('disconnected');
+      });
+
+      expect(events).toEqual(['started', 'node_start', 'node_complete', 'done']);
+      expect(mockExecuteNode).toHaveBeenCalledTimes(1);
+      expect(mockRepo.updateLog).toHaveBeenLastCalledWith(
+        'log-1',
+        expect.objectContaining({ status: 'completed' })
+      );
+      expect(result.status).toBe('completed');
+      expect(service.isRunning('wf-1')).toBe(false);
+    }
+  );
+
+  it.each(['counter', 'read'])(
+    'keeps the recovered completion if the final %s fails',
+    async (failure) => {
+      mockRepo.get.mockResolvedValue(makeWorkflow([makeNode('n1', 'toolNode')]));
+      mockRepo.getLog.mockResolvedValueOnce(makeLog());
+      mockExecuteNode.mockResolvedValue(makeNodeResult('n1', 'ok'));
+      if (failure === 'counter')
+        mockRepo.markRun.mockRejectedValueOnce(new Error('counter failed'));
+      else mockRepo.getLog.mockRejectedValueOnce(new Error('read failed'));
+
+      await service.resumeInterrupted('log-1', 'user1');
+
+      const statuses = mockRepo.updateLog.mock.calls
+        .map(([, patch]) => patch.status)
+        .filter(Boolean);
+      expect(statuses).toEqual(['completed']);
+      expect(mockExecuteNode).toHaveBeenCalledTimes(1);
+    }
+  );
+
   it('returns the final log from repo if available', async () => {
     mockRepo.get.mockResolvedValue({
       id: 'wf-1',
@@ -744,6 +788,11 @@ describe('executeWorkflow', () => {
 
     expect(result).toBeDefined();
     expect(result.id).toBe('log-1');
+    expect(result).toMatchObject({
+      status: 'completed',
+      completedAt: expect.any(Date),
+      nodeResults: { n1: { output: 'done' } },
+    });
   });
 
   it('handles catch block: updates log with failed status and emits error event', async () => {
@@ -1303,6 +1352,126 @@ describe('stickyNoteNode', () => {
 });
 
 describe('approvalNode', () => {
+  it('returns the stored pause if the log disappears before the final read', async () => {
+    mockRepo.get.mockResolvedValue(makeWorkflow([makeNode('gate', 'approvalNode')]));
+    mockApprovalsRepo.create.mockResolvedValue({ id: 'approval-1' });
+    const result = await service.executeWorkflow('wf-1', 'user1');
+    expect(result).toMatchObject({
+      status: 'awaiting_approval',
+      nodeResults: { gate: { status: 'running', output: { approvalId: 'approval-1' } } },
+    });
+  });
+
+  it('returns the rejection if the log disappears after saving the decision', async () => {
+    mockRepo.get.mockResolvedValue(makeWorkflow([makeNode('gate', 'approvalNode')]));
+    mockRepo.getLog.mockResolvedValueOnce(makeLog({ status: 'awaiting_approval' }));
+    const result = await service.resumeFromApproval('wf-1', 'user1', 'gate', 'rejected', 'log-1');
+    expect(result).toMatchObject({
+      status: 'failed',
+      error: 'Approval rejected',
+      completedAt: expect.any(Date),
+      nodeResults: { gate: { output: { approved: false } } },
+    });
+  });
+
+  it('runs a step added during a pause even if its id was previously an output alias', async () => {
+    const source = makeNode('source', 'toolNode', { outputAlias: 'later' });
+    const gate = makeNode('gate', 'approvalNode');
+    const later = makeNode('later', 'toolNode', { toolName: 'next', toolArgs: {} });
+    mockRepo.get.mockResolvedValue(
+      makeWorkflow([source, gate, later], [makeEdge('source', 'gate'), makeEdge('gate', 'later')])
+    );
+    const saved = makeNodeResult('source', 'first');
+    mockRepo.getLog.mockResolvedValue(
+      makeLog({
+        status: 'awaiting_approval',
+        nodeResults: { source: saved, later: saved, gate: { nodeId: 'gate', status: 'running' } },
+      })
+    );
+    mockExecuteNode.mockResolvedValue(makeNodeResult('later', 'second'));
+
+    await service.resumeFromApproval('wf-1', 'user1', 'gate', 'approved', 'log-1');
+
+    expect(mockExecuteNode.mock.calls.map(([node]) => node.id)).toEqual(['later']);
+    expect(mockRepo.updateLog.mock.calls[0]![1].nodeResults.later?.nodeId).not.toBe('source');
+  });
+
+  it('adds execution time before and after the pause without counting the wait', async () => {
+    const log = makeLog();
+    const nodes = [
+      makeNode('a', 'toolNode'),
+      makeNode('gate', 'approvalNode'),
+      makeNode('b', 'toolNode'),
+    ];
+    mockRepo.get.mockResolvedValue(
+      makeWorkflow(nodes, [makeEdge('a', 'gate'), makeEdge('gate', 'b')])
+    );
+    mockRepo.createLog.mockImplementation(async () => structuredClone(log));
+    mockRepo.getLog.mockImplementation(async () => structuredClone(log));
+    mockRepo.updateLog.mockImplementation(async (_id, update) =>
+      Object.assign(log, structuredClone(update))
+    );
+    mockApprovalsRepo.create.mockResolvedValue({ id: 'approval-1' });
+    let now = 1000;
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+    mockExecuteNode.mockImplementation(async (node: WorkflowNode) => {
+      now += 10;
+      return makeNodeResult(node.id, 'ok');
+    });
+    try {
+      await service.executeWorkflow('wf-1', 'user1');
+      now += 100000;
+      const resumed = await service.resumeFromApproval(
+        'wf-1',
+        'user1',
+        'gate',
+        'approved',
+        'log-1'
+      );
+      expect(resumed.durationMs).toBe(20);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it.each(['node_complete', 'done'])(
+    'preserves the pause if the %s observer throws',
+    async (type) => {
+      mockRepo.get.mockResolvedValue(makeWorkflow([makeNode('gate', 'approvalNode')]));
+      mockApprovalsRepo.create.mockResolvedValue({ id: 'approval-1' });
+      const statuses: string[] = [];
+      mockRepo.updateLog.mockImplementation(async (_id, update) => {
+        if (update.status) statuses.push(update.status);
+      });
+      await service.executeWorkflow('wf-1', 'user1', (event) => {
+        if (event.type === type && statuses.at(-1) === 'awaiting_approval')
+          throw new Error('disconnected');
+      });
+      expect(statuses).toEqual(['awaiting_approval']);
+      expect(mockRepo.markRun).not.toHaveBeenCalled();
+    }
+  );
+
+  it('does not request approval after cancellation during the level checkpoint', async () => {
+    mockRepo.get.mockResolvedValue(makeWorkflow([makeNode('ap1', 'approvalNode')]));
+    const saved = Promise.withResolvers<void>();
+    const saving = Promise.withResolvers<void>();
+    mockRepo.updateLog.mockImplementationOnce(() => {
+      saving.resolve();
+      return saved.promise;
+    });
+    const run = service.executeWorkflow('wf-1', 'user1');
+    await saving.promise;
+    service.cancelExecution('wf-1');
+    saved.resolve();
+    await run;
+    expect(mockApprovalsRepo.create).not.toHaveBeenCalled();
+    expect(mockRepo.updateLog).toHaveBeenLastCalledWith(
+      'log-1',
+      expect.objectContaining({ status: 'cancelled' })
+    );
+  });
+
   it('pauses workflow at approval node and returns awaiting_approval log', async () => {
     const nodes = [
       makeNode('ap1', 'approvalNode', { approvalMessage: 'Please approve', timeoutMinutes: 30 }),
@@ -1481,6 +1650,177 @@ describe('approvalNode', () => {
 });
 
 describe('subWorkflowNode', () => {
+  it.each(['release', 'cancel', 'deadline', 'committed'] as const)(
+    'handles a slow child during the retry window (%s)',
+    async (phase) => {
+      const { withTimeout } = await import('@ownpilot/core/types');
+      const real =
+        await vi.importActual<typeof import('@ownpilot/core/types')>('@ownpilot/core/types');
+      vi.mocked(withTimeout)
+        .mockImplementationOnce(real.withTimeout)
+        .mockImplementationOnce(real.withTimeout);
+      const call = makeNode('call', 'subWorkflowNode', {
+        subWorkflowId: 'child',
+        timeoutMs: 500,
+        retryCount: 1,
+      });
+      const child = { ...makeWorkflow([makeNode('step', 'toolNode')]), id: 'child' };
+      mockRepo.get.mockResolvedValueOnce(makeWorkflow([call])).mockResolvedValue(child);
+      let childCount = 0;
+      mockRepo.createLog.mockImplementation(async (workflowId: string) =>
+        workflowId === 'child'
+          ? makeLog({ id: ++childCount === 1 ? 'first' : 'second', workflowId })
+          : makeLog()
+      );
+      const gate = Promise.withResolvers<void>();
+      const entered = Promise.withResolvers<void>();
+      const hold = async () => {
+        entered.resolve();
+        await gate.promise;
+      };
+      mockExecuteNode.mockImplementation(async () => {
+        if (phase !== 'committed') await hold();
+        return makeNodeResult('step', 'ok');
+      });
+      if (phase === 'committed') {
+        mockRepo.getLog.mockImplementationOnce(async () => {
+          await hold();
+          return makeLog({
+            id: 'first',
+            workflowId: 'child',
+            status: 'completed',
+            nodeResults: { step: makeNodeResult('step', 'ok') },
+          });
+        });
+      }
+
+      vi.useFakeTimers();
+      try {
+        const pending = service.executeWorkflow('wf-1', 'user1');
+        await entered.promise;
+        await vi.advanceTimersByTimeAsync(500);
+        if (phase === 'committed') gate.resolve();
+        await vi.advanceTimersByTimeAsync(100);
+        if (phase === 'cancel') expect(service.cancelExecution('wf-1')).toBe(true);
+        if (phase === 'deadline') await vi.advanceTimersByTimeAsync(500);
+        if (phase === 'cancel' || phase === 'deadline') {
+          await vi.advanceTimersByTimeAsync(0);
+          expect(service.isRunning('wf-1')).toBe(false);
+          expect(service.isRunning('child')).toBe(true);
+        }
+        gate.resolve();
+        await vi.advanceTimersByTimeAsync(0);
+        const log = await pending;
+        expect(mockExecuteNode).toHaveBeenCalledTimes(phase === 'release' ? 2 : 1);
+        if (phase === 'cancel') expect(log.status).toBe('cancelled');
+        else if (phase === 'deadline') expect(log.nodeResults.call?.error).toMatch(/timeout/i);
+        else expect(log.nodeResults.call).toMatchObject({ status: 'success', output: 'ok' });
+        expect(service.isRunning('child')).toBe(false);
+        expect(vi.getTimerCount()).toBe(0);
+      } finally {
+        gate.resolve();
+        await vi.advanceTimersByTimeAsync(1000);
+        vi.useRealTimers();
+      }
+    }
+  );
+
+  it('cancels the expired child before retrying and only advances the new attempt', async () => {
+    const { withTimeout } = await import('@ownpilot/core/types');
+    const real =
+      await vi.importActual<typeof import('@ownpilot/core/types')>('@ownpilot/core/types');
+    vi.mocked(withTimeout)
+      .mockImplementationOnce(real.withTimeout)
+      .mockImplementationOnce(real.withTimeout);
+    const call = makeNode('call', 'subWorkflowNode', {
+      subWorkflowId: 'child',
+      timeoutMs: 500,
+      retryCount: 1,
+    });
+    const child = {
+      ...makeWorkflow(
+        [makeNode('wait', 'delayNode'), makeNode('next', 'toolNode')],
+        [makeEdge('wait', 'next')]
+      ),
+      id: 'child',
+    };
+    mockRepo.get.mockResolvedValueOnce(makeWorkflow([call])).mockResolvedValue(child);
+    mockRepo.createLog
+      .mockResolvedValueOnce(makeLog())
+      .mockResolvedValueOnce(makeLog({ id: 'attempt-1', workflowId: 'child' }))
+      .mockResolvedValueOnce(makeLog({ id: 'attempt-2', workflowId: 'child' }));
+    const release = Promise.withResolvers<void>();
+    mockExecuteDelayNode
+      .mockImplementationOnce(async (_node, _outputs, _vars, signal: AbortSignal) => {
+        signal.addEventListener('abort', () => release.resolve(), { once: true });
+        await release.promise;
+        return makeNodeResult('wait', 'late');
+      })
+      .mockResolvedValueOnce(makeNodeResult('wait', 'ready'));
+    mockExecuteNode.mockResolvedValueOnce(makeNodeResult('next', 'ok'));
+    vi.useFakeTimers();
+    try {
+      const pending = service.executeWorkflow('wf-1', 'user1');
+      await vi.advanceTimersByTimeAsync(600);
+      const log = await pending;
+      expect(log.nodeResults.call).toMatchObject({
+        status: 'success',
+        retryAttempts: 1,
+        output: 'ok',
+      });
+      expect(mockRepo.updateLog).toHaveBeenCalledWith(
+        'attempt-1',
+        expect.objectContaining({ status: 'cancelled' })
+      );
+      expect(mockExecuteNode).toHaveBeenCalledTimes(1);
+      expect(service.isRunning('child')).toBe(false);
+    } finally {
+      release.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      vi.useRealTimers();
+    }
+  });
+
+  it('leaves no pending approval when a nested workflow is retried', async () => {
+    const call = makeNode('call', 'subWorkflowNode', { subWorkflowId: 'child', retryCount: 1 });
+    const child = { ...makeWorkflow([makeNode('gate', 'approvalNode')]), id: 'child' };
+    mockRepo.get.mockResolvedValueOnce(makeWorkflow([call])).mockResolvedValue(child);
+    mockApprovalsRepo.create.mockResolvedValue({ id: 'pending' });
+    const log = await service.executeWorkflow('wf-1', 'user1');
+    expect(log.status).toBe('failed');
+    expect(log.nodeResults.call?.error).toContain('approval');
+    expect(mockApprovalsRepo.create).not.toHaveBeenCalled();
+    expect(mockWsBroadcast).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])(
+    'cancels during child lookup without touching the target (busy=%s)',
+    async (busy) => {
+      const existing = new AbortController();
+      if (busy) testLocks.set('sub-wf', existing);
+      const lookup = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+      mockRepo.get
+        .mockResolvedValueOnce(
+          makeWorkflow([makeNode('sw1', 'subWorkflowNode', { subWorkflowId: 'sub-wf' })])
+        )
+        .mockImplementationOnce(async () => {
+          lookup.resolve();
+          await release.promise;
+          return { ...makeWorkflow([makeNode('n1', 'toolNode')]), id: 'sub-wf' };
+        });
+      mockExecuteNode.mockResolvedValue(makeNodeResult('n1', 'ok'));
+      const parent = service.executeWorkflow('wf-1', 'user1');
+      await lookup.promise;
+      service.cancelExecution('wf-1');
+      release.resolve();
+      await parent;
+      expect(existing.signal.aborted).toBe(false);
+      expect(mockRepo.createLog).toHaveBeenCalledTimes(1);
+      expect(service.isRunning('sub-wf')).toBe(busy);
+    }
+  );
+
   it('returns error when subWorkflowId is not configured', async () => {
     const nodes = [makeNode('sw1', 'subWorkflowNode', {})];
     mockRepo.get.mockResolvedValue(makeWorkflow(nodes));
@@ -1592,6 +1932,64 @@ describe('subWorkflowNode', () => {
 
     expect(execute).toHaveBeenCalledTimes(1);
     expect(String(events.find((e) => e.type === 'node_error')?.error)).toContain('approval');
+  });
+
+  it.each([false, true])(
+    'returns the final child step after reloading reordered results (tied times=%s)',
+    async (tied) => {
+      const parent = makeWorkflow([
+        makeNode('call', 'subWorkflowNode', { subWorkflowId: 'child' }),
+      ]);
+      const child = {
+        ...makeWorkflow(
+          [
+            makeNode('prepare', 'toolNode', { outputAlias: 'saved' }),
+            makeNode('finish', 'toolNode'),
+          ],
+          [makeEdge('prepare', 'finish')]
+        ),
+        id: 'child',
+      };
+      mockRepo.get.mockResolvedValueOnce(parent).mockResolvedValueOnce(child);
+      mockRepo.createLog
+        .mockResolvedValueOnce(makeLog())
+        .mockResolvedValueOnce(makeLog({ id: 'child-log', workflowId: 'child' }));
+      const prepare = {
+        ...makeNodeResult('prepare', 'start'),
+        completedAt: '2026-01-02T10:00:00.001Z',
+      };
+      const finish = {
+        ...makeNodeResult('finish', false),
+        completedAt: tied ? prepare.completedAt : '2026-01-02T10:00:00.002Z',
+      };
+      mockExecuteNode.mockResolvedValueOnce(prepare).mockResolvedValueOnce(finish);
+      mockRepo.getLog.mockResolvedValueOnce(
+        makeLog({
+          id: 'child-log',
+          workflowId: 'child',
+          status: 'completed',
+          nodeResults: { finish, prepare, saved: { ...prepare } },
+        })
+      );
+
+      const log = await service.executeWorkflow('wf-1', 'user1');
+
+      expect(mockExecuteNode.mock.calls.map(([node]) => node.id)).toEqual(['prepare', 'finish']);
+      expect(log.nodeResults.call).toMatchObject({ status: 'success', output: false });
+    }
+  );
+
+  it('uses completion times when the child runner returns only the saved log', async () => {
+    mockRepo.get.mockResolvedValue(
+      makeWorkflow([makeNode('call', 'subWorkflowNode', { subWorkflowId: 'child' })])
+    );
+    const finish = { ...makeNodeResult('finish', 'end'), completedAt: '2026-01-02T10:00:02Z' };
+    const prepare = { ...makeNodeResult('prepare', 'start'), completedAt: '2026-01-02T10:00:01Z' };
+    vi.spyOn(service, 'executeWorkflow').mockResolvedValue(
+      makeLog({ status: 'completed', nodeResults: { finish, prepare } })
+    );
+    const log = await WorkflowService.prototype.executeWorkflow.call(service, 'wf-1', 'user1');
+    expect(log.nodeResults.call).toMatchObject({ status: 'success', output: 'end' });
   });
 
   it('executes sub-workflow and returns combined result', async () => {

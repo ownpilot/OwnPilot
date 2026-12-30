@@ -122,7 +122,8 @@ export async function executeDataStoreNode(
 export function executeSchemaValidatorNode(
   node: WorkflowNode,
   nodeOutputs: Record<string, NodeResult>,
-  _variables: Record<string, unknown>
+  _variables: Record<string, unknown>,
+  input?: NodeResult | null
 ): NodeResult {
   const startTime = Date.now();
   try {
@@ -130,10 +131,7 @@ export function executeSchemaValidatorNode(
     const schema = data.schema;
     const validationErrors: string[] = [];
 
-    let inputData: unknown = undefined;
-    for (const result of Object.values(nodeOutputs)) {
-      inputData = result.output;
-    }
+    const inputData = (input === undefined ? Object.values(nodeOutputs).at(-1) : input)?.output;
 
     if (schema.type === 'object' && typeof inputData === 'object' && inputData !== null) {
       const obj = inputData as Record<string, unknown>;

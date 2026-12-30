@@ -221,6 +221,174 @@ beforeEach(() => {
 // ============================================================================
 
 describe('executeForEachNode', () => {
+  it.each(['error', 'timeout'])(
+    'keeps completed items after a later item encounters %s',
+    async (failure) => {
+      const setup = createForEachSetup(['x', 'x', 'y'], { itemVariable: 'item' });
+      Object.assign(setup.feNode.data, { retryCount: 1, timeoutMs: 500 });
+      const gate = Promise.withResolvers<NodeResult>();
+      const indices: number[] = [];
+      let failed = false;
+      mockExecuteNode.mockImplementation(async (_node, _outputs, vars) => {
+        indices.push(vars.item_index);
+        if (vars.item_index === 1 && !failed) {
+          failed = true;
+          if (failure === 'timeout') return gate.promise;
+          return { nodeId: 'body1', status: 'error', error: 'temporary' };
+        }
+        return makeNodeResult('body1', vars.item_index);
+      });
+      vi.useFakeTimers();
+      try {
+        const pending = runForEach(
+          setup.feNode,
+          setup.nodeOutputs,
+          {},
+          setup.edges,
+          setup.nodeMap,
+          'user1',
+          setup.abortSignal,
+          setup.toolService
+        );
+        await vi.advanceTimersByTimeAsync(600);
+        const result = await pending;
+        gate.resolve(makeNodeResult('body1', 'late'));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(indices).toEqual([0, 1, 1, 2]);
+        expect(result).toMatchObject({
+          status: 'success',
+          retryAttempts: 1,
+          output: { results: [0, 1, 2], completedIterations: 3 },
+        });
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  );
+
+  it('retries a failed checkpoint without repeating completed tools or notifications', async () => {
+    const setup = createForEachSetup(['x']);
+    Object.assign(setup.feNode.data, { retryCount: 1 });
+    mockExecuteNode.mockResolvedValue(makeNodeResult('body1', 'sent'));
+    const updateLog = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('write failed'))
+      .mockResolvedValue(undefined);
+    const progress = vi.fn();
+    const result = await runForEach(
+      setup.feNode,
+      setup.nodeOutputs,
+      {},
+      setup.edges,
+      setup.nodeMap,
+      'user1',
+      setup.abortSignal,
+      setup.toolService,
+      progress,
+      { updateLog }
+    );
+    expect(result).toMatchObject({
+      status: 'success',
+      retryAttempts: 1,
+      output: { results: ['sent'] },
+    });
+    expect(updateLog).toHaveBeenCalledTimes(2);
+    expect(mockExecuteNode).toHaveBeenCalledTimes(1);
+    expect(
+      progress.mock.calls.filter(([e]) => e.type === 'foreach_iteration_complete')
+    ).toHaveLength(1);
+  });
+
+  it('discards the last body result if the loop was cancelled while waiting', async () => {
+    const setup = createForEachSetup(['a']);
+    const controller = new AbortController();
+    const entered = Promise.withResolvers<void>();
+    const gate = Promise.withResolvers<NodeResult>();
+    mockExecuteNode.mockImplementationOnce(() => {
+      entered.resolve();
+      return gate.promise;
+    });
+    const updateLog = vi.fn();
+    const progress = vi.fn();
+    const run = runForEach(
+      setup.feNode,
+      setup.nodeOutputs,
+      {},
+      setup.edges,
+      setup.nodeMap,
+      'user1',
+      controller.signal,
+      setup.toolService,
+      progress,
+      { updateLog }
+    );
+    await entered.promise;
+    controller.abort();
+    gate.resolve(makeNodeResult('body1', 'late'));
+    expect(await run).toMatchObject({ status: 'error', error: 'Workflow execution cancelled' });
+    expect(setup.nodeOutputs.body1).toBeUndefined();
+    expect(updateLog).not.toHaveBeenCalled();
+    expect(progress).not.toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'foreach_iteration_complete' })
+    );
+  });
+
+  it('stops on an error even when the tool throws an empty message', async () => {
+    const setup = createForEachSetup(['a', 'b'], { onError: 'stop' });
+    mockExecuteNode
+      .mockRejectedValueOnce(new Error(''))
+      .mockResolvedValue(makeNodeResult('body1', 'ok'));
+    const result = await runForEach(
+      setup.feNode,
+      setup.nodeOutputs,
+      {},
+      setup.edges,
+      setup.nodeMap,
+      'user1',
+      setup.abortSignal,
+      setup.toolService
+    );
+    expect(result.status).toBe('error');
+    expect(mockExecuteNode).toHaveBeenCalledTimes(1);
+    expect(result.output).toMatchObject({
+      errors: [{ index: 0, error: expect.stringMatching(/.+/) }],
+    });
+  });
+
+  it('prevents a timed-out attempt from overwriting the successful retry', async () => {
+    vi.useFakeTimers();
+    try {
+      const setup = createForEachSetup(['a', 'b']);
+      Object.assign(setup.feNode.data, { timeoutMs: 1000, retryCount: 1 });
+      const gate = Promise.withResolvers<NodeResult>();
+      mockExecuteNode
+        .mockReturnValueOnce(gate.promise)
+        .mockResolvedValue(makeNodeResult('body1', 'current'));
+      const updateLog = vi.fn();
+      const run = runForEach(
+        setup.feNode,
+        setup.nodeOutputs,
+        {},
+        setup.edges,
+        setup.nodeMap,
+        'user1',
+        setup.abortSignal,
+        setup.toolService,
+        undefined,
+        { updateLog }
+      );
+      await vi.advanceTimersByTimeAsync(1100);
+      expect(await run).toMatchObject({ status: 'success', retryAttempts: 1 });
+      gate.resolve(makeNodeResult('body1', 'late'));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(mockExecuteNode).toHaveBeenCalledTimes(3);
+      expect(updateLog).toHaveBeenCalledTimes(2);
+      expect(setup.nodeOutputs.body1?.output).toBe('current');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('returns error when expression does not resolve to an array', async () => {
     const setup = createForEachSetup([]);
     // Override to return a non-array
@@ -714,6 +882,47 @@ describe('executeForEachNode', () => {
     expect(result.status).toBe('success');
   });
 
+  it('combines branch decisions for a join only within the current iteration', async () => {
+    const { feNode, nodeOutputs, toolService, abortSignal } = createForEachSetup([false, true]);
+    const nodes = [
+      feNode,
+      makeNode('a', 'conditionNode', { expression: 'false' }),
+      makeNode('b', 'conditionNode', { expression: 'true' }),
+      makeNode('join', 'toolNode', { toolName: 'join', toolArgs: {} }),
+    ];
+    const edges = [
+      makeEdge('fe1', 'a', 'each'),
+      makeEdge('fe1', 'b', 'each'),
+      makeEdge('a', 'join', 'true'),
+      makeEdge('b', 'join', 'true'),
+    ];
+    for (const [id, branch] of [
+      ['a', false],
+      ['b', false],
+      ['a', false],
+      ['b', true],
+    ] as const) {
+      mockExecuteConditionNode.mockReturnValueOnce({
+        ...makeNodeResult(id, branch),
+        branchTaken: String(branch),
+      });
+    }
+    mockExecuteNode.mockResolvedValue(makeNodeResult('join', 'live'));
+    const result = await runForEach(
+      feNode,
+      nodeOutputs,
+      {},
+      edges,
+      new Map(nodes.map((n) => [n.id, n])),
+      'user1',
+      abortSignal,
+      toolService
+    );
+    expect(result.status).toBe('success');
+    expect(mockExecuteNode).toHaveBeenCalledTimes(1);
+    expect(nodeOutputs.join?.output).toBe('live');
+  });
+
   it('resets skipped body nodes between iterations', async () => {
     // This tests that condition-skipped nodes from iteration 1 are reset before iteration 2
     const items = ['a', 'b'];
@@ -741,7 +950,9 @@ describe('executeForEachNode', () => {
       .mockReturnValueOnce({ ...makeNodeResult('condBody', true), branchTaken: 'true' })
       .mockReturnValueOnce({ ...makeNodeResult('condBody', false), branchTaken: 'false' });
 
-    mockExecuteNode.mockResolvedValue(makeNodeResult('trueBody', 'result'));
+    mockExecuteNode
+      .mockResolvedValueOnce(makeNodeResult('trueBody', 'yes'))
+      .mockResolvedValueOnce(makeNodeResult('falseBody', 'no'));
 
     const result = await runForEach(
       feNode,
@@ -757,6 +968,7 @@ describe('executeForEachNode', () => {
     expect(result.status).toBe('success');
     // condNode should have been called twice (once per iteration)
     expect(mockExecuteConditionNode).toHaveBeenCalledTimes(2);
+    expect(result.output.results).toEqual(['yes', 'no']);
   });
 
   it('catches thrown errors and returns error result', async () => {

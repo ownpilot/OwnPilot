@@ -33,12 +33,14 @@ export function errorResult(nodeId: string, error: string, startedAt = Date.now(
 /**
  * The nodes that must not run because of this result: everything after a
  * failure, and after a condition or switch the branches that were not taken. A
- * node where a taken branch joins as well still runs.
+ * node where a taken branch joins as well still runs. Keep the untaken edges
+ * across decisions in the same run or loop iteration.
  */
 export function nodesSkippedBy(
   node: WorkflowNode,
   result: NodeResult,
   edges: WorkflowEdge[],
+  untaken: WorkflowEdge[],
   continueAfterError = false
 ): Set<string> {
   if (result.status === 'error') {
@@ -53,10 +55,10 @@ export function nodesSkippedBy(
   } else return new Set();
 
   const notTaken = new Set(branches.filter((branch) => branch !== result.branchTaken));
-  return computeSkippedNodes(
-    edges.filter((e) => e.source === node.id && notTaken.has(e.sourceHandle ?? '')),
-    edges
-  );
+  for (const edge of edges) {
+    if (edge.source === node.id && notTaken.has(edge.sourceHandle ?? '')) untaken.push(edge);
+  }
+  return computeSkippedNodes(untaken, edges);
 }
 
 /** The nodes inside the body of any of these nodes that is a loop. The loop runs them itself. */

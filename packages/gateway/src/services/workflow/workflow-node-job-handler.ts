@@ -14,7 +14,7 @@ import type {
 import { createWorkflowsRepository } from '../../db/repositories/workflows/index.js';
 import { JobQueueService } from '../job-queue-service.js';
 import { getLog } from '../log.js';
-import { skippedResult } from './node-outcome.js';
+import { isSettled, skippedResult } from './node-outcome.js';
 import { liveRuns } from './workflow-context.js';
 import { dispatchNode } from './workflow-dispatch.js';
 
@@ -111,9 +111,29 @@ export function stopWorkflowNodeWorker(): void {
   JobQueueService.getInstance().shutdown();
 }
 
+// Two deliveries can arrive before either one has saved its result.
+const activeNodes = new Map<string, Promise<Record<string, unknown>>>();
+
 async function executeWorkflowNodeJob(job: JobRecord): Promise<Record<string, unknown>> {
-  const { workflowId, nodeId, workflowRunId, nodeOutputs, workflowSnapshot, userId } =
-    parseWorkflowNodePayload(job.payload);
+  const payload = parseWorkflowNodePayload(job.payload);
+  const key = JSON.stringify([payload.userId, payload.workflowRunId, payload.nodeId]);
+  const active = activeNodes.get(key);
+  if (active) return active;
+
+  const execution = runNodeJob(job, payload);
+  activeNodes.set(key, execution);
+  try {
+    return await execution;
+  } finally {
+    activeNodes.delete(key);
+  }
+}
+
+async function runNodeJob(
+  job: JobRecord,
+  payload: WorkflowNodePayload
+): Promise<Record<string, unknown>> {
+  const { workflowId, nodeId, workflowRunId, nodeOutputs, workflowSnapshot, userId } = payload;
   const { nodes, edges, variables } = workflowSnapshot;
   const nodeMap = new Map(nodes.map((n) => [n.id, n]));
   const node = nodeMap.get(nodeId);
@@ -123,7 +143,12 @@ async function executeWorkflowNodeJob(job: JobRecord): Promise<Record<string, un
   // or finished meanwhile, the node must not have its effects any more. A run
   // that waits for an approval is not finished: nodes beside it still run.
   const repo = createWorkflowsRepository(userId);
+  // Keep the original run across reads. Finalization removes it from liveRuns
+  // even when a pending read still returns the earlier running snapshot.
+  const run = liveRuns.get(workflowRunId);
+  const lostRun = () => run && (run.abortSignal.aborted || liveRuns.get(workflowRunId) !== run);
   const runLog = await repo.getLog(workflowRunId);
+  if (lostRun()) return { ...skippedResult(nodeId) };
   if (runLog && FINALIZED_RUN_STATUSES.has(runLog.status)) {
     log.info('Skipping workflow node job — run already finalized', {
       jobId: job.id,
@@ -134,7 +159,10 @@ async function executeWorkflowNodeJob(job: JobRecord): Promise<Record<string, un
     return { ...skippedResult(nodeId) };
   }
 
-  const run = liveRuns.get(workflowRunId);
+  // The node can be durable even if the worker never acknowledged the job.
+  const saved = runLog?.nodeResults?.[nodeId];
+  if (saved && isSettled(saved)) return { ...saved };
+
   const result = await dispatchNode({
     node,
     nodeOutputs,
@@ -157,7 +185,7 @@ async function executeWorkflowNodeJob(job: JobRecord): Promise<Record<string, un
   let persisted = true;
   await withRunPersistLock(workflowRunId, async () => {
     const current = await repo.getLog(workflowRunId);
-    if (!current || FINALIZED_RUN_STATUSES.has(current.status)) {
+    if (lostRun() || !current || FINALIZED_RUN_STATUSES.has(current.status)) {
       persisted = false;
       log.info('Dropping workflow node job output — run finalized while in-flight', {
         jobId: job.id,

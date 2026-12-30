@@ -24,7 +24,8 @@ import { log, safeVmEval } from './utils.js';
 export function executeConditionNode(
   node: WorkflowNode,
   nodeOutputs: Record<string, NodeResult>,
-  variables: Record<string, unknown>
+  variables: Record<string, unknown>,
+  input?: NodeResult | null
 ): NodeResult {
   const startTime = Date.now();
   try {
@@ -39,7 +40,7 @@ export function executeConditionNode(
       evalContext[nid] = result.output;
       lastOutput = result.output;
     }
-    evalContext.data = lastOutput;
+    evalContext.data = input === undefined ? lastOutput : input?.output;
 
     const vmTimeout = (node.data as ConditionNodeData).timeoutMs ?? 5000;
     const result = safeVmEval(resolvedExpr, evalContext, vmTimeout);
@@ -79,7 +80,8 @@ export function executeConditionNode(
 export function executeSwitchNode(
   node: WorkflowNode,
   nodeOutputs: Record<string, NodeResult>,
-  variables: Record<string, unknown>
+  variables: Record<string, unknown>,
+  input?: NodeResult | null
 ): NodeResult {
   const startTime = Date.now();
   try {
@@ -94,7 +96,7 @@ export function executeSwitchNode(
       evalContext[nid] = result.output;
       lastOutput = result.output;
     }
-    evalContext.data = lastOutput;
+    evalContext.data = input === undefined ? lastOutput : input?.output;
 
     const vmTimeout = data.timeoutMs ?? 5000;
     const result = safeVmEval(resolvedExpr, evalContext, vmTimeout);
@@ -148,7 +150,7 @@ export function executeMergeNode(
     const collected: Record<string, unknown> = {};
     for (const nid of incomingNodeIds) {
       const result = nodeOutputs[nid];
-      if (result) {
+      if (result?.output !== undefined) {
         collected[nid] = result.output;
       }
     }
@@ -157,12 +159,16 @@ export function executeMergeNode(
     if (mode === 'firstCompleted') {
       let firstNodeId: string | undefined;
       let firstOutput: unknown;
+      let firstTime = Infinity;
       for (const nid of incomingNodeIds) {
         const val = collected[nid];
-        if (val !== null && val !== undefined) {
+        if (val === null || val === undefined) continue;
+        // Keep edge order for ties and legacy results without completion times.
+        const time = Date.parse(nodeOutputs[nid]?.completedAt ?? '');
+        if (firstNodeId === undefined || time < firstTime) {
           firstNodeId = nid;
           firstOutput = val;
-          break;
+          firstTime = time;
         }
       }
       if (firstNodeId !== undefined) {

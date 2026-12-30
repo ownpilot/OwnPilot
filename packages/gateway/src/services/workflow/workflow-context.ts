@@ -13,6 +13,15 @@ import type {
 } from '../../db/repositories/workflows/index.js';
 import type { WorkflowProgressEvent } from './types.js';
 
+export interface LoopProgress {
+  items?: unknown[];
+  results: unknown[];
+  errors: Array<{ index: number; error: string }>;
+  successful: Map<string, NodeResult>;
+  children: Map<string, LoopProgress>;
+  pendingWrite: boolean;
+}
+
 export interface DispatchNodeContext {
   node: WorkflowNode;
   nodeOutputs: Record<string, NodeResult>;
@@ -25,19 +34,28 @@ export interface DispatchNodeContext {
   dryRun: boolean;
   repo: Pick<ReturnType<typeof createWorkflowsRepository>, 'updateLog'>;
   logId: string;
+  /** Active run time across execution segments, excluding approval waits. */
+  elapsedMs?: () => number;
   workflowId: string;
   /** How many workflows this one is nested in */
   depth: number;
   subWorkflows?: SubWorkflowRunner;
+  /** Private to one ForEach dispatch, shared only by its retry attempts. */
+  loopProgress?: LoopProgress;
 }
 
 export interface SubWorkflowRunner {
   execute(
     workflowId: string,
     userId: string,
-    options: { variables: Record<string, unknown>; depth: number }
+    options: {
+      variables: Record<string, unknown>;
+      depth: number;
+      signal: AbortSignal;
+      onAcquired?: () => void;
+    },
+    onProgress?: (event: WorkflowProgressEvent) => void
   ): Promise<WorkflowLog>;
-  cancel(workflowId: string): void;
 }
 
 /**

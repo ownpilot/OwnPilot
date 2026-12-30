@@ -29,7 +29,7 @@ import {
 import { SYNC_ONLY_NODE_TYPES } from './node-types.js';
 import { runQueuedNodes, type QueuedNodesOptions } from './queued-nodes.js';
 import type { WorkflowProgressEvent } from './types.js';
-import { liveRuns } from './workflow-context.js';
+import { liveRuns, type SubWorkflowRunner } from './workflow-context.js';
 import { ApprovalPauseError, dispatchNode } from './workflow-dispatch.js';
 
 const log = getLog('WorkflowService');
@@ -48,7 +48,38 @@ interface WorkflowServiceOptions {
 
 type OnProgress = (event: WorkflowProgressEvent) => void;
 
+/** A listener can throw immediately or return a rejected stream write. */
+function progressReporter(listener: OnProgress): OnProgress {
+  const report = async (event: WorkflowProgressEvent) => {
+    try {
+      await listener(event);
+    } catch {
+      // Delivery is best effort. Only cancellation should stop the run.
+    }
+  };
+  return (event) => void report(event);
+}
+
+/** Once the write succeeds, a failed read must not turn it into a failed run. */
+async function readSavedLog(
+  repo: Pick<ReturnType<typeof createWorkflowsRepository>, 'getLog'>,
+  saved: WorkflowLog
+): Promise<WorkflowLog> {
+  try {
+    return (await repo.getLog(saved.id)) ?? saved;
+  } catch {
+    log.warn('Could not reload the saved workflow log', { logId: saved.id });
+    return saved;
+  }
+}
+
+// Internal to nested runs. Never accepted from JSON or stored in run options.
+const PARENT_SIGNAL = Symbol('parentSignal');
+const CHILD_LOCKED = Symbol('childLocked');
+
 interface ExecuteOptions extends WorkflowRunOptions {
+  [PARENT_SIGNAL]?: AbortSignal;
+  [CHILD_LOCKED]?: () => void;
   /** Input parameters, for {{inputs.name}} */
   inputs?: Record<string, unknown>;
 }
@@ -58,6 +89,7 @@ interface Run {
   workflow: Workflow;
   userId: string;
   log: WorkflowLog;
+  elapsedMs: () => number;
   outputs: Record<string, NodeResult>;
   signal: AbortSignal;
   onProgress?: OnProgress;
@@ -94,8 +126,10 @@ export class WorkflowService implements IWorkflowService {
     onProgress?: OnProgress,
     options: ExecuteOptions = {}
   ): Promise<WorkflowLog> {
+    const parentSignal = options[PARENT_SIGNAL];
     const repo = createWorkflowsRepository(userId);
     const workflow = await repo.get(workflowId);
+    if (parentSignal?.aborted) throw new Error(CANCELLED);
     if (!workflow) throw new Error('Workflow not found');
     if (workflow.nodes.length === 0) throw new Error('Workflow has no nodes');
 
@@ -107,9 +141,13 @@ export class WorkflowService implements IWorkflowService {
     };
     return this.run(workflow, userId, {
       ...run,
+      parentSignal,
       onProgress,
       outputs: {},
-      open: () => repo.createLog(workflowId, workflow.name, run),
+      open: () => {
+        options[CHILD_LOCKED]?.();
+        return repo.createLog(workflowId, workflow.name, run);
+      },
     });
   }
 
@@ -132,6 +170,11 @@ export class WorkflowService implements IWorkflowService {
     }
 
     const outputs = { ...paused.nodeResults };
+    // A step added during the pause may have the name of an old output alias.
+    // Remove that alias before saving the resumed log or enqueueing any work.
+    for (const { id } of workflow.nodes) {
+      if (outputs[id] && outputs[id].nodeId !== id) delete outputs[id];
+    }
     const now = new Date().toISOString();
     outputs[approvalNodeId] = {
       nodeId: approvalNodeId,
@@ -142,13 +185,13 @@ export class WorkflowService implements IWorkflowService {
     };
 
     if (decision === 'rejected') {
-      await repo.updateLog(logId, {
-        status: 'failed',
+      const rejection = {
+        status: 'failed' as const,
         error: 'Approval rejected',
         nodeResults: outputs,
-        completedAt: now,
-      });
-      return (await repo.getLog(logId)) ?? paused;
+      };
+      await repo.updateLog(logId, { ...rejection, completedAt: now });
+      return readSavedLog(repo, { ...paused, ...rejection, completedAt: new Date(now) });
     }
 
     return this.run(workflow, userId, {
@@ -215,14 +258,19 @@ export class WorkflowService implements IWorkflowService {
     start: WorkflowRunOptions & {
       /** Opens the log, once the workflow is locked */
       open: () => Promise<WorkflowLog>;
+      parentSignal?: AbortSignal;
       outputs: Record<string, NodeResult>;
       onProgress?: OnProgress;
     }
   ): Promise<WorkflowLog> {
     const controller = this.locks.tryAcquire(workflow.id);
     if (!controller) throw new Error('Workflow is already running');
-    const { onProgress, outputs, dryRun = false, depth = 0 } = start;
-    const { signal } = controller;
+    const { outputs, dryRun = false, depth = 0 } = start;
+    const onProgress = start.onProgress && progressReporter(start.onProgress);
+    // Link cancellation only to the child run that acquired this lock.
+    const signal = start.parentSignal
+      ? AbortSignal.any([controller.signal, start.parentSignal])
+      : controller.signal;
     const repo = createWorkflowsRepository(userId);
     const startedAt = Date.now();
     let logId: string | undefined;
@@ -233,10 +281,16 @@ export class WorkflowService implements IWorkflowService {
       onProgress?.({ type: 'started', logId });
       liveRuns.set(logId, { abortSignal: signal, onProgress });
 
+      const previousMs = opened.durationMs ?? 0;
+      let durationMs = previousMs;
       const run: Run = {
         workflow: { ...workflow, variables: { ...workflow.variables, ...start.variables } },
         userId,
         log: opened,
+        elapsedMs: () => {
+          durationMs = previousMs + Date.now() - startedAt;
+          return durationMs;
+        },
         outputs,
         signal,
         onProgress,
@@ -249,26 +303,37 @@ export class WorkflowService implements IWorkflowService {
         status = await this.runLevels(run);
       } catch (cause) {
         // The log already says that the run waits.
-        if (cause instanceof ApprovalPauseError) return (await repo.getLog(logId)) ?? opened;
+        if (cause instanceof ApprovalPauseError) {
+          return await readSavedLog(repo, {
+            ...opened,
+            status: 'awaiting_approval',
+            nodeResults: outputs,
+            durationMs,
+          });
+        }
         error = getErrorMessage(cause, 'Workflow execution failed');
         status = signal.aborted ? 'cancelled' : 'failed';
       }
 
-      const durationMs = Date.now() - startedAt + (opened.durationMs ?? 0);
-      await repo.updateLog(logId, {
+      const completedAt = new Date();
+      const outcome = {
         status,
         nodeResults: outputs,
         ...(error !== undefined && { error }),
-        completedAt: new Date().toISOString(),
-        durationMs,
-      });
+        durationMs: run.elapsedMs(),
+      };
+      await repo.updateLog(logId, { ...outcome, completedAt: completedAt.toISOString() });
       if (error === undefined) {
-        await repo.markRun(workflow.id);
+        try {
+          await repo.markRun(workflow.id);
+        } catch {
+          log.warn('Could not update workflow run statistics', { workflowId: workflow.id, logId });
+        }
         onProgress?.({ type: 'done', logId, logStatus: status, durationMs });
       } else {
         onProgress?.({ type: 'error', error });
       }
-      return (await repo.getLog(logId)) ?? opened;
+      return await readSavedLog(repo, { ...opened, ...outcome, completedAt });
     } finally {
       if (logId) liveRuns.delete(logId);
       this.locks.release(workflow.id);
@@ -298,13 +363,17 @@ export class WorkflowService implements IWorkflowService {
       dryRun,
       repo,
       logId: run.log.id,
+      elapsedMs: run.elapsedMs,
       workflowId: workflow.id,
       depth: run.depth,
       subWorkflows: {
-        execute: (id: string, owner: string, options: ExecuteOptions) =>
-          this.executeWorkflow(id, owner, undefined, options),
-        cancel: (id: string) => void this.cancelExecution(id),
-      },
+        execute: (id, owner, { signal: parentSignal, onAcquired, ...options }, progress) =>
+          this.executeWorkflow(id, owner, progress, {
+            ...options,
+            [PARENT_SIGNAL]: parentSignal,
+            [CHILD_LOCKED]: onAcquired,
+          }),
+      } satisfies SubWorkflowRunner,
     };
 
     /**
@@ -321,10 +390,11 @@ export class WorkflowService implements IWorkflowService {
       store(node, skippedResult(node.id));
       onProgress?.({ type: 'node_complete', nodeId: node.id, status: 'skipped' });
     };
+    const untaken: typeof edges = [];
     const skipAfter = (node: WorkflowNode) => {
       // Without an approval nothing after it runs, whatever the error handler says.
       const recovers = continueAfterError && node !== errorHandler && node.type !== 'approvalNode';
-      for (const id of nodesSkippedBy(node, outputs[node.id]!, edges, recovers)) {
+      for (const id of nodesSkippedBy(node, outputs[node.id]!, edges, untaken, recovers)) {
         const next = nodeMap.get(id);
         if (next && !outputs[id]) skip(next);
       }
@@ -365,9 +435,23 @@ export class WorkflowService implements IWorkflowService {
       const direct: WorkflowNode[] = [];
       const approvals: WorkflowNode[] = [];
       for (const node of level.map((id) => nodeMap.get(id)!)) {
-        if (isSettled(outputs[node.id])) {
-          // From before the pause or the crash, which can come before the skips are stored.
-          if (!inLoop.has(node.id)) skipAfter(node);
+        const saved = outputs[node.id];
+        if (saved && isSettled(saved)) {
+          if (inLoop.has(node.id)) continue;
+          // A worker can save the node before the engine records its alias,
+          // error-handler output and skipped branches at the end of the level.
+          store(node, saved);
+          // Replay failures in level order. The stored handler may still
+          // describe an earlier failure when a later job finished alone.
+          if (
+            saved.status === 'error' &&
+            errorHandler &&
+            node !== errorHandler &&
+            run.log.status === 'running'
+          ) {
+            this.handleError(run, errorHandler, node, continueAfterError, store);
+          }
+          skipAfter(node);
         } else if (inLoop.has(node.id) || node === errorHandler) {
           // Run by their loop, and when a node fails.
           skip(node);
@@ -395,7 +479,12 @@ export class WorkflowService implements IWorkflowService {
 
       // Last and one at a time: an approval stops the run, and what was beside
       // it must be done and stored by then. The next one waits for its turn.
-      for (const node of approvals) finish(node, await dispatch(node));
+      for (const node of approvals) {
+        if (signal.aborted) throw new Error(CANCELLED);
+        // A parent cannot resume a paused child. Fail before creating a request.
+        if (run.depth > 0 && !dryRun) throw new Error('A sub-workflow cannot wait for approval');
+        finish(node, await dispatch(node));
+      }
     }
 
     // A cancel during the last level.

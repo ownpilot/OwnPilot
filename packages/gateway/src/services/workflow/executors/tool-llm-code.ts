@@ -338,7 +338,8 @@ export async function executeCodeNode(
 export function executeTransformerNode(
   node: WorkflowNode,
   nodeOutputs: Record<string, NodeResult>,
-  variables: Record<string, unknown>
+  variables: Record<string, unknown>,
+  input?: NodeResult | null
 ): NodeResult {
   const startTime = Date.now();
   try {
@@ -354,7 +355,7 @@ export function executeTransformerNode(
       evalContext[nid] = result.output;
       lastOutput = result.output;
     }
-    evalContext.data = lastOutput;
+    evalContext.data = input === undefined ? lastOutput : input?.output;
 
     const vmTimeout = (node.data as TransformerNodeData).timeoutMs ?? 5000;
     const result = safeVmEval(resolvedExpr, evalContext, vmTimeout);

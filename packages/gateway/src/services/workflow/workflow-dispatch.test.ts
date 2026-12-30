@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { WorkflowNode, NodeResult } from '../../db/repositories/workflows/index.js';
 import {
   ApprovalPauseError,
@@ -58,6 +58,33 @@ describe('workflow dispatch helpers', () => {
 
     expect(result).toBe(expected);
     expect(result.retryAttempts).toBe(0);
+  });
+
+  it('ends a cancelled retry without waiting for the backoff timer', async () => {
+    vi.useFakeTimers();
+    try {
+      const controller = new AbortController();
+      const retrying = Promise.withResolvers<void>();
+      const execute = vi.fn(async (): Promise<NodeResult> => ({
+        nodeId: 'node-1',
+        status: 'error',
+      }));
+      const pending = executeWithRetryAndTimeout(
+        makeNode({ retryCount: 1 }),
+        execute,
+        controller.signal,
+        () => retrying.resolve()
+      ).catch((error: Error) => error.message);
+      await retrying.promise;
+      controller.abort();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(await Promise.race([pending, Promise.resolve('still waiting')])).toBe(
+        'Workflow execution cancelled'
+      );
+      expect(execute).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('converts executor exceptions into node error results', async () => {

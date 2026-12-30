@@ -11,7 +11,7 @@ import type {
   WorkflowNode,
 } from '../../db/repositories/workflows/index.js';
 import { createWorkflowApprovalsRepository } from '../../db/repositories/workflows/approvals.js';
-import { sleep, withTimeout } from '@ownpilot/core/types';
+import { withTimeout } from '@ownpilot/core/types';
 import { getErrorMessage } from '../../utils/common.js';
 import { executeForEachNode } from './foreach-executor.js';
 import { nodeDataField, nodeDataRecord } from './node-data.js';
@@ -84,7 +84,7 @@ export class ApprovalPauseError extends Error {
  */
 export async function executeWithRetryAndTimeout(
   node: WorkflowNode,
-  executeFn: () => Promise<NodeResult>,
+  executeFn: (signal: AbortSignal) => Promise<NodeResult>,
   abortSignal: AbortSignal,
   onProgress?: (event: WorkflowProgressEvent) => void
 ): Promise<NodeResult> {
@@ -100,18 +100,37 @@ export async function executeWithRetryAndTimeout(
     if (attempt > 0 && !abortSignal.aborted) {
       const delay = Math.min(100 * Math.pow(2, attempt - 1), 5000);
       onProgress?.({ type: 'node_retry', nodeId: node.id, retryAttempt: attempt });
-      await sleep(delay);
+      if (!abortSignal.aborted) {
+        await new Promise<void>((resolve) => {
+          const finish = () => {
+            clearTimeout(timer);
+            abortSignal.removeEventListener('abort', finish);
+            resolve();
+          };
+          const timer = setTimeout(finish, delay);
+          abortSignal.addEventListener('abort', finish, { once: true });
+        });
+      }
     }
     if (abortSignal.aborted) throw new Error('Workflow execution cancelled');
 
     const attemptStart = Date.now();
+    // Signal nested work before retrying. withTimeout only stops waiting.
+    const attemptController =
+      timeoutMs > 0 && (node.type === 'forEachNode' || node.type === 'subWorkflowNode')
+        ? new AbortController()
+        : undefined;
     try {
       if (timeoutMs > 0 && !isVmNode) {
-        lastResult = await withTimeout(executeFn(), timeoutMs);
+        const signal = attemptController
+          ? AbortSignal.any([abortSignal, attemptController.signal])
+          : abortSignal;
+        lastResult = await withTimeout(executeFn(signal), timeoutMs);
       } else {
-        lastResult = await executeFn();
+        lastResult = await executeFn(abortSignal);
       }
     } catch (error) {
+      attemptController?.abort();
       lastResult = {
         nodeId: node.id,
         status: 'error',
@@ -174,6 +193,41 @@ const pure = (
   run: ({ node, nodeOutputs, workflow }) => execute(node, nodeOutputs, workflow.variables),
 });
 
+/** Saved result-map order may differ from completion order after a restart. */
+function latestInput({ node, nodeOutputs, workflow }: DispatchNodeContext): NodeResult | null {
+  let latest: NodeResult | null = null;
+  let latestTime = -Infinity;
+  for (const { source, target, sourceHandle } of workflow.edges) {
+    if (target !== node.id) continue;
+    const result = nodeOutputs[source];
+    if (!result || result.status === 'skipped' || result.output === undefined) continue;
+    if (result.branchTaken && result.branchTaken !== sourceHandle) continue;
+
+    // Prefer recorded times. The last incoming edge wins ties, including legacy logs.
+    const time = Date.parse(result.completedAt ?? '');
+    const completed = Number.isFinite(time) ? time : -Infinity;
+    if (completed >= latestTime) {
+      latest = result;
+      latestTime = completed;
+    }
+  }
+  return latest;
+}
+
+/** Pass null for no live input. Only standalone executor calls lack graph context. */
+const withUpstreamData = (
+  label: string,
+  execute: (
+    node: WorkflowNode,
+    outputs: Record<string, NodeResult>,
+    variables: Record<string, unknown>,
+    input: NodeResult | null
+  ) => NodeResult
+): NodeKind => ({
+  label: () => label,
+  run: (ctx) => execute(ctx.node, ctx.nodeOutputs, ctx.workflow.variables, latestInput(ctx)),
+});
+
 const NODE_KINDS: Record<string, NodeKind> = {
   toolNode: {
     label: (node) => (node.data as ToolNodeData).toolName,
@@ -226,10 +280,12 @@ const NODE_KINDS: Record<string, NodeKind> = {
     run: ({ node, nodeOutputs, workflow, userId, abortSignal }) =>
       executeClawNode(node, nodeOutputs, workflow.variables, userId, abortSignal),
   },
-  conditionNode: pure('condition', (...args) => executeConditionNode(...args)),
-  switchNode: pure('switch', (...args) => executeSwitchNode(...args)),
-  transformerNode: pure('transformer', (...args) => executeTransformerNode(...args)),
-  schemaValidatorNode: pure('schemaValidator', (...args) => executeSchemaValidatorNode(...args)),
+  conditionNode: withUpstreamData('condition', (...args) => executeConditionNode(...args)),
+  switchNode: withUpstreamData('switch', (...args) => executeSwitchNode(...args)),
+  transformerNode: withUpstreamData('transformer', (...args) => executeTransformerNode(...args)),
+  schemaValidatorNode: withUpstreamData('schemaValidator', (...args) =>
+    executeSchemaValidatorNode(...args)
+  ),
   filterNode: pure('filter', (...args) => executeFilterNode(...args)),
   mapNode: pure('map', (...args) => executeMapNode(...args)),
   aggregateNode: pure('aggregate', (...args) => executeAggregateNode(...args)),
@@ -241,7 +297,14 @@ const NODE_KINDS: Record<string, NodeKind> = {
         node,
         nodeOutputs,
         workflow.variables,
-        workflow.edges.filter((e) => e.target === node.id).map((e) => e.source)
+        workflow.edges
+          .filter(({ source, target, sourceHandle }) => {
+            if (target !== node.id) return false;
+            // A live input can keep the merge running beside an untaken branch.
+            const taken = nodeOutputs[source]?.branchTaken;
+            return !taken || taken === sourceHandle;
+          })
+          .map((e) => e.source)
       ),
   },
   forEachNode: {
@@ -305,8 +368,26 @@ export async function dispatchNode(ctx: DispatchNodeContext): Promise<NodeResult
     const args = kind.dryRun?.(ctx);
     if (args) return dryRunResult(node, args);
   }
+  if (abortSignal.aborted) throw new Error('Workflow execution cancelled');
   if (kind.once) return kind.run(ctx);
-  return executeWithRetryAndTimeout(node, async () => kind.run(ctx), abortSignal, onProgress);
+  if (type === 'forEachNode') {
+    const children = ctx.loopProgress?.children;
+    const loopProgress = children?.get(node.id) ?? {
+      results: [],
+      errors: [],
+      successful: new Map(),
+      children: new Map(),
+      pendingWrite: false,
+    };
+    children?.set(node.id, loopProgress);
+    ctx = { ...ctx, loopProgress };
+  }
+  const execute =
+    type === 'subWorkflowNode'
+      ? childAttempts(ctx)
+      : async (signal: AbortSignal) =>
+          kind.run(signal === abortSignal ? ctx : { ...ctx, abortSignal: signal });
+  return executeWithRetryAndTimeout(node, execute, abortSignal, onProgress);
 }
 
 // ============================================================================
@@ -364,7 +445,11 @@ async function pauseForApproval(ctx: DispatchNodeContext): Promise<never> {
     output,
     startedAt: new Date().toISOString(),
   };
-  await repo.updateLog(logId, { status: 'awaiting_approval', nodeResults: nodeOutputs });
+  await repo.updateLog(logId, {
+    status: 'awaiting_approval',
+    nodeResults: nodeOutputs,
+    durationMs: ctx.elapsedMs?.(),
+  });
   // Best effort: the approval is stored, an open page only learns of it later.
   try {
     const { wsGateway } = await import('../../ws/server.js');
@@ -376,8 +461,16 @@ async function pauseForApproval(ctx: DispatchNodeContext): Promise<never> {
   } catch {
     // WebSocket unavailable
   }
-  onProgress?.({ type: 'node_complete', nodeId: node.id, status: 'running', output });
-  onProgress?.({ type: 'done', logId, logStatus: 'awaiting_approval' });
+  // A disconnected listener cannot undo the pause or prevent the next notification.
+  const notify = async (event: WorkflowProgressEvent) => {
+    try {
+      await onProgress?.(event);
+    } catch {
+      // The persisted log is authoritative.
+    }
+  };
+  void notify({ type: 'node_complete', nodeId: node.id, status: 'running', output });
+  void notify({ type: 'done', logId, logStatus: 'awaiting_approval' });
   throw new ApprovalPauseError(approval.id);
 }
 
@@ -408,8 +501,40 @@ function mappedVariables({
   return resolveTemplates(mapping, nodeOutputs, workflow.variables);
 }
 
-async function runSubWorkflow(ctx: DispatchNodeContext): Promise<NodeResult> {
-  const { node, userId, abortSignal, depth, subWorkflows } = ctx;
+/** Only this dispatch's retries share the child. An expired lookup that never
+ * acquired the lock cannot prevent the next attempt from starting. */
+function childAttempts(ctx: DispatchNodeContext) {
+  let acquired = false;
+  let previous: Promise<NodeResult> | undefined;
+  return async (signal: AbortSignal): Promise<NodeResult> => {
+    if (acquired && previous) {
+      // The retry's timeout includes this wait. A late release must not launch
+      // a replacement once the retry has expired or its parent was cancelled.
+      const settled = await new Promise<NodeResult | undefined>((resolve) => {
+        const abort = () => resolve(undefined);
+        const finish = (result?: NodeResult) => {
+          signal.removeEventListener('abort', abort);
+          resolve(result);
+        };
+        signal.addEventListener('abort', abort, { once: true });
+        previous!.then(finish, () => finish());
+      });
+      if (signal.aborted) throw new Error('Workflow execution cancelled');
+      if (settled?.status === 'success') return settled;
+    }
+    acquired = false;
+    previous = runSubWorkflow({ ...ctx, abortSignal: signal }, () => {
+      acquired = true;
+    });
+    return previous;
+  };
+}
+
+async function runSubWorkflow(
+  ctx: DispatchNodeContext,
+  onAcquired?: () => void
+): Promise<NodeResult> {
+  const { node, userId, depth, subWorkflows } = ctx;
   const startedAt = Date.now();
   const problem = subWorkflowProblem(ctx);
   if (problem) return errorResult(node.id, problem, startedAt);
@@ -417,30 +542,46 @@ async function runSubWorkflow(ctx: DispatchNodeContext): Promise<NodeResult> {
 
   const id = nodeDataField(node, 'subWorkflowId') as string;
   const variables = mappedVariables(ctx);
-  const cancel = () => subWorkflows.cancel(id);
-  abortSignal.addEventListener('abort', cancel, { once: true });
-  try {
-    const log = await subWorkflows.execute(id, userId, { variables, depth: depth + 1 });
-    if (log.status !== 'completed') {
-      const reason =
-        log.status === 'awaiting_approval'
-          ? 'Sub-workflow waits for an approval, which only a workflow of its own can do'
-          : (log.error ?? `Sub-workflow ${log.status}`);
-      return { ...errorResult(node.id, reason, startedAt), resolvedArgs: variables };
+  // The saved result map loses execution order. Remember the last completion
+  // for steps that finish within the same millisecond.
+  let lastObserved: string | undefined;
+  const options = { variables, depth: depth + 1, signal: ctx.abortSignal, onAcquired };
+  const log = await subWorkflows.execute(id, userId, options, (event) => {
+    if (
+      event.type === 'node_complete' &&
+      event.status === 'success' &&
+      event.output !== undefined
+    ) {
+      lastObserved = event.nodeId;
     }
-    const outputs = Object.values(log.nodeResults).filter(
-      (r) => r.status === 'success' && r.output !== undefined
-    );
-    return {
-      nodeId: node.id,
-      status: 'success',
-      output: outputs.at(-1)?.output ?? null,
-      resolvedArgs: variables,
-      startedAt: new Date(startedAt).toISOString(),
-      completedAt: new Date().toISOString(),
-      durationMs: Date.now() - startedAt,
-    };
-  } finally {
-    abortSignal.removeEventListener('abort', cancel);
+  });
+  if (log.status !== 'completed') {
+    const reason =
+      log.status === 'awaiting_approval'
+        ? 'Sub-workflow waits for an approval, which only a workflow of its own can do'
+        : (log.error ?? `Sub-workflow ${log.status}`);
+    return { ...errorResult(node.id, reason, startedAt), resolvedArgs: variables };
   }
+  let latest: NodeResult | undefined;
+  let latestTime = -Infinity;
+  for (const [key, result] of Object.entries(log.nodeResults)) {
+    if (result.status !== 'success' || result.output === undefined) continue;
+    // An output alias is another key for the same step, not a later completion.
+    if (key !== result.nodeId && Object.hasOwn(log.nodeResults, result.nodeId)) continue;
+    const time = Date.parse(result.completedAt ?? '');
+    const completed = Number.isFinite(time) ? time : -Infinity;
+    if (completed < latestTime) continue;
+    if (completed === latestTime && latest && latest.nodeId === lastObserved) continue;
+    latest = result;
+    latestTime = completed;
+  }
+  return {
+    nodeId: node.id,
+    status: 'success',
+    output: latest?.output ?? null,
+    resolvedArgs: variables,
+    startedAt: new Date(startedAt).toISOString(),
+    completedAt: new Date().toISOString(),
+    durationMs: Date.now() - startedAt,
+  };
 }

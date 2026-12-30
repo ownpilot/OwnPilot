@@ -3,6 +3,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { liveRuns } from './workflow-context.js';
 
 // ---------------------------------------------------------------------------
 // Mock all dependencies before importing the module under test
@@ -206,6 +207,63 @@ describe('executeWorkflowNodeJob (via the registered worker handler)', () => {
     mockRunRepo.persistNodeOutputs.mockClear();
   });
 
+  it.each([1, 2])('drops a cancelled live run during worker log read %i', async (read) => {
+    const handler = await getHandler();
+    const controller = new AbortController();
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const snapshot = {
+      id: 'run-1',
+      workflowId: 'wf-1',
+      status: 'running',
+      nodeResults: {},
+      startedAt: new Date(),
+    };
+    if (read === 2) mockRunRepo.getLog.mockResolvedValueOnce(snapshot);
+    mockRunRepo.getLog.mockImplementationOnce(async () => {
+      entered.resolve();
+      await release.promise;
+      return snapshot;
+    });
+    mockRunLogs.set('run-1', snapshot);
+    liveRuns.set('run-1', { abortSignal: controller.signal });
+    const pending = handler(job('a'));
+    await entered.promise;
+    controller.abort();
+    liveRuns.delete('run-1');
+    release.resolve();
+    expect(await pending).toMatchObject({ status: 'skipped' });
+    expect(mockToolExecute).toHaveBeenCalledTimes(read - 1);
+    expect(mockRunRepo.persistNodeOutputs).not.toHaveBeenCalled();
+  });
+
+  it.each(['overlapping', 'after persistence'])(
+    'executes a redelivered job only once (%s)',
+    async (timing) => {
+      const handler = await getHandler();
+      mockRunLogs.set('run-1', { status: 'running', nodeResults: {} });
+      const entered = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+      mockToolExecute.mockImplementationOnce(async () => {
+        entered.resolve();
+        await release.promise;
+        return { content: '"original"', isError: false };
+      });
+      const first = handler(job('a'));
+      await entered.promise;
+      if (timing === 'after persistence') {
+        release.resolve();
+        await first;
+      }
+      const duplicate = handler({ ...job('a'), id: 'redelivery' });
+      release.resolve();
+      await Promise.all([first, duplicate]);
+      expect(mockToolExecute).toHaveBeenCalledTimes(1);
+      expect(mockRunRepo.persistNodeOutputs).toHaveBeenCalledTimes(1);
+      expect(mockRunLogs.get('run-1')!.nodeResults.a).toMatchObject({ output: 'original' });
+    }
+  );
+
   it('keeps both results when two parallel node jobs of one run finish together', async () => {
     const handler = await getHandler();
     mockRunLogs.set('run-1', { status: 'running', nodeResults: {} });
@@ -371,6 +429,81 @@ describe('resumeInterrupted (crash recovery at startup)', () => {
     expect(mockRunLogs.get('run-1')!.error).toContain('already running');
   });
 
+  it('restores a queued result alias before resolving downstream tool arguments', async () => {
+    mockRunLogs.set('run-1', { status: 'running', nodeResults: { a: ok('a') } });
+    const source = tool('a');
+    const target = tool('b');
+    useWorkflow(
+      [
+        { ...source, data: { ...source.data, outputAlias: 'saved' } },
+        { ...target, data: { ...target.data, toolArgs: { id: '{{saved.output}}' } } },
+      ],
+      [edge('a', 'b')]
+    );
+    await recover();
+    expect(jobIds()).toEqual(['b']);
+    expect(mockToolExecute.mock.calls[0]![1]).toEqual({ id: 'a' });
+  });
+
+  it('rebuilds the error handler output if only the failed job was saved', async () => {
+    mockRunLogs.set('run-1', {
+      status: 'running',
+      nodeResults: { a: { nodeId: 'a', status: 'error', error: 'boom' } },
+    });
+    const target = tool('b');
+    useWorkflow(
+      [
+        tool('a'),
+        { ...target, data: { ...target.data, toolArgs: { id: '{{failure.failedNodeId}}' } } },
+        {
+          id: 'h',
+          type: 'errorHandlerNode',
+          position: { x: 0, y: 0 },
+          data: { label: 'handler', continueOnSuccess: true, outputAlias: 'failure' },
+        },
+      ],
+      [edge('a', 'b')]
+    );
+    await recover();
+    expect(jobIds()).toEqual(['b']);
+    expect(mockToolExecute.mock.calls[0]![1]).toEqual({ id: 'a' });
+    expect(mockRunLogs.get('run-1')!.nodeResults.h).toMatchObject({
+      status: 'success',
+      output: { error: 'boom', handled: true },
+    });
+  });
+
+  it('updates an earlier handler result when the next failure was persisted before restart', async () => {
+    const previous = ok('h', { output: { handled: true, failedNodeId: 'a', error: 'first' } });
+    mockRunLogs.set('run-1', {
+      status: 'running',
+      nodeResults: {
+        a: { nodeId: 'a', status: 'error', error: 'first' },
+        b: { nodeId: 'b', status: 'error', error: 'second' },
+        h: previous,
+        failure: previous,
+      },
+    });
+    const target = tool('c');
+    useWorkflow(
+      [
+        tool('a'),
+        tool('b'),
+        { ...target, data: { ...target.data, toolArgs: { id: '{{failure.failedNodeId}}' } } },
+        {
+          id: 'h',
+          type: 'errorHandlerNode',
+          position: { x: 0, y: 0 },
+          data: { label: 'handler', continueOnSuccess: true, outputAlias: 'failure' },
+        },
+      ],
+      [edge('a', 'b'), edge('b', 'c')]
+    );
+    await recover();
+    expect(jobIds()).toEqual(['c']);
+    expect(mockToolExecute.mock.calls[0]![1]).toEqual({ id: 'b' });
+  });
+
   it('finalizes a run whose every node persisted before the crash', async () => {
     mockRunLogs.set('run-1', { status: 'running', nodeResults: { a: ok('a'), b: ok('b') } });
     useWorkflow([tool('a'), tool('b')], [edge('a', 'b')]);
@@ -408,6 +541,54 @@ describe('resumeInterrupted (crash recovery at startup)', () => {
     expect(jobIds()).toEqual(['yes']);
     expect(mockRunLogs.get('run-1')!.nodeResults.no).toMatchObject({ status: 'skipped' });
   });
+});
+
+describe('queued level polling', () => {
+  it.each(['reading', 'sleeping', 'deadline'] as const)(
+    'releases the run without waiting for another result when %s',
+    async (phase) => {
+      vi.useFakeTimers();
+      const release = Promise.withResolvers<void>();
+      const service = new WorkflowService({
+        inlineExecution: false,
+        jobifiedPollIntervalMs: 500,
+        jobifiedMaxWaitMs: phase === 'deadline' ? 5 : 5000,
+      });
+      mockEnqueue.mockReset().mockResolvedValue({ id: 'job' });
+      mockRunRepo.get.mockResolvedValue({
+        id: 'wf-1',
+        name: 'wf',
+        nodes: [{ id: 'a', type: 'toolNode', data: { toolName: 't', toolArgs: {} } }],
+        edges: [],
+        variables: {},
+      });
+      const entered = Promise.withResolvers<void>();
+      mockRunRepo.getLog.mockImplementationOnce(async () => {
+        entered.resolve();
+        if (phase === 'reading') await release.promise;
+        return null;
+      });
+      const pending = service.executeWorkflow('wf-1', 'user1');
+      try {
+        await entered.promise;
+        await vi.advanceTimersByTimeAsync(0);
+        if (phase !== 'deadline') service.cancelExecution('wf-1');
+        await vi.advanceTimersByTimeAsync(phase === 'deadline' ? 5 : 0);
+        expect(service.isRunning('wf-1')).toBe(false);
+        const log = await pending;
+        expect(log.status).toBe(phase === 'deadline' ? 'failed' : 'cancelled');
+        expect(mockRunLogs.get('run-1')?.error).toContain(
+          phase === 'deadline' ? 'timed out after 5ms' : 'cancelled'
+        );
+        expect(vi.getTimerCount()).toBe(0);
+      } finally {
+        release.resolve();
+        await vi.advanceTimersByTimeAsync(6000);
+        await pending;
+        vi.useRealTimers();
+      }
+    }
+  );
 });
 
 describe('workflow runs on the queue', () => {
@@ -470,6 +651,75 @@ describe('workflow runs on the queue', () => {
 
     expect(log.status).toBe('completed');
     expect(executed()).toEqual(['a', 'b']);
+  });
+
+  it('skips the join and its descendants when separate conditions rule out every input', async () => {
+    const log = await runJobified(
+      [
+        cond('a', 'false'),
+        cond('b', 'false'),
+        tool('left'),
+        tool('right'),
+        tool('join'),
+        tool('tail'),
+      ],
+      [
+        edge('a', 'left', 'true'),
+        edge('b', 'right', 'true'),
+        edge('left', 'join'),
+        edge('right', 'join'),
+        edge('join', 'tail'),
+      ]
+    );
+    expect(log.status).toBe('completed');
+    expect(executed()).toEqual([]);
+    expect(log.nodeResults.join?.status).toBe('skipped');
+    expect(log.nodeResults.tail?.status).toBe('skipped');
+  });
+
+  it('collects only active condition handles alongside other live merge inputs', async () => {
+    const merge = {
+      id: 'm',
+      type: 'mergeNode',
+      position: { x: 0, y: 0 },
+      data: { label: 'm', mode: 'waitAll' },
+    };
+    const log = await runJobified(
+      [cond('off', 'false'), cond('on', 'false'), tool('other'), merge],
+      [edge('off', 'm', 'true'), edge('on', 'm', 'false'), edge('other', 'm')]
+    );
+    expect(log.status).toBe('completed');
+    expect(log.nodeResults.m?.output).toEqual({
+      mode: 'waitAll',
+      results: { on: false, other: 'other' },
+      count: 2,
+    });
+  });
+
+  it('does not select an untaken switch default as the first completed merge input', async () => {
+    const choice = {
+      id: 'choice',
+      type: 'switchNode',
+      position: { x: 0, y: 0 },
+      data: { label: 'choice', expression: '"blue"', cases: [{ value: 'blue', label: 'match' }] },
+    };
+    const merge = {
+      id: 'm',
+      type: 'mergeNode',
+      position: { x: 0, y: 0 },
+      data: { label: 'm', mode: 'firstCompleted' },
+    };
+    const log = await runJobified(
+      [choice, tool('selected'), merge],
+      [edge('choice', 'm', 'default'), edge('choice', 'selected', 'match'), edge('selected', 'm')]
+    );
+    expect(log.nodeResults.choice?.branchTaken).toBe('match');
+    expect(log.nodeResults.m?.output).toEqual({
+      mode: 'firstCompleted',
+      results: { selected: 'selected' },
+      selectedNode: 'selected',
+      count: 1,
+    });
   });
 
   it('runs the join after a not-taken condition branch on the jobified path', async () => {
@@ -555,6 +805,58 @@ describe('workflow runs on the queue', () => {
     });
     const flaky = { ...tool('a'), data: { ...tool('a').data, retryCount: 2 } };
 
+    it.each([
+      ['older result', 'old', ok('old', { completedAt: '2026-03-01T10:00:01Z' })],
+      ['skipped step', 'skip', { nodeId: 'skip', status: 'skipped' }],
+      ['untaken handle', 'off', ok('off', { branchTaken: 'false', output: false })],
+      ['unrelated result', 'other', ok('other')],
+    ] as const)(
+      'uses the live upstream value after recovery despite a later map entry (%s)',
+      async (_label, id, result) => {
+        mockRunLogs.set('run-1', {
+          status: 'running',
+          nodeResults: {
+            fresh: ok('fresh', { completedAt: '2026-03-01T10:00:02Z', output: { value: 42 } }),
+            [id]: result,
+          },
+        });
+        const inputs = (target: string) => [
+          edge('fresh', target),
+          ...(id === 'other' ? [] : [edge(id, target, id === 'off' ? 'true' : undefined)]),
+        ];
+        mockRunRepo.get.mockResolvedValue({
+          id: 'wf-1',
+          nodes: [
+            tool('fresh'),
+            id === 'off' ? cond(id, 'false') : tool(id),
+            code('read', 'data.value'),
+            cond('check', 'data.value === 42'),
+          ],
+          edges: [...inputs('read'), ...inputs('check')],
+          variables: {},
+        });
+        await recover();
+        const outputs = mockRunLogs.get('run-1')!.nodeResults;
+        expect(outputs.read).toMatchObject({ status: 'success', output: 42 });
+        expect(outputs.check).toMatchObject({ branchTaken: 'true' });
+      }
+    );
+
+    it('keeps named results available without supplying them as trigger data', async () => {
+      mockRunLogs.set('run-1', { status: 'running', nodeResults: { other: ok('other') } });
+      mockRunRepo.get.mockResolvedValue({
+        id: 'wf-1',
+        nodes: [trigger('t'), tool('other'), code('read', '[typeof data, other]')],
+        edges: [edge('t', 'read')],
+        variables: {},
+      });
+      await recover();
+      expect(mockRunLogs.get('run-1')!.nodeResults.read).toMatchObject({
+        status: 'success',
+        output: ['undefined', 'other'],
+      });
+    });
+
     it('retries a failed node as often as it asks', async () => {
       mockToolExecute.mockResolvedValueOnce({ content: 'boom', isError: true });
       const events: Array<{ type: string }> = [];
@@ -625,6 +927,203 @@ describe('workflow runs on the queue', () => {
       expect(log.nodeResults.after).toMatchObject({ output: { dryRun: true } });
       expect(mockToolExecute).not.toHaveBeenCalled();
       expect(mockEnqueue).not.toHaveBeenCalled();
+    });
+
+    it.each(['inner', 'after'])(
+      'retains nested work when the outer loop retries at %s',
+      async (failure) => {
+        const loop = (id: string, arrayExpression: string, itemVariable: string) => ({
+          id,
+          type: 'forEachNode',
+          position: { x: 0, y: 0 },
+          data: { label: id, arrayExpression, itemVariable, retryCount: id === 'outer' ? 1 : 0 },
+        });
+        const step = tool('step');
+        const after = tool('after');
+        let failed = false;
+        mockToolExecute.mockImplementation(async (_name, args) => {
+          if (!failed && args.id === (failure === 'inner' ? 'item-b' : 'after-item-b')) {
+            failed = true;
+            return { content: 'temporary', isError: true };
+          }
+          return { content: JSON.stringify(args.id), isError: false };
+        });
+        const log = await runJobified(
+          [
+            code('list', '[["a","b"],["c"]]'),
+            loop('outer', '{{list.output}}', 'group'),
+            loop('inner', '{{group}}', 'entry'),
+            {
+              ...step,
+              data: { ...step.data, outputAlias: 'saved', toolArgs: { id: 'item-{{entry}}' } },
+            },
+            { ...after, data: { ...after.data, toolArgs: { id: 'after-{{saved}}' } } },
+          ],
+          [
+            edge('list', 'outer'),
+            edge('outer', 'inner', 'each'),
+            edge('inner', 'step', 'each'),
+            edge('inner', 'after', 'done'),
+          ]
+        );
+        expect(log.status).toBe('completed');
+        expect(log.nodeResults.outer?.output).toMatchObject({
+          results: ['after-item-b', 'after-item-c'],
+        });
+        expect(mockToolExecute.mock.calls.map(([, args]) => args.id)).toEqual([
+          'item-a',
+          'item-b',
+          failure === 'inner' ? 'item-b' : 'after-item-b',
+          'after-item-b',
+          'item-c',
+          'after-item-c',
+        ]);
+      }
+    );
+
+    it('passes collected results through both nested done edges and scopes item indices', async () => {
+      const step = tool('step');
+      const log = await runJobified(
+        [
+          code('list', '[[1, 2], [], [3]]'),
+          {
+            id: 'outer',
+            type: 'forEachNode',
+            position: { x: 0, y: 0 },
+            data: { label: 'outer', arrayExpression: '{{list.output}}', itemVariable: 'group' },
+          },
+          {
+            id: 'inner',
+            type: 'forEachNode',
+            position: { x: 0, y: 0 },
+            data: { label: 'inner', arrayExpression: '{{group}}', itemVariable: 'entry' },
+          },
+          {
+            ...step,
+            data: {
+              ...step.data,
+              toolArgs: { id: '{{group_index}}:{{entry_index}}:{{entry}}' },
+            },
+          },
+          code('afterInner', 'data.results'),
+          code('afterOuter', 'data.results'),
+        ],
+        [
+          edge('list', 'outer'),
+          edge('outer', 'inner', 'each'),
+          edge('inner', 'step', 'each'),
+          edge('inner', 'afterInner', 'done'),
+          edge('outer', 'afterOuter', 'done'),
+        ]
+      );
+      expect(executed()).toEqual(['0:0:1', '0:1:2', '2:0:3']);
+      expect(log.nodeResults.afterOuter?.output).toEqual([['0:0:1', '0:1:2'], [], ['2:0:3']]);
+    });
+
+    it('uses the loop output for conditions, switches and schema checks after done', async () => {
+      const log = await runJobified(
+        [
+          code('list', '[1, 2]'),
+          {
+            id: 'loop',
+            type: 'forEachNode',
+            position: { x: 0, y: 0 },
+            data: { label: 'loop', arrayExpression: '{{list.output}}' },
+          },
+          tool('step'),
+          cond('check', 'Array.isArray(data.results)'),
+          {
+            id: 'choice',
+            type: 'switchNode',
+            position: { x: 0, y: 0 },
+            data: {
+              label: 'choice',
+              expression: 'data.count',
+              cases: [{ value: '2', label: 'two' }],
+            },
+          },
+          {
+            id: 'schema',
+            type: 'schemaValidatorNode',
+            position: { x: 0, y: 0 },
+            data: { label: 'schema', schema: { type: 'object', required: ['results'] } },
+          },
+        ],
+        [
+          edge('list', 'loop'),
+          edge('loop', 'step', 'each'),
+          edge('loop', 'check', 'done'),
+          edge('loop', 'choice', 'done'),
+          edge('loop', 'schema', 'done'),
+        ]
+      );
+      expect([
+        log.nodeResults.check?.branchTaken,
+        log.nodeResults.choice?.branchTaken,
+        log.nodeResults.schema?.output,
+      ]).toEqual(['true', 'two', { valid: true, errors: [] }]);
+    });
+
+    it('reuses a successful step and its alias when a later step in the same item fails', async () => {
+      const send = tool('send');
+      const save = tool('save');
+      let failed = false;
+      mockToolExecute.mockImplementation(async (_name, args) => {
+        if (args.id === 'save-receipt' && !failed) {
+          failed = true;
+          return { content: 'temporary', isError: true };
+        }
+        return {
+          content: JSON.stringify(args.id === 'send' ? 'receipt' : args.id),
+          isError: false,
+        };
+      });
+      const log = await runJobified(
+        [
+          code('list', '[1]'),
+          {
+            id: 'loop',
+            type: 'forEachNode',
+            position: { x: 0, y: 0 },
+            data: { label: 'loop', arrayExpression: '{{list.output}}', retryCount: 1 },
+          },
+          { ...send, data: { ...send.data, outputAlias: 'sent' } },
+          { ...save, data: { ...save.data, toolArgs: { id: 'save-{{sent}}' } } },
+        ],
+        [edge('list', 'loop'), edge('loop', 'send', 'each'), edge('send', 'save')]
+      );
+      expect(log.status).toBe('completed');
+      expect(mockToolExecute.mock.calls.map(([, args]) => args.id)).toEqual([
+        'send',
+        'save-receipt',
+        'save-receipt',
+      ]);
+      expect(log.nodeResults.loop?.output).toMatchObject({ results: ['save-receipt'] });
+    });
+
+    it('resolves an upstream body alias separately for every loop item', async () => {
+      const source = tool('source');
+      const consumer = tool('consumer');
+      const log = await runJobified(
+        [
+          code('list', '[1, 2]'),
+          {
+            id: 'loop',
+            type: 'forEachNode',
+            position: { x: 0, y: 0 },
+            data: { label: 'loop', arrayExpression: '{{list.output}}', itemVariable: 'item' },
+          },
+          {
+            ...source,
+            data: { ...source.data, outputAlias: 'saved', toolArgs: { id: '{{item}}' } },
+          },
+          { ...consumer, data: { ...consumer.data, toolArgs: { id: '{{saved}}' } } },
+        ],
+        [edge('list', 'loop'), edge('loop', 'source', 'each'), edge('source', 'consumer')]
+      );
+      expect(log.status).toBe('completed');
+      expect(mockToolExecute.mock.calls.map(([, args]) => args.id)).toEqual([1, 1, 2, 2]);
+      expect(log.nodeResults.loop?.output).toMatchObject({ results: [1, 2] });
     });
 
     it('runs a loop body once per item and never outside of the loop', async () => {
