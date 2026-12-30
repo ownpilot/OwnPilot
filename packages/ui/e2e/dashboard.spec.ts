@@ -99,16 +99,16 @@ for (const width of [1440, 375]) {
         },
       })
     );
-    await page.route('**/api/v1/providers/openai/models', (route) =>
+    await page.route('**/api/v1/models', (route) =>
       route.fulfill({
         json: {
           success: true,
           data: {
-            providerName: 'OpenAI',
             models: [
-              { id: 'model-a', name: 'Model A' },
-              { id: 'model-b', name: 'Model B' },
+              { id: 'model-a', name: 'Model A', provider: 'openai' },
+              { id: 'model-b', name: 'Model B', provider: 'openai' },
             ],
+            configuredProviders: ['openai'],
           },
         },
       })
