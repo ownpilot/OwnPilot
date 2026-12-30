@@ -70,16 +70,20 @@ export async function getApiKey(provider: string): Promise<string | undefined> {
  * per kind. Use this instead of asking for each provider of the catalog.
  */
 export async function getConfiguredProviderIds(): Promise<Set<string>> {
-  const [apiKeys, logins] = await Promise.all([
+  const [apiKeys, logins, chatGpt] = await Promise.all([
     settingsRepo.getByPrefix(API_KEY_PREFIX),
     settingsRepo.getByPrefix(AUTH_PREFIX),
+    settingsRepo.get<boolean>('chatgpt_connected'),
   ]);
   return new Set([
-    ...apiKeys.map((s) => s.key.slice(API_KEY_PREFIX.length)),
-    ...logins.map((s) => {
-      const id = s.key.slice(AUTH_PREFIX.length);
-      return getAvailableProviders().find((known) => legacyOAuthProviderId(known) === id) ?? id;
-    }),
+    ...apiKeys.map((s) => s.key.slice(API_KEY_PREFIX.length)).filter((id) => id !== 'chatgpt'),
+    ...logins
+      .map((s) => {
+        const id = s.key.slice(AUTH_PREFIX.length);
+        return getAvailableProviders().find((known) => legacyOAuthProviderId(known) === id) ?? id;
+      })
+      .filter((id) => id !== 'chatgpt'),
+    ...(chatGpt === true ? ['chatgpt'] : []),
   ]);
 }
 

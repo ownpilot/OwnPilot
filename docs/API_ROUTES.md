@@ -684,6 +684,7 @@ The codes are in `ERROR_CODES` (`packages/gateway/src/routes/helpers.ts`). `POST
 
 ## provider-auth
 
+- `POST /api/v1/provider-auth/chatgpt`
 - `DELETE /api/v1/provider-auth/config/:provider`
 - `GET /api/v1/provider-auth/config/:provider`
 - `PUT /api/v1/provider-auth/config/:provider`

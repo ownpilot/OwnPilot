@@ -13,7 +13,7 @@ import {
   type IProvider,
   type ProviderConfig,
 } from '@ownpilot/core/agent';
-import { modelConfigsRepo } from '../../db/repositories/index.js';
+import { modelConfigsRepo, settingsRepo } from '../../db/repositories/index.js';
 import { LOCAL_OWNER_ID } from '../../config/defaults.js';
 import { isBlockedUrl, isPrivateUrlAsync } from '../../utils/ssrf.js';
 import { getProviderApiKey, loadProviderConfig, NATIVE_PROVIDERS } from '../agent/cache.js';
@@ -122,6 +122,17 @@ export async function getProviderConnection(
   providerId: string,
   options?: EndpointOptions
 ): Promise<(ProviderConfig & { apiKey: string; known: boolean }) | null> {
+  if (providerId === 'chatgpt') {
+    if ((await settingsRepo.get<boolean>('chatgpt_connected')) !== true) return null;
+    const { ChatGptProvider } = await import('./chatgpt.js');
+    return {
+      id: providerId,
+      provider: 'openai',
+      known: true,
+      apiKey: '',
+      createClient: () => new ChatGptProvider(),
+    };
+  }
   // A session token or OAuth login wins over the API key. `apiKey` holds the
   // same bearer value, for clients that do not read `resolvedAuth`.
   const resolvedAuth = await resolveAuthForRequest(providerId);

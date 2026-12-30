@@ -118,7 +118,7 @@ function openAICompatibleConfig(config: ProviderConfig): ResolvedProviderConfig 
  * client type.
  */
 export function createProvider(config: ProviderConfig): IProvider {
-  return meterProvider(createClient(config), config);
+  return meterProvider(config.createClient?.() ?? createClient(config), config);
 }
 
 function createClient(config: ProviderConfig): IProvider {

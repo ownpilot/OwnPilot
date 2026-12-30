@@ -26,6 +26,7 @@ import {
 import { useToast } from '../../components/ToastProvider';
 import { Check, ExternalLink, Key, LogOut, RefreshCw, Settings } from '../../components/icons';
 import { safeExternalHref } from '../../utils/safe-url';
+import { ChatGptLogin } from './ChatGptLogin';
 
 type FlowState =
   | { kind: 'idle' }
@@ -390,6 +391,7 @@ export function ProviderAuthPanel() {
 
   return (
     <div className="space-y-4">
+      <ChatGptLogin />
       <div className="flex items-center justify-between gap-2">
         <p className="text-xs text-text-muted dark:text-dark-text-muted">
           Sign in with your provider account to use models without an API key. The token is stored

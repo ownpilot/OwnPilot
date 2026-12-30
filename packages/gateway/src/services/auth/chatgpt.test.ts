@@ -1,0 +1,157 @@
+import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { createProvider, getDefaultModelForProvider } from '@ownpilot/core/agent';
+import { providerAuthRoutes } from '../../routes/auth.js';
+import { getProviderConnection, connectProvider } from '../provider/connection.js';
+import { getConfiguredProviderIds } from '../app-settings.js';
+
+const data = vi.hoisted(() => new Map<string, unknown>());
+vi.mock('../../db/repositories/index.js', async (original) => ({
+  ...(await original<object>()),
+  settingsRepo: {
+    get: (k: string) => data.get(k),
+    set: (k: string, v: unknown) => data.set(k, v),
+    getByPrefix: () => [],
+  },
+}));
+vi.mock('../../middleware/ui-session.js', () => ({
+  uiSessionMiddleware: async (_c: unknown, next: () => Promise<void>) => next(),
+}));
+let approve: () => void;
+let signedIn = false;
+let tool = false;
+let invalid = false;
+vi.mock('./chatgpt-rpc.js', async (original) => ({
+  ...(await original<object>()),
+  openCodex: (notify: (method: string, p: unknown) => void, close: () => void) => ({
+    close,
+    initialize: async () => {},
+    cwd: 'empty',
+    request: async (method: string, p: Record<string, unknown>) => {
+      switch (method) {
+        case 'account/login/start':
+          approve = () => {
+            signedIn = true;
+            notify('account/login/completed', { loginId: 'id', success: true });
+          };
+          return {
+            loginId: 'id',
+            ...(p.type === 'chatgpt'
+              ? { authUrl: invalid ? 'https://example.org' : 'https://auth.openai.com/authorize' }
+              : { verificationUrl: 'https://auth.openai.com/codex/device', userCode: 'example' }),
+          };
+        case 'account/login/cancel':
+          return {};
+        case 'account/read':
+          return { account: signedIn ? { type: 'chatgpt' } : null };
+        case 'account/logout':
+          signedIn = false;
+          return {};
+        case 'thread/start':
+          expect(p.baseInstructions).toBe('rules');
+          expect(p.sandbox).toBe('read-only');
+          expect(p.model).toBeUndefined();
+          return { thread: { id: 'thread' } };
+        case 'turn/start':
+          expect(p.threadId).toBe('thread');
+          if (tool) {
+            notify('item/tool/call', { tool: 'core__probe', callId: '1', arguments: { v: 1 } });
+            return {};
+          }
+          notify('item/agentMessage/delta', { delta: 'answer', itemId: 'msg' });
+          notify('item/completed', { item: { id: 'msg', type: 'agentMessage', text: 'answer' } });
+          notify('thread/tokenUsage/updated', {
+            tokenUsage: { last: { inputTokens: 20, outputTokens: 2, cachedInputTokens: 10 } },
+          });
+          notify('turn/completed', { turn: { status: 'completed' } });
+          return {};
+        default:
+          throw new Error(method);
+      }
+    },
+  }),
+}));
+async function action(action: string) {
+  return providerAuthRoutes.request('/chatgpt', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action }),
+  });
+}
+const request = {
+  model: { model: 'chatgpt-default' },
+  messages: [
+    { role: 'system' as const, content: 'rules' },
+    { role: 'user' as const, content: 'hi' },
+  ],
+};
+beforeEach(() => {
+  data.clear();
+  signedIn = false;
+  tool = false;
+  invalid = false;
+});
+describe('ChatGPT provider', () => {
+  it.each(['chatgpt', 'chatgptDeviceCode'])(
+    'routes %s through chat and non-chat factories',
+    async (method) => {
+      expect(await connectProvider('chatgpt')).toBeNull();
+      const start = await action(method);
+      expect(start.headers.get('cache-control')).toBe('no-store');
+      expect(await start.json()).toMatchObject({
+        data: {
+          status: 'pending',
+          ...(method === 'chatgpt'
+            ? { url: 'https://auth.openai.com/authorize' }
+            : { userCode: 'example' }),
+        },
+      });
+      expect(await (await action('status')).json()).toMatchObject({ data: { status: 'pending' } });
+      approve();
+      expect(await (await action('status')).json()).toMatchObject({
+        data: { status: 'connected' },
+      });
+      expect(await getConfiguredProviderIds()).toContain('chatgpt');
+      expect(getDefaultModelForProvider('chatgpt')?.id).toBe('chatgpt-default');
+      const connection = await getProviderConnection('chatgpt');
+      if (!connection) throw new Error('not configured');
+      const client = createProvider({ ...connection });
+      const events = [];
+      for await (const event of client.stream(request)) events.push(event);
+      expect(events).toMatchObject([
+        { ok: true, value: { content: 'answer' } },
+        { ok: true, value: { done: true, usage: { cachedTokens: 10 } } },
+      ]);
+      expect(await (await connectProvider('chatgpt'))?.complete(request)).toMatchObject({
+        ok: true,
+        value: { content: 'answer' },
+      });
+      tool = true;
+      expect(
+        await client.complete({
+          ...request,
+          tools: [
+            {
+              name: 'core.probe',
+              description: 'probe',
+              parameters: { type: 'object', properties: {} },
+            },
+          ],
+        })
+      ).toMatchObject({
+        ok: true,
+        value: { finishReason: 'tool_calls', toolCalls: [{ name: 'core.probe' }] },
+      });
+      expect((await action('logout')).status).toBe(200);
+      expect(await connectProvider('chatgpt')).toBeNull();
+      expect((await client.complete(request)).ok).toBe(false);
+    }
+  );
+  it('rejects unknown actions and foreign login destinations; cancels pending approval', async () => {
+    expect((await action('unknown')).status).toBe(400);
+    invalid = true;
+    expect((await action('chatgpt')).status).toBe(503);
+    await action('chatgptDeviceCode');
+    expect(await (await action('cancel')).json()).toMatchObject({ data: { status: 'cancelled' } });
+    expect(await connectProvider('chatgpt')).toBeNull();
+  });
+});

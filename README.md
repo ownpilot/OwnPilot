@@ -41,6 +41,10 @@ To run it from source, to use the finished image, or when something does not wor
 
 **Chat with any model.** OpenAI, Anthropic, Google and everything that speaks the OpenAI API, also local models of Ollama or LM Studio. Models, prices and limits come from the catalog of [models.dev](https://models.dev). You set a model for each kind of work, one to fall back on, and a budget.
 
+**ChatGPT sign-in.** Install a current OpenAI Codex CLI with `app-server` support on the gateway host (inside the container if using Docker). Open **API Keys → OAuth Sign-in** and choose **Continue with ChatGPT** on the same machine or **Use device code** for a remote gateway. Open the link, approve, and wait for Connected. Select **ChatGPT → ChatGPT (plan default)** for chat or other LLM tasks. Codex stores and refreshes the login under its own `~/.ownpilot/chatgpt` profile; protect that directory and persist it across container restarts. Use **Check login** to recover status and **Sign out of ChatGPT** to disconnect. Plan access and device login depend on account and workspace policy. This is separate from OpenAI API keys; it does not authorize standalone speech, image generation or embedding APIs.
+
+**Long chats.** Open the context bar to see context pressure and live prompt-cache reuse. The hit rate divides cached input by total input across calls that reported reads, including tool rounds. A reported zero is a miss; missing data is unknown. Writes are separate. Counters reset on restart or session eviction. The model provider controls cache retention; OwnPilot keeps the prompt prefix stable and compacts history under pressure.
+
 **Your things in one place.** Tasks, notes, calendar, contacts, bookmarks, expenses, habits, goals, and tables of your own. The assistant reads and changes them, and it remembers what matters about you. It can also read your Google Calendar, or another one with an iCal address.
 
 **Where you are.** Web, Telegram, WhatsApp, Discord, Slack, Matrix, email and SMS. Each channel is linked to you with a pairing key; nobody else gets an answer. Voice messages and files such as PDFs work as well.
@@ -64,7 +68,7 @@ To run it from source, to use the finished image, or when something does not wor
 - **It asks before it acts.** Before the assistant sends an email, deletes a file, changes a setting, installs a package or writes to GitHub, it shows what would run and waits for your yes, in the web chat and on Telegram. Where it cannot ask, it does not do it. Claws work alone, so they have limits of their own, which you set for each. You decide under **Autonomy** what needs a yes and what is blocked.
 - **Code execution is off** until you allow it, for each language on its own. It runs in a Docker container without network, or on the computer itself if you choose that.
 - **Your data stays in your database.** What you write goes to the AI provider that you chose, and to the services that a tool uses. With a local model it stays with you.
-- **API keys, logins and service settings are encrypted** in the database. Everything else there, also conversations and memories, is plain text: encrypt the disk if you need more.
+- **API keys, database-backed logins and service settings are encrypted** in the database. ChatGPT uses the separate Codex profile described above. Everything else there, also conversations and memories, is plain text: encrypt the disk if you need more.
 - **The web interface asks for a password**, and programs need an API key or a JWT. Only a server that listens on `localhost` alone, as from source, works without a password until you set one.
 
 Read [SECURITY.md](SECURITY.md) before you make it reachable from the internet, and to report a vulnerability.

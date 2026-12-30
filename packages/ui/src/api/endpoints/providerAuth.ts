@@ -44,7 +44,16 @@ export interface ProviderOAuthOverride {
   scopes?: string[];
 }
 
+export type ChatGptAction = 'chatgpt' | 'chatgptDeviceCode' | 'cancel' | 'status' | 'logout';
+export interface ChatGptState {
+  status: 'pending' | 'connected' | 'disconnected' | 'cancelled';
+  url?: string;
+  userCode?: string;
+}
+
 export const providerAuthApi = {
+  chatGpt: (action: ChatGptAction) =>
+    apiClient.post<ChatGptState>('/provider-auth/chatgpt', { action }),
   startDeviceFlow: (provider: string, options?: RequestOptions) =>
     options
       ? apiClient.post<DeviceFlowStart>('/provider-auth/oauth/device/start', { provider }, options)

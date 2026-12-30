@@ -44,6 +44,29 @@ app.use('*', uiSessionMiddleware);
 
 const ProviderBody = z.object({ provider: z.string().min(1).max(64) });
 
+app.post('/chatgpt', async (c) => {
+  c.header('Cache-Control', 'no-store');
+  const body = z
+    .object({ action: z.enum(['chatgpt', 'chatgptDeviceCode', 'status', 'cancel', 'logout']) })
+    .safeParse(await c.req.json().catch(() => null));
+  if (!body.success)
+    return apiError(c, { code: ERROR_CODES.INVALID_INPUT, message: 'Invalid ChatGPT action' }, 400);
+  try {
+    const { chatGptAction } = await import('../services/auth/chatgpt.js');
+    return apiResponse(c, await chatGptAction(body.data.action));
+  } catch {
+    return apiError(
+      c,
+      {
+        code: ERROR_CODES.EXECUTION_ERROR,
+        message:
+          'ChatGPT sign-in unavailable. Check that the latest Codex CLI is installed on the gateway and retry.',
+      },
+      503
+    );
+  }
+});
+
 /** Provider IDs are catalog/storage keys, not environment variable names. */
 function resolveProviderId(raw: string): string | null {
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(raw)) return null;

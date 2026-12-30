@@ -1,0 +1,8 @@
+{
+  "id": "chatgpt",
+  "name": "ChatGPT",
+  "type": "openai",
+  "docsUrl": "https://developers.openai.com/codex/auth/",
+  "features": {"streaming":true,"toolUse":true,"vision":true,"systemMessage":true},
+  "models": [{"id":"chatgpt-default","name":"ChatGPT (plan default)","default":true,"capabilities":["chat","streaming","function_calling","vision"]}]
+}

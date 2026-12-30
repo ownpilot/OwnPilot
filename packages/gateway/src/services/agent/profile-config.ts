@@ -26,6 +26,16 @@ async function validateProviderChange(
   next: string | undefined,
   current: string | undefined
 ): Promise<void> {
+  if (next === 'chatgpt' && next !== current) {
+    const { getConfiguredProviderIds } = await import('../app-settings.js');
+    if (!(await getConfiguredProviderIds()).has(next)) {
+      throw new ProfileConfigurationValidationError(
+        'Sign in with ChatGPT first',
+        'INVALID_REQUEST'
+      );
+    }
+    return;
+  }
   if (next && next !== 'default' && next !== current && !(await getProviderApiKey(next))) {
     throw new ProfileConfigurationValidationError(
       `API key not configured for provider: ${next}`,
