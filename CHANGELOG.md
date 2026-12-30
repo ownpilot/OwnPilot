@@ -27,6 +27,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Tools in channels are remembered.** What a tool returned in a Telegram, Discord or other channel chat, or in an answer without streaming, was not stored with the answer. After a restart the assistant knew what it had said, but not what it had found. It is stored now, the chat history shows it, and the audit log and the request log count the tools that ran instead of always saying 0. Tools that a command-line provider runs by itself are still only stored for the web chat.
+
 ## [0.10.1] - 2026-12-30
 
 **Before you update**

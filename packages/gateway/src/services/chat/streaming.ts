@@ -2,8 +2,7 @@
  * Chat streaming — SSE streaming types, callbacks, and processing.
  *
  * Extracted from chat.ts — contains StreamingConfig, StreamState,
- * createStreamCallbacks, processStreamingViaBus,
- * wireStreamApproval, and extractToolDisplay.
+ * createStreamCallbacks, processStreamingViaBus and wireStreamApproval.
  */
 
 import type { streamSSE } from 'hono/streaming';
@@ -24,38 +23,7 @@ import { generateApprovalId, createApprovalRequest } from '../permission/executi
 import { toBusRequest, type BusRequest } from './bus-request.js';
 import { ConversationService, toAttachmentMeta } from '../conversation-service.js';
 import { stripThinkOrRecover, ThinkTagSplitter } from '../../utils/think-tags.js';
-import { buildStreamTrace } from './trace.js';
-
-/**
- * Extract display-friendly tool name and args from a ToolCall.
- * For use_tool calls, unwraps the inner tool_name and arguments.
- */
-export function extractToolDisplay(toolCall: ToolCall): {
-  displayName: string;
-  displayArgs?: Record<string, unknown>;
-  reason?: string;
-} {
-  let parsedArgs: Record<string, unknown> | undefined;
-  try {
-    parsedArgs = toolCall.arguments ? JSON.parse(toolCall.arguments) : undefined;
-  } catch {
-    /* malformed */
-  }
-  const displayName =
-    toolCall.name === 'use_tool' && parsedArgs?.tool_name
-      ? String(parsedArgs.tool_name)
-      : toolCall.name;
-  const displayArgs =
-    toolCall.name === 'use_tool' && parsedArgs?.arguments
-      ? (parsedArgs.arguments as Record<string, unknown>)
-      : parsedArgs;
-  const reason = displayArgs?._reason as string | undefined;
-  const cleanArgs =
-    displayArgs && reason !== undefined
-      ? Object.fromEntries(Object.entries(displayArgs).filter(([k]) => k !== '_reason'))
-      : displayArgs;
-  return { displayName, displayArgs: cleanArgs, reason };
-}
+import { buildStreamTrace, extractToolDisplay } from './trace.js';
 
 /**
  * Wire real-time execution approval via SSE stream.

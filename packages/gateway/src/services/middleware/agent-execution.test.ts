@@ -600,7 +600,12 @@ describe('createAgentExecutionMiddleware', () => {
       expect(chatOptions.stream).toBe(true);
       expect(chatOptions.onChunk).toBe(onChunk);
       expect(chatOptions.onToolStart).toBe(onToolStart);
-      expect(chatOptions.onToolEnd).toBe(onToolEnd);
+      const ended = [
+        { id: 't1', name: 'search', arguments: '{}' },
+        { content: 'found', isError: false, durationMs: 5 },
+      ] as const;
+      (chatOptions.onToolEnd as NonNullable<StreamCallbacks['onToolEnd']>)(...ended);
+      expect(onToolEnd).toHaveBeenCalledWith(...ended);
       expect(chatOptions.onProgress).toBe(onProgress);
     });
 

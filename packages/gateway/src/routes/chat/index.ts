@@ -86,7 +86,12 @@ import type { McpToolEvent } from '../../mcp/mcp-events.js';
 import { generateDemoResponse } from '../../services/chat/prompt.js';
 import { acquireAgentLane } from '../../services/agent/agent-lane.js';
 import { ConversationService } from '../../services/conversation-service.js';
-import { mcpEventsForTrace, toMcpTraceEvent } from '../../services/chat/trace.js';
+import {
+  buildTurnTrace,
+  mcpEventsForTrace,
+  toMcpTraceEvent,
+  type TurnTrace,
+} from '../../services/chat/trace.js';
 
 const log = getLog('Chat');
 
@@ -478,18 +483,16 @@ async function answerTurn(turn: ChatTurn): Promise<Response> {
   const busCleanContent = normalizeChatWidgets(busSuggestionsStripped);
 
   const busToolCalls = busResult.response.metadata.toolCalls as ToolCallResponse[] | undefined;
+  const turnTrace = busResult.response.metadata.trace as TurnTrace | undefined;
   const busTrace = {
+    ...(turnTrace ??
+      buildTurnTrace({ provider, model, duration: 0, toolCalls: [], streaming: false })),
     duration: processingTime,
-    toolCalls: [],
     mcpToolEvents,
-    modelCalls: [{ provider, model, duration: processingTime }],
-    autonomyChecks: [],
-    dbOperations: { reads: 0, writes: 0 },
-    memoryOps: { adds: 0, recalls: 0 },
-    triggersFired: [],
     errors: busResult.warnings ?? [],
     events: [
       ...busResult.stages.map((s) => ({ type: 'stage', name: s })),
+      ...(turnTrace?.events ?? []),
       ...mcpEventsForTrace(mcpToolEvents),
     ],
     routing: busResult.response.metadata.routing ?? undefined,

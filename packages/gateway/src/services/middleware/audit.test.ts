@@ -331,6 +331,7 @@ describe('createAuditMiddleware', () => {
           usage,
           durationMs: 2000,
           requestId: 'req-abc',
+          ranTools: toolCalls,
         },
       });
       const msg = createMessage();
@@ -340,7 +341,7 @@ describe('createAuditMiddleware', () => {
           sessionId: 'session-1',
           role: 'assistant',
           content: 'ok',
-          metadata: { source: 'web', toolCalls },
+          metadata: { source: 'web' },
           timestamp: new Date(),
         },
       });
@@ -408,7 +409,7 @@ describe('createAuditMiddleware', () => {
       );
     });
 
-    it('should set toolCallCount to 0 when no toolCalls in response metadata', async () => {
+    it('should set toolCallCount to 0 when no tools ran', async () => {
       const ctx = createContext({
         store: { agentResult: { ok: true }, durationMs: 10 },
       });

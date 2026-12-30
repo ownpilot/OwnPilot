@@ -6,11 +6,13 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import type { MessageMiddleware, StreamCallbacks } from '@ownpilot/core/services';
+import type { MessageMiddleware, StreamCallbacks, ToolEndResult } from '@ownpilot/core/services';
+import type { ToolCall } from '@ownpilot/core/tools';
 import type { ContentPart, TokenUsage } from '@ownpilot/core/agent';
 import type { NormalizedMessage, MessageProcessingResult } from '@ownpilot/core/services';
 import { decideToolCall, type AskPerson } from '../permission/ask.js';
 import { withTurnContext } from '../agent/turn-context.js';
+import { buildTurnTrace, traceToolCall, type TracedToolCall } from '../chat/trace.js';
 import { recordPromptCache } from '../agent/prompt-cache.js';
 import { stripThinkOrRecover } from '../../utils/think-tags.js';
 import { getLog } from '../log.js';
@@ -54,6 +56,8 @@ interface ChatAgent {
  * Sets:
  *   ctx.set('agentResult') — raw agent.chat() result
  *   ctx.set('usage')       — token usage data
+ *   ctx.set('ranTools')    — the tools that ran, also when the turn failed
+ *   ctx.set('traceInfo')   — the trace to store with the answer
  */
 export function createAgentExecutionMiddleware(): MessageMiddleware {
   return async (message, ctx, next) => {
@@ -79,6 +83,8 @@ export function createAgentExecutionMiddleware(): MessageMiddleware {
     }
 
     const startTime = Date.now();
+    const ranTools: TracedToolCall[] = [];
+    ctx.set('ranTools', ranTools);
 
     try {
       const chatOptions: Record<string, unknown> = {};
@@ -98,9 +104,14 @@ export function createAgentExecutionMiddleware(): MessageMiddleware {
         chatOptions.stream = true;
         chatOptions.onChunk = stream.onChunk;
         chatOptions.onToolStart = stream.onToolStart;
-        chatOptions.onToolEnd = stream.onToolEnd;
         chatOptions.onProgress = stream.onProgress;
       }
+
+      // The response has only the last step, so the tools are collected as they end.
+      chatOptions.onToolEnd = (toolCall: ToolCall, result: ToolEndResult) => {
+        ranTools.push(traceToolCall(toolCall, result));
+        stream?.onToolEnd?.(toolCall, result);
+      };
 
       // Add autonomy check callback.
       // If the stream provides onBeforeToolCall (e.g., to send SSE events for blocked tools),
@@ -188,11 +199,23 @@ export function createAgentExecutionMiddleware(): MessageMiddleware {
       }
 
       // Store usage
-      // Streaming records individual calls at their done events instead.
-      if (!stream) recordPromptCache(agent, agent.getConversation().id, result.value?.usage);
+      // With chunks, each model call is recorded at its done event instead.
+      if (!stream?.onChunk)
+        recordPromptCache(agent, agent.getConversation().id, result.value?.usage);
       if (result.value?.usage) {
         ctx.set('usage', result.value.usage);
       }
+
+      const trace = buildTurnTrace({
+        provider,
+        model,
+        duration: durationMs,
+        toolCalls: ranTools,
+        usage: result.value?.usage,
+        finishReason: result.value?.finishReason,
+        streaming: !!stream,
+      });
+      ctx.set('traceInfo', trace);
 
       const responseMessage: NormalizedMessage = {
         id: result.value?.id ?? randomUUID(),
@@ -226,6 +249,7 @@ export function createAgentExecutionMiddleware(): MessageMiddleware {
               }
             : undefined,
           routing: ctx.get('routing') ?? undefined,
+          trace,
         },
         timestamp: new Date(),
       };

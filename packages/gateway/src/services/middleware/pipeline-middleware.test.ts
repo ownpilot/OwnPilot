@@ -316,7 +316,7 @@ describe('Pipeline Middleware', () => {
       const mockResult = createMockResult({
         response: {
           ...createMockResult().response,
-          metadata: { source: 'web' as const, toolCalls },
+          metadata: { source: 'web' as const },
         } as NormalizedMessage,
       });
       const ctx = createMockContext({
@@ -326,6 +326,7 @@ describe('Pipeline Middleware', () => {
         conversationId: 'conv-789',
         agentId: 'agent-x',
         requestId: 'req-xyz',
+        ranTools: toolCalls,
         usage: { promptTokens: 80, completionTokens: 30, totalTokens: 110 },
         agentResult: { ok: true },
       });

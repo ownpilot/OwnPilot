@@ -68,7 +68,8 @@ vi.mock('@ownpilot/core/agent', async (importOriginal) => ({
 // Dynamic import AFTER vi.mock
 // ---------------------------------------------------------------------------
 
-const { extractToolDisplay, wireStreamApproval, createStreamCallbacks, processStreamingViaBus } =
+const { extractToolDisplay } = await import('./trace.js');
+const { wireStreamApproval, createStreamCallbacks, processStreamingViaBus } =
   await import('./streaming.js');
 
 // ---------------------------------------------------------------------------

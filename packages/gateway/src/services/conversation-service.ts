@@ -236,7 +236,7 @@ export class ConversationService {
         },
         responseBody: {
           contentLength: params.assistantContent.length,
-          toolCalls: params.toolCalls?.length ?? 0,
+          toolCalls: Array.isArray(params.trace?.toolCalls) ? params.trace.toolCalls.length : 0,
         },
         statusCode: 200,
         inputTokens: params.usage?.promptTokens,

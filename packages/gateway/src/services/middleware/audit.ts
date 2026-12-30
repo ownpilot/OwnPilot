@@ -21,7 +21,7 @@ const log = getLog('Middleware:Audit');
  *   ctx.get('userId'), ctx.get('provider'), ctx.get('model')
  *   ctx.get('agentResult'), ctx.get('durationMs')
  *   ctx.get('conversationId'), ctx.get('agentId')
- *   ctx.get('requestId'), ctx.get('usage')
+ *   ctx.get('requestId'), ctx.get('usage'), ctx.get('ranTools')
  */
 export function createAuditMiddleware(): MessageMiddleware {
   return async (message, ctx, next) => {
@@ -87,7 +87,7 @@ export function createAuditMiddleware(): MessageMiddleware {
         inputTokens: usage?.promptTokens,
         outputTokens: usage?.completionTokens,
         durationMs: Math.round(durationMs),
-        toolCallCount: (result.response.metadata.toolCalls as unknown[])?.length ?? 0,
+        toolCallCount: ctx.get<unknown[]>('ranTools')?.length ?? 0,
         error: agentResult?.ok ? undefined : agentResult?.error?.message,
         requestId,
       });
