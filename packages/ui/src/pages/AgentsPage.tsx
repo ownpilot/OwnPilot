@@ -225,7 +225,7 @@ export function AgentsPage() {
             <p className="mb-3 text-xs text-text-muted dark:text-dark-text-muted">
               {offset + 1}–{offset + directory.items.length} of {directory.total} profiles
             </p>
-            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
               {directory.items.map((item) => {
                 const model: UnifiedAgent = item.identity
                   ? {

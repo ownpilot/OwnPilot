@@ -222,7 +222,7 @@ export function CliToolsSettingsPage() {
   return (
     <div className="flex flex-col h-full">
       {/* Header */}
-      <header className="flex items-center justify-between px-6 py-4 border-b border-border dark:border-dark-border">
+      <header className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-border dark:border-dark-border">
         <div>
           <h2 className="text-lg font-semibold text-text-primary dark:text-dark-text-primary">
             CLI Tools
@@ -301,7 +301,7 @@ export function CliToolsSettingsPage() {
             </div>
 
             {/* Policy legend */}
-            <div className="flex items-center gap-4 text-xs text-muted-foreground">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
               {POLICY_OPTIONS.map((opt) => (
                 <span key={opt.value} className="flex items-center gap-1">
                   <span className={POLICY_INDICATOR[opt.value].color}>
@@ -346,7 +346,7 @@ export function CliToolsSettingsPage() {
             {categories.map((category) => (
               <div key={category} className="space-y-2">
                 <h2 className="text-lg font-semibold">{CATEGORY_LABELS[category] || category}</h2>
-                <div className="overflow-hidden rounded-lg border border-border">
+                <div className="overflow-x-auto rounded-lg border border-border">
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="border-b border-border bg-card/50">

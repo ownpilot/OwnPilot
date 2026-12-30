@@ -178,7 +178,7 @@ export function AgentProfilePage() {
   return (
     <div className="flex flex-col h-full">
       {/* Header */}
-      <header className="flex items-center justify-between px-6 py-4 border-b border-border dark:border-dark-border">
+      <header className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-border dark:border-dark-border">
         <div className="flex items-center gap-4">
           <button
             onClick={() => navigate('/agents/profiles/scheduled')}
@@ -206,7 +206,7 @@ export function AgentProfilePage() {
       </header>
 
       {/* Tab bar */}
-      <div className="flex border-b border-border dark:border-dark-border px-6">
+      <div className="flex overflow-x-auto overflow-y-hidden whitespace-nowrap border-b border-border dark:border-dark-border px-4 sm:px-6">
         {profileTabs.map((tab) => (
           <button
             key={tab.key}

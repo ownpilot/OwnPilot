@@ -138,7 +138,7 @@ export function MemoriesPage() {
   return (
     <div className="flex flex-col h-full">
       {/* Header */}
-      <header className="flex items-center justify-between px-6 py-4 border-b border-border dark:border-dark-border">
+      <header className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-border dark:border-dark-border">
         <div>
           <h2 className="text-lg font-semibold text-text-primary dark:text-dark-text-primary">
             Memories
@@ -301,7 +301,9 @@ function MemoryItem({ memory, onEdit, onDelete }: MemoryItemProps) {
           </div>
         </div>
 
-        <p className="text-text-primary dark:text-dark-text-primary">{memory.content}</p>
+        <p className="wrap-anywhere text-text-primary dark:text-dark-text-primary">
+          {memory.content}
+        </p>
 
         <div className="flex items-center gap-3 mt-2 text-xs text-text-muted dark:text-dark-text-muted">
           {memory.source && <span>Source: {memory.source}</span>}

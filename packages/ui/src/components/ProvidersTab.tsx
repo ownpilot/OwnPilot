@@ -496,7 +496,7 @@ export function ProvidersTab() {
           <h4 className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
             Configured Providers ({configuredProviders.length})
           </h4>
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {configuredProviders.map(renderProviderCard)}
           </div>
         </section>
@@ -508,7 +508,7 @@ export function ProvidersTab() {
           <h4 className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
             Other Providers ({unconfiguredProviders.length})
           </h4>
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {unconfiguredProviders.map(renderProviderCard)}
           </div>
         </section>

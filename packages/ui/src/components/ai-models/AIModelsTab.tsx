@@ -451,7 +451,7 @@ export function AIModelsTab() {
                 </button>
               </div>
             ) : (
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {localProviders.map((lp) => (
                   <div
                     key={lp.id}
@@ -668,7 +668,7 @@ export function AIModelsTab() {
           </button>
 
           {/* Discover models from local provider */}
-          <div className="flex items-center gap-1.5 ml-2 pl-2 border-l border-border dark:border-dark-border">
+          <div className="flex flex-wrap items-center gap-1.5 sm:ml-2 sm:pl-2 sm:border-l border-border dark:border-dark-border">
             <select
               value={discoverProvider}
               onChange={(e) => setDiscoverProvider(e.target.value)}
@@ -707,7 +707,7 @@ export function AIModelsTab() {
             </p>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {availableProviders.map((provider) => {
               const docsHref = safeHref(provider.docsUrl);
               return (
@@ -785,7 +785,7 @@ export function AIModelsTab() {
           </p>
         </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {filteredModels.map((model) => (
             <ModelCard
               key={`${model.providerId}/${model.modelId}`}

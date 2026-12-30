@@ -146,7 +146,7 @@ export function WorkflowToolSettingsPage() {
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-4xl p-6">
+      <div className="mx-auto w-full max-w-4xl p-4 sm:p-6">
         <h1 className="text-2xl font-bold mb-6">Workflow Tool Settings</h1>
         <div className="flex items-center justify-center py-12">
           <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
@@ -156,7 +156,7 @@ export function WorkflowToolSettingsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-4xl p-6">
+    <div className="mx-auto w-full max-w-4xl p-4 sm:p-6">
       <h1 className="text-2xl font-bold mb-2">Workflow Tool Settings</h1>
       <p className="text-sm text-muted-foreground mb-6">
         Control which tools are available as workflow nodes. Disabling a tool here hides it from the

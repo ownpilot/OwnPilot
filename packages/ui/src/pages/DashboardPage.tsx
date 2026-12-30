@@ -391,7 +391,7 @@ export function DashboardPage() {
       <ClawsWidget limit={4} />
 
       {/* Two-column: Timeline + Quick Actions */}
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {/* Timeline */}
         <TimelineView />
 
@@ -471,7 +471,7 @@ export function DashboardPage() {
   const renderAgentsTab = () => (
     <div className="space-y-4">
       <SystemStatsWidget />
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <ClawsWidget limit={8} />
       </div>
     </div>
@@ -481,7 +481,7 @@ export function DashboardPage() {
   const renderAutomationTab = () => (
     <div className="space-y-4">
       <SystemStatsWidget />
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <WorkflowsWidget limit={8} />
       </div>
     </div>
@@ -491,7 +491,7 @@ export function DashboardPage() {
   const renderExtensionsTab = () => (
     <div className="space-y-4">
       <SystemStatsWidget />
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <SkillsWidget limit={8} />
       </div>
     </div>

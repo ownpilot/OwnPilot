@@ -538,7 +538,7 @@ export function AIBriefingCard() {
 
           {/* Insights & Focus Areas Grid */}
           {(briefing.insights.length > 0 || briefing.suggestedFocusAreas.length > 0) && (
-            <div className="grid md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {/* Insights */}
               {briefing.insights.length > 0 && (
                 <div className="p-3 bg-bg-secondary/50 dark:bg-dark-bg-secondary/50 rounded-lg">

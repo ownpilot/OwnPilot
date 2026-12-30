@@ -30,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Tools in channels are remembered.** What a tool returned in a Telegram, Discord or other channel chat, or in an answer without streaming, was not stored with the answer. After a restart the assistant knew what it had said, but not what it had found. It is stored now, the chat history shows it, and the audit log and the request log count the tools that ran instead of always saying 0. Tools that a command-line provider runs by itself are still only stored for the web chat.
+- **Pages on a phone.** Headers, filters and tabs wrap or scroll instead of leaving the screen, and a long name or address no longer makes a page wider than the phone. The chat history, workspaces and custom data show the list or the opened entry, with a way back; channels show the two below each other, and the log list keeps its height.
 
 ## [0.10.1] - 2026-12-30
 

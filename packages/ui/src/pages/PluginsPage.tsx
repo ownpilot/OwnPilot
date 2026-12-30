@@ -151,7 +151,7 @@ export function PluginsPage() {
   return (
     <div className="flex flex-col h-full">
       {/* Header */}
-      <header className="flex items-center justify-between px-6 py-4 border-b border-border dark:border-dark-border">
+      <header className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-border dark:border-dark-border">
         <div>
           <h2 className="text-lg font-semibold text-text-primary dark:text-dark-text-primary">
             Plugins
@@ -173,7 +173,7 @@ export function PluginsPage() {
       </header>
 
       {/* Tab Bar */}
-      <div className="flex border-b border-border dark:border-dark-border px-6">
+      <div className="flex overflow-x-auto overflow-y-hidden whitespace-nowrap border-b border-border dark:border-dark-border px-4 sm:px-6">
         {(['installed', 'system'] as TabId[]).map((tab) => (
           <button
             key={tab}
@@ -194,7 +194,7 @@ export function PluginsPage() {
         {/* Stats Bar */}
         {stats && (
           <div className="px-6 py-3 border-b border-border dark:border-dark-border bg-bg-secondary dark:bg-dark-bg-secondary">
-            <div className="flex items-center gap-6 text-sm">
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
               <div className="flex items-center gap-2">
                 <span className="text-text-muted dark:text-dark-text-muted">Total:</span>
                 <span className="font-medium text-text-primary dark:text-dark-text-primary">
@@ -271,7 +271,7 @@ export function PluginsPage() {
               iconColor="text-cyan-500"
             />
           ) : (
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
               {filteredPlugins.map((plugin) => (
                 <PluginCard
                   key={plugin.id}

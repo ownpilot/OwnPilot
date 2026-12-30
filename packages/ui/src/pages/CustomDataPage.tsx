@@ -5,6 +5,7 @@ import {
   Trash2,
   Search,
   Table,
+  ChevronLeft,
   ChevronRight,
   Edit3,
   Lock,
@@ -139,7 +140,7 @@ export function CustomDataPage() {
   return (
     <div className="flex flex-col h-full">
       {/* Header */}
-      <header className="flex items-center justify-between px-6 py-4 border-b border-border dark:border-dark-border">
+      <header className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-border dark:border-dark-border">
         <div>
           <h2 className="text-lg font-semibold text-text-primary dark:text-dark-text-primary">
             Custom Data
@@ -159,7 +160,9 @@ export function CustomDataPage() {
 
       <div className="flex flex-1 overflow-hidden">
         {/* Sidebar - Table List */}
-        <aside className="w-64 border-r border-border dark:border-dark-border overflow-y-auto">
+        <aside
+          className={`w-full md:block md:w-64 md:border-r border-border dark:border-dark-border overflow-y-auto ${selectedTable ? 'hidden' : ''}`}
+        >
           <div className="p-3">
             <h3 className="text-xs font-medium text-text-muted dark:text-dark-text-muted uppercase tracking-wide mb-2">
               Tables
@@ -209,12 +212,21 @@ export function CustomDataPage() {
         </aside>
 
         {/* Main Content */}
-        <section className="flex-1 flex flex-col overflow-hidden">
+        <section
+          className={`flex-1 md:flex flex-col overflow-hidden ${selectedTable ? 'flex' : 'hidden'}`}
+        >
           {selectedTable ? (
             <>
               {/* Table Header */}
-              <div className="flex items-center justify-between px-6 py-3 border-b border-border dark:border-dark-border">
-                <div>
+              <div className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3 border-b border-border dark:border-dark-border">
+                <button
+                  onClick={() => setSelectedTable(null)}
+                  className="p-1 rounded hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary md:hidden"
+                  aria-label="Back to the tables"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+                <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
                     <h3 className="font-medium text-text-primary dark:text-dark-text-primary">
                       {selectedTable.displayName}

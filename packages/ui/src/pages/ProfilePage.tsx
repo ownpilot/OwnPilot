@@ -264,7 +264,7 @@ export function ProfilePage() {
   return (
     <div className="flex flex-col h-full">
       {/* Header */}
-      <header className="flex items-center justify-between px-6 py-4 border-b border-border dark:border-dark-border bg-bg-primary dark:bg-dark-bg-primary">
+      <header className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-border dark:border-dark-border bg-bg-primary dark:bg-dark-bg-primary">
         <div className="flex items-center gap-4">
           <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center">
             <UserCircle className="w-6 h-6 text-primary" />
@@ -307,7 +307,7 @@ export function ProfilePage() {
       )}
 
       {/* Tabs */}
-      <div className="flex border-b border-border dark:border-dark-border px-6 bg-bg-primary dark:bg-dark-bg-primary">
+      <div className="flex overflow-x-auto overflow-y-hidden whitespace-nowrap border-b border-border dark:border-dark-border px-4 sm:px-6 bg-bg-primary dark:bg-dark-bg-primary">
         {[
           { id: 'overview' as TabId, label: 'Overview', icon: UserCircle },
           { id: 'identity' as TabId, label: 'Identity', icon: User },

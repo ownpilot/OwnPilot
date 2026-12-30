@@ -298,7 +298,7 @@ export function ClawsPage() {
         openClawDetail={openClawDetail}
       />
       {/* Header */}
-      <header className="flex items-center justify-between px-6 py-4 border-b border-border dark:border-dark-border">
+      <header className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-border dark:border-dark-border">
         <div>
           <h2 className="text-lg font-semibold text-text-primary dark:text-dark-text-primary flex items-center gap-2">
             <Zap className="w-5 h-5 text-primary" />
@@ -432,7 +432,7 @@ export function ClawsPage() {
       )}
 
       {/* Tab Bar */}
-      <div className="flex border-b border-border dark:border-dark-border px-6">
+      <div className="flex overflow-x-auto overflow-y-hidden whitespace-nowrap border-b border-border dark:border-dark-border px-4 sm:px-6">
         {(['home', 'claws'] as PageTab[]).map((tab) => (
           <button
             key={tab}

@@ -135,7 +135,7 @@ export function ContactsPage() {
   return (
     <div className="flex flex-col h-full">
       {/* Header */}
-      <header className="flex items-center justify-between px-6 py-4 border-b border-border dark:border-dark-border">
+      <header className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-border dark:border-dark-border">
         <div>
           <h2 className="text-lg font-semibold text-text-primary dark:text-dark-text-primary">
             Contacts
@@ -283,7 +283,7 @@ function ContactItem({ contact, onEdit, onDelete, onToggleFavorite }: ContactIte
   return (
     <div className="card-elevated card-hover flex items-center gap-3 p-4 bg-bg-secondary dark:bg-dark-bg-secondary border border-border dark:border-dark-border rounded-lg">
       {/* Avatar */}
-      <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary font-medium">
+      <div className="w-10 h-10 shrink-0 rounded-full bg-primary/10 flex items-center justify-center text-primary font-medium">
         {initials}
       </div>
 
@@ -301,29 +301,29 @@ function ContactItem({ contact, onEdit, onDelete, onToggleFavorite }: ContactIte
         }}
       >
         <div className="flex items-center gap-2">
-          <span className="font-medium text-text-primary dark:text-dark-text-primary">
+          <span className="font-medium wrap-anywhere text-text-primary dark:text-dark-text-primary">
             {displayName}
           </span>
           {contact.isFavorite && <Star className="w-4 h-4 text-warning fill-warning" />}
         </div>
 
-        <div className="flex items-center gap-3 mt-1 text-sm text-text-muted dark:text-dark-text-muted">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-sm text-text-muted dark:text-dark-text-muted">
           {contact.company && (
             <span className="flex items-center gap-1">
-              <Building className="w-3 h-3" />
-              {contact.company}
+              <Building className="w-3 h-3 shrink-0" />
+              <span className="wrap-anywhere">{contact.company}</span>
             </span>
           )}
           {contact.email && (
             <span className="flex items-center gap-1">
-              <Mail className="w-3 h-3" />
-              {contact.email}
+              <Mail className="w-3 h-3 shrink-0" />
+              <span className="wrap-anywhere">{contact.email}</span>
             </span>
           )}
           {contact.phone && (
             <span className="flex items-center gap-1">
-              <Phone className="w-3 h-3" />
-              {contact.phone}
+              <Phone className="w-3 h-3 shrink-0" />
+              <span className="wrap-anywhere">{contact.phone}</span>
             </span>
           )}
         </div>

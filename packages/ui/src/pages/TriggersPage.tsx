@@ -365,7 +365,7 @@ export function TriggersPage() {
   return (
     <div className="flex flex-col h-full">
       {/* Header */}
-      <header className="flex items-center justify-between px-6 py-4 border-b border-border dark:border-dark-border">
+      <header className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-border dark:border-dark-border">
         <div className="flex items-center gap-4">
           <div>
             <h2 className="text-lg font-semibold text-text-primary dark:text-dark-text-primary">
@@ -434,7 +434,7 @@ export function TriggersPage() {
       )}
 
       {/* Tab bar: Home | Triggers | Activity */}
-      <div className="flex border-b border-border dark:border-dark-border px-6">
+      <div className="flex overflow-x-auto overflow-y-hidden whitespace-nowrap border-b border-border dark:border-dark-border px-4 sm:px-6">
         {(['triggers', 'activity'] as TabId[]).map((tab) => (
           <button
             key={tab}
@@ -453,7 +453,7 @@ export function TriggersPage() {
 
       {/* Filters (only for triggers tab) */}
       {activeTab === 'triggers' && (
-        <div className="flex gap-2 px-6 py-3 border-b border-border dark:border-dark-border">
+        <div className="flex flex-wrap gap-2 px-4 sm:px-6 py-3 border-b border-border dark:border-dark-border">
           {(['all', 'schedule', 'event', 'condition', 'webhook'] as const).map((type) => (
             <button
               key={type}
@@ -906,8 +906,8 @@ function TriggerItem({
       <TypeIcon className="w-5 h-5 text-primary mt-0.5 flex-shrink-0" />
 
       <div className="flex-1 min-w-0 cursor-pointer" onClick={onEdit}>
-        <div className="flex items-center gap-2 mb-1">
-          <span className="font-medium text-text-primary dark:text-dark-text-primary">
+        <div className="flex flex-wrap items-center gap-2 mb-1">
+          <span className="font-medium wrap-anywhere text-text-primary dark:text-dark-text-primary">
             {trigger.name}
           </span>
           <span className={`px-2 py-0.5 text-xs rounded-full ${typeColors[trigger.type]}`}>
@@ -930,12 +930,12 @@ function TriggerItem({
         </div>
 
         {trigger.description && (
-          <p className="text-sm text-text-secondary dark:text-dark-text-secondary mb-1">
+          <p className="wrap-anywhere text-sm text-text-secondary dark:text-dark-text-secondary mb-1">
             {trigger.description}
           </p>
         )}
 
-        <div className="text-sm text-text-muted dark:text-dark-text-muted">
+        <div className="wrap-anywhere text-sm text-text-muted dark:text-dark-text-muted">
           {trigger.type === 'schedule' && trigger.config.cron && (
             <span>Cron: {trigger.config.cron}</span>
           )}
@@ -951,7 +951,7 @@ function TriggerItem({
           {trigger.type === 'webhook' && <span>POST /webhooks/trigger/{trigger.id}</span>}
         </div>
 
-        <div className="flex items-center gap-3 mt-2 text-xs text-text-muted dark:text-dark-text-muted">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 text-xs text-text-muted dark:text-dark-text-muted">
           {trigger.lastFired && <span>Last: {new Date(trigger.lastFired).toLocaleString()}</span>}
           {trigger.nextFire && nextFireInfo && (
             <span className={nextFireInfo.isSoon ? 'text-warning font-medium' : ''}>

@@ -162,9 +162,9 @@ export function LogsPage() {
   );
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex flex-col h-full overflow-y-auto">
       {/* Header */}
-      <header className="flex items-center justify-between px-6 py-4 border-b border-border dark:border-dark-border">
+      <header className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-border dark:border-dark-border">
         <div>
           <h2 className="text-lg font-semibold text-text-primary dark:text-dark-text-primary">
             Logs
@@ -219,7 +219,7 @@ export function LogsPage() {
       </header>
 
       {/* Tab bar */}
-      <div className="flex border-b border-border dark:border-dark-border px-6">
+      <div className="flex overflow-x-auto overflow-y-hidden whitespace-nowrap border-b border-border dark:border-dark-border px-4 sm:px-6">
         {(['requests', 'debug'] as TabType[]).map((tab) => (
           <button
             key={tab}
@@ -337,8 +337,8 @@ export function LogsPage() {
             </div>
           </div>
 
-          {/* Request Logs Content */}
-          <div className="flex-1 overflow-hidden flex">
+          {/* Request Logs Content; on a phone the page scrolls, so that the list keeps a height */}
+          <div className="flex-1 min-h-96 md:min-h-0 overflow-hidden flex">
             {/* Logs List */}
             <div
               className={`flex-1 overflow-auto ${selectedLog ? 'hidden md:block md:w-1/2' : ''}`}

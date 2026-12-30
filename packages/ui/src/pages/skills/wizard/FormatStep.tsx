@@ -59,7 +59,7 @@ export function FormatStep({ selected, onSelect, onNext }: FormatStepProps) {
         </p>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {OPTIONS.map((opt) => {
           const Icon = opt.icon;
           const isSelected = selected === opt.id;

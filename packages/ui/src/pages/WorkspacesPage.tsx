@@ -10,6 +10,7 @@ import {
   Archive,
   Clock,
   HardDrive,
+  ChevronLeft,
   ChevronRight,
   ChevronDown,
   AlertTriangle,
@@ -213,7 +214,7 @@ export function WorkspacesPage() {
   return (
     <div className="flex flex-col h-full">
       {/* Header */}
-      <header className="flex items-center justify-between px-6 py-4 border-b border-border dark:border-dark-border">
+      <header className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-border dark:border-dark-border">
         <div>
           <h2 className="text-lg font-semibold text-text-primary dark:text-dark-text-primary">
             File Workspaces
@@ -297,7 +298,9 @@ export function WorkspacesPage() {
         {/* Content */}
         <div className="flex-1 flex overflow-hidden">
           {/* Workspace List */}
-          <div className="w-80 border-r border-border dark:border-dark-border overflow-y-auto">
+          <div
+            className={`w-full md:block md:w-80 md:border-r border-border dark:border-dark-border overflow-y-auto ${selectedWorkspace ? 'hidden' : ''}`}
+          >
             {isLoading ? (
               <LoadingSpinner message="Loading workspaces..." />
             ) : error ? (
@@ -404,13 +407,22 @@ export function WorkspacesPage() {
           </div>
 
           {/* File Browser */}
-          <div className="flex-1 overflow-y-auto">
+          <div
+            className={`flex-1 min-w-0 md:block overflow-y-auto ${selectedWorkspace ? '' : 'hidden'}`}
+          >
             {selectedWorkspace ? (
               <div className="h-full flex flex-col">
                 {/* Workspace Header */}
-                <div className="px-6 py-4 border-b border-border dark:border-dark-border bg-bg-secondary dark:bg-dark-bg-secondary">
-                  <div className="flex items-center justify-between">
-                    <div>
+                <div className="px-4 sm:px-6 py-4 border-b border-border dark:border-dark-border bg-bg-secondary dark:bg-dark-bg-secondary">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button
+                      onClick={() => setSelectedWorkspace(null)}
+                      className="p-1 rounded hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary md:hidden"
+                      aria-label="Back to the workspaces"
+                    >
+                      <ChevronLeft className="w-5 h-5" />
+                    </button>
+                    <div className="flex-1 min-w-0 break-words">
                       <h3 className="font-medium text-text-primary dark:text-dark-text-primary">
                         {selectedWorkspace.name || selectedWorkspace.id}
                       </h3>

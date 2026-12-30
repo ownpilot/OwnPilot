@@ -106,7 +106,7 @@ export function NotesPage() {
   return (
     <div className="flex flex-col h-full">
       {/* Header */}
-      <header className="flex items-center justify-between px-6 py-4 border-b border-border dark:border-dark-border">
+      <header className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-border dark:border-dark-border">
         <div>
           <h2 className="text-lg font-semibold text-text-primary dark:text-dark-text-primary">
             Notes
@@ -182,7 +182,7 @@ export function NotesPage() {
                     <Pin className="w-4 h-4" />
                     Pinned
                   </h3>
-                  <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
                     {pinnedNotes.map((note) => (
                       <div key={note.id} className={animClassMap.get(note.id) || ''}>
                         <NoteCard
@@ -205,7 +205,7 @@ export function NotesPage() {
                       All Notes
                     </h3>
                   )}
-                  <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
                     {otherNotes.map((note) => (
                       <div key={note.id} className={animClassMap.get(note.id) || ''}>
                         <NoteCard

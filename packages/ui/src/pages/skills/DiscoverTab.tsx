@@ -195,7 +195,7 @@ export function DiscoverTab() {
           <div className="flex flex-col gap-6">
             {/* Grid — rendered even while isSearching to avoid blank flash */}
             <div
-              className={`grid gap-4 md:grid-cols-2 lg:grid-cols-3 transition-opacity ${isSearching ? 'opacity-50 pointer-events-none' : 'opacity-100'}`}
+              className={`grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 transition-opacity ${isSearching ? 'opacity-50 pointer-events-none' : 'opacity-100'}`}
             >
               {results.map((pkg) => (
                 <DiscoverCard

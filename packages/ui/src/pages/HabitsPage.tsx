@@ -275,7 +275,7 @@ export function HabitsPage() {
             </div>
           )}
           {/* Filters */}
-          <div className="flex gap-2 px-6 py-3 border-b border-border dark:border-dark-border">
+          <div className="flex flex-wrap gap-2 px-4 sm:px-6 py-3 border-b border-border dark:border-dark-border">
             {(['active', 'archived'] as const).map((f) => (
               <button
                 key={f}

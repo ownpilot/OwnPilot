@@ -113,7 +113,7 @@ export function CustomToolsPage() {
   return (
     <div className="flex flex-col h-full">
       {/* Header */}
-      <header className="flex items-center justify-between px-6 py-4 border-b border-border dark:border-dark-border">
+      <header className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-border dark:border-dark-border">
         <div>
           <h2 className="text-lg font-semibold text-text-primary dark:text-dark-text-primary flex items-center gap-2">
             Custom Tools
@@ -129,7 +129,7 @@ export function CustomToolsPage() {
               : 'Loading...'}
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <input
             type="text"
             placeholder="Search tools..."
@@ -207,7 +207,7 @@ export function CustomToolsPage() {
             }
           />
         ) : (
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
             {filteredTools.map((tool) => (
               <ToolCard
                 key={tool.id}
@@ -257,13 +257,13 @@ function ToolCard({ tool, onClick, onAction }: ToolCardProps) {
       className="p-4 bg-bg-secondary dark:bg-dark-bg-secondary border border-border dark:border-dark-border rounded-xl hover:border-primary/50 transition-colors cursor-pointer"
       onClick={onClick}
     >
-      <div className="flex items-start justify-between mb-3">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center">
+      <div className="flex items-start justify-between gap-2 mb-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-10 h-10 shrink-0 rounded-lg bg-primary/10 flex items-center justify-center">
             <Wrench className="w-5 h-5 text-primary" />
           </div>
           <div>
-            <h4 className="font-medium text-text-primary dark:text-dark-text-primary">
+            <h4 className="font-medium wrap-anywhere text-text-primary dark:text-dark-text-primary">
               {tool.name}
             </h4>
             <span

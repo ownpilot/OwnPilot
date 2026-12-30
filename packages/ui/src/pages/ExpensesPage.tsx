@@ -142,7 +142,7 @@ export function ExpensesPage() {
     <div className="flex-1 overflow-auto">
       {/* Header */}
       <div className="sticky top-0 z-10 bg-bg-primary dark:bg-dark-bg-primary border-b border-border dark:border-dark-border">
-        <header className="flex items-center justify-between px-6 py-4">
+        <header className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-4">
           <div>
             <h2 className="text-lg font-semibold text-text-primary dark:text-dark-text-primary">
               Expenses
@@ -151,7 +151,7 @@ export function ExpensesPage() {
               Monthly expense tracking and analysis
             </p>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex shrink-0 items-center gap-3">
             <button
               onClick={() => setShowAddForm(true)}
               className="flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-dark transition-colors"

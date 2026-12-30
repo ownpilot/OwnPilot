@@ -119,7 +119,7 @@ function MetricGrid({ data }: { data: unknown }) {
 
   return (
     <WidgetShell title={title || undefined} icon={<BarChart3 className="h-4 w-4" />}>
-      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
         {items.map((item, index) => {
           const tone = normalizeTone(item.tone ?? item.status);
           const classes = toneClasses(tone);
@@ -291,7 +291,7 @@ function KeyValueWidget({ data }: { data: unknown }) {
 
   return (
     <WidgetShell title={title || undefined} icon={<Clipboard className="h-4 w-4" />}>
-      <dl className="grid gap-2 sm:grid-cols-2">
+      <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {entries.map((entry, index) => {
           const label = asText(entry.label ?? entry.key ?? entry.name ?? entry.title);
           const value = asText(entry.value ?? entry.text ?? entry.detail ?? entry.description);
@@ -339,7 +339,7 @@ function CardsWidget({ data }: { data: unknown }) {
 
   return (
     <WidgetShell title={title || undefined} icon={<Layers className="h-4 w-4" />}>
-      <div className="grid gap-2 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
         {items.map((item, index) => {
           const tone = normalizeTone(item.tone ?? item.status);
           const classes = toneClasses(tone);

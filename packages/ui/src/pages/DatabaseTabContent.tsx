@@ -333,7 +333,7 @@ export function DatabaseTabContent({
               Maintenance
             </h3>
 
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {/* VACUUM */}
               <div className="p-4 bg-bg-tertiary dark:bg-dark-bg-tertiary rounded-lg">
                 <div className="flex items-start justify-between">
@@ -397,7 +397,7 @@ export function DatabaseTabContent({
               Data Export & Import
             </h3>
 
-            <div className="grid gap-6 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
               {/* JSON Export/Import */}
               <div className="p-4 bg-bg-tertiary dark:bg-dark-bg-tertiary rounded-lg space-y-4">
                 <div>

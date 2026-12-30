@@ -127,7 +127,7 @@ export function CalendarPage() {
   return (
     <div className="flex flex-col h-full">
       {/* Header */}
-      <header className="flex items-center justify-between px-6 py-4 border-b border-border dark:border-dark-border">
+      <header className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-border dark:border-dark-border">
         <div>
           <h2 className="text-lg font-semibold text-text-primary dark:text-dark-text-primary">
             Calendar
@@ -137,7 +137,7 @@ export function CalendarPage() {
             {upcomingEvents.length} upcoming
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           {/* View Mode Toggle */}
           <div className="flex bg-bg-tertiary dark:bg-dark-bg-tertiary rounded-lg p-1">
             {(['day', 'week', 'month'] as const).map((mode) => (
@@ -210,7 +210,7 @@ export function CalendarPage() {
         </div>
 
         {/* Content */}
-        <div className="flex-1 overflow-y-auto p-6">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6">
           {isLoading ? (
             <SkeletonCard count={5} />
           ) : error ? (
@@ -324,7 +324,7 @@ function EventItem({ event, onEdit, onDelete }: EventItemProps) {
         onClick={isReadOnly ? undefined : onEdit}
       >
         <div className="flex items-center gap-2">
-          <span className="font-medium text-text-primary dark:text-dark-text-primary">
+          <span className="font-medium wrap-anywhere text-text-primary dark:text-dark-text-primary">
             {event.title}
           </span>
           {event.isAllDay && (
@@ -348,7 +348,7 @@ function EventItem({ event, onEdit, onDelete }: EventItemProps) {
           </p>
         )}
 
-        <div className="flex items-center gap-3 mt-2 text-xs text-text-muted dark:text-dark-text-muted">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 text-xs text-text-muted dark:text-dark-text-muted">
           {!event.isAllDay && event.startTime && (
             <span className="flex items-center gap-1">
               <Clock className="w-3 h-3" />
@@ -358,8 +358,8 @@ function EventItem({ event, onEdit, onDelete }: EventItemProps) {
           )}
           {event.location && (
             <span className="flex items-center gap-1">
-              <MapPin className="w-3 h-3" />
-              {event.location}
+              <MapPin className="w-3 h-3 shrink-0" />
+              <span className="wrap-anywhere">{event.location}</span>
             </span>
           )}
         </div>

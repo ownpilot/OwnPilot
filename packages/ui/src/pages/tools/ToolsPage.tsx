@@ -71,7 +71,7 @@ export function ToolsPage() {
   return (
     <div className="flex flex-col h-full">
       {/* Header */}
-      <header className="flex items-center justify-between px-6 py-4 border-b border-border dark:border-dark-border">
+      <header className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-border dark:border-dark-border">
         <div>
           <h2 className="text-lg font-semibold text-text-primary dark:text-dark-text-primary">
             Tools
@@ -82,7 +82,7 @@ export function ToolsPage() {
               : 'Loading...'}
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <input
             type="text"
             placeholder="Search tools..."
@@ -169,7 +169,7 @@ export function ToolsPage() {
                     </button>
 
                     {isExpanded && (
-                      <div className="p-4 grid gap-3 md:grid-cols-2 lg:grid-cols-3 bg-bg-primary dark:bg-dark-bg-primary">
+                      <div className="p-4 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3 bg-bg-primary dark:bg-dark-bg-primary">
                         {filteredTools.map((tool) => (
                           <ToolCard
                             key={tool.name}

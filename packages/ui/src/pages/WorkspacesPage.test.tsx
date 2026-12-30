@@ -129,6 +129,20 @@ describe('WorkspacesPage', () => {
     expect(hasText(c, 'report.txt')).toBe(true);
   });
 
+  it('goes back to the list, which a phone shows instead of the files', async () => {
+    mockList.mockReset().mockResolvedValue({ workspaces: [ws('ws-a', 'Alpha')], count: 1 });
+    mockFiles.mockReset().mockResolvedValue(listing('', [file('report.txt')]));
+    const c = mount();
+    await flushAsyncUpdates();
+    await act(async () => row(c, 'Alpha').click());
+    const list = row(c, 'Alpha').parentElement!.parentElement!;
+    expect(list.classList.contains('hidden')).toBe(true);
+    const back = c.querySelector<HTMLButtonElement>('[aria-label="Back to the workspaces"]')!;
+    act(() => back.click());
+    expect(list.classList.contains('hidden')).toBe(false);
+    expect(hasText(c, 'Select a Workspace')).toBe(true);
+  });
+
   it('per-file download encodes the path (F1042)', async () => {
     const fetchSpy = vi.fn(async () => new Response(new Blob(['x']), { status: 200 }));
     vi.stubGlobal('fetch', fetchSpy);

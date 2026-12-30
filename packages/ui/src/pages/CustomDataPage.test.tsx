@@ -116,6 +116,18 @@ describe('CustomDataPage', () => {
     expect(container.querySelector('main')).toBeNull();
   });
 
+  it('goes back to the tables, which a phone shows instead of the records', async () => {
+    mockRecords.mockResolvedValue(page([rec('r1', 'movies', 'Alien')]));
+    await mount();
+    await selectTable('Movies');
+    const tables = container.querySelector('aside')!;
+    expect(tables.classList.contains('hidden')).toBe(true);
+    const back = container.querySelector<HTMLButtonElement>('[aria-label="Back to the tables"]')!;
+    act(() => back.click());
+    expect(tables.classList.contains('hidden')).toBe(false);
+    expect(firstCells()).toEqual([]);
+  });
+
   it('renders the empty states', async () => {
     mockTables.mockResolvedValue([]);
     await mount();

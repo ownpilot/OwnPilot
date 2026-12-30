@@ -291,7 +291,7 @@ export function ChannelsPage() {
   return (
     <div className="h-full flex flex-col">
       {/* Header */}
-      <header className="flex items-center justify-between px-6 py-4 border-b border-border dark:border-dark-border">
+      <header className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-border dark:border-dark-border">
         <div>
           <h2 className="text-lg font-semibold text-text-primary dark:text-dark-text-primary">
             Channels
@@ -351,9 +351,9 @@ export function ChannelsPage() {
           </div>
         ) : (
           /* Main content */
-          <div className="flex-1 flex overflow-hidden">
+          <div className="flex-1 flex flex-col overflow-y-auto md:flex-row md:overflow-hidden">
             {/* Sidebar — channel list */}
-            <div className="w-72 border-r border-border dark:border-dark-border overflow-y-auto">
+            <div className="shrink-0 max-h-48 overflow-y-auto border-b border-border dark:border-dark-border md:max-h-none md:w-72 md:border-b-0 md:border-r">
               {channels.length === 0 ? (
                 <div className="p-6 text-center">
                   <Send className="w-8 h-8 mx-auto text-text-muted dark:text-dark-text-muted mb-2" />
@@ -415,7 +415,7 @@ export function ChannelsPage() {
             </div>
 
             {/* Detail panel */}
-            <div className="flex-1 overflow-y-auto">
+            <div className="md:flex-1 md:overflow-y-auto">
               {selectedChannel ? (
                 <ChannelDetail
                   channel={selectedChannel}

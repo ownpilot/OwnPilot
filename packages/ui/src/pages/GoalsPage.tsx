@@ -129,7 +129,7 @@ export function GoalsPage() {
   return (
     <div className="flex flex-col h-full">
       {/* Header */}
-      <header className="flex items-center justify-between px-6 py-4 border-b border-border dark:border-dark-border">
+      <header className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-border dark:border-dark-border">
         <div>
           <h2 className="text-lg font-semibold text-text-primary dark:text-dark-text-primary">
             Goals
@@ -152,7 +152,7 @@ export function GoalsPage() {
       {/* Goals Tab */}
       <>
         {/* Filters */}
-        <div className="flex gap-2 px-6 py-3 border-b border-border dark:border-dark-border">
+        <div className="flex flex-wrap gap-2 px-4 sm:px-6 py-3 border-b border-border dark:border-dark-border">
           {(['all', 'active', 'paused', 'completed', 'abandoned'] as const).map((status) => (
             <button
               key={status}
@@ -309,8 +309,8 @@ function GoalItem({ goal, isExpanded, onToggle, onEdit, onDelete, onStatusChange
             }
           }}
         >
-          <div className="flex items-center gap-2 mb-1">
-            <span className="font-medium text-text-primary dark:text-dark-text-primary">
+          <div className="flex flex-wrap items-center gap-2 mb-1">
+            <span className="font-medium wrap-anywhere text-text-primary dark:text-dark-text-primary">
               {goal.title}
             </span>
             <span className={`px-2 py-0.5 text-xs rounded-full ${statusColors[goal.status]}`}>

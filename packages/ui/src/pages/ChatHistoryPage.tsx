@@ -504,7 +504,7 @@ export function ChatHistoryPage() {
   return (
     <div className="flex flex-col h-full">
       {/* Header */}
-      <header className="flex items-center justify-between px-6 py-4 border-b border-border dark:border-dark-border">
+      <header className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-border dark:border-dark-border">
         <div>
           <h2 className="text-lg font-semibold text-text-primary dark:text-dark-text-primary">
             Chat History
@@ -515,7 +515,7 @@ export function ChatHistoryPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-1.5 text-xs text-text-muted dark:text-dark-text-muted">
             <span
               className={`w-2 h-2 rounded-full ${wsStatus === 'connected' ? 'bg-success' : 'bg-text-muted'}`}
@@ -599,7 +599,9 @@ export function ChatHistoryPage() {
       {/* History Tab */}
       <div className="flex-1 flex overflow-hidden">
         {/* Conversation List Sidebar */}
-        <aside className="w-80 border-r border-border dark:border-dark-border bg-bg-secondary dark:bg-dark-bg-secondary flex flex-col overflow-hidden">
+        <aside
+          className={`w-full md:w-80 md:flex flex-col overflow-hidden md:border-r border-border dark:border-dark-border bg-bg-secondary dark:bg-dark-bg-secondary ${selectedId ? 'hidden' : 'flex'}`}
+        >
           {/* Search + Select Mode Header */}
           <div className="p-3 border-b border-border dark:border-dark-border">
             {selectMode ? (
@@ -745,7 +747,9 @@ export function ChatHistoryPage() {
         </aside>
 
         {/* Message Thread */}
-        <div className="flex-1 flex flex-col overflow-hidden">
+        <div
+          className={`flex-1 md:flex flex-col overflow-hidden ${selectedId ? 'flex' : 'hidden'}`}
+        >
           {!selectedId ? (
             <div className="flex flex-col items-center justify-center h-full text-text-muted dark:text-dark-text-muted">
               <History className="w-16 h-16 mb-4 opacity-20" />
@@ -767,7 +771,8 @@ export function ChatHistoryPage() {
                       setSelectedConv(null);
                       setMessages([]);
                     }}
-                    className="p-1 rounded hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary lg:hidden"
+                    className="p-1 rounded hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary md:hidden"
+                    aria-label="Back to the conversations"
                   >
                     <ChevronLeft className="w-5 h-5" />
                   </button>
@@ -779,7 +784,7 @@ export function ChatHistoryPage() {
                       </h3>
                       <SourceBadge source={getSource(selectedConv)} />
                     </div>
-                    <div className="flex items-center gap-3 text-[11px] text-text-muted dark:text-dark-text-muted mt-0.5">
+                    <div className="flex flex-wrap items-center gap-x-3 text-[11px] text-text-muted dark:text-dark-text-muted mt-0.5">
                       <span className="flex items-center gap-1">
                         <Clock className="w-3 h-3" />
                         {formatFullDate(selectedConv.createdAt)}
@@ -819,7 +824,7 @@ export function ChatHistoryPage() {
               )}
 
               {/* Messages */}
-              <div className="flex-1 overflow-y-auto px-6 py-4">
+              <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4">
                 <div className="space-y-4 max-w-3xl mx-auto">
                   {messages.map((msg) => {
                     const unified = msg as UnifiedMessage;
@@ -845,7 +850,7 @@ export function ChatHistoryPage() {
                         className={`flex ${isAssistant ? 'justify-start' : 'justify-end'}`}
                       >
                         <div
-                          className={`flex gap-2 max-w-[80%] ${isAssistant ? 'flex-row' : 'flex-row-reverse'}`}
+                          className={`flex gap-2 max-w-full sm:max-w-[80%] ${isAssistant ? 'flex-row' : 'flex-row-reverse'}`}
                         >
                           {/* Avatar */}
                           <div
@@ -864,7 +869,7 @@ export function ChatHistoryPage() {
 
                           {/* Bubble */}
                           <div
-                            className={`rounded-2xl px-4 py-2.5 ${
+                            className={`min-w-0 wrap-anywhere rounded-2xl px-4 py-2.5 ${
                               isAssistant
                                 ? 'bg-bg-tertiary dark:bg-dark-bg-tertiary text-text-primary dark:text-dark-text-primary rounded-tl-md'
                                 : 'bg-primary text-white rounded-tr-md'

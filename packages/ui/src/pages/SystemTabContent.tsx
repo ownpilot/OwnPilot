@@ -76,7 +76,7 @@ export function SystemTabContent({
             <label className="block text-sm font-medium text-text-secondary dark:text-dark-text-secondary mb-2">
               Theme
             </label>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               {(['system', 'light', 'dark', 'claude'] as const).map((option) => (
                 <button
                   key={option}
@@ -486,7 +486,7 @@ export function SystemTabContent({
           <h3 className="text-base font-medium text-text-primary dark:text-dark-text-primary mb-4">
             System Information
           </h3>
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div className="p-4 bg-bg-tertiary dark:bg-dark-bg-tertiary rounded-lg">
               <p className="text-sm text-text-muted dark:text-dark-text-muted">Version</p>
               <p className="font-mono text-text-primary dark:text-dark-text-primary">

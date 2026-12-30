@@ -212,7 +212,7 @@ export function DataBrowserPage() {
   return (
     <div className="flex flex-col h-full">
       {/* Header */}
-      <header className="flex items-center justify-between px-6 py-4 border-b border-border dark:border-dark-border">
+      <header className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-border dark:border-dark-border">
         <div className="flex items-center gap-4">
           {/* Data Type Selector */}
           <div className="relative">
