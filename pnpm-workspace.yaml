@@ -3,7 +3,6 @@ packages:
 
 allowBuilds:
   '@whiskeysockets/baileys': true
-  'better-sqlite3': true
   'node-pty': true
   'sharp': true
   'esbuild': false

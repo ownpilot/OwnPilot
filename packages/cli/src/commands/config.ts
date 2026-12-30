@@ -9,8 +9,14 @@ import {
   initializeAdapter,
   initializeSettingsRepo,
   settingsRepo,
-  getDatabasePath,
+  getDatabaseConfig,
 } from '@ownpilot/gateway/db';
+
+/** Where the PostgreSQL database is, without user and password. */
+function databaseAddress(): string {
+  const { postgresHost, postgresPort, postgresDatabase } = getDatabaseConfig();
+  return `${postgresHost}:${postgresPort}/${postgresDatabase}`;
+}
 
 // Database key prefixes
 const API_KEY_PREFIX = 'api_key:';
@@ -330,7 +336,7 @@ export async function configList(): Promise<void> {
     }
   }
 
-  console.log(`\n📁 Database location: ${getDatabasePath()}`);
+  console.log(`\n📁 Database: ${databaseAddress()}`);
   console.log('💡 Use "ownpilot config set <key>" to configure');
   console.log('');
 }
@@ -344,7 +350,7 @@ export async function setup(): Promise<void> {
   await openSettings();
 
   console.log('\n✅ PostgreSQL database initialized!');
-  console.log(`   Location: ${getDatabasePath()}`);
+  console.log(`   Database: ${databaseAddress()}`);
   console.log('\nNext steps:');
   console.log('   ownpilot config set openai-api-key     # Add your OpenAI key');
   console.log('   ownpilot config set anthropic-api-key  # Add your Anthropic key');

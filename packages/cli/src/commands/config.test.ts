@@ -23,7 +23,15 @@ const mockSettingsRepo = vi.hoisted(() => ({
 
 const mockInitializeAdapter = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 const mockInitializeSettingsRepo = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
-const mockGetDatabasePath = vi.hoisted(() => vi.fn(() => '/test/db/ownpilot.db'));
+const mockGetDatabaseConfig = vi.hoisted(() =>
+  vi.fn(() => ({
+    postgresHost: 'db.test',
+    postgresPort: 5433,
+    postgresDatabase: 'assistant',
+    postgresUser: 'someone',
+    postgresPassword: 'hidden-password',
+  }))
+);
 
 // readline question callback — overridden per-test when testing stdin path
 const mockQuestion = vi.hoisted(() =>
@@ -40,7 +48,7 @@ vi.mock('@ownpilot/gateway/db', () => ({
   initializeAdapter: mockInitializeAdapter,
   initializeSettingsRepo: mockInitializeSettingsRepo,
   settingsRepo: mockSettingsRepo,
-  getDatabasePath: mockGetDatabasePath,
+  getDatabaseConfig: mockGetDatabaseConfig,
 }));
 
 vi.mock('node:readline', () => ({
@@ -817,10 +825,11 @@ describe('Config CLI Commands', () => {
       expect(logOutput(logSpy)).toContain('30000');
     });
 
-    it('prints the database path from getDatabasePath()', async () => {
-      mockGetDatabasePath.mockReturnValueOnce('/custom/path/db.db');
+    it('prints the address of the database, without user and password', async () => {
       await configList();
-      expect(logOutput(logSpy)).toContain('/custom/path/db.db');
+      expect(logOutput(logSpy)).toContain('db.test:5433/assistant');
+      expect(logOutput(logSpy)).not.toContain('someone');
+      expect(logOutput(logSpy)).not.toContain('hidden-password');
     });
 
     it('prints a usage hint for "ownpilot config set"', async () => {
@@ -869,10 +878,9 @@ describe('Config CLI Commands', () => {
       expect(logOutput(logSpy)).toContain('initialized');
     });
 
-    it('prints the database location from getDatabasePath()', async () => {
-      mockGetDatabasePath.mockReturnValueOnce('/tmp/test-ownpilot.db');
+    it('prints the address of the database', async () => {
       await setup();
-      expect(logOutput(logSpy)).toContain('/tmp/test-ownpilot.db');
+      expect(logOutput(logSpy)).toContain('db.test:5433/assistant');
     });
 
     it('prints next-step instructions mentioning "ownpilot config set"', async () => {

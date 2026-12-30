@@ -41,7 +41,7 @@ import {
   initializeConfigServicesRepo,
   initializeLocalProvidersRepo,
   initializePluginsRepo,
-  getDatabasePath,
+  getDatabaseConfig,
   seedConfigServices,
 } from '@ownpilot/gateway/db';
 
@@ -84,7 +84,7 @@ describe('@ownpilot/gateway/db sub-path', () => {
     expect(typeof initializeConfigServicesRepo).toBe('function');
     expect(typeof initializeLocalProvidersRepo).toBe('function');
     expect(typeof initializePluginsRepo).toBe('function');
-    expect(typeof getDatabasePath).toBe('function');
+    expect(typeof getDatabaseConfig).toBe('function');
     expect(typeof seedConfigServices).toBe('function');
   });
 });

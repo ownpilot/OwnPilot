@@ -416,7 +416,6 @@ The codes are in `ERROR_CODES` (`packages/gateway/src/routes/helpers.ts`). `POST
 - `POST /api/v1/db/import`
 - `POST /api/v1/db/import/csv/:table`
 - `POST /api/v1/db/maintenance`
-- `POST /api/v1/db/migrate`
 - `POST /api/v1/db/migrate-schema`
 - `GET /api/v1/db/operation/status`
 - `POST /api/v1/db/restore`

@@ -36,7 +36,6 @@ vi.mock('../../db/adapters/types.js', () => ({
 }));
 
 vi.mock('../../paths/index.js', () => ({
-  getDatabasePath: vi.fn(() => '/data/ownpilot.sqlite'),
   getDataPaths: vi.fn(() => ({ root: '/data' })),
 }));
 
@@ -237,23 +236,6 @@ describe('Database Routes', () => {
       const data = await res.json();
       expect(data.data.connected).toBe(false);
       expect(data.data.stats).toBeNull();
-    });
-
-    it('should include legacy data when SQLite exists', async () => {
-      // First call: getBackupDir existsSync, second: SQLite path check
-      mockExistsSync.mockImplementation((path: string) => {
-        if (typeof path === 'string' && path.includes('.sqlite')) return true;
-        return false;
-      });
-
-      const res = await app.request('/db/status', {
-        headers: adminHeaders(),
-      });
-
-      expect(res.status).toBe(200);
-      const data = await res.json();
-      expect(data.data.legacyData).not.toBeNull();
-      expect(data.data.legacyData.migratable).toBe(true);
     });
 
     it('should list available backups', async () => {
@@ -680,54 +662,6 @@ describe('Database Routes', () => {
       expect(res.status).toBe(500);
       const data = await res.json();
       expect(data.error.code).toBe('MIGRATION_FAILED');
-    });
-  });
-
-  // ─── POST /migrate ────────────────────────────────────────
-
-  describe('POST /db/migrate', () => {
-    it('should return 400 when PostgreSQL is not connected', async () => {
-      mockAdapter.isConnected.mockReturnValue(false);
-
-      const res = await app.request('/db/migrate', {
-        method: 'POST',
-        headers: jsonAdminHeaders(),
-        body: JSON.stringify({}),
-      });
-
-      expect(res.status).toBe(400);
-      const data = await res.json();
-      expect(data.error.code).toBe('POSTGRES_NOT_CONNECTED');
-    });
-
-    it('should return 400 when no legacy SQLite data found', async () => {
-      mockExistsSync.mockReturnValue(false);
-
-      const res = await app.request('/db/migrate', {
-        method: 'POST',
-        headers: jsonAdminHeaders(),
-        body: JSON.stringify({}),
-      });
-
-      expect(res.status).toBe(400);
-      const data = await res.json();
-      expect(data.error.code).toBe('NO_LEGACY_DATA');
-    });
-
-    it('should start migration and return 202', async () => {
-      mockExistsSync.mockReturnValue(true);
-
-      const res = await app.request('/db/migrate', {
-        method: 'POST',
-        headers: jsonAdminHeaders(),
-        body: JSON.stringify({ dryRun: true }),
-      });
-
-      expect(res.status).toBe(202);
-      const data = await res.json();
-      expect(data.data.message).toContain('dry-run');
-      expect(data.data.status).toBe('running');
-      expect(data.data.options.dryRun).toBe(true);
     });
   });
 });

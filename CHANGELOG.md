@@ -32,6 +32,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Tools in channels are remembered.** What a tool returned in a Telegram, Discord or other channel chat, or in an answer without streaming, was not stored with the answer. After a restart the assistant knew what it had said, but not what it had found. It is stored now, the chat history shows it, and the audit log and the request log count the tools that ran instead of always saying 0. Tools that a command-line provider runs by itself are still only stored for the web chat.
 - **Pages on a phone.** Headers, filters and tabs wrap or scroll instead of leaving the screen, and a long name or address no longer makes a page wider than the phone. The chat history, workspaces and custom data show the list or the opened entry, with a way back; channels show the two below each other, and the log list keeps its height.
 
+- `ownpilot config list` and `ownpilot setup` name the PostgreSQL database that they use. They showed the path of an SQLite file that does not exist.
+
+### Removed
+
+- **The move from SQLite.** `POST /api/v1/db/migrate`, `legacyData` in the answer of `GET /api/v1/db/status`, the script `migrate:postgres` and the package `better-sqlite3` are gone. They moved the data of an installation from before PostgreSQL. If you still have such a `gateway.db`, move it with the source of v0.10.1 first.
+
 ## [0.10.1] - 2026-12-30
 
 **Before you update**

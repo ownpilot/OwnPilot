@@ -6,7 +6,6 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Hono } from 'hono';
 
 // Mocks — must be defined before vi.mock() factories
-const mockExistsSync = vi.fn();
 const mockReaddir = vi.fn(async () => [] as string[]);
 const mockStat = vi.fn(async () => ({ size: 1024, mtime: new Date('2026-01-01') }));
 
@@ -25,15 +24,6 @@ const mockGetDatabaseConfig = vi.fn();
 vi.mock('../../db/adapters/types.js', () => ({
   getDatabaseConfig: () => mockGetDatabaseConfig(),
 }));
-
-vi.mock('../../paths/index.js', () => ({
-  getDatabasePath: vi.fn(() => '/tmp/ownpilot.db'),
-}));
-
-vi.mock('fs', async (importOriginal) => {
-  const actual = await importOriginal<Record<string, unknown>>();
-  return { ...actual, existsSync: (...args: unknown[]) => mockExistsSync(...args) };
-});
 
 vi.mock('fs/promises', () => ({
   readdir: (...args: unknown[]) => mockReaddir(...(args as [])),
@@ -92,7 +82,6 @@ describe('Operation Routes', () => {
     mockIsConnected.mockReturnValue(true);
     mockQueryOne.mockResolvedValue({ size: '8 MB', count: '42', raw_size: '8388608' });
     mockQuery.mockResolvedValue([]);
-    mockExistsSync.mockReturnValue(false);
     mockReaddir.mockResolvedValue([]);
     mockStat.mockResolvedValue({ size: 1024, mtime: new Date('2026-01-01') });
     mockGetBackupDir.mockReturnValue('/tmp/backups');
@@ -144,25 +133,6 @@ describe('Operation Routes', () => {
       const json = await res.json();
       expect(json.data.connected).toBe(false);
       expect(json.data.stats).toBeNull();
-    });
-
-    it('returns legacyData: null when SQLite file does not exist', async () => {
-      mockExistsSync.mockReturnValue(false);
-
-      const res = await app.request('/db/status');
-      const json = await res.json();
-      expect(json.data.legacyData).toBeNull();
-    });
-
-    it('returns legacyData object when legacy SQLite file exists', async () => {
-      mockExistsSync.mockReturnValue(true);
-
-      const res = await app.request('/db/status');
-      const json = await res.json();
-      expect(json.data.legacyData).toMatchObject({
-        path: '/tmp/ownpilot.db',
-        migratable: true,
-      });
     });
 
     it('lists backup files from the backup directory', async () => {

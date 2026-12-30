@@ -8,7 +8,6 @@
  */
 
 import { Hono } from 'hono';
-import { existsSync } from 'fs';
 import { readdir, stat } from 'fs/promises';
 import { join } from 'path';
 import { z } from 'zod';
@@ -16,7 +15,6 @@ import { apiResponse, apiError, ERROR_CODES, getErrorMessage } from '../helpers.
 import { getDatabaseConfig } from '../../db/adapters/types.js';
 import { getAdapter } from '../../db/adapters/index.js';
 import type { DatabaseAdapter } from '../../db/adapters/types.js';
-import { getDatabasePath } from '../../paths/index.js';
 import { operationStatus, setOperationStatus, getBackupDir } from './shared.js';
 import { validateBody } from '../../middleware/validation.js';
 
@@ -56,10 +54,6 @@ operationRoutes.get('/status', async (c) => {
     // Adapter not initialized
   }
 
-  // Check if legacy SQLite data exists (for migration)
-  const sqlitePath = getDatabasePath();
-  const hasLegacyData = existsSync(sqlitePath);
-
   // List available backups
   const backupDir = getBackupDir();
   let backups: { name: string; size: number; created: string }[] = [];
@@ -91,12 +85,6 @@ operationRoutes.get('/status', async (c) => {
     database: config.postgresDatabase,
     stats,
     backups,
-    legacyData: hasLegacyData
-      ? {
-          path: sqlitePath,
-          migratable: true,
-        }
-      : null,
     operation: operationStatus,
   });
 });
