@@ -149,18 +149,18 @@ describe('readIcs', () => {
     const clock = vi.spyOn(Date, 'now').mockImplementation(() => (now += 1500));
     try {
       const again = (uid: string) => weekly.replace('weekly@', `${uid}@`);
-      const { events, complete } = readIcs(
+      const { events, unread } = readIcs(
         calendar(again('a'), again('b'), again('c'), trip),
         FROM,
         TO
       );
-      expect(complete).toBe(false);
+      expect(unread).toEqual(['c@google.com']);
       const uids = new Set(events.map((e) => e.key.split('@')[0]));
       expect([...uids]).toEqual(['a', 'b', 'trip']);
     } finally {
       clock.mockRestore();
     }
-    expect(readIcs(calendar(weekly, trip), FROM, TO).complete).toBe(true);
+    expect(readIcs(calendar(weekly, trip), FROM, TO).unread).toEqual([]);
   });
 
   it('makes one line without hidden characters of a title', () => {

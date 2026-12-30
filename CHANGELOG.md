@@ -31,7 +31,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Tools in channels are remembered.** What a tool returned in a Telegram, Discord or other channel chat, or in an answer without streaming, was not stored with the answer. After a restart the assistant knew what it had said, but not what it had found. It is stored now, the chat history shows it, and the audit log and the request log count the tools that ran instead of always saying 0. Tools that a command-line provider runs by itself are still only stored for the web chat.
 - **Pages on a phone.** Headers, filters and tabs wrap or scroll instead of leaving the screen, and a long name or address no longer makes a page wider than the phone. The chat history, workspaces and custom data show the list or the opened entry, with a way back; channels show the two below each other, and the log list keeps its height.
-
+- **The files of a skill can be opened and changed again.** The editor came from another server, which the security rules of the page forbid, so it only said "Loading...". It is a plain text field now, and nothing is loaded from outside.
+- **An event that you delete in a connected calendar goes here as well.** One event that could not be read, for example because it repeats every hour, was enough to keep every deleted event, with its reminder. Now only the copies of that one event stay.
+- The event monitor shows events again when you leave it and come back at once.
+- The text that you typed into the chat of the side panel is still there after a look at the other tab.
 - `ownpilot config list` and `ownpilot setup` name the PostgreSQL database that they use. They showed the path of an SQLite file that does not exist.
 
 ### Removed

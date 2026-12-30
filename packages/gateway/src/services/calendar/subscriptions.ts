@@ -72,7 +72,7 @@ function readAddress(value: unknown): string {
 
 interface Calendar {
   events: IcsEvent[];
-  complete: boolean;
+  unread: string[];
   from: Date;
 }
 
@@ -105,14 +105,13 @@ async function load(address: string, now: Date): Promise<Calendar> {
 
 async function store(
   entry: ConfigEntry,
-  { from, events, complete }: Calendar,
+  { from, events, unread }: Calendar,
   now: Date
 ): Promise<boolean> {
   const source = sourceOf(entry.id);
   const changes = await new CalendarRepository(LOCAL_OWNER_ID).replaceSubscribed(
     source,
-    // What could not be read is not gone.
-    complete ? from : undefined,
+    from,
     events.map(({ key, ...event }) => ({
       ...event,
       // The same id at every sync, so that a reminder is not sent again.
@@ -120,14 +119,15 @@ async function store(
       externalId: key,
       category: entry.label,
       reminderMinutes: reminderOf(entry),
-    }))
+    })),
+    unread
   );
   await setState(entry.id, {
     at: now.getTime(),
     events: events.length,
-    error: complete
-      ? undefined
-      : 'Some events could not be read. The calendar may have too many repeating events. Some entries may be missing or old.',
+    error: unread.length
+      ? `${unread.length} of the events could not be read, for example because they repeat too often. They are missing here or may be old.`
+      : undefined,
   });
   return changes > 0;
 }

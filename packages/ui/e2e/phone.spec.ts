@@ -1,10 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { ALL_NAV_ITEMS } from '../src/constants/nav-items';
 
-// The tabs of the coding agent settings do not fit yet.
-const PATHS = [...new Set(ALL_NAV_ITEMS.map((item) => item.to))].filter(
-  (path) => path !== '/settings/coding-agents'
-);
+const PATHS = [...new Set([...ALL_NAV_ITEMS.map((item) => item.to), '/event-monitor'])];
 
 /** What somebody with a phone could not see or reach on this page. */
 async function layoutProblems(page: Page): Promise<string[]> {
@@ -89,6 +86,48 @@ test.describe('every page of the menu fits a phone', () => {
       expect(await layoutProblems(page)).toEqual([]);
     });
   }
+});
+
+test('the files of a skill can be read and changed on a phone', async ({ page }) => {
+  const file = 'references/a-rather-long-name-of-a-file-with-many-words-in-it.md';
+  const files = '**/api/v1/extensions/a-skill/files';
+  await page.route('**/api/v1/extensions/a-skill', (route) =>
+    route.fulfill({ json: { success: true, data: { package: { name: 'A skill' } } } })
+  );
+  await page.route(files, (route) =>
+    route.fulfill({
+      json: {
+        success: true,
+        data: {
+          skillDir: '/s',
+          manifestFile: file,
+          tree: [{ path: file, name: file, type: 'file' }],
+        },
+      },
+    })
+  );
+  let saved: unknown;
+  await page.route(`${files}/**`, (route) => {
+    if (route.request().method() === 'PUT') saved = route.request().postDataJSON();
+    return route.fulfill({ json: { success: true, data: { path: file, content: '# Title' } } });
+  });
+
+  await page.goto('/skills/a-skill/edit');
+  const entry = page.getByRole('button', { name: file });
+  await expect(entry).toBeVisible();
+  expect(await layoutProblems(page)).toEqual([]);
+
+  await entry.click();
+  await page.getByRole('textbox', { name: /^Text of/ }).fill('# Other');
+  expect(await layoutProblems(page)).toEqual([]);
+  await page.getByTitle('Show preview').click();
+  await expect(page.getByRole('heading', { name: 'Other' })).toBeVisible();
+  expect(await layoutProblems(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect.poll(() => saved).toEqual({ content: '# Other' });
+
+  await page.getByTitle('Show the files').click();
+  await expect(entry).toBeVisible();
 });
 
 test.describe('long names and addresses fit a phone', () => {

@@ -135,6 +135,27 @@ describe('EventMonitorPage', () => {
     expect(sent('event:subscribe').sort()).toEqual(['**', 'agent.*']);
   });
 
+  it('subscribes although the page before it was just released', async () => {
+    container = render(<EventMonitorPage />);
+    await emit('event:unsubscribed', { pattern: '**' });
+    await advance(600);
+    expect(sent('event:subscribe')).toEqual(['**']);
+  });
+
+  it('does not ask again for a pattern that was removed', async () => {
+    await mountMonitor();
+    await emit('event:subscribed', { pattern: '**', success: true });
+    await click(container.querySelector('[aria-label="Unsubscribe from **"]'));
+    await emit('event:unsubscribed', { pattern: '**' });
+    gw.send.mockClear();
+    gw.status = 'disconnected';
+    await click(button('Pause'));
+    gw.status = 'connected';
+    await click(button('Resume'));
+    await advance(600);
+    expect(sent('event:subscribe')).toEqual([]);
+  });
+
   it('releases its server-side subscriptions on unmount', async () => {
     await mountMonitor();
     await emit('event:subscribed', { pattern: '**', success: true });
@@ -143,6 +164,19 @@ describe('EventMonitorPage', () => {
     gw.send.mockClear();
     cleanup();
     expect(sent('event:unsubscribe').sort()).toEqual(['**', 'agent.*']);
+  });
+
+  it('shows the opened event in place of the stream on a phone, with a way back', async () => {
+    await mountMonitor();
+    await emit('event:message', message('agent.started'));
+    const stream = () =>
+      container.querySelector('input[placeholder^="Filter"]')!.closest('.md\\:flex')!;
+    expect(stream().classList.contains('hidden')).toBe(false);
+    await click([...container.querySelectorAll('button')].find((b) => hasText(b, 'agent.started')));
+    expect(hasText(container, 'Event Detail')).toBe(true);
+    expect(stream().classList.contains('hidden')).toBe(true);
+    await click(container.querySelector('[aria-label="Close the event"]'));
+    expect(stream().classList.contains('hidden')).toBe(false);
   });
 
   it('keeps the evt/s figure live once the event buffer is full', async () => {

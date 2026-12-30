@@ -50,9 +50,6 @@ vi.mock('../../utils/download.js', () => ({ download: h.download }));
 vi.mock('../../ws/server.js', () => ({ wsGateway: { broadcast: h.broadcast } }));
 vi.mock('../log.js', () => ({ getLog: () => ({ warn: h.warn, info: vi.fn() }) }));
 
-vi.mock('./ics.js', { spy: true });
-
-import * as reader from './ics.js';
 import { listSubscriptions, subscribe, syncCalendars, unsubscribe } from './subscriptions.js';
 
 const SECRET = 'https://calendar.google.com/calendar/ical/me/private-abc123/basic.ics';
@@ -161,30 +158,25 @@ describe('calendar subscriptions', () => {
     expect(listSubscriptions()[0]!.error).toBeUndefined();
   });
 
-  it('keeps stored rows when a recurrence is skipped and resumes cleanup on a full read', async () => {
+  it('names the events it could not read, so that only their copies stay', async () => {
     h.entries = [entry('c1')];
     const series = 'UID:series\r\nDTSTART:20261230T100000Z\r\nRRULE:FREQ=HOURLY;COUNT=3';
     answer(
       ics().replace('END:VCALENDAR', `BEGIN:VEVENT\r\n${series}\r\nEND:VEVENT\r\nEND:VCALENDAR`)
     );
     await syncCalendars({ now: NOW });
-    expect(h.replace).toHaveBeenCalledWith('ical:c1', undefined, [
-      expect.objectContaining({ title: 'Dentist' }),
-    ]);
-    expect(listSubscriptions()[0]!.error).toBeTruthy();
+    expect(h.replace).toHaveBeenCalledWith(
+      'ical:c1',
+      expect.any(Date),
+      [expect.objectContaining({ title: 'Dentist' })],
+      ['series']
+    );
+    expect(listSubscriptions()[0]!.error).toContain('1 of the events could not be read');
 
     answer(ics());
     await syncCalendars({ now: later(20) });
-    expect(h.replace).toHaveBeenLastCalledWith('ical:c1', expect.any(Date), expect.any(Array));
+    expect(h.replace).toHaveBeenLastCalledWith('ical:c1', expect.any(Date), expect.any(Array), []);
     expect(listSubscriptions()[0]!.error).toBeUndefined();
-  });
-
-  it('removes nothing, and says so, when not all could be read', async () => {
-    h.entries = [entry('c1')];
-    vi.mocked(reader.readIcs).mockReturnValueOnce({ events: [], complete: false });
-    await syncCalendars({ now: NOW });
-    expect(h.replace).toHaveBeenCalledWith('ical:c1', undefined, []);
-    expect(listSubscriptions()[0]!.error).toContain('too many repeating events');
   });
 
   it('reads a calendar every 15 minutes, also when the gateway starts often', async () => {

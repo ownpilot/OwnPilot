@@ -1,6 +1,5 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router';
-import Editor from '@monaco-editor/react';
 import { useToast } from '../../components/ToastProvider';
 import { extensionsApi, type FileEntry, type FileTreeResult } from '../../api/endpoints/extensions';
 import { silentCatch } from '../../utils/ignore-error';
@@ -106,7 +105,7 @@ function NewFileDialog({
           if (e.key === 'Escape') onCancel();
         }}
         placeholder="path/to/file.md"
-        className="flex-1 text-xs px-2 py-1 bg-bg-tertiary dark:bg-dark-bg-tertiary border border-border dark:border-dark-border rounded text-text-primary dark:text-dark-text-primary focus:outline-none focus:ring-1 focus:ring-primary/50"
+        className="flex-1 min-w-0 text-xs px-2 py-1 bg-bg-tertiary dark:bg-dark-bg-tertiary border border-border dark:border-dark-border rounded text-text-primary dark:text-dark-text-primary focus:outline-none focus:ring-1 focus:ring-primary/50"
       />
       <button
         onClick={() => path.trim() && onConfirm(path.trim())}
@@ -119,25 +118,6 @@ function NewFileDialog({
       </button>
     </div>
   );
-}
-
-/* ---------- Language map ---------- */
-function getMonacoLang(path: string): string {
-  const ext = path.split('.').pop()?.toLowerCase() ?? '';
-  const map: Record<string, string> = {
-    md: 'markdown',
-    js: 'javascript',
-    ts: 'typescript',
-    json: 'json',
-    yaml: 'yaml',
-    yml: 'yaml',
-    py: 'python',
-    sh: 'shell',
-    html: 'html',
-    css: 'css',
-    txt: 'plaintext',
-  };
-  return map[ext] ?? 'plaintext';
 }
 
 /* ---------- Main page ---------- */
@@ -155,7 +135,6 @@ export function SkillEditorPage() {
   const [showPreview, setShowPreview] = useState(false);
   const [showNewFile, setShowNewFile] = useState(false);
   const [extensionName, setExtensionName] = useState('');
-  const editorRef = useRef<unknown>(null);
 
   const isDirty = fileContent !== originalContent;
 
@@ -186,14 +165,23 @@ export function SkillEditorPage() {
     loadTree();
   }, [loadTree]);
 
+  const mayDiscard = useCallback(
+    () => !isDirty || window.confirm('You have unsaved changes. Discard them?'),
+    [isDirty]
+  );
+
+  const closeFile = () => {
+    if (!mayDiscard()) return;
+    setSelectedFile(null);
+    setFileContent('');
+    setOriginalContent('');
+  };
+
   /* Open a file */
   const openFile = useCallback(
     async (path: string) => {
       if (!id) return;
-      if (isDirty && selectedFile) {
-        const ok = window.confirm('You have unsaved changes. Discard them?');
-        if (!ok) return;
-      }
+      if (!mayDiscard()) return;
       try {
         const result = await extensionsApi.readFile(id, path);
         setSelectedFile(path);
@@ -203,7 +191,7 @@ export function SkillEditorPage() {
         toast.error(err instanceof Error ? err.message : 'Failed to read file');
       }
     },
-    [id, isDirty, selectedFile, toast]
+    [id, mayDiscard, toast]
   );
 
   /* Save current file */
@@ -268,24 +256,26 @@ export function SkillEditorPage() {
   }, [isDirty, selectedFile, saveFile]);
 
   const isMarkdown = selectedFile?.endsWith('.md') ?? false;
+  const preview = showPreview && isMarkdown;
 
   return (
     <div className="flex flex-col h-full">
       {/* Header */}
-      <header className="flex items-center justify-between px-4 py-2.5 border-b border-border dark:border-dark-border bg-bg-secondary dark:bg-dark-bg-secondary">
-        <div className="flex items-center gap-3">
+      <header className="flex items-center justify-between gap-3 px-4 py-2.5 border-b border-border dark:border-dark-border bg-bg-secondary dark:bg-dark-bg-secondary">
+        <div className="flex items-center gap-3 min-w-0">
           <button
-            onClick={() => navigate('/skills')}
+            onClick={() => mayDiscard() && navigate('/skills')}
+            aria-label="Back to the skills"
             className="p-1.5 rounded-lg hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary transition-colors"
           >
             <ArrowLeft className="w-4 h-4 text-text-secondary dark:text-dark-text-secondary" />
           </button>
-          <div>
-            <h2 className="text-sm font-semibold text-text-primary dark:text-dark-text-primary">
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold truncate text-text-primary dark:text-dark-text-primary">
               {extensionName || 'Skill Editor'}
             </h2>
             {selectedFile && (
-              <p className="text-[11px] text-text-muted dark:text-dark-text-muted">
+              <p className="text-[11px] break-all text-text-muted dark:text-dark-text-muted">
                 {selectedFile}
                 {isDirty && <span className="text-amber-500 ml-1">(unsaved)</span>}
               </p>
@@ -293,7 +283,16 @@ export function SkillEditorPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 shrink-0">
+          {selectedFile && (
+            <button
+              onClick={closeFile}
+              className="md:hidden p-1.5 rounded-lg hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary text-text-secondary dark:text-dark-text-secondary transition-colors"
+              title="Show the files"
+            >
+              <Folder className="w-4 h-4" />
+            </button>
+          )}
           {selectedFile && isMarkdown && (
             <button
               onClick={() => setShowPreview((p) => !p)}
@@ -332,7 +331,9 @@ export function SkillEditorPage() {
       {/* Body */}
       <div className="flex flex-1 min-h-0">
         {/* Sidebar — file tree */}
-        <div className="w-56 shrink-0 border-r border-border dark:border-dark-border bg-bg-secondary dark:bg-dark-bg-secondary flex flex-col">
+        <div
+          className={`w-full md:flex md:w-56 shrink-0 md:border-r border-border dark:border-dark-border bg-bg-secondary dark:bg-dark-bg-secondary flex-col ${selectedFile ? 'hidden' : 'flex'}`}
+        >
           <div className="flex items-center justify-between px-3 py-2 border-b border-border dark:border-dark-border">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted dark:text-dark-text-muted">
               Files
@@ -383,59 +384,24 @@ export function SkillEditorPage() {
         </div>
 
         {/* Editor area */}
-        <div className="flex-1 min-w-0 flex">
+        <div className={`flex-1 min-w-0 md:flex ${selectedFile ? 'flex' : 'hidden'}`}>
           {selectedFile ? (
-            showPreview && isMarkdown ? (
-              /* Split: editor + preview */
-              <div className="flex flex-1 min-w-0">
-                <div className="flex-1 min-w-0">
-                  <Editor
-                    height="100%"
-                    language={getMonacoLang(selectedFile)}
-                    value={fileContent}
-                    onChange={(v) => setFileContent(v ?? '')}
-                    onMount={(editor) => {
-                      editorRef.current = editor;
-                    }}
-                    theme="vs-dark"
-                    options={{
-                      minimap: { enabled: false },
-                      fontSize: 13,
-                      lineNumbers: 'on',
-                      wordWrap: 'on',
-                      scrollBeyondLastLine: false,
-                      automaticLayout: true,
-                      tabSize: 2,
-                    }}
-                  />
-                </div>
-                <div className="w-px bg-border dark:bg-dark-border" />
-                <div className="flex-1 min-w-0 overflow-y-auto p-4">
+            <>
+              <textarea
+                value={fileContent}
+                onChange={(e) => setFileContent(e.target.value)}
+                aria-label={`Text of ${selectedFile}`}
+                spellCheck={false}
+                className={`flex-1 min-w-0 resize-none p-4 font-mono text-[13px] leading-relaxed bg-bg-primary dark:bg-dark-bg-primary text-text-primary dark:text-dark-text-primary focus:outline-none ${
+                  preview ? 'hidden md:block' : ''
+                }`}
+              />
+              {preview && (
+                <div className="flex-1 min-w-0 overflow-y-auto p-4 md:border-l border-border dark:border-dark-border">
                   <MarkdownContent content={fileContent} />
                 </div>
-              </div>
-            ) : (
-              /* Editor only */
-              <Editor
-                height="100%"
-                language={getMonacoLang(selectedFile)}
-                value={fileContent}
-                onChange={(v) => setFileContent(v ?? '')}
-                onMount={(editor) => {
-                  editorRef.current = editor;
-                }}
-                theme="vs-dark"
-                options={{
-                  minimap: { enabled: false },
-                  fontSize: 13,
-                  lineNumbers: 'on',
-                  wordWrap: 'on',
-                  scrollBeyondLastLine: false,
-                  automaticLayout: true,
-                  tabSize: 2,
-                }}
-              />
-            )
+              )}
+            </>
           ) : (
             /* No file selected */
             <div className="flex-1 flex items-center justify-center">

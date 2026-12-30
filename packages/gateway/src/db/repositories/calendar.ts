@@ -305,13 +305,14 @@ export class CalendarRepository extends BaseRepository {
 
   /**
    * Makes the copy of a subscribed calendar equal to `events`. What is older than
-   * `from` stays, because the events do not reach further back. Without `from`, nothing is
-   * removed. Returns how many rows changed.
+   * `from` stays, because the events do not reach further back, and so do the rows of the
+   * UIDs in `unread`, which are there but could not be read. Returns how many rows changed.
    */
   async replaceSubscribed(
     source: string,
-    from: Date | undefined,
-    events: SubscribedEvent[]
+    from: Date,
+    events: SubscribedEvent[],
+    unread: string[] = []
   ): Promise<number> {
     return this.transaction(async () => {
       const written = await this.execute(
@@ -334,11 +335,13 @@ export class CalendarRepository extends BaseRepository {
              EXCLUDED.reminder_minutes, EXCLUDED.category)`,
         [this.userId, source, JSON.stringify(events)]
       );
-      if (!from) return written.changes;
+      // The key of one time of a repeating event is its UID, a slash and that time.
       const removed = await this.execute(
         `DELETE FROM calendar_events
-         WHERE user_id = $1 AND external_source = $2 AND start_time >= $3 AND NOT (id = ANY($4::text[]))`,
-        [this.userId, source, toLocalWallClock(from), events.map(({ id }) => id)]
+         WHERE user_id = $1 AND external_source = $2 AND start_time >= $3 AND NOT (id = ANY($4::text[]))
+           AND NOT (external_id = ANY($5::text[]))
+           AND NOT (regexp_replace(external_id, '/[^/]*$', '') = ANY($5::text[]))`,
+        [this.userId, source, toLocalWallClock(from), events.map(({ id }) => id), unread]
       );
       return written.changes + removed.changes;
     });

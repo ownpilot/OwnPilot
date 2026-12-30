@@ -200,12 +200,6 @@ export default defineConfig(({ mode }) => {
               if (normalizedId.includes('/@xterm/')) {
                 return 'vendor-xterm';
               }
-              if (
-                normalizedId.includes('/@monaco-editor/') ||
-                normalizedId.includes('/monaco-editor/')
-              ) {
-                return 'vendor-monaco';
-              }
               if (normalizedId.includes('/recharts/') || normalizedId.includes('/d3-')) {
                 return 'vendor-charts';
               }

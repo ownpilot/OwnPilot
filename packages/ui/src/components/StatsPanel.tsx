@@ -375,12 +375,11 @@ function CompactProviderSelector() {
   );
 }
 
-function CompactChat() {
+function CompactChat({ input, setInput }: { input: string; setInput: (input: string) => void }) {
   const { messages, isStreaming, streamingContent, sendMessage, setContext, cancelStream } =
     useSidebarChat();
   const { context } = usePageContext();
   const { config } = usePageCopilotContext();
-  const [input, setInput] = useState('');
   const scrollRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -404,6 +403,9 @@ function CompactChat() {
     ta.style.height = `${Math.min(ta.scrollHeight, 80)}px`;
   }, []);
 
+  // Text that was typed before the tab was changed may have more than one line.
+  useEffect(adjustTextarea, [adjustTextarea]);
+
   const handleSend = useCallback(() => {
     const trimmed = input.trim();
     if (!trimmed || isStreaming) return;
@@ -412,7 +414,7 @@ function CompactChat() {
       textareaRef.current.style.height = 'auto';
     }
     sendMessage(trimmed);
-  }, [input, isStreaming, sendMessage]);
+  }, [input, setInput, isStreaming, sendMessage]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -570,6 +572,8 @@ export function StatsPanel({ isCollapsed, onToggle }: StatsPanelProps) {
   const [providerCount, setProviderCount] = useState(0);
   const [modelCount, setModelCount] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
+  // Kept here, because the chat is gone while the other tab is open or the panel is closed.
+  const [chatInput, setChatInput] = useState('');
   const [activeTab, setActiveTab] = useState<PanelTab>(() => {
     const saved = localStorage.getItem(STORAGE_KEYS.STATS_PANEL_TAB);
     return saved === 'chat' ? 'chat' : 'stats';
@@ -870,7 +874,7 @@ export function StatsPanel({ isCollapsed, onToggle }: StatsPanelProps) {
             )}
           </>
         ) : (
-          <CompactChat />
+          <CompactChat input={chatInput} setInput={setChatInput} />
         )}
       </div>
 

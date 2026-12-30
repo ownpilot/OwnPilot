@@ -89,7 +89,7 @@ export function EventMonitorPage() {
 
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
-  const eventsEndRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const eventIdCounter = useRef(0);
   // Patterns this page wants forwarded to its WS session. Server-side
   // subscriptions live as long as the (shared, app-wide) socket session, so the
@@ -135,7 +135,7 @@ export function EventMonitorPage() {
         }
       ),
       subscribe<{ pattern: string }>('event:unsubscribed', (payload) => {
-        wantedPatternsRef.current.delete(payload.pattern);
+        // Not a reason to want it no more: it may answer the page that was here before.
         setSubscriptions((prev) => prev.filter((s) => s.pattern !== payload.pattern));
       }),
       subscribe<{ type: string }>('event:publish:ack', (payload) => {
@@ -213,9 +213,9 @@ export function EventMonitorPage() {
 
   // Auto-scroll
   useEffect(() => {
-    if (autoScroll && eventsEndRef.current) {
-      eventsEndRef.current.scrollIntoView({ behavior: 'smooth' });
-    }
+    // Only the list: on a phone the page scrolls as well, and has to stay where it is.
+    const list = listRef.current;
+    if (autoScroll && list) list.scrollTop = list.scrollHeight;
   }, [events.length, autoScroll]);
 
   // Handlers
@@ -315,7 +315,7 @@ export function EventMonitorPage() {
       {/* Monitor Tab */}
       <>
         {/* Stats Bar */}
-        <div className="flex items-center gap-4 px-6 py-2 border-b border-border dark:border-dark-border bg-bg-secondary dark:bg-dark-bg-secondary text-xs shrink-0">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 sm:px-6 py-2 border-b border-border dark:border-dark-border bg-bg-secondary dark:bg-dark-bg-secondary text-xs shrink-0">
           <span className="flex items-center gap-1.5 text-text-muted dark:text-dark-text-muted">
             <Activity className="w-3 h-3" />
             {eventsPerSec.toFixed(1)} evt/s
@@ -345,7 +345,7 @@ export function EventMonitorPage() {
 
         {/* Publish Panel (collapsible) */}
         {showPublish && (
-          <div className="px-6 py-3 border-b border-border dark:border-dark-border bg-bg-tertiary dark:bg-dark-bg-tertiary shrink-0 animate-fade-in-up">
+          <div className="px-4 sm:px-6 py-3 border-b border-border dark:border-dark-border bg-bg-tertiary dark:bg-dark-bg-tertiary shrink-0 animate-fade-in-up">
             <div className="flex items-center gap-2 mb-2">
               <Send className="w-4 h-4 text-primary" />
               <span className="text-sm font-medium text-text-primary dark:text-dark-text-primary">
@@ -355,20 +355,20 @@ export function EventMonitorPage() {
                 (external.* or client.* only)
               </span>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-col sm:flex-row gap-2">
               <input
                 type="text"
                 value={publishType}
                 onChange={(e) => setPublishType(e.target.value)}
                 placeholder="external.my-event"
-                className="flex-1 px-3 py-1.5 text-sm bg-bg-primary dark:bg-dark-bg-primary border border-border dark:border-dark-border rounded-lg text-text-primary dark:text-dark-text-primary placeholder:text-text-muted"
+                className="sm:flex-1 min-w-0 px-3 py-1.5 text-sm bg-bg-primary dark:bg-dark-bg-primary border border-border dark:border-dark-border rounded-lg text-text-primary dark:text-dark-text-primary placeholder:text-text-muted"
               />
               <input
                 type="text"
                 value={publishData}
                 onChange={(e) => setPublishData(e.target.value)}
                 placeholder='{"key": "value"}'
-                className="flex-[2] px-3 py-1.5 text-sm bg-bg-primary dark:bg-dark-bg-primary border border-border dark:border-dark-border rounded-lg font-mono text-text-primary dark:text-dark-text-primary placeholder:text-text-muted"
+                className="sm:flex-[2] min-w-0 px-3 py-1.5 text-sm bg-bg-primary dark:bg-dark-bg-primary border border-border dark:border-dark-border rounded-lg font-mono text-text-primary dark:text-dark-text-primary placeholder:text-text-muted"
               />
               <button
                 onClick={handlePublish}
@@ -381,9 +381,11 @@ export function EventMonitorPage() {
         )}
 
         {/* Main Content */}
-        <div className="flex flex-1 min-h-0">
+        <div className="flex flex-1 flex-col min-h-0 overflow-y-auto md:flex-row md:overflow-hidden">
           {/* Sidebar: Subscriptions */}
-          <div className="w-64 border-r border-border dark:border-dark-border flex flex-col shrink-0">
+          <div
+            className={`md:flex md:w-64 border-b md:border-b-0 md:border-r border-border dark:border-dark-border flex-col shrink-0 ${selectedEvent ? 'hidden' : 'flex'}`}
+          >
             <div className="px-4 py-3 border-b border-border dark:border-dark-border">
               <span className="text-xs font-semibold uppercase text-text-muted dark:text-dark-text-muted tracking-wider">
                 Subscriptions
@@ -399,7 +401,7 @@ export function EventMonitorPage() {
                   onChange={(e) => setNewPattern(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && handleAddPattern()}
                   placeholder="agent.*"
-                  className="flex-1 px-2 py-1 text-xs bg-bg-primary dark:bg-dark-bg-primary border border-border dark:border-dark-border rounded text-text-primary dark:text-dark-text-primary placeholder:text-text-muted"
+                  className="flex-1 min-w-0 px-2 py-1 text-xs bg-bg-primary dark:bg-dark-bg-primary border border-border dark:border-dark-border rounded text-text-primary dark:text-dark-text-primary placeholder:text-text-muted"
                 />
                 <button
                   onClick={handleAddPattern}
@@ -411,9 +413,9 @@ export function EventMonitorPage() {
             </div>
 
             {/* Subscription list */}
-            <div className="flex-1 overflow-y-auto">
+            <div className="max-h-24 overflow-y-auto md:max-h-none md:flex-1">
               {subscriptions.length === 0 ? (
-                <div className="px-4 py-6 text-center text-xs text-text-muted dark:text-dark-text-muted">
+                <div className="px-4 py-3 md:py-6 text-center text-xs text-text-muted dark:text-dark-text-muted">
                   No subscriptions yet
                 </div>
               ) : (
@@ -427,7 +429,8 @@ export function EventMonitorPage() {
                     </span>
                     <button
                       onClick={() => handleRemovePattern(sub.pattern)}
-                      className="opacity-0 group-hover:opacity-100 p-0.5 hover:bg-error/10 rounded transition-all"
+                      aria-label={`Unsubscribe from ${sub.pattern}`}
+                      className="md:opacity-0 md:group-hover:opacity-100 focus:opacity-100 p-0.5 hover:bg-error/10 rounded transition-all"
                     >
                       <X className="w-3 h-3 text-error" />
                     </button>
@@ -461,7 +464,9 @@ export function EventMonitorPage() {
           </div>
 
           {/* Event Stream */}
-          <div className="flex-1 flex flex-col min-w-0">
+          <div
+            className={`md:flex flex-1 flex-col min-w-0 min-h-80 shrink-0 md:min-h-0 md:shrink ${selectedEvent ? 'hidden' : 'flex'}`}
+          >
             {/* Filter */}
             <div className="px-4 py-2 border-b border-border dark:border-dark-border shrink-0">
               <div className="relative">
@@ -477,7 +482,7 @@ export function EventMonitorPage() {
             </div>
 
             {/* Event List */}
-            <div className="flex-1 overflow-y-auto font-mono text-xs">
+            <div ref={listRef} className="flex-1 overflow-y-auto font-mono text-xs">
               {filteredEvents.length === 0 ? (
                 <div className="flex flex-col items-center justify-center h-full text-text-muted dark:text-dark-text-muted">
                   <MonitorCheck className="w-8 h-8 mb-2 opacity-30" />
@@ -498,7 +503,6 @@ export function EventMonitorPage() {
                       }
                     />
                   ))}
-                  <div ref={eventsEndRef} />
                 </div>
               )}
             </div>
@@ -506,13 +510,14 @@ export function EventMonitorPage() {
 
           {/* Detail Panel */}
           {selectedEvent && (
-            <div className="w-80 border-l border-border dark:border-dark-border flex flex-col shrink-0">
+            <div className="md:w-80 md:border-l border-border dark:border-dark-border flex flex-col shrink-0">
               <div className="flex items-center justify-between px-4 py-3 border-b border-border dark:border-dark-border">
                 <span className="text-xs font-semibold uppercase text-text-muted dark:text-dark-text-muted tracking-wider">
                   Event Detail
                 </span>
                 <button
                   onClick={() => setSelectedEvent(null)}
+                  aria-label="Close the event"
                   className="p-0.5 hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary rounded"
                 >
                   <X className="w-3.5 h-3.5 text-text-muted" />
@@ -586,7 +591,7 @@ function EventRow({
         {category}
       </span>
       <span className="text-text-primary dark:text-dark-text-primary truncate">{event.type}</span>
-      <span className="text-text-muted dark:text-dark-text-muted truncate ml-auto text-[10px]">
+      <span className="text-text-muted dark:text-dark-text-muted hidden sm:inline truncate ml-auto text-[10px]">
         {event.source}
       </span>
     </button>
@@ -600,7 +605,7 @@ function DetailField({ label, value, mono }: { label: string; value: string; mon
         {label}
       </span>
       <span
-        className={`text-xs text-text-primary dark:text-dark-text-primary ${mono ? 'font-mono' : ''}`}
+        className={`text-xs break-all text-text-primary dark:text-dark-text-primary ${mono ? 'font-mono' : ''}`}
       >
         {value}
       </span>
