@@ -527,6 +527,13 @@ describe('calculateStatisticsExecutor', () => {
     expect(data.mode).toHaveLength(2);
   });
 
+  it('returns no mode when every distinct value repeats equally often', async () => {
+    expect(parse(await calculateStatisticsExecutor({ numbers: '[1,1,2,2,3,3]' })).mode).toBe(
+      'no mode'
+    );
+    expect(parse(await calculateStatisticsExecutor({ numbers: '[5,5]' })).mode).toEqual([5]);
+  });
+
   it('should return "no mode" when all values have same frequency', async () => {
     const result = await calculateStatisticsExecutor({ numbers: '[1,2,3]' });
     expect(parse(result).mode).toBe('no mode');
@@ -630,6 +637,20 @@ describe('calculateStatisticsExecutor', () => {
   });
 
   // --- Large datasets ---
+
+  it.each(['12kg,3x', 'Infinity', '[1e999]'])(
+    'rejects a dataset with no finite numeric tokens: %s',
+    async (numbers) => {
+      expect((await calculateStatisticsExecutor({ numbers })).isError).toBe(true);
+    }
+  );
+
+  it('counts large sets without spreading every frequency into a function call', async () => {
+    const numbers = JSON.stringify(Array.from({ length: 250_000 }, (_, i) => i));
+    const result = await calculateStatisticsExecutor({ numbers });
+    expect(result.isError).not.toBe(true);
+    expect(parse(result)).toMatchObject({ count: 250_000, median: 124999.5, mode: 'no mode' });
+  });
 
   it('should handle a large dataset', async () => {
     const nums = Array.from({ length: 100 }, (_, i) => i + 1);

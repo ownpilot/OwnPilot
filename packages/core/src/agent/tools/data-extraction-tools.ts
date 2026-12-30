@@ -237,8 +237,9 @@ function splitCsvRows(content: string, delimiter: string): string[][] {
     quoted = false;
   };
   const endRow = (): void => {
+    const lastCellQuoted = quoted;
     endCell();
-    if (row.length > 1 || row[0] !== '') rows.push(row);
+    if (lastCellQuoted || row.length > 1 || row[0] !== '') rows.push(row);
     row = [];
   };
 

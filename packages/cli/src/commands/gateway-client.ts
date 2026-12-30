@@ -80,7 +80,7 @@ export async function apiFetch<T>(path: string, options?: RequestInit): Promise<
   });
 
   if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    const body = ((await res.json().catch(() => null)) ?? {}) as Record<string, unknown>;
     // Gateway returns { error: { code, message } } or { error: "string" }
     const errField = body.error;
     const msg =

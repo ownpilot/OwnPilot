@@ -49,8 +49,12 @@ export const countTextExecutor: ToolExecutor = async (args): Promise<ToolExecuti
   try {
     const text = args.text as string;
 
-    const chars = text.length;
-    const charsNoSpaces = text.replace(/\s/g, '').length;
+    let chars = 0;
+    let charsNoSpaces = 0;
+    for (const character of text) {
+      chars++;
+      if (!/\s/.test(character)) charsNoSpaces++;
+    }
     const words = text
       .trim()
       .split(/\s+/)
@@ -203,6 +207,11 @@ export const transformTextTool: ToolDefinition = {
   },
 };
 
+// Keep the length limit in UTF-16 units without leaving half a character.
+function prefix(text: string, limit: number): string {
+  return text.slice(0, limit).replace(/[\uD800-\uDBFF]$/, '');
+}
+
 export const transformTextExecutor: ToolExecutor = async (args): Promise<ToolExecutionResult> => {
   try {
     const text = args.text as string;
@@ -286,9 +295,9 @@ export const transformTextExecutor: ToolExecutor = async (args): Promise<ToolExe
           result = text;
         } else if (suffix.length >= maxLength) {
           // No room for any text plus the suffix: slice(0, <=0) would KEEP most of the text.
-          result = suffix.slice(0, maxLength);
+          result = prefix(suffix, maxLength);
         } else {
-          result = text.slice(0, maxLength - suffix.length) + suffix;
+          result = prefix(text, maxLength - suffix.length) + suffix;
         }
         break;
       default:
@@ -301,7 +310,7 @@ export const transformTextExecutor: ToolExecutor = async (args): Promise<ToolExe
     return {
       content: JSON.stringify({
         operation,
-        input: text.substring(0, 50) + (text.length > 50 ? '...' : ''),
+        input: prefix(text, 50) + (text.length > 50 ? '...' : ''),
         output: result,
         inputLength: text.length,
         outputLength: result.length,
@@ -358,7 +367,7 @@ export const compareTextExecutor: ToolExecutor = async (args): Promise<ToolExecu
         case 'words':
           return text.split(/\s+/);
         case 'chars':
-          return text.split('');
+          return [...text];
         default:
           return text.split('\n');
       }
@@ -367,18 +376,25 @@ export const compareTextExecutor: ToolExecutor = async (args): Promise<ToolExecu
     const units1 = split(text1);
     const units2 = split(text2);
 
-    // Simple LCS-based diff
-    const set1 = new Set(units1);
-    const set2 = new Set(units2);
-
-    const added = units2.filter((u) => !set1.has(u));
-    const removed = units1.filter((u) => !set2.has(u));
-    const common = units1.filter((u) => set2.has(u));
+    // Match each occurrence once, keeping the source order of unmatched units.
+    const unmatched = (source: string[], other: string[]) => {
+      const remaining = new Map<string, number>();
+      for (const unit of other) remaining.set(unit, (remaining.get(unit) ?? 0) + 1);
+      return source.filter((unit) => {
+        const count = remaining.get(unit) ?? 0;
+        if (!count) return true;
+        remaining.set(unit, count - 1);
+        return false;
+      });
+    };
+    const added = unmatched(units2, units1);
+    const removed = unmatched(units1, units2);
+    const commonCount = units1.length - removed.length;
 
     const identical = text1 === text2;
     const similarity = identical
       ? 100
-      : (common.length / Math.max(units1.length, units2.length)) * 100;
+      : (commonCount / Math.max(units1.length, units2.length)) * 100;
 
     return {
       content: JSON.stringify({
@@ -391,7 +407,7 @@ export const compareTextExecutor: ToolExecutor = async (args): Promise<ToolExecu
         removed: removed.slice(0, 20),
         addedCount: added.length,
         removedCount: removed.length,
-        commonCount: common.length,
+        commonCount,
       }),
     };
   } catch (error) {

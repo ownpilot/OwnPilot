@@ -4,6 +4,20 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
+describe('apiFetch', () => {
+  it('preserves HTTP status for a null error body', async () => {
+    const { apiFetch } = await import('./gateway-client.js');
+    const request = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response('null', { status: 503 }));
+    try {
+      await expect(apiFetch('/test')).rejects.toThrow('HTTP 503');
+    } finally {
+      request.mockRestore();
+    }
+  });
+});
+
 describe('gatewayHeaders', () => {
   const savedEnv = { ...process.env };
   let warnSpy: ReturnType<typeof vi.spyOn>;

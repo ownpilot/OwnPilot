@@ -125,7 +125,9 @@ async function store(
   await setState(entry.id, {
     at: now.getTime(),
     events: events.length,
-    error: complete ? undefined : 'It has too many repeating events. Some may be missing or old.',
+    error: complete
+      ? undefined
+      : 'Some events could not be read. The calendar may have too many repeating events. Some entries may be missing or old.',
   });
   return changes > 0;
 }
@@ -196,23 +198,30 @@ export function listSubscriptions(): CalendarSubscription[] {
   }));
 }
 
+const pendingSubscriptions = new Set<string>();
+
 /** Reads the calendar first: an address that does not work is not kept. */
 export async function subscribe(
   input: { url: string; name: string; reminderMinutes?: number },
   now = new Date()
 ): Promise<CalendarSubscription> {
   const url = readAddress(input.url);
-  if (activeEntries().some(({ data }) => data.url === url)) {
+  if (pendingSubscriptions.has(url) || activeEntries().some(({ data }) => data.url === url)) {
     throw new SubscriptionError('This calendar is there already.');
   }
-  const calendar = await load(url, now);
-  const entry = await configServicesRepo.createEntry(CALENDAR_SERVICE, {
-    label: input.name,
-    data: { url, reminder_minutes: input.reminderMinutes },
-  });
-  await store(entry, calendar, now);
-  tellPages();
-  return listSubscriptions().find(({ id }) => id === entry.id)!;
+  pendingSubscriptions.add(url);
+  try {
+    const calendar = await load(url, now);
+    const entry = await configServicesRepo.createEntry(CALENDAR_SERVICE, {
+      label: input.name,
+      data: { url, reminder_minutes: input.reminderMinutes },
+    });
+    await store(entry, calendar, now);
+    tellPages();
+    return listSubscriptions().find(({ id }) => id === entry.id)!;
+  } finally {
+    pendingSubscriptions.delete(url);
+  }
 }
 
 /** Forgets the address and takes the copied events out. False when there is no such calendar. */

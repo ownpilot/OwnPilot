@@ -12,6 +12,13 @@ function parse(result: { content: string }) {
 }
 
 describe('countTextExecutor', () => {
+  it('counts supplementary Unicode characters once', async () => {
+    expect(parse(await countTextExecutor({ text: '😀 a' }))).toMatchObject({
+      characters: 3,
+      charactersNoSpaces: 2,
+    });
+  });
+
   it('should count basic text statistics', async () => {
     const result = await countTextExecutor({ text: 'Hello world. This is a test.' });
     const data = parse(result);
@@ -318,6 +325,21 @@ describe('transformTextExecutor', () => {
     expect(data.output.endsWith('...')).toBe(true);
   });
 
+  it.each([
+    [2, '!'],
+    [1, '😀'],
+  ] as const)('keeps truncate output well formed at limit %i', async (maxLength, suffix) => {
+    const { output } = parse(
+      await transformTextExecutor({
+        text: '😀abc',
+        operation: 'truncate',
+        options: { maxLength, suffix },
+      })
+    );
+    expect(output.length).toBeLessThanOrEqual(maxLength);
+    expect([...output].some((c) => c.length === 1 && /[\ud800-\udfff]/u.test(c))).toBe(false);
+  });
+
   it('should truncate with custom options', async () => {
     const text = 'Hello World this is a long sentence that needs truncation';
     const result = await transformTextExecutor({
@@ -340,6 +362,31 @@ describe('transformTextExecutor', () => {
 });
 
 describe('compareTextExecutor', () => {
+  it('matches each occurrence only once in either direction', async () => {
+    const compare = async (text1: string, text2: string) =>
+      parse(await compareTextExecutor({ text1, text2, mode: 'words' }));
+    expect(await compare('one one', 'one')).toMatchObject({
+      similarity: 50,
+      commonCount: 1,
+      removed: ['one'],
+    });
+    expect(await compare('one', 'one one')).toMatchObject({
+      similarity: 50,
+      commonCount: 1,
+      added: ['one'],
+    });
+  });
+
+  it('compares characters without splitting surrogate pairs', async () => {
+    expect(
+      parse(await compareTextExecutor({ text1: '😀', text2: '😁', mode: 'chars' }))
+    ).toMatchObject({
+      removed: ['😀'],
+      added: ['😁'],
+      similarity: 0,
+    });
+  });
+
   it('should detect identical texts', async () => {
     const result = await compareTextExecutor({ text1: 'hello world', text2: 'hello world' });
     const data = parse(result);

@@ -444,7 +444,7 @@ export const calculateStatisticsExecutor: ToolExecutor = async (
       // Try JSON array first
       const parsed = JSON.parse(numbersInput);
       if (Array.isArray(parsed)) {
-        numbers = parsed.filter((x): x is number => typeof x === 'number');
+        numbers = parsed.filter((x): x is number => Number.isFinite(x));
       } else {
         throw new Error('Not an array');
       }
@@ -452,8 +452,10 @@ export const calculateStatisticsExecutor: ToolExecutor = async (
       // Try comma-separated
       numbers = numbersInput
         .split(',')
-        .map((s) => parseFloat(s.trim()))
-        .filter((n) => !isNaN(n));
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .map(Number)
+        .filter(Number.isFinite);
     }
 
     if (numbers.length === 0) {
@@ -471,11 +473,16 @@ export const calculateStatisticsExecutor: ToolExecutor = async (
 
     // Mode
     const freq = new Map<number, number>();
+    let maxFreq = 0;
     for (const num of numbers) {
-      freq.set(num, (freq.get(num) || 0) + 1);
+      const count = (freq.get(num) ?? 0) + 1;
+      freq.set(num, count);
+      maxFreq = Math.max(maxFreq, count);
     }
-    const maxFreq = Math.max(...freq.values());
-    const modes = [...freq.entries()].filter(([_, f]) => f === maxFreq).map(([v]) => v);
+    const modes: number[] = [];
+    for (const [value, count] of freq) {
+      if (count === maxFreq) modes.push(value);
+    }
 
     // Variance and Std Dev
     const variance = numbers.reduce((acc, val) => acc + Math.pow(val - mean, 2), 0) / n;
@@ -500,7 +507,7 @@ export const calculateStatisticsExecutor: ToolExecutor = async (
       sum: Number(sum.toFixed(4)),
       mean: Number(mean.toFixed(4)),
       median: Number(median.toFixed(4)),
-      mode: modes.length === n ? 'no mode' : modes,
+      mode: modes.length === freq.size && (freq.size > 1 || n === 1) ? 'no mode' : modes,
       variance: Number(variance.toFixed(4)),
       standardDeviation: Number(stdDev.toFixed(4)),
       min,

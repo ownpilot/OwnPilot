@@ -358,7 +358,9 @@ export const formatJsonExecutor: ToolExecutor = async (args): Promise<ToolExecut
 };
 
 function getJsonPath(obj: unknown, path: string): unknown {
-  const parts = path.replace(/\[(\d+)\]/g, '.$1').split('.');
+  const parts = path
+    .replace(/\[(\d+)\]/g, (_, index: string, offset: number) => (offset ? '.' : '') + index)
+    .split('.');
   let current: unknown = obj;
   for (const part of parts) {
     if (current === null || current === undefined) return undefined;
@@ -444,18 +446,21 @@ export const parseCsvExecutor: ToolExecutor = async (args): Promise<ToolExecutio
     let record: string[] = [];
     let current = '';
     let inQuotes = false;
+    let quoted = false;
     const endField = (): void => {
       record.push(trimValues ? current.trim() : current);
       current = '';
     };
     const endRecord = (): void => {
       endField();
-      if (record.length > 1 || record[0]!.trim() !== '') rows.push(record);
+      if (quoted || record.length > 1 || record[0]!.trim() !== '') rows.push(record);
       record = [];
+      quoted = false;
     };
     for (let i = 0; i < csv.length; i++) {
       const char = csv[i];
       if (char === '"') {
+        quoted = true;
         if (inQuotes && csv[i + 1] === '"') {
           current += '"';
           i++;
@@ -464,8 +469,9 @@ export const parseCsvExecutor: ToolExecutor = async (args): Promise<ToolExecutio
         }
       } else if (inQuotes) {
         current += char;
-      } else if (char === delimiter) {
+      } else if (csv.startsWith(delimiter, i)) {
         endField();
+        i += delimiter.length - 1;
       } else if (char === '\r' && csv[i + 1] === '\n') {
         // CRLF: the "\n" ends the record
       } else if (char === '\n') {
@@ -474,7 +480,7 @@ export const parseCsvExecutor: ToolExecutor = async (args): Promise<ToolExecutio
         current += char;
       }
     }
-    if (current !== '' || record.length > 0) endRecord();
+    if (quoted || current !== '' || record.length > 0) endRecord();
 
     if (rows.length === 0) {
       return { content: JSON.stringify({ error: 'Empty CSV' }), isError: true };
@@ -568,7 +574,9 @@ export const generateCsvExecutor: ToolExecutor = async (args): Promise<ToolExecu
       // Nested objects/arrays would print as "[object Object]" / "a,b" through String().
       const str = typeof val === 'object' && val !== null ? JSON.stringify(val) : String(val ?? '');
       if (
-        str.includes(delimiter) ||
+        (delimiter.length === 1
+          ? str.includes(delimiter)
+          : (str + delimiter).indexOf(delimiter) < str.length) ||
         str.includes('"') ||
         str.includes('\n') ||
         str.includes('\r')
@@ -579,6 +587,11 @@ export const generateCsvExecutor: ToolExecutor = async (args): Promise<ToolExecu
     };
 
     const lines: string[] = [];
+    const writeRow = (values: unknown[]) => {
+      const line = values.map(escapeValue).join(delimiter);
+      // An unquoted empty line is ignored by CSV readers.
+      lines.push(values.length === 1 && !line.trim() ? '"' + line + '"' : line);
+    };
 
     // Check if array of objects
     if (typeof data[0] === 'object' && data[0] !== null && !Array.isArray(data[0])) {
@@ -596,20 +609,20 @@ export const generateCsvExecutor: ToolExecutor = async (args): Promise<ToolExecu
         }
       }
       if (includeHeader) {
-        lines.push(headers.map(escapeValue).join(delimiter));
+        writeRow(headers);
       }
       for (const row of data) {
         const obj = row as Record<string, unknown>;
-        lines.push(headers.map((h) => escapeValue(obj[h])).join(delimiter));
+        writeRow(headers.map((h) => obj[h]));
       }
     } else if (Array.isArray(data[0])) {
       // Array of arrays
       for (const row of data) {
-        lines.push((row as unknown[]).map(escapeValue).join(delimiter));
+        writeRow(row as unknown[]);
       }
     } else {
       // Array of primitives
-      lines.push(data.map(escapeValue).join(delimiter));
+      writeRow(data);
     }
 
     return {

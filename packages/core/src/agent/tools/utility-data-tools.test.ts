@@ -443,6 +443,12 @@ describe('formatJsonExecutor', () => {
 
   // --- get_path ---
   describe('get_path', () => {
+    it('indexes arrays at the root and preserves falsy values', async () => {
+      const json = '[[{"id":false}]]';
+      const result = await formatJsonExecutor({ json, operation: 'get_path', path: '[0][0].id' });
+      expect(parse(result).result).toBe('false');
+    });
+
     it('should get a nested value by dot path', async () => {
       const json = '{"user":{"name":"Alice","age":30}}';
       const result = await formatJsonExecutor({ json, operation: 'get_path', path: 'user.name' });
@@ -612,6 +618,22 @@ describe('formatJsonExecutor', () => {
 // =============================================================================
 
 describe('parseCsvExecutor', () => {
+  it('preserves one-column empty records while ignoring unquoted blank lines', async () => {
+    const rows = [{ x: '' }, { x: 'ok' }, { x: '' }];
+    const { csv } = parse(await generateCsvExecutor({ data: JSON.stringify(rows) }));
+    expect(parse(await parseCsvExecutor({ csv })).data).toEqual(rows);
+    expect(parse(await parseCsvExecutor({ csv: 'x\n""\n\nok\n""' })).data).toEqual(rows);
+  });
+
+  it.each(['||', '💠'])('round trips the full separator %s outside quotes', async (delimiter) => {
+    const rows = [
+      ['a', 'b'],
+      [`x${delimiter}y`, 'z'],
+    ];
+    const { csv } = parse(await generateCsvExecutor({ data: JSON.stringify(rows), delimiter }));
+    expect(parse(await parseCsvExecutor({ csv, delimiter, hasHeader: false })).data).toEqual(rows);
+  });
+
   it('should parse basic CSV with headers', async () => {
     const csv = 'name,age\nAlice,30\nBob,25';
     const result = await parseCsvExecutor({ csv });

@@ -54,8 +54,8 @@ function isDeclined(event: VEvent, owner: string): boolean {
 }
 
 /**
- * Throws when the text is not a whole calendar. `complete` is false when there was
- * no time for all repeating events: one that is missing then is not gone.
+ * Throws when the text is not a whole calendar. If expansion fails or runs out
+ * of time, the result is incomplete and missing events must be kept.
  */
 export function readIcs(
   body: string,
@@ -87,6 +87,7 @@ export function readIcs(
       if (instances.length > MAX_REPEATS) throw new Error('Repeats too often');
     } catch (error) {
       // Anybody can send an invitation: a strange one must not stop the calendar.
+      complete = false;
       log.warn('Left out an event', { error: getErrorMessage(error) });
       continue;
     } finally {

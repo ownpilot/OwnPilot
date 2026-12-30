@@ -387,6 +387,13 @@ describe('validateCronExpression', () => {
     }
   });
 
+  it('validates every cron list element and its entire step', () => {
+    for (const field of ['1-60,0', '*/5,60', '*/2.5', '2x', '1-2-3', '1/2/3', '59,5-1']) {
+      expect(validateCronExpression(`${field} * * * *`).valid, field).toBe(false);
+    }
+    expect(validateCronExpression('0,1-59/2 * * * *').valid).toBe(true);
+  });
+
   it('still accepts valid step suffixes in every form (boundary)', () => {
     expect(validateCronExpression('5-10/2 * * * *').valid).toBe(true);
     expect(validateCronExpression('5/15 * * * *').valid).toBe(true);

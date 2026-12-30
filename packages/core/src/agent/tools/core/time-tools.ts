@@ -141,8 +141,15 @@ export const TIME_EXECUTORS: Record<string, ToolExecutor> = {
           });
           break;
         case 'relative': {
-          const diff = date.getTime() - now.getTime();
-          const days = Math.round(diff / (24 * 60 * 60 * 1000));
+          // Compare calendar dates even when a local day spans 23 or 25 hours.
+          const calendar = new Intl.DateTimeFormat('en-US', { timeZone: timezone });
+          const dayNumber = (instant: Date) => {
+            const parts = calendar.formatToParts(instant);
+            const part = (type: 'year' | 'month' | 'day') =>
+              Number(parts.find((p) => p.type === type)?.value);
+            return Date.UTC(part('year'), part('month') - 1, part('day')) / 86_400_000;
+          };
+          const days = dayNumber(date) - dayNumber(now);
           if (days === 0) result = 'Today';
           else if (days === 1) result = 'Tomorrow';
           else if (days === -1) result = 'Yesterday';

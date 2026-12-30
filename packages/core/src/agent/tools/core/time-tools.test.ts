@@ -93,6 +93,15 @@ describe('format_date', () => {
     const result = await exec('format_date', { date: '2026-01-15', format: 'long' });
     expect(result.content).toContain('January');
   });
+  it('uses the target calendar day across midnight for relative dates', async () => {
+    vi.useFakeTimers().setSystemTime(new Date('2026-01-15T23:55:00Z'));
+    const args = { date: '2026-01-16T00:05:00Z', format: 'relative' };
+    expect((await exec('format_date', args)).content).toBe('Tomorrow');
+    expect((await exec('format_date', { ...args, timezone: 'America/New_York' })).content).toBe(
+      'Today'
+    );
+  });
+
   it('formats as relative - today', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-01-15T12:00:00Z'));

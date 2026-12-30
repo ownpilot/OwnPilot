@@ -117,6 +117,21 @@ describe('calendar subscriptions', () => {
     expect(h.entries).toHaveLength(1);
   });
 
+  it('refuses the same address while the first subscription is downloading', async () => {
+    const gate = Promise.withResolvers<{ data: Buffer }>();
+    h.download.mockReturnValueOnce(gate.promise);
+    const first = subscribe({ url: 'webcal://example.com/a.ics', name: 'A' }, NOW);
+    try {
+      await expect(subscribe({ url: 'https://example.com/a.ics', name: 'B' }, NOW)).rejects.toThrow(
+        'already'
+      );
+    } finally {
+      gate.resolve({ data: Buffer.from(ics()) });
+      await first;
+    }
+    expect(h.entries).toHaveLength(1);
+  });
+
   it('does not keep an address that gives no calendar', async () => {
     answer('<html>Sign in</html>');
     await expect(subscribe({ url: SECRET, name: 'Google' })).rejects.toThrow('Secret address');
@@ -143,6 +158,24 @@ describe('calendar subscriptions', () => {
 
     answer(ics());
     await syncCalendars({ now: later(60) });
+    expect(listSubscriptions()[0]!.error).toBeUndefined();
+  });
+
+  it('keeps stored rows when a recurrence is skipped and resumes cleanup on a full read', async () => {
+    h.entries = [entry('c1')];
+    const series = 'UID:series\r\nDTSTART:20261230T100000Z\r\nRRULE:FREQ=HOURLY;COUNT=3';
+    answer(
+      ics().replace('END:VCALENDAR', `BEGIN:VEVENT\r\n${series}\r\nEND:VEVENT\r\nEND:VCALENDAR`)
+    );
+    await syncCalendars({ now: NOW });
+    expect(h.replace).toHaveBeenCalledWith('ical:c1', undefined, [
+      expect.objectContaining({ title: 'Dentist' }),
+    ]);
+    expect(listSubscriptions()[0]!.error).toBeTruthy();
+
+    answer(ics());
+    await syncCalendars({ now: later(20) });
+    expect(h.replace).toHaveBeenLastCalledWith('ical:c1', expect.any(Date), expect.any(Array));
     expect(listSubscriptions()[0]!.error).toBeUndefined();
   });
 

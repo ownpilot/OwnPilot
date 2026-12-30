@@ -257,52 +257,23 @@ function validateCronField(
     return allowLastDay ? null : '"L" is only supported in the day-of-month field';
   }
 
-  // Step: */n
-  if (value.startsWith('*/')) {
-    const step = parseInt(value.slice(2), 10);
-    if (isNaN(step) || step <= 0) return `step value must be a positive integer`;
-    return null;
-  }
-
-  // Step suffixes in any other form (n-m/s, n/s, or list elements like
-  // "1-5/2,10") follow the same rule as */n. Without this check a malformed
-  // step either defers rejection to the full next-fire scan with a
-  // misleading "no matching time" error, or — inside a list — is silently
-  // dropped by the matcher's per-element evaluation, removing those days or
-  // hours from the schedule while validation still says "valid".
+  // Validate the same list elements the matcher consumes, including both range ends.
   for (const element of value.split(',')) {
-    const slashIndex = element.indexOf('/');
-    if (slashIndex === -1) continue;
-    const step = parseInt(element.slice(slashIndex + 1), 10);
-    if (isNaN(step) || step <= 0) return `step value must be a positive integer`;
-  }
+    const [base, step, extra] = element.split('/');
+    if (step !== undefined) {
+      if (extra !== undefined || !/^\d+$/.test(step) || Number(step) <= 0) {
+        return 'step value must be a positive integer';
+      }
+      if (base === '*') continue;
+    }
 
-  // Range: n-m
-  if (value.includes('-') && !value.includes(',')) {
-    const [startStr, endStr] = value.split('-');
-    const start = parseInt(startStr!, 10);
-    const end = parseInt(endStr!, 10);
-    if (isNaN(start) || isNaN(end)) return `range values must be integers`;
+    if (!base || !/^\d+(-\d+)?$/.test(base)) return `"${element}" is not a valid integer or range`;
+    const [first, last] = base.split('-');
+    const start = Number(first);
+    const end = last === undefined ? start : Number(last);
     if (start < min || start > max) return `${start} is out of range ${min}-${max}`;
     if (end < min || end > max) return `${end} is out of range ${min}-${max}`;
     if (start > end) return `range start (${start}) must be <= end (${end})`;
-    return null;
   }
-
-  // List: n,m,...
-  if (value.includes(',')) {
-    const parts = value.split(',');
-    for (const part of parts) {
-      const num = parseInt(part.trim(), 10);
-      if (isNaN(num)) return `"${part}" is not a valid integer`;
-      if (num < min || num > max) return `${num} is out of range ${min}-${max}`;
-    }
-    return null;
-  }
-
-  // Exact value
-  const num = parseInt(value, 10);
-  if (isNaN(num)) return `"${value}" is not a valid integer`;
-  if (num < min || num > max) return `${num} is out of range ${min}-${max}`;
   return null;
 }
