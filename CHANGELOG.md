@@ -27,6 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-30
+
 **Before you update**
 
 - With Docker, set `TZ` in `.env` to your time zone, for example `TZ=Europe/Istanbul`, and take the new `docker-compose.yml`. Without it, reminders and schedules go by UTC.
@@ -55,6 +57,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Sign in with ChatGPT** and use the models of your plan instead of an API key, under **API Keys → OAuth Sign-in**. It needs a current Codex CLI on the computer of the gateway, which keeps the login in `~/.ownpilot/chatgpt`. The Docker image does not have the Codex CLI. Speech, images and embeddings still need an API key.
+- The context bar shows how much of the input came from the prompt cache of the provider, for the whole conversation and with every tool round. “Cache unknown” means that the provider does not report it.
 - **A claw can run at set times**: open it, go to **Schedules** and choose a time. Each one is a trigger that you also find on the Triggers page. When you delete the claw, its schedules go with it.
 - **A claw can have a budget for a day and for a month**, beside the one for its whole life. A repeating claw waits until the next day; a single run is not started.
 - **Your Google Calendar is in OwnPilot.** On the Calendar page, choose **Connect Google** and enter the secret iCal address of the calendar. Its events are read every 15 minutes, with a reminder if you want one, and the assistant and the briefing know them. Pulse sees only when there is one, because anybody can send an invitation. Calendars of Outlook, Apple and others with an iCal address work as well. They are only read: change an event where it comes from.
@@ -115,6 +119,13 @@ These did what claws, workflows and triggers do as well:
 - A tool group that is off is off for all of its tools. About 60 tools were in no group, so for example `git_stash` stayed available with the developer tools off. Turn a group on under Settings → Tool Groups if you miss a tool.
 - A tool that you have blocked stays blocked also when it is a command line tool with a policy of its own.
 - The Enter key no longer approves in the approval window: it could belong to a message that you were typing.
+- **Workflows**: a loop that is tried again goes on where it failed, and does not repeat the steps that worked. Cancelling or a timeout also stops a loop, a sub-workflow and the pause before another try. A step that a condition and a switch both leave out is skipped. `data` is the output of the step before, also after a restart, and “first completed” takes the one that was first. A failed message to the browser or a failed read no longer turns a finished run into a failed one, and a step that is delivered twice runs once.
+- A sub-workflow with an approval fails before it asks. Nobody could continue it afterwards.
+- A long conversation stays within the context window. The oldest turn was kept whole even when it did not fit, and an agent with its own output limit could leave no room for the history.
+- The tokens of Gemini answers are counted when they arrive after the last part of the text, and an answer that ends in several parts counts once.
+- The same calendar cannot be connected twice by a double click. When an event of a calendar cannot be read, the copied events stay and the page says so.
+- A schedule with a wrong part in a list or a range, for example `1-99,5`, is refused. It was saved, and ran at other times or never.
+- Smaller errors in the tools: CSV files with empty quoted fields or a separator of several characters, “tomorrow” when the clocks change, the most frequent value of a list, comparing texts with repeated words, and emoji that were counted or cut as two characters.
 
 ## [0.10.0] - 2026-12-27
 
