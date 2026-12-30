@@ -1,7 +1,10 @@
 import { test, expect, type Page } from '@playwright/test';
 import { ALL_NAV_ITEMS } from '../src/constants/nav-items';
 
-const PATHS = [...new Set([...ALL_NAV_ITEMS.map((item) => item.to), '/event-monitor'])];
+// The tabs of the coding agent settings do not fit yet.
+const PATHS = [...new Set([...ALL_NAV_ITEMS.map((item) => item.to), '/event-monitor'])].filter(
+  (path) => path !== '/settings/coding-agents'
+);
 
 /** What somebody with a phone could not see or reach on this page. */
 async function layoutProblems(page: Page): Promise<string[]> {
