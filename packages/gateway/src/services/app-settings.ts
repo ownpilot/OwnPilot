@@ -266,7 +266,11 @@ export async function getDefaultProvider(): Promise<string | null> {
 
   const configured = await getConfiguredProviderIds();
   const disabled = configured.size > 0 ? await getDisabledProviderIds() : new Set();
-  return [...configured].find((id) => !disabled.has(id)) ?? null;
+  const remote = [...configured].find((id) => !disabled.has(id));
+  if (remote) return remote;
+
+  // Somebody with local models only does not have to mark one as the default.
+  return (await localProvidersRepo.listProviders()).find((p) => p.isEnabled)?.id ?? null;
 }
 
 /**
@@ -301,9 +305,11 @@ export async function getDefaultModel(provider?: string): Promise<string | null>
   if (!actualProvider) return null;
 
   const defaultModel = getDefaultModelForProvider(actualProvider);
-  // A provider without a catalog entry (e.g. a local provider) keeps the
-  // legacy global-model fallback rather than resolving to nothing.
-  return defaultModel?.id ?? savedModel ?? null;
+  if (defaultModel) return defaultModel.id;
+
+  // The catalog does not know a local provider: it has the models that were found on it.
+  const local = await localProvidersRepo.listModels(undefined, actualProvider);
+  return local.find((m) => m.isEnabled)?.modelId ?? savedModel ?? null;
 }
 
 /** The provider the saved global default model belongs to. */

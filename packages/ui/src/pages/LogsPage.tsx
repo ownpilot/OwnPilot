@@ -14,6 +14,7 @@ import {
   getStatusColor,
   getTypeColor,
 } from './logs/formatters';
+import { providerName } from '../utils/provider-name';
 
 type FilterType = 'all' | 'chat' | 'completion' | 'embedding' | 'tool' | 'agent' | 'other';
 type ErrorFilter = 'all' | 'errors' | 'success';
@@ -395,7 +396,7 @@ export function LogsPage() {
                         </span>
                         {log.provider && (
                           <span className="text-xs text-gray-500 dark:text-gray-400">
-                            {log.provider}
+                            {providerName(log.provider)}
                           </span>
                         )}
                         {log.model && (

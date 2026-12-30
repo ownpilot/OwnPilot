@@ -28,6 +28,7 @@ import {
   Legend,
   ResponsiveContainer,
 } from 'recharts';
+import { providerName } from '../utils/provider-name';
 
 type Period = 'day' | 'week' | 'month' | 'year';
 const BUDGET_PERIODS = ['daily', 'weekly', 'monthly'] as const;
@@ -386,7 +387,7 @@ export function CostsPage() {
                           data={breakdown.byProvider
                             .filter((p) => p.cost > 0)
                             .map((p) => ({
-                              name: p.provider,
+                              name: providerName(p.provider),
                               value: Math.round(p.cost * 100) / 100,
                             }))}
                           cx="50%"
@@ -450,7 +451,7 @@ export function CostsPage() {
                             }}
                           />
                           <span className="text-text-muted dark:text-dark-text-muted capitalize truncate">
-                            {p.provider}
+                            {providerName(p.provider)}
                           </span>
                           <span className="ml-auto font-medium text-text-primary dark:text-dark-text-primary whitespace-nowrap">
                             {p.costFormatted}
@@ -482,7 +483,7 @@ export function CostsPage() {
                       </div>
                       <div>
                         <div className="font-medium text-text-primary dark:text-dark-text-primary capitalize">
-                          {provider.provider}
+                          {providerName(provider.provider)}
                         </div>
                         <div className="text-sm text-text-muted">
                           {formatNumber(provider.requests)} requests

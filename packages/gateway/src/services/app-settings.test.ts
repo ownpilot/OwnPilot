@@ -36,6 +36,8 @@ vi.mock('../db/repositories/index.js', () => ({
     getProvider: vi.fn(),
     getDefault: vi.fn(),
     getProviderSync: vi.fn(),
+    listProviders: vi.fn(async () => []),
+    listModels: vi.fn(async () => []),
   },
 }));
 
@@ -319,6 +321,15 @@ describe('getDefaultModel (provider-aware)', () => {
     expect(await getDefaultModel('custom-local-provider-xyz')).toBe('gpt-4o');
   });
 
+  it('takes the first enabled model that was found on a local provider', async () => {
+    vi.mocked(localProvidersRepo.listModels).mockResolvedValueOnce([
+      { modelId: 'embedder', isEnabled: false },
+      { modelId: 'llama3.2:latest', isEnabled: true },
+    ] as never);
+    expect(await getDefaultModel('my-ollama')).toBe('llama3.2:latest');
+    expect(localProvidersRepo.listModels).toHaveBeenCalledWith(undefined, 'my-ollama');
+  });
+
   it('does not lend a disabled saved local provider model to the fallback provider', async () => {
     store.set('default_ai_provider', 'ollama');
     store.set('default_ai_model', 'llama3.2:latest');
@@ -345,5 +356,18 @@ describe('getDefaultProvider without a saved choice', () => {
 
     const { getDefaultProvider } = await import('./app-settings.js');
     expect(await getDefaultProvider()).toBe('groq');
+  });
+
+  it('takes a local provider when there is nothing else, also without a mark as default', async () => {
+    mockGet.mockReset().mockResolvedValue(null);
+    mockGetByPrefix.mockReset().mockResolvedValue([]);
+    vi.mocked(localProvidersRepo.getDefault).mockResolvedValue(null);
+    vi.mocked(localProvidersRepo.listProviders).mockResolvedValueOnce([
+      { id: 'off', isEnabled: false },
+      { id: 'my-ollama', isEnabled: true },
+    ] as never);
+
+    const { getDefaultProvider } = await import('./app-settings.js');
+    expect(await getDefaultProvider()).toBe('my-ollama');
   });
 });

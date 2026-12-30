@@ -35,6 +35,7 @@ import { MarkdownContent } from '../components/MarkdownContent';
 import { TraceDisplay } from '../components/TraceDisplay';
 import type { MessageAttachment, TraceInfo } from '../types';
 import { stripChatInternalTags, stripHiddenBlocks } from '../utils/chat-content';
+import { providerName } from '../utils/provider-name';
 
 function formatAttachmentSize(size: number | undefined): string | null {
   if (!size || size <= 0) return null;
@@ -708,7 +709,7 @@ export function ChatHistoryPage() {
 
                           {conv.model && (
                             <div className="text-[10px] text-text-muted dark:text-dark-text-muted mt-1 truncate">
-                              {conv.provider}/{conv.model}
+                              {conv.provider && providerName(conv.provider)}/{conv.model}
                             </div>
                           )}
                         </div>
@@ -797,7 +798,8 @@ export function ChatHistoryPage() {
                       )}
                       {selectedConv.model && (
                         <span>
-                          {selectedConv.provider}/{selectedConv.model}
+                          {selectedConv.provider && providerName(selectedConv.provider)}/
+                          {selectedConv.model}
                         </span>
                       )}
                       <span>{selectedConv.messageCount} messages</span>

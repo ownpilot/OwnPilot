@@ -134,6 +134,20 @@ describe('ChatHistoryPage', () => {
     expect(hasText(container, 'Bob chat')).toBe(true);
   });
 
+  it('shows the name of a local provider, not its id', async () => {
+    localStorage.setItem('ownpilot-provider-names', '{"c453d8e9":"My Ollama"}');
+    mockListHistory.mockResolvedValue({
+      conversations: [{ ...convA, provider: 'c453d8e9', model: 'llama' }],
+      total: 1,
+      limit: 100,
+      offset: 0,
+    });
+    const container = await mountHistoryTab();
+    localStorage.removeItem('ownpilot-provider-names');
+    expect(container.textContent).toContain('My Ollama/llama');
+    expect(container.textContent).not.toContain('c453d8e9');
+  });
+
   it('renders the empty state', async () => {
     mockListHistory.mockResolvedValue({ conversations: [], total: 0, limit: 100, offset: 0 });
     const container = await mountHistoryTab();

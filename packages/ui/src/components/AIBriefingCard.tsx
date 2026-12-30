@@ -10,7 +10,7 @@ import {
   Target,
   Settings,
 } from './icons';
-import { providersApi, dashboardApi } from '../api';
+import { modelsApi, providersApi, dashboardApi } from '../api';
 import type { AIBriefing } from '../api';
 import type { ProviderInfo } from '../types';
 import { STORAGE_KEYS } from '../constants/storage-keys';
@@ -56,48 +56,28 @@ export function AIBriefingCard() {
   const regenerateOnModelChangeRef = useRef(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  // Fetch available providers and their models (two-step process)
+  // Fetch available providers and their models
   useEffect(() => {
     const fetchProvidersAndModels = async () => {
       try {
-        // Step 1: Get list of all providers
-        const providersData = await providersApi.list();
-
-        if (!providersData?.providers) {
-          return;
-        }
-
-        // Filter to only configured and enabled providers
-        const configuredProviders = (providersData.providers as ProviderInfo[]).filter(
-          (p) => p.isConfigured && p.isEnabled
-        );
-
-        if (configuredProviders.length === 0) {
-          return;
-        }
-
-        // Step 2: Fetch models for each configured provider (in parallel)
-        const modelPromises = configuredProviders.map(async (provider) => {
-          try {
-            const modelsData = await providersApi.models(provider.id);
-            const { models } = modelsData;
-            if (models) {
-              // Take first 5 models per provider for briefing dropdown
-              return models.slice(0, 5).map((model) => ({
-                provider: provider.id,
-                providerName: modelsData.providerName || provider.name,
-                model: model.id,
-                modelName: model.name,
-              }));
-            }
-            return [];
-          } catch {
-            return [];
-          }
-        });
-
-        const modelArrays = await Promise.all(modelPromises);
-        const models: ProviderModel[] = modelArrays.flat();
+        const [{ providers }, { models: all }] = await Promise.all([
+          providersApi.list(),
+          modelsApi.list(),
+        ]);
+        // The first five models of each provider that can be used
+        const models: ProviderModel[] = (providers as ProviderInfo[])
+          .filter((p) => p.isConfigured && p.isEnabled)
+          .flatMap((p) =>
+            all
+              .filter((m) => m.provider === p.id)
+              .slice(0, 5)
+              .map((m) => ({
+                provider: p.id,
+                providerName: p.name,
+                model: m.id,
+                modelName: m.name,
+              }))
+          );
 
         if (models.length > 0) {
           setAvailableModels(models);

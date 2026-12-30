@@ -6,6 +6,7 @@
 
 import { Bot, Play } from './icons';
 import type { Agent } from '../types';
+import { providerName } from '../utils/provider-name';
 
 interface AgentDetailPanelProps {
   agent: Agent;
@@ -54,7 +55,7 @@ export function AgentDetailPanel({ agent, onClose, onChat }: AgentDetailPanelPro
             Model
           </h5>
           <p className="text-text-primary dark:text-dark-text-primary font-mono text-sm">
-            {agent.provider}/{agent.model}
+            {providerName(agent.provider)}/{agent.model}
           </p>
         </div>
 

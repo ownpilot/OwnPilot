@@ -66,6 +66,7 @@ export async function ensureConversationRow(
     if (!existing) {
       await chatRepo.createConversation({
         id: conversationId,
+        title: clawName,
         agentName: `claw-${clawName}`,
         metadata: { clawId, clawName, type: 'claw' },
       });

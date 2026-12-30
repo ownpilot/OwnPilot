@@ -169,6 +169,7 @@ describe('manager-helpers', () => {
       expect(mockCreateConversation).toHaveBeenCalledWith(
         expect.objectContaining({
           id: 'claw-claw-1',
+          title: 'TestClaw',
           agentName: 'claw-TestClaw',
         })
       );

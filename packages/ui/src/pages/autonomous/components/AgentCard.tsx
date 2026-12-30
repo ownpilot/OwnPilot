@@ -3,6 +3,7 @@
 import { useNavigate } from 'react-router';
 import { Eye, Trash2 } from '../../../components/icons';
 import type { UnifiedAgent } from '../types';
+import { providerName } from '../../../utils/provider-name';
 
 interface Props {
   agent: UnifiedAgent;
@@ -49,7 +50,7 @@ export function AgentCard({ agent, onDelete, onView, onChat, onConfigure }: Prop
 
       {agent.model && (
         <p className="mt-2 text-xs text-text-muted dark:text-dark-text-muted">
-          {agent.provider} / {agent.model}
+          {agent.provider && providerName(agent.provider)} / {agent.model}
         </p>
       )}
       {/* Actions */}

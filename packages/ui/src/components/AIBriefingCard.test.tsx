@@ -13,7 +13,8 @@ const { listProviders, listModels, getBriefing, streamBriefing } = vi.hoisted(()
   streamBriefing: vi.fn(),
 }));
 vi.mock('../api', () => ({
-  providersApi: { list: listProviders, models: listModels },
+  providersApi: { list: listProviders },
+  modelsApi: { list: listModels },
   dashboardApi: { briefing: getBriefing, briefingStream: streamBriefing },
 }));
 
@@ -86,10 +87,10 @@ beforeEach(() => {
   localStorage.setItem(STORAGE_KEYS.BRIEFING_MODEL, JSON.stringify(modelA));
   listProviders.mockResolvedValue({ providers: [] });
   listModels.mockResolvedValue({
-    providerName: 'OpenAI',
     models: [
-      { id: modelA.model, name: modelA.modelName },
-      { id: modelB.model, name: modelB.modelName },
+      { id: modelA.model, name: modelA.modelName, provider: 'openai' },
+      { id: 'other', name: 'Of a provider without a key', provider: 'groq' },
+      { id: modelB.model, name: modelB.modelName, provider: 'openai' },
     ],
   });
   getBriefing.mockResolvedValue({ aiBriefing: briefing('Cached briefing') });
@@ -281,8 +282,7 @@ describe('AIBriefingCard request ownership', () => {
     const replacement = deferred<{ aiBriefing: AIBriefing }>();
     listProviders.mockReturnValue(providers.promise);
     listModels.mockResolvedValue({
-      providerName: 'OpenAI',
-      models: [{ id: modelB.model, name: modelB.modelName }],
+      models: [{ id: modelB.model, name: modelB.modelName, provider: 'openai' }],
     });
     getBriefing
       .mockResolvedValueOnce({ aiBriefing: briefing('Original cached response') })

@@ -19,6 +19,7 @@ import {
   type RoutingProcess,
 } from '../api';
 import type { ModelInfo } from '../types';
+import { providerName } from '../utils/provider-name';
 
 const PROCESSES: Array<{
   id: RoutingProcess;
@@ -575,7 +576,7 @@ export function ModelRoutingPage() {
                         Effective:
                       </span>{' '}
                       {state.resolved.provider
-                        ? `${state.resolved.provider} / ${state.resolved.model ?? 'default model'}`
+                        ? `${providerName(state.resolved.provider)} / ${state.resolved.model ?? 'default model'}`
                         : 'No provider configured'}
                       {state.resolved.fallbackProvider && (
                         <>
@@ -761,7 +762,10 @@ export function ModelRoutingPage() {
                             </select>
                           </div>
                           <div className="mb-3 rounded-lg border border-border dark:border-dark-border bg-bg-tertiary dark:bg-dark-bg-tertiary px-3 py-2 text-xs text-text-muted dark:text-dark-text-muted">
-                            Effective: {section.resolved.provider ?? 'No provider configured'}
+                            Effective:{' '}
+                            {section.resolved.provider
+                              ? providerName(section.resolved.provider)
+                              : 'No provider configured'}
                             {section.resolved.model ? ` / ${section.resolved.model}` : ''}
                           </div>
                           <div className="flex justify-end gap-2">

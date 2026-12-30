@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Copy, CheckCircle2, ExternalLink, Terminal } from '../../../components/icons';
 import type { ClawConfig } from '../../../api/endpoints/claws';
 import { timeAgo } from '../utils';
+import { providerName } from '../../../utils/provider-name';
 
 export function ConfigTab({ claw }: { claw: ClawConfig }) {
   const [copied, setCopied] = useState(false);
@@ -24,7 +25,7 @@ export function ConfigTab({ claw }: { claw: ClawConfig }) {
     { label: 'Sandbox', value: claw.sandbox },
     { label: 'Depth', value: claw.depth },
     { label: 'Priority', value: claw.priority ?? 3 },
-    { label: 'Provider', value: claw.provider ?? 'system' },
+    { label: 'Provider', value: claw.provider ? providerName(claw.provider) : 'system' },
     { label: 'Model', value: claw.model ?? 'default' },
     { label: 'Coding Agent', value: claw.codingAgentProvider ?? '-' },
     { label: 'Workspace', value: claw.workspaceId ? `${claw.workspaceId.slice(0, 16)}...` : '-' },

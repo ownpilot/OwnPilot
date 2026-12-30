@@ -21,6 +21,7 @@ import {
   Layers,
 } from '../../../components/icons';
 import { formatDuration, formatCost, timeAgo, labelClass as lbl } from '../utils';
+import { providerName } from '../../../utils/provider-name';
 
 const PRIORITY_LABEL: Record<number, string> = {
   1: 'Highest',
@@ -290,7 +291,7 @@ export function OverviewTab({
         </span>
         {claw.provider ? (
           <span className="px-2 py-0.5 bg-indigo-500/10 text-indigo-600 text-xs rounded-full font-medium">
-            {claw.provider}
+            {providerName(claw.provider)}
             {claw.model ? ` / ${claw.model}` : ''}
           </span>
         ) : (
