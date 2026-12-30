@@ -74,7 +74,7 @@ function layoutProblems(page: Page): Promise<string[]> {
   });
 }
 
-test.use({ viewport: { width: 375, height: 667 }, hasTouch: true });
+test.use({ viewport: { width: 360, height: 640 }, hasTouch: true });
 
 test.describe('every page of the menu fits a phone', () => {
   for (const path of PATHS) {
