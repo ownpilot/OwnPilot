@@ -46,7 +46,7 @@ export function LayoutConfigPage() {
   };
 
   return (
-    <div className="max-w-2xl mx-auto p-6 space-y-6">
+    <div className="w-full max-w-2xl mx-auto p-4 sm:p-6 space-y-6">
       {/* Page header */}
       <div>
         <h1 className="text-xl font-semibold text-text-primary dark:text-dark-text-primary">

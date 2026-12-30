@@ -7,7 +7,11 @@ const PATHS = [...new Set(ALL_NAV_ITEMS.map((item) => item.to))].filter(
 );
 
 /** What somebody with a phone could not see or reach on this page. */
-function layoutProblems(page: Page): Promise<string[]> {
+async function layoutProblems(page: Page): Promise<string[]> {
+  // Fonts differ between systems. With a wide one, a row that only just fits fails everywhere.
+  await page.addStyleTag({
+    content: `:not(code, pre, .font-mono) { font-family: Verdana, 'DejaVu Sans', sans-serif !important }`,
+  });
   return page.evaluate(() => {
     const width = window.innerWidth;
     const problems = new Set<string>();

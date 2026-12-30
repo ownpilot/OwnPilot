@@ -141,7 +141,7 @@ export function SystemTabContent({
 
         {/* Tool Dependencies */}
         <section className="p-6 bg-bg-secondary dark:bg-dark-bg-secondary border border-border dark:border-dark-border rounded-xl">
-          <div className="flex items-center justify-between mb-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
             <h3 className="text-base font-medium text-text-primary dark:text-dark-text-primary flex items-center gap-2">
               <Puzzle className="w-5 h-5" />
               Tool Dependencies
@@ -255,7 +255,7 @@ export function SystemTabContent({
 
         {/* Docker Sandbox Status */}
         <section className="p-6 bg-bg-secondary dark:bg-dark-bg-secondary border border-border dark:border-dark-border rounded-xl">
-          <div className="flex items-center justify-between mb-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
             <h3 className="text-base font-medium text-text-primary dark:text-dark-text-primary flex items-center gap-2">
               <Container className="w-5 h-5" />
               Docker Sandbox Status

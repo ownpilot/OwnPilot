@@ -269,7 +269,7 @@ export function WorkspacesPage() {
         {/* Stats Bar */}
         {stats && (
           <div className="px-6 py-3 border-b border-border dark:border-dark-border bg-bg-secondary dark:bg-dark-bg-secondary">
-            <div className="flex items-center gap-6 text-sm">
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
               <div className="flex items-center gap-2">
                 <Folder className="w-4 h-4 text-primary" />
                 <span className="text-text-muted dark:text-dark-text-muted">Workspaces:</span>

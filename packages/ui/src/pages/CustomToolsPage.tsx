@@ -161,7 +161,7 @@ export function CustomToolsPage() {
       {/* Stats Bar */}
       {stats && (
         <div className="px-6 py-3 bg-bg-secondary dark:bg-dark-bg-secondary border-b border-border dark:border-dark-border">
-          <div className="flex items-center gap-6 text-sm">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
             <div className="flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-green-500"></span>
               <span className="text-text-muted dark:text-dark-text-muted">
@@ -180,7 +180,7 @@ export function CustomToolsPage() {
                 Pending: {stats.pendingApproval}
               </span>
             </div>
-            <div className="ml-auto text-text-muted dark:text-dark-text-muted">
+            <div className="sm:ml-auto text-text-muted dark:text-dark-text-muted">
               Total Usage: {stats.totalUsage}
             </div>
           </div>
