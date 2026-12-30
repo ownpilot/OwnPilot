@@ -99,6 +99,7 @@ export function ContextDetailModal({
     setBannerDisabled(false);
   };
 
+  const cache = sessionInfo.promptCache;
   const maxTokens = breakdown?.maxContextTokens ?? sessionInfo.maxContextTokens;
   const systemTokens = breakdown?.systemPromptTokens ?? 0;
   const messageTokens = breakdown?.messageHistoryTokens ?? sessionInfo.estimatedTokens;
@@ -225,22 +226,28 @@ export function ContextDetailModal({
             <p className="mt-1 text-xs leading-5 text-text-secondary dark:text-dark-text-secondary">
               {recommendation}
             </p>
-            {sessionInfo.cachedTokens != null && sessionInfo.cachedTokens > 0 && (
-              <p className="mt-1 text-[11px] text-text-muted dark:text-dark-text-muted">
-                {formatNumber(sessionInfo.cachedTokens)} tokens served from prompt cache
-                {sessionInfo.estimatedTokens > 0 && (
+            {cache ? (
+              <p className="mt-1 text-xs text-text-secondary dark:text-dark-text-secondary">
+                Live session ·{' '}
+                {cache.hitRatio == null ? (
+                  'Prompt cache usage not reported'
+                ) : (
                   <>
-                    {' '}
-                    (
-                    {Math.min(
-                      100,
-                      Math.round((sessionInfo.cachedTokens / sessionInfo.estimatedTokens) * 100)
-                    )}
-                    % of input · billed at ~10% of normal)
+                    {Math.round(cache.hitRatio * 100)}% cache hits ·{' '}
+                    {formatNumber(cache.readTokens)} of {formatNumber(cache.inputTokens)} measured
+                    input tokens reused
                   </>
                 )}
-                .
+                {cache.writeTokens != null && <> · {formatNumber(cache.writeTokens)} written</>}
+                {' · '}
+                {cache.reportedCalls}/{cache.calls} calls reported reads
               </p>
+            ) : (
+              sessionInfo.cachedTokens != null && (
+                <p className="mt-1 text-xs text-text-secondary dark:text-dark-text-secondary">
+                  {formatNumber(sessionInfo.cachedTokens)} tokens served from prompt cache
+                </p>
+              )
             )}
           </div>
 

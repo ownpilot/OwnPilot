@@ -76,7 +76,8 @@ import {
 import { installCompactor } from './compactor.js';
 import { selectNativeTools } from './native-tools.js';
 import { registerToolOverrides } from '../../tools/overrides/index.js';
-import { getLLMRouter, getConfigCenter } from '@ownpilot/core/services';
+import { chatBudget } from './chat-budget.js';
+import { getConfigCenter } from '@ownpilot/core/services';
 import {
   AGENT_DEFAULT_MAX_TOKENS,
   AGENT_DEFAULT_TEMPERATURE,
@@ -257,13 +258,12 @@ async function createAgentFromRecord(
     ? createSoulAwareApprovalCallback(record.id, record.name, soulAutonomy)
     : createApprovalCallback();
 
-  const router = getLLMRouter();
-  const maxOutput = (record.config.maxTokens as number) ?? AGENT_DEFAULT_MAX_TOKENS;
-  const memoryMaxTokens = router.computeMemoryMaxTokens({
-    ctxWindow: router.getContextWindow(resolvedProvider, resolvedModel),
-    systemPromptTokens: Math.ceil(enhancedPrompt.length / 4),
-    outputBuffer: maxOutput,
-  });
+  const { maxOutput, memoryMaxTokens } = chatBudget(
+    resolvedProvider,
+    resolvedModel,
+    enhancedPrompt,
+    record.config.maxTokens
+  );
 
   const config: AgentConfig = {
     name: record.name,
@@ -587,19 +587,7 @@ async function createChatAgentInstance(
 
   const nativeTools = selectNativeTools(tools, toolDefs).map((n) => unsafeToolId(n));
 
-  const router = getLLMRouter();
-  const ctxWindow = router.getContextWindow(provider, model);
-  // For chat we DO include the dynamic-injection reserve because
-  // context-injection middleware grows the system prompt per request with
-  // extensions, skills, page context, tool suggestions, and data hints.
-  const systemPromptTokens = Math.ceil(enhancedPrompt.length / 4);
-  const modelMaxOutput = router.getMaxOutput(provider, model);
-  const outputBuffer = Math.min(AGENT_DEFAULT_MAX_TOKENS, modelMaxOutput);
-  const memoryMaxTokens = router.computeMemoryMaxTokens({
-    ctxWindow,
-    systemPromptTokens,
-    outputBuffer,
-  });
+  const { maxOutput: outputBuffer, memoryMaxTokens } = chatBudget(provider, model, enhancedPrompt);
 
   const config: AgentConfig = {
     name: isCliProvider

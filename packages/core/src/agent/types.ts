@@ -413,6 +413,8 @@ export interface ModelConfig {
  * Provider configuration
  */
 export interface ProviderConfig {
+  /** In-process transport for gateway-managed logins. Never serialized as a credential. */
+  readonly createClient?: () => import('./provider-types.js').IProvider;
   /** Provider ID (matches the provider field, for openai-compatible routing) */
   readonly id?: string;
   /** Provider type */
@@ -516,6 +518,13 @@ export interface TokenUsage {
    * measure context-window fill with this.
    */
   readonly contextTokens?: number;
+  /** Measured subset of a multi-call run, independent of billing totals. */
+  readonly cacheSample?: {
+    calls: number;
+    reportedCalls: number;
+    inputTokens: number;
+    readTokens: number;
+  };
 }
 
 /**

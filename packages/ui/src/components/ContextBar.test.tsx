@@ -78,6 +78,29 @@ describe('ContextBar', () => {
     expect(container.textContent).toContain('8.0K cached');
   });
 
+  it.each([0, 25])('shows a measured session hit rate of %i%%', (percent) => {
+    const container = render(
+      <ContextBar
+        sessionInfo={{
+          sessionId: 'live',
+          messageCount: 2,
+          estimatedTokens: 200,
+          maxContextTokens: 1000,
+          contextFillPercent: 20,
+          promptCache: {
+            readTokens: percent * 10,
+            inputTokens: 1000,
+            reportedCalls: 2,
+            calls: 3,
+            hitRatio: percent / 100,
+          },
+        }}
+        onNewSession={() => undefined}
+      />
+    );
+    expect(container.textContent).toContain(`(${percent}%)`);
+  });
+
   it('shows cached token percentage when estimatedTokens > 0', () => {
     const container = render(
       <ContextBar

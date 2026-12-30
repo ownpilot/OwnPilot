@@ -12,6 +12,7 @@
 import type { Agent } from '@ownpilot/core/agent';
 import { getLLMRouter } from '@ownpilot/core/services';
 import type { SessionInfo } from '../../types/index.js';
+import { getPromptCache } from './prompt-cache.js';
 
 /**
  * Get session info for a chat agent — message count, token estimates,
@@ -45,6 +46,7 @@ export function getSessionInfo(
 
   return {
     sessionId: conversation.id,
+    promptCache: getPromptCache(agent, conversation.id),
     messageCount: stats?.messageCount ?? 0,
     estimatedTokens: estimated,
     maxContextTokens: maxCtx,

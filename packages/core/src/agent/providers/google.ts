@@ -13,6 +13,8 @@ import { getErrorMessage } from '../../services/error-utils.js';
 import { generateId } from '../../services/id-utils.js';
 import { sanitizeToolName, desanitizeToolName } from '../tool-namespace.js';
 
+import { type GeminiResponse, geminiUsage, geminiFinishReason } from './gemini-response.js';
+
 const log = getLog('Google');
 import type {
   ProviderConfig as LegacyProviderConfig,
@@ -129,36 +131,6 @@ function sanitizeGeminiSchema(schema: unknown, insidePropertiesMap = false): unk
  */
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-/**
- * Gemini API response types
- */
-interface GeminiResponse {
-  candidates?: Array<{
-    content?: {
-      parts?: Array<{
-        text?: string;
-        thought?: boolean; // For thinking models
-        functionCall?: {
-          name: string;
-          args: Record<string, unknown>;
-        };
-        // Thought signature is required for Gemini 3+ thinking models when using function calls
-        // Must be echoed back in functionResponse
-        // API uses camelCase: thoughtSignature
-        thoughtSignature?: string;
-      }>;
-    };
-    finishReason?: string;
-  }>;
-  usageMetadata?: {
-    promptTokenCount?: number;
-    candidatesTokenCount?: number;
-    totalTokenCount?: number;
-    cachedContentTokenCount?: number;
-    thoughtsTokenCount?: number; // For thinking models
-  };
 }
 
 /**
@@ -410,19 +382,8 @@ export class GoogleProvider implements IProvider {
         ? `<thinking>\n${thinkingContent}\n</thinking>\n\n${textContent}`
         : textContent;
 
-      const finishReason = this.mapFinishReason(candidate.finishReason ?? 'STOP');
-      const usage = data.usageMetadata
-        ? {
-            promptTokens: data.usageMetadata.promptTokenCount ?? 0,
-            completionTokens:
-              (data.usageMetadata.candidatesTokenCount ?? 0) +
-              (data.usageMetadata.thoughtsTokenCount ?? 0),
-            totalTokens: data.usageMetadata.totalTokenCount ?? 0,
-            ...(data.usageMetadata.cachedContentTokenCount != null && {
-              cachedTokens: data.usageMetadata.cachedContentTokenCount,
-            }),
-          }
-        : undefined;
+      const finishReason = geminiFinishReason(candidate.finishReason ?? 'STOP');
+      const usage = geminiUsage(data.usageMetadata);
 
       // Log successful response
       logResponse(
@@ -527,10 +488,13 @@ export class GoogleProvider implements IProvider {
         return;
       }
 
+      let metadata: GeminiResponse['usageMetadata'];
+      let reason: string | undefined;
       for await (const data of readSseData(response.body)) {
         try {
           const parsed = JSON.parse(data) as GeminiResponse;
           const candidate = parsed.candidates?.[0];
+          if (parsed.usageMetadata) metadata = { ...metadata, ...parsed.usageMetadata };
 
           if (candidate?.content?.parts) {
             for (const part of candidate.content.parts) {
@@ -565,29 +529,19 @@ export class GoogleProvider implements IProvider {
             }
           }
 
-          if (candidate?.finishReason) {
-            yield ok({
-              id: `gemini_${Date.now()}`,
-              done: true,
-              finishReason: this.mapFinishReason(candidate.finishReason),
-              usage: parsed.usageMetadata
-                ? {
-                    promptTokens: parsed.usageMetadata.promptTokenCount ?? 0,
-                    completionTokens:
-                      (parsed.usageMetadata.candidatesTokenCount ?? 0) +
-                      (parsed.usageMetadata.thoughtsTokenCount ?? 0),
-                    totalTokens: parsed.usageMetadata.totalTokenCount ?? 0,
-                    ...(parsed.usageMetadata.cachedContentTokenCount != null && {
-                      cachedTokens: parsed.usageMetadata.cachedContentTokenCount,
-                    }),
-                  }
-                : undefined,
-            });
-          }
+          reason = candidate?.finishReason ?? reason;
         } catch {
           // Skip malformed chunks
         }
       }
+      // Usage may arrive separately after the final candidate.
+      if (reason)
+        yield ok({
+          id: 'gemini_' + Date.now(),
+          done: true,
+          finishReason: geminiFinishReason(reason),
+          usage: geminiUsage(metadata),
+        });
     } catch (error) {
       this.clearAbortTimeout();
       yield err(
@@ -825,25 +779,6 @@ export class GoogleProvider implements IProvider {
         })),
       },
     ];
-  }
-
-  private mapFinishReason(
-    reason: string
-  ): 'stop' | 'length' | 'tool_calls' | 'content_filter' | 'error' {
-    switch (reason) {
-      case 'STOP':
-        return 'stop';
-      case 'MAX_TOKENS':
-        return 'length';
-      case 'SAFETY':
-      case 'RECITATION':
-      case 'BLOCKLIST':
-        return 'content_filter';
-      case 'FUNCTION_CALL':
-        return 'tool_calls';
-      default:
-        return 'stop';
-    }
   }
 }
 

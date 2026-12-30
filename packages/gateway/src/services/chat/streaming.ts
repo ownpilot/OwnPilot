@@ -14,6 +14,7 @@ import type { StreamCallbacks, ToolEndResult } from '@ownpilot/core/services';
 import type { IMessageBus } from '@ownpilot/core/services';
 import { decideToolCall } from '../permission/ask.js';
 import { getSessionInfo } from '../agent/service.js';
+import { recordPromptCache } from '../agent/prompt-cache.js';
 import {
   extractSuggestions,
   extractMemoriesFromResponse,
@@ -155,6 +156,7 @@ export function createStreamCallbacks(config: StreamingConfig): {
 
   // A run calls the model once per tool round, and each call ends with its own
   // `done` chunk. These belong to the current call.
+  let callUsage: StreamState['lastUsage'];
   let splitter = new ThinkTagSplitter();
   let callUsesTools = false;
   let isFirstThought = true;
@@ -280,7 +282,10 @@ export function createStreamCallbacks(config: StreamingConfig): {
       addThinking(chunk.id, added.thinking);
       if (chunk.done) isFirstThought = true;
       state.streamedContent += added.answer;
-      if (chunk.usage) state.lastUsage = { ...chunk.usage };
+      if (chunk.usage) {
+        callUsage = { ...chunk.usage };
+        state.lastUsage = callUsage;
+      }
 
       const data: StreamChunkResponse & {
         trace?: Record<string, unknown>;
@@ -314,6 +319,7 @@ export function createStreamCallbacks(config: StreamingConfig): {
           historyLength,
           finishReason: chunk.finishReason,
         });
+        recordPromptCache(config.agent, conversationId, callUsage);
         data.session = {
           ...getSessionInfo(
             config.agent,
@@ -321,10 +327,11 @@ export function createStreamCallbacks(config: StreamingConfig): {
             model,
             config.contextWindowOverride,
             // What the provider counted, not an estimate.
-            state.lastUsage?.promptTokens
+            callUsage?.contextTokens ?? callUsage?.promptTokens
           ),
-          ...(chunk.usage?.cachedTokens != null && { cachedTokens: chunk.usage.cachedTokens }),
+          ...(callUsage?.cachedTokens != null && { cachedTokens: callUsage.cachedTokens }),
         };
+        callUsage = undefined;
       }
       send(chunk.done ? 'done' : 'chunk', { ...data });
     },

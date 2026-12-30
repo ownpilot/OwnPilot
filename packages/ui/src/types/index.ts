@@ -185,7 +185,16 @@ export interface SessionInfo {
   estimatedTokens: number;
   maxContextTokens: number;
   contextFillPercent: number;
-  /** Cached input tokens from prompt caching (Anthropic) */
+  /** Token-weighted reuse for this live conversation. Null means no measured input. */
+  promptCache?: {
+    calls: number;
+    reportedCalls: number;
+    inputTokens: number;
+    readTokens: number;
+    writeTokens?: number;
+    hitRatio: number | null;
+  };
+  /** Cached input tokens reported by the provider for the latest response. */
   cachedTokens?: number;
 }
 

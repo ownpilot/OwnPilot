@@ -9,6 +9,8 @@
  * - Agent orchestration (planning, reasoning, multi-step execution)
  */
 
+export { addCacheSample } from './providers/shared.js';
+
 // Types
 export type {
   Message,

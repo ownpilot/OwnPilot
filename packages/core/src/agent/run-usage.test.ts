@@ -64,6 +64,7 @@ describe('usage across a tool loop', () => {
       cachedTokens: 9000,
       cacheWriteTokens: 9000,
       contextTokens: 9060,
+      cacheSample: { calls: 2, reportedCalls: 1, inputTokens: 9060, readTokens: 9000 },
     });
   });
 

@@ -1,7 +1,13 @@
 import type { IProvider } from '../provider-types.js';
-import type { CompletionRequest, ProviderConfig, TokenUsage, ToolCall } from '../types.js';
+import type {
+  CompletionRequest,
+  ProviderConfig,
+  StreamChunk,
+  TokenUsage,
+  ToolCall,
+} from '../types.js';
 import { checkModelCall, recordModelCall } from '../../costs/model-call-meter.js';
-import { err } from '../../types/result.js';
+import { err, ok } from '../../types/result.js';
 import { TimeoutError } from '../../types/errors.js';
 
 /** Timed out or cancelled. A stream keeps the original error as the cause. */
@@ -88,6 +94,7 @@ export function meterProvider<T extends IProvider>(provider: T, config: Provider
     const call = begin(request);
     let usage: TokenUsage | undefined;
     let error: Error | undefined;
+    let terminal: StreamChunk | undefined;
     try {
       for await (const chunk of stream(request)) {
         if (chunk.ok) {
@@ -96,8 +103,22 @@ export function meterProvider<T extends IProvider>(provider: T, config: Provider
         } else {
           error = chunk.error;
         }
-        yield chunk;
+        // A finish reason, usage trailer and [DONE] describe ONE call.
+        // Forward content immediately, but publish completion only once.
+        if (chunk.ok && chunk.value.done) {
+          const { id, finishReason, responseMetadata, metadata } = chunk.value;
+          terminal = {
+            id: id || terminal?.id || '',
+            done: true,
+            finishReason: finishReason ?? terminal?.finishReason,
+            responseMetadata: responseMetadata ?? terminal?.responseMetadata,
+            metadata: metadata ?? terminal?.metadata,
+          };
+          if (chunk.value.content || chunk.value.toolCalls?.length)
+            yield ok({ ...chunk.value, done: false, finishReason: undefined });
+        } else yield chunk;
       }
+      if (terminal && !error) yield ok({ ...terminal, usage });
     } catch (thrown) {
       error = thrown instanceof Error ? thrown : new Error(String(thrown));
       throw thrown;

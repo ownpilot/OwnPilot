@@ -101,6 +101,34 @@ export function mapOpenAIStyleUsage(usage: OpenAIStyleUsage): TokenUsage {
   };
 }
 
+type CacheSample = NonNullable<TokenUsage['cacheSample']>;
+
+/** A missing read count isn't a miss. Writes alone don't establish reuse. */
+export function addCacheSample(previous?: CacheSample, usage?: TokenUsage): CacheSample {
+  const input = usage?.promptTokens ?? 0;
+  const read = usage?.cachedTokens;
+  const reported =
+    read != null &&
+    Number.isSafeInteger(input) &&
+    input > 0 &&
+    Number.isSafeInteger(read) &&
+    read >= 0 &&
+    read <= input;
+  const sample = usage?.cacheSample ?? {
+    calls: 1,
+    reportedCalls: reported ? 1 : 0,
+    inputTokens: reported ? input : 0,
+    readTokens: reported ? read : 0,
+  };
+  if (!previous) return sample;
+  return {
+    calls: previous.calls + sample.calls,
+    reportedCalls: previous.reportedCalls + sample.reportedCalls,
+    inputTokens: previous.inputTokens + sample.inputTokens,
+    readTokens: previous.readTokens + sample.readTokens,
+  };
+}
+
 /** Add the usage of one more model call to a running total. */
 export function addTokenUsage(total: TokenUsage | undefined, call: TokenUsage): TokenUsage {
   const sum = (a?: number, b?: number) =>
@@ -113,7 +141,8 @@ export function addTokenUsage(total: TokenUsage | undefined, call: TokenUsage): 
     totalTokens: (total?.totalTokens ?? 0) + call.totalTokens,
     ...(cachedTokens != null && { cachedTokens }),
     ...(cacheWriteTokens != null && { cacheWriteTokens }),
-    contextTokens: call.promptTokens,
+    contextTokens: call.contextTokens ?? call.promptTokens,
+    ...(total && { cacheSample: addCacheSample(addCacheSample(undefined, total), call) }),
   };
 }
 

@@ -11,6 +11,7 @@ import type { ContentPart, TokenUsage } from '@ownpilot/core/agent';
 import type { NormalizedMessage, MessageProcessingResult } from '@ownpilot/core/services';
 import { decideToolCall, type AskPerson } from '../permission/ask.js';
 import { withTurnContext } from '../agent/turn-context.js';
+import { recordPromptCache } from '../agent/prompt-cache.js';
 import { stripThinkOrRecover } from '../../utils/think-tags.js';
 import { getLog } from '../log.js';
 
@@ -187,6 +188,8 @@ export function createAgentExecutionMiddleware(): MessageMiddleware {
       }
 
       // Store usage
+      // Streaming records individual calls at their done events instead.
+      if (!stream) recordPromptCache(agent, agent.getConversation().id, result.value?.usage);
       if (result.value?.usage) {
         ctx.set('usage', result.value.usage);
       }

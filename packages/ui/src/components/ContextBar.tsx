@@ -54,7 +54,14 @@ export function ContextBar({
     )
   );
   const remainingTokens = Math.max(0, maxContextTokens - estimatedTokens);
-  const cachedTokens = sessionInfo?.cachedTokens;
+  const cache = sessionInfo?.promptCache;
+  const cachedTokens = cache ? cache.readTokens : sessionInfo?.cachedTokens;
+  // Older gateways only report the current call.
+  const ratio = cache
+    ? cache.hitRatio
+    : cachedTokens != null && estimatedTokens > 0
+      ? Math.min(1, cachedTokens / estimatedTokens)
+      : null;
   const status = getContextStatus(contextFillPercent);
   const detailTitle = `${status}: ${formatNumber(estimatedTokens)} used, ${formatNumber(
     remainingTokens
@@ -104,16 +111,22 @@ export function ContextBar({
       <span className="hidden lg:inline text-text-tertiary dark:text-dark-text-tertiary whitespace-nowrap">
         {formatNumber(remainingTokens)} left
       </span>
-      {cachedTokens != null && cachedTokens > 0 && (
+      {(cache || cachedTokens != null) && (
         <span
-          className="text-text-tertiary dark:text-dark-text-tertiary whitespace-nowrap"
-          title={`${formatNumber(cachedTokens)} tokens served from prompt cache (≈10% of normal cost)`}
+          className="text-text-secondary dark:text-dark-text-secondary whitespace-nowrap"
+          title={
+            cache
+              ? 'Live session: cached input / input with cache reporting'
+              : 'Cached input tokens'
+          }
         >
-          {formatNumber(cachedTokens)} cached
-          {estimatedTokens > 0 && (
-            <span className="ml-1 opacity-70">
-              ({Math.min(100, Math.round((cachedTokens / estimatedTokens) * 100))}%)
-            </span>
+          {cache && ratio == null ? (
+            'Cache unknown'
+          ) : (
+            <>
+              {formatNumber(cachedTokens ?? 0)} cached
+              {ratio != null && <span className="ml-1">({Math.round(ratio * 100)}%)</span>}
+            </>
           )}
         </span>
       )}
