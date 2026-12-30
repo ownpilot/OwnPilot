@@ -32,14 +32,14 @@
       "releaseDate": "2026-11-18"
     },
     {
-      "id": "openai/gpt-6.2-sol",
-      "name": "GPT-6.2 Sol",
+      "id": "openai/gpt-6.2-astra",
+      "name": "GPT-6.2 Astra",
       "contextWindow": 1050000,
       "maxOutput": 128000,
-      "inputPrice": 2,
-      "outputPrice": 10,
-      "cacheReadPrice": 0.1,
-      "cacheWritePrice": 2.5,
+      "inputPrice": 8,
+      "outputPrice": 40,
+      "cacheReadPrice": 0.4,
+      "cacheWritePrice": 10,
       "temperature": false,
       "capabilities": [
         "chat",
@@ -53,14 +53,14 @@
       "releaseDate": "2026-11-17"
     },
     {
-      "id": "openai/gpt-6.2-astra",
-      "name": "GPT-6.2 Astra",
+      "id": "openai/gpt-6.2-sol",
+      "name": "GPT-6.2 Sol",
       "contextWindow": 1050000,
       "maxOutput": 128000,
-      "inputPrice": 8,
-      "outputPrice": 40,
-      "cacheReadPrice": 0.4,
-      "cacheWritePrice": 10,
+      "inputPrice": 2,
+      "outputPrice": 10,
+      "cacheReadPrice": 0.1,
+      "cacheWritePrice": 2.5,
       "temperature": false,
       "capabilities": [
         "chat",
@@ -235,27 +235,6 @@
       "releaseDate": "2026-09-28"
     },
     {
-      "id": "anthropic/claude-opus-5-5",
-      "name": "Claude Opus 5.5",
-      "contextWindow": 1000000,
-      "maxOutput": 128000,
-      "inputPrice": 4,
-      "outputPrice": 20,
-      "cacheReadPrice": 0.2,
-      "cacheWritePrice": 5,
-      "temperature": false,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-09-22"
-    },
-    {
       "id": "openai/gpt-6-sol",
       "name": "GPT-6 Sol",
       "contextWindow": 1050000,
@@ -284,6 +263,27 @@
       "outputPrice": 0.5,
       "cacheReadPrice": 0.01,
       "cacheWritePrice": 0.125,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-22"
+    },
+    {
+      "id": "anthropic/claude-opus-5-5",
+      "name": "Claude Opus 5.5",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 4,
+      "outputPrice": 20,
+      "cacheReadPrice": 0.2,
+      "cacheWritePrice": 5,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -414,24 +414,6 @@
       "releaseDate": "2026-08-14"
     },
     {
-      "id": "perplexity/deepseek-v4-pro-0813",
-      "name": "DeepSeek V4 Pro 0813",
-      "contextWindow": 1000000,
-      "maxOutput": 384000,
-      "inputPrice": 1.32,
-      "outputPrice": 3.96,
-      "cacheReadPrice": 0.044,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-08-13"
-    },
-    {
       "id": "google/gemini-3.7-flash",
       "name": "Gemini 3.7 Flash",
       "contextWindow": 1048576,
@@ -442,6 +424,24 @@
       "capabilities": [
         "chat",
         "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-13"
+    },
+    {
+      "id": "perplexity/deepseek-v4-pro-0813",
+      "name": "DeepSeek V4 Pro 0813",
+      "contextWindow": 1000000,
+      "maxOutput": 384000,
+      "inputPrice": 1.32,
+      "outputPrice": 3.96,
+      "cacheReadPrice": 0.044,
+      "capabilities": [
+        "chat",
         "function_calling",
         "json_mode",
         "reasoning",
@@ -491,13 +491,13 @@
       "releaseDate": "2026-07-24"
     },
     {
-      "id": "google/gemini-3.6-flash",
-      "name": "Gemini 3.6 Flash",
+      "id": "google/gemini-3.5-flash-lite",
+      "name": "Gemini 3.5 Flash Lite",
       "contextWindow": 1048576,
       "maxOutput": 65536,
-      "inputPrice": 1.5,
-      "outputPrice": 7.5,
-      "cacheReadPrice": 0.15,
+      "inputPrice": 0.3,
+      "outputPrice": 2.5,
+      "cacheReadPrice": 0.03,
       "capabilities": [
         "chat",
         "vision",
@@ -510,13 +510,13 @@
       "releaseDate": "2026-07-21"
     },
     {
-      "id": "google/gemini-3.5-flash-lite",
-      "name": "Gemini 3.5 Flash Lite",
+      "id": "google/gemini-3.6-flash",
+      "name": "Gemini 3.6 Flash",
       "contextWindow": 1048576,
       "maxOutput": 65536,
-      "inputPrice": 0.3,
-      "outputPrice": 2.5,
-      "cacheReadPrice": 0.03,
+      "inputPrice": 1.5,
+      "outputPrice": 7.5,
+      "cacheReadPrice": 0.15,
       "capabilities": [
         "chat",
         "vision",

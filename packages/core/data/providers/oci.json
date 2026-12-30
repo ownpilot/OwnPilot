@@ -69,6 +69,24 @@
       "releaseDate": "2026-04-17"
     },
     {
+      "id": "xai.grok-4.20-non-reasoning",
+      "name": "Grok 4.20 (Non-Reasoning)",
+      "contextWindow": 1000000,
+      "maxOutput": 30000,
+      "inputPrice": 1.25,
+      "outputPrice": 2.5,
+      "cacheReadPrice": 0.2,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-03-09"
+    },
+    {
       "id": "xai.grok-4.20-reasoning",
       "name": "Grok 4.20 (Reasoning)",
       "contextWindow": 1000000,
@@ -88,30 +106,12 @@
       "releaseDate": "2026-03-09"
     },
     {
-      "id": "xai.grok-4.20-non-reasoning",
-      "name": "Grok 4.20 (Non-Reasoning)",
-      "contextWindow": 1000000,
-      "maxOutput": 30000,
-      "inputPrice": 1.25,
-      "outputPrice": 2.5,
-      "cacheReadPrice": 0.2,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-03-09"
-    },
-    {
-      "id": "openai.gpt-oss-120b",
-      "name": "GPT OSS 120B",
+      "id": "openai.gpt-oss-20b",
+      "name": "GPT OSS 20B",
       "contextWindow": 128000,
       "maxOutput": 16384,
-      "inputPrice": 0.15,
-      "outputPrice": 0.6,
+      "inputPrice": 0.07,
+      "outputPrice": 0.3,
       "capabilities": [
         "chat",
         "function_calling",
@@ -123,12 +123,12 @@
       "releaseDate": "2025-08-05"
     },
     {
-      "id": "openai.gpt-oss-20b",
-      "name": "GPT OSS 20B",
+      "id": "openai.gpt-oss-120b",
+      "name": "GPT OSS 120B",
       "contextWindow": 128000,
       "maxOutput": 16384,
-      "inputPrice": 0.07,
-      "outputPrice": 0.3,
+      "inputPrice": 0.15,
+      "outputPrice": 0.6,
       "capabilities": [
         "chat",
         "function_calling",

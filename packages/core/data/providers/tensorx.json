@@ -126,24 +126,6 @@
       "releaseDate": "2026-08-26"
     },
     {
-      "id": "z-ai/glm-5.3",
-      "name": "GLM-5.3",
-      "contextWindow": 1048576,
-      "maxOutput": 64000,
-      "inputPrice": 1.75,
-      "outputPrice": 4.5,
-      "cacheReadPrice": 0.44,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-08-14"
-    },
-    {
       "id": "qwen/qwen3.8-27b",
       "name": "Qwen3.8 27B",
       "contextWindow": 262144,
@@ -154,6 +136,24 @@
       "capabilities": [
         "chat",
         "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-14"
+    },
+    {
+      "id": "z-ai/glm-5.3",
+      "name": "GLM-5.3",
+      "contextWindow": 1048576,
+      "maxOutput": 64000,
+      "inputPrice": 1.75,
+      "outputPrice": 4.5,
+      "cacheReadPrice": 0.44,
+      "capabilities": [
+        "chat",
         "function_calling",
         "json_mode",
         "reasoning",

@@ -12,6 +12,86 @@
   },
   "models": [
     {
+      "id": "umans-deepseek-v4.1-flash",
+      "name": "DeepSeek V4.1 Flash",
+      "contextWindow": 1048576,
+      "maxOutput": 393215,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "cacheReadPrice": 0,
+      "cacheWritePrice": 0,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-12-14"
+    },
+    {
+      "id": "umans-coder",
+      "name": "Umans Coder",
+      "contextWindow": 1048576,
+      "maxOutput": 393215,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "cacheReadPrice": 0,
+      "cacheWritePrice": 0,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-12-14"
+    },
+    {
+      "id": "umans-flash",
+      "name": "Umans Flash",
+      "contextWindow": 1048576,
+      "maxOutput": 32768,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "cacheReadPrice": 0,
+      "cacheWritePrice": 0,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-12-14"
+    },
+    {
+      "id": "umans-deepseek-v4.1-flash-1017",
+      "name": "DeepSeek V4.1 Flash 1017",
+      "contextWindow": 1048576,
+      "maxOutput": 393215,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "cacheReadPrice": 0,
+      "cacheWritePrice": 0,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-12-14"
+    },
+    {
       "id": "umans-ergo",
       "name": "Ergo 1.0",
       "contextWindow": 1048576,
@@ -28,19 +108,18 @@
         "reasoning",
         "streaming"
       ],
-      "default": true,
+      "default": false,
       "releaseDate": "2026-12-01"
     },
     {
-      "id": "umans-kimi-k3.1-pro",
-      "name": "Kimi K3.1 Pro",
+      "id": "umans-glm-5.4",
+      "name": "GLM 5.4",
       "contextWindow": 1048576,
       "maxOutput": 131071,
       "inputPrice": 0,
       "outputPrice": 0,
       "cacheReadPrice": 0,
       "cacheWritePrice": 0,
-      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -50,7 +129,7 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-10-23"
+      "releaseDate": "2026-11-23"
     },
     {
       "id": "umans-kimi-k3",
@@ -74,34 +153,15 @@
       "releaseDate": "2026-10-23"
     },
     {
-      "id": "umans-flash",
-      "name": "Umans Flash",
-      "contextWindow": 262144,
-      "maxOutput": 32768,
-      "inputPrice": 0,
-      "outputPrice": 0,
-      "cacheReadPrice": 0,
-      "cacheWritePrice": 0,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-10-17"
-    },
-    {
-      "id": "umans-deepseek-v4.1-flash",
-      "name": "DeepSeek V4.1 Flash",
+      "id": "umans-kimi-k3.1-pro",
+      "name": "Kimi K3.1 Pro",
       "contextWindow": 1048576,
-      "maxOutput": 393215,
+      "maxOutput": 131071,
       "inputPrice": 0,
       "outputPrice": 0,
       "cacheReadPrice": 0,
       "cacheWritePrice": 0,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -111,47 +171,7 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-10-17"
-    },
-    {
-      "id": "umans-coder",
-      "name": "Umans Coder",
-      "contextWindow": 1048576,
-      "maxOutput": 393215,
-      "inputPrice": 0,
-      "outputPrice": 0,
-      "cacheReadPrice": 0,
-      "cacheWritePrice": 0,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-10-17"
-    },
-    {
-      "id": "umans-deepseek-v4.1-flash-1017",
-      "name": "DeepSeek V4.1 Flash 1017",
-      "contextWindow": 1048576,
-      "maxOutput": 393215,
-      "inputPrice": 0,
-      "outputPrice": 0,
-      "cacheReadPrice": 0,
-      "cacheWritePrice": 0,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-10-17"
+      "releaseDate": "2026-10-23"
     },
     {
       "id": "umans-glm-5.3-flash",

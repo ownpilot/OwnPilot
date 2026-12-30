@@ -28,6 +28,20 @@
       "releaseDate": "2025-02-01"
     },
     {
+      "id": "sonar",
+      "name": "Sonar",
+      "contextWindow": 128000,
+      "maxOutput": 4096,
+      "inputPrice": 1,
+      "outputPrice": 1,
+      "capabilities": [
+        "chat",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-01-21"
+    },
+    {
       "id": "sonar-pro",
       "name": "Sonar Pro",
       "contextWindow": 200000,
@@ -37,20 +51,6 @@
       "capabilities": [
         "chat",
         "vision",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-01-21"
-    },
-    {
-      "id": "sonar",
-      "name": "Sonar",
-      "contextWindow": 128000,
-      "maxOutput": 4096,
-      "inputPrice": 1,
-      "outputPrice": 1,
-      "capabilities": [
-        "chat",
         "streaming"
       ],
       "default": false,

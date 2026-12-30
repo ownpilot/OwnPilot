@@ -72,37 +72,19 @@
       "releaseDate": "2026-09-28"
     },
     {
-      "id": "xiaomi/mimo-v2.6-pro",
-      "name": "MiMo-V2.6-Pro",
-      "contextWindow": 1048576,
+      "id": "openai/gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "contextWindow": 1050000,
       "maxOutput": 50000,
-      "inputPrice": 0.43,
-      "outputPrice": 0.87,
-      "cacheReadPrice": 0.0036,
+      "inputPrice": 0.1,
+      "outputPrice": 0.5,
+      "cacheReadPrice": 0.01,
+      "cacheWritePrice": 0.125,
       "capabilities": [
         "chat",
         "vision",
-        "audio",
         "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-09-22"
-    },
-    {
-      "id": "xiaomi/mimo-v2.6-flash",
-      "name": "MiMo-V2.6-Flash",
-      "contextWindow": 1048576,
-      "maxOutput": 50000,
-      "inputPrice": 0.14,
-      "outputPrice": 0.28,
-      "cacheReadPrice": 0.0028,
-      "capabilities": [
-        "chat",
-        "vision",
-        "audio",
-        "function_calling",
+        "json_mode",
         "reasoning",
         "streaming"
       ],
@@ -130,19 +112,37 @@
       "releaseDate": "2026-09-22"
     },
     {
-      "id": "openai/gpt-6-luna",
-      "name": "GPT-6 Luna",
-      "contextWindow": 1050000,
+      "id": "xiaomi/mimo-v2.6-flash",
+      "name": "MiMo-V2.6-Flash",
+      "contextWindow": 1048576,
       "maxOutput": 50000,
-      "inputPrice": 0.1,
-      "outputPrice": 0.5,
-      "cacheReadPrice": 0.01,
-      "cacheWritePrice": 0.125,
+      "inputPrice": 0.14,
+      "outputPrice": 0.28,
+      "cacheReadPrice": 0.0028,
       "capabilities": [
         "chat",
         "vision",
+        "audio",
         "function_calling",
-        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-22"
+    },
+    {
+      "id": "xiaomi/mimo-v2.6-pro",
+      "name": "MiMo-V2.6-Pro",
+      "contextWindow": 1048576,
+      "maxOutput": 50000,
+      "inputPrice": 0.43,
+      "outputPrice": 0.87,
+      "cacheReadPrice": 0.0036,
+      "capabilities": [
+        "chat",
+        "vision",
+        "audio",
+        "function_calling",
         "reasoning",
         "streaming"
       ],
@@ -250,25 +250,6 @@
       "releaseDate": "2026-09-01"
     },
     {
-      "id": "z-ai/glm-5.3-flash",
-      "name": "GLM-5.3-Flash",
-      "contextWindow": 1000000,
-      "maxOutput": 50000,
-      "inputPrice": 0.08,
-      "outputPrice": 0.5,
-      "cacheReadPrice": 0.012,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-08-26"
-    },
-    {
       "id": "qwen/qwen3.8-flash",
       "name": "Qwen3.8 Flash",
       "contextWindow": 1000000,
@@ -289,22 +270,23 @@
       "releaseDate": "2026-08-26"
     },
     {
-      "id": "z-ai/glm-5.3",
-      "name": "GLM-5.3",
+      "id": "z-ai/glm-5.3-flash",
+      "name": "GLM-5.3-Flash",
       "contextWindow": 1000000,
       "maxOutput": 50000,
-      "inputPrice": 1.4,
-      "outputPrice": 4.4,
-      "cacheReadPrice": 0.26,
+      "inputPrice": 0.08,
+      "outputPrice": 0.5,
+      "cacheReadPrice": 0.012,
       "capabilities": [
         "chat",
+        "vision",
         "function_calling",
         "json_mode",
         "reasoning",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-08-14"
+      "releaseDate": "2026-08-26"
     },
     {
       "id": "qwen/qwen3.8-27b",
@@ -318,6 +300,24 @@
       "capabilities": [
         "chat",
         "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-14"
+    },
+    {
+      "id": "z-ai/glm-5.3",
+      "name": "GLM-5.3",
+      "contextWindow": 1000000,
+      "maxOutput": 50000,
+      "inputPrice": 1.4,
+      "outputPrice": 4.4,
+      "cacheReadPrice": 0.26,
+      "capabilities": [
+        "chat",
         "function_calling",
         "json_mode",
         "reasoning",
@@ -617,13 +617,13 @@
       "releaseDate": "2026-05-21"
     },
     {
-      "id": "deepseek/deepseek-v4-flash",
-      "name": "DeepSeek V4 Flash",
+      "id": "deepseek/deepseek-v4-pro",
+      "name": "DeepSeek V4 Pro",
       "contextWindow": 1000000,
       "maxOutput": 50000,
-      "inputPrice": 0.0826,
-      "outputPrice": 0.1652,
-      "cacheReadPrice": 0.01652,
+      "inputPrice": 1.044,
+      "outputPrice": 2.088,
+      "cacheReadPrice": 0.2088,
       "capabilities": [
         "chat",
         "function_calling",
@@ -635,13 +635,13 @@
       "releaseDate": "2026-04-24"
     },
     {
-      "id": "deepseek/deepseek-v4-pro",
-      "name": "DeepSeek V4 Pro",
+      "id": "deepseek/deepseek-v4-flash",
+      "name": "DeepSeek V4 Flash",
       "contextWindow": 1000000,
       "maxOutput": 50000,
-      "inputPrice": 1.044,
-      "outputPrice": 2.088,
-      "cacheReadPrice": 0.2088,
+      "inputPrice": 0.0826,
+      "outputPrice": 0.1652,
+      "cacheReadPrice": 0.01652,
       "capabilities": [
         "chat",
         "function_calling",

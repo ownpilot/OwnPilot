@@ -74,13 +74,15 @@
       "releaseDate": "2026-09-28"
     },
     {
-      "id": "gpt-6-sol",
-      "name": "GPT-6 Sol",
-      "contextWindow": 1050000,
+      "id": "claude-opus-5-5",
+      "name": "Claude Opus 5.5",
+      "contextWindow": 1000000,
       "maxOutput": 128000,
-      "inputPrice": 2,
-      "outputPrice": 10,
+      "inputPrice": 4,
+      "outputPrice": 20,
       "cacheReadPrice": 0.2,
+      "cacheWritePrice": 5,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -93,15 +95,13 @@
       "releaseDate": "2026-09-22"
     },
     {
-      "id": "claude-opus-5-5",
-      "name": "Claude Opus 5.5",
-      "contextWindow": 1000000,
+      "id": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "contextWindow": 1050000,
       "maxOutput": 128000,
-      "inputPrice": 4,
-      "outputPrice": 20,
+      "inputPrice": 2,
+      "outputPrice": 10,
       "cacheReadPrice": 0.2,
-      "cacheWritePrice": 5,
-      "temperature": false,
       "capabilities": [
         "chat",
         "vision",

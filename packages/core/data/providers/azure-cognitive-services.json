@@ -93,27 +93,6 @@
       "releaseDate": "2026-12-08"
     },
     {
-      "id": "gpt-6.2-sol",
-      "name": "GPT-6.2 Sol",
-      "contextWindow": 1050000,
-      "maxOutput": 128000,
-      "inputPrice": 2,
-      "outputPrice": 10,
-      "cacheReadPrice": 0.1,
-      "cacheWritePrice": 2.5,
-      "temperature": false,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-11-17"
-    },
-    {
       "id": "gpt-6.2-astra",
       "name": "GPT-6.2 Astra",
       "contextWindow": 1050000,
@@ -135,14 +114,35 @@
       "releaseDate": "2026-11-17"
     },
     {
-      "id": "claude-fable-5-2",
-      "name": "Claude Fable 5.2",
+      "id": "gpt-6.2-sol",
+      "name": "GPT-6.2 Sol",
+      "contextWindow": 1050000,
+      "maxOutput": 128000,
+      "inputPrice": 2,
+      "outputPrice": 10,
+      "cacheReadPrice": 0.1,
+      "cacheWritePrice": 2.5,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-11-17"
+    },
+    {
+      "id": "claude-fable-5-2-fast",
+      "name": "Claude Fable 5.2 Fast",
       "contextWindow": 1000000,
       "maxOutput": 128000,
-      "inputPrice": 8,
-      "outputPrice": 40,
-      "cacheReadPrice": 0.2,
-      "cacheWritePrice": 10,
+      "inputPrice": 16,
+      "outputPrice": 80,
+      "cacheReadPrice": 0.4,
+      "cacheWritePrice": 20,
       "temperature": false,
       "capabilities": [
         "chat",
@@ -156,14 +156,14 @@
       "releaseDate": "2026-11-09"
     },
     {
-      "id": "claude-fable-5-2-fast",
-      "name": "Claude Fable 5.2 Fast",
+      "id": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
       "contextWindow": 1000000,
       "maxOutput": 128000,
-      "inputPrice": 16,
-      "outputPrice": 80,
-      "cacheReadPrice": 0.4,
-      "cacheWritePrice": 20,
+      "inputPrice": 8,
+      "outputPrice": 40,
+      "cacheReadPrice": 0.2,
+      "cacheWritePrice": 10,
       "temperature": false,
       "capabilities": [
         "chat",
@@ -355,26 +355,6 @@
       "releaseDate": "2026-09-28"
     },
     {
-      "id": "gpt-6-sol",
-      "name": "GPT-6 Sol",
-      "contextWindow": 1050000,
-      "maxOutput": 128000,
-      "inputPrice": 2,
-      "outputPrice": 10,
-      "cacheReadPrice": 0.2,
-      "cacheWritePrice": 2.5,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-09-22"
-    },
-    {
       "id": "claude-opus-5-5",
       "name": "Claude Opus 5.5",
       "contextWindow": 1000000,
@@ -405,6 +385,26 @@
       "cacheReadPrice": 0.4,
       "cacheWritePrice": 10,
       "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-22"
+    },
+    {
+      "id": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "contextWindow": 1050000,
+      "maxOutput": 128000,
+      "inputPrice": 2,
+      "outputPrice": 10,
+      "cacheReadPrice": 0.2,
+      "cacheWritePrice": 2.5,
       "capabilities": [
         "chat",
         "vision",
@@ -914,13 +914,13 @@
       "releaseDate": "2026-04-28"
     },
     {
-      "id": "deepseek-v4-flash",
-      "name": "DeepSeek-V4-Flash",
+      "id": "deepseek-v4-pro",
+      "name": "DeepSeek-V4-Pro",
       "contextWindow": 1000000,
       "maxOutput": 384000,
-      "inputPrice": 0.19,
-      "outputPrice": 0.51,
-      "cacheReadPrice": 0.028,
+      "inputPrice": 1.74,
+      "outputPrice": 3.48,
+      "cacheReadPrice": 0.145,
       "capabilities": [
         "chat",
         "function_calling",
@@ -951,13 +951,13 @@
       "releaseDate": "2026-04-24"
     },
     {
-      "id": "deepseek-v4-pro",
-      "name": "DeepSeek-V4-Pro",
+      "id": "deepseek-v4-flash",
+      "name": "DeepSeek-V4-Flash",
       "contextWindow": 1000000,
       "maxOutput": 384000,
-      "inputPrice": 1.74,
-      "outputPrice": 3.48,
-      "cacheReadPrice": 0.145,
+      "inputPrice": 0.19,
+      "outputPrice": 0.51,
+      "cacheReadPrice": 0.028,
       "capabilities": [
         "chat",
         "function_calling",
@@ -1042,21 +1042,6 @@
       "releaseDate": "2026-04-16"
     },
     {
-      "id": "grok-4-20-non-reasoning",
-      "name": "Grok 4.20 (Non-Reasoning)",
-      "contextWindow": 262000,
-      "maxOutput": 8192,
-      "inputPrice": 1.25,
-      "outputPrice": 2.5,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-04-08"
-    },
-    {
       "id": "grok-4-20-reasoning",
       "name": "Grok 4.20 (Reasoning)",
       "contextWindow": 262000,
@@ -1067,6 +1052,21 @@
         "chat",
         "function_calling",
         "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-04-08"
+    },
+    {
+      "id": "grok-4-20-non-reasoning",
+      "name": "Grok 4.20 (Non-Reasoning)",
+      "contextWindow": 262000,
+      "maxOutput": 8192,
+      "inputPrice": 1.25,
+      "outputPrice": 2.5,
+      "capabilities": [
+        "chat",
+        "function_calling",
         "streaming"
       ],
       "default": false,
@@ -1392,13 +1392,13 @@
       "releaseDate": "2025-11-14"
     },
     {
-      "id": "gpt-5.1-codex-mini",
-      "name": "GPT-5.1 Codex Mini",
+      "id": "gpt-5.1",
+      "name": "GPT-5.1",
       "contextWindow": 400000,
       "maxOutput": 128000,
-      "inputPrice": 0.25,
-      "outputPrice": 2,
-      "cacheReadPrice": 0.025,
+      "inputPrice": 1.25,
+      "outputPrice": 10,
+      "cacheReadPrice": 0.125,
       "temperature": false,
       "capabilities": [
         "chat",
@@ -1412,13 +1412,13 @@
       "releaseDate": "2025-11-14"
     },
     {
-      "id": "gpt-5.1",
-      "name": "GPT-5.1",
+      "id": "gpt-5.1-codex-mini",
+      "name": "GPT-5.1 Codex Mini",
       "contextWindow": 400000,
       "maxOutput": 128000,
-      "inputPrice": 1.25,
-      "outputPrice": 10,
-      "cacheReadPrice": 0.125,
+      "inputPrice": 0.25,
+      "outputPrice": 2,
+      "cacheReadPrice": 0.025,
       "temperature": false,
       "capabilities": [
         "chat",
@@ -1506,13 +1506,13 @@
       "releaseDate": "2025-09-15"
     },
     {
-      "id": "gpt-5",
-      "name": "GPT-5",
+      "id": "gpt-5-nano",
+      "name": "GPT-5 Nano",
       "contextWindow": 400000,
       "maxOutput": 128000,
-      "inputPrice": 1.25,
-      "outputPrice": 10,
-      "cacheReadPrice": 0.125,
+      "inputPrice": 0.05,
+      "outputPrice": 0.4,
+      "cacheReadPrice": 0.005,
       "temperature": false,
       "capabilities": [
         "chat",
@@ -1544,13 +1544,13 @@
       "releaseDate": "2025-08-07"
     },
     {
-      "id": "gpt-5-nano",
-      "name": "GPT-5 Nano",
+      "id": "gpt-5",
+      "name": "GPT-5",
       "contextWindow": 400000,
       "maxOutput": 128000,
-      "inputPrice": 0.05,
-      "outputPrice": 0.4,
-      "cacheReadPrice": 0.005,
+      "inputPrice": 1.25,
+      "outputPrice": 10,
+      "cacheReadPrice": 0.125,
       "temperature": false,
       "capabilities": [
         "chat",
@@ -1586,7 +1586,6 @@
       "maxOutput": 128000,
       "inputPrice": 0.2,
       "outputPrice": 0.5,
-      "cacheReadPrice": 0.05,
       "capabilities": [
         "chat",
         "vision",
@@ -1604,7 +1603,6 @@
       "maxOutput": 128000,
       "inputPrice": 0.2,
       "outputPrice": 0.5,
-      "cacheReadPrice": 0.05,
       "capabilities": [
         "chat",
         "vision",
@@ -1728,12 +1726,12 @@
       "releaseDate": "2025-04-14"
     },
     {
-      "id": "llama-4-scout-17b-16e-instruct",
-      "name": "Llama 4 Scout 17B 16E Instruct",
-      "contextWindow": 128000,
-      "maxOutput": 8192,
-      "inputPrice": 0.2,
-      "outputPrice": 0.78,
+      "id": "llama-4-maverick-17b-128e-instruct-fp8",
+      "name": "Llama 4 Maverick 17B 128E Instruct FP8",
+      "contextWindow": 1000000,
+      "maxOutput": 16384,
+      "inputPrice": 0.25,
+      "outputPrice": 1,
       "capabilities": [
         "chat",
         "vision",
@@ -1744,12 +1742,12 @@
       "releaseDate": "2025-04-05"
     },
     {
-      "id": "llama-4-maverick-17b-128e-instruct-fp8",
-      "name": "Llama 4 Maverick 17B 128E Instruct FP8",
-      "contextWindow": 1000000,
-      "maxOutput": 16384,
-      "inputPrice": 0.25,
-      "outputPrice": 1,
+      "id": "llama-4-scout-17b-16e-instruct",
+      "name": "Llama 4 Scout 17B 16E Instruct",
+      "contextWindow": 128000,
+      "maxOutput": 8192,
+      "inputPrice": 0.2,
+      "outputPrice": 0.78,
       "capabilities": [
         "chat",
         "vision",
@@ -1972,8 +1970,8 @@
       "releaseDate": "2023-11-07"
     },
     {
-      "id": "gpt-4-turbo",
-      "name": "GPT-4 Turbo",
+      "id": "gpt-4-turbo-vision",
+      "name": "GPT-4 Turbo Vision",
       "contextWindow": 128000,
       "maxOutput": 4096,
       "inputPrice": 10,
@@ -2002,8 +2000,8 @@
       "releaseDate": "2023-11-06"
     },
     {
-      "id": "gpt-4-turbo-vision",
-      "name": "GPT-4 Turbo Vision",
+      "id": "gpt-4-turbo",
+      "name": "GPT-4 Turbo",
       "contextWindow": 128000,
       "maxOutput": 4096,
       "inputPrice": 10,

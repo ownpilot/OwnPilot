@@ -27,7 +27,7 @@
         "reasoning",
         "streaming"
       ],
-      "default": false,
+      "default": true,
       "releaseDate": "2026-12-14"
     },
     {
@@ -50,31 +50,12 @@
       "releaseDate": "2026-12-14"
     },
     {
-      "id": "deepseek-ai/DeepSeek-V4.1-Flash-1017-Uncensored",
-      "name": "DeepSeek V4.1 Flash 1017 Uncensored",
-      "contextWindow": 1000000,
-      "maxOutput": 384000,
-      "inputPrice": 0.3,
-      "outputPrice": 1,
-      "cacheReadPrice": 0.01,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-10-17"
-    },
-    {
-      "id": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
-      "name": "DeepSeek V4.1 Flash 1017",
-      "contextWindow": 1000000,
-      "maxOutput": 384000,
-      "inputPrice": 0.2,
-      "outputPrice": 0.6,
+      "id": "Qwen/Qwen4-35B-A3B",
+      "name": "Qwen4 35B-A3B",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 0.05,
+      "outputPrice": 0.25,
       "cacheReadPrice": 0.005,
       "capabilities": [
         "chat",
@@ -85,7 +66,26 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-10-17"
+      "releaseDate": "2026-12-04"
+    },
+    {
+      "id": "zai-org/GLM-5.3-Flash",
+      "name": "GLM-5.3-Flash",
+      "contextWindow": 1000000,
+      "maxOutput": 131072,
+      "inputPrice": 0.1,
+      "outputPrice": 0.35,
+      "cacheReadPrice": 0.0175,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-26"
     },
     {
       "id": "zai-org/GLM-5.3-Flash-Uncensored",
@@ -104,25 +104,6 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-08-26"
-    },
-    {
-      "id": "zai-org/GLM-5.3-Flash",
-      "name": "GLM-5.3-Flash",
-      "contextWindow": 1000000,
-      "maxOutput": 131072,
-      "inputPrice": 0.1,
-      "outputPrice": 0.35,
-      "cacheReadPrice": 0.0175,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": true,
       "releaseDate": "2026-08-26"
     },
     {

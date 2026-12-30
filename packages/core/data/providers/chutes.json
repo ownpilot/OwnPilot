@@ -12,6 +12,44 @@
   },
   "models": [
     {
+      "id": "tencent/Hy4.1-Flash-TEE",
+      "name": "Hy4.1 Flash TEE",
+      "contextWindow": 1048576,
+      "maxOutput": 65536,
+      "inputPrice": 0.6,
+      "outputPrice": 2.4,
+      "cacheReadPrice": 0.06,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-12-24"
+    },
+    {
+      "id": "meta/Muse-Glimmer-1.5-30B-TEE",
+      "name": "Muse Glimmer 1.5 30B TEE",
+      "contextWindow": 1048576,
+      "maxOutput": 65536,
+      "inputPrice": 0.3,
+      "outputPrice": 1.2,
+      "cacheReadPrice": 0.039,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-12-18"
+    },
+    {
       "id": "sn120/SN120-I-9B-TEE",
       "name": "SN120 I 9B TEE",
       "contextWindow": 262144,
@@ -27,27 +65,8 @@
         "reasoning",
         "streaming"
       ],
-      "default": true,
-      "releaseDate": "2026-12-18"
-    },
-    {
-      "id": "deepseek-ai/DeepSeek-V4.1-Flash-1214-TEE",
-      "name": "DeepSeek V4.1 Flash 1214 TEE",
-      "contextWindow": 1048576,
-      "maxOutput": 393216,
-      "inputPrice": 0.55,
-      "outputPrice": 1.4,
-      "cacheReadPrice": 0.077,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
       "default": false,
-      "releaseDate": "2026-12-14"
+      "releaseDate": "2026-12-18"
     },
     {
       "id": "dealignai/DeepSeek-V4.1-Flash-1214-UNCENSORED-TEE",
@@ -69,13 +88,51 @@
       "releaseDate": "2026-12-14"
     },
     {
+      "id": "deepseek-ai/DeepSeek-V4.1-Flash-1214-TEE",
+      "name": "DeepSeek V4.1 Flash 1214 TEE",
+      "contextWindow": 1048576,
+      "maxOutput": 393216,
+      "inputPrice": 0.65,
+      "outputPrice": 3.35,
+      "cacheReadPrice": 0.0065,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-12-14"
+    },
+    {
+      "id": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+      "name": "DeepSeek V4.1 Flash 1214",
+      "contextWindow": 1000000,
+      "maxOutput": 393216,
+      "inputPrice": 0.2,
+      "outputPrice": 0.8,
+      "cacheReadPrice": 0.005,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-12-14"
+    },
+    {
       "id": "Qwen/Qwen4-35B-A3B-TEE",
       "name": "Qwen4 35B A3B TEE",
       "contextWindow": 1048576,
       "maxOutput": 65536,
-      "inputPrice": 0.036,
-      "outputPrice": 0.22,
-      "cacheReadPrice": 0.0018,
+      "inputPrice": 0.06,
+      "outputPrice": 0.37,
+      "cacheReadPrice": 0.003,
       "capabilities": [
         "chat",
         "vision",
@@ -92,9 +149,9 @@
       "name": "Ergo TEE",
       "contextWindow": 1048576,
       "maxOutput": 131072,
-      "inputPrice": 0.85,
-      "outputPrice": 2.65,
-      "cacheReadPrice": 0.028475,
+      "inputPrice": 1.6,
+      "outputPrice": 5.05,
+      "cacheReadPrice": 0.0544,
       "capabilities": [
         "chat",
         "function_calling",
@@ -104,6 +161,24 @@
       ],
       "default": false,
       "releaseDate": "2026-12-01"
+    },
+    {
+      "id": "zai-org/GLM-5.4",
+      "name": "GLM-5.4",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 1.307,
+      "outputPrice": 4.107,
+      "cacheReadPrice": 0.261,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-11-23"
     },
     {
       "id": "thinkingmachines/Inkling-2-Mini-TEE",
@@ -144,13 +219,32 @@
       "releaseDate": "2026-11-16"
     },
     {
+      "id": "moonshotai/Kimi-K3.1-Pro-TEE",
+      "name": "Kimi K3.1 Pro TEE",
+      "contextWindow": 1048576,
+      "maxOutput": 65535,
+      "inputPrice": 2.7,
+      "outputPrice": 13.5,
+      "cacheReadPrice": 0.27,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-23"
+    },
+    {
       "id": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
       "name": "DeepSeek V4.1 Flash 1017",
       "contextWindow": 1000000,
       "maxOutput": 393216,
-      "inputPrice": 0.3,
-      "outputPrice": 1.2,
-      "cacheReadPrice": 0.03,
+      "inputPrice": 0.2,
+      "outputPrice": 0.8,
+      "cacheReadPrice": 0.005,
       "capabilities": [
         "chat",
         "vision",
@@ -161,6 +255,25 @@
       ],
       "default": false,
       "releaseDate": "2026-10-17"
+    },
+    {
+      "id": "deepseek-ai/DeepSeek-V4.1-Flash",
+      "name": "DeepSeek V4.1 Flash",
+      "contextWindow": 1000000,
+      "maxOutput": 393216,
+      "inputPrice": 0.2,
+      "outputPrice": 0.8,
+      "cacheReadPrice": 0.005,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-10"
     },
     {
       "id": "Qwen/Qwen3.8-Max-0902",
@@ -186,9 +299,9 @@
       "name": "GLM 5.3 Flash UNCENSORED TEE",
       "contextWindow": 1048576,
       "maxOutput": 131072,
-      "inputPrice": 0.165,
-      "outputPrice": 0.55,
-      "cacheReadPrice": 0.076065,
+      "inputPrice": 0.7,
+      "outputPrice": 2.4,
+      "cacheReadPrice": 0.161,
       "capabilities": [
         "chat",
         "function_calling",
@@ -200,22 +313,23 @@
       "releaseDate": "2026-08-26"
     },
     {
-      "id": "zai-org/GLM-5.3",
-      "name": "GLM 5.3",
-      "contextWindow": 1048576,
+      "id": "Qwen/Qwen3.8-Flash",
+      "name": "Qwen3.8 Flash",
+      "contextWindow": 1000000,
       "maxOutput": 131072,
-      "inputPrice": 1.225,
-      "outputPrice": 3.85,
-      "cacheReadPrice": 0.245,
+      "inputPrice": 0.142,
+      "outputPrice": 0.446,
+      "cacheReadPrice": 0.0152,
       "capabilities": [
         "chat",
+        "vision",
         "function_calling",
         "json_mode",
         "reasoning",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-08-14"
+      "releaseDate": "2026-08-26"
     },
     {
       "id": "Qwen/Qwen3.8-27B-TEE",
@@ -237,13 +351,48 @@
       "releaseDate": "2026-08-14"
     },
     {
+      "id": "zai-org/GLM-5.3-Prime",
+      "name": "GLM 5.3 Prime",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 1.867,
+      "outputPrice": 5.867,
+      "cacheReadPrice": 0.374,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-14"
+    },
+    {
+      "id": "zai-org/GLM-5.3",
+      "name": "GLM 5.3",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 1.225,
+      "outputPrice": 3.85,
+      "cacheReadPrice": 0.245,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-14"
+    },
+    {
       "id": "orcarouter/Qwen3.8-27B-Uncensored-TEE",
       "name": "Qwen3.8 27B Uncensored TEE",
       "contextWindow": 262144,
       "maxOutput": 65536,
-      "inputPrice": 0.06,
-      "outputPrice": 1.5,
-      "cacheReadPrice": 0.03,
+      "inputPrice": 0.1,
+      "outputPrice": 2,
+      "cacheReadPrice": 0.05,
       "capabilities": [
         "chat",
         "vision",
@@ -262,7 +411,7 @@
       "maxOutput": 393216,
       "inputPrice": 0.85,
       "outputPrice": 2.65,
-      "cacheReadPrice": 0.15,
+      "cacheReadPrice": 0.12,
       "capabilities": [
         "chat",
         "function_calling",
@@ -292,13 +441,30 @@
       "releaseDate": "2026-08-12"
     },
     {
+      "id": "deepseek-ai/DeepSeek-V4-Flash-0731",
+      "name": "DeepSeek V4 Flash 0731",
+      "contextWindow": 1000000,
+      "maxOutput": 393216,
+      "inputPrice": 0.411,
+      "outputPrice": 1.232,
+      "cacheReadPrice": 0.041,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07-31"
+    },
+    {
       "id": "moonshotai/Kimi-K3-TEE",
       "name": "Kimi K3 TEE",
       "contextWindow": 1048576,
       "maxOutput": 65535,
-      "inputPrice": 1.85,
-      "outputPrice": 9.5,
-      "cacheReadPrice": 0.140045,
+      "inputPrice": 2.3,
+      "outputPrice": 12,
+      "cacheReadPrice": 0.17411,
       "capabilities": [
         "chat",
         "vision",
@@ -315,9 +481,9 @@
       "name": "GLM 5.2 TEE",
       "contextWindow": 1048576,
       "maxOutput": 65535,
-      "inputPrice": 1.25,
-      "outputPrice": 3.95,
-      "cacheReadPrice": 0.125,
+      "inputPrice": 1.35,
+      "outputPrice": 4.25,
+      "cacheReadPrice": 0.135,
       "capabilities": [
         "chat",
         "function_calling",
@@ -366,6 +532,24 @@
       "releaseDate": "2026-06-12"
     },
     {
+      "id": "deepseek-ai/DeepSeek-V4-Pro",
+      "name": "DeepSeek V4 Pro",
+      "contextWindow": 1000000,
+      "maxOutput": 393216,
+      "inputPrice": 1.6,
+      "outputPrice": 3.2,
+      "cacheReadPrice": 0.133,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-04-24"
+    },
+    {
       "id": "Qwen/Qwen3.6-27B-TEE",
       "name": "Qwen3.6 27B TEE",
       "contextWindow": 262144,
@@ -389,9 +573,9 @@
       "name": "GLM 5.1 TEE",
       "contextWindow": 202752,
       "maxOutput": 65535,
-      "inputPrice": 1.25,
-      "outputPrice": 4,
-      "cacheReadPrice": 0.2,
+      "inputPrice": 1.95,
+      "outputPrice": 6.2,
+      "cacheReadPrice": 0.312,
       "capabilities": [
         "chat",
         "function_calling",
@@ -426,9 +610,9 @@
       "name": "gemma 4 31B turbo TEE",
       "contextWindow": 131072,
       "maxOutput": 65536,
-      "inputPrice": 0.12,
-      "outputPrice": 0.37,
-      "cacheReadPrice": 0.0708,
+      "inputPrice": 0.095,
+      "outputPrice": 0.29,
+      "cacheReadPrice": 0.05605,
       "capabilities": [
         "chat",
         "vision",
@@ -477,6 +661,111 @@
       ],
       "default": false,
       "releaseDate": "2026-02-23"
+    },
+    {
+      "id": "Qwen/Qwen3-Coder-Next-TEE",
+      "name": "Qwen3 Coder Next TEE",
+      "contextWindow": 262144,
+      "maxOutput": 65536,
+      "inputPrice": 0.11,
+      "outputPrice": 0.8,
+      "cacheReadPrice": 0.0495,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-02-03"
+    },
+    {
+      "id": "deepseek-ai/DeepSeek-V3.2-TEE",
+      "name": "DeepSeek V3.2 TEE",
+      "contextWindow": 163840,
+      "maxOutput": 65536,
+      "inputPrice": 1.42,
+      "outputPrice": 4.7,
+      "cacheReadPrice": 0.2982,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-12-01"
+    },
+    {
+      "id": "Qwen/Qwen3-VL-30B-A3B-Instruct-TEE",
+      "name": "Qwen3 VL 30B A3B Instruct TEE",
+      "contextWindow": 262144,
+      "maxOutput": 16384,
+      "inputPrice": 0.17,
+      "outputPrice": 0.65,
+      "cacheReadPrice": 0.085,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-10-04"
+    },
+    {
+      "id": "openai/gpt-oss-120b-TEE",
+      "name": "GPT OSS 120B TEE",
+      "contextWindow": 131072,
+      "maxOutput": 65536,
+      "inputPrice": 0.12,
+      "outputPrice": 0.5,
+      "cacheReadPrice": 0.042,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-08-05"
+    },
+    {
+      "id": "Qwen/Qwen3-30B-A3B-Instruct-2507-TEE",
+      "name": "Qwen3 30B A3B Instruct 2507 TEE",
+      "contextWindow": 262144,
+      "maxOutput": 65536,
+      "inputPrice": 0.1,
+      "outputPrice": 0.32,
+      "cacheReadPrice": 0.05,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-07-28"
+    },
+    {
+      "id": "mistralai/Mistral-Nemo-Instruct-2407-TEE",
+      "name": "Mistral Nemo Instruct 2407 TEE",
+      "contextWindow": 131072,
+      "maxOutput": 65536,
+      "inputPrice": 0.03,
+      "outputPrice": 0.03,
+      "cacheReadPrice": 0.015,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2024-07-18"
     }
   ],
   "baseUrl": "https://llm.chutes.ai/v1",

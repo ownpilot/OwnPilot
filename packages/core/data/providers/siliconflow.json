@@ -380,13 +380,13 @@
       "releaseDate": "2026-04-07"
     },
     {
-      "id": "google/gemma-4-26B-A4B-it",
-      "name": "Gemma 4 26B A4B IT",
+      "id": "google/gemma-4-31B-it",
+      "name": "Gemma 4 31B IT",
       "contextWindow": 262144,
       "maxOutput": 262144,
-      "inputPrice": 0.14,
-      "outputPrice": 0.4,
-      "cacheReadPrice": 0.05,
+      "inputPrice": 0.75,
+      "outputPrice": 1,
+      "cacheReadPrice": 0.25,
       "capabilities": [
         "chat",
         "vision",
@@ -398,13 +398,13 @@
       "releaseDate": "2026-04-02"
     },
     {
-      "id": "google/gemma-4-31B-it",
-      "name": "Gemma 4 31B IT",
+      "id": "google/gemma-4-26B-A4B-it",
+      "name": "Gemma 4 26B A4B IT",
       "contextWindow": 262144,
       "maxOutput": 262144,
-      "inputPrice": 0.75,
-      "outputPrice": 1,
-      "cacheReadPrice": 0.25,
+      "inputPrice": 0.14,
+      "outputPrice": 0.4,
+      "cacheReadPrice": 0.05,
       "capabilities": [
         "chat",
         "vision",
@@ -435,12 +435,12 @@
       "releaseDate": "2026-04-02"
     },
     {
-      "id": "Qwen/Qwen3.5-9B",
-      "name": "Qwen/Qwen3.5-9B",
+      "id": "Qwen/Qwen3.5-27B",
+      "name": "Qwen3.5 27B",
       "contextWindow": 262144,
       "maxOutput": 262144,
-      "inputPrice": 0.1,
-      "outputPrice": 0.15,
+      "inputPrice": 0.25,
+      "outputPrice": 2,
       "capabilities": [
         "chat",
         "vision",
@@ -452,13 +452,12 @@
       "releaseDate": "2026-02-23"
     },
     {
-      "id": "Qwen/Qwen3.5-35B-A3B",
-      "name": "Qwen3.5 35B-A3B",
+      "id": "Qwen/Qwen3.5-9B",
+      "name": "Qwen/Qwen3.5-9B",
       "contextWindow": 262144,
       "maxOutput": 262144,
-      "inputPrice": 0.24,
-      "outputPrice": 1.8,
-      "cacheReadPrice": 0.15,
+      "inputPrice": 0.1,
+      "outputPrice": 0.15,
       "capabilities": [
         "chat",
         "vision",
@@ -487,12 +486,13 @@
       "releaseDate": "2026-02-23"
     },
     {
-      "id": "Qwen/Qwen3.5-27B",
-      "name": "Qwen3.5 27B",
+      "id": "Qwen/Qwen3.5-35B-A3B",
+      "name": "Qwen3.5 35B-A3B",
       "contextWindow": 262144,
       "maxOutput": 262144,
-      "inputPrice": 0.25,
-      "outputPrice": 2,
+      "inputPrice": 0.24,
+      "outputPrice": 1.8,
+      "cacheReadPrice": 0.15,
       "capabilities": [
         "chat",
         "vision",
@@ -825,12 +825,12 @@
       "releaseDate": "2025-07-31"
     },
     {
-      "id": "zai-org/GLM-4.5-Air",
-      "name": "zai-org/GLM-4.5-Air",
-      "contextWindow": 131000,
-      "maxOutput": 131000,
-      "inputPrice": 0.14,
-      "outputPrice": 0.86,
+      "id": "Qwen/Qwen3-30B-A3B-Instruct-2507",
+      "name": "Qwen/Qwen3-30B-A3B-Instruct-2507",
+      "contextWindow": 262000,
+      "maxOutput": 262000,
+      "inputPrice": 0.09,
+      "outputPrice": 0.3,
       "capabilities": [
         "chat",
         "function_calling",
@@ -841,12 +841,12 @@
       "releaseDate": "2025-07-28"
     },
     {
-      "id": "Qwen/Qwen3-30B-A3B-Instruct-2507",
-      "name": "Qwen/Qwen3-30B-A3B-Instruct-2507",
-      "contextWindow": 262000,
-      "maxOutput": 262000,
-      "inputPrice": 0.09,
-      "outputPrice": 0.3,
+      "id": "zai-org/GLM-4.5-Air",
+      "name": "zai-org/GLM-4.5-Air",
+      "contextWindow": 131000,
+      "maxOutput": 131000,
+      "inputPrice": 0.14,
+      "outputPrice": 0.86,
       "capabilities": [
         "chat",
         "function_calling",

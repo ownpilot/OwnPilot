@@ -30,23 +30,6 @@
       "releaseDate": "2026-09-10"
     },
     {
-      "id": "glm5.3",
-      "name": "GLM-5.3",
-      "contextWindow": 750000,
-      "maxOutput": 96000,
-      "inputPrice": 2.49,
-      "outputPrice": 7.47,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-08-14"
-    },
-    {
       "id": "qwen3.8-27b",
       "name": "Qwen3.8 27B",
       "contextWindow": 120000,
@@ -56,6 +39,23 @@
       "capabilities": [
         "chat",
         "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-14"
+    },
+    {
+      "id": "glm5.3",
+      "name": "GLM-5.3",
+      "contextWindow": 750000,
+      "maxOutput": 96000,
+      "inputPrice": 2.49,
+      "outputPrice": 7.47,
+      "capabilities": [
+        "chat",
         "function_calling",
         "json_mode",
         "reasoning",
@@ -131,12 +131,12 @@
       "releaseDate": "2026-03-01"
     },
     {
-      "id": "qwen3.5-9b",
-      "name": "Qwen3.5-9B",
+      "id": "qwen3.5-122b",
+      "name": "Qwen3.5-122B",
       "contextWindow": 262144,
-      "maxOutput": 8192,
-      "inputPrice": 0.11,
-      "outputPrice": 0.22,
+      "maxOutput": 16384,
+      "inputPrice": 0.65,
+      "outputPrice": 3.68,
       "capabilities": [
         "chat",
         "vision",
@@ -148,12 +148,12 @@
       "releaseDate": "2026-02-23"
     },
     {
-      "id": "qwen3.5-122b",
-      "name": "Qwen3.5-122B",
+      "id": "qwen3.5-9b",
+      "name": "Qwen3.5-9B",
       "contextWindow": 262144,
-      "maxOutput": 16384,
-      "inputPrice": 0.65,
-      "outputPrice": 3.68,
+      "maxOutput": 8192,
+      "inputPrice": 0.11,
+      "outputPrice": 0.22,
       "capabilities": [
         "chat",
         "vision",

@@ -116,6 +116,24 @@
       "releaseDate": "2025-11-18"
     },
     {
+      "id": "gpt-5.1-chat-latest",
+      "name": "OpenAI GPT-5.1 Chat",
+      "contextWindow": 128000,
+      "maxOutput": 16384,
+      "inputPrice": 1.25,
+      "outputPrice": 10,
+      "cacheReadPrice": 0.125,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-11-13"
+    },
+    {
       "id": "gpt-5.1-codex",
       "name": "OpenAI: GPT-5.1 Codex",
       "contextWindow": 400000,
@@ -135,10 +153,10 @@
       "releaseDate": "2025-11-13"
     },
     {
-      "id": "gpt-5.1-chat-latest",
-      "name": "OpenAI GPT-5.1 Chat",
-      "contextWindow": 128000,
-      "maxOutput": 16384,
+      "id": "gpt-5.1",
+      "name": "OpenAI GPT-5.1",
+      "contextWindow": 400000,
+      "maxOutput": 128000,
       "inputPrice": 1.25,
       "outputPrice": 10,
       "cacheReadPrice": 0.125,
@@ -147,6 +165,7 @@
         "chat",
         "vision",
         "function_calling",
+        "reasoning",
         "streaming"
       ],
       "default": false,
@@ -160,25 +179,6 @@
       "inputPrice": 0.25,
       "outputPrice": 2,
       "cacheReadPrice": 0.025,
-      "temperature": false,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-11-13"
-    },
-    {
-      "id": "gpt-5.1",
-      "name": "OpenAI GPT-5.1",
-      "contextWindow": 400000,
-      "maxOutput": 128000,
-      "inputPrice": 1.25,
-      "outputPrice": 10,
-      "cacheReadPrice": 0.125,
       "temperature": false,
       "capabilities": [
         "chat",
@@ -278,8 +278,8 @@
       "releaseDate": "2025-09-30"
     },
     {
-      "id": "claude-sonnet-4-5-20250929",
-      "name": "Anthropic: Claude Sonnet 4.5 (20250929)",
+      "id": "claude-4.5-sonnet",
+      "name": "Anthropic: Claude Sonnet 4.5",
       "contextWindow": 200000,
       "maxOutput": 64000,
       "inputPrice": 3,
@@ -297,8 +297,8 @@
       "releaseDate": "2025-09-29"
     },
     {
-      "id": "claude-4.5-sonnet",
-      "name": "Anthropic: Claude Sonnet 4.5",
+      "id": "claude-sonnet-4-5-20250929",
+      "name": "Anthropic: Claude Sonnet 4.5 (20250929)",
       "contextWindow": 200000,
       "maxOutput": 64000,
       "inputPrice": 3,
@@ -349,24 +349,6 @@
       "releaseDate": "2025-09-22"
     },
     {
-      "id": "grok-4-fast-non-reasoning",
-      "name": "xAI Grok 4 Fast Non-Reasoning",
-      "contextWindow": 2000000,
-      "maxOutput": 30000,
-      "inputPrice": 0.2,
-      "outputPrice": 0.5,
-      "cacheReadPrice": 0.05,
-      "capabilities": [
-        "chat",
-        "vision",
-        "audio",
-        "function_calling",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-09-19"
-    },
-    {
       "id": "grok-4-fast-reasoning",
       "name": "xAI: Grok 4 Fast Reasoning",
       "contextWindow": 2000000,
@@ -379,6 +361,24 @@
         "vision",
         "function_calling",
         "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-09-19"
+    },
+    {
+      "id": "grok-4-fast-non-reasoning",
+      "name": "xAI Grok 4 Fast Non-Reasoning",
+      "contextWindow": 2000000,
+      "maxOutput": 30000,
+      "inputPrice": 0.2,
+      "outputPrice": 0.5,
+      "cacheReadPrice": 0.05,
+      "capabilities": [
+        "chat",
+        "vision",
+        "audio",
+        "function_calling",
         "streaming"
       ],
       "default": false,
@@ -451,13 +451,13 @@
       "releaseDate": "2025-08-28"
     },
     {
-      "id": "gpt-5",
-      "name": "OpenAI GPT-5",
+      "id": "gpt-5-nano",
+      "name": "OpenAI GPT-5 Nano",
       "contextWindow": 400000,
       "maxOutput": 128000,
-      "inputPrice": 1.25,
-      "outputPrice": 10,
-      "cacheReadPrice": 0.125,
+      "inputPrice": 0.05,
+      "outputPrice": 0.4,
+      "cacheReadPrice": 0.005,
       "temperature": false,
       "capabilities": [
         "chat",
@@ -507,13 +507,13 @@
       "releaseDate": "2025-08-07"
     },
     {
-      "id": "gpt-5-nano",
-      "name": "OpenAI GPT-5 Nano",
+      "id": "gpt-5",
+      "name": "OpenAI GPT-5",
       "contextWindow": 400000,
       "maxOutput": 128000,
-      "inputPrice": 0.05,
-      "outputPrice": 0.4,
-      "cacheReadPrice": 0.005,
+      "inputPrice": 1.25,
+      "outputPrice": 10,
+      "cacheReadPrice": 0.125,
       "temperature": false,
       "capabilities": [
         "chat",
@@ -526,30 +526,17 @@
       "releaseDate": "2025-08-07"
     },
     {
-      "id": "gpt-oss-20b",
-      "name": "OpenAI GPT-OSS 20b",
-      "contextWindow": 131072,
-      "maxOutput": 131072,
-      "inputPrice": 0.05,
-      "outputPrice": 0.2,
+      "id": "claude-opus-4-1",
+      "name": "Anthropic: Claude Opus 4.1",
+      "contextWindow": 200000,
+      "maxOutput": 32000,
+      "inputPrice": 15,
+      "outputPrice": 75,
+      "cacheReadPrice": 1.5,
+      "cacheWritePrice": 18.75,
       "capabilities": [
         "chat",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-08-05"
-    },
-    {
-      "id": "gpt-oss-120b",
-      "name": "OpenAI GPT-OSS 120b",
-      "contextWindow": 131072,
-      "maxOutput": 131072,
-      "inputPrice": 0.04,
-      "outputPrice": 0.16,
-      "capabilities": [
-        "chat",
+        "vision",
         "function_calling",
         "reasoning",
         "streaming"
@@ -577,17 +564,30 @@
       "releaseDate": "2025-08-05"
     },
     {
-      "id": "claude-opus-4-1",
-      "name": "Anthropic: Claude Opus 4.1",
-      "contextWindow": 200000,
-      "maxOutput": 32000,
-      "inputPrice": 15,
-      "outputPrice": 75,
-      "cacheReadPrice": 1.5,
-      "cacheWritePrice": 18.75,
+      "id": "gpt-oss-20b",
+      "name": "OpenAI GPT-OSS 20b",
+      "contextWindow": 131072,
+      "maxOutput": 131072,
+      "inputPrice": 0.05,
+      "outputPrice": 0.2,
       "capabilities": [
         "chat",
-        "vision",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-08-05"
+    },
+    {
+      "id": "gpt-oss-120b",
+      "name": "OpenAI GPT-OSS 120b",
+      "contextWindow": 131072,
+      "maxOutput": 131072,
+      "inputPrice": 0.04,
+      "outputPrice": 0.16,
+      "capabilities": [
+        "chat",
         "function_calling",
         "reasoning",
         "streaming"
@@ -860,13 +860,13 @@
       "releaseDate": "2025-04-28"
     },
     {
-      "id": "o3",
-      "name": "OpenAI o3",
+      "id": "o4-mini",
+      "name": "OpenAI o4 Mini",
       "contextWindow": 200000,
       "maxOutput": 100000,
-      "inputPrice": 2,
-      "outputPrice": 8,
-      "cacheReadPrice": 0.5,
+      "inputPrice": 1.1,
+      "outputPrice": 4.4,
+      "cacheReadPrice": 0.275,
       "temperature": false,
       "capabilities": [
         "chat",
@@ -879,13 +879,13 @@
       "releaseDate": "2025-04-16"
     },
     {
-      "id": "o4-mini",
-      "name": "OpenAI o4 Mini",
+      "id": "o3",
+      "name": "OpenAI o3",
       "contextWindow": 200000,
       "maxOutput": 100000,
-      "inputPrice": 1.1,
-      "outputPrice": 4.4,
-      "cacheReadPrice": 0.275,
+      "inputPrice": 2,
+      "outputPrice": 8,
+      "cacheReadPrice": 0.5,
       "temperature": false,
       "capabilities": [
         "chat",
@@ -1060,12 +1060,12 @@
       "releaseDate": "2025-01-27"
     },
     {
-      "id": "sonar-pro",
-      "name": "Perplexity Sonar Pro",
-      "contextWindow": 200000,
+      "id": "sonar",
+      "name": "Perplexity Sonar",
+      "contextWindow": 127000,
       "maxOutput": 4096,
-      "inputPrice": 3,
-      "outputPrice": 15,
+      "inputPrice": 1,
+      "outputPrice": 1,
       "capabilities": [
         "chat",
         "streaming"
@@ -1074,12 +1074,12 @@
       "releaseDate": "2025-01-21"
     },
     {
-      "id": "sonar",
-      "name": "Perplexity Sonar",
-      "contextWindow": 127000,
+      "id": "sonar-pro",
+      "name": "Perplexity Sonar Pro",
+      "contextWindow": 200000,
       "maxOutput": 4096,
-      "inputPrice": 1,
-      "outputPrice": 1,
+      "inputPrice": 3,
+      "outputPrice": 15,
       "capabilities": [
         "chat",
         "streaming"
@@ -1170,12 +1170,12 @@
       "releaseDate": "2024-12-20"
     },
     {
-      "id": "llama-3.3-70b-instruct",
-      "name": "Meta Llama 3.3 70B Instruct",
-      "contextWindow": 128000,
-      "maxOutput": 16400,
-      "inputPrice": 0.13,
-      "outputPrice": 0.39,
+      "id": "llama-3.3-70b-versatile",
+      "name": "Meta Llama 3.3 70B Versatile",
+      "contextWindow": 131072,
+      "maxOutput": 32678,
+      "inputPrice": 0.59,
+      "outputPrice": 0.79,
       "capabilities": [
         "chat",
         "function_calling",
@@ -1185,12 +1185,12 @@
       "releaseDate": "2024-12-06"
     },
     {
-      "id": "llama-3.3-70b-versatile",
-      "name": "Meta Llama 3.3 70B Versatile",
-      "contextWindow": 131072,
-      "maxOutput": 32678,
-      "inputPrice": 0.59,
-      "outputPrice": 0.79,
+      "id": "llama-3.3-70b-instruct",
+      "name": "Meta Llama 3.3 70B Instruct",
+      "contextWindow": 128000,
+      "maxOutput": 16400,
+      "inputPrice": 0.13,
+      "outputPrice": 0.39,
       "capabilities": [
         "chat",
         "function_calling",
@@ -1232,14 +1232,14 @@
       "releaseDate": "2024-11-18"
     },
     {
-      "id": "claude-3.5-sonnet-v2",
-      "name": "Anthropic: Claude 3.5 Sonnet v2",
+      "id": "claude-3.5-haiku",
+      "name": "Anthropic: Claude 3.5 Haiku",
       "contextWindow": 200000,
       "maxOutput": 8192,
-      "inputPrice": 3,
-      "outputPrice": 15,
-      "cacheReadPrice": 0.3,
-      "cacheWritePrice": 3.75,
+      "inputPrice": 0.8,
+      "outputPrice": 4,
+      "cacheReadPrice": 0.08,
+      "cacheWritePrice": 1,
       "capabilities": [
         "chat",
         "vision",
@@ -1250,14 +1250,14 @@
       "releaseDate": "2024-10-22"
     },
     {
-      "id": "claude-3.5-haiku",
-      "name": "Anthropic: Claude 3.5 Haiku",
+      "id": "claude-3.5-sonnet-v2",
+      "name": "Anthropic: Claude 3.5 Sonnet v2",
       "contextWindow": 200000,
       "maxOutput": 8192,
-      "inputPrice": 0.8,
-      "outputPrice": 4,
-      "cacheReadPrice": 0.08,
-      "cacheWritePrice": 1,
+      "inputPrice": 3,
+      "outputPrice": 15,
+      "cacheReadPrice": 0.3,
+      "cacheWritePrice": 3.75,
       "capabilities": [
         "chat",
         "vision",
@@ -1299,12 +1299,12 @@
       "releaseDate": "2024-08-14"
     },
     {
-      "id": "llama-3.1-8b-instruct",
-      "name": "Meta Llama 3.1 8B Instruct",
-      "contextWindow": 16384,
-      "maxOutput": 16384,
-      "inputPrice": 0.02,
-      "outputPrice": 0.05,
+      "id": "llama-3.1-8b-instant",
+      "name": "Meta Llama 3.1 8B Instant",
+      "contextWindow": 131072,
+      "maxOutput": 32678,
+      "inputPrice": 0.05,
+      "outputPrice": 0.08,
       "capabilities": [
         "chat",
         "function_calling",
@@ -1329,12 +1329,12 @@
       "releaseDate": "2024-07-23"
     },
     {
-      "id": "llama-3.1-8b-instant",
-      "name": "Meta Llama 3.1 8B Instant",
-      "contextWindow": 131072,
-      "maxOutput": 32678,
-      "inputPrice": 0.05,
-      "outputPrice": 0.08,
+      "id": "llama-3.1-8b-instruct",
+      "name": "Meta Llama 3.1 8B Instruct",
+      "contextWindow": 16384,
+      "maxOutput": 16384,
+      "inputPrice": 0.02,
+      "outputPrice": 0.05,
       "capabilities": [
         "chat",
         "function_calling",
@@ -1342,6 +1342,20 @@
       ],
       "default": false,
       "releaseDate": "2024-07-23"
+    },
+    {
+      "id": "mistral-nemo",
+      "name": "Mistral Nemo",
+      "contextWindow": 128000,
+      "maxOutput": 16400,
+      "inputPrice": 20,
+      "outputPrice": 40,
+      "capabilities": [
+        "chat",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2024-07-18"
     },
     {
       "id": "gpt-4o-mini",
@@ -1355,20 +1369,6 @@
         "chat",
         "vision",
         "function_calling",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2024-07-18"
-    },
-    {
-      "id": "mistral-nemo",
-      "name": "Mistral Nemo",
-      "contextWindow": 128000,
-      "maxOutput": 16400,
-      "inputPrice": 20,
-      "outputPrice": 40,
-      "capabilities": [
-        "chat",
         "streaming"
       ],
       "default": false,
@@ -1405,13 +1405,13 @@
       "releaseDate": "2024-06-25"
     },
     {
-      "id": "grok-3-mini",
-      "name": "xAI Grok 3 Mini",
+      "id": "grok-3",
+      "name": "xAI Grok 3",
       "contextWindow": 131072,
       "maxOutput": 131072,
-      "inputPrice": 0.3,
-      "outputPrice": 0.5,
-      "cacheReadPrice": 0.075,
+      "inputPrice": 3,
+      "outputPrice": 15,
+      "cacheReadPrice": 0.75,
       "capabilities": [
         "chat",
         "function_calling",
@@ -1421,13 +1421,13 @@
       "releaseDate": "2024-06-01"
     },
     {
-      "id": "grok-3",
-      "name": "xAI Grok 3",
+      "id": "grok-3-mini",
+      "name": "xAI Grok 3 Mini",
       "contextWindow": 131072,
       "maxOutput": 131072,
-      "inputPrice": 3,
-      "outputPrice": 15,
-      "cacheReadPrice": 0.75,
+      "inputPrice": 0.3,
+      "outputPrice": 0.5,
+      "cacheReadPrice": 0.075,
       "capabilities": [
         "chat",
         "function_calling",

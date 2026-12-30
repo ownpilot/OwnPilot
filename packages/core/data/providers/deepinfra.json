@@ -12,6 +12,44 @@
   },
   "models": [
     {
+      "id": "inclusionAI/Ling-3.3-flash",
+      "name": "Ling 3.3 Flash",
+      "contextWindow": 262144,
+      "maxOutput": 262144,
+      "inputPrice": 0.3,
+      "outputPrice": 0.9,
+      "cacheReadPrice": 0.06,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-12-26"
+    },
+    {
+      "id": "tencent/Hy4.1-flash",
+      "name": "Hy4.1 flash",
+      "contextWindow": 1048576,
+      "maxOutput": 65536,
+      "inputPrice": 0.056,
+      "outputPrice": 0.2248,
+      "cacheReadPrice": 0.0024,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-12-24"
+    },
+    {
       "id": "meta-models/Muse-Glimmer-1.5-30B",
       "name": "Muse Glimmer 1.5",
       "contextWindow": 1048576,
@@ -27,7 +65,7 @@
         "reasoning",
         "streaming"
       ],
-      "default": true,
+      "default": false,
       "releaseDate": "2026-12-18"
     },
     {
@@ -67,6 +105,25 @@
       ],
       "default": false,
       "releaseDate": "2026-12-04"
+    },
+    {
+      "id": "zai-org/GLM-5.4",
+      "name": "GLM-5.4",
+      "contextWindow": 1000000,
+      "maxOutput": 131072,
+      "inputPrice": 1.19,
+      "outputPrice": 3.74,
+      "cacheReadPrice": 0.221,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-11-23"
     },
     {
       "id": "thinkingmachines/Inkling-2-Mini",
@@ -126,13 +183,13 @@
       "releaseDate": "2026-11-18"
     },
     {
-      "id": "tencent/Hy4-flash",
-      "name": "Hy4 flash",
-      "contextWindow": 1048576,
-      "maxOutput": 65536,
-      "inputPrice": 0.07,
-      "outputPrice": 0.281,
-      "cacheReadPrice": 0.003,
+      "id": "Qwen/Qwen4-Max",
+      "name": "Qwen4 Max",
+      "contextWindow": 1000000,
+      "maxOutput": 262144,
+      "inputPrice": 1.413,
+      "outputPrice": 4.24,
+      "cacheReadPrice": 0.071,
       "capabilities": [
         "chat",
         "vision",
@@ -145,13 +202,13 @@
       "releaseDate": "2026-11-16"
     },
     {
-      "id": "Qwen/Qwen4-Max",
-      "name": "Qwen4 Max",
-      "contextWindow": 1000000,
-      "maxOutput": 262144,
-      "inputPrice": 1.413,
-      "outputPrice": 4.24,
-      "cacheReadPrice": 0.071,
+      "id": "tencent/Hy4-flash",
+      "name": "Hy4 flash",
+      "contextWindow": 1048576,
+      "maxOutput": 65536,
+      "inputPrice": 0.07,
+      "outputPrice": 0.281,
+      "cacheReadPrice": 0.003,
       "capabilities": [
         "chat",
         "vision",
@@ -279,13 +336,13 @@
       "releaseDate": "2026-10-15"
     },
     {
-      "id": "XiaomiMiMo/MiMo-V2.6-Pro",
-      "name": "MiMo-V2.6-Pro",
+      "id": "XiaomiMiMo/MiMo-V2.6-Flash",
+      "name": "MiMo-V2.6-Flash",
       "contextWindow": 1048576,
       "maxOutput": 131072,
-      "inputPrice": 0.387,
-      "outputPrice": 0.783,
-      "cacheReadPrice": 0.00324,
+      "inputPrice": 0.14,
+      "outputPrice": 0.28,
+      "cacheReadPrice": 0.0028,
       "capabilities": [
         "chat",
         "vision",
@@ -299,13 +356,13 @@
       "releaseDate": "2026-09-22"
     },
     {
-      "id": "XiaomiMiMo/MiMo-V2.6-Flash",
-      "name": "MiMo-V2.6-Flash",
+      "id": "XiaomiMiMo/MiMo-V2.6-Pro",
+      "name": "MiMo-V2.6-Pro",
       "contextWindow": 1048576,
       "maxOutput": 131072,
-      "inputPrice": 0.14,
-      "outputPrice": 0.28,
-      "cacheReadPrice": 0.0028,
+      "inputPrice": 0.387,
+      "outputPrice": 0.783,
+      "cacheReadPrice": 0.00324,
       "capabilities": [
         "chat",
         "vision",
@@ -338,6 +395,24 @@
       "releaseDate": "2026-09-10"
     },
     {
+      "id": "Qwen/Qwen3.8-Flash",
+      "name": "Qwen3.8 Flash",
+      "contextWindow": 1000000,
+      "maxOutput": 131072,
+      "inputPrice": 0.113,
+      "outputPrice": 0.382,
+      "cacheReadPrice": 0.0141,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-26"
+    },
+    {
       "id": "zai-org/GLM-5.3-Flash",
       "name": "GLM-5.3-Flash",
       "contextWindow": 1048576,
@@ -351,24 +426,6 @@
         "function_calling",
         "json_mode",
         "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-08-26"
-    },
-    {
-      "id": "Qwen/Qwen3.8-Flash",
-      "name": "Qwen3.8 Flash",
-      "contextWindow": 1000000,
-      "maxOutput": 131072,
-      "inputPrice": 0.113,
-      "outputPrice": 0.382,
-      "cacheReadPrice": 0.0141,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
         "streaming"
       ],
       "default": false,
@@ -394,24 +451,6 @@
       "releaseDate": "2026-08-21"
     },
     {
-      "id": "zai-org/GLM-5.3",
-      "name": "GLM-5.3",
-      "contextWindow": 1048576,
-      "maxOutput": 131072,
-      "inputPrice": 0.5625,
-      "outputPrice": 2.5,
-      "cacheReadPrice": 0.125,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-08-14"
-    },
-    {
       "id": "Qwen/Qwen3.8-27B",
       "name": "Qwen3.8 27B",
       "contextWindow": 262144,
@@ -422,6 +461,24 @@
       "capabilities": [
         "chat",
         "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-14"
+    },
+    {
+      "id": "zai-org/GLM-5.3",
+      "name": "GLM-5.3",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 0.5625,
+      "outputPrice": 2.5,
+      "cacheReadPrice": 0.125,
+      "capabilities": [
+        "chat",
         "function_calling",
         "json_mode",
         "reasoning",
@@ -520,26 +577,6 @@
       ],
       "default": false,
       "releaseDate": "2026-07-31"
-    },
-    {
-      "id": "thinkingmachines/Inkling-Small",
-      "name": "Inkling Small",
-      "contextWindow": 524288,
-      "maxOutput": 262144,
-      "inputPrice": 0.45,
-      "outputPrice": 1.2,
-      "cacheReadPrice": 0.1,
-      "capabilities": [
-        "chat",
-        "vision",
-        "audio",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-07-30"
     },
     {
       "id": "moonshotai/Kimi-K3",
@@ -749,12 +786,30 @@
       "releaseDate": "2026-04-17"
     },
     {
-      "id": "google/gemma-4-26B-A4B-it",
-      "name": "Gemma 4 26B A4B IT",
+      "id": "google/gemma-4-31B-it-Ultra",
+      "name": "Gemma 4 31B IT",
+      "contextWindow": 131072,
+      "maxOutput": 8192,
+      "inputPrice": 0.27,
+      "outputPrice": 0.76,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-04-02"
+    },
+    {
+      "id": "google/gemma-4-31B-it-turbo",
+      "name": "Gemma 4 31B IT",
       "contextWindow": 262144,
-      "maxOutput": 32768,
-      "inputPrice": 0.07,
+      "maxOutput": 16384,
+      "inputPrice": 0.09,
       "outputPrice": 0.34,
+      "cacheReadPrice": 0.05,
       "capabilities": [
         "chat",
         "vision",
@@ -785,35 +840,17 @@
       "releaseDate": "2026-04-02"
     },
     {
-      "id": "google/gemma-4-31B-it-turbo",
-      "name": "Gemma 4 31B IT",
+      "id": "google/gemma-4-26B-A4B-it",
+      "name": "Gemma 4 26B A4B IT",
       "contextWindow": 262144,
-      "maxOutput": 16384,
-      "inputPrice": 0.09,
+      "maxOutput": 32768,
+      "inputPrice": 0.07,
       "outputPrice": 0.34,
-      "cacheReadPrice": 0.05,
       "capabilities": [
         "chat",
         "vision",
         "function_calling",
         "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-04-02"
-    },
-    {
-      "id": "google/gemma-4-31B-it-Ultra",
-      "name": "Gemma 4 31B IT",
-      "contextWindow": 131072,
-      "maxOutput": 8192,
-      "inputPrice": 0.27,
-      "outputPrice": 0.76,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
         "reasoning",
         "streaming"
       ],
@@ -836,6 +873,24 @@
       ],
       "default": false,
       "releaseDate": "2026-03-11"
+    },
+    {
+      "id": "Qwen/Qwen3.5-27B",
+      "name": "Qwen3.5 27B",
+      "contextWindow": 262144,
+      "maxOutput": 65536,
+      "inputPrice": 0.26,
+      "outputPrice": 2.6,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-02-23"
     },
     {
       "id": "Qwen/Qwen3.5-9B",
@@ -863,24 +918,6 @@
       "inputPrice": 0.14,
       "outputPrice": 1,
       "cacheReadPrice": 0.05,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-02-23"
-    },
-    {
-      "id": "Qwen/Qwen3.5-27B",
-      "name": "Qwen3.5 27B",
-      "contextWindow": 262144,
-      "maxOutput": 65536,
-      "inputPrice": 0.26,
-      "outputPrice": 2.6,
       "capabilities": [
         "chat",
         "vision",
@@ -1074,6 +1111,22 @@
       "releaseDate": "2025-08-21"
     },
     {
+      "id": "openai/gpt-oss-120b-Ultra",
+      "name": "GPT OSS 120B",
+      "contextWindow": 131072,
+      "maxOutput": 131072,
+      "inputPrice": 0.2,
+      "outputPrice": 0.95,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-08-05"
+    },
+    {
       "id": "openai/gpt-oss-20b",
       "name": "GPT OSS 20B",
       "contextWindow": 131072,
@@ -1103,22 +1156,6 @@
         "chat",
         "function_calling",
         "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-08-05"
-    },
-    {
-      "id": "openai/gpt-oss-120b-Ultra",
-      "name": "GPT OSS 120B",
-      "contextWindow": 131072,
-      "maxOutput": 131072,
-      "inputPrice": 0.2,
-      "outputPrice": 0.95,
-      "capabilities": [
-        "chat",
-        "function_calling",
         "reasoning",
         "streaming"
       ],
@@ -1209,12 +1246,12 @@
       "releaseDate": "2025-04-29"
     },
     {
-      "id": "Qwen/Qwen3-30B-A3B",
-      "name": "Qwen3 30B A3B",
+      "id": "Qwen/Qwen3-14B",
+      "name": "Qwen3 14B",
       "contextWindow": 40960,
-      "maxOutput": 16384,
+      "maxOutput": 32768,
       "inputPrice": 0.12,
-      "outputPrice": 0.5,
+      "outputPrice": 0.24,
       "capabilities": [
         "chat",
         "function_calling",
@@ -1226,12 +1263,12 @@
       "releaseDate": "2025-04-28"
     },
     {
-      "id": "Qwen/Qwen3-14B",
-      "name": "Qwen3 14B",
+      "id": "Qwen/Qwen3-30B-A3B",
+      "name": "Qwen3 30B A3B",
       "contextWindow": 40960,
-      "maxOutput": 32768,
+      "maxOutput": 16384,
       "inputPrice": 0.12,
-      "outputPrice": 0.24,
+      "outputPrice": 0.5,
       "capabilities": [
         "chat",
         "function_calling",
@@ -1277,12 +1314,12 @@
       "releaseDate": "2025-04-05"
     },
     {
-      "id": "google/gemma-3-27b-it",
-      "name": "Gemma 3 27B IT",
+      "id": "google/gemma-3-4b-it",
+      "name": "Gemma 3 4B IT",
       "contextWindow": 131072,
       "maxOutput": 131072,
-      "inputPrice": 0.08,
-      "outputPrice": 0.16,
+      "inputPrice": 0.05,
+      "outputPrice": 0.1,
       "capabilities": [
         "chat",
         "vision",
@@ -1294,12 +1331,12 @@
       "releaseDate": "2025-03-12"
     },
     {
-      "id": "google/gemma-3-4b-it",
-      "name": "Gemma 3 4B IT",
+      "id": "google/gemma-3-27b-it",
+      "name": "Gemma 3 27B IT",
       "contextWindow": 131072,
       "maxOutput": 131072,
-      "inputPrice": 0.05,
-      "outputPrice": 0.1,
+      "inputPrice": 0.08,
+      "outputPrice": 0.16,
       "capabilities": [
         "chat",
         "vision",

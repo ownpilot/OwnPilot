@@ -12,25 +12,6 @@
   },
   "models": [
     {
-      "id": "gpt-6.2-sol",
-      "name": "GPT-6.2 Sol",
-      "contextWindow": 1050000,
-      "maxOutput": 128000,
-      "inputPrice": 2,
-      "outputPrice": 10,
-      "temperature": false,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": true,
-      "releaseDate": "2026-11-17"
-    },
-    {
       "id": "gpt-6.2-astra",
       "name": "GPT-6.2 Astra",
       "contextWindow": 1050000,
@@ -47,6 +28,25 @@
         "streaming"
       ],
       "default": false,
+      "releaseDate": "2026-11-17"
+    },
+    {
+      "id": "gpt-6.2-sol",
+      "name": "GPT-6.2 Sol",
+      "contextWindow": 1050000,
+      "maxOutput": 128000,
+      "inputPrice": 2,
+      "outputPrice": 10,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
       "releaseDate": "2026-11-17"
     },
     {
@@ -163,24 +163,6 @@
       "releaseDate": "2026-09-28"
     },
     {
-      "id": "gpt-6-sol",
-      "name": "GPT-6 Sol",
-      "contextWindow": 1050000,
-      "maxOutput": 128000,
-      "inputPrice": 2,
-      "outputPrice": 10,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-09-22"
-    },
-    {
       "id": "claude-opus-5.5",
       "name": "Claude Opus 5.5",
       "contextWindow": 1000000,
@@ -192,6 +174,24 @@
         "chat",
         "vision",
         "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-22"
+    },
+    {
+      "id": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "contextWindow": 1050000,
+      "maxOutput": 128000,
+      "inputPrice": 2,
+      "outputPrice": 10,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
         "reasoning",
         "streaming"
       ],
@@ -221,7 +221,7 @@
       "name": "DeepSeek V4.1 Flash",
       "contextWindow": 1000000,
       "maxOutput": 384000,
-      "inputPrice": 0.06,
+      "inputPrice": 0.05,
       "outputPrice": 0.24,
       "capabilities": [
         "chat",
@@ -370,8 +370,8 @@
       "name": "Kimi K3",
       "contextWindow": 1048576,
       "maxOutput": 1048576,
-      "inputPrice": 1.85,
-      "outputPrice": 9.5,
+      "inputPrice": 1.5,
+      "outputPrice": 10,
       "temperature": false,
       "capabilities": [
         "chat",
@@ -426,7 +426,7 @@
       "contextWindow": 1000000,
       "maxOutput": 384000,
       "inputPrice": 0.89,
-      "outputPrice": 1.5016,
+      "outputPrice": 1.5069,
       "capabilities": [
         "chat",
         "function_calling",

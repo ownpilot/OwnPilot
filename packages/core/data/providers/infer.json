@@ -12,26 +12,6 @@
   },
   "models": [
     {
-      "id": "infer/claude-opus-5-6:low-cost",
-      "name": "Claude Opus 5.6 (Low cost)",
-      "contextWindow": 1000000,
-      "maxOutput": 128000,
-      "inputPrice": 1.97,
-      "outputPrice": 9.81,
-      "cacheReadPrice": 0.1,
-      "cacheWritePrice": 2.46,
-      "temperature": false,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": true,
-      "releaseDate": "2026-12-21"
-    },
-    {
       "id": "infer/claude-sonnet-5-6:low-cost",
       "name": "Claude Sonnet 5.6 (Low cost)",
       "contextWindow": 1000000,
@@ -49,6 +29,26 @@
         "streaming"
       ],
       "default": false,
+      "releaseDate": "2026-12-21"
+    },
+    {
+      "id": "infer/claude-opus-5-6:low-cost",
+      "name": "Claude Opus 5.6 (Low cost)",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 1.97,
+      "outputPrice": 9.81,
+      "cacheReadPrice": 0.1,
+      "cacheWritePrice": 2.46,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
       "releaseDate": "2026-12-21"
     },
     {
@@ -91,14 +91,14 @@
       "releaseDate": "2026-11-18"
     },
     {
-      "id": "infer/gpt-6.2-sol:low-cost",
-      "name": "GPT-6.2 Sol (Low cost)",
+      "id": "infer/gpt-6.2-astra:low-cost",
+      "name": "GPT-6.2 Astra (Low cost)",
       "contextWindow": 271999,
       "maxOutput": 128000,
-      "inputPrice": 0.24,
-      "outputPrice": 0.89,
-      "cacheReadPrice": 0.02,
-      "cacheWritePrice": 0.3,
+      "inputPrice": 0.95,
+      "outputPrice": 3.54,
+      "cacheReadPrice": 0.05,
+      "cacheWritePrice": 1.18,
       "temperature": false,
       "capabilities": [
         "chat",
@@ -111,14 +111,14 @@
       "releaseDate": "2026-11-17"
     },
     {
-      "id": "infer/gpt-6.2-astra:low-cost",
-      "name": "GPT-6.2 Astra (Low cost)",
+      "id": "infer/gpt-6.2-sol:low-cost",
+      "name": "GPT-6.2 Sol (Low cost)",
       "contextWindow": 271999,
       "maxOutput": 128000,
-      "inputPrice": 0.95,
-      "outputPrice": 3.54,
-      "cacheReadPrice": 0.05,
-      "cacheWritePrice": 1.18,
+      "inputPrice": 0.24,
+      "outputPrice": 0.89,
+      "cacheReadPrice": 0.02,
+      "cacheWritePrice": 0.3,
       "temperature": false,
       "capabilities": [
         "chat",
@@ -324,6 +324,26 @@
       "releaseDate": "2026-09-21"
     },
     {
+      "id": "infer/gpt-6-astra:low-cost",
+      "name": "GPT-6 Astra (Low cost)",
+      "contextWindow": 271999,
+      "maxOutput": 128000,
+      "inputPrice": 1.18,
+      "outputPrice": 4.42,
+      "cacheReadPrice": 0.12,
+      "cacheWritePrice": 1.48,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-04"
+    },
+    {
       "id": "infer/gpt-6-astra:official",
       "name": "GPT-6 Astra (Official API)",
       "contextWindow": 271999,
@@ -336,26 +356,6 @@
       "capabilities": [
         "chat",
         "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-09-04"
-    },
-    {
-      "id": "infer/gpt-6-astra:low-cost",
-      "name": "GPT-6 Astra (Low cost)",
-      "contextWindow": 271999,
-      "maxOutput": 128000,
-      "inputPrice": 1.18,
-      "outputPrice": 4.42,
-      "cacheReadPrice": 0.12,
-      "cacheWritePrice": 1.48,
-      "temperature": false,
-      "capabilities": [
-        "chat",
         "function_calling",
         "json_mode",
         "reasoning",
@@ -441,17 +441,16 @@
       "releaseDate": "2026-07-21"
     },
     {
-      "id": "infer/gpt-5.6-sol:official",
-      "name": "GPT-5.6 Sol (Official API)",
+      "id": "infer/gpt-5.6-sol:low-cost",
+      "name": "GPT-5.6 Sol (Low cost)",
       "contextWindow": 271999,
       "maxOutput": 128000,
-      "inputPrice": 6.25,
-      "outputPrice": 37.5,
-      "cacheReadPrice": 0.625,
-      "cacheWritePrice": 7.8125,
+      "inputPrice": 0.59,
+      "outputPrice": 2.65,
+      "cacheReadPrice": 0.06,
+      "cacheWritePrice": 0.74,
       "capabilities": [
         "chat",
-        "vision",
         "function_calling",
         "json_mode",
         "reasoning",
@@ -480,16 +479,36 @@
       "releaseDate": "2026-07-09"
     },
     {
-      "id": "infer/gpt-5.6-sol:low-cost",
-      "name": "GPT-5.6 Sol (Low cost)",
+      "id": "infer/gpt-5.6-luna:low-cost",
+      "name": "GPT-5.6 Luna (Low cost)",
       "contextWindow": 271999,
       "maxOutput": 128000,
-      "inputPrice": 0.59,
-      "outputPrice": 2.65,
-      "cacheReadPrice": 0.06,
-      "cacheWritePrice": 0.74,
+      "inputPrice": 0.06,
+      "outputPrice": 0.27,
+      "cacheReadPrice": 0.01,
+      "cacheWritePrice": 0.08,
       "capabilities": [
         "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07-09"
+    },
+    {
+      "id": "infer/gpt-5.6-sol:official",
+      "name": "GPT-5.6 Sol (Official API)",
+      "contextWindow": 271999,
+      "maxOutput": 128000,
+      "inputPrice": 6.25,
+      "outputPrice": 37.5,
+      "cacheReadPrice": 0.625,
+      "cacheWritePrice": 7.8125,
+      "capabilities": [
+        "chat",
+        "vision",
         "function_calling",
         "json_mode",
         "reasoning",

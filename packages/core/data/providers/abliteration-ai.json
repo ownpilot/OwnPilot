@@ -12,6 +12,25 @@
   },
   "models": [
     {
+      "id": "arlen-1",
+      "name": "arlen-1",
+      "contextWindow": 1048576,
+      "maxOutput": 1048576,
+      "inputPrice": 3,
+      "outputPrice": 10,
+      "cacheReadPrice": 0.3,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-12-23"
+    },
+    {
       "id": "abliterated-model-large-flash-v2",
       "name": "Abliterated Model Large Flash V2",
       "contextWindow": 1048576,
@@ -27,7 +46,7 @@
         "reasoning",
         "streaming"
       ],
-      "default": true,
+      "default": false,
       "releaseDate": "2026-12-15"
     },
     {

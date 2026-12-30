@@ -227,13 +227,13 @@
       "releaseDate": "2026-10-05"
     },
     {
-      "id": "mimo-v2.6-pro",
-      "name": "MiMo-V2.6-Pro",
+      "id": "mimo-v2.6-flash",
+      "name": "MiMo-V2.6-Flash",
       "contextWindow": 1048576,
       "maxOutput": 131072,
-      "inputPrice": 0.435,
-      "outputPrice": 0.87,
-      "cacheReadPrice": 0.0036,
+      "inputPrice": 0.14,
+      "outputPrice": 0.28,
+      "cacheReadPrice": 0.0028,
       "capabilities": [
         "chat",
         "vision",
@@ -245,13 +245,13 @@
       "releaseDate": "2026-09-22"
     },
     {
-      "id": "mimo-v2.6-flash",
-      "name": "MiMo-V2.6-Flash",
+      "id": "mimo-v2.6-pro",
+      "name": "MiMo-V2.6-Pro",
       "contextWindow": 1048576,
       "maxOutput": 131072,
-      "inputPrice": 0.14,
-      "outputPrice": 0.28,
-      "cacheReadPrice": 0.0028,
+      "inputPrice": 0.435,
+      "outputPrice": 0.87,
+      "cacheReadPrice": 0.0036,
       "capabilities": [
         "chat",
         "vision",

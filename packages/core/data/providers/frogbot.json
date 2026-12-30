@@ -113,25 +113,6 @@
       "releaseDate": "2026-09-28"
     },
     {
-      "id": "gpt-6-sol",
-      "name": "GPT-6 Sol",
-      "contextWindow": 1050000,
-      "maxOutput": 128000,
-      "inputPrice": 2,
-      "outputPrice": 10,
-      "cacheReadPrice": 0.2,
-      "cacheWritePrice": 2.5,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-09-22"
-    },
-    {
       "id": "claude-opus-5-5",
       "name": "Claude Opus 5.5",
       "contextWindow": 1000000,
@@ -146,6 +127,25 @@
         "vision",
         "function_calling",
         "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-22"
+    },
+    {
+      "id": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "contextWindow": 1050000,
+      "maxOutput": 128000,
+      "inputPrice": 2,
+      "outputPrice": 10,
+      "cacheReadPrice": 0.2,
+      "cacheWritePrice": 2.5,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
         "reasoning",
         "streaming"
       ],
@@ -592,13 +592,13 @@
       "releaseDate": "2026-04-16"
     },
     {
-      "id": "gpt-5-4-mini",
-      "name": "GPT-5.4 Mini",
+      "id": "gpt-5-4-nano",
+      "name": "GPT-5.4 Nano",
       "contextWindow": 400000,
       "maxOutput": 128000,
-      "inputPrice": 0.75,
-      "outputPrice": 4.5,
-      "cacheReadPrice": 0.075,
+      "inputPrice": 0.2,
+      "outputPrice": 1.25,
+      "cacheReadPrice": 0.02,
       "temperature": false,
       "capabilities": [
         "chat",
@@ -612,13 +612,13 @@
       "releaseDate": "2026-03-17"
     },
     {
-      "id": "gpt-5-4-nano",
-      "name": "GPT-5.4 Nano",
+      "id": "gpt-5-4-mini",
+      "name": "GPT-5.4 Mini",
       "contextWindow": 400000,
       "maxOutput": 128000,
-      "inputPrice": 0.2,
-      "outputPrice": 1.25,
-      "cacheReadPrice": 0.02,
+      "inputPrice": 0.75,
+      "outputPrice": 4.5,
+      "cacheReadPrice": 0.075,
       "temperature": false,
       "capabilities": [
         "chat",
@@ -671,14 +671,14 @@
       "releaseDate": "2026-02-17"
     },
     {
-      "id": "claude-opus-4-6",
-      "name": "Claude Opus 4.6",
-      "contextWindow": 200000,
+      "id": "gpt-5-3-codex",
+      "name": "GPT-5.3 Codex",
+      "contextWindow": 400000,
       "maxOutput": 128000,
-      "inputPrice": 5,
-      "outputPrice": 25,
-      "cacheReadPrice": 0.5,
-      "cacheWritePrice": 6.25,
+      "inputPrice": 1.75,
+      "outputPrice": 14,
+      "cacheReadPrice": 0.175,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -690,14 +690,14 @@
       "releaseDate": "2026-02-05"
     },
     {
-      "id": "gpt-5-3-codex",
-      "name": "GPT-5.3 Codex",
-      "contextWindow": 400000,
+      "id": "claude-opus-4-6",
+      "name": "Claude Opus 4.6",
+      "contextWindow": 200000,
       "maxOutput": 128000,
-      "inputPrice": 1.75,
-      "outputPrice": 14,
-      "cacheReadPrice": 0.175,
-      "temperature": false,
+      "inputPrice": 5,
+      "outputPrice": 25,
+      "cacheReadPrice": 0.5,
+      "cacheWritePrice": 6.25,
       "capabilities": [
         "chat",
         "vision",

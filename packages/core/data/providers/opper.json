@@ -53,14 +53,13 @@
       "releaseDate": "2026-09-04"
     },
     {
-      "id": "gemini-3.8-flash",
-      "name": "Gemini 3.8 Flash",
+      "id": "muse-spark-1.3",
+      "name": "Muse Spark 1.3",
       "contextWindow": 1048576,
-      "maxOutput": 65536,
-      "inputPrice": 0.825,
-      "outputPrice": 4.125,
-      "cacheReadPrice": 0.0825,
-      "temperature": false,
+      "maxOutput": 131072,
+      "inputPrice": 1.25,
+      "outputPrice": 4.25,
+      "cacheReadPrice": 0.15,
       "capabilities": [
         "chat",
         "vision",
@@ -74,13 +73,14 @@
       "releaseDate": "2026-09-02"
     },
     {
-      "id": "muse-spark-1.3",
-      "name": "Muse Spark 1.3",
+      "id": "gemini-3.8-flash",
+      "name": "Gemini 3.8 Flash",
       "contextWindow": 1048576,
-      "maxOutput": 131072,
-      "inputPrice": 1.25,
-      "outputPrice": 4.25,
-      "cacheReadPrice": 0.15,
+      "maxOutput": 65536,
+      "inputPrice": 0.825,
+      "outputPrice": 4.125,
+      "cacheReadPrice": 0.0825,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -518,23 +518,6 @@
       "releaseDate": "2026-05-19"
     },
     {
-      "id": "deepseek-v4-flash",
-      "name": "DeepSeek V4 Flash",
-      "contextWindow": 1000000,
-      "maxOutput": 384000,
-      "inputPrice": 0.25,
-      "outputPrice": 0.66,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-04-24"
-    },
-    {
       "id": "deepseek-v4-pro",
       "name": "DeepSeek V4 Pro",
       "contextWindow": 1000000,
@@ -552,13 +535,30 @@
       "releaseDate": "2026-04-24"
     },
     {
-      "id": "gpt-5.5",
-      "name": "GPT-5.5",
+      "id": "deepseek-v4-flash",
+      "name": "DeepSeek V4 Flash",
+      "contextWindow": 1000000,
+      "maxOutput": 384000,
+      "inputPrice": 0.25,
+      "outputPrice": 0.66,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-04-24"
+    },
+    {
+      "id": "gpt-5.5-pro",
+      "name": "GPT-5.5 Pro",
       "contextWindow": 1050000,
       "maxOutput": 128000,
-      "inputPrice": 5,
-      "outputPrice": 30,
-      "cacheReadPrice": 0.5,
+      "inputPrice": 30,
+      "outputPrice": 180,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -571,13 +571,13 @@
       "releaseDate": "2026-04-23"
     },
     {
-      "id": "gpt-5.5-pro",
-      "name": "GPT-5.5 Pro",
+      "id": "gpt-5.5",
+      "name": "GPT-5.5",
       "contextWindow": 1050000,
       "maxOutput": 128000,
-      "inputPrice": 30,
-      "outputPrice": 180,
-      "temperature": false,
+      "inputPrice": 5,
+      "outputPrice": 30,
+      "cacheReadPrice": 0.5,
       "capabilities": [
         "chat",
         "vision",
@@ -985,12 +985,12 @@
       "releaseDate": "2025-08-05"
     },
     {
-      "id": "sonar-pro",
-      "name": "Sonar Pro",
-      "contextWindow": 200000,
-      "maxOutput": 8000,
-      "inputPrice": 3,
-      "outputPrice": 15,
+      "id": "sonar",
+      "name": "Sonar",
+      "contextWindow": 128000,
+      "maxOutput": 4096,
+      "inputPrice": 1,
+      "outputPrice": 1,
       "capabilities": [
         "chat",
         "json_mode",
@@ -1000,12 +1000,12 @@
       "releaseDate": "2025-01-21"
     },
     {
-      "id": "sonar",
-      "name": "Sonar",
-      "contextWindow": 128000,
-      "maxOutput": 4096,
-      "inputPrice": 1,
-      "outputPrice": 1,
+      "id": "sonar-pro",
+      "name": "Sonar Pro",
+      "contextWindow": 200000,
+      "maxOutput": 8000,
+      "inputPrice": 3,
+      "outputPrice": 15,
       "capabilities": [
         "chat",
         "json_mode",

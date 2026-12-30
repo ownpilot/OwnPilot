@@ -69,6 +69,25 @@
       "releaseDate": "2026-12-01"
     },
     {
+      "id": "glm-5.4",
+      "name": "GLM-5.4",
+      "contextWindow": 1048576,
+      "maxOutput": 943718,
+      "inputPrice": 0.7,
+      "outputPrice": 2.2,
+      "cacheReadPrice": 0.13,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-11-23"
+    },
+    {
       "id": "kimi-k3.1-pro",
       "name": "Kimi K3.1 Pro",
       "contextWindow": 1048576,
@@ -136,6 +155,7 @@
       "cacheReadPrice": 0.027,
       "capabilities": [
         "chat",
+        "vision",
         "function_calling",
         "json_mode",
         "reasoning",
@@ -186,9 +206,9 @@
       "name": "DeepSeek V4 Flash 0731",
       "contextWindow": 1048576,
       "maxOutput": 128000,
-      "inputPrice": 0.045,
-      "outputPrice": 0.09,
-      "cacheReadPrice": 0.009,
+      "inputPrice": 0.09,
+      "outputPrice": 0.18,
+      "cacheReadPrice": 0.018,
       "capabilities": [
         "chat",
         "function_calling",

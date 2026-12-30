@@ -12,6 +12,22 @@
   },
   "models": [
     {
+      "id": "stepaudio-3-chat",
+      "name": "StepAudio 3 Chat",
+      "contextWindow": 0,
+      "maxOutput": 0,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "capabilities": [
+        "chat",
+        "audio",
+        "function_calling",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-12-18"
+    },
+    {
       "id": "step-5",
       "name": "Step 5",
       "contextWindow": 1000000,
@@ -26,7 +42,7 @@
         "reasoning",
         "streaming"
       ],
-      "default": true,
+      "default": false,
       "releaseDate": "2026-12-01"
     },
     {

@@ -12,6 +12,25 @@
   },
   "models": [
     {
+      "id": "hy4-flash",
+      "name": "Hy4.1 flash",
+      "contextWindow": 1048576,
+      "maxOutput": 65536,
+      "inputPrice": 0.07,
+      "outputPrice": 0.281,
+      "cacheReadPrice": 0.003,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-12-24"
+    },
+    {
       "id": "deepseek-v4.1-flash-1214",
       "name": "DeepSeek V4.1 Flash 1214",
       "contextWindow": 1000000,
@@ -46,7 +65,7 @@
         "reasoning",
         "streaming"
       ],
-      "default": true,
+      "default": false,
       "releaseDate": "2026-12-14"
     },
     {
@@ -107,12 +126,12 @@
       "releaseDate": "2026-12-01"
     },
     {
-      "id": "hy-mt3-lite",
-      "name": "Hy-MT3 Lite",
+      "id": "hy-mt3-pro",
+      "name": "Hy-MT3 Pro",
       "contextWindow": 8192,
       "maxOutput": 4096,
-      "inputPrice": 0.044,
-      "outputPrice": 0.177,
+      "inputPrice": 0.074,
+      "outputPrice": 0.295,
       "capabilities": [
         "chat",
         "streaming"
@@ -135,12 +154,12 @@
       "releaseDate": "2026-11-24"
     },
     {
-      "id": "hy-mt3-pro",
-      "name": "Hy-MT3 Pro",
+      "id": "hy-mt3-lite",
+      "name": "Hy-MT3 Lite",
       "contextWindow": 8192,
       "maxOutput": 4096,
-      "inputPrice": 0.074,
-      "outputPrice": 0.295,
+      "inputPrice": 0.044,
+      "outputPrice": 0.177,
       "capabilities": [
         "chat",
         "streaming"
@@ -166,25 +185,6 @@
       ],
       "default": false,
       "releaseDate": "2026-11-23"
-    },
-    {
-      "id": "hy4-flash",
-      "name": "Hy4 flash",
-      "contextWindow": 1048576,
-      "maxOutput": 65536,
-      "inputPrice": 0.07,
-      "outputPrice": 0.281,
-      "cacheReadPrice": 0.003,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-11-16"
     },
     {
       "id": "hy4",
@@ -285,13 +285,13 @@
       "releaseDate": "2026-10-17"
     },
     {
-      "id": "mimo-v2.6-pro",
-      "name": "MiMo-V2.6-Pro",
+      "id": "mimo-v2.6-flash",
+      "name": "MiMo-V2.6-Flash",
       "contextWindow": 1048576,
       "maxOutput": 131072,
-      "inputPrice": 0.435,
-      "outputPrice": 0.87,
-      "cacheReadPrice": 0.0036,
+      "inputPrice": 0.14,
+      "outputPrice": 0.28,
+      "cacheReadPrice": 0.0028,
       "capabilities": [
         "chat",
         "vision",
@@ -304,13 +304,13 @@
       "releaseDate": "2026-09-22"
     },
     {
-      "id": "mimo-v2.6-flash",
-      "name": "MiMo-V2.6-Flash",
+      "id": "mimo-v2.6-pro",
+      "name": "MiMo-V2.6-Pro",
       "contextWindow": 1048576,
       "maxOutput": 131072,
-      "inputPrice": 0.14,
-      "outputPrice": 0.28,
-      "cacheReadPrice": 0.0028,
+      "inputPrice": 0.435,
+      "outputPrice": 0.87,
+      "cacheReadPrice": 0.0036,
       "capabilities": [
         "chat",
         "vision",
@@ -381,13 +381,13 @@
       "releaseDate": "2026-09-11"
     },
     {
-      "id": "deepseek-v4.1-flash-economy",
-      "name": "DeepSeek V4.1 Flash Economy",
+      "id": "deepseek-v4.1-flash",
+      "name": "DeepSeek V4.1 Flash",
       "contextWindow": 1000000,
       "maxOutput": 384000,
-      "inputPrice": 0.119661,
-      "outputPrice": 0.478644,
-      "cacheReadPrice": 0.002393,
+      "inputPrice": 0.15,
+      "outputPrice": 0.6,
+      "cacheReadPrice": 0.003,
       "capabilities": [
         "chat",
         "vision",
@@ -400,13 +400,13 @@
       "releaseDate": "2026-09-10"
     },
     {
-      "id": "deepseek-v4.1-flash",
-      "name": "DeepSeek V4.1 Flash",
+      "id": "deepseek-v4.1-flash-economy",
+      "name": "DeepSeek V4.1 Flash Economy",
       "contextWindow": 1000000,
       "maxOutput": 384000,
-      "inputPrice": 0.15,
-      "outputPrice": 0.6,
-      "cacheReadPrice": 0.003,
+      "inputPrice": 0.119661,
+      "outputPrice": 0.478644,
+      "cacheReadPrice": 0.002393,
       "capabilities": [
         "chat",
         "vision",
@@ -549,13 +549,13 @@
       "releaseDate": "2026-06-16"
     },
     {
-      "id": "kimi-k2.7-code-highspeed",
-      "name": "Kimi K2.7 Code Highspeed",
+      "id": "kimi-k2.7-code",
+      "name": "Kimi K2.7 Code",
       "contextWindow": 262144,
       "maxOutput": 262144,
-      "inputPrice": 1.9,
-      "outputPrice": 8,
-      "cacheReadPrice": 0.38,
+      "inputPrice": 0.95,
+      "outputPrice": 4,
+      "cacheReadPrice": 0.19,
       "temperature": false,
       "capabilities": [
         "chat",
@@ -569,13 +569,13 @@
       "releaseDate": "2026-06-12"
     },
     {
-      "id": "kimi-k2.7-code",
-      "name": "Kimi K2.7 Code",
+      "id": "kimi-k2.7-code-highspeed",
+      "name": "Kimi K2.7 Code Highspeed",
       "contextWindow": 262144,
       "maxOutput": 262144,
-      "inputPrice": 0.95,
-      "outputPrice": 4,
-      "cacheReadPrice": 0.19,
+      "inputPrice": 1.9,
+      "outputPrice": 8,
+      "cacheReadPrice": 0.38,
       "temperature": false,
       "capabilities": [
         "chat",

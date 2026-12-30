@@ -12,7 +12,7 @@
   },
   "models": [
     {
-      "id": "fugu-max-v2.0",
+      "id": "fugu-max",
       "name": "Fugu Max v2",
       "contextWindow": 1000000,
       "maxOutput": 1000000,
@@ -32,7 +32,7 @@
       "releaseDate": "2026-12-15"
     },
     {
-      "id": "fugu-max",
+      "id": "fugu-max-v2.0",
       "name": "Fugu Max v2",
       "contextWindow": 1000000,
       "maxOutput": 1000000,

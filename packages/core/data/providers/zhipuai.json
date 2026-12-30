@@ -186,13 +186,13 @@
       "releaseDate": "2026-02-12"
     },
     {
-      "id": "glm-4.7-flashx",
-      "name": "GLM-4.7-FlashX",
+      "id": "glm-4.7-flash",
+      "name": "GLM-4.7-Flash",
       "contextWindow": 202752,
       "maxOutput": 131072,
-      "inputPrice": 0.0747,
-      "outputPrice": 0.44819,
-      "cacheReadPrice": 0.01494,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "cacheReadPrice": 0,
       "cacheWritePrice": 0,
       "capabilities": [
         "chat",
@@ -204,13 +204,13 @@
       "releaseDate": "2026-01-19"
     },
     {
-      "id": "glm-4.7-flash",
-      "name": "GLM-4.7-Flash",
+      "id": "glm-4.7-flashx",
+      "name": "GLM-4.7-FlashX",
       "contextWindow": 202752,
       "maxOutput": 131072,
-      "inputPrice": 0,
-      "outputPrice": 0,
-      "cacheReadPrice": 0,
+      "inputPrice": 0.0747,
+      "outputPrice": 0.44819,
+      "cacheReadPrice": 0.01494,
       "cacheWritePrice": 0,
       "capabilities": [
         "chat",
@@ -240,13 +240,13 @@
       "releaseDate": "2025-12-22"
     },
     {
-      "id": "glm-4.6v",
-      "name": "GLM-4.6V",
+      "id": "glm-4.6v-flash",
+      "name": "GLM-4.6V-Flash",
       "contextWindow": 131072,
       "maxOutput": 32768,
-      "inputPrice": 0.1494,
-      "outputPrice": 0.44819,
-      "cacheReadPrice": 0.02988,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "cacheReadPrice": 0,
       "cacheWritePrice": 0,
       "capabilities": [
         "chat",
@@ -259,13 +259,13 @@
       "releaseDate": "2025-12-08"
     },
     {
-      "id": "glm-4.6v-flash",
-      "name": "GLM-4.6V-Flash",
+      "id": "glm-4.6v",
+      "name": "GLM-4.6V",
       "contextWindow": 131072,
       "maxOutput": 32768,
-      "inputPrice": 0,
-      "outputPrice": 0,
-      "cacheReadPrice": 0,
+      "inputPrice": 0.1494,
+      "outputPrice": 0.44819,
+      "cacheReadPrice": 0.02988,
       "cacheWritePrice": 0,
       "capabilities": [
         "chat",

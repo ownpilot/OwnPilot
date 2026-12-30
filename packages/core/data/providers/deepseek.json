@@ -12,8 +12,8 @@
   },
   "models": [
     {
-      "id": "deepseek-v4-flash",
-      "name": "DeepSeek V4 Flash",
+      "id": "deepseek-v4-flash-vision-exp",
+      "name": "DeepSeek V4 Flash Vision Exp",
       "contextWindow": 1048576,
       "maxOutput": 393216,
       "inputPrice": 0.15,
@@ -50,8 +50,8 @@
       "releaseDate": "2026-12-14"
     },
     {
-      "id": "deepseek-v4-flash-vision-exp",
-      "name": "DeepSeek V4 Flash Vision Exp",
+      "id": "deepseek-v4-flash",
+      "name": "DeepSeek V4 Flash",
       "contextWindow": 1048576,
       "maxOutput": 393216,
       "inputPrice": 0.15,

@@ -12,25 +12,6 @@
   },
   "models": [
     {
-      "id": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
-      "name": "DeepSeek V4.1 Flash 1214",
-      "contextWindow": 1048576,
-      "maxOutput": 384000,
-      "inputPrice": 0.24,
-      "outputPrice": 0.96,
-      "cacheReadPrice": 0.0048,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": true,
-      "releaseDate": "2026-12-14"
-    },
-    {
       "id": "deepseek-ai/DeepSeek-V4.1-Flash-1214-fast",
       "name": "DeepSeek V4.1 Flash 1214 Fast",
       "contextWindow": 1048576,
@@ -50,13 +31,32 @@
       "releaseDate": "2026-12-14"
     },
     {
+      "id": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+      "name": "DeepSeek V4.1 Flash 1214",
+      "contextWindow": 1048576,
+      "maxOutput": 384000,
+      "inputPrice": 0.24,
+      "outputPrice": 0.96,
+      "cacheReadPrice": 0.0048,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-12-14"
+    },
+    {
       "id": "deepseek-ai/DeepSeek-V4.1-Flash-1214-spot",
       "name": "DeepSeek V4.1 Flash 1214 Spot",
       "contextWindow": 1048576,
       "maxOutput": 384000,
-      "inputPrice": 0.06,
-      "outputPrice": 0.24,
-      "cacheReadPrice": 0.0012,
+      "inputPrice": 0.075,
+      "outputPrice": 0.3,
+      "cacheReadPrice": 0.0015,
       "capabilities": [
         "chat",
         "vision",
@@ -107,6 +107,24 @@
       "releaseDate": "2026-11-05"
     },
     {
+      "id": "ricursive-ai/Ripple-65B-Preview",
+      "name": "Ripple 65B Preview",
+      "contextWindow": 131072,
+      "maxOutput": 131072,
+      "inputPrice": 0.2,
+      "outputPrice": 0.6,
+      "cacheReadPrice": 0.02,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-11-04"
+    },
+    {
       "id": "tencent/Hy4",
       "name": "Hy4",
       "contextWindow": 1048576,
@@ -117,24 +135,6 @@
       "capabilities": [
         "chat",
         "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-11-04"
-    },
-    {
-      "id": "ricursive-ai/Ripple-65B-Preview",
-      "name": "Ripple 65B Preview",
-      "contextWindow": 131072,
-      "maxOutput": 131072,
-      "inputPrice": 0.2,
-      "outputPrice": 0.6,
-      "cacheReadPrice": 0.02,
-      "capabilities": [
-        "chat",
         "function_calling",
         "json_mode",
         "reasoning",
@@ -183,13 +183,13 @@
       "releaseDate": "2026-10-19"
     },
     {
-      "id": "deepseek-ai/DeepSeek-V4.1-Flash-1017-spot",
-      "name": "DeepSeek V4.1 Flash 1017 Spot",
+      "id": "deepseek-ai/DeepSeek-V4.1-Flash-1017-fast",
+      "name": "DeepSeek V4.1 Flash 1017 Fast",
       "contextWindow": 1048576,
       "maxOutput": 384000,
-      "inputPrice": 0.2,
-      "outputPrice": 0.8,
-      "cacheReadPrice": 0.004,
+      "inputPrice": 0.6,
+      "outputPrice": 2.4,
+      "cacheReadPrice": 0.012,
       "capabilities": [
         "chat",
         "vision",
@@ -202,13 +202,13 @@
       "releaseDate": "2026-10-17"
     },
     {
-      "id": "deepseek-ai/DeepSeek-V4.1-Flash-1017-fast",
-      "name": "DeepSeek V4.1 Flash 1017 Fast",
+      "id": "deepseek-ai/DeepSeek-V4.1-Flash-1017-spot",
+      "name": "DeepSeek V4.1 Flash 1017 Spot",
       "contextWindow": 1048576,
       "maxOutput": 384000,
-      "inputPrice": 0.6,
-      "outputPrice": 2.4,
-      "cacheReadPrice": 0.012,
+      "inputPrice": 0.2,
+      "outputPrice": 0.8,
+      "cacheReadPrice": 0.004,
       "capabilities": [
         "chat",
         "vision",
@@ -259,13 +259,13 @@
       "releaseDate": "2026-10-16"
     },
     {
-      "id": "nvidia/NVIDIA-Nemotron-3.5-Super-VL",
-      "name": "Nemotron 3.5 Super VL 120B A12B",
-      "contextWindow": 262144,
-      "maxOutput": 262144,
-      "inputPrice": 0.15,
-      "outputPrice": 0.5,
-      "cacheReadPrice": 0.02,
+      "id": "meta-models/Muse-Spark-Open-816B-A42B",
+      "name": "Muse Spark Open",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 1.25,
+      "outputPrice": 4.25,
+      "cacheReadPrice": 0.15,
       "capabilities": [
         "chat",
         "vision",
@@ -278,13 +278,13 @@
       "releaseDate": "2026-10-15"
     },
     {
-      "id": "meta-models/Muse-Spark-Open-816B-A42B",
-      "name": "Muse Spark Open",
-      "contextWindow": 1048576,
-      "maxOutput": 131072,
-      "inputPrice": 1.25,
-      "outputPrice": 4.25,
-      "cacheReadPrice": 0.15,
+      "id": "nvidia/NVIDIA-Nemotron-3.5-Super-VL",
+      "name": "Nemotron 3.5 Super VL 120B A12B",
+      "contextWindow": 262144,
+      "maxOutput": 262144,
+      "inputPrice": 0.15,
+      "outputPrice": 0.5,
+      "cacheReadPrice": 0.02,
       "capabilities": [
         "chat",
         "vision",

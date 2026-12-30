@@ -12,6 +12,26 @@
   },
   "models": [
     {
+      "id": "gpt-6.1-terra-healthcare",
+      "name": "GPT-6.1 Terra Healthcare",
+      "contextWindow": 1050000,
+      "maxOutput": 128000,
+      "inputPrice": 1,
+      "outputPrice": 5,
+      "cacheReadPrice": 0.05,
+      "cacheWritePrice": 1.25,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-12-11"
+    },
+    {
       "id": "gpt-6.3-astra-healthcare",
       "name": "GPT-6.3 Astra Healthcare",
       "contextWindow": 1050000,
@@ -76,33 +96,14 @@
       "releaseDate": "2026-12-11"
     },
     {
-      "id": "gpt-6.1-terra-healthcare",
-      "name": "GPT-6.1 Terra Healthcare",
-      "contextWindow": 1050000,
-      "maxOutput": 128000,
-      "inputPrice": 1,
-      "outputPrice": 5,
-      "cacheReadPrice": 0.05,
-      "cacheWritePrice": 1.25,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-12-11"
-    },
-    {
-      "id": "gpt-6.1-sol-healthcare",
-      "name": "GPT-6.1 Sol Healthcare",
+      "id": "gpt-6.2-sol-healthcare",
+      "name": "GPT-6.2 Sol Healthcare",
       "contextWindow": 1050000,
       "maxOutput": 128000,
       "inputPrice": 2,
       "outputPrice": 10,
       "cacheReadPrice": 0.1,
+      "cacheWritePrice": 2.5,
       "temperature": false,
       "capabilities": [
         "chat",
@@ -116,14 +117,33 @@
       "releaseDate": "2026-11-24"
     },
     {
-      "id": "gpt-6.2-sol-healthcare",
-      "name": "GPT-6.2 Sol Healthcare",
+      "id": "gpt-6-astra-healthcare",
+      "name": "GPT-6 Astra Healthcare",
+      "contextWindow": 1050000,
+      "maxOutput": 128000,
+      "inputPrice": 10,
+      "outputPrice": 50,
+      "cacheReadPrice": 1,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-11-24"
+    },
+    {
+      "id": "gpt-6.1-sol-healthcare",
+      "name": "GPT-6.1 Sol Healthcare",
       "contextWindow": 1050000,
       "maxOutput": 128000,
       "inputPrice": 2,
       "outputPrice": 10,
       "cacheReadPrice": 0.1,
-      "cacheWritePrice": 2.5,
       "temperature": false,
       "capabilities": [
         "chat",
@@ -158,34 +178,14 @@
       "releaseDate": "2026-11-24"
     },
     {
-      "id": "gpt-6-astra-healthcare",
-      "name": "GPT-6 Astra Healthcare",
+      "id": "gpt-6.2-astra",
+      "name": "GPT-6.2 Astra",
       "contextWindow": 1050000,
       "maxOutput": 128000,
-      "inputPrice": 10,
-      "outputPrice": 50,
-      "cacheReadPrice": 1,
-      "temperature": false,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-11-24"
-    },
-    {
-      "id": "gpt-6.2-sol",
-      "name": "GPT-6.2 Sol",
-      "contextWindow": 1050000,
-      "maxOutput": 128000,
-      "inputPrice": 2,
-      "outputPrice": 10,
-      "cacheReadPrice": 0.1,
-      "cacheWritePrice": 2.5,
+      "inputPrice": 8,
+      "outputPrice": 40,
+      "cacheReadPrice": 0.4,
+      "cacheWritePrice": 10,
       "temperature": false,
       "capabilities": [
         "chat",
@@ -199,14 +199,14 @@
       "releaseDate": "2026-11-17"
     },
     {
-      "id": "gpt-6.2-astra",
-      "name": "GPT-6.2 Astra",
+      "id": "gpt-6.2-sol",
+      "name": "GPT-6.2 Sol",
       "contextWindow": 1050000,
       "maxOutput": 128000,
-      "inputPrice": 8,
-      "outputPrice": 40,
-      "cacheReadPrice": 0.4,
-      "cacheWritePrice": 10,
+      "inputPrice": 2,
+      "outputPrice": 10,
+      "cacheReadPrice": 0.1,
+      "cacheWritePrice": 2.5,
       "temperature": false,
       "capabilities": [
         "chat",
@@ -363,14 +363,14 @@
       "releaseDate": "2026-08-07"
     },
     {
-      "id": "gpt-5.6",
-      "name": "GPT-5.6",
+      "id": "gpt-5.6-terra",
+      "name": "GPT-5.6 Terra",
       "contextWindow": 1050000,
       "maxOutput": 128000,
-      "inputPrice": 5,
-      "outputPrice": 30,
-      "cacheReadPrice": 0.5,
-      "cacheWritePrice": 6.25,
+      "inputPrice": 2,
+      "outputPrice": 12,
+      "cacheReadPrice": 0.2,
+      "cacheWritePrice": 2.5,
       "capabilities": [
         "chat",
         "vision",
@@ -383,14 +383,14 @@
       "releaseDate": "2026-07-09"
     },
     {
-      "id": "gpt-5.6-terra",
-      "name": "GPT-5.6 Terra",
+      "id": "gpt-5.6",
+      "name": "GPT-5.6",
       "contextWindow": 1050000,
       "maxOutput": 128000,
-      "inputPrice": 2,
-      "outputPrice": 12,
-      "cacheReadPrice": 0.2,
-      "cacheWritePrice": 2.5,
+      "inputPrice": 5,
+      "outputPrice": 30,
+      "cacheReadPrice": 0.5,
+      "cacheWritePrice": 6.25,
       "capabilities": [
         "chat",
         "vision",
@@ -443,13 +443,13 @@
       "releaseDate": "2026-07-09"
     },
     {
-      "id": "gpt-5.5",
-      "name": "GPT-5.5",
+      "id": "gpt-5.5-pro",
+      "name": "GPT-5.5 Pro",
       "contextWindow": 1050000,
       "maxOutput": 128000,
-      "inputPrice": 5,
-      "outputPrice": 30,
-      "cacheReadPrice": 0.5,
+      "inputPrice": 30,
+      "outputPrice": 180,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -462,13 +462,13 @@
       "releaseDate": "2026-04-23"
     },
     {
-      "id": "gpt-5.5-pro",
-      "name": "GPT-5.5 Pro",
+      "id": "gpt-5.5",
+      "name": "GPT-5.5",
       "contextWindow": 1050000,
       "maxOutput": 128000,
-      "inputPrice": 30,
-      "outputPrice": 180,
-      "temperature": false,
+      "inputPrice": 5,
+      "outputPrice": 30,
+      "cacheReadPrice": 0.5,
       "capabilities": [
         "chat",
         "vision",
@@ -591,6 +591,24 @@
       "releaseDate": "2026-02-05"
     },
     {
+      "id": "gpt-5.2-pro",
+      "name": "GPT-5.2 Pro",
+      "contextWindow": 400000,
+      "maxOutput": 128000,
+      "inputPrice": 21,
+      "outputPrice": 168,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-12-11"
+    },
+    {
       "id": "gpt-5.2",
       "name": "GPT-5.2",
       "contextWindow": 400000,
@@ -603,24 +621,6 @@
         "vision",
         "function_calling",
         "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-12-11"
-    },
-    {
-      "id": "gpt-5.2-pro",
-      "name": "GPT-5.2 Pro",
-      "contextWindow": 400000,
-      "maxOutput": 128000,
-      "inputPrice": 21,
-      "outputPrice": 168,
-      "temperature": false,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
         "reasoning",
         "streaming"
       ],

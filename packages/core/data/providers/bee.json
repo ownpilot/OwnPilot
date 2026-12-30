@@ -12,58 +12,19 @@
   },
   "models": [
     {
-      "id": "bee-cell",
-      "name": "Bee Cell 1.0",
-      "contextWindow": 131072,
-      "maxOutput": 8192,
-      "inputPrice": 0.3,
-      "outputPrice": 1.2,
-      "cacheReadPrice": 0.03,
-      "cacheWritePrice": 0.36,
-      "capabilities": [
-        "chat",
-        "vision",
-        "audio",
-        "function_calling",
-        "streaming"
-      ],
-      "default": true,
-      "releaseDate": "2026-07-10"
-    },
-    {
-      "id": "bee-swarm",
-      "name": "Bee Swarm 1.0",
-      "contextWindow": 1000000,
-      "maxOutput": 64000,
-      "inputPrice": 25,
-      "outputPrice": 150,
-      "cacheReadPrice": 2.5,
-      "cacheWritePrice": 30,
-      "capabilities": [
-        "chat",
-        "vision",
-        "audio",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-07-10"
-    },
-    {
-      "id": "bee-comb",
-      "name": "Bee Comb 2.0",
+      "id": "bee-brood",
+      "name": "Bee Brood 1.0",
       "contextWindow": 262144,
       "maxOutput": 16384,
-      "inputPrice": 1.25,
-      "outputPrice": 5,
-      "cacheReadPrice": 0.125,
-      "cacheWritePrice": 1.5,
+      "inputPrice": 0.6,
+      "outputPrice": 2.4,
+      "cacheReadPrice": 0.06,
+      "cacheWritePrice": 0.72,
       "capabilities": [
         "chat",
         "vision",
         "audio",
         "function_calling",
-        "json_mode",
         "reasoning",
         "streaming"
       ],
@@ -88,23 +49,43 @@
         "reasoning",
         "streaming"
       ],
-      "default": false,
+      "default": true,
       "releaseDate": "2026-07-10"
     },
     {
-      "id": "bee-brood",
-      "name": "Bee Brood 1.0",
+      "id": "bee-comb",
+      "name": "Bee Comb 2.0",
       "contextWindow": 262144,
       "maxOutput": 16384,
-      "inputPrice": 0.6,
-      "outputPrice": 2.4,
-      "cacheReadPrice": 0.06,
-      "cacheWritePrice": 0.72,
+      "inputPrice": 1.25,
+      "outputPrice": 5,
+      "cacheReadPrice": 0.125,
+      "cacheWritePrice": 1.5,
       "capabilities": [
         "chat",
         "vision",
         "audio",
         "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07-10"
+    },
+    {
+      "id": "bee-swarm",
+      "name": "Bee Swarm 1.0",
+      "contextWindow": 1000000,
+      "maxOutput": 64000,
+      "inputPrice": 25,
+      "outputPrice": 150,
+      "cacheReadPrice": 2.5,
+      "cacheWritePrice": 30,
+      "capabilities": [
+        "chat",
+        "vision",
+        "audio",
         "reasoning",
         "streaming"
       ],
@@ -127,6 +108,25 @@
         "function_calling",
         "json_mode",
         "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07-10"
+    },
+    {
+      "id": "bee-cell",
+      "name": "Bee Cell 1.0",
+      "contextWindow": 131072,
+      "maxOutput": 8192,
+      "inputPrice": 0.3,
+      "outputPrice": 1.2,
+      "cacheReadPrice": 0.03,
+      "cacheWritePrice": 0.36,
+      "capabilities": [
+        "chat",
+        "vision",
+        "audio",
+        "function_calling",
         "streaming"
       ],
       "default": false,

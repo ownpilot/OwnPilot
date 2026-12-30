@@ -12,25 +12,6 @@
   },
   "models": [
     {
-      "id": "muse-glimmer-1-5-30b",
-      "name": "Muse Glimmer 1.5 30B",
-      "contextWindow": 1048576,
-      "maxOutput": 32768,
-      "inputPrice": 0.15,
-      "outputPrice": 0.6,
-      "cacheReadPrice": 0.012,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-12-18"
-    },
-    {
       "id": "stepaudio-3-chat",
       "name": "StepAudio 3 Chat",
       "contextWindow": 262144,
@@ -47,6 +28,25 @@
         "streaming"
       ],
       "default": true,
+      "releaseDate": "2026-12-18"
+    },
+    {
+      "id": "muse-glimmer-1-5-30b",
+      "name": "Muse Glimmer 1.5 30B",
+      "contextWindow": 1048576,
+      "maxOutput": 32768,
+      "inputPrice": 0.15,
+      "outputPrice": 0.6,
+      "cacheReadPrice": 0.012,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
       "releaseDate": "2026-12-18"
     },
     {
@@ -70,13 +70,14 @@
       "releaseDate": "2026-12-15"
     },
     {
-      "id": "deepseek-v4-1-flash-1214",
-      "name": "DeepSeek V4.1 Flash 1214",
+      "id": "minimax-m4-highspeed",
+      "name": "MiniMax M4 Highspeed",
       "contextWindow": 1048576,
-      "maxOutput": 393216,
-      "inputPrice": 0.1125,
-      "outputPrice": 0.45,
-      "cacheReadPrice": 0.00225,
+      "maxOutput": 262144,
+      "inputPrice": 2,
+      "outputPrice": 7.75,
+      "cacheReadPrice": 0.125,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -88,14 +89,13 @@
       "releaseDate": "2026-12-14"
     },
     {
-      "id": "minimax-m4-highspeed",
-      "name": "MiniMax M4 Highspeed",
+      "id": "deepseek-v4-1-flash-1214",
+      "name": "DeepSeek V4.1 Flash 1214",
       "contextWindow": 1048576,
-      "maxOutput": 262144,
-      "inputPrice": 2,
-      "outputPrice": 7.75,
-      "cacheReadPrice": 0.125,
-      "temperature": false,
+      "maxOutput": 393216,
+      "inputPrice": 0.1125,
+      "outputPrice": 0.45,
+      "cacheReadPrice": 0.00225,
       "capabilities": [
         "chat",
         "vision",
@@ -182,6 +182,21 @@
       "releaseDate": "2026-12-03"
     },
     {
+      "id": "unlimited-svg",
+      "name": "Unlimited SVG",
+      "contextWindow": 32768,
+      "maxOutput": 32768,
+      "inputPrice": 0.3,
+      "outputPrice": 1.2,
+      "capabilities": [
+        "chat",
+        "vision",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-12-01"
+    },
+    {
       "id": "step-5",
       "name": "Step 5",
       "contextWindow": 1048576,
@@ -195,21 +210,6 @@
         "function_calling",
         "json_mode",
         "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-12-01"
-    },
-    {
-      "id": "unlimited-svg",
-      "name": "Unlimited SVG",
-      "contextWindow": 32768,
-      "maxOutput": 32768,
-      "inputPrice": 0.3,
-      "outputPrice": 1.2,
-      "capabilities": [
-        "chat",
-        "vision",
         "streaming"
       ],
       "default": false,
@@ -369,13 +369,13 @@
       "releaseDate": "2026-09-22"
     },
     {
-      "id": "mimo-v2-6-flash",
-      "name": "MiMo V2.6 Flash",
+      "id": "mimo-v2-6-pro",
+      "name": "MiMo V2.6 Pro",
       "contextWindow": 1048576,
       "maxOutput": 131072,
-      "inputPrice": 0.14,
-      "outputPrice": 0.28,
-      "cacheReadPrice": 0.003,
+      "inputPrice": 0.435,
+      "outputPrice": 0.87,
+      "cacheReadPrice": 0.004,
       "capabilities": [
         "chat",
         "vision",
@@ -389,13 +389,13 @@
       "releaseDate": "2026-09-22"
     },
     {
-      "id": "mimo-v2-6-pro",
-      "name": "MiMo V2.6 Pro",
+      "id": "mimo-v2-6-flash",
+      "name": "MiMo V2.6 Flash",
       "contextWindow": 1048576,
       "maxOutput": 131072,
-      "inputPrice": 0.435,
-      "outputPrice": 0.87,
-      "cacheReadPrice": 0.004,
+      "inputPrice": 0.14,
+      "outputPrice": 0.28,
+      "cacheReadPrice": 0.003,
       "capabilities": [
         "chat",
         "vision",
@@ -429,13 +429,13 @@
       "releaseDate": "2026-09-17"
     },
     {
-      "id": "fugu-ultra-v2-0",
-      "name": "Fugu Ultra v2.0",
+      "id": "fugu-max",
+      "name": "Fugu Max",
       "contextWindow": 1000000,
       "maxOutput": 131072,
-      "inputPrice": 5,
-      "outputPrice": 30,
-      "cacheReadPrice": 0.5,
+      "inputPrice": 2,
+      "outputPrice": 6,
+      "cacheReadPrice": 0.25,
       "temperature": false,
       "capabilities": [
         "chat",
@@ -449,13 +449,13 @@
       "releaseDate": "2026-09-11"
     },
     {
-      "id": "fugu-max",
-      "name": "Fugu Max",
+      "id": "fugu-ultra-v2-0",
+      "name": "Fugu Ultra v2.0",
       "contextWindow": 1000000,
       "maxOutput": 131072,
-      "inputPrice": 2,
-      "outputPrice": 6,
-      "cacheReadPrice": 0.25,
+      "inputPrice": 5,
+      "outputPrice": 30,
+      "cacheReadPrice": 0.5,
       "temperature": false,
       "capabilities": [
         "chat",
@@ -507,24 +507,6 @@
       "releaseDate": "2026-09-02"
     },
     {
-      "id": "glm-5-3-flash",
-      "name": "GLM 5.3 Flash",
-      "contextWindow": 1048576,
-      "maxOutput": 131072,
-      "inputPrice": 0.075,
-      "outputPrice": 0.25,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-08-26"
-    },
-    {
       "id": "qwen3-8-flash",
       "name": "Qwen3.8 Flash",
       "contextWindow": 983616,
@@ -544,22 +526,23 @@
       "releaseDate": "2026-08-26"
     },
     {
-      "id": "glm-5-3",
-      "name": "GLM 5.3",
+      "id": "glm-5-3-flash",
+      "name": "GLM 5.3 Flash",
       "contextWindow": 1048576,
       "maxOutput": 131072,
-      "inputPrice": 1.4,
-      "outputPrice": 4.4,
-      "cacheReadPrice": 0.26,
+      "inputPrice": 0.075,
+      "outputPrice": 0.25,
+      "cacheReadPrice": 0.0675,
       "capabilities": [
         "chat",
+        "vision",
         "function_calling",
         "json_mode",
         "reasoning",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-08-14"
+      "releaseDate": "2026-08-26"
     },
     {
       "id": "qwen3-8-27b",
@@ -572,6 +555,24 @@
       "capabilities": [
         "chat",
         "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-14"
+    },
+    {
+      "id": "glm-5-3",
+      "name": "GLM 5.3",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 1.4,
+      "outputPrice": 4.4,
+      "cacheReadPrice": 0.26,
+      "capabilities": [
+        "chat",
         "function_calling",
         "json_mode",
         "reasoning",
@@ -740,6 +741,7 @@
       "maxOutput": 131072,
       "inputPrice": 1.4,
       "outputPrice": 4.4,
+      "cacheReadPrice": 0.26,
       "capabilities": [
         "chat",
         "function_calling",
@@ -749,26 +751,6 @@
       ],
       "default": false,
       "releaseDate": "2026-06-16"
-    },
-    {
-      "id": "fugu-ultra-v1-0",
-      "name": "Fugu Ultra v1.0",
-      "contextWindow": 1000000,
-      "maxOutput": 131072,
-      "inputPrice": 5,
-      "outputPrice": 30,
-      "cacheReadPrice": 0.5,
-      "temperature": false,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-06-15"
     },
     {
       "id": "fugu-ultra-v1-1",
@@ -791,13 +773,33 @@
       "releaseDate": "2026-06-15"
     },
     {
-      "id": "kimi-k2-7-code-highspeed",
-      "name": "Kimi K2.7 Code Highspeed",
+      "id": "fugu-ultra-v1-0",
+      "name": "Fugu Ultra v1.0",
+      "contextWindow": 1000000,
+      "maxOutput": 131072,
+      "inputPrice": 5,
+      "outputPrice": 30,
+      "cacheReadPrice": 0.5,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-06-15"
+    },
+    {
+      "id": "kimi-k2-7-code",
+      "name": "Kimi K2.7 Code",
       "contextWindow": 262144,
       "maxOutput": 131072,
-      "inputPrice": 1.9,
-      "outputPrice": 8,
-      "cacheReadPrice": 0.44,
+      "inputPrice": 0.95,
+      "outputPrice": 4,
+      "cacheReadPrice": 0.19,
       "temperature": false,
       "capabilities": [
         "chat",
@@ -811,13 +813,13 @@
       "releaseDate": "2026-06-12"
     },
     {
-      "id": "kimi-k2-7-code",
-      "name": "Kimi K2.7 Code",
+      "id": "kimi-k2-7-code-highspeed",
+      "name": "Kimi K2.7 Code Highspeed",
       "contextWindow": 262144,
       "maxOutput": 131072,
-      "inputPrice": 0.95,
-      "outputPrice": 4,
-      "cacheReadPrice": 0.22,
+      "inputPrice": 1.9,
+      "outputPrice": 8,
+      "cacheReadPrice": 0.44,
       "temperature": false,
       "capabilities": [
         "chat",
@@ -1052,12 +1054,13 @@
       "releaseDate": "2026-04-07"
     },
     {
-      "id": "qwen3-6-plus",
-      "name": "Qwen3.6 Plus",
-      "contextWindow": 983616,
-      "maxOutput": 65536,
-      "inputPrice": 0.5,
-      "outputPrice": 3,
+      "id": "gemma-4-26b-a4b",
+      "name": "Gemma 4 26B-A4B",
+      "contextWindow": 262144,
+      "maxOutput": 32768,
+      "inputPrice": 0.05,
+      "outputPrice": 0.29,
+      "cacheReadPrice": 0.025,
       "capabilities": [
         "chat",
         "vision",
@@ -1087,13 +1090,12 @@
       "releaseDate": "2026-04-02"
     },
     {
-      "id": "gemma-4-26b-a4b",
-      "name": "Gemma 4 26B-A4B",
-      "contextWindow": 262144,
-      "maxOutput": 32768,
-      "inputPrice": 0.05,
-      "outputPrice": 0.29,
-      "cacheReadPrice": 0.025,
+      "id": "qwen3-6-plus",
+      "name": "Qwen3.6 Plus",
+      "contextWindow": 983616,
+      "maxOutput": 65536,
+      "inputPrice": 0.5,
+      "outputPrice": 3,
       "capabilities": [
         "chat",
         "vision",
@@ -1104,6 +1106,23 @@
       ],
       "default": false,
       "releaseDate": "2026-04-02"
+    },
+    {
+      "id": "qwen3-5-omni-flash",
+      "name": "Qwen3.5 Omni Flash",
+      "contextWindow": 196608,
+      "maxOutput": 32768,
+      "inputPrice": 0.4,
+      "outputPrice": 2.2,
+      "capabilities": [
+        "chat",
+        "vision",
+        "audio",
+        "function_calling",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-03-30"
     },
     {
       "id": "qwen3-5-omni-plus",
@@ -1118,23 +1137,6 @@
         "audio",
         "function_calling",
         "json_mode",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-03-30"
-    },
-    {
-      "id": "qwen3-5-omni-flash",
-      "name": "Qwen3.5 Omni Flash",
-      "contextWindow": 196608,
-      "maxOutput": 32768,
-      "inputPrice": 0.4,
-      "outputPrice": 2.2,
-      "capabilities": [
-        "chat",
-        "vision",
-        "audio",
-        "function_calling",
         "streaming"
       ],
       "default": false,
@@ -1183,24 +1185,6 @@
       "maxOutput": 64000,
       "inputPrice": 0.057,
       "outputPrice": 0.459,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-02-23"
-    },
-    {
-      "id": "qwen3-5-27b",
-      "name": "Qwen3.5 27B",
-      "contextWindow": 258048,
-      "maxOutput": 64000,
-      "inputPrice": 0.13,
-      "outputPrice": 1,
       "capabilities": [
         "chat",
         "vision",
@@ -1268,6 +1252,24 @@
       "releaseDate": "2026-02-23"
     },
     {
+      "id": "qwen3-5-27b",
+      "name": "Qwen3.5 27B",
+      "contextWindow": 258048,
+      "maxOutput": 64000,
+      "inputPrice": 0.13,
+      "outputPrice": 1,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-02-23"
+    },
+    {
       "id": "qwen3-5-plus",
       "name": "Qwen3.5 Plus",
       "contextWindow": 983616,
@@ -1304,17 +1306,18 @@
       "releaseDate": "2026-02-15"
     },
     {
-      "id": "seed-2-0-pro",
-      "name": "Seed 2.0 Pro",
+      "id": "seed-2-0-lite",
+      "name": "Seed 2.0 Lite",
       "contextWindow": 229096,
       "maxOutput": 128000,
-      "inputPrice": 0.55,
-      "outputPrice": 3.3,
-      "cacheReadPrice": 0.11,
+      "inputPrice": 0.27,
+      "outputPrice": 2.15,
+      "cacheReadPrice": 0.054,
       "temperature": false,
       "capabilities": [
         "chat",
         "vision",
+        "audio",
         "function_calling",
         "json_mode",
         "reasoning",
@@ -1343,18 +1346,17 @@
       "releaseDate": "2026-02-14"
     },
     {
-      "id": "seed-2-0-lite",
-      "name": "Seed 2.0 Lite",
+      "id": "seed-2-0-pro",
+      "name": "Seed 2.0 Pro",
       "contextWindow": 229096,
       "maxOutput": 128000,
-      "inputPrice": 0.27,
-      "outputPrice": 2.15,
-      "cacheReadPrice": 0.054,
+      "inputPrice": 0.55,
+      "outputPrice": 3.3,
+      "cacheReadPrice": 0.11,
       "temperature": false,
       "capabilities": [
         "chat",
         "vision",
-        "audio",
         "function_calling",
         "json_mode",
         "reasoning",
@@ -1401,13 +1403,12 @@
       "releaseDate": "2026-01-29"
     },
     {
-      "id": "glm-4-7-flashx",
-      "name": "GLM 4.7 FlashX",
+      "id": "glm-4-7-flash",
+      "name": "GLM 4.7 Flash",
       "contextWindow": 202752,
       "maxOutput": 131072,
-      "inputPrice": 0.07,
-      "outputPrice": 0.4,
-      "cacheReadPrice": 0.063,
+      "inputPrice": 0,
+      "outputPrice": 0,
       "capabilities": [
         "chat",
         "function_calling",
@@ -1419,12 +1420,13 @@
       "releaseDate": "2026-01-19"
     },
     {
-      "id": "glm-4-7-flash",
-      "name": "GLM 4.7 Flash",
+      "id": "glm-4-7-flashx",
+      "name": "GLM 4.7 FlashX",
       "contextWindow": 202752,
       "maxOutput": 131072,
-      "inputPrice": 0,
-      "outputPrice": 0,
+      "inputPrice": 0.07,
+      "outputPrice": 0.4,
+      "cacheReadPrice": 0.063,
       "capabilities": [
         "chat",
         "function_calling",
@@ -1524,13 +1526,13 @@
       "releaseDate": "2024-12-05"
     },
     {
-      "id": "nova-pro-1-0",
-      "name": "Nova Pro 1.0",
-      "contextWindow": 317319,
+      "id": "nova-lite-1-0",
+      "name": "Nova Lite 1.0",
+      "contextWindow": 317379,
       "maxOutput": 10000,
-      "inputPrice": 0.9,
-      "outputPrice": 3.6,
-      "cacheReadPrice": 0.25,
+      "inputPrice": 0.069,
+      "outputPrice": 0.28,
+      "cacheReadPrice": 0.018,
       "capabilities": [
         "chat",
         "vision",
@@ -1541,13 +1543,13 @@
       "releaseDate": "2024-12-05"
     },
     {
-      "id": "nova-lite-1-0",
-      "name": "Nova Lite 1.0",
-      "contextWindow": 317379,
+      "id": "nova-pro-1-0",
+      "name": "Nova Pro 1.0",
+      "contextWindow": 317319,
       "maxOutput": 10000,
-      "inputPrice": 0.069,
-      "outputPrice": 0.28,
-      "cacheReadPrice": 0.018,
+      "inputPrice": 0.9,
+      "outputPrice": 3.6,
+      "cacheReadPrice": 0.25,
       "capabilities": [
         "chat",
         "vision",

@@ -53,14 +53,14 @@
       "releaseDate": "2026-07-09"
     },
     {
-      "id": "openai-gpt-5.6-terra",
-      "name": "GPT-5.6 Terra",
+      "id": "openai-gpt-5.6-sol",
+      "name": "GPT-5.6 Sol",
       "contextWindow": 1050000,
       "maxOutput": 128000,
-      "inputPrice": 2,
-      "outputPrice": 12,
-      "cacheReadPrice": 0.2,
-      "cacheWritePrice": 2.5,
+      "inputPrice": 4,
+      "outputPrice": 20,
+      "cacheReadPrice": 0.4,
+      "cacheWritePrice": 5,
       "capabilities": [
         "chat",
         "vision",
@@ -73,14 +73,14 @@
       "releaseDate": "2026-07-09"
     },
     {
-      "id": "openai-gpt-5.6-sol",
-      "name": "GPT-5.6 Sol",
+      "id": "openai-gpt-5.6-terra",
+      "name": "GPT-5.6 Terra",
       "contextWindow": 1050000,
       "maxOutput": 128000,
-      "inputPrice": 4,
-      "outputPrice": 20,
-      "cacheReadPrice": 0.4,
-      "cacheWritePrice": 5,
+      "inputPrice": 2,
+      "outputPrice": 12,
+      "cacheReadPrice": 0.2,
+      "cacheWritePrice": 2.5,
       "capabilities": [
         "chat",
         "vision",
@@ -392,13 +392,13 @@
       "releaseDate": "2025-08-07"
     },
     {
-      "id": "openai-gpt-5",
-      "name": "GPT-5",
+      "id": "openai-gpt-5-mini",
+      "name": "GPT-5 Mini",
       "contextWindow": 272000,
       "maxOutput": 8192,
-      "inputPrice": 1.25,
-      "outputPrice": 10,
-      "cacheReadPrice": 0.13,
+      "inputPrice": 0.25,
+      "outputPrice": 2,
+      "cacheReadPrice": 0.03,
       "temperature": false,
       "capabilities": [
         "chat",
@@ -412,13 +412,13 @@
       "releaseDate": "2025-08-07"
     },
     {
-      "id": "openai-gpt-5-mini",
-      "name": "GPT-5 Mini",
+      "id": "openai-gpt-5",
+      "name": "GPT-5",
       "contextWindow": 272000,
       "maxOutput": 8192,
-      "inputPrice": 0.25,
-      "outputPrice": 2,
-      "cacheReadPrice": 0.03,
+      "inputPrice": 1.25,
+      "outputPrice": 10,
+      "cacheReadPrice": 0.13,
       "temperature": false,
       "capabilities": [
         "chat",

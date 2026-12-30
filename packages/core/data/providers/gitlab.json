@@ -73,19 +73,19 @@
       "releaseDate": "2026-09-28"
     },
     {
-      "id": "duo-chat-opus-5-5",
-      "name": "Agentic Chat (Claude Opus 5.5)",
-      "contextWindow": 1000000,
+      "id": "duo-chat-gpt-6-luna",
+      "name": "Agentic Chat (GPT-6 Luna)",
+      "contextWindow": 1050000,
       "maxOutput": 128000,
       "inputPrice": 0,
       "outputPrice": 0,
       "cacheReadPrice": 0,
       "cacheWritePrice": 0,
-      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
         "function_calling",
+        "json_mode",
         "reasoning",
         "streaming"
       ],
@@ -113,19 +113,19 @@
       "releaseDate": "2026-09-22"
     },
     {
-      "id": "duo-chat-gpt-6-luna",
-      "name": "Agentic Chat (GPT-6 Luna)",
-      "contextWindow": 1050000,
+      "id": "duo-chat-opus-5-5",
+      "name": "Agentic Chat (Claude Opus 5.5)",
+      "contextWindow": 1000000,
       "maxOutput": 128000,
       "inputPrice": 0,
       "outputPrice": 0,
       "cacheReadPrice": 0,
       "cacheWritePrice": 0,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
         "function_calling",
-        "json_mode",
         "reasoning",
         "streaming"
       ],
@@ -214,8 +214,8 @@
       "releaseDate": "2026-07-09"
     },
     {
-      "id": "duo-chat-gpt-5-6-terra",
-      "name": "Agentic Chat (GPT-5.6 Terra)",
+      "id": "duo-chat-gpt-5-6-sol",
+      "name": "Agentic Chat (GPT-5.6 Sol)",
       "contextWindow": 1050000,
       "maxOutput": 128000,
       "inputPrice": 0,
@@ -234,8 +234,8 @@
       "releaseDate": "2026-07-09"
     },
     {
-      "id": "duo-chat-gpt-5-6-sol",
-      "name": "Agentic Chat (GPT-5.6 Sol)",
+      "id": "duo-chat-gpt-5-6-terra",
+      "name": "Agentic Chat (GPT-5.6 Terra)",
       "contextWindow": 1050000,
       "maxOutput": 128000,
       "inputPrice": 0,

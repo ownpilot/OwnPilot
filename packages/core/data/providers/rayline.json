@@ -12,26 +12,6 @@
   },
   "models": [
     {
-      "id": "arc-sage-1.0",
-      "name": "ARC Sage",
-      "contextWindow": 1000000,
-      "maxOutput": 128000,
-      "inputPrice": 1,
-      "outputPrice": 5,
-      "cacheReadPrice": 0.05,
-      "cacheWritePrice": 1.25,
-      "temperature": false,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": true,
-      "releaseDate": "2026-10-21"
-    },
-    {
       "id": "arc-swift-1.0",
       "name": "ARC Swift",
       "contextWindow": 1000000,
@@ -49,6 +29,26 @@
         "streaming"
       ],
       "default": false,
+      "releaseDate": "2026-10-21"
+    },
+    {
+      "id": "arc-sage-1.0",
+      "name": "ARC Sage",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 1,
+      "outputPrice": 5,
+      "cacheReadPrice": 0.05,
+      "cacheWritePrice": 1.25,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
       "releaseDate": "2026-10-21"
     }
   ],

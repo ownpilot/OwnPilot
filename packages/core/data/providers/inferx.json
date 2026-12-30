@@ -99,6 +99,23 @@
       "releaseDate": "2026-04-22"
     },
     {
+      "id": "Qwen3.6-35B-A3B-fp8-no-thinking",
+      "name": "Qwen3.6-35B-A3B-fp8-no-thinking",
+      "contextWindow": 262000,
+      "maxOutput": 65536,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-04-17"
+    },
+    {
       "id": "Qwen3.6-35B-A3B-FP8",
       "name": "Qwen3.6 35B A3B FP8",
       "contextWindow": 262000,
@@ -111,23 +128,6 @@
         "function_calling",
         "json_mode",
         "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-04-17"
-    },
-    {
-      "id": "Qwen3.6-35B-A3B-fp8-no-thinking",
-      "name": "Qwen3.6-35B-A3B-fp8-no-thinking",
-      "contextWindow": 262000,
-      "maxOutput": 65536,
-      "inputPrice": 0,
-      "outputPrice": 0,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
         "streaming"
       ],
       "default": false,

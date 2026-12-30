@@ -90,8 +90,8 @@
       "releaseDate": "2026-05-20"
     },
     {
-      "id": "tiny-aya-global",
-      "name": "Tiny Aya Global",
+      "id": "tiny-aya-earth",
+      "name": "Tiny Aya Earth",
       "contextWindow": 8000,
       "maxOutput": 8000,
       "inputPrice": 0,
@@ -105,8 +105,8 @@
       "releaseDate": "2026-02-17"
     },
     {
-      "id": "tiny-aya-earth",
-      "name": "Tiny Aya Earth",
+      "id": "tiny-aya-global",
+      "name": "Tiny Aya Global",
       "contextWindow": 8000,
       "maxOutput": 8000,
       "inputPrice": 0,

@@ -161,13 +161,13 @@
       "releaseDate": "2026-10-15"
     },
     {
-      "id": "glm-5.3-flash",
-      "name": "GLM-5.3-Flash",
-      "contextWindow": 1048576,
-      "maxOutput": 131072,
-      "inputPrice": 0.16332,
-      "outputPrice": 0.5444,
-      "cacheReadPrice": 0.031575,
+      "id": "qwen3.8-flash",
+      "name": "Qwen3.8 Flash",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 0.15,
+      "outputPrice": 0.47,
+      "cacheReadPrice": 0.016,
       "capabilities": [
         "chat",
         "vision",
@@ -180,13 +180,13 @@
       "releaseDate": "2026-08-26"
     },
     {
-      "id": "qwen3.8-flash",
-      "name": "Qwen3.8 Flash",
-      "contextWindow": 1000000,
-      "maxOutput": 128000,
-      "inputPrice": 0.15,
-      "outputPrice": 0.47,
-      "cacheReadPrice": 0.016,
+      "id": "glm-5.3-flash",
+      "name": "GLM-5.3-Flash",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 0.16332,
+      "outputPrice": 0.5444,
+      "cacheReadPrice": 0.031575,
       "capabilities": [
         "chat",
         "vision",
@@ -364,23 +364,6 @@
       "releaseDate": "2025-08-05"
     },
     {
-      "id": "prism-core",
-      "name": "Prism Core",
-      "contextWindow": 1000000,
-      "maxOutput": 131072,
-      "inputPrice": 1.7,
-      "outputPrice": 5,
-      "cacheReadPrice": 0.16,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "1970-01-01"
-    },
-    {
       "id": "prism-flash",
       "name": "Prism Flash",
       "contextWindow": 1000000,
@@ -398,41 +381,6 @@
       "releaseDate": "1970-01-01"
     },
     {
-      "id": "glm-5.3-flash-economy",
-      "name": "GLM 5.3 Flash (Economy)",
-      "contextWindow": 1048576,
-      "maxOutput": 131072,
-      "inputPrice": 0.065,
-      "outputPrice": 0.21,
-      "cacheReadPrice": 0.0125,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "1970-01-01"
-    },
-    {
-      "id": "prism",
-      "name": "Prism",
-      "contextWindow": 1000000,
-      "maxOutput": 131072,
-      "inputPrice": 2.2,
-      "outputPrice": 11,
-      "cacheReadPrice": 0.22,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "1970-01-01"
-    },
-    {
       "id": "deepseek-v4.1-flash-1214-economy",
       "name": "DeepSeek V4.1 Flash 1214 (Economy)",
       "contextWindow": 1000000,
@@ -440,24 +388,6 @@
       "inputPrice": 0.2,
       "outputPrice": 0.75,
       "cacheReadPrice": 0.004,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "1970-01-01"
-    },
-    {
-      "id": "deepseek-v4.1-flash-1017-economy",
-      "name": "DeepSeek V4.1 Flash 1017 (Economy)",
-      "contextWindow": 1000000,
-      "maxOutput": 384000,
-      "inputPrice": 0.2,
-      "outputPrice": 0.6,
-      "cacheReadPrice": 0.01,
       "capabilities": [
         "chat",
         "vision",
@@ -487,6 +417,23 @@
       "releaseDate": "1970-01-01"
     },
     {
+      "id": "prism",
+      "name": "Prism",
+      "contextWindow": 1000000,
+      "maxOutput": 131072,
+      "inputPrice": 2.2,
+      "outputPrice": 11,
+      "cacheReadPrice": 0.22,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "1970-01-01"
+    },
+    {
       "id": "glm-5.4-economy",
       "name": "GLM-5.4 (Economy)",
       "contextWindow": 1000000,
@@ -494,6 +441,59 @@
       "inputPrice": 1.1,
       "outputPrice": 3.6,
       "cacheReadPrice": 0.24,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "1970-01-01"
+    },
+    {
+      "id": "prism-core",
+      "name": "Prism Core",
+      "contextWindow": 1000000,
+      "maxOutput": 131072,
+      "inputPrice": 1.7,
+      "outputPrice": 5,
+      "cacheReadPrice": 0.16,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "1970-01-01"
+    },
+    {
+      "id": "glm-5.3-flash-economy",
+      "name": "GLM 5.3 Flash (Economy)",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 0.065,
+      "outputPrice": 0.21,
+      "cacheReadPrice": 0.0125,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "1970-01-01"
+    },
+    {
+      "id": "deepseek-v4.1-flash-1017-economy",
+      "name": "DeepSeek V4.1 Flash 1017 (Economy)",
+      "contextWindow": 1000000,
+      "maxOutput": 384000,
+      "inputPrice": 0.2,
+      "outputPrice": 0.6,
+      "cacheReadPrice": 0.01,
       "capabilities": [
         "chat",
         "vision",

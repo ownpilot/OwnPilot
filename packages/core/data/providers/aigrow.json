@@ -54,14 +54,14 @@
       "releaseDate": "2026-11-18"
     },
     {
-      "id": "gpt-6.2-sol",
-      "name": "GPT-6.2 Sol",
+      "id": "gpt-6.2-astra",
+      "name": "GPT-6.2 Astra",
       "contextWindow": 1050000,
       "maxOutput": 128000,
-      "inputPrice": 0.5,
-      "outputPrice": 2.5,
-      "cacheReadPrice": 0.1,
-      "cacheWritePrice": 0.5,
+      "inputPrice": 2,
+      "outputPrice": 10,
+      "cacheReadPrice": 0.4,
+      "cacheWritePrice": 2,
       "temperature": false,
       "capabilities": [
         "chat",
@@ -75,14 +75,14 @@
       "releaseDate": "2026-11-17"
     },
     {
-      "id": "gpt-6.2-astra",
-      "name": "GPT-6.2 Astra",
+      "id": "gpt-6.2-sol",
+      "name": "GPT-6.2 Sol",
       "contextWindow": 1050000,
       "maxOutput": 128000,
-      "inputPrice": 2,
-      "outputPrice": 10,
-      "cacheReadPrice": 0.4,
-      "cacheWritePrice": 2,
+      "inputPrice": 0.5,
+      "outputPrice": 2.5,
+      "cacheReadPrice": 0.1,
+      "cacheWritePrice": 0.5,
       "temperature": false,
       "capabilities": [
         "chat",

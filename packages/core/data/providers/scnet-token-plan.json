@@ -303,9 +303,9 @@
       "releaseDate": "2026-03-18"
     },
     {
-      "id": "GLM-5",
-      "name": "GLM-5",
-      "contextWindow": 202752,
+      "id": "MiniMax-M2.5",
+      "name": "MiniMax-M2.5",
+      "contextWindow": 204800,
       "maxOutput": 131072,
       "inputPrice": 0,
       "outputPrice": 0,
@@ -320,9 +320,9 @@
       "releaseDate": "2026-02-12"
     },
     {
-      "id": "MiniMax-M2.5",
-      "name": "MiniMax-M2.5",
-      "contextWindow": 204800,
+      "id": "GLM-5",
+      "name": "GLM-5",
+      "contextWindow": 202752,
       "maxOutput": 131072,
       "inputPrice": 0,
       "outputPrice": 0,

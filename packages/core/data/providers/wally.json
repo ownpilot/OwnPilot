@@ -29,8 +29,8 @@
       "releaseDate": "2026-10-17"
     },
     {
-      "id": "deepseek-v4.1-flash-fast",
-      "name": "DeepSeek V4.1 Flash Fast",
+      "id": "deepseek-v4.1-flash",
+      "name": "DeepSeek V4.1 Flash",
       "contextWindow": 1048576,
       "maxOutput": 65536,
       "inputPrice": 0.275,
@@ -48,8 +48,8 @@
       "releaseDate": "2026-09-10"
     },
     {
-      "id": "deepseek-v4.1-flash",
-      "name": "DeepSeek V4.1 Flash",
+      "id": "deepseek-v4.1-flash-fast",
+      "name": "DeepSeek V4.1 Flash Fast",
       "contextWindow": 1048576,
       "maxOutput": 65536,
       "inputPrice": 0.275,

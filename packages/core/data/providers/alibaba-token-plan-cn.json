@@ -12,6 +12,26 @@
   },
   "models": [
     {
+      "id": "deepseek-v4.1-flash",
+      "name": "DeepSeek V4.1 Flash",
+      "contextWindow": 1000000,
+      "maxOutput": 384000,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "cacheReadPrice": 0,
+      "cacheWritePrice": 0,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-12-14"
+    },
+    {
       "id": "deepseek-v4.1-flash-1214",
       "name": "DeepSeek V4.1 Flash 1214",
       "contextWindow": 1000000,
@@ -28,7 +48,7 @@
         "reasoning",
         "streaming"
       ],
-      "default": true,
+      "default": false,
       "releaseDate": "2026-12-14"
     },
     {
@@ -129,26 +149,6 @@
       "releaseDate": "2026-10-17"
     },
     {
-      "id": "deepseek-v4.1-flash",
-      "name": "DeepSeek V4.1 Flash",
-      "contextWindow": 1000000,
-      "maxOutput": 384000,
-      "inputPrice": 0,
-      "outputPrice": 0,
-      "cacheReadPrice": 0,
-      "cacheWritePrice": 0,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-09-10"
-    },
-    {
       "id": "qwen3.8-flash",
       "name": "Qwen3.8 Flash",
       "contextWindow": 1000000,
@@ -246,6 +246,21 @@
       "releaseDate": "2026-07-31"
     },
     {
+      "id": "happyhorse-1.1-i2v",
+      "name": "HappyHorse 1.1 Image-to-Video",
+      "contextWindow": 0,
+      "maxOutput": 0,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "capabilities": [
+        "chat",
+        "vision",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07-17"
+    },
+    {
       "id": "happyhorse-1.1-t2v",
       "name": "HappyHorse 1.1 Text-to-Video",
       "contextWindow": 0,
@@ -262,21 +277,6 @@
     {
       "id": "happyhorse-1.1-r2v",
       "name": "HappyHorse 1.1 Reference-to-Video",
-      "contextWindow": 0,
-      "maxOutput": 0,
-      "inputPrice": 0,
-      "outputPrice": 0,
-      "capabilities": [
-        "chat",
-        "vision",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-07-17"
-    },
-    {
-      "id": "happyhorse-1.1-i2v",
-      "name": "HappyHorse 1.1 Image-to-Video",
       "contextWindow": 0,
       "maxOutput": 0,
       "inputPrice": 0,
@@ -350,8 +350,8 @@
       "releaseDate": "2026-06-02"
     },
     {
-      "id": "wan2.7-image",
-      "name": "Wan2.7 Image",
+      "id": "wan2.7-image-pro",
+      "name": "Wan2.7 Image Pro",
       "contextWindow": 8192,
       "maxOutput": 0,
       "inputPrice": 0,
@@ -365,8 +365,8 @@
       "releaseDate": "2026-05-29"
     },
     {
-      "id": "wan2.7-image-pro",
-      "name": "Wan2.7 Image Pro",
+      "id": "wan2.7-image",
+      "name": "Wan2.7 Image",
       "contextWindow": 8192,
       "maxOutput": 0,
       "inputPrice": 0,
@@ -497,8 +497,8 @@
       "releaseDate": "2026-04-02"
     },
     {
-      "id": "qwen-image-2.0",
-      "name": "Qwen Image 2.0",
+      "id": "qwen-image-2.0-pro",
+      "name": "Qwen Image 2.0 Pro",
       "contextWindow": 8192,
       "maxOutput": 0,
       "inputPrice": 0,
@@ -512,8 +512,8 @@
       "releaseDate": "2026-03-03"
     },
     {
-      "id": "qwen-image-2.0-pro",
-      "name": "Qwen Image 2.0 Pro",
+      "id": "qwen-image-2.0",
+      "name": "Qwen Image 2.0",
       "contextWindow": 8192,
       "maxOutput": 0,
       "inputPrice": 0,

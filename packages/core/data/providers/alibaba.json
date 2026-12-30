@@ -131,6 +131,46 @@
       "releaseDate": "2026-10-23"
     },
     {
+      "id": "mindlab/macaron-v1.1-venti-pro",
+      "name": "Macaron V1.1 Venti Pro",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 2,
+      "outputPrice": 10,
+      "cacheReadPrice": 0.1,
+      "cacheWritePrice": 0.1,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-22"
+    },
+    {
+      "id": "mindlab/macaron-v1.1-venti-ultra",
+      "name": "Macaron V1.1 Venti Ultra",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 4,
+      "outputPrice": 20,
+      "cacheReadPrice": 0.2,
+      "cacheWritePrice": 4,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-22"
+    },
+    {
       "id": "mindlab/macaron-v1.1-coding-venti",
       "name": "Macaron V1.1 Coding Venti",
       "contextWindow": 1048576,
@@ -139,6 +179,26 @@
       "outputPrice": 3.74,
       "cacheReadPrice": 0.22,
       "cacheWritePrice": 0.22,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-22"
+    },
+    {
+      "id": "mindlab/macaron-v1.1-venti-max",
+      "name": "Macaron V1.1 Venti Max",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 4,
+      "outputPrice": 20,
+      "cacheReadPrice": 0.2,
+      "cacheWritePrice": 4,
       "capabilities": [
         "chat",
         "vision",
@@ -161,26 +221,6 @@
       "cacheWritePrice": 0.22,
       "capabilities": [
         "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-09-22"
-    },
-    {
-      "id": "mindlab/macaron-v1.1-venti-pro",
-      "name": "Macaron V1.1 Venti Pro",
-      "contextWindow": 1048576,
-      "maxOutput": 131072,
-      "inputPrice": 2,
-      "outputPrice": 10,
-      "cacheReadPrice": 0.1,
-      "cacheWritePrice": 0.1,
-      "capabilities": [
-        "chat",
-        "vision",
         "function_calling",
         "json_mode",
         "reasoning",
@@ -384,14 +424,13 @@
       "releaseDate": "2026-07-15"
     },
     {
-      "id": "glm-5.2",
-      "name": "GLM-5.2",
+      "id": "glm-5.2-fast-preview",
+      "name": "GLM-5.2 Fast Preview",
       "contextWindow": 1000000,
       "maxOutput": 131072,
-      "inputPrice": 1.4,
-      "outputPrice": 4.4,
-      "cacheReadPrice": 0.28,
-      "cacheWritePrice": 0,
+      "inputPrice": 2.8,
+      "outputPrice": 8.8,
+      "cacheReadPrice": 0.56,
       "capabilities": [
         "chat",
         "function_calling",
@@ -403,13 +442,14 @@
       "releaseDate": "2026-06-16"
     },
     {
-      "id": "glm-5.2-fast-preview",
-      "name": "GLM-5.2 Fast Preview",
+      "id": "glm-5.2",
+      "name": "GLM-5.2",
       "contextWindow": 1000000,
       "maxOutput": 131072,
-      "inputPrice": 2.8,
-      "outputPrice": 8.8,
-      "cacheReadPrice": 0.56,
+      "inputPrice": 1.4,
+      "outputPrice": 4.4,
+      "cacheReadPrice": 0.28,
+      "cacheWritePrice": 0,
       "capabilities": [
         "chat",
         "function_calling",
@@ -554,23 +594,6 @@
       "releaseDate": "2026-04-02"
     },
     {
-      "id": "qwen3.5-omni-flash",
-      "name": "Qwen3.5 Omni Flash",
-      "contextWindow": 262144,
-      "maxOutput": 65536,
-      "inputPrice": 0.4,
-      "outputPrice": 2.2,
-      "capabilities": [
-        "chat",
-        "vision",
-        "audio",
-        "function_calling",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-03-30"
-    },
-    {
       "id": "qwen3.5-omni-plus",
       "name": "Qwen3.5 Omni Plus",
       "contextWindow": 262144,
@@ -589,24 +612,21 @@
       "releaseDate": "2026-03-30"
     },
     {
-      "id": "qwen3.5-flash",
-      "name": "Qwen3.5 Flash",
-      "contextWindow": 1000000,
+      "id": "qwen3.5-omni-flash",
+      "name": "Qwen3.5 Omni Flash",
+      "contextWindow": 262144,
       "maxOutput": 65536,
-      "inputPrice": 0.1,
-      "outputPrice": 0.4,
-      "cacheReadPrice": 0.01,
-      "cacheWritePrice": 0.125,
+      "inputPrice": 0.4,
+      "outputPrice": 2.2,
       "capabilities": [
         "chat",
         "vision",
+        "audio",
         "function_calling",
-        "json_mode",
-        "reasoning",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-02-23"
+      "releaseDate": "2026-03-30"
     },
     {
       "id": "qwen3.5-35b-a3b",
@@ -633,6 +653,26 @@
       "maxOutput": 65536,
       "inputPrice": 0.4,
       "outputPrice": 3.2,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-02-23"
+    },
+    {
+      "id": "qwen3.5-flash",
+      "name": "Qwen3.5 Flash",
+      "contextWindow": 1000000,
+      "maxOutput": 65536,
+      "inputPrice": 0.1,
+      "outputPrice": 0.4,
+      "cacheReadPrice": 0.01,
+      "cacheWritePrice": 0.125,
       "capabilities": [
         "chat",
         "vision",

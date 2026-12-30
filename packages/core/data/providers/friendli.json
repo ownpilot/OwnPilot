@@ -16,9 +16,9 @@
       "name": "GLM-5.4",
       "contextWindow": 1048576,
       "maxOutput": 131072,
-      "inputPrice": 1.4,
-      "outputPrice": 4.4,
-      "cacheReadPrice": 0.26,
+      "inputPrice": 1.19,
+      "outputPrice": 3.74,
+      "cacheReadPrice": 0.221,
       "capabilities": [
         "chat",
         "vision",
@@ -54,24 +54,6 @@
       "name": "GLM-5.3",
       "contextWindow": 1048576,
       "maxOutput": 131072,
-      "inputPrice": 1.26,
-      "outputPrice": 3.96,
-      "cacheReadPrice": 0.234,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-08-14"
-    },
-    {
-      "id": "zai-org/GLM-5.2",
-      "name": "GLM-5.2",
-      "contextWindow": 1048576,
-      "maxOutput": 131072,
       "inputPrice": 1.4,
       "outputPrice": 4.4,
       "cacheReadPrice": 0.26,
@@ -83,7 +65,7 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-06-16"
+      "releaseDate": "2026-08-14"
     },
     {
       "id": "google/gemma-4-31B-it",

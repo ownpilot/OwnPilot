@@ -54,6 +54,25 @@
       "releaseDate": "2026-12-21"
     },
     {
+      "id": "deepseek-v4.1-flash-1214-tee",
+      "name": "DeepSeek V4.1 Flash 1214 TEE",
+      "contextWindow": 1048576,
+      "maxOutput": 393216,
+      "inputPrice": 0.35,
+      "outputPrice": 1.4,
+      "cacheReadPrice": 0.049,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-12-14"
+    },
+    {
       "id": "deepseek-v4.1-flash-1214",
       "name": "DeepSeek V4.1 Flash 1214",
       "contextWindow": 1000000,
@@ -92,33 +111,14 @@
       "releaseDate": "2026-12-14"
     },
     {
-      "id": "deepseek-v4.1-flash-1214-tee",
-      "name": "DeepSeek V4.1 Flash 1214 TEE",
-      "contextWindow": 1048576,
-      "maxOutput": 393216,
-      "inputPrice": 0.35,
-      "outputPrice": 1.4,
-      "cacheReadPrice": 0.049,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-12-14"
-    },
-    {
       "id": "gpt-6.3-astra",
       "name": "GPT-6.3 Astra",
       "contextWindow": 1050000,
       "maxOutput": 128000,
-      "inputPrice": 7.2512,
-      "outputPrice": 36.256,
-      "cacheReadPrice": 0.36256,
-      "cacheWritePrice": 9.064,
+      "inputPrice": 4.12,
+      "outputPrice": 20.6,
+      "cacheReadPrice": 0.206,
+      "cacheWritePrice": 5.15,
       "temperature": false,
       "capabilities": [
         "chat",
@@ -132,13 +132,13 @@
       "releaseDate": "2026-12-11"
     },
     {
-      "id": "ergo-1.0-tee",
-      "name": "Ergo 1.0 TEE",
+      "id": "ergo-1.0",
+      "name": "Ergo 1.0",
       "contextWindow": 1048576,
       "maxOutput": 131072,
-      "inputPrice": 1,
-      "outputPrice": 3,
-      "cacheReadPrice": 0.03,
+      "inputPrice": 0.958003,
+      "outputPrice": 2.874009,
+      "cacheReadPrice": 0.02874009,
       "temperature": false,
       "capabilities": [
         "chat",
@@ -151,13 +151,13 @@
       "releaseDate": "2026-12-01"
     },
     {
-      "id": "ergo-1.0",
-      "name": "Ergo 1.0",
+      "id": "ergo-1.0-tee",
+      "name": "Ergo 1.0 TEE",
       "contextWindow": 1048576,
       "maxOutput": 131072,
-      "inputPrice": 0.958003,
-      "outputPrice": 2.874009,
-      "cacheReadPrice": 0.02874009,
+      "inputPrice": 1,
+      "outputPrice": 3,
+      "cacheReadPrice": 0.03,
       "temperature": false,
       "capabilities": [
         "chat",
@@ -191,14 +191,14 @@
       "releaseDate": "2026-11-18"
     },
     {
-      "id": "gpt-6.2-sol",
-      "name": "GPT-6.2 Sol",
+      "id": "gpt-6.2-astra",
+      "name": "GPT-6.2 Astra",
       "contextWindow": 1050000,
       "maxOutput": 128000,
-      "inputPrice": 1.8128,
-      "outputPrice": 9.064,
-      "cacheReadPrice": 0.09064,
-      "cacheWritePrice": 2.266,
+      "inputPrice": 4.12,
+      "outputPrice": 20.6,
+      "cacheReadPrice": 0.206,
+      "cacheWritePrice": 5.15,
       "temperature": false,
       "capabilities": [
         "chat",
@@ -212,14 +212,14 @@
       "releaseDate": "2026-11-17"
     },
     {
-      "id": "gpt-6.2-astra",
-      "name": "GPT-6.2 Astra",
+      "id": "gpt-6.2-sol",
+      "name": "GPT-6.2 Sol",
       "contextWindow": 1050000,
       "maxOutput": 128000,
-      "inputPrice": 7.2512,
-      "outputPrice": 36.256,
-      "cacheReadPrice": 0.36256,
-      "cacheWritePrice": 9.064,
+      "inputPrice": 1.03,
+      "outputPrice": 5.15,
+      "cacheReadPrice": 0.0515,
+      "cacheWritePrice": 1.2875,
       "temperature": false,
       "capabilities": [
         "chat",
@@ -300,10 +300,10 @@
       "name": "GPT-6.1 Terra",
       "contextWindow": 1050000,
       "maxOutput": 128000,
-      "inputPrice": 0.9064,
-      "outputPrice": 4.532,
-      "cacheReadPrice": 0.04532,
-      "cacheWritePrice": 1.133,
+      "inputPrice": 0.515,
+      "outputPrice": 2.575,
+      "cacheReadPrice": 0.02575,
+      "cacheWritePrice": 0.64375,
       "capabilities": [
         "chat",
         "vision",
@@ -418,10 +418,10 @@
       "name": "GPT-6.1 Sol",
       "contextWindow": 1050000,
       "maxOutput": 128000,
-      "inputPrice": 1.8128,
-      "outputPrice": 9.064,
-      "cacheReadPrice": 0.09064,
-      "cacheWritePrice": 2.266,
+      "inputPrice": 1.03,
+      "outputPrice": 5.15,
+      "cacheReadPrice": 0.0515,
+      "cacheWritePrice": 1.2875,
       "temperature": false,
       "capabilities": [
         "chat",
@@ -456,26 +456,6 @@
       "releaseDate": "2026-09-28"
     },
     {
-      "id": "gpt-6-sol",
-      "name": "GPT-6 Sol",
-      "contextWindow": 1050000,
-      "maxOutput": 128000,
-      "inputPrice": 1.8128,
-      "outputPrice": 9.064,
-      "cacheReadPrice": 0.18128,
-      "cacheWritePrice": 2.266,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-09-22"
-    },
-    {
       "id": "claude-opus-5-5",
       "name": "Claude Opus 5.5",
       "contextWindow": 1000000,
@@ -497,14 +477,34 @@
       "releaseDate": "2026-09-22"
     },
     {
+      "id": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "contextWindow": 1050000,
+      "maxOutput": 128000,
+      "inputPrice": 1.03,
+      "outputPrice": 5.15,
+      "cacheReadPrice": 0.103,
+      "cacheWritePrice": 1.2875,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-22"
+    },
+    {
       "id": "gpt-6-luna",
       "name": "GPT-6 Luna",
       "contextWindow": 1050000,
       "maxOutput": 128000,
-      "inputPrice": 0.09064,
-      "outputPrice": 0.4532,
-      "cacheReadPrice": 0.009064,
-      "cacheWritePrice": 0.1133,
+      "inputPrice": 0.0824,
+      "outputPrice": 0.412,
+      "cacheReadPrice": 0.00824,
+      "cacheWritePrice": 0.103,
       "capabilities": [
         "chat",
         "vision",
@@ -540,10 +540,10 @@
       "name": "GPT-6 Astra",
       "contextWindow": 1050000,
       "maxOutput": 128000,
-      "inputPrice": 9.064,
-      "outputPrice": 45.32,
-      "cacheReadPrice": 0.9064,
-      "cacheWritePrice": 11.33,
+      "inputPrice": 5.15,
+      "outputPrice": 25.75,
+      "cacheReadPrice": 0.515,
+      "cacheWritePrice": 6.4375,
       "temperature": false,
       "capabilities": [
         "chat",
@@ -598,6 +598,43 @@
       "releaseDate": "2026-09-01"
     },
     {
+      "id": "glm-5.3-flash-uncensored-tee",
+      "name": "GLM-5.3-Flash Uncensored TEE",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 0.165,
+      "outputPrice": 0.55,
+      "cacheReadPrice": 0.076065,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-26"
+    },
+    {
+      "id": "glm-5.3-flash-tee",
+      "name": "GLM-5.3-Flash TEE",
+      "contextWindow": 1000000,
+      "maxOutput": 131072,
+      "inputPrice": 0.14675955,
+      "outputPrice": 0.4891985,
+      "cacheReadPrice": 0.02935191,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-26"
+    },
+    {
       "id": "glm-5.3-flash",
       "name": "GLM-5.3-Flash",
       "contextWindow": 1000000,
@@ -617,47 +654,10 @@
       "releaseDate": "2026-08-26"
     },
     {
-      "id": "glm-5.3-flash-tee",
-      "name": "GLM-5.3-Flash TEE",
-      "contextWindow": 1000000,
-      "maxOutput": 131072,
-      "inputPrice": 0.146775,
-      "outputPrice": 0.48925,
-      "cacheReadPrice": 0.029355,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-08-26"
-    },
-    {
-      "id": "glm-5.3-flash-uncensored-tee",
-      "name": "GLM-5.3-Flash Uncensored TEE",
-      "contextWindow": 1048576,
-      "maxOutput": 131072,
-      "inputPrice": 0.165,
-      "outputPrice": 0.55,
-      "cacheReadPrice": 0.076065,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-08-26"
-    },
-    {
-      "id": "qwen3.8-27b-uncensored-tee",
-      "name": "Qwen3.8 27B Uncensored TEE",
+      "id": "qwen3.8-27b",
+      "name": "Qwen3.8 27B",
       "contextWindow": 262144,
-      "maxOutput": 65536,
+      "maxOutput": 131072,
       "inputPrice": 0.5,
       "outputPrice": 3,
       "cacheReadPrice": 0.1,
@@ -673,10 +673,10 @@
       "releaseDate": "2026-08-14"
     },
     {
-      "id": "qwen3.8-27b",
-      "name": "Qwen3.8 27B",
+      "id": "qwen3.8-27b-uncensored-tee",
+      "name": "Qwen3.8 27B Uncensored TEE",
       "contextWindow": 262144,
-      "maxOutput": 131072,
+      "maxOutput": 65536,
       "inputPrice": 0.5,
       "outputPrice": 3,
       "cacheReadPrice": 0.1,
@@ -714,9 +714,9 @@
       "name": "Qwen3.8 27B TEE",
       "contextWindow": 262144,
       "maxOutput": 65536,
-      "inputPrice": 0.19469472,
-      "outputPrice": 1.4602104,
-      "cacheReadPrice": 0.019469472,
+      "inputPrice": 0.31724,
+      "outputPrice": 2.3793,
+      "cacheReadPrice": 0.031724,
       "capabilities": [
         "chat",
         "vision",
@@ -733,9 +733,9 @@
       "name": "DeepSeek V4 Flash 0731",
       "contextWindow": 1000000,
       "maxOutput": 384000,
-      "inputPrice": 0.40788,
-      "outputPrice": 1.22364,
-      "cacheReadPrice": 0.012978,
+      "inputPrice": 0.43702076,
+      "outputPrice": 1.31106228,
+      "cacheReadPrice": 0.013905206,
       "capabilities": [
         "chat",
         "function_calling",
@@ -786,13 +786,13 @@
       "releaseDate": "2026-07-24"
     },
     {
-      "id": "gemini-3.6-flash",
-      "name": "Gemini 3.6 Flash",
+      "id": "gemini-3.5-flash-lite",
+      "name": "Gemini 3.5 Flash Lite",
       "contextWindow": 1048576,
       "maxOutput": 65536,
-      "inputPrice": 0.579375,
-      "outputPrice": 2.896875,
-      "cacheReadPrice": 0.0579375,
+      "inputPrice": 0.23175,
+      "outputPrice": 1.93125,
+      "cacheReadPrice": 0.023175,
       "capabilities": [
         "chat",
         "vision",
@@ -806,13 +806,13 @@
       "releaseDate": "2026-07-21"
     },
     {
-      "id": "gemini-3.5-flash-lite",
-      "name": "Gemini 3.5 Flash Lite",
+      "id": "gemini-3.6-flash",
+      "name": "Gemini 3.6 Flash",
       "contextWindow": 1048576,
       "maxOutput": 65536,
-      "inputPrice": 0.23175,
-      "outputPrice": 1.93125,
-      "cacheReadPrice": 0.023175,
+      "inputPrice": 0.579375,
+      "outputPrice": 2.896875,
+      "cacheReadPrice": 0.0579375,
       "capabilities": [
         "chat",
         "vision",
@@ -870,10 +870,10 @@
       "name": "GPT-5.6 Terra",
       "contextWindow": 1050000,
       "maxOutput": 128000,
-      "inputPrice": 1.8128,
-      "outputPrice": 10.8768,
-      "cacheReadPrice": 0.18128,
-      "cacheWritePrice": 2.266,
+      "inputPrice": 1.03,
+      "outputPrice": 6.18,
+      "cacheReadPrice": 0.103,
+      "cacheWritePrice": 1.2875,
       "capabilities": [
         "chat",
         "vision",
@@ -890,10 +890,10 @@
       "name": "GPT-5.6 Luna",
       "contextWindow": 1050000,
       "maxOutput": 128000,
-      "inputPrice": 0.18128,
-      "outputPrice": 1.08768,
-      "cacheReadPrice": 0.018128,
-      "cacheWritePrice": 0.2266,
+      "inputPrice": 0.103,
+      "outputPrice": 0.618,
+      "cacheReadPrice": 0.0103,
+      "cacheWritePrice": 0.12875,
       "capabilities": [
         "chat",
         "vision",
@@ -910,10 +910,10 @@
       "name": "GPT-5.6 Sol",
       "contextWindow": 1050000,
       "maxOutput": 128000,
-      "inputPrice": 4.532,
-      "outputPrice": 27.192,
-      "cacheReadPrice": 0.4532,
-      "cacheWritePrice": 5.665,
+      "inputPrice": 2.575,
+      "outputPrice": 15.45,
+      "cacheReadPrice": 0.2575,
+      "cacheWritePrice": 3.21875,
       "capabilities": [
         "chat",
         "vision",
@@ -963,13 +963,13 @@
       "releaseDate": "2026-06-30"
     },
     {
-      "id": "glm-5.2",
-      "name": "GLM-5.2",
-      "contextWindow": 1000000,
-      "maxOutput": 131072,
-      "inputPrice": 1.2978,
-      "outputPrice": 4.0788,
-      "cacheReadPrice": 0.24102,
+      "id": "glm-5.2-tee",
+      "name": "GLM 5.2 TEE",
+      "contextWindow": 1048576,
+      "maxOutput": 65535,
+      "inputPrice": 1.4,
+      "outputPrice": 4.4,
+      "cacheReadPrice": 0.26,
       "capabilities": [
         "chat",
         "function_calling",
@@ -981,13 +981,13 @@
       "releaseDate": "2026-06-16"
     },
     {
-      "id": "glm-5.2-tee",
-      "name": "GLM 5.2 TEE",
-      "contextWindow": 1048576,
-      "maxOutput": 65535,
-      "inputPrice": 1.3699,
-      "outputPrice": 4.3054,
-      "cacheReadPrice": 0.25441,
+      "id": "glm-5.2",
+      "name": "GLM-5.2",
+      "contextWindow": 1000000,
+      "maxOutput": 131072,
+      "inputPrice": 1.2978,
+      "outputPrice": 4.0788,
+      "cacheReadPrice": 0.24102,
       "capabilities": [
         "chat",
         "function_calling",
@@ -1018,6 +1018,22 @@
       ],
       "default": false,
       "releaseDate": "2026-06-09"
+    },
+    {
+      "id": "gemini-3.1-flash-image",
+      "name": "Nano Banana 2",
+      "contextWindow": 131072,
+      "maxOutput": 32768,
+      "inputPrice": 0.38625,
+      "outputPrice": 2.3175,
+      "capabilities": [
+        "chat",
+        "vision",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-05-28"
     },
     {
       "id": "gemini-3-pro-image",
@@ -1057,22 +1073,6 @@
       "releaseDate": "2026-05-28"
     },
     {
-      "id": "gemini-3.1-flash-image",
-      "name": "Nano Banana 2",
-      "contextWindow": 131072,
-      "maxOutput": 32768,
-      "inputPrice": 0.38625,
-      "outputPrice": 2.3175,
-      "capabilities": [
-        "chat",
-        "vision",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-05-28"
-    },
-    {
       "id": "gemini-3.1-flash-lite",
       "name": "Gemini 3.1 Flash Lite",
       "contextWindow": 1048576,
@@ -1093,13 +1093,13 @@
       "releaseDate": "2026-05-07"
     },
     {
-      "id": "gpt-5.5",
-      "name": "GPT-5.5",
+      "id": "gpt-5.5-pro",
+      "name": "GPT-5.5 Pro",
       "contextWindow": 1050000,
       "maxOutput": 128000,
-      "inputPrice": 4.532,
-      "outputPrice": 27.192,
-      "cacheReadPrice": 0.4532,
+      "inputPrice": 15.45,
+      "outputPrice": 92.7,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -1112,13 +1112,13 @@
       "releaseDate": "2026-04-23"
     },
     {
-      "id": "gpt-5.5-pro",
-      "name": "GPT-5.5 Pro",
+      "id": "gpt-5.5",
+      "name": "GPT-5.5",
       "contextWindow": 1050000,
       "maxOutput": 128000,
-      "inputPrice": 27.192,
-      "outputPrice": 163.152,
-      "temperature": false,
+      "inputPrice": 2.575,
+      "outputPrice": 15.45,
+      "cacheReadPrice": 0.2575,
       "capabilities": [
         "chat",
         "vision",
@@ -1286,9 +1286,9 @@
       "name": "GPT-5.4 mini",
       "contextWindow": 400000,
       "maxOutput": 128000,
-      "inputPrice": 0.6798,
-      "outputPrice": 4.0788,
-      "cacheReadPrice": 0.06798,
+      "inputPrice": 0.38625,
+      "outputPrice": 2.3175,
+      "cacheReadPrice": 0.038625,
       "capabilities": [
         "chat",
         "vision",
@@ -1305,9 +1305,9 @@
       "name": "GPT-5.4 nano",
       "contextWindow": 400000,
       "maxOutput": 128000,
-      "inputPrice": 0.18128,
-      "outputPrice": 1.133,
-      "cacheReadPrice": 0.018128,
+      "inputPrice": 0.103,
+      "outputPrice": 0.64375,
+      "cacheReadPrice": 0.0103,
       "capabilities": [
         "chat",
         "vision",
@@ -1324,9 +1324,9 @@
       "name": "GPT-5.4",
       "contextWindow": 1050000,
       "maxOutput": 128000,
-      "inputPrice": 2.266,
-      "outputPrice": 13.596,
-      "cacheReadPrice": 0.2266,
+      "inputPrice": 1.2875,
+      "outputPrice": 7.725,
+      "cacheReadPrice": 0.12875,
       "capabilities": [
         "chat",
         "vision",

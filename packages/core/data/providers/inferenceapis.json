@@ -30,13 +30,13 @@
       "releaseDate": "2026-09-10"
     },
     {
-      "id": "zai-org/GLM-5.3-Flash",
-      "name": "GLM-5.3-Flash",
+      "id": "Qwen/Qwen3.8-Flash",
+      "name": "Qwen3.8 Flash",
       "contextWindow": 1000000,
       "maxOutput": 131072,
-      "inputPrice": 0.2,
-      "outputPrice": 0.66,
-      "cacheReadPrice": 0.04,
+      "inputPrice": 0.15,
+      "outputPrice": 0.5,
+      "cacheReadPrice": 0.02,
       "capabilities": [
         "chat",
         "vision",
@@ -48,13 +48,13 @@
       "releaseDate": "2026-08-26"
     },
     {
-      "id": "Qwen/Qwen3.8-Flash",
-      "name": "Qwen3.8 Flash",
+      "id": "zai-org/GLM-5.3-Flash",
+      "name": "GLM-5.3-Flash",
       "contextWindow": 1000000,
       "maxOutput": 131072,
-      "inputPrice": 0.15,
-      "outputPrice": 0.5,
-      "cacheReadPrice": 0.02,
+      "inputPrice": 0.2,
+      "outputPrice": 0.66,
+      "cacheReadPrice": 0.04,
       "capabilities": [
         "chat",
         "vision",

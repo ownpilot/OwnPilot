@@ -69,8 +69,8 @@
       "releaseDate": "2026-08-26"
     },
     {
-      "id": "glm-5.3",
-      "name": "GLM-5.3",
+      "id": "glm-latest",
+      "name": "GLM (latest)",
       "contextWindow": 1000000,
       "maxOutput": 131072,
       "inputPrice": 1.791,
@@ -87,8 +87,8 @@
       "releaseDate": "2026-08-14"
     },
     {
-      "id": "glm-latest",
-      "name": "GLM (latest)",
+      "id": "glm-5.3",
+      "name": "GLM-5.3",
       "contextWindow": 1000000,
       "maxOutput": 131072,
       "inputPrice": 1.791,

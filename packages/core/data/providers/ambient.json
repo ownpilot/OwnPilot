@@ -12,25 +12,6 @@
   },
   "models": [
     {
-      "id": "deepseek/deepseek-v4.1-flash-1017",
-      "name": "DeepSeek V4.1 Flash 1017",
-      "contextWindow": 1048576,
-      "maxOutput": 384000,
-      "inputPrice": 0.045,
-      "outputPrice": 0.25,
-      "cacheReadPrice": 0.0025,
-      "cacheWritePrice": 0,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-10-17"
-    },
-    {
       "id": "ambient/large",
       "name": "Ambient Large",
       "contextWindow": 1048576,
@@ -47,6 +28,25 @@
         "streaming"
       ],
       "default": true,
+      "releaseDate": "2026-10-17"
+    },
+    {
+      "id": "deepseek/deepseek-v4.1-flash-1017",
+      "name": "DeepSeek V4.1 Flash 1017",
+      "contextWindow": 1048576,
+      "maxOutput": 384000,
+      "inputPrice": 0.045,
+      "outputPrice": 0.25,
+      "cacheReadPrice": 0.0025,
+      "cacheWritePrice": 0,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
       "releaseDate": "2026-10-17"
     },
     {

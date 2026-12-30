@@ -31,6 +31,24 @@
       "releaseDate": "2026-10-28"
     },
     {
+      "id": "glm-5.3-flash-uncensored",
+      "name": "GLM 5.3 Flash Uncensored",
+      "contextWindow": 128000,
+      "maxOutput": 32768,
+      "inputPrice": 0.2,
+      "outputPrice": 0.65,
+      "cacheReadPrice": 0.04,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-20"
+    },
+    {
       "id": "deepseek-v4.1-flash-uncensored",
       "name": "DeepSeek V4.1 Flash Uncensored",
       "contextWindow": 1000000,
@@ -43,24 +61,6 @@
         "vision",
         "function_calling",
         "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-10-20"
-    },
-    {
-      "id": "glm-5.3-flash-uncensored",
-      "name": "GLM 5.3 Flash Uncensored",
-      "contextWindow": 128000,
-      "maxOutput": 32768,
-      "inputPrice": 0.2,
-      "outputPrice": 0.65,
-      "cacheReadPrice": 0.04,
-      "temperature": false,
-      "capabilities": [
-        "chat",
-        "function_calling",
         "reasoning",
         "streaming"
       ],

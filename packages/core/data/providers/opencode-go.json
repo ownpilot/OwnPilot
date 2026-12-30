@@ -12,8 +12,8 @@
   },
   "models": [
     {
-      "id": "subq-savant-1.4",
-      "name": "SubQ Savant 1.4",
+      "id": "subq-savant-1.5",
+      "name": "SubQ Savant 1.5",
       "contextWindow": 4194304,
       "maxOutput": 4194304,
       "inputPrice": 0.1,
@@ -32,8 +32,8 @@
       "releaseDate": "2026-12-22"
     },
     {
-      "id": "subq-savant-1.5",
-      "name": "SubQ Savant 1.5",
+      "id": "subq-savant-1.4",
+      "name": "SubQ Savant 1.4",
       "contextWindow": 4194304,
       "maxOutput": 4194304,
       "inputPrice": 0.1,
@@ -73,6 +73,24 @@
       "releaseDate": "2026-12-22"
     },
     {
+      "id": "glm-5.3-fast",
+      "name": "GLM-5.3 Fast",
+      "contextWindow": 1000000,
+      "maxOutput": 131072,
+      "inputPrice": 2.8,
+      "outputPrice": 8.8,
+      "cacheReadPrice": 0.52,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-12-20"
+    },
+    {
       "id": "kimi-k3.1-pro-fast",
       "name": "Kimi K3.1 Pro Fast",
       "contextWindow": 1048576,
@@ -85,24 +103,6 @@
       "capabilities": [
         "chat",
         "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-12-20"
-    },
-    {
-      "id": "glm-5.3-fast",
-      "name": "GLM-5.3 Fast",
-      "contextWindow": 1000000,
-      "maxOutput": 131072,
-      "inputPrice": 2.8,
-      "outputPrice": 8.8,
-      "cacheReadPrice": 0.52,
-      "capabilities": [
-        "chat",
         "function_calling",
         "json_mode",
         "reasoning",
@@ -246,6 +246,24 @@
       "releaseDate": "2026-12-03"
     },
     {
+      "id": "beam-contributor",
+      "name": "Beam Contributor",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "cacheReadPrice": 0,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-12-01"
+    },
+    {
       "id": "step-5",
       "name": "Step 5",
       "contextWindow": 1000000,
@@ -256,24 +274,6 @@
       "capabilities": [
         "chat",
         "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-12-01"
-    },
-    {
-      "id": "beam-contributor",
-      "name": "Beam Contributor",
-      "contextWindow": 1048576,
-      "maxOutput": 131072,
-      "inputPrice": 0,
-      "outputPrice": 0,
-      "cacheReadPrice": 0,
-      "capabilities": [
-        "chat",
         "function_calling",
         "json_mode",
         "reasoning",
@@ -490,8 +490,8 @@
       "releaseDate": "2026-10-19"
     },
     {
-      "id": "gemini-4-argon",
-      "name": "Gemini 4 Argon",
+      "id": "gemini-4-argon-contributor",
+      "name": "Gemini 4 Argon Contributor",
       "contextWindow": 1048576,
       "maxOutput": 65536,
       "inputPrice": 4,
@@ -511,8 +511,8 @@
       "releaseDate": "2026-10-13"
     },
     {
-      "id": "gemini-4-argon-contributor",
-      "name": "Gemini 4 Argon Contributor",
+      "id": "gemini-4-argon",
+      "name": "Gemini 4 Argon",
       "contextWindow": 1048576,
       "maxOutput": 65536,
       "inputPrice": 4,
@@ -627,6 +627,25 @@
       "releaseDate": "2026-09-23"
     },
     {
+      "id": "mimo-v2.6-flash",
+      "name": "MiMo-V2.6-Flash",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 0.14,
+      "outputPrice": 0.28,
+      "cacheReadPrice": 0.0028,
+      "capabilities": [
+        "chat",
+        "vision",
+        "audio",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-22"
+    },
+    {
       "id": "mimo-v2.6-pro",
       "name": "MiMo-V2.6-Pro",
       "contextWindow": 1048576,
@@ -666,25 +685,6 @@
       "releaseDate": "2026-09-22"
     },
     {
-      "id": "mimo-v2.6-flash",
-      "name": "MiMo-V2.6-Flash",
-      "contextWindow": 1048576,
-      "maxOutput": 131072,
-      "inputPrice": 0.14,
-      "outputPrice": 0.28,
-      "cacheReadPrice": 0.0028,
-      "capabilities": [
-        "chat",
-        "vision",
-        "audio",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-09-22"
-    },
-    {
       "id": "grok-4.7",
       "name": "Grok 4.7",
       "contextWindow": 500000,
@@ -704,13 +704,13 @@
       "releaseDate": "2026-09-21"
     },
     {
-      "id": "step-5-preview",
-      "name": "Step 5 Preview",
+      "id": "step-5-preview-free",
+      "name": "Step 5 Preview Free",
       "contextWindow": 1000000,
       "maxOutput": 65536,
-      "inputPrice": 1,
-      "outputPrice": 2.7,
-      "cacheReadPrice": 0.1,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "cacheReadPrice": 0,
       "capabilities": [
         "chat",
         "vision",
@@ -723,13 +723,13 @@
       "releaseDate": "2026-09-16"
     },
     {
-      "id": "step-5-preview-free",
-      "name": "Step 5 Preview Free",
+      "id": "step-5-preview",
+      "name": "Step 5 Preview",
       "contextWindow": 1000000,
       "maxOutput": 65536,
-      "inputPrice": 0,
-      "outputPrice": 0,
-      "cacheReadPrice": 0,
+      "inputPrice": 1,
+      "outputPrice": 2.7,
+      "cacheReadPrice": 0.1,
       "capabilities": [
         "chat",
         "vision",
@@ -779,13 +779,14 @@
       "releaseDate": "2026-08-28"
     },
     {
-      "id": "glm-5.3-flash",
-      "name": "GLM-5.3-Flash",
+      "id": "qwen3.8-flash",
+      "name": "Qwen3.8 Flash",
       "contextWindow": 1000000,
       "maxOutput": 131072,
       "inputPrice": 0.15,
-      "outputPrice": 0.5,
-      "cacheReadPrice": 0.03,
+      "outputPrice": 0.47,
+      "cacheReadPrice": 0.016,
+      "cacheWritePrice": 0.2,
       "capabilities": [
         "chat",
         "vision",
@@ -798,14 +799,13 @@
       "releaseDate": "2026-08-26"
     },
     {
-      "id": "qwen3.8-flash",
-      "name": "Qwen3.8 Flash",
+      "id": "glm-5.3-flash",
+      "name": "GLM-5.3-Flash",
       "contextWindow": 1000000,
       "maxOutput": 131072,
       "inputPrice": 0.15,
-      "outputPrice": 0.47,
-      "cacheReadPrice": 0.016,
-      "cacheWritePrice": 0.2,
+      "outputPrice": 0.5,
+      "cacheReadPrice": 0.03,
       "capabilities": [
         "chat",
         "vision",

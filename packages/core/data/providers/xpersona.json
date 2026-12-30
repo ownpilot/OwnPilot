@@ -12,12 +12,12 @@
   },
   "models": [
     {
-      "id": "gpt-5.6",
-      "name": "GPT-5.6",
+      "id": "gpt-5.6-terra",
+      "name": "GPT-5.6 Terra",
       "contextWindow": 372000,
       "maxOutput": 128000,
       "inputPrice": 1.5,
-      "outputPrice": 12,
+      "outputPrice": 2,
       "cacheReadPrice": 0.15,
       "capabilities": [
         "chat",
@@ -31,12 +31,12 @@
       "releaseDate": "2026-07-09"
     },
     {
-      "id": "gpt-5.6-terra",
-      "name": "GPT-5.6 Terra",
+      "id": "gpt-5.6",
+      "name": "GPT-5.6",
       "contextWindow": 372000,
       "maxOutput": 128000,
       "inputPrice": 1.5,
-      "outputPrice": 2,
+      "outputPrice": 12,
       "cacheReadPrice": 0.15,
       "capabilities": [
         "chat",

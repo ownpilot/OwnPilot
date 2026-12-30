@@ -123,13 +123,13 @@
       "releaseDate": "2026-09-28"
     },
     {
-      "id": "xiaomi/mimo-v2.6-flash",
-      "name": "MiMo-V2.6-Flash",
-      "contextWindow": 1048576,
-      "maxOutput": 65536,
-      "inputPrice": 0.14,
-      "outputPrice": 0.28,
-      "cacheReadPrice": 0.003,
+      "id": "openai/gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "contextWindow": 1050000,
+      "maxOutput": 128000,
+      "inputPrice": 0.1,
+      "outputPrice": 0.5,
+      "cacheReadPrice": 0.01,
       "capabilities": [
         "chat",
         "function_calling",
@@ -159,13 +159,13 @@
       "releaseDate": "2026-09-22"
     },
     {
-      "id": "openai/gpt-6-luna",
-      "name": "GPT-6 Luna",
-      "contextWindow": 1050000,
-      "maxOutput": 128000,
-      "inputPrice": 0.1,
-      "outputPrice": 0.5,
-      "cacheReadPrice": 0.01,
+      "id": "xiaomi/mimo-v2.6-flash",
+      "name": "MiMo-V2.6-Flash",
+      "contextWindow": 1048576,
+      "maxOutput": 65536,
+      "inputPrice": 0.14,
+      "outputPrice": 0.28,
+      "cacheReadPrice": 0.003,
       "capabilities": [
         "chat",
         "function_calling",

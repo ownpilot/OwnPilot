@@ -12,13 +12,13 @@
   },
   "models": [
     {
-      "id": "mistral-5-flash",
-      "name": "Mistral 5 Flash",
+      "id": "mistral-5-nano",
+      "name": "Mistral 5 Nano",
       "contextWindow": 1048576,
       "maxOutput": 256000,
-      "inputPrice": 0.21,
-      "outputPrice": 0.6,
-      "cacheReadPrice": 0.025,
+      "inputPrice": 0.105,
+      "outputPrice": 0.3,
+      "cacheReadPrice": 0.0125,
       "capabilities": [
         "chat",
         "vision",
@@ -31,13 +31,13 @@
       "releaseDate": "2026-12-17"
     },
     {
-      "id": "mistral-5-nano",
-      "name": "Mistral 5 Nano",
+      "id": "mistral-5-flash",
+      "name": "Mistral 5 Flash",
       "contextWindow": 1048576,
       "maxOutput": 256000,
-      "inputPrice": 0.105,
-      "outputPrice": 0.3,
-      "cacheReadPrice": 0.0125,
+      "inputPrice": 0.21,
+      "outputPrice": 0.6,
+      "cacheReadPrice": 0.025,
       "capabilities": [
         "chat",
         "vision",
@@ -88,25 +88,6 @@
       "releaseDate": "2026-10-17"
     },
     {
-      "id": "mistral-large-latest",
-      "name": "Mistral Large (latest)",
-      "contextWindow": 1048576,
-      "maxOutput": 262144,
-      "inputPrice": 0.7,
-      "outputPrice": 2.1,
-      "cacheReadPrice": 0.07,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-10-05"
-    },
-    {
       "id": "mistral-large-4",
       "name": "Mistral Large 4",
       "contextWindow": 1048576,
@@ -123,6 +104,25 @@
         "streaming"
       ],
       "default": true,
+      "releaseDate": "2026-10-05"
+    },
+    {
+      "id": "mistral-large-latest",
+      "name": "Mistral Large (latest)",
+      "contextWindow": 1048576,
+      "maxOutput": 262144,
+      "inputPrice": 0.7,
+      "outputPrice": 2.1,
+      "cacheReadPrice": 0.07,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
       "releaseDate": "2026-10-05"
     },
     {
@@ -163,6 +163,25 @@
       "releaseDate": "2026-08-14"
     },
     {
+      "id": "mistral-medium-latest",
+      "name": "Mistral Medium (latest)",
+      "contextWindow": 262144,
+      "maxOutput": 262144,
+      "inputPrice": 1.5,
+      "outputPrice": 7.5,
+      "cacheReadPrice": 0.15,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-04-28"
+    },
+    {
       "id": "mistral-medium-2604",
       "name": "Mistral Medium 3.5",
       "contextWindow": 262144,
@@ -201,25 +220,6 @@
       "releaseDate": "2026-04-28"
     },
     {
-      "id": "mistral-medium-latest",
-      "name": "Mistral Medium (latest)",
-      "contextWindow": 262144,
-      "maxOutput": 262144,
-      "inputPrice": 1.5,
-      "outputPrice": 7.5,
-      "cacheReadPrice": 0.15,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-04-28"
-    },
-    {
       "id": "voxtral-mini-tts-latest",
       "name": "Voxtral Mini TTS (latest)",
       "contextWindow": 0,
@@ -235,8 +235,8 @@
       "releaseDate": "2026-03-23"
     },
     {
-      "id": "mistral-small-2603",
-      "name": "Mistral Small 4",
+      "id": "mistral-small-latest",
+      "name": "Mistral Small (latest)",
       "contextWindow": 262144,
       "maxOutput": 256000,
       "inputPrice": 0.15,
@@ -254,8 +254,8 @@
       "releaseDate": "2026-03-16"
     },
     {
-      "id": "mistral-small-latest",
-      "name": "Mistral Small (latest)",
+      "id": "mistral-small-2603",
+      "name": "Mistral Small 4",
       "contextWindow": 262144,
       "maxOutput": 256000,
       "inputPrice": 0.15,
@@ -307,24 +307,6 @@
       "releaseDate": "2025-12-02"
     },
     {
-      "id": "ministral-14b-latest",
-      "name": "Ministral 3 14B (latest)",
-      "contextWindow": 262144,
-      "maxOutput": 262144,
-      "inputPrice": 0.2,
-      "outputPrice": 0.2,
-      "cacheReadPrice": 0.02,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-12-02"
-    },
-    {
       "id": "ministral-8b-2512",
       "name": "Ministral 3 8B",
       "contextWindow": 262144,
@@ -343,8 +325,26 @@
       "releaseDate": "2025-12-02"
     },
     {
-      "id": "ministral-3b-2512",
-      "name": "Ministral 3 3B",
+      "id": "ministral-14b-latest",
+      "name": "Ministral 3 14B (latest)",
+      "contextWindow": 262144,
+      "maxOutput": 262144,
+      "inputPrice": 0.2,
+      "outputPrice": 0.2,
+      "cacheReadPrice": 0.02,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-12-02"
+    },
+    {
+      "id": "ministral-3b-latest",
+      "name": "Ministral 3 3B (latest)",
       "contextWindow": 131072,
       "maxOutput": 131072,
       "inputPrice": 0.1,
@@ -379,13 +379,13 @@
       "releaseDate": "2025-12-02"
     },
     {
-      "id": "ministral-14b-2512",
-      "name": "Ministral 3 14B",
-      "contextWindow": 262144,
-      "maxOutput": 262144,
-      "inputPrice": 0.2,
-      "outputPrice": 0.2,
-      "cacheReadPrice": 0.02,
+      "id": "ministral-3b-2512",
+      "name": "Ministral 3 3B",
+      "contextWindow": 131072,
+      "maxOutput": 131072,
+      "inputPrice": 0.1,
+      "outputPrice": 0.1,
+      "cacheReadPrice": 0.01,
       "capabilities": [
         "chat",
         "vision",
@@ -397,13 +397,13 @@
       "releaseDate": "2025-12-02"
     },
     {
-      "id": "ministral-3b-latest",
-      "name": "Ministral 3 3B (latest)",
-      "contextWindow": 131072,
-      "maxOutput": 131072,
-      "inputPrice": 0.1,
-      "outputPrice": 0.1,
-      "cacheReadPrice": 0.01,
+      "id": "ministral-14b-2512",
+      "name": "Ministral 3 14B",
+      "contextWindow": 262144,
+      "maxOutput": 262144,
+      "inputPrice": 0.2,
+      "outputPrice": 0.2,
+      "cacheReadPrice": 0.02,
       "capabilities": [
         "chat",
         "vision",

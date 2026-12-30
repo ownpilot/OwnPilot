@@ -12,25 +12,6 @@
   },
   "models": [
     {
-      "id": "nw-flash",
-      "name": "Neuralwatt Flash",
-      "contextWindow": 1048560,
-      "maxOutput": 393216,
-      "inputPrice": 0.15,
-      "outputPrice": 0.6,
-      "cacheReadPrice": 0.015,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": true,
-      "releaseDate": "2026-12-14"
-    },
-    {
       "id": "deepseek-v4.1-flash-speed",
       "name": "DeepSeek V4.1 Flash (Speed)",
       "contextWindow": 1048560,
@@ -47,6 +28,44 @@
         "streaming"
       ],
       "default": false,
+      "releaseDate": "2026-12-14"
+    },
+    {
+      "id": "deepseek-v4.1-flash",
+      "name": "DeepSeek V4.1 Flash",
+      "contextWindow": 1048560,
+      "maxOutput": 393216,
+      "inputPrice": 0.15,
+      "outputPrice": 0.6,
+      "cacheReadPrice": 0.015,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-12-14"
+    },
+    {
+      "id": "nw-flash",
+      "name": "Neuralwatt Flash",
+      "contextWindow": 1048560,
+      "maxOutput": 393216,
+      "inputPrice": 0.15,
+      "outputPrice": 0.6,
+      "cacheReadPrice": 0.015,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
       "releaseDate": "2026-12-14"
     },
     {
@@ -88,47 +107,8 @@
       "releaseDate": "2026-12-14"
     },
     {
-      "id": "deepseek-v4.1-flash",
-      "name": "DeepSeek V4.1 Flash",
-      "contextWindow": 1048560,
-      "maxOutput": 393216,
-      "inputPrice": 0.15,
-      "outputPrice": 0.6,
-      "cacheReadPrice": 0.015,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-12-14"
-    },
-    {
       "id": "kimi-k3.1-pro",
       "name": "Kimi K3.1 Pro",
-      "contextWindow": 1048560,
-      "maxOutput": 1048560,
-      "inputPrice": 2,
-      "outputPrice": 10,
-      "cacheReadPrice": 0.2,
-      "temperature": false,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-10-23"
-    },
-    {
-      "id": "nw-large",
-      "name": "Neuralwatt Large",
       "contextWindow": 1048560,
       "maxOutput": 1048560,
       "inputPrice": 2,
@@ -187,24 +167,24 @@
       "releaseDate": "2026-10-23"
     },
     {
-      "id": "mimo-v2.6-pro",
-      "name": "MiMo-V2.6-Pro",
+      "id": "nw-large",
+      "name": "Neuralwatt Large",
       "contextWindow": 1048560,
-      "maxOutput": 393216,
-      "inputPrice": 0.435,
-      "outputPrice": 0.87,
-      "cacheReadPrice": 0.0036,
+      "maxOutput": 1048560,
+      "inputPrice": 2,
+      "outputPrice": 10,
+      "cacheReadPrice": 0.2,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
-        "audio",
         "function_calling",
         "json_mode",
         "reasoning",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-09-27"
+      "releaseDate": "2026-10-23"
     },
     {
       "id": "mimo-v2.6-pro-flex",
@@ -227,23 +207,24 @@
       "releaseDate": "2026-09-27"
     },
     {
-      "id": "glm-5.3-flash",
-      "name": "GLM-5.3 Flash",
+      "id": "mimo-v2.6-pro",
+      "name": "MiMo-V2.6-Pro",
       "contextWindow": 1048560,
-      "maxOutput": 1048560,
-      "inputPrice": 0.15,
-      "outputPrice": 0.5,
-      "cacheReadPrice": 0.03,
+      "maxOutput": 393216,
+      "inputPrice": 0.435,
+      "outputPrice": 0.87,
+      "cacheReadPrice": 0.0036,
       "capabilities": [
         "chat",
         "vision",
+        "audio",
         "function_calling",
         "json_mode",
         "reasoning",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-08-26"
+      "releaseDate": "2026-09-27"
     },
     {
       "id": "glm-5.3-flash-flex",
@@ -265,8 +246,64 @@
       "releaseDate": "2026-08-26"
     },
     {
+      "id": "glm-5.3-flash",
+      "name": "GLM-5.3 Flash",
+      "contextWindow": 1048560,
+      "maxOutput": 1048560,
+      "inputPrice": 0.15,
+      "outputPrice": 0.5,
+      "cacheReadPrice": 0.03,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-26"
+    },
+    {
+      "id": "glm-5.3-flex",
+      "name": "GLM 5.3 Flex",
+      "contextWindow": 1048560,
+      "maxOutput": 1048560,
+      "inputPrice": 0.9425,
+      "outputPrice": 2.925,
+      "cacheReadPrice": 0.09425,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-14"
+    },
+    {
       "id": "qwen-3.8-27b",
       "name": "Qwen3.8 27B",
+      "contextWindow": 262128,
+      "maxOutput": 131072,
+      "inputPrice": 0.45,
+      "outputPrice": 3.2,
+      "cacheReadPrice": 0.25,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-14"
+    },
+    {
+      "id": "nw-small",
+      "name": "Neuralwatt Small",
       "contextWindow": 262128,
       "maxOutput": 131072,
       "inputPrice": 0.45,
@@ -303,24 +340,6 @@
       "releaseDate": "2026-08-14"
     },
     {
-      "id": "glm-5.3",
-      "name": "GLM 5.3",
-      "contextWindow": 1048560,
-      "maxOutput": 1048560,
-      "inputPrice": 1.45,
-      "outputPrice": 4.5,
-      "cacheReadPrice": 0.145,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-08-14"
-    },
-    {
       "id": "qwen-3.8-27b-flex",
       "name": "Qwen3.8 27B Flex",
       "contextWindow": 262128,
@@ -340,13 +359,13 @@
       "releaseDate": "2026-08-14"
     },
     {
-      "id": "glm-5.3-flex",
-      "name": "GLM 5.3 Flex",
+      "id": "glm-5.3",
+      "name": "GLM 5.3",
       "contextWindow": 1048560,
       "maxOutput": 1048560,
-      "inputPrice": 0.9425,
-      "outputPrice": 2.925,
-      "cacheReadPrice": 0.09425,
+      "inputPrice": 1.45,
+      "outputPrice": 4.5,
+      "cacheReadPrice": 0.145,
       "capabilities": [
         "chat",
         "function_calling",
@@ -356,44 +375,6 @@
       ],
       "default": false,
       "releaseDate": "2026-08-14"
-    },
-    {
-      "id": "nw-small",
-      "name": "Neuralwatt Small",
-      "contextWindow": 262128,
-      "maxOutput": 131072,
-      "inputPrice": 0.45,
-      "outputPrice": 3.2,
-      "cacheReadPrice": 0.25,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-08-14"
-    },
-    {
-      "id": "qwen3.6-35b-flex",
-      "name": "Qwen3.6 35B Flex",
-      "contextWindow": 262128,
-      "maxOutput": 131056,
-      "inputPrice": 0.1885,
-      "outputPrice": 0.7475,
-      "cacheReadPrice": 0.01885,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-04-17"
     },
     {
       "id": "qwen3.6-35b",
@@ -427,6 +408,25 @@
         "vision",
         "function_calling",
         "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-04-17"
+    },
+    {
+      "id": "qwen3.6-35b-flex",
+      "name": "Qwen3.6 35B Flex",
+      "contextWindow": 262128,
+      "maxOutput": 131056,
+      "inputPrice": 0.1885,
+      "outputPrice": 0.7475,
+      "cacheReadPrice": 0.01885,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
         "streaming"
       ],
       "default": false,

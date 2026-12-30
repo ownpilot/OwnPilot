@@ -302,13 +302,13 @@
       "releaseDate": "2026-06-23"
     },
     {
-      "id": "doubao-seed-2-1-pro-260915",
-      "name": "Seed 2.1 Pro",
-      "contextWindow": 1048576,
-      "maxOutput": 262144,
-      "inputPrice": 0.8983,
-      "outputPrice": 4.49149,
-      "cacheReadPrice": 0.17966,
+      "id": "doubao-seed-character-260628",
+      "name": "Seed Character",
+      "contextWindow": 131072,
+      "maxOutput": 32768,
+      "inputPrice": 0.11875,
+      "outputPrice": 0.29687,
+      "cacheReadPrice": 0.02375,
       "capabilities": [
         "chat",
         "vision",
@@ -340,13 +340,13 @@
       "releaseDate": "2026-06-23"
     },
     {
-      "id": "doubao-seed-character-260628",
-      "name": "Seed Character",
-      "contextWindow": 131072,
-      "maxOutput": 32768,
-      "inputPrice": 0.11875,
-      "outputPrice": 0.29687,
-      "cacheReadPrice": 0.02375,
+      "id": "doubao-seed-2-1-pro-260915",
+      "name": "Seed 2.1 Pro",
+      "contextWindow": 1048576,
+      "maxOutput": 262144,
+      "inputPrice": 0.8983,
+      "outputPrice": 4.49149,
+      "cacheReadPrice": 0.17966,
       "capabilities": [
         "chat",
         "vision",

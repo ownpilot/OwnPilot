@@ -52,14 +52,15 @@
       "releaseDate": "2026-09-28"
     },
     {
-      "id": "gpt-6-sol",
-      "name": "GPT-6 Sol",
-      "contextWindow": 1050000,
+      "id": "claude-opus-5-5",
+      "name": "Claude Opus 5.5",
+      "contextWindow": 1000000,
       "maxOutput": 128000,
-      "inputPrice": 0.1231,
-      "outputPrice": 0.6154,
-      "cacheReadPrice": 0.01231,
-      "cacheWritePrice": 0.1538,
+      "inputPrice": 1.538,
+      "outputPrice": 7.692,
+      "cacheReadPrice": 0.07692,
+      "cacheWritePrice": 1.923,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -71,15 +72,14 @@
       "releaseDate": "2026-09-22"
     },
     {
-      "id": "claude-opus-5-5",
-      "name": "Claude Opus 5.5",
-      "contextWindow": 1000000,
+      "id": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "contextWindow": 1050000,
       "maxOutput": 128000,
-      "inputPrice": 1.538,
-      "outputPrice": 7.692,
-      "cacheReadPrice": 0.07692,
-      "cacheWritePrice": 1.923,
-      "temperature": false,
+      "inputPrice": 0.1231,
+      "outputPrice": 0.6154,
+      "cacheReadPrice": 0.01231,
+      "cacheWritePrice": 0.1538,
       "capabilities": [
         "chat",
         "vision",
@@ -288,8 +288,8 @@
       "releaseDate": "2026-04-16"
     },
     {
-      "id": "claude-haiku-4-5-20251001",
-      "name": "Claude Haiku 4.5",
+      "id": "claude-haiku-4-5",
+      "name": "Claude Haiku 4.5 (latest)",
       "contextWindow": 200000,
       "maxOutput": 64000,
       "inputPrice": 0.3846,
@@ -307,8 +307,8 @@
       "releaseDate": "2025-10-15"
     },
     {
-      "id": "claude-haiku-4-5",
-      "name": "Claude Haiku 4.5 (latest)",
+      "id": "claude-haiku-4-5-20251001",
+      "name": "Claude Haiku 4.5",
       "contextWindow": 200000,
       "maxOutput": 64000,
       "inputPrice": 0.3846,

@@ -12,13 +12,13 @@
   },
   "models": [
     {
-      "id": "accounts/fireworks/routers/deepseek-v4p1-flash-1214-ultrafast",
-      "name": "DeepSeek V4.1 Flash 1214 Ultra-fast",
-      "contextWindow": 1048576,
-      "maxOutput": 384000,
-      "inputPrice": 0.375,
-      "outputPrice": 1.5,
-      "cacheReadPrice": 0.0075,
+      "id": "accounts/fireworks/models/hy4p1-flash",
+      "name": "Hy4.1 flash",
+      "contextWindow": 524283,
+      "maxOutput": 65536,
+      "inputPrice": 0.07,
+      "outputPrice": 0.281,
+      "cacheReadPrice": 0.003,
       "capabilities": [
         "chat",
         "vision",
@@ -27,17 +27,17 @@
         "reasoning",
         "streaming"
       ],
-      "default": false,
-      "releaseDate": "2026-12-14"
+      "default": true,
+      "releaseDate": "2026-12-24"
     },
     {
-      "id": "accounts/fireworks/routers/deepseek-v4p1-flash-1214-flex-spot",
-      "name": "DeepSeek V4.1 Flash 1214 Flex Spot",
+      "id": "accounts/fireworks/routers/deepseek-v4p1-flash-1214-ultrafast",
+      "name": "DeepSeek V4.1 Flash 1214 Ultra-fast",
       "contextWindow": 1048576,
       "maxOutput": 384000,
-      "inputPrice": 0.0375,
-      "outputPrice": 0.3,
-      "cacheReadPrice": 0,
+      "inputPrice": 0.375,
+      "outputPrice": 1.5,
+      "cacheReadPrice": 0.0075,
       "capabilities": [
         "chat",
         "vision",
@@ -75,6 +75,25 @@
       "maxOutput": 384000,
       "inputPrice": 0.075,
       "outputPrice": 0.6,
+      "cacheReadPrice": 0,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-12-14"
+    },
+    {
+      "id": "accounts/fireworks/routers/deepseek-v4p1-flash-1214-flex-spot",
+      "name": "DeepSeek V4.1 Flash 1214 Flex Spot",
+      "contextWindow": 1048576,
+      "maxOutput": 384000,
+      "inputPrice": 0.0375,
+      "outputPrice": 0.3,
       "cacheReadPrice": 0,
       "capabilities": [
         "chat",
@@ -141,7 +160,7 @@
         "reasoning",
         "streaming"
       ],
-      "default": true,
+      "default": false,
       "releaseDate": "2026-12-14"
     },
     {
@@ -163,6 +182,44 @@
       ],
       "default": false,
       "releaseDate": "2026-12-03"
+    },
+    {
+      "id": "accounts/fireworks/routers/glm-5p4-spot",
+      "name": "GLM-5.4 Spot",
+      "contextWindow": 1048573,
+      "maxOutput": 131072,
+      "inputPrice": 0.7,
+      "outputPrice": 2.2,
+      "cacheReadPrice": 0.13,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-11-23"
+    },
+    {
+      "id": "accounts/fireworks/models/glm-5p4",
+      "name": "GLM-5.4",
+      "contextWindow": 1048573,
+      "maxOutput": 131072,
+      "inputPrice": 1.4,
+      "outputPrice": 4.4,
+      "cacheReadPrice": 0.26,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-11-23"
     },
     {
       "id": "accounts/fireworks/routers/inkling-2-mini-spot",
@@ -224,7 +281,7 @@
     {
       "id": "accounts/fireworks/routers/qwen4-max-spot",
       "name": "Qwen4 Max Spot",
-      "contextWindow": 262144,
+      "contextWindow": 1048573,
       "maxOutput": 262144,
       "inputPrice": 0.75,
       "outputPrice": 2.25,
@@ -262,7 +319,7 @@
     {
       "id": "accounts/fireworks/models/qwen4-max",
       "name": "Qwen4 Max",
-      "contextWindow": 262144,
+      "contextWindow": 1048573,
       "maxOutput": 262144,
       "inputPrice": 1.5,
       "outputPrice": 4.5,
@@ -279,8 +336,8 @@
       "releaseDate": "2026-11-16"
     },
     {
-      "id": "accounts/fireworks/models/ultramarine-1-flash-us",
-      "name": "Ultramarine 1 Flash (legacy -us ID)",
+      "id": "accounts/fireworks/models/ultramarine-1-flash",
+      "name": "Ultramarine 1 Flash",
       "contextWindow": 1048576,
       "maxOutput": 131072,
       "inputPrice": 0.15,
@@ -297,8 +354,8 @@
       "releaseDate": "2026-11-12"
     },
     {
-      "id": "accounts/fireworks/models/ultramarine-1-flash",
-      "name": "Ultramarine 1 Flash",
+      "id": "accounts/fireworks/models/ultramarine-1-flash-us",
+      "name": "Ultramarine 1 Flash (legacy -us ID)",
       "contextWindow": 1048576,
       "maxOutput": 131072,
       "inputPrice": 0.15,
@@ -334,6 +391,26 @@
       "releaseDate": "2026-11-05"
     },
     {
+      "id": "accounts/fireworks/routers/kimi-k3p1-pro-us-spot",
+      "name": "Kimi K3.1 Pro Spot (US)",
+      "contextWindow": 1048576,
+      "maxOutput": 1048576,
+      "inputPrice": 1.25,
+      "outputPrice": 6.25,
+      "cacheReadPrice": 0.125,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-23"
+    },
+    {
       "id": "accounts/fireworks/routers/kimi-k3p1-pro-spot",
       "name": "Kimi K3.1 Pro Spot",
       "contextWindow": 1048576,
@@ -341,6 +418,26 @@
       "inputPrice": 1,
       "outputPrice": 5,
       "cacheReadPrice": 0.1,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-23"
+    },
+    {
+      "id": "accounts/fireworks/routers/kimi-k3p1-pro-ultrafast",
+      "name": "Kimi K3.1 Pro Ultra-fast",
+      "contextWindow": 1048576,
+      "maxOutput": 1048576,
+      "inputPrice": 5,
+      "outputPrice": 25,
+      "cacheReadPrice": 0.5,
       "temperature": false,
       "capabilities": [
         "chat",
@@ -381,46 +478,6 @@
       "inputPrice": 2.5,
       "outputPrice": 12.5,
       "cacheReadPrice": 0.25,
-      "temperature": false,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-10-23"
-    },
-    {
-      "id": "accounts/fireworks/routers/kimi-k3p1-pro-us-spot",
-      "name": "Kimi K3.1 Pro Spot (US)",
-      "contextWindow": 1048576,
-      "maxOutput": 1048576,
-      "inputPrice": 1.25,
-      "outputPrice": 6.25,
-      "cacheReadPrice": 0.125,
-      "temperature": false,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-10-23"
-    },
-    {
-      "id": "accounts/fireworks/routers/kimi-k3p1-pro-ultrafast",
-      "name": "Kimi K3.1 Pro Ultra-fast",
-      "contextWindow": 1048576,
-      "maxOutput": 1048576,
-      "inputPrice": 5,
-      "outputPrice": 25,
-      "cacheReadPrice": 0.5,
       "temperature": false,
       "capabilities": [
         "chat",
@@ -492,13 +549,13 @@
       "releaseDate": "2026-10-19"
     },
     {
-      "id": "accounts/fireworks/routers/deepseek-flash-latest",
-      "name": "DeepSeek Flash Latest",
+      "id": "accounts/fireworks/routers/deepseek-v4p1-flash-1017-flex-spot",
+      "name": "DeepSeek V4.1 Flash 1017 Flex Spot",
       "contextWindow": 1048576,
       "maxOutput": 384000,
-      "inputPrice": 0.3,
-      "outputPrice": 1.2,
-      "cacheReadPrice": 0.006,
+      "inputPrice": 0.075,
+      "outputPrice": 0.3,
+      "cacheReadPrice": 0.0015,
       "capabilities": [
         "chat",
         "vision",
@@ -511,13 +568,13 @@
       "releaseDate": "2026-10-17"
     },
     {
-      "id": "accounts/fireworks/routers/deepseek-v4p1-flash-1017-us",
-      "name": "DeepSeek V4.1 Flash 1017 (US)",
+      "id": "accounts/fireworks/routers/deepseek-v4p1-flash-1017-ultrafast",
+      "name": "DeepSeek V4.1 Flash 1017 Ultra-fast",
       "contextWindow": 1048576,
       "maxOutput": 384000,
-      "inputPrice": 0.45,
-      "outputPrice": 1.8,
-      "cacheReadPrice": 0.009,
+      "inputPrice": 1.2,
+      "outputPrice": 4.8,
+      "cacheReadPrice": 0.024,
       "capabilities": [
         "chat",
         "vision",
@@ -549,13 +606,13 @@
       "releaseDate": "2026-10-17"
     },
     {
-      "id": "accounts/fireworks/routers/deepseek-v4p1-flash-1017-flex",
-      "name": "DeepSeek V4.1 Flash 1017 Flex",
+      "id": "accounts/fireworks/routers/deepseek-flash-latest",
+      "name": "DeepSeek Flash Latest",
       "contextWindow": 1048576,
       "maxOutput": 384000,
-      "inputPrice": 0.15,
-      "outputPrice": 0.6,
-      "cacheReadPrice": 0.003,
+      "inputPrice": 0.3,
+      "outputPrice": 1.2,
+      "cacheReadPrice": 0.006,
       "capabilities": [
         "chat",
         "vision",
@@ -587,13 +644,13 @@
       "releaseDate": "2026-10-17"
     },
     {
-      "id": "accounts/fireworks/routers/deepseek-v4p1-flash-1017-flex-spot",
-      "name": "DeepSeek V4.1 Flash 1017 Flex Spot",
+      "id": "accounts/fireworks/routers/deepseek-v4p1-flash-1017-flex",
+      "name": "DeepSeek V4.1 Flash 1017 Flex",
       "contextWindow": 1048576,
       "maxOutput": 384000,
-      "inputPrice": 0.075,
-      "outputPrice": 0.3,
-      "cacheReadPrice": 0.0015,
+      "inputPrice": 0.15,
+      "outputPrice": 0.6,
+      "cacheReadPrice": 0.003,
       "capabilities": [
         "chat",
         "vision",
@@ -606,13 +663,13 @@
       "releaseDate": "2026-10-17"
     },
     {
-      "id": "accounts/fireworks/routers/deepseek-v4p1-flash-1017-ultrafast",
-      "name": "DeepSeek V4.1 Flash 1017 Ultra-fast",
+      "id": "accounts/fireworks/routers/deepseek-v4p1-flash-1017-us",
+      "name": "DeepSeek V4.1 Flash 1017 (US)",
       "contextWindow": 1048576,
       "maxOutput": 384000,
-      "inputPrice": 1.2,
-      "outputPrice": 4.8,
-      "cacheReadPrice": 0.024,
+      "inputPrice": 0.45,
+      "outputPrice": 1.8,
+      "cacheReadPrice": 0.009,
       "capabilities": [
         "chat",
         "vision",
@@ -720,25 +777,6 @@
       "releaseDate": "2026-09-22"
     },
     {
-      "id": "accounts/fireworks/routers/deepseek-v4p1-flash-us",
-      "name": "DeepSeek V4.1 Flash (US)",
-      "contextWindow": 1048576,
-      "maxOutput": 384000,
-      "inputPrice": 0.45,
-      "outputPrice": 1.8,
-      "cacheReadPrice": 0.009,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-09-10"
-    },
-    {
       "id": "accounts/fireworks/routers/deepseek-v4p1-flash-us-spot",
       "name": "DeepSeek V4.1 Flash Spot (US)",
       "contextWindow": 1048576,
@@ -777,6 +815,25 @@
       "releaseDate": "2026-09-10"
     },
     {
+      "id": "accounts/fireworks/routers/deepseek-v4p1-flash-us",
+      "name": "DeepSeek V4.1 Flash (US)",
+      "contextWindow": 1048576,
+      "maxOutput": 384000,
+      "inputPrice": 0.45,
+      "outputPrice": 1.8,
+      "cacheReadPrice": 0.009,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-10"
+    },
+    {
       "id": "accounts/fireworks/models/deepseek-v4p1-flash",
       "name": "DeepSeek V4.1 Flash",
       "contextWindow": 1048576,
@@ -794,101 +851,6 @@
       ],
       "default": false,
       "releaseDate": "2026-09-10"
-    },
-    {
-      "id": "accounts/fireworks/routers/glm-flash-latest",
-      "name": "GLM Flash Latest (GLM 5.3 Flash)",
-      "contextWindow": 1048573,
-      "maxOutput": 131072,
-      "inputPrice": 0.15,
-      "outputPrice": 0.5,
-      "cacheReadPrice": 0.03,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-08-26"
-    },
-    {
-      "id": "accounts/fireworks/routers/glm-5p3-flash-us",
-      "name": "GLM 5.3 Flash (US)",
-      "contextWindow": 1048573,
-      "maxOutput": 131072,
-      "inputPrice": 0.225,
-      "outputPrice": 0.75,
-      "cacheReadPrice": 0.045,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-08-26"
-    },
-    {
-      "id": "accounts/fireworks/routers/glm-5p3-flash-ultrafast",
-      "name": "GLM 5.3 Flash Ultra-fast",
-      "contextWindow": 1048576,
-      "maxOutput": 131072,
-      "inputPrice": 0.375,
-      "outputPrice": 1.25,
-      "cacheReadPrice": 0.075,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-08-26"
-    },
-    {
-      "id": "accounts/fireworks/routers/glm-5p3-flash-flex-spot",
-      "name": "GLM 5.3 Flash Flex Spot",
-      "contextWindow": 1048573,
-      "maxOutput": 131072,
-      "inputPrice": 0.0375,
-      "outputPrice": 0.125,
-      "cacheReadPrice": 0.0075,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-08-26"
-    },
-    {
-      "id": "accounts/fireworks/routers/glm-5p3-flash-us-spot",
-      "name": "GLM 5.3 Flash Spot (US)",
-      "contextWindow": 1048573,
-      "maxOutput": 131072,
-      "inputPrice": 0.1125,
-      "outputPrice": 0.375,
-      "cacheReadPrice": 0.0225,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-08-26"
     },
     {
       "id": "accounts/fireworks/routers/glm-5p3-flash-spot",
@@ -929,6 +891,101 @@
       "releaseDate": "2026-08-26"
     },
     {
+      "id": "accounts/fireworks/routers/glm-5p3-flash-ultrafast",
+      "name": "GLM 5.3 Flash Ultra-fast",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 0.375,
+      "outputPrice": 1.25,
+      "cacheReadPrice": 0.075,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-26"
+    },
+    {
+      "id": "accounts/fireworks/routers/glm-flash-latest",
+      "name": "GLM Flash Latest (GLM 5.3 Flash)",
+      "contextWindow": 1048573,
+      "maxOutput": 131072,
+      "inputPrice": 0.15,
+      "outputPrice": 0.5,
+      "cacheReadPrice": 0.03,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-26"
+    },
+    {
+      "id": "accounts/fireworks/routers/glm-5p3-flash-us-spot",
+      "name": "GLM 5.3 Flash Spot (US)",
+      "contextWindow": 1048573,
+      "maxOutput": 131072,
+      "inputPrice": 0.1125,
+      "outputPrice": 0.375,
+      "cacheReadPrice": 0.0225,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-26"
+    },
+    {
+      "id": "accounts/fireworks/routers/glm-5p3-flash-us",
+      "name": "GLM 5.3 Flash (US)",
+      "contextWindow": 1048573,
+      "maxOutput": 131072,
+      "inputPrice": 0.225,
+      "outputPrice": 0.75,
+      "cacheReadPrice": 0.045,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-26"
+    },
+    {
+      "id": "accounts/fireworks/routers/glm-5p3-flash-flex-spot",
+      "name": "GLM 5.3 Flash Flex Spot",
+      "contextWindow": 1048573,
+      "maxOutput": 131072,
+      "inputPrice": 0.0375,
+      "outputPrice": 0.125,
+      "cacheReadPrice": 0.0075,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-26"
+    },
+    {
       "id": "accounts/fireworks/models/glm-5p3-flash",
       "name": "GLM 5.3 Flash",
       "contextWindow": 1048573,
@@ -948,13 +1005,13 @@
       "releaseDate": "2026-08-26"
     },
     {
-      "id": "accounts/fireworks/routers/glm-5p3-spot",
-      "name": "GLM 5.3 Spot",
-      "contextWindow": 1048573,
+      "id": "accounts/fireworks/routers/glm-fast-latest",
+      "name": "GLM 5.3 Fast (Latest)",
+      "contextWindow": 1048572,
       "maxOutput": 262144,
-      "inputPrice": 0.7,
-      "outputPrice": 2.2,
-      "cacheReadPrice": 0.13,
+      "inputPrice": 2.1,
+      "outputPrice": 6.6,
+      "cacheReadPrice": 0.39,
       "capabilities": [
         "chat",
         "function_calling",
@@ -966,13 +1023,13 @@
       "releaseDate": "2026-08-14"
     },
     {
-      "id": "accounts/fireworks/routers/glm-5p3-us",
-      "name": "GLM 5.3 (US)",
+      "id": "accounts/fireworks/routers/glm-5p3-spot",
+      "name": "GLM 5.3 Spot",
       "contextWindow": 1048573,
       "maxOutput": 262144,
-      "inputPrice": 2.1,
-      "outputPrice": 6.6,
-      "cacheReadPrice": 0.39,
+      "inputPrice": 0.7,
+      "outputPrice": 2.2,
+      "cacheReadPrice": 0.13,
       "capabilities": [
         "chat",
         "function_calling",
@@ -1002,24 +1059,6 @@
       "releaseDate": "2026-08-14"
     },
     {
-      "id": "accounts/fireworks/routers/glm-5p3-flex",
-      "name": "GLM 5.3 Flex",
-      "contextWindow": 1048573,
-      "maxOutput": 262144,
-      "inputPrice": 0.7,
-      "outputPrice": 2.2,
-      "cacheReadPrice": 0.13,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-08-14"
-    },
-    {
       "id": "accounts/fireworks/routers/glm-5p3-fast",
       "name": "GLM 5.3 Fast",
       "contextWindow": 1048572,
@@ -1038,9 +1077,45 @@
       "releaseDate": "2026-08-14"
     },
     {
-      "id": "accounts/fireworks/routers/glm-fast-latest",
-      "name": "GLM 5.3 Fast (Latest)",
-      "contextWindow": 1048572,
+      "id": "accounts/fireworks/routers/glm-5p3-flex",
+      "name": "GLM 5.3 Flex",
+      "contextWindow": 1048573,
+      "maxOutput": 262144,
+      "inputPrice": 0.7,
+      "outputPrice": 2.2,
+      "cacheReadPrice": 0.13,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-14"
+    },
+    {
+      "id": "accounts/fireworks/routers/glm-5p3-flex-spot",
+      "name": "GLM 5.3 Flex Spot",
+      "contextWindow": 1048573,
+      "maxOutput": 262144,
+      "inputPrice": 0.35,
+      "outputPrice": 1.1,
+      "cacheReadPrice": 0.065,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-14"
+    },
+    {
+      "id": "accounts/fireworks/routers/glm-5p3-us",
+      "name": "GLM 5.3 (US)",
+      "contextWindow": 1048573,
       "maxOutput": 262144,
       "inputPrice": 2.1,
       "outputPrice": 6.6,
@@ -1063,24 +1138,6 @@
       "inputPrice": 1.05,
       "outputPrice": 3.3,
       "cacheReadPrice": 0.195,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-08-14"
-    },
-    {
-      "id": "accounts/fireworks/routers/glm-5p3-flex-spot",
-      "name": "GLM 5.3 Flex Spot",
-      "contextWindow": 1048573,
-      "maxOutput": 262144,
-      "inputPrice": 0.35,
-      "outputPrice": 1.1,
-      "cacheReadPrice": 0.065,
       "capabilities": [
         "chat",
         "function_calling",
@@ -1202,48 +1259,8 @@
       "releaseDate": "2026-08-03"
     },
     {
-      "id": "accounts/fireworks/routers/kimi-k3-spot",
-      "name": "Kimi K3 Spot",
-      "contextWindow": 1048576,
-      "maxOutput": 1048576,
-      "inputPrice": 1.5,
-      "outputPrice": 7.5,
-      "cacheReadPrice": 0.15,
-      "temperature": false,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-07-16"
-    },
-    {
       "id": "accounts/fireworks/routers/kimi-k3-us",
       "name": "Kimi K3 (US)",
-      "contextWindow": 1048576,
-      "maxOutput": 1048576,
-      "inputPrice": 4.5,
-      "outputPrice": 22.5,
-      "cacheReadPrice": 0.45,
-      "temperature": false,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-07-16"
-    },
-    {
-      "id": "accounts/fireworks/routers/kimi-fast-latest",
-      "name": "Kimi Fast Latest",
       "contextWindow": 1048576,
       "maxOutput": 1048576,
       "inputPrice": 4.5,
@@ -1284,6 +1301,46 @@
     {
       "id": "accounts/fireworks/routers/kimi-k3-fast",
       "name": "Kimi K3 Fast",
+      "contextWindow": 1048576,
+      "maxOutput": 1048576,
+      "inputPrice": 4.5,
+      "outputPrice": 22.5,
+      "cacheReadPrice": 0.45,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07-16"
+    },
+    {
+      "id": "accounts/fireworks/routers/kimi-k3-spot",
+      "name": "Kimi K3 Spot",
+      "contextWindow": 1048576,
+      "maxOutput": 1048576,
+      "inputPrice": 1.5,
+      "outputPrice": 7.5,
+      "cacheReadPrice": 0.15,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07-16"
+    },
+    {
+      "id": "accounts/fireworks/routers/kimi-fast-latest",
+      "name": "Kimi Fast Latest",
       "contextWindow": 1048576,
       "maxOutput": 1048576,
       "inputPrice": 4.5,

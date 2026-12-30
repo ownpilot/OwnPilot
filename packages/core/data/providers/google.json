@@ -75,7 +75,7 @@
       "id": "gemini-4-carbon",
       "name": "Gemini 4 Carbon",
       "contextWindow": 1048576,
-      "maxOutput": 32768,
+      "maxOutput": 65536,
       "inputPrice": 4,
       "outputPrice": 20,
       "cacheReadPrice": 0.2,
@@ -95,7 +95,7 @@
       "id": "gemini-4-argon",
       "name": "Gemini 4 Argon",
       "contextWindow": 1048576,
-      "maxOutput": 32768,
+      "maxOutput": 65536,
       "inputPrice": 4,
       "outputPrice": 20,
       "cacheReadPrice": 0.2,
@@ -172,26 +172,6 @@
       "releaseDate": "2026-08-13"
     },
     {
-      "id": "gemini-3.6-flash",
-      "name": "Gemini 3.6 Flash",
-      "contextWindow": 1048576,
-      "maxOutput": 65536,
-      "inputPrice": 1.5,
-      "outputPrice": 7.5,
-      "cacheReadPrice": 0.15,
-      "capabilities": [
-        "chat",
-        "vision",
-        "audio",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-07-21"
-    },
-    {
       "id": "gemini-flash-lite-latest",
       "name": "Gemini Flash-Lite Latest",
       "contextWindow": 1048576,
@@ -219,6 +199,26 @@
       "inputPrice": 0.3,
       "outputPrice": 2.5,
       "cacheReadPrice": 0.03,
+      "capabilities": [
+        "chat",
+        "vision",
+        "audio",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07-21"
+    },
+    {
+      "id": "gemini-3.6-flash",
+      "name": "Gemini 3.6 Flash",
+      "contextWindow": 1048576,
+      "maxOutput": 65536,
+      "inputPrice": 1.5,
+      "outputPrice": 7.5,
+      "cacheReadPrice": 0.15,
       "capabilities": [
         "chat",
         "vision",
@@ -263,12 +263,12 @@
       "releaseDate": "2026-06-09"
     },
     {
-      "id": "gemini-3-pro-image",
-      "name": "Nano Banana Pro",
-      "contextWindow": 65536,
+      "id": "gemini-3.1-flash-image",
+      "name": "Nano Banana 2",
+      "contextWindow": 131072,
       "maxOutput": 32768,
-      "inputPrice": 2,
-      "outputPrice": 12,
+      "inputPrice": 0.5,
+      "outputPrice": 3,
       "capabilities": [
         "chat",
         "vision",
@@ -279,12 +279,12 @@
       "releaseDate": "2026-05-28"
     },
     {
-      "id": "gemini-3.1-flash-image",
-      "name": "Nano Banana 2",
-      "contextWindow": 131072,
+      "id": "gemini-3-pro-image",
+      "name": "Nano Banana Pro",
+      "contextWindow": 65536,
       "maxOutput": 32768,
-      "inputPrice": 0.5,
-      "outputPrice": 3,
+      "inputPrice": 2,
+      "outputPrice": 12,
       "capabilities": [
         "chat",
         "vision",
@@ -352,8 +352,8 @@
       "releaseDate": "2026-04-22"
     },
     {
-      "id": "deep-research-max-preview-04-2026",
-      "name": "Deep Research Max Preview (Apr-21-2026)",
+      "id": "deep-research-preview-04-2026",
+      "name": "Deep Research Preview (Apr-21-2026)",
       "contextWindow": 1048576,
       "maxOutput": 65536,
       "inputPrice": 2,
@@ -371,8 +371,8 @@
       "releaseDate": "2026-04-21"
     },
     {
-      "id": "deep-research-preview-04-2026",
-      "name": "Deep Research Preview (Apr-21-2026)",
+      "id": "deep-research-max-preview-04-2026",
+      "name": "Deep Research Max Preview (Apr-21-2026)",
       "contextWindow": 1048576,
       "maxOutput": 65536,
       "inputPrice": 2,
@@ -458,21 +458,6 @@
       "releaseDate": "2026-03-26"
     },
     {
-      "id": "lyria-3-clip-preview",
-      "name": "Lyria 3 Clip Preview",
-      "contextWindow": 131072,
-      "maxOutput": 65536,
-      "inputPrice": 0,
-      "outputPrice": 0,
-      "capabilities": [
-        "chat",
-        "vision",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-03-25"
-    },
-    {
       "id": "lyria-3-pro-preview",
       "name": "Lyria 3 Pro Preview",
       "contextWindow": 131072,
@@ -488,24 +473,19 @@
       "releaseDate": "2026-03-25"
     },
     {
-      "id": "gemini-3.1-pro-preview",
-      "name": "Gemini 3.1 Pro Preview",
-      "contextWindow": 1048576,
+      "id": "lyria-3-clip-preview",
+      "name": "Lyria 3 Clip Preview",
+      "contextWindow": 131072,
       "maxOutput": 65536,
-      "inputPrice": 2,
-      "outputPrice": 12,
-      "cacheReadPrice": 0.2,
+      "inputPrice": 0,
+      "outputPrice": 0,
       "capabilities": [
         "chat",
         "vision",
-        "audio",
-        "function_calling",
-        "json_mode",
-        "reasoning",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-02-19"
+      "releaseDate": "2026-03-25"
     },
     {
       "id": "gemini-3.1-pro-preview-customtools",
@@ -530,6 +510,26 @@
     {
       "id": "gemini-pro-latest",
       "name": "Gemini Pro Latest",
+      "contextWindow": 1048576,
+      "maxOutput": 65536,
+      "inputPrice": 2,
+      "outputPrice": 12,
+      "cacheReadPrice": 0.2,
+      "capabilities": [
+        "chat",
+        "vision",
+        "audio",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-02-19"
+    },
+    {
+      "id": "gemini-3.1-pro-preview",
+      "name": "Gemini 3.1 Pro Preview",
       "contextWindow": 1048576,
       "maxOutput": 65536,
       "inputPrice": 2,
@@ -658,12 +658,12 @@
       "releaseDate": "2025-06-17"
     },
     {
-      "id": "gemini-2.5-pro-preview-tts",
-      "name": "Gemini 2.5 Pro Preview TTS",
+      "id": "gemini-2.5-flash-preview-tts",
+      "name": "Gemini 2.5 Flash Preview TTS",
       "contextWindow": 8192,
       "maxOutput": 16384,
-      "inputPrice": 1,
-      "outputPrice": 20,
+      "inputPrice": 0.5,
+      "outputPrice": 10,
       "capabilities": [
         "chat",
         "streaming"
@@ -672,12 +672,12 @@
       "releaseDate": "2025-05-20"
     },
     {
-      "id": "gemini-2.5-flash-preview-tts",
-      "name": "Gemini 2.5 Flash Preview TTS",
+      "id": "gemini-2.5-pro-preview-tts",
+      "name": "Gemini 2.5 Pro Preview TTS",
       "contextWindow": 8192,
       "maxOutput": 16384,
-      "inputPrice": 0.5,
-      "outputPrice": 10,
+      "inputPrice": 1,
+      "outputPrice": 20,
       "capabilities": [
         "chat",
         "streaming"

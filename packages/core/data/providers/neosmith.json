@@ -50,13 +50,13 @@
       "releaseDate": "2026-06-20"
     },
     {
-      "id": "neosmith.intelligent-basic",
-      "name": "NeoSmith Basic",
+      "id": "neosmith.intelligent-pro",
+      "name": "NeoSmith Pro",
       "contextWindow": 1000000,
       "maxOutput": 128000,
-      "inputPrice": 1.17,
-      "outputPrice": 4.37,
-      "cacheReadPrice": 0.22,
+      "inputPrice": 1.81,
+      "outputPrice": 8.39,
+      "cacheReadPrice": 0.3,
       "cacheWritePrice": 0,
       "capabilities": [
         "chat",
@@ -69,13 +69,13 @@
       "releaseDate": "2026-04-26"
     },
     {
-      "id": "neosmith.intelligent-pro",
-      "name": "NeoSmith Pro",
+      "id": "neosmith.intelligent-basic",
+      "name": "NeoSmith Basic",
       "contextWindow": 1000000,
       "maxOutput": 128000,
-      "inputPrice": 1.81,
-      "outputPrice": 8.39,
-      "cacheReadPrice": 0.3,
+      "inputPrice": 1.17,
+      "outputPrice": 4.37,
+      "cacheReadPrice": 0.22,
       "cacheWritePrice": 0,
       "capabilities": [
         "chat",

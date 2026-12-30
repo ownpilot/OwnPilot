@@ -178,10 +178,10 @@
       "releaseDate": "2025-11-30"
     },
     {
-      "id": "fastino/gliner2-base-v1",
-      "name": "GLiNER2 Base",
-      "contextWindow": 2048,
-      "maxOutput": 2048,
+      "id": "fastino/gliner2-large-v1",
+      "name": "GLiNER2 Large",
+      "contextWindow": 8192,
+      "maxOutput": 8192,
       "inputPrice": 0.03,
       "outputPrice": 0,
       "cacheReadPrice": 0.03,
@@ -194,10 +194,10 @@
       "releaseDate": "2025-06-30"
     },
     {
-      "id": "fastino/gliner2-large-v1",
-      "name": "GLiNER2 Large",
-      "contextWindow": 8192,
-      "maxOutput": 8192,
+      "id": "fastino/gliner2-base-v1",
+      "name": "GLiNER2 Base",
+      "contextWindow": 2048,
+      "maxOutput": 2048,
       "inputPrice": 0.03,
       "outputPrice": 0,
       "cacheReadPrice": 0.03,

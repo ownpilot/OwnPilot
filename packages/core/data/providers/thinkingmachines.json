@@ -12,23 +12,6 @@
   },
   "models": [
     {
-      "id": "deepseek-ai/DeepSeek-V4.1-Flash-1214:peft:262144",
-      "name": "DeepSeek V4.1 Flash 1214",
-      "contextWindow": 262144,
-      "maxOutput": 262144,
-      "inputPrice": 0.35,
-      "outputPrice": 1.4,
-      "cacheReadPrice": 0.035,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": true,
-      "releaseDate": "2026-12-14"
-    },
-    {
       "id": "deepseek-ai/DeepSeek-V4.1-Flash-1214:peft:262144:serving",
       "name": "DeepSeek V4.1 Flash 1214",
       "contextWindow": 262144,
@@ -46,7 +29,24 @@
       "releaseDate": "2026-12-14"
     },
     {
-      "id": "thinkingmachines/Inkling-2-Mini-Base",
+      "id": "deepseek-ai/DeepSeek-V4.1-Flash-1214:peft:262144",
+      "name": "DeepSeek V4.1 Flash 1214",
+      "contextWindow": 262144,
+      "maxOutput": 262144,
+      "inputPrice": 0.35,
+      "outputPrice": 1.4,
+      "cacheReadPrice": 0.035,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-12-14"
+    },
+    {
+      "id": "thinkingmachines/Inkling-2-Mini-Base:peft:262144",
       "name": "Inkling 2 Mini Base",
       "contextWindow": 524288,
       "maxOutput": 65536,
@@ -61,7 +61,7 @@
       "releaseDate": "2026-12-11"
     },
     {
-      "id": "thinkingmachines/Inkling-2-Mini-Base:peft:262144",
+      "id": "thinkingmachines/Inkling-2-Mini-Base",
       "name": "Inkling 2 Mini Base",
       "contextWindow": 524288,
       "maxOutput": 65536,
@@ -127,6 +127,24 @@
       "releaseDate": "2026-12-04"
     },
     {
+      "id": "thinkingmachines/Inkling-2-Mini:peft:262144:serving",
+      "name": "Inkling 2 Mini",
+      "contextWindow": 262144,
+      "maxOutput": 65536,
+      "inputPrice": 0.15,
+      "outputPrice": 0.5,
+      "cacheReadPrice": 0.015,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-11-20"
+    },
+    {
       "id": "thinkingmachines/Inkling-2-Mini",
       "name": "Inkling 2 Mini",
       "contextWindow": 1048576,
@@ -163,43 +181,7 @@
       "releaseDate": "2026-11-20"
     },
     {
-      "id": "thinkingmachines/Inkling-2-Mini:peft:262144:serving",
-      "name": "Inkling 2 Mini",
-      "contextWindow": 262144,
-      "maxOutput": 65536,
-      "inputPrice": 0.15,
-      "outputPrice": 0.5,
-      "cacheReadPrice": 0.015,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-11-20"
-    },
-    {
       "id": "thinkingmachines/Inkling-2-Small",
-      "name": "Inkling 2 Small",
-      "contextWindow": 1048576,
-      "maxOutput": 262144,
-      "inputPrice": 0.3,
-      "outputPrice": 1,
-      "cacheReadPrice": 0.03,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-11-05"
-    },
-    {
-      "id": "thinkingmachines/Inkling-2-Small:peft:262144",
       "name": "Inkling 2 Small",
       "contextWindow": 1048576,
       "maxOutput": 262144,
@@ -220,6 +202,24 @@
       "id": "thinkingmachines/Inkling-2-Small:peft:262144:serving",
       "name": "Inkling 2 Small",
       "contextWindow": 262144,
+      "maxOutput": 262144,
+      "inputPrice": 0.3,
+      "outputPrice": 1,
+      "cacheReadPrice": 0.03,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-11-05"
+    },
+    {
+      "id": "thinkingmachines/Inkling-2-Small:peft:262144",
+      "name": "Inkling 2 Small",
+      "contextWindow": 1048576,
       "maxOutput": 262144,
       "inputPrice": 0.3,
       "outputPrice": 1,
@@ -287,10 +287,10 @@
       "releaseDate": "2026-10-17"
     },
     {
-      "id": "nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16:peft:262144",
+      "id": "nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16",
       "name": "Nemotron 3.5 Super VL 120B A12B",
-      "contextWindow": 262144,
-      "maxOutput": 262144,
+      "contextWindow": 65536,
+      "maxOutput": 65536,
       "inputPrice": 0.57,
       "outputPrice": 1.44,
       "cacheReadPrice": 0.114,
@@ -304,10 +304,10 @@
       "releaseDate": "2026-10-15"
     },
     {
-      "id": "nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16",
+      "id": "nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16:peft:262144",
       "name": "Nemotron 3.5 Super VL 120B A12B",
-      "contextWindow": 65536,
-      "maxOutput": 65536,
+      "contextWindow": 262144,
+      "maxOutput": 262144,
       "inputPrice": 0.57,
       "outputPrice": 1.44,
       "cacheReadPrice": 0.114,
@@ -338,23 +338,6 @@
       "releaseDate": "2026-09-10"
     },
     {
-      "id": "zai-org/GLM-5.3-Flash:peft:262144:serving",
-      "name": "GLM-5.3-Flash",
-      "contextWindow": 262144,
-      "maxOutput": 262144,
-      "inputPrice": 0.6,
-      "outputPrice": 1.4,
-      "cacheReadPrice": 0.12,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-08-26"
-    },
-    {
       "id": "zai-org/GLM-5.3-Flash:peft:262144",
       "name": "GLM-5.3-Flash",
       "contextWindow": 262144,
@@ -372,13 +355,13 @@
       "releaseDate": "2026-08-26"
     },
     {
-      "id": "zai-org/GLM-5.3:peft:262144",
-      "name": "GLM-5.3",
+      "id": "zai-org/GLM-5.3-Flash:peft:262144:serving",
+      "name": "GLM-5.3-Flash",
       "contextWindow": 262144,
       "maxOutput": 262144,
-      "inputPrice": 3.78,
-      "outputPrice": 12.15,
-      "cacheReadPrice": 0.756,
+      "inputPrice": 0.6,
+      "outputPrice": 1.4,
+      "cacheReadPrice": 0.12,
       "capabilities": [
         "chat",
         "function_calling",
@@ -386,16 +369,16 @@
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2026-08-14"
+      "releaseDate": "2026-08-26"
     },
     {
-      "id": "zai-org/GLM-5.3:peft:262144:serving",
-      "name": "GLM-5.3",
-      "contextWindow": 262144,
-      "maxOutput": 262144,
-      "inputPrice": 3.78,
-      "outputPrice": 12.15,
-      "cacheReadPrice": 0.756,
+      "id": "Qwen/Qwen3.8-27B",
+      "name": "Qwen3.8 27B",
+      "contextWindow": 65536,
+      "maxOutput": 65536,
+      "inputPrice": 0.5,
+      "outputPrice": 3.5,
+      "cacheReadPrice": 0.1,
       "capabilities": [
         "chat",
         "function_calling",
@@ -440,13 +423,30 @@
       "releaseDate": "2026-08-14"
     },
     {
-      "id": "Qwen/Qwen3.8-27B",
-      "name": "Qwen3.8 27B",
-      "contextWindow": 65536,
-      "maxOutput": 65536,
-      "inputPrice": 0.5,
-      "outputPrice": 3.5,
-      "cacheReadPrice": 0.1,
+      "id": "zai-org/GLM-5.3:peft:262144",
+      "name": "GLM-5.3",
+      "contextWindow": 262144,
+      "maxOutput": 262144,
+      "inputPrice": 3.78,
+      "outputPrice": 12.15,
+      "cacheReadPrice": 0.756,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-14"
+    },
+    {
+      "id": "zai-org/GLM-5.3:peft:262144:serving",
+      "name": "GLM-5.3",
+      "contextWindow": 262144,
+      "maxOutput": 262144,
+      "inputPrice": 3.78,
+      "outputPrice": 12.15,
+      "cacheReadPrice": 0.756,
       "capabilities": [
         "chat",
         "function_calling",
@@ -491,10 +491,10 @@
       "releaseDate": "2026-08-11"
     },
     {
-      "id": "thinkingmachines/Inkling-Small:peft:262144",
+      "id": "thinkingmachines/Inkling-Small",
       "name": "Inkling Small",
-      "contextWindow": 262144,
-      "maxOutput": 262144,
+      "contextWindow": 65536,
+      "maxOutput": 65536,
       "inputPrice": 0.58,
       "outputPrice": 1.44,
       "cacheReadPrice": 0.116,
@@ -509,10 +509,10 @@
       "releaseDate": "2026-07-30"
     },
     {
-      "id": "thinkingmachines/Inkling-Small",
+      "id": "thinkingmachines/Inkling-Small:peft:262144",
       "name": "Inkling Small",
-      "contextWindow": 65536,
-      "maxOutput": 65536,
+      "contextWindow": 262144,
+      "maxOutput": 262144,
       "inputPrice": 0.58,
       "outputPrice": 1.44,
       "cacheReadPrice": 0.116,
@@ -595,23 +595,6 @@
       "releaseDate": "2026-04-17"
     },
     {
-      "id": "nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-BF16",
-      "name": "Nemotron 3 Super 120B A12B",
-      "contextWindow": 65536,
-      "maxOutput": 65536,
-      "inputPrice": 0.57,
-      "outputPrice": 1.44,
-      "cacheReadPrice": 0.114,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-03-11"
-    },
-    {
       "id": "nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-BF16:peft:262144",
       "name": "Nemotron 3 Super 120B A12B",
       "contextWindow": 262144,
@@ -629,10 +612,27 @@
       "releaseDate": "2026-03-11"
     },
     {
-      "id": "Qwen/Qwen3.5-4B:peft:262144",
+      "id": "nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-BF16",
+      "name": "Nemotron 3 Super 120B A12B",
+      "contextWindow": 65536,
+      "maxOutput": 65536,
+      "inputPrice": 0.57,
+      "outputPrice": 1.44,
+      "cacheReadPrice": 0.114,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-03-11"
+    },
+    {
+      "id": "Qwen/Qwen3.5-4B",
       "name": "Qwen3.5 4B",
-      "contextWindow": 262144,
-      "maxOutput": 262144,
+      "contextWindow": 65536,
+      "maxOutput": 65536,
       "inputPrice": 0.1,
       "outputPrice": 0.5,
       "cacheReadPrice": 0.02,
@@ -646,10 +646,10 @@
       "releaseDate": "2026-03-02"
     },
     {
-      "id": "Qwen/Qwen3.5-4B",
+      "id": "Qwen/Qwen3.5-4B:peft:262144",
       "name": "Qwen3.5 4B",
-      "contextWindow": 65536,
-      "maxOutput": 65536,
+      "contextWindow": 262144,
+      "maxOutput": 262144,
       "inputPrice": 0.1,
       "outputPrice": 0.5,
       "cacheReadPrice": 0.02,
@@ -680,10 +680,10 @@
       "releaseDate": "2026-02-23"
     },
     {
-      "id": "Qwen/Qwen3.5-397B-A17B:peft:262144",
+      "id": "Qwen/Qwen3.5-397B-A17B",
       "name": "Qwen3.5 397B-A17B",
-      "contextWindow": 262144,
-      "maxOutput": 262144,
+      "contextWindow": 65536,
+      "maxOutput": 65536,
       "inputPrice": 1.65,
       "outputPrice": 7.5,
       "cacheReadPrice": 0.33,
@@ -697,10 +697,10 @@
       "releaseDate": "2026-02-15"
     },
     {
-      "id": "Qwen/Qwen3.5-397B-A17B",
+      "id": "Qwen/Qwen3.5-397B-A17B:peft:262144",
       "name": "Qwen3.5 397B-A17B",
-      "contextWindow": 65536,
-      "maxOutput": 65536,
+      "contextWindow": 262144,
+      "maxOutput": 262144,
       "inputPrice": 1.65,
       "outputPrice": 7.5,
       "cacheReadPrice": 0.33,

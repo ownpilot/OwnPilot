@@ -12,6 +12,25 @@
   },
   "models": [
     {
+      "id": "deepseek-v4.1-flash-1214",
+      "name": "DeepSeek V4.1 Flash 1214",
+      "contextWindow": 1000000,
+      "maxOutput": 384000,
+      "inputPrice": 0.15,
+      "outputPrice": 0.6,
+      "cacheReadPrice": 0.003,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-12-14"
+    },
+    {
       "id": "qwen4-max",
       "name": "Qwen4 Max",
       "contextWindow": 1000000,
@@ -27,7 +46,7 @@
         "reasoning",
         "streaming"
       ],
-      "default": true,
+      "default": false,
       "releaseDate": "2026-11-16"
     },
     {
@@ -92,6 +111,25 @@
       "releaseDate": "2026-11-05"
     },
     {
+      "id": "deepseek-v4.1-flash-1017",
+      "name": "DeepSeek V4.1 Flash 1017",
+      "contextWindow": 1000000,
+      "maxOutput": 384000,
+      "inputPrice": 0.046789,
+      "outputPrice": 0.675563,
+      "cacheReadPrice": 0.00644027,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-17"
+    },
+    {
       "id": "step-5-preview",
       "name": "Step 5 Preview",
       "contextWindow": 1000000,
@@ -115,9 +153,9 @@
       "name": "DeepSeek V4.1 Flash",
       "contextWindow": 1000000,
       "maxOutput": 384000,
-      "inputPrice": 0.0233945,
-      "outputPrice": 0.20888,
-      "cacheReadPrice": 0.00315826,
+      "inputPrice": 0.046789,
+      "outputPrice": 0.41776,
+      "cacheReadPrice": 0.00631651,
       "capabilities": [
         "chat",
         "vision",
@@ -128,6 +166,45 @@
       ],
       "default": false,
       "releaseDate": "2026-09-10"
+    },
+    {
+      "id": "gemini-3.8-flash",
+      "name": "Gemini 3.8 Flash",
+      "contextWindow": 1048576,
+      "maxOutput": 65536,
+      "inputPrice": 0.162917,
+      "outputPrice": 0.814584,
+      "cacheReadPrice": 0.0162917,
+      "capabilities": [
+        "chat",
+        "vision",
+        "audio",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-02"
+    },
+    {
+      "id": "qwen3.8-flash",
+      "name": "Qwen3.8 Flash",
+      "contextWindow": 1000000,
+      "maxOutput": 131072,
+      "inputPrice": 0.0396,
+      "outputPrice": 0.13365,
+      "cacheReadPrice": 0.00792,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-26"
     },
     {
       "id": "glm-5.3-flash",

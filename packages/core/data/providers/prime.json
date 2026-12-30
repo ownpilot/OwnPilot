@@ -107,12 +107,12 @@
       "releaseDate": "2026-11-18"
     },
     {
-      "id": "openai/gpt-6.2-sol",
-      "name": "GPT-6.2 Sol",
+      "id": "openai/gpt-6.2-astra",
+      "name": "GPT-6.2 Astra",
       "contextWindow": 1050000,
       "maxOutput": 128000,
-      "inputPrice": 2,
-      "outputPrice": 10,
+      "inputPrice": 8,
+      "outputPrice": 40,
       "temperature": false,
       "capabilities": [
         "chat",
@@ -126,12 +126,12 @@
       "releaseDate": "2026-11-17"
     },
     {
-      "id": "openai/gpt-6.2-astra",
-      "name": "GPT-6.2 Astra",
+      "id": "openai/gpt-6.2-sol",
+      "name": "GPT-6.2 Sol",
       "contextWindow": 1050000,
       "maxOutput": 128000,
-      "inputPrice": 8,
-      "outputPrice": 40,
+      "inputPrice": 2,
+      "outputPrice": 10,
       "temperature": false,
       "capabilities": [
         "chat",
@@ -202,14 +202,14 @@
       "releaseDate": "2026-11-09"
     },
     {
-      "id": "thinkingmachines/inkling-2-small-fast",
-      "name": "Inkling 2 Small (fast)",
+      "id": "thinkingmachines/inkling-2-small",
+      "name": "Inkling 2 Small",
       "contextWindow": 1048576,
       "maxOutput": 262144,
-      "inputPrice": 0.3,
-      "outputPrice": 1,
-      "cacheReadPrice": 0.06,
-      "cacheWritePrice": 0.3,
+      "inputPrice": 0.15,
+      "outputPrice": 0.5,
+      "cacheReadPrice": 0.03,
+      "cacheWritePrice": 0.15,
       "capabilities": [
         "chat",
         "vision",
@@ -222,14 +222,14 @@
       "releaseDate": "2026-11-05"
     },
     {
-      "id": "thinkingmachines/inkling-2-small",
-      "name": "Inkling 2 Small",
+      "id": "thinkingmachines/inkling-2-small-fast",
+      "name": "Inkling 2 Small (fast)",
       "contextWindow": 1048576,
       "maxOutput": 262144,
-      "inputPrice": 0.15,
-      "outputPrice": 0.5,
-      "cacheReadPrice": 0.03,
-      "cacheWritePrice": 0.15,
+      "inputPrice": 0.3,
+      "outputPrice": 1,
+      "cacheReadPrice": 0.06,
+      "cacheWritePrice": 0.3,
       "capabilities": [
         "chat",
         "vision",
@@ -394,25 +394,6 @@
       "releaseDate": "2026-09-28"
     },
     {
-      "id": "anthropic/claude-opus-5.5",
-      "name": "Claude Opus 5.5",
-      "contextWindow": 1000000,
-      "maxOutput": 128000,
-      "inputPrice": 4,
-      "outputPrice": 20,
-      "temperature": false,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-09-22"
-    },
-    {
       "id": "openai/gpt-6-sol",
       "name": "GPT-6 Sol",
       "contextWindow": 1050000,
@@ -438,6 +419,25 @@
       "maxOutput": 128000,
       "inputPrice": 0.1,
       "outputPrice": 0.5,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-09-22"
+    },
+    {
+      "id": "anthropic/claude-opus-5.5",
+      "name": "Claude Opus 5.5",
+      "contextWindow": 1000000,
+      "maxOutput": 128000,
+      "inputPrice": 4,
+      "outputPrice": 20,
       "temperature": false,
       "capabilities": [
         "chat",
@@ -526,23 +526,6 @@
       "releaseDate": "2026-09-01"
     },
     {
-      "id": "z-ai/glm-5.3",
-      "name": "GLM 5.3",
-      "contextWindow": 1048576,
-      "maxOutput": 131072,
-      "inputPrice": 1.4,
-      "outputPrice": 4.4,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-08-14"
-    },
-    {
       "id": "qwen/qwen3.8-27b",
       "name": "Qwen3.8 27B",
       "contextWindow": 262144,
@@ -572,6 +555,23 @@
       "capabilities": [
         "chat",
         "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-14"
+    },
+    {
+      "id": "z-ai/glm-5.3",
+      "name": "GLM 5.3",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 1.4,
+      "outputPrice": 4.4,
+      "capabilities": [
+        "chat",
         "function_calling",
         "json_mode",
         "reasoning",
@@ -691,6 +691,25 @@
       "releaseDate": "2026-07-16"
     },
     {
+      "id": "openai/gpt-5.6-sol-pro",
+      "name": "GPT-5.6 Sol Pro",
+      "contextWindow": 1050000,
+      "maxOutput": 128000,
+      "inputPrice": 5,
+      "outputPrice": 30,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-07-09"
+    },
+    {
       "id": "openai/gpt-5.6-luna-pro",
       "name": "GPT-5.6 Luna Pro",
       "contextWindow": 1050000,
@@ -754,25 +773,6 @@
       "maxOutput": 128000,
       "inputPrice": 0.2,
       "outputPrice": 1.2,
-      "temperature": false,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-07-09"
-    },
-    {
-      "id": "openai/gpt-5.6-sol-pro",
-      "name": "GPT-5.6 Sol Pro",
-      "contextWindow": 1050000,
-      "maxOutput": 128000,
-      "inputPrice": 5,
-      "outputPrice": 30,
       "temperature": false,
       "capabilities": [
         "chat",
@@ -898,12 +898,12 @@
       "releaseDate": "2026-05-19"
     },
     {
-      "id": "deepseek/deepseek-v4-flash",
-      "name": "DeepSeek V4 Flash 0423",
+      "id": "deepseek/deepseek-v4-pro",
+      "name": "DeepSeek V4 Pro 0423",
       "contextWindow": 1048576,
       "maxOutput": 393216,
-      "inputPrice": 0.44,
-      "outputPrice": 1.32,
+      "inputPrice": 1.91,
+      "outputPrice": 3.83,
       "capabilities": [
         "chat",
         "function_calling",
@@ -915,12 +915,12 @@
       "releaseDate": "2026-04-24"
     },
     {
-      "id": "deepseek/deepseek-v4-pro",
-      "name": "DeepSeek V4 Pro 0423",
+      "id": "deepseek/deepseek-v4-flash",
+      "name": "DeepSeek V4 Flash 0423",
       "contextWindow": 1048576,
       "maxOutput": 393216,
-      "inputPrice": 1.91,
-      "outputPrice": 3.83,
+      "inputPrice": 0.44,
+      "outputPrice": 1.32,
       "capabilities": [
         "chat",
         "function_calling",
@@ -1101,12 +1101,13 @@
       "releaseDate": "2026-02-17"
     },
     {
-      "id": "anthropic/claude-opus-4.6",
-      "name": "Claude Opus 4.6",
-      "contextWindow": 1000000,
+      "id": "openai/gpt-5.3-codex",
+      "name": "GPT-5.3-Codex",
+      "contextWindow": 400000,
       "maxOutput": 128000,
-      "inputPrice": 5,
-      "outputPrice": 25,
+      "inputPrice": 1.75,
+      "outputPrice": 14,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -1119,13 +1120,12 @@
       "releaseDate": "2026-02-05"
     },
     {
-      "id": "openai/gpt-5.3-codex",
-      "name": "GPT-5.3-Codex",
-      "contextWindow": 400000,
+      "id": "anthropic/claude-opus-4.6",
+      "name": "Claude Opus 4.6",
+      "contextWindow": 1000000,
       "maxOutput": 128000,
-      "inputPrice": 1.75,
-      "outputPrice": 14,
-      "temperature": false,
+      "inputPrice": 5,
+      "outputPrice": 25,
       "capabilities": [
         "chat",
         "vision",
@@ -1212,12 +1212,12 @@
       "releaseDate": "2025-11-13"
     },
     {
-      "id": "openai/gpt-5",
-      "name": "GPT-5",
+      "id": "openai/gpt-5-nano",
+      "name": "GPT-5 Nano",
       "contextWindow": 400000,
       "maxOutput": 128000,
-      "inputPrice": 1.25,
-      "outputPrice": 10,
+      "inputPrice": 0.05,
+      "outputPrice": 0.4,
       "temperature": false,
       "capabilities": [
         "chat",
@@ -1250,12 +1250,12 @@
       "releaseDate": "2025-08-07"
     },
     {
-      "id": "openai/gpt-5-nano",
-      "name": "GPT-5 Nano",
+      "id": "openai/gpt-5",
+      "name": "GPT-5",
       "contextWindow": 400000,
       "maxOutput": 128000,
-      "inputPrice": 0.05,
-      "outputPrice": 0.4,
+      "inputPrice": 1.25,
+      "outputPrice": 10,
       "temperature": false,
       "capabilities": [
         "chat",

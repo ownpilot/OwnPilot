@@ -232,8 +232,8 @@
       "releaseDate": "2026-03-02"
     },
     {
-      "id": "qwen3.5-4b",
-      "name": "Qwen3.5 4B",
+      "id": "qwen3.5-2b",
+      "name": "Qwen3.5 2B",
       "contextWindow": 32768,
       "maxOutput": 32768,
       "inputPrice": 0,
@@ -248,8 +248,8 @@
       "releaseDate": "2026-03-02"
     },
     {
-      "id": "qwen3.5-2b",
-      "name": "Qwen3.5 2B",
+      "id": "qwen3.5-4b",
+      "name": "Qwen3.5 4B",
       "contextWindow": 32768,
       "maxOutput": 32768,
       "inputPrice": 0,

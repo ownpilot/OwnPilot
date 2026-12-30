@@ -241,12 +241,12 @@
       "releaseDate": "2026-04-07"
     },
     {
-      "id": "Qwen3.5-35B-A3B",
-      "name": "Qwen3.5 35B-A3B",
+      "id": "Qwen3.5-27B",
+      "name": "Qwen3.5 27B",
       "contextWindow": 262144,
       "maxOutput": 65536,
-      "inputPrice": 0.25,
-      "outputPrice": 2,
+      "inputPrice": 0.3,
+      "outputPrice": 2.4,
       "capabilities": [
         "chat",
         "vision",
@@ -277,12 +277,12 @@
       "releaseDate": "2026-02-23"
     },
     {
-      "id": "Qwen3.5-27B",
-      "name": "Qwen3.5 27B",
+      "id": "Qwen3.5-35B-A3B",
+      "name": "Qwen3.5 35B-A3B",
       "contextWindow": 262144,
       "maxOutput": 65536,
-      "inputPrice": 0.3,
-      "outputPrice": 2.4,
+      "inputPrice": 0.25,
+      "outputPrice": 2,
       "capabilities": [
         "chat",
         "vision",

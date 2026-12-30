@@ -29,8 +29,8 @@
       "releaseDate": "2026-11-23"
     },
     {
-      "id": "gpt-6.2-sol",
-      "name": "GPT-6.2 Sol",
+      "id": "gpt-6.2-astra",
+      "name": "GPT-6.2 Astra",
       "contextWindow": 1050000,
       "maxOutput": 128000,
       "inputPrice": 0,
@@ -47,8 +47,8 @@
       "releaseDate": "2026-11-17"
     },
     {
-      "id": "gpt-6.2-astra",
-      "name": "GPT-6.2 Astra",
+      "id": "gpt-6.2-sol",
+      "name": "GPT-6.2 Sol",
       "contextWindow": 1050000,
       "maxOutput": 128000,
       "inputPrice": 0,
@@ -367,8 +367,8 @@
       "releaseDate": "2026-09-01"
     },
     {
-      "id": "glm-5.3-flash",
-      "name": "GLM-5.3-Flash",
+      "id": "qwen3.8-flash",
+      "name": "Qwen3.8 Flash",
       "contextWindow": 1000000,
       "maxOutput": 131072,
       "inputPrice": 0,
@@ -384,8 +384,8 @@
       "releaseDate": "2026-08-26"
     },
     {
-      "id": "qwen3.8-flash",
-      "name": "Qwen3.8 Flash",
+      "id": "glm-5.3-flash",
+      "name": "GLM-5.3-Flash",
       "contextWindow": 1000000,
       "maxOutput": 131072,
       "inputPrice": 0,
@@ -485,9 +485,9 @@
       "releaseDate": "2026-06-01"
     },
     {
-      "id": "gemini-3-pro-image",
-      "name": "Nano Banana Pro",
-      "contextWindow": 65536,
+      "id": "gemini-3.1-flash-image",
+      "name": "Nano Banana 2",
+      "contextWindow": 131072,
       "maxOutput": 32768,
       "inputPrice": 0,
       "outputPrice": 0,
@@ -501,9 +501,9 @@
       "releaseDate": "2026-05-28"
     },
     {
-      "id": "gemini-3.1-flash-image",
-      "name": "Nano Banana 2",
-      "contextWindow": 131072,
+      "id": "gemini-3-pro-image",
+      "name": "Nano Banana Pro",
+      "contextWindow": 65536,
       "maxOutput": 32768,
       "inputPrice": 0,
       "outputPrice": 0,

@@ -2249,8 +2249,7 @@
    "character": 0.000015
   },
   "fal/blackforestlabs/flux-3/edit-image": {
-   "image": 0.048,
-   "pixel": 4.57763671875e-8
+   "image": 0.048
   },
   "fal/blackforestlabs/flux-3/klein/edit-image": {
    "image": 0.009
@@ -2259,8 +2258,7 @@
    "image": 0.009
   },
   "fal/blackforestlabs/flux-3/text-to-image": {
-   "image": 0.048,
-   "pixel": 4.57763671875e-8
+   "image": 0.048
   },
   "fal/bria/fibo-2/generate": {
    "image": 0.04
@@ -2480,6 +2478,15 @@
   },
   "fal/speridlabs/iris360-pro": {
    "image": 0.324
+  },
+  "fal/krea/v2/large/image-to-image": {
+   "image": 0.06
+  },
+  "fal/krea/v2/medium/image-to-image": {
+   "image": 0.03
+  },
+  "fal/krea/v2/medium/turbo/image-to-image": {
+   "image": 0.015
   }
  }
 }

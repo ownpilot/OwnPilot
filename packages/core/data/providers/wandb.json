@@ -50,6 +50,25 @@
       "releaseDate": "2026-12-04"
     },
     {
+      "id": "thinkingmachines/Inkling-2-Small",
+      "name": "Inkling 2 Small",
+      "contextWindow": 1048576,
+      "maxOutput": 1048576,
+      "inputPrice": 0.3,
+      "outputPrice": 1,
+      "cacheReadPrice": 0.029,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-11-05"
+    },
+    {
       "id": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
       "name": "DeepSeek V4.1 Flash 1017",
       "contextWindow": 1048576,
@@ -162,24 +181,6 @@
       "releaseDate": "2026-08-25"
     },
     {
-      "id": "zai-org/GLM-5.3",
-      "name": "GLM 5.3",
-      "contextWindow": 1048576,
-      "maxOutput": 1048576,
-      "inputPrice": 0.75,
-      "outputPrice": 3,
-      "cacheReadPrice": 0.19,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-08-14"
-    },
-    {
       "id": "Qwen/Qwen3.8-27B",
       "name": "Qwen3.8 27B",
       "contextWindow": 262144,
@@ -190,6 +191,24 @@
       "capabilities": [
         "chat",
         "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-14"
+    },
+    {
+      "id": "zai-org/GLM-5.3",
+      "name": "GLM 5.3",
+      "contextWindow": 1048576,
+      "maxOutput": 1048576,
+      "inputPrice": 0.75,
+      "outputPrice": 3,
+      "cacheReadPrice": 0.19,
+      "capabilities": [
+        "chat",
         "function_calling",
         "json_mode",
         "reasoning",
@@ -347,13 +366,13 @@
       "releaseDate": "2026-04-17"
     },
     {
-      "id": "google/gemma-4-26B-A4B-it",
-      "name": "Gemma 4 26B A4B",
+      "id": "google/gemma-4-31B-it",
+      "name": "Gemma 4 31B",
       "contextWindow": 262144,
       "maxOutput": 262144,
       "inputPrice": 0.1,
-      "outputPrice": 0.3,
-      "cacheReadPrice": 0.05,
+      "outputPrice": 0.34,
+      "cacheReadPrice": 0.1,
       "capabilities": [
         "chat",
         "vision",
@@ -366,13 +385,13 @@
       "releaseDate": "2026-04-02"
     },
     {
-      "id": "google/gemma-4-31B-it",
-      "name": "Gemma 4 31B",
+      "id": "google/gemma-4-26B-A4B-it",
+      "name": "Gemma 4 26B A4B",
       "contextWindow": 262144,
       "maxOutput": 262144,
       "inputPrice": 0.1,
-      "outputPrice": 0.34,
-      "cacheReadPrice": 0.1,
+      "outputPrice": 0.3,
+      "cacheReadPrice": 0.05,
       "capabilities": [
         "chat",
         "vision",

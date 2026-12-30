@@ -176,13 +176,13 @@
       "releaseDate": "2025-12-16"
     },
     {
-      "id": "gpt-5.2",
-      "name": "gpt-5.2",
+      "id": "gpt-5.2-pro",
+      "name": "gpt-5.2-pro",
       "contextWindow": 400000,
       "maxOutput": 128000,
-      "inputPrice": 1.6625,
-      "outputPrice": 13.3,
-      "cacheReadPrice": 0.1662,
+      "inputPrice": 19.95,
+      "outputPrice": 159.6,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -215,13 +215,13 @@
       "releaseDate": "2025-12-11"
     },
     {
-      "id": "gpt-5.2-pro",
-      "name": "gpt-5.2-pro",
+      "id": "gpt-5.2",
+      "name": "gpt-5.2",
       "contextWindow": 400000,
       "maxOutput": 128000,
-      "inputPrice": 19.95,
-      "outputPrice": 159.6,
-      "temperature": false,
+      "inputPrice": 1.6625,
+      "outputPrice": 13.3,
+      "cacheReadPrice": 0.1662,
       "capabilities": [
         "chat",
         "vision",
@@ -309,14 +309,13 @@
       "releaseDate": "2025-11-13"
     },
     {
-      "id": "gpt-5.1-codex-mini",
-      "name": "gpt-5.1-codex-mini",
+      "id": "gpt-5.1",
+      "name": "gpt-5.1",
       "contextWindow": 400000,
       "maxOutput": 128000,
-      "inputPrice": 0.2375,
-      "outputPrice": 1.9,
-      "cacheReadPrice": 0.0237,
-      "temperature": false,
+      "inputPrice": 1.1875,
+      "outputPrice": 9.5,
+      "cacheReadPrice": 0.1187,
       "capabilities": [
         "chat",
         "vision",
@@ -329,13 +328,14 @@
       "releaseDate": "2025-11-13"
     },
     {
-      "id": "gpt-5.1",
-      "name": "gpt-5.1",
+      "id": "gpt-5.1-codex-mini",
+      "name": "gpt-5.1-codex-mini",
       "contextWindow": 400000,
       "maxOutput": 128000,
-      "inputPrice": 1.1875,
-      "outputPrice": 9.5,
-      "cacheReadPrice": 0.1187,
+      "inputPrice": 0.2375,
+      "outputPrice": 1.9,
+      "cacheReadPrice": 0.0237,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",
@@ -492,13 +492,13 @@
       "releaseDate": "2025-08-11"
     },
     {
-      "id": "gpt-5-mini",
-      "name": "gpt-5-mini",
+      "id": "gpt-5-nano",
+      "name": "gpt-5-nano",
       "contextWindow": 400000,
       "maxOutput": 128000,
-      "inputPrice": 0.2375,
-      "outputPrice": 1.9,
-      "cacheReadPrice": 0.0237,
+      "inputPrice": 0.0475,
+      "outputPrice": 0.38,
+      "cacheReadPrice": 0.0047,
       "temperature": false,
       "capabilities": [
         "chat",
@@ -512,13 +512,13 @@
       "releaseDate": "2025-08-07"
     },
     {
-      "id": "gpt-5-nano",
-      "name": "gpt-5-nano",
+      "id": "gpt-5-mini",
+      "name": "gpt-5-mini",
       "contextWindow": 400000,
       "maxOutput": 128000,
-      "inputPrice": 0.0475,
-      "outputPrice": 0.38,
-      "cacheReadPrice": 0.0047,
+      "inputPrice": 0.2375,
+      "outputPrice": 1.9,
+      "cacheReadPrice": 0.0237,
       "temperature": false,
       "capabilities": [
         "chat",
@@ -645,12 +645,12 @@
       "releaseDate": "2025-04-28"
     },
     {
-      "id": "qwen/qwen3-30b-a3b-fp8",
-      "name": "Qwen3 30B A3B",
+      "id": "qwen/qwen3-235b-a22b-fp8",
+      "name": "Qwen3 235B A22B",
       "contextWindow": 40960,
       "maxOutput": 20000,
-      "inputPrice": 0.09,
-      "outputPrice": 0.45,
+      "inputPrice": 0.2,
+      "outputPrice": 0.8,
       "capabilities": [
         "chat",
         "reasoning",
@@ -660,12 +660,12 @@
       "releaseDate": "2025-04-28"
     },
     {
-      "id": "qwen/qwen3-235b-a22b-fp8",
-      "name": "Qwen3 235B A22B",
+      "id": "qwen/qwen3-30b-a3b-fp8",
+      "name": "Qwen3 30B A3B",
       "contextWindow": 40960,
       "maxOutput": 20000,
-      "inputPrice": 0.2,
-      "outputPrice": 0.8,
+      "inputPrice": 0.09,
+      "outputPrice": 0.45,
       "capabilities": [
         "chat",
         "reasoning",

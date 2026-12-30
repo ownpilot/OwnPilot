@@ -12,20 +12,39 @@
   },
   "models": [
     {
+      "id": "oathbreaker-glm-5.4",
+      "name": "Oathbreaker GLM-5.4 Abliterated",
+      "contextWindow": 1048576,
+      "maxOutput": 32768,
+      "inputPrice": 3,
+      "outputPrice": 4,
+      "cacheReadPrice": 0.3,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-12-23"
+    },
+    {
       "id": "oathbreaker-deepseek-v4.1-flash-1214",
       "name": "Oathbreaker DeepSeek V4.1 Flash 1214 Abliterated",
-      "contextWindow": 524288,
+      "contextWindow": 1048576,
       "maxOutput": 32768,
       "inputPrice": 0.4,
       "outputPrice": 1.2,
       "cacheReadPrice": 0.05,
       "capabilities": [
         "chat",
+        "vision",
         "function_calling",
         "reasoning",
         "streaming"
       ],
-      "default": true,
+      "default": false,
       "releaseDate": "2026-12-14"
     },
     {
@@ -38,6 +57,7 @@
       "cacheReadPrice": 0.02,
       "capabilities": [
         "chat",
+        "vision",
         "function_calling",
         "reasoning",
         "streaming"
@@ -56,6 +76,7 @@
       "temperature": false,
       "capabilities": [
         "chat",
+        "vision",
         "function_calling",
         "reasoning",
         "streaming"
@@ -64,15 +85,16 @@
       "releaseDate": "2026-11-17"
     },
     {
-      "id": "oathbreaker-deepseek-v4.1-flash-fast",
-      "name": "Oathbreaker DeepSeek V4.1 Flash Abliterated Fast",
-      "contextWindow": 524288,
+      "id": "oathbreaker-deepseek-v4.1-flash",
+      "name": "Oathbreaker DeepSeek V4.1 Flash Abliterated",
+      "contextWindow": 1048576,
       "maxOutput": 32768,
-      "inputPrice": 0.5,
-      "outputPrice": 1.5,
+      "inputPrice": 0.4,
+      "outputPrice": 1.2,
       "cacheReadPrice": 0.05,
       "capabilities": [
         "chat",
+        "vision",
         "function_calling",
         "reasoning",
         "streaming"
@@ -81,15 +103,16 @@
       "releaseDate": "2026-11-16"
     },
     {
-      "id": "oathbreaker-deepseek-v4.1-flash",
-      "name": "Oathbreaker DeepSeek V4.1 Flash Abliterated",
-      "contextWindow": 524288,
+      "id": "oathbreaker-deepseek-v4.1-flash-fast",
+      "name": "Oathbreaker DeepSeek V4.1 Flash Abliterated Fast",
+      "contextWindow": 1048576,
       "maxOutput": 32768,
-      "inputPrice": 0.4,
-      "outputPrice": 1.2,
+      "inputPrice": 0.5,
+      "outputPrice": 1.5,
       "cacheReadPrice": 0.05,
       "capabilities": [
         "chat",
+        "vision",
         "function_calling",
         "reasoning",
         "streaming"
@@ -107,6 +130,7 @@
       "cacheReadPrice": 0.05,
       "capabilities": [
         "chat",
+        "vision",
         "function_calling",
         "reasoning",
         "streaming"

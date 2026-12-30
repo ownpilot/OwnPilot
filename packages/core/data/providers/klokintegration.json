@@ -12,8 +12,8 @@
   },
   "models": [
     {
-      "id": "Kloker",
-      "name": "Kloker",
+      "id": "Kloker-Integration-Architect",
+      "name": "Kloker Integration Architect",
       "contextWindow": 200000,
       "maxOutput": 50000,
       "inputPrice": 0.23,
@@ -27,8 +27,8 @@
       "releaseDate": "2026-08-29"
     },
     {
-      "id": "Kloker-Integration-Developer",
-      "name": "Kloker Integration Developer",
+      "id": "Kloker",
+      "name": "Kloker",
       "contextWindow": 200000,
       "maxOutput": 50000,
       "inputPrice": 0.23,
@@ -42,8 +42,8 @@
       "releaseDate": "2026-08-29"
     },
     {
-      "id": "Kloker-Integration-Architect",
-      "name": "Kloker Integration Architect",
+      "id": "Kloker-Integration-Developer",
+      "name": "Kloker Integration Developer",
       "contextWindow": 200000,
       "maxOutput": 50000,
       "inputPrice": 0.23,

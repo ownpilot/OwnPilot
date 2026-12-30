@@ -74,7 +74,7 @@
       "releaseDate": "2026-12-16"
     },
     {
-      "id": "deepseek-v4.1-flash-economy",
+      "id": "deepseek-v4.1-flash",
       "name": "DeepSeek V4.1 Flash 1214",
       "contextWindow": 1048576,
       "maxOutput": 393216,
@@ -112,7 +112,7 @@
       "releaseDate": "2026-12-14"
     },
     {
-      "id": "deepseek-v4.1-flash",
+      "id": "deepseek-v4.1-flash-economy",
       "name": "DeepSeek V4.1 Flash 1214",
       "contextWindow": 1048576,
       "maxOutput": 393216,

@@ -12,6 +12,22 @@
   },
   "models": [
     {
+      "id": "auto-value",
+      "name": "Auto Value",
+      "contextWindow": 262144,
+      "maxOutput": 64000,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-09-25"
+    },
+    {
       "id": "auto-value-coding",
       "name": "Auto Value Coding",
       "contextWindow": 262144,
@@ -76,22 +92,6 @@
       "releaseDate": "2026-09-25"
     },
     {
-      "id": "auto-value",
-      "name": "Auto Value",
-      "contextWindow": 262144,
-      "maxOutput": 64000,
-      "inputPrice": 0,
-      "outputPrice": 0,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "streaming"
-      ],
-      "default": true,
-      "releaseDate": "2026-09-25"
-    },
-    {
       "id": "auto-tooling",
       "name": "Auto Tool Use",
       "contextWindow": 262144,
@@ -124,22 +124,6 @@
       "releaseDate": "2026-05-26"
     },
     {
-      "id": "auto",
-      "name": "Auto (account strategy)",
-      "contextWindow": 262144,
-      "maxOutput": 64000,
-      "inputPrice": 0,
-      "outputPrice": 0,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2025-10-09"
-    },
-    {
       "id": "auto-reasoning",
       "name": "Auto Reasoning",
       "contextWindow": 262144,
@@ -158,6 +142,22 @@
     {
       "id": "auto-coding",
       "name": "Auto Coding",
+      "contextWindow": 262144,
+      "maxOutput": 64000,
+      "inputPrice": 0,
+      "outputPrice": 0,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-10-09"
+    },
+    {
+      "id": "auto",
+      "name": "Auto (account strategy)",
       "contextWindow": 262144,
       "maxOutput": 64000,
       "inputPrice": 0,

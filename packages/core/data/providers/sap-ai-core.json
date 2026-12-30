@@ -104,8 +104,8 @@
       "releaseDate": "2026-08-03"
     },
     {
-      "id": "gemini-3.6-flash",
-      "name": "Gemini 3.6 Flash",
+      "id": "gemini-3.5-flash-lite",
+      "name": "Gemini 3.5 Flash Lite",
       "contextWindow": 1048576,
       "maxOutput": 65536,
       "inputPrice": 0,
@@ -123,8 +123,8 @@
       "releaseDate": "2026-07-21"
     },
     {
-      "id": "gemini-3.5-flash-lite",
-      "name": "Gemini 3.5 Flash Lite",
+      "id": "gemini-3.6-flash",
+      "name": "Gemini 3.6 Flash",
       "contextWindow": 1048576,
       "maxOutput": 65536,
       "inputPrice": 0,
@@ -566,13 +566,13 @@
       "releaseDate": "2025-09-29"
     },
     {
-      "id": "gpt-5",
-      "name": "gpt-5",
+      "id": "gpt-5-nano",
+      "name": "gpt-5-nano",
       "contextWindow": 400000,
       "maxOutput": 128000,
-      "inputPrice": 1.25,
-      "outputPrice": 10,
-      "cacheReadPrice": 0.125,
+      "inputPrice": 0.05,
+      "outputPrice": 0.4,
+      "cacheReadPrice": 0.005,
       "temperature": false,
       "capabilities": [
         "chat",
@@ -606,13 +606,13 @@
       "releaseDate": "2025-08-07"
     },
     {
-      "id": "gpt-5-nano",
-      "name": "gpt-5-nano",
+      "id": "gpt-5",
+      "name": "gpt-5",
       "contextWindow": 400000,
       "maxOutput": 128000,
-      "inputPrice": 0.05,
-      "outputPrice": 0.4,
-      "cacheReadPrice": 0.005,
+      "inputPrice": 1.25,
+      "outputPrice": 10,
+      "cacheReadPrice": 0.125,
       "temperature": false,
       "capabilities": [
         "chat",
@@ -676,6 +676,20 @@
       "releaseDate": "2025-02-01"
     },
     {
+      "id": "sonar",
+      "name": "sonar",
+      "contextWindow": 128000,
+      "maxOutput": 4096,
+      "inputPrice": 1,
+      "outputPrice": 1,
+      "capabilities": [
+        "chat",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2025-01-21"
+    },
+    {
       "id": "sonar-pro",
       "name": "sonar-pro",
       "contextWindow": 200000,
@@ -691,18 +705,19 @@
       "releaseDate": "2025-01-21"
     },
     {
-      "id": "sonar",
-      "name": "sonar",
+      "id": "amazon--nova-micro",
+      "name": "amazon--nova-micro",
       "contextWindow": 128000,
-      "maxOutput": 4096,
-      "inputPrice": 1,
-      "outputPrice": 1,
+      "maxOutput": 8192,
+      "inputPrice": 0.035,
+      "outputPrice": 0.14,
       "capabilities": [
         "chat",
+        "function_calling",
         "streaming"
       ],
       "default": false,
-      "releaseDate": "2025-01-21"
+      "releaseDate": "2024-12-03"
     },
     {
       "id": "amazon--nova-pro",
@@ -714,21 +729,6 @@
       "capabilities": [
         "chat",
         "vision",
-        "function_calling",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2024-12-03"
-    },
-    {
-      "id": "amazon--nova-micro",
-      "name": "amazon--nova-micro",
-      "contextWindow": 128000,
-      "maxOutput": 8192,
-      "inputPrice": 0.035,
-      "outputPrice": 0.14,
-      "capabilities": [
-        "chat",
         "function_calling",
         "streaming"
       ],

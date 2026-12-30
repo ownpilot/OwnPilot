@@ -12,25 +12,6 @@
   },
   "models": [
     {
-      "id": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
-      "name": "DeepSeek V4.1 Flash 1214",
-      "contextWindow": 1048576,
-      "maxOutput": 262144,
-      "inputPrice": 0.25,
-      "outputPrice": 1,
-      "cacheReadPrice": 0.005,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": true,
-      "releaseDate": "2026-12-14"
-    },
-    {
       "id": "deepseek-ai/DeepSeek-V4.1-Flash-1214-Fast",
       "name": "DeepSeek V4.1 Flash 1214 Fast",
       "contextWindow": 1048576,
@@ -47,6 +28,25 @@
         "streaming"
       ],
       "default": false,
+      "releaseDate": "2026-12-14"
+    },
+    {
+      "id": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+      "name": "DeepSeek V4.1 Flash 1214",
+      "contextWindow": 1048576,
+      "maxOutput": 262144,
+      "inputPrice": 0.25,
+      "outputPrice": 1,
+      "cacheReadPrice": 0.005,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
       "releaseDate": "2026-12-14"
     },
     {
@@ -126,13 +126,13 @@
       "releaseDate": "2026-10-17"
     },
     {
-      "id": "nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B",
-      "name": "Nemotron 3.5 Super VL",
+      "id": "meta-models/muse-spark-open",
+      "name": "Muse Spark Open",
       "contextWindow": 1048576,
-      "maxOutput": 1048576,
-      "inputPrice": 0.2,
-      "outputPrice": 0.5,
-      "cacheReadPrice": 0.04,
+      "maxOutput": 131072,
+      "inputPrice": 1.25,
+      "outputPrice": 4.25,
+      "cacheReadPrice": 0.15,
       "capabilities": [
         "chat",
         "vision",
@@ -145,17 +145,18 @@
       "releaseDate": "2026-10-15"
     },
     {
-      "id": "meta-models/muse-spark-open",
-      "name": "Muse Spark Open",
+      "id": "nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B",
+      "name": "Nemotron 3.5 Super VL",
       "contextWindow": 1048576,
-      "maxOutput": 131072,
-      "inputPrice": 1.25,
-      "outputPrice": 4.25,
-      "cacheReadPrice": 0.15,
+      "maxOutput": 1048576,
+      "inputPrice": 0.2,
+      "outputPrice": 0.5,
+      "cacheReadPrice": 0.04,
       "capabilities": [
         "chat",
         "vision",
         "function_calling",
+        "json_mode",
         "reasoning",
         "streaming"
       ],
@@ -181,14 +182,13 @@
       "releaseDate": "2026-10-05"
     },
     {
-      "id": "deepseek-ai/DeepSeek-V4.1-Flash-Fast",
-      "name": "DeepSeek V4.1 Flash Fast",
+      "id": "deepseek-ai/DeepSeek-V4.1-Flash",
+      "name": "DeepSeek V4.1 Flash",
       "contextWindow": 1048576,
-      "maxOutput": 131072,
-      "inputPrice": 0.6,
-      "outputPrice": 2.4,
-      "cacheReadPrice": 0.014,
-      "temperature": false,
+      "maxOutput": 262144,
+      "inputPrice": 0.3,
+      "outputPrice": 1.2,
+      "cacheReadPrice": 0.007,
       "capabilities": [
         "chat",
         "vision",
@@ -201,13 +201,14 @@
       "releaseDate": "2026-09-10"
     },
     {
-      "id": "deepseek-ai/DeepSeek-V4.1-Flash",
-      "name": "DeepSeek V4.1 Flash",
+      "id": "deepseek-ai/DeepSeek-V4.1-Flash-Fast",
+      "name": "DeepSeek V4.1 Flash Fast",
       "contextWindow": 1048576,
-      "maxOutput": 262144,
-      "inputPrice": 0.3,
-      "outputPrice": 1.2,
-      "cacheReadPrice": 0.007,
+      "maxOutput": 131072,
+      "inputPrice": 0.6,
+      "outputPrice": 2.4,
+      "cacheReadPrice": 0.014,
+      "temperature": false,
       "capabilities": [
         "chat",
         "vision",

@@ -339,14 +339,14 @@
       "releaseDate": "2026-05-28"
     },
     {
-      "id": "deepseek-v4-flash",
-      "name": "DeepSeek V4 Flash",
+      "id": "deepseek-v4-pro",
+      "name": "DeepSeek V4 Pro",
       "contextWindow": 1000000,
       "maxOutput": 384000,
-      "inputPrice": 0.1497,
-      "outputPrice": 0.7485,
-      "cacheReadPrice": 0.015,
-      "cacheWritePrice": 0.1497,
+      "inputPrice": 0.4491,
+      "outputPrice": 2.25,
+      "cacheReadPrice": 0.0449,
+      "cacheWritePrice": 0.4491,
       "capabilities": [
         "chat",
         "function_calling",
@@ -358,14 +358,14 @@
       "releaseDate": "2026-04-24"
     },
     {
-      "id": "deepseek-v4-pro",
-      "name": "DeepSeek V4 Pro",
+      "id": "deepseek-v4-flash",
+      "name": "DeepSeek V4 Flash",
       "contextWindow": 1000000,
       "maxOutput": 384000,
-      "inputPrice": 0.4491,
-      "outputPrice": 2.25,
-      "cacheReadPrice": 0.0449,
-      "cacheWritePrice": 0.4491,
+      "inputPrice": 0.1497,
+      "outputPrice": 0.7485,
+      "cacheReadPrice": 0.015,
+      "cacheWritePrice": 0.1497,
       "capabilities": [
         "chat",
         "function_calling",

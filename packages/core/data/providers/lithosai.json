@@ -12,25 +12,6 @@
   },
   "models": [
     {
-      "id": "deepseek-ai/DeepSeek-V4.1-Flash-fast",
-      "name": "DeepSeek V4.1 Flash 1017 Fast",
-      "contextWindow": 1048576,
-      "maxOutput": 393216,
-      "inputPrice": 0.25,
-      "outputPrice": 2,
-      "cacheReadPrice": 0.005,
-      "capabilities": [
-        "chat",
-        "vision",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-10-17"
-    },
-    {
       "id": "deepseek-ai/DeepSeek-V4.1-Flash-ultra",
       "name": "DeepSeek V4.1 Flash 1017 Ultra",
       "contextWindow": 1048576,
@@ -69,13 +50,32 @@
       "releaseDate": "2026-10-17"
     },
     {
-      "id": "zai-org/GLM-5.3-Flash-ultra",
-      "name": "GLM-5.3-Flash Ultra",
+      "id": "deepseek-ai/DeepSeek-V4.1-Flash-fast",
+      "name": "DeepSeek V4.1 Flash 1017 Fast",
+      "contextWindow": 1048576,
+      "maxOutput": 393216,
+      "inputPrice": 0.25,
+      "outputPrice": 2,
+      "cacheReadPrice": 0.005,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-10-17"
+    },
+    {
+      "id": "zai-org/GLM-5.3-Flash",
+      "name": "GLM-5.3-Flash",
       "contextWindow": 1048576,
       "maxOutput": 131072,
-      "inputPrice": 0.3,
-      "outputPrice": 1,
-      "cacheReadPrice": 0.06,
+      "inputPrice": 0.15,
+      "outputPrice": 0.5,
+      "cacheReadPrice": 0.03,
       "capabilities": [
         "chat",
         "vision",
@@ -88,13 +88,13 @@
       "releaseDate": "2026-08-26"
     },
     {
-      "id": "zai-org/GLM-5.3-Flash",
-      "name": "GLM-5.3-Flash",
+      "id": "zai-org/GLM-5.3-Flash-ultra",
+      "name": "GLM-5.3-Flash Ultra",
       "contextWindow": 1048576,
       "maxOutput": 131072,
-      "inputPrice": 0.15,
-      "outputPrice": 0.5,
-      "cacheReadPrice": 0.03,
+      "inputPrice": 0.3,
+      "outputPrice": 1,
+      "cacheReadPrice": 0.06,
       "capabilities": [
         "chat",
         "vision",

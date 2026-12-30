@@ -31,6 +31,24 @@
       "releaseDate": "2026-12-14"
     },
     {
+      "id": "Qwen4-35B-A3B",
+      "name": "Qwen4 35B-A3B",
+      "contextWindow": 262144,
+      "maxOutput": 131072,
+      "inputPrice": 0.03,
+      "outputPrice": 0.18,
+      "cacheReadPrice": 0.003,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-12-04"
+    },
+    {
       "id": "Ergo",
       "name": "Ergo 1.0",
       "contextWindow": 1048576,
@@ -49,12 +67,30 @@
       "releaseDate": "2026-12-01"
     },
     {
-      "id": "Kimi-K3.1-Pro",
-      "name": "Kimi K3.1 Pro",
-      "contextWindow": 770000,
+      "id": "GLM-5.4",
+      "name": "GLM-5.4",
+      "contextWindow": 1048576,
+      "maxOutput": 262144,
+      "inputPrice": 1.2,
+      "outputPrice": 4,
+      "cacheReadPrice": 0.22,
+      "capabilities": [
+        "chat",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-11-23"
+    },
+    {
+      "id": "Kimi-K3.1-Pro-US",
+      "name": "Kimi K3.1 Pro (US)",
+      "contextWindow": 1048576,
       "maxOutput": 131072,
       "inputPrice": 1.8,
-      "outputPrice": 9,
+      "outputPrice": 8.1,
       "cacheReadPrice": 0.18,
       "capabilities": [
         "chat",
@@ -68,12 +104,12 @@
       "releaseDate": "2026-10-23"
     },
     {
-      "id": "Kimi-K3.1-Pro-US",
-      "name": "Kimi K3.1 Pro (US)",
-      "contextWindow": 770000,
+      "id": "Kimi-K3.1-Pro",
+      "name": "Kimi K3.1 Pro",
+      "contextWindow": 1048576,
       "maxOutput": 131072,
       "inputPrice": 1.8,
-      "outputPrice": 8.1,
+      "outputPrice": 9,
       "cacheReadPrice": 0.18,
       "capabilities": [
         "chat",
@@ -144,24 +180,6 @@
       "releaseDate": "2026-08-26"
     },
     {
-      "id": "GLM-5.3",
-      "name": "GLM-5.3",
-      "contextWindow": 1048576,
-      "maxOutput": 131072,
-      "inputPrice": 0.179,
-      "outputPrice": 1.4,
-      "cacheReadPrice": 0.178,
-      "capabilities": [
-        "chat",
-        "function_calling",
-        "json_mode",
-        "reasoning",
-        "streaming"
-      ],
-      "default": false,
-      "releaseDate": "2026-08-14"
-    },
-    {
       "id": "Qwen3.8-27B",
       "name": "Qwen3.8 27B",
       "contextWindow": 262144,
@@ -172,6 +190,24 @@
       "capabilities": [
         "chat",
         "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": false,
+      "releaseDate": "2026-08-14"
+    },
+    {
+      "id": "GLM-5.3",
+      "name": "GLM-5.3",
+      "contextWindow": 1048576,
+      "maxOutput": 131072,
+      "inputPrice": 0.179,
+      "outputPrice": 1.4,
+      "cacheReadPrice": 0.178,
+      "capabilities": [
+        "chat",
         "function_calling",
         "json_mode",
         "reasoning",

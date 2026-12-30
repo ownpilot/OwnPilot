@@ -12,6 +12,27 @@
   },
   "models": [
     {
+      "id": "kimi-k3.2-flash",
+      "name": "Kimi K3.2 Flash",
+      "contextWindow": 1048576,
+      "maxOutput": 1048576,
+      "inputPrice": 0.2991,
+      "outputPrice": 1.1966,
+      "cacheReadPrice": 0.006,
+      "cacheWritePrice": 0.2991,
+      "temperature": false,
+      "capabilities": [
+        "chat",
+        "vision",
+        "function_calling",
+        "json_mode",
+        "reasoning",
+        "streaming"
+      ],
+      "default": true,
+      "releaseDate": "2026-12-22"
+    },
+    {
       "id": "kimi-k3.1-pro",
       "name": "Kimi K3.1 Pro",
       "contextWindow": 1048576,
@@ -29,7 +50,7 @@
         "reasoning",
         "streaming"
       ],
-      "default": true,
+      "default": false,
       "releaseDate": "2026-10-23"
     },
     {
@@ -75,13 +96,13 @@
       "releaseDate": "2026-07-16"
     },
     {
-      "id": "kimi-k2.7-code-highspeed",
-      "name": "Kimi K2.7 Code HighSpeed",
+      "id": "kimi-k2.7-code",
+      "name": "Kimi K2.7 Code",
       "contextWindow": 262144,
       "maxOutput": 262144,
-      "inputPrice": 1.9421,
-      "outputPrice": 8.0673,
-      "cacheReadPrice": 0.3884,
+      "inputPrice": 0.9711,
+      "outputPrice": 4.0337,
+      "cacheReadPrice": 0.1942,
       "temperature": false,
       "capabilities": [
         "chat",
@@ -95,13 +116,13 @@
       "releaseDate": "2026-06-12"
     },
     {
-      "id": "kimi-k2.7-code",
-      "name": "Kimi K2.7 Code",
+      "id": "kimi-k2.7-code-highspeed",
+      "name": "Kimi K2.7 Code HighSpeed",
       "contextWindow": 262144,
       "maxOutput": 262144,
-      "inputPrice": 0.9711,
-      "outputPrice": 4.0337,
-      "cacheReadPrice": 0.1942,
+      "inputPrice": 1.9421,
+      "outputPrice": 8.0673,
+      "cacheReadPrice": 0.3884,
       "temperature": false,
       "capabilities": [
         "chat",
