@@ -53,7 +53,6 @@ export {
   getAgent,
   getOrCreateDefaultAgent,
   getOrCreateChatAgent,
-  isDemoMode,
   getWorkspaceContext,
   getSessionInfo,
   resetChatAgentContext,

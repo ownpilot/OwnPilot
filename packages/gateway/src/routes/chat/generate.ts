@@ -1,6 +1,7 @@
 /** Isolated, tool-free text generation for configuration helpers. */
 import { randomUUID } from 'node:crypto';
 import { Hono } from 'hono';
+import { HTTPException } from 'hono/http-exception';
 import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
 import { getLLMRouter } from '@ownpilot/core/services';
@@ -129,6 +130,9 @@ chatGenerationRoutes.post('/', async (c) => {
       model: resolved.model,
     });
   } catch (error) {
+    // Something that the owner has to set up first
+    if (error instanceof HTTPException)
+      return apiError(c, { code: ERROR_CODES.INVALID_REQUEST, message: error.message }, 400);
     return apiError(
       c,
       { code: ERROR_CODES.INTERNAL_ERROR, message: getErrorMessage(error) },

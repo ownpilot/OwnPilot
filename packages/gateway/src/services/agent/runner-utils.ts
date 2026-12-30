@@ -12,6 +12,7 @@
  * Trust boundary: Shared agent-runner helpers cast between typed tool-call envelopes and the executor's expected input shape. The executor contract is the trust boundary; the cast documents the call-site type agreement.
  */
 
+import { HTTPException } from 'hono/http-exception';
 import {
   Agent,
   type IProvider,
@@ -112,6 +113,14 @@ export async function registerAllToolSources(
 // Model Resolution
 // ============================================================================
 
+/** The owner has to set something up first: a route answers 400 with the message, not 500. */
+export class NoProviderError extends HTTPException {
+  constructor(message: string) {
+    super(400, { message });
+    this.name = 'NoProviderError';
+  }
+}
+
 /**
  * Resolve AI provider and model from explicit config or system model routing.
  *
@@ -153,8 +162,8 @@ export async function resolveProviderAndModel(
 
   if (!provider || !model) {
     const ctx = errorContext ? ` for ${errorContext}` : '';
-    throw new Error(
-      `No AI provider configured${ctx}. Set provider/model on the agent or configure a default in Settings.`
+    throw new NoProviderError(
+      `No AI provider configured${ctx}. Add one in Settings → API Keys, or choose a default model in Settings → AI Models.`
     );
   }
 

@@ -34,7 +34,6 @@ vi.mock('../../services/agent/service.js', () => ({
   getAgent: vi.fn(),
   getOrCreateDefaultAgent: vi.fn(),
   getOrCreateChatAgent: vi.fn(),
-  isDemoMode: vi.fn(),
   getWorkspaceContext: vi.fn(),
   getSessionInfo: vi.fn(),
   resetChatAgentContext: vi.fn(),

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Hono } from 'hono';
+import { HTTPException } from 'hono/http-exception';
 
 const mocks = vi.hoisted(() => ({
   pick: vi.fn(),
@@ -84,9 +85,9 @@ describe('Isolated AI generation', () => {
   });
 
   it('reports missing configuration instead of choosing a client fallback model', async () => {
-    mocks.pick.mockRejectedValue(new Error('No AI provider configured'));
+    mocks.pick.mockRejectedValue(new HTTPException(400, { message: 'No AI provider configured' }));
     const response = await request({ message: 'Write a prompt.' });
-    expect(response.status).toBe(500);
+    expect(response.status).toBe(400);
     expect((await response.json()).error.message).toBe('No AI provider configured');
     expect(mocks.create).not.toHaveBeenCalled();
   });

@@ -241,9 +241,11 @@ describe('agent-runner-utils', () => {
 
     it('throws when no provider available', async () => {
       mockResolveForProcess.mockResolvedValueOnce({ provider: null, model: null });
-      await expect(resolveProviderAndModel(undefined, undefined)).rejects.toThrow(
-        /No AI provider configured/
-      );
+      // A 400 for the error handler, so that the chat says what to do.
+      await expect(resolveProviderAndModel(undefined, undefined)).rejects.toMatchObject({
+        status: 400,
+        message: expect.stringMatching(/^No AI provider configured\. Add one in Settings/),
+      });
     });
 
     it('includes error context in message', async () => {

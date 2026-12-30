@@ -33,14 +33,8 @@ vi.mock('../../config/defaults.js', () => ({
 }));
 
 // Dynamically import so that the vi.mock calls above take effect first.
-const {
-  buildExecutionSystemPrompt,
-  buildToolCatalog,
-  generateDemoResponse,
-  PERM_LABELS,
-  MODE_LABELS,
-  EXEC_CATEGORIES,
-} = await import('./prompt.js');
+const { buildExecutionSystemPrompt, buildToolCatalog, PERM_LABELS, MODE_LABELS, EXEC_CATEGORIES } =
+  await import('./prompt.js');
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -167,67 +161,6 @@ describe('buildExecutionSystemPrompt', () => {
   it('falls back to raw mode string for unknown mode', () => {
     const result = buildExecutionSystemPrompt(makePerms({ mode: 'wasm' }));
     expect(result).toContain('wasm');
-  });
-});
-
-// ---------------------------------------------------------------------------
-// generateDemoResponse
-// ---------------------------------------------------------------------------
-
-describe('generateDemoResponse', () => {
-  it('detects "help" keyword and returns demo mode help response', () => {
-    const result = generateDemoResponse('help me please', 'openai', 'gpt-4o');
-    expect(result).toContain('demo mode');
-    expect(result).toContain('OpenAI');
-  });
-
-  it('detects "what can you" phrase and returns same help response', () => {
-    const result = generateDemoResponse('what can you do for me?', 'openai', 'gpt-4o');
-    expect(result).toContain('demo mode');
-    expect(result).toContain('OpenAI');
-  });
-
-  it('detects "capabilities" keyword and lists providers', () => {
-    const result = generateDemoResponse('show me your capabilities', 'anthropic', 'claude-3');
-    expect(result).toContain('Supported Providers');
-    expect(result).toContain('Anthropic');
-  });
-
-  it('detects "tool" keyword and returns tools response', () => {
-    const result = generateDemoResponse('what tools do you have?', 'openai', 'gpt-4o');
-    expect(result).toContain('Tools in OwnPilot');
-  });
-
-  it('default message echoes user message and mentions provider/model', () => {
-    const result = generateDemoResponse('hello world', 'openai', 'gpt-4o');
-    expect(result).toContain('hello world');
-    expect(result).toContain('OpenAI');
-    expect(result).toContain('gpt-4o');
-  });
-
-  it('uses display name for known provider "openai"', () => {
-    const result = generateDemoResponse('hello', 'openai', 'gpt-4o');
-    expect(result).toContain('OpenAI');
-  });
-
-  it('uses display name for known provider "anthropic"', () => {
-    const result = generateDemoResponse('hello', 'anthropic', 'claude-3');
-    expect(result).toContain('Anthropic');
-  });
-
-  it('uses provider string as-is for unknown provider', () => {
-    const result = generateDemoResponse('hello', 'my-custom-provider', 'v1');
-    expect(result).toContain('my-custom-provider');
-  });
-
-  it('performs case-insensitive match for "HELP"', () => {
-    const result = generateDemoResponse('HELP ME', 'openai', 'gpt-4o');
-    expect(result).toContain('demo mode');
-  });
-
-  it('performs case-insensitive match for "Tool" (mixed case)', () => {
-    const result = generateDemoResponse('Tool list please', 'openai', 'gpt-4o');
-    expect(result).toContain('Tools in OwnPilot');
   });
 });
 

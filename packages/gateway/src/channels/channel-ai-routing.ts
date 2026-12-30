@@ -1,9 +1,7 @@
 /**
  * Channel AI Routing
  *
- * AI message processing paths for channel messages:
- * - processViaBus: MessageBus pipeline
- * - demoModeReply: Demo mode response generator
+ * Runs a channel message through the MessageBus pipeline (processViaBus).
  */
 
 import { fallbackModel } from '../services/llm/fallback-model.js';
@@ -17,12 +15,6 @@ import type { ChannelSessionsRepository } from '../db/repositories/channels/sess
 import { resolveContextWindow } from '../services/agent/cache.js';
 import { acquireAgentLane } from '../services/agent/agent-lane.js';
 import type { ApprovalQuestion } from '../services/permission/ask.js';
-import { truncate } from '../utils/common.js';
-
-/** Generate the standard demo-mode reply. */
-function demoModeReply(text: string): string {
-  return `[Demo Mode] I received your message: "${truncate(text, 100)}"\n\nTo get real AI responses, configure an API key in OwnPilot settings.`;
-}
 
 interface ApprovalChannelApi extends ChannelPluginAPI {
   requestApproval(
@@ -70,14 +62,9 @@ export async function processViaBus(
   },
   progress?: { update(text: string): void }
 ): Promise<string> {
-  const { getOrCreateChatAgent, isDemoMode } = await import('../services/agent/service.js');
+  const { getOrCreateChatAgent } = await import('../services/agent/service.js');
   const { resolveForChannel, inferProviderForModel } =
     await import('../services/llm/model-routing.js');
-
-  // Demo mode short-circuit (bus isn't needed for demo)
-  if (await isDemoMode()) {
-    return demoModeReply(message.text);
-  }
 
   const routing = await resolveForChannel(message.channelPluginId, {
     hasMedia: Boolean(message.attachments?.length),

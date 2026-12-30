@@ -33,12 +33,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Pages on a phone.** Headers, filters and tabs wrap or scroll instead of leaving the screen, and a long name or address no longer makes a page wider than the phone. The chat history, workspaces and custom data show the list or the opened entry, with a way back; channels show the two below each other, and the log list keeps its height.
 - **The files of a skill can be opened and changed again.** The editor came from another server, which the security rules of the page forbid, so it only said "Loading...". It is a plain text field now, and nothing is loaded from outside.
 - **An event that you delete in a connected calendar goes here as well.** One event that could not be read, for example because it repeats every hour, was enough to keep every deleted event, with its reminder. Now only the copies of that one event stay.
+- **The first message without an AI provider says what to do.** It was answered with "An unexpected error occurred". Now the chat, and the "AI assist" buttons, say that a provider is missing and where to add it.
+- A table of a plugin under Custom Data says that it belongs to the plugin. It looked empty, and an error came with each click.
 - The event monitor shows events again when you leave it and come back at once.
 - The text that you typed into the chat of the side panel is still there after a look at the other tab.
 - `ownpilot config list` and `ownpilot setup` name the PostgreSQL database that they use. They showed the path of an SQLite file that does not exist.
 
 ### Removed
 
+- **The demo answers.** Without a provider, a channel got an answer that only repeated the message. It now says that a provider is missing, like the web chat.
 - **The move from SQLite.** `POST /api/v1/db/migrate`, `legacyData` in the answer of `GET /api/v1/db/status`, the script `migrate:postgres` and the package `better-sqlite3` are gone. They moved the data of an installation from before PostgreSQL. If you still have such a `gateway.db`, move it with the source of v0.10.1 first.
 
 ## [0.10.1] - 2026-12-30

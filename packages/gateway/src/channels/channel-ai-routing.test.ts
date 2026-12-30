@@ -14,7 +14,6 @@ const h = vi.hoisted(() => ({ agent: null as unknown }));
 
 vi.mock('../services/agent/service.js', () => ({
   getOrCreateChatAgent: vi.fn(async () => h.agent),
-  isDemoMode: vi.fn(async () => false),
 }));
 vi.mock('../services/llm/model-routing.js', () => ({
   resolveForChannel: vi.fn(async () => ({ provider: 'p', model: 'm' })),

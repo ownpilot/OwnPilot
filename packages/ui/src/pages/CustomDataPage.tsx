@@ -75,7 +75,8 @@ export function CustomDataPage() {
   }, [fetchTables]);
 
   useEffect(() => {
-    if (selectedTable) {
+    // The records of a plugin are not given out, so there is nothing to ask for.
+    if (selectedTable && !selectedTable.isProtected) {
       fetchRecords(selectedTable.id, debouncedSearch || undefined);
     }
   }, [selectedTable, debouncedSearch, fetchRecords]);
@@ -252,30 +253,38 @@ export function CustomDataPage() {
                     </p>
                   )}
                 </div>
-                <div className="flex items-center gap-3">
-                  <div className="relative">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted dark:text-dark-text-muted" />
-                    <input
-                      type="text"
-                      placeholder="Search..."
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      className="pl-10 pr-4 py-1.5 text-sm bg-bg-tertiary dark:bg-dark-bg-tertiary border border-border dark:border-dark-border rounded-lg text-text-primary dark:text-dark-text-primary focus:outline-none focus:ring-2 focus:ring-primary/50"
-                    />
+                {!selectedTable.isProtected && (
+                  <div className="flex items-center gap-3">
+                    <div className="relative">
+                      <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted dark:text-dark-text-muted" />
+                      <input
+                        type="text"
+                        placeholder="Search..."
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        className="pl-10 pr-4 py-1.5 text-sm bg-bg-tertiary dark:bg-dark-bg-tertiary border border-border dark:border-dark-border rounded-lg text-text-primary dark:text-dark-text-primary focus:outline-none focus:ring-2 focus:ring-primary/50"
+                      />
+                    </div>
+                    <button
+                      onClick={() => setShowAddRecordModal(true)}
+                      className="flex items-center gap-2 px-3 py-1.5 text-sm bg-primary hover:bg-primary-dark text-white rounded-lg transition-colors"
+                    >
+                      <Plus className="w-4 h-4" />
+                      Add Record
+                    </button>
                   </div>
-                  <button
-                    onClick={() => setShowAddRecordModal(true)}
-                    className="flex items-center gap-2 px-3 py-1.5 text-sm bg-primary hover:bg-primary-dark text-white rounded-lg transition-colors"
-                  >
-                    <Plus className="w-4 h-4" />
-                    Add Record
-                  </button>
-                </div>
+                )}
               </div>
 
               {/* Records Table */}
               <div className="flex-1 overflow-auto p-6 animate-fade-in-up">
-                {isLoadingRecords ? (
+                {selectedTable.isProtected ? (
+                  <EmptyState
+                    icon={Lock}
+                    title="This table belongs to a plugin"
+                    description="The plugin reads and changes its records itself. Ask the assistant about them."
+                  />
+                ) : isLoadingRecords ? (
                   <LoadingSpinner message="Loading records..." />
                 ) : records.length === 0 ? (
                   <EmptyState

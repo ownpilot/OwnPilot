@@ -80,7 +80,6 @@ vi.mock('../agents/index.js', () => ({
   getCliCorrelationId: vi.fn(() => undefined),
   getOrCreateDefaultAgent: vi.fn(async () => mockAgent),
   getOrCreateChatAgent: vi.fn(async () => mockAgent),
-  isDemoMode: vi.fn(async () => false),
   getDefaultModel: vi.fn(async () => 'gpt-4'),
   getWorkspaceContext: vi.fn(() => ({
     workspaceDir: '/tmp/test',
@@ -458,7 +457,6 @@ vi.mock('../../services/conversation-service.js', () => ({
 vi.mock('../../services/chat/prompt.js', () => ({
   buildExecutionSystemPrompt: vi.fn(() => '\n\n## Code Execution\nCode execution is DISABLED.'),
   buildToolCatalog: vi.fn(async () => null),
-  generateDemoResponse: vi.fn((_msg: string, _p: string, _m: string) => 'This is a demo response.'),
 }));
 
 vi.mock('../../services/chat/streaming.js', () => ({
@@ -495,13 +493,13 @@ import {
   getAgent,
   getOrCreateDefaultAgent,
   getOrCreateChatAgent,
-  isDemoMode,
   getDefaultModel,
   resetChatAgentContext,
   clearAllChatAgentCaches,
 } from '../agents/index.js';
 import { promptInitializedConversations } from '../../services/chat/state.js';
 import { resolveForProcess } from '../../services/llm/model-routing.js';
+import { NoProviderError } from '../../services/agent/runner-utils.js';
 
 // ─── Helpers ─────────────────────────────────────────────────────
 
@@ -577,7 +575,6 @@ describe('Chat Routes', () => {
     vi.clearAllMocks();
 
     // Reset default mock returns
-    vi.mocked(isDemoMode).mockResolvedValue(false);
     vi.mocked(getDefaultModel).mockResolvedValue('gpt-4');
     vi.mocked(getAgent).mockResolvedValue(undefined);
     vi.mocked(getOrCreateDefaultAgent).mockResolvedValue(mockAgent);
@@ -634,24 +631,6 @@ describe('Chat Routes', () => {
   // ─── POST / - Send Chat Message ──────────────────────────────
 
   describe('POST /chat - Send message', () => {
-    it('should return demo response in demo mode', async () => {
-      vi.mocked(isDemoMode).mockResolvedValue(true);
-
-      const res = await app.request('/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: 'Hello!' }),
-      });
-
-      expect(res.status).toBe(200);
-      const data = await res.json();
-      expect(data.success).toBe(true);
-      expect(data.data.conversationId).toBe('demo');
-      expect(data.data.response).toBeDefined();
-      expect(typeof data.data.response).toBe('string');
-      expect(data.data.model).toBeDefined();
-    });
-
     it('should return 400 when message is missing', async () => {
       const res = await app.request('/chat', {
         method: 'POST',
@@ -674,7 +653,24 @@ describe('Chat Routes', () => {
       expect(res.status).toBe(400);
     });
 
-    it('should return 400 when no model available in non-demo mode', async () => {
+    it('says what to do when no provider is set up', async () => {
+      vi.mocked(resolveForProcess).mockRejectedValueOnce(
+        new NoProviderError('No AI provider configured. Add one in Settings')
+      );
+
+      const res = await app.request('/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: 'Hello' }),
+      });
+
+      expect(res.status).toBe(400);
+      expect((await res.json()).error.message).toBe(
+        'No AI provider configured. Add one in Settings'
+      );
+    });
+
+    it('should return 400 when no model available', async () => {
       vi.mocked(resolveForProcess).mockResolvedValue({
         provider: 'unknown-provider',
         model: null,
@@ -713,18 +709,6 @@ describe('Chat Routes', () => {
   // ─── GET /conversations/:id ──────────────────────────────────
 
   describe('GET /chat/conversations/:id - Get conversation', () => {
-    it('should return empty conversation in demo mode', async () => {
-      vi.mocked(isDemoMode).mockResolvedValue(true);
-
-      const res = await app.request('/chat/conversations/conv-1');
-
-      expect(res.status).toBe(200);
-      const data = await res.json();
-      expect(data.success).toBe(true);
-      expect(data.data.id).toBe('conv-1');
-      expect(data.data.messages).toEqual([]);
-    });
-
     it('should return 404 when agent not found', async () => {
       mockChatRepo.getConversation.mockResolvedValue(mockConversation());
       vi.mocked(getAgent).mockResolvedValue(undefined);
@@ -782,18 +766,6 @@ describe('Chat Routes', () => {
   // ─── DELETE /conversations/:id ────────────────────────────────
 
   describe('DELETE /chat/conversations/:id - Delete conversation', () => {
-    it('should return success in demo mode', async () => {
-      vi.mocked(isDemoMode).mockResolvedValue(true);
-
-      const res = await app.request('/chat/conversations/conv-1', {
-        method: 'DELETE',
-      });
-
-      expect(res.status).toBe(200);
-      const data = await res.json();
-      expect(data.success).toBe(true);
-    });
-
     it('should return 404 when agent not found', async () => {
       vi.mocked(getAgent).mockResolvedValue(undefined);
 
@@ -1265,8 +1237,6 @@ describe('Chat Routes', () => {
     });
 
     it('should use explicit provider and model from request body', async () => {
-      vi.mocked(isDemoMode).mockResolvedValue(true);
-
       const res = await app.request('/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1278,21 +1248,10 @@ describe('Chat Routes', () => {
       });
 
       expect(res.status).toBe(200);
-      const data = await res.json();
-      expect(data.data.model).toBe('claude-3');
-    });
-
-    it('should default to openai provider when not specified', async () => {
-      vi.mocked(isDemoMode).mockResolvedValue(true);
-
-      const res = await app.request('/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: 'Hello' }),
-      });
-
-      expect(res.status).toBe(200);
-      // Uses getDefaultModel('openai') which returns 'gpt-4' in the mock
+      expect(vi.mocked(getOrCreateChatAgent).mock.calls[0]!.slice(0, 2)).toEqual([
+        'anthropic',
+        'claude-3',
+      ]);
     });
 
     it('should fall back to gpt-4o when getDefaultModel returns null but model in body', async () => {
@@ -1743,9 +1702,6 @@ describe('Chat route — pre-spend budget enforcement', () => {
     app = new Hono();
     app.onError(errorHandler);
     app.route('/chat', chatRoutes);
-    // Make sure demo mode is off — the chat route short-circuits in demo
-    // mode, which would mask the budget check.
-    vi.mocked(isDemoMode).mockResolvedValue(false);
     mockBus.process.mockImplementation(runAgentLikeTheBus);
   });
 

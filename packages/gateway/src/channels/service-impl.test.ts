@@ -62,7 +62,6 @@ const mockConversationsRepo = vi.hoisted(() => ({
 }));
 
 const mockGetOrCreateChatAgent = vi.hoisted(() => vi.fn());
-const mockIsDemoMode = vi.hoisted(() => vi.fn().mockResolvedValue(false));
 
 // Pairing service mocks (owner = sender by default so existing tests pass)
 const mockGetOwnerUserId = vi.hoisted(() => vi.fn().mockResolvedValue('user-456'));
@@ -202,7 +201,6 @@ vi.mock('../routes/helpers.js', () => ({
 
 vi.mock('../services/agent/service.js', () => ({
   getOrCreateChatAgent: mockGetOrCreateChatAgent,
-  isDemoMode: mockIsDemoMode,
 }));
 
 vi.mock('../services/llm/model-routing.js', () => ({
@@ -1669,19 +1667,6 @@ describe('ChannelServiceImpl', () => {
             content: 'AI bus response',
           })
         );
-      });
-
-      it('should return demo reply in demo mode', async () => {
-        mockIsDemoMode.mockResolvedValueOnce(true);
-
-        await service.processIncomingMessage(message);
-
-        expect(channelPlugin.api.sendMessage).toHaveBeenCalledWith(
-          expect.objectContaining({
-            text: expect.stringContaining('[Demo Mode]'),
-          })
-        );
-        expect(mockBus.process).not.toHaveBeenCalled();
       });
 
       it('should resolve provider and model via model routing', async () => {

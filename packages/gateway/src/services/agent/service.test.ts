@@ -978,102 +978,6 @@ describe('getWorkspaceContext', () => {
 });
 
 // =============================================================================
-// isDemoMode
-// =============================================================================
-
-describe('isDemoMode', () => {
-  it('returns true when no providers configured', async () => {
-    mockGetConfiguredProviderIds.mockResolvedValue(new Set<string>());
-    const result = await mod.isDemoMode();
-    expect(result).toBe(true);
-  });
-
-  it('returns false when openai is configured', async () => {
-    mockGetConfiguredProviderIds.mockResolvedValue(new Set(['openai']));
-    const result = await mod.isDemoMode();
-    expect(result).toBe(false);
-  });
-
-  it('returns false when anthropic is configured', async () => {
-    mockGetConfiguredProviderIds.mockResolvedValue(new Set(['anthropic']));
-    const result = await mod.isDemoMode();
-    expect(result).toBe(false);
-  });
-
-  it('returns false when google is configured', async () => {
-    mockGetConfiguredProviderIds.mockResolvedValue(new Set(['google']));
-    const result = await mod.isDemoMode();
-    expect(result).toBe(false);
-  });
-
-  it('returns false when deepseek is configured', async () => {
-    mockGetConfiguredProviderIds.mockResolvedValue(new Set(['deepseek']));
-    const result = await mod.isDemoMode();
-    expect(result).toBe(false);
-  });
-
-  it('returns false when any known provider is configured', async () => {
-    const knownProviders = [
-      'openai',
-      'anthropic',
-      'zhipu',
-      'deepseek',
-      'groq',
-      'google',
-      'xai',
-      'mistral',
-      'together',
-      'fireworks',
-      'perplexity',
-    ];
-    for (const provider of knownProviders) {
-      mockGetConfiguredProviderIds.mockResolvedValue(new Set([provider]));
-      const result = await mod.isDemoMode();
-      expect(result).toBe(false);
-    }
-  });
-
-  it('returns false when any provider is configured (including non-standard)', async () => {
-    mockGetConfiguredProviderIds.mockResolvedValue(new Set(['minimax', 'ollama']));
-    const result = await mod.isDemoMode();
-    expect(result).toBe(false);
-  });
-
-  it('returns false when multiple providers are configured', async () => {
-    mockGetConfiguredProviderIds.mockResolvedValue(new Set(['openai', 'anthropic', 'google']));
-    const result = await mod.isDemoMode();
-    expect(result).toBe(false);
-  });
-
-  it('calls getConfiguredProviderIds', async () => {
-    mockGetConfiguredProviderIds.mockResolvedValue(new Set<string>());
-    await mod.isDemoMode();
-    expect(mockGetConfiguredProviderIds).toHaveBeenCalled();
-  });
-
-  it('returns false for any configured provider regardless of name', async () => {
-    // Any configured provider means not demo mode
-    mockGetConfiguredProviderIds.mockResolvedValue(new Set(['some-random-provider']));
-    const result = await mod.isDemoMode();
-    expect(result).toBe(false);
-  });
-
-  it('returns false when local provider is enabled', async () => {
-    mockGetConfiguredProviderIds.mockResolvedValue(new Set<string>());
-    mockLocalProvidersRepo.listProviders.mockResolvedValue([{ id: 'ollama', isEnabled: true }]);
-    const result = await mod.isDemoMode();
-    expect(result).toBe(false);
-  });
-
-  it('returns true when local provider exists but is disabled', async () => {
-    mockGetConfiguredProviderIds.mockResolvedValue(new Set<string>());
-    mockLocalProvidersRepo.listProviders.mockResolvedValue([{ id: 'ollama', isEnabled: false }]);
-    const result = await mod.isDemoMode();
-    expect(result).toBe(true);
-  });
-});
-
-// =============================================================================
 // getAgent
 // =============================================================================
 
@@ -2445,12 +2349,6 @@ describe('edge cases', () => {
     // ?? only falls through for null/undefined, not empty string
     const result = mod.getWorkspaceContext('');
     expect(result.workspaceDir).toBe('');
-  });
-
-  it('isDemoMode returns false when zhipu is the only provider', async () => {
-    mockGetConfiguredProviderIds.mockResolvedValue(new Set(['zhipu']));
-    const result = await mod.isDemoMode();
-    expect(result).toBe(false);
   });
 
   it('getContextBreakdown handles heading with special characters', () => {

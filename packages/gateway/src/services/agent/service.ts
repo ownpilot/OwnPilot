@@ -3,7 +3,7 @@
  *
  * Extracted from agents.ts — contains createAgentFromRecord, getAgent,
  * getOrCreateDefaultAgent, getOrCreateChatAgent, session info,
- * context breakdown, compaction, and demo mode detection.
+ * context breakdown and compaction.
  */
 
 import {
@@ -27,11 +27,9 @@ import {
   resolveDefaultProviderAndModel,
   getDefaultProvider,
   getDefaultModel,
-  getConfiguredProviderIds,
   getEnabledToolGroupIds,
 } from '../app-settings.js';
 import { getProviderConnection } from '../provider/connection.js';
-import { localProvidersRepo } from '../../db/repositories/local-providers.js';
 import { getSoulsRepository } from '../../db/repositories/souls.js';
 import { getLog } from '../log.js';
 import { BASE_SYSTEM_PROMPT, CLI_SYSTEM_PROMPT } from './prompt.js';
@@ -770,19 +768,4 @@ export function getWorkspaceContext(sessionWorkspaceDir?: string): WorkspaceCont
     homeDir,
     tempDir,
   };
-}
-
-/**
- * Check if demo mode is enabled (no API keys configured)
- */
-export async function isDemoMode(): Promise<boolean> {
-  // Check cloud providers — any configured provider means not demo mode
-  const configured = await getConfiguredProviderIds();
-  if (configured.size > 0) return false;
-
-  // Check local providers (Ollama, LM Studio, etc.)
-  const localProviders = await localProvidersRepo.listProviders();
-  if (localProviders.some((p) => p.isEnabled)) return false;
-
-  return true;
 }

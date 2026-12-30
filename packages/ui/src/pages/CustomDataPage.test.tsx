@@ -128,6 +128,17 @@ describe('CustomDataPage', () => {
     expect(firstCells()).toEqual([]);
   });
 
+  it('says whose a protected table is, instead of asking for records that it does not get', async () => {
+    mockTables.mockResolvedValue([
+      { ...table('rss', 'RSS Items'), isProtected: true, ownerPluginId: 'news-rss' },
+    ]);
+    await mount();
+    await selectTable('RSS Items');
+    expect(hasText(container, 'This table belongs to a plugin')).toBe(true);
+    expect(mockRecords).not.toHaveBeenCalled();
+    expect(hasText(container, 'Add Record')).toBe(false);
+  });
+
   it('renders the empty states', async () => {
     mockTables.mockResolvedValue([]);
     await mount();

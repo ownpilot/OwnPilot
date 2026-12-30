@@ -6,7 +6,7 @@
  * - services/chat/streaming.ts: SSE streaming types, callbacks, processing
  * - services/chat/prepare-turn.ts: Conversation, system prompt and user message before the model runs
  * - services/chat/trace.ts:     Trace ("debug info") of a turn
- * - services/chat/prompt.ts:    System prompt init, execution context, demo mode
+ * - services/chat/prompt.ts:    System prompt init, execution context
  * - services/conversation-service.ts: DB save, logging, post-chat processing
  * - routes/chat-fetch-url.ts:   URL content extraction endpoint
  * - routes/chat.ts:             Route handlers (this file) + backward compat re-exports
@@ -30,7 +30,6 @@ import {
   getAgent,
   getOrCreateDefaultAgent,
   getOrCreateChatAgent,
-  isDemoMode,
   getDefaultModel,
   getSessionInfo,
   getCliCorrelationId,
@@ -83,7 +82,6 @@ import {
   type ChatBody,
 } from '../../services/chat/prepare-turn.js';
 import type { McpToolEvent } from '../../mcp/mcp-events.js';
-import { generateDemoResponse } from '../../services/chat/prompt.js';
 import { acquireAgentLane } from '../../services/agent/agent-lane.js';
 import { ConversationService } from '../../services/conversation-service.js';
 import {
@@ -211,23 +209,7 @@ chatRoutes.post('/', async (c) => {
     requestedModel = 'cli-default';
   }
 
-  // Check for demo mode
-  if (await isDemoMode()) {
-    const demoResponse = generateDemoResponse(body.message, provider, model);
-
-    return apiResponse(c, {
-      id: crypto.randomUUID(),
-      conversationId: 'demo',
-      message: demoResponse,
-      response: demoResponse,
-      model,
-      toolCalls: [],
-      usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
-      processingTime: 0,
-    });
-  }
-
-  // Validate model is available for non-demo mode
+  // Validate model is available
   if (!requestedModel) {
     return apiError(
       c,
@@ -257,8 +239,7 @@ chatRoutes.post('/', async (c) => {
   // respects `limitAction` (warn vs block). We only block when allowed=false
   // AND limitAction=block. With limitAction=warn we surface a header so the
   // client can show a soft warning but the request still goes through.
-  // Skip in demo mode (no real spend) and on errors from the budget manager
-  // (fail-open: a misconfigured budget should not break the API).
+  // Skip on errors from the budget manager (fail-open: a misconfigured budget should not break the API).
   if (provider && model && !provider.startsWith('cli-')) {
     try {
       const inputTokens = Math.ceil((body.message ?? '').length / 4);
@@ -573,16 +554,6 @@ chatRoutes.get('/conversations/:id', async (c) => {
   const agentId = c.req.query('agentId');
   const userId = LOCAL_OWNER_ID;
 
-  if (await isDemoMode()) {
-    return apiResponse(c, {
-      id,
-      systemPrompt: 'You are a helpful AI assistant.',
-      messages: [],
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    });
-  }
-
   // IDOR guard: verify conversation belongs to this user before returning any data
   const chatRepo = new ChatRepository(userId);
   const dbConversation = await chatRepo.getConversation(id);
@@ -624,10 +595,6 @@ chatRoutes.delete('/conversations/:id', async (c) => {
   const id = c.req.param('id');
   const agentId = c.req.query('agentId');
   const userId = LOCAL_OWNER_ID;
-
-  if (await isDemoMode()) {
-    return apiResponse(c, {});
-  }
 
   // IDOR guard: verify conversation belongs to this user before deleting
   const chatRepo = new ChatRepository(userId);

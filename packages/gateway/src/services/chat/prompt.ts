@@ -1,8 +1,8 @@
 /**
- * Chat prompt helpers — system prompt init, execution context, demo mode.
+ * Chat prompt helpers — system prompt init, execution context.
  *
  * Extracted from chat.ts — contains buildExecutionSystemPrompt,
- * buildToolCatalog, generateDemoResponse.
+ * buildToolCatalog.
  */
 
 import { getBaseName, type ToolDefinition, type ExecutionPermissions } from '@ownpilot/core/tools';
@@ -109,41 +109,4 @@ export async function buildToolCatalog(allTools: readonly ToolDefinition[]): Pro
   }
 
   return lines.join('\n');
-}
-
-/**
- * Generate demo response based on user message
- */
-export function generateDemoResponse(message: string, provider: string, model: string): string {
-  const providerName: Record<string, string> = {
-    openai: 'OpenAI',
-    anthropic: 'Anthropic',
-    zhipu: 'Zhipu AI (GLM)',
-    deepseek: 'DeepSeek',
-    groq: 'Groq',
-    google: 'Google AI',
-    xai: 'xAI',
-    mistral: 'Mistral AI',
-    together: 'Together AI',
-    perplexity: 'Perplexity',
-  };
-
-  const name = providerName[provider] ?? provider;
-
-  // Simple demo responses
-  const lower = message.toLowerCase();
-
-  if (lower.includes('help') || lower.includes('what can you')) {
-    return `Hello! I'm running in **demo mode** using ${name} (${model}).\n\nTo enable full functionality, please configure your API key in Settings.\n\nIn demo mode, I can:\n- Show you the UI capabilities\n- Demonstrate the chat interface\n- Help you configure your API keys\n\nOnce configured, I'll be able to:\n- Answer questions with AI\n- Execute tools\n- Remember conversation context`;
-  }
-
-  if (lower.includes('capabilities')) {
-    return `**OwnPilot Capabilities**\n\nThis is a privacy-first AI assistant platform. Currently in demo mode with ${name}.\n\n**Supported Providers:**\n- OpenAI (GPT-4o, o1, o1-mini)\n- Anthropic (Claude Sonnet 4, Opus 4)\n- Zhipu AI (GLM-4)\n- DeepSeek (DeepSeek-V3)\n- Groq (Llama 3.3)\n- Google AI (Gemini 1.5)\n- xAI (Grok 2)\n- And more!\n\n**Features:**\n- Multi-provider support\n- Tool/function calling\n- Conversation memory\n- Encrypted credential storage\n- Privacy-first design`;
-  }
-
-  if (lower.includes('tool')) {
-    return `**Tools in OwnPilot**\n\nTools allow the AI to perform actions:\n\n- **get_current_time**: Get current date/time\n- **calculate**: Perform calculations\n- **search_web**: Search the internet\n- **read_file**: Read local files\n\nTo use tools, configure your API key and the AI will automatically use them when needed.`;
-  }
-
-  return `*Demo Mode Response*\n\nI received your message: "${message}"\n\nI'm currently running in demo mode with **${name}** (${model}). To get real AI responses, please configure your API key in the Settings page.\n\n---\n_This is a simulated response. Configure your API key for actual AI capabilities._`;
 }
