@@ -56,8 +56,8 @@ vi.mock('../../acp/acp-client.js', () => ({
     }
     async connect() {}
     async createSession() {}
-    getSelection() {
-      return acpHooks.model();
+    getSelection(field: string) {
+      return acpHooks.model(field);
     }
     configure = acpHooks.configure;
     async prompt() {
@@ -588,12 +588,74 @@ describe('CodingAgentSessionManager', () => {
   // ===========================================================================
   describe('ACP terminal-state guard', () => {
     beforeEach(() => {
+      acpHooks.model.mockReset();
+      acpHooks.configure.mockReset();
       acpHooks.options = null;
       acpHooks.promptResult = null;
       repoHooks.save.mockResolvedValue(undefined);
     });
 
     afterEach(() => vi.useRealTimers());
+
+    it('updates model metadata, locks out concurrent prompts and replays idle changes', async () => {
+      let model = 'first';
+      acpHooks.model.mockImplementation((field) => ({
+        currentValue: field === 'model' ? model : 'high',
+        choices: [],
+      }));
+      const session = await manager.createAcpSession(defaultInput(), USER_A, {}, 'wstack', ['acp']);
+      await manager.waitForCompletion(session.id, USER_A);
+      expect(
+        await manager.configureAcpSession(session.id, USER_B, 'model', 'other')
+      ).toBeUndefined();
+      expect(acpHooks.configure).not.toHaveBeenCalled();
+      let release!: () => void;
+      acpHooks.configure.mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            release = resolve;
+          })
+      );
+      const pending = manager.configureAcpSession(session.id, USER_A, 'model', 'second');
+      await expect(manager.promptAcpSession(session.id, USER_A, 'hello')).rejects.toThrow(
+        'not ready'
+      );
+      await expect(
+        manager.configureAcpSession(session.id, USER_A, 'effort', 'low')
+      ).rejects.toThrow('busy');
+      model = 'second';
+      release();
+      expect((await pending)?.model?.currentValue).toBe('second');
+      expect(session.model).toBe('second');
+      model = 'third';
+      acpHooks.options?.onUpdate?.('coding-agent:acp:config-update', {});
+      manager.subscribe(session.id, 'ws-new', USER_A);
+      expect(mockWsSend).toHaveBeenCalledWith(
+        'ws-new',
+        'coding-agent:acp:snapshot',
+        expect.objectContaining({
+          settings: expect.objectContaining({
+            model: expect.objectContaining({ currentValue: 'third' }),
+          }),
+        })
+      );
+      expect(session.model).toBe('third');
+    });
+
+    it('closes an unresponsive configuration request without losing the completed result', async () => {
+      vi.useFakeTimers();
+      const session = await manager.createAcpSession(defaultInput(), USER_A, {}, 'wstack', ['acp']);
+      await manager.waitForCompletion(session.id, USER_A);
+      acpHooks.configure.mockReturnValueOnce(new Promise(() => {}));
+      const check = expect(
+        manager.configureAcpSession(session.id, USER_A, 'effort', 'high')
+      ).rejects.toThrow('timed out');
+      await vi.advanceTimersByTimeAsync(30000);
+      await check;
+      expect(session.acpClosed).toBe(true);
+      expect(session.state).toBe('completed');
+      expect(manager.getOutputBuffer(session.id, USER_A)).toBe('done');
+    });
 
     it('fails and releases a hung first turn at the requested deadline', async () => {
       vi.useFakeTimers();

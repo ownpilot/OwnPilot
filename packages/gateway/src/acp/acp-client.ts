@@ -195,7 +195,18 @@ export class AcpClient {
     // ACP SDK 2 uses typed app handlers and an explicit connection context.
     const handler = this.clientHandler;
     this.connection = createClient()
-      .onNotification('session/update', ({ params }) => handler.sessionUpdate(params))
+      .onNotification('session/update', ({ params }) => {
+        // An agent may change the model or mode itself, including between turns.
+        if (this.session?.acpSessionId && params.sessionId !== this.session.acpSessionId) return;
+        if (this.session && params.update.sessionUpdate === 'config_option_update') {
+          this.session.configOptions = params.update.configOptions;
+          this.syncMode();
+        }
+        if (this.session && params.update.sessionUpdate === 'current_mode_update') {
+          this.session.currentMode = params.update.currentModeId;
+        }
+        return handler.sessionUpdate(params);
+      })
       .onRequest('session/request_permission', ({ params }) => handler.requestPermission(params))
       .onRequest('fs/read_text_file', ({ params }) => handler.readTextFile(params))
       .onRequest('fs/write_text_file', ({ params }) => handler.writeTextFile(params))
@@ -257,6 +268,7 @@ export class AcpClient {
       protocolVersion: this.session?.protocolVersion,
     };
 
+    this.syncMode();
     this.setState('ready');
 
     log.info(`ACP session created`, {
@@ -352,6 +364,13 @@ export class AcpClient {
     });
   }
 
+  private syncMode() {
+    const mode = this.session?.configOptions?.find(
+      (option) => option.category === 'mode' || (!option.category && option.id === 'mode')
+    );
+    if (this.session && mode?.type === 'select') this.session.currentMode = mode.currentValue;
+  }
+
   /** Normalize ACP's grouped and flat options, exposing only model controls. */
   getSelection(category: 'model' | 'thought_level') {
     const field = this.session?.configOptions?.find(
@@ -387,6 +406,7 @@ export class AcpClient {
         value,
       });
       this.session.configOptions = updated.configOptions;
+      this.syncMode();
       if (this.getSelection(category)?.currentValue !== value)
         throw new Error('Unavailable ACP ' + category + ' selection. The agent did not apply it.');
     }

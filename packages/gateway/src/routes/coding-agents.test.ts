@@ -23,6 +23,7 @@ const { mockCodingAgentService, mockResultsRepo } = vi.hoisted(() => {
     getOutputBuffer: vi.fn(),
     resizeSession: vi.fn(),
     getAcpData: vi.fn(),
+    configureAcpSession: vi.fn(),
     respondToAcpPermission: vi.fn(),
     promptAcpSession: vi.fn(),
     cancelAcpSession: vi.fn(),
@@ -811,6 +812,31 @@ describe('Coding Agents Routes', () => {
   });
 
   // ─── POST /sessions/:id/acp/prompt — follow-up ACP prompt ─────────────
+
+  it('only updates model or effort for the owner and reports stale sessions', async () => {
+    const post = (field: string, value: unknown) =>
+      app.request('/coding-agents/sessions/sess-1/acp/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ field, value }),
+      });
+    expect((await post('mode', 'auto')).status).toBe(400);
+    expect((await post('model', [])).status).toBe(400);
+    expect(mockCodingAgentService.configureAcpSession).not.toHaveBeenCalled();
+    mockCodingAgentService.configureAcpSession
+      .mockResolvedValueOnce({ model: { currentValue: 'p/m' } })
+      .mockRejectedValueOnce(new Error('ACP session busy'))
+      .mockResolvedValueOnce(undefined);
+    expect((await (await post('model', 'p/m')).json()).data.model.currentValue).toBe('p/m');
+    expect(mockCodingAgentService.configureAcpSession).toHaveBeenCalledWith(
+      'sess-1',
+      'default',
+      'model',
+      'p/m'
+    );
+    expect((await post('effort', 'medium')).status).toBe(409);
+    expect((await post('effort', 'medium')).status).toBe(404);
+  });
 
   it('only accepts a matching pending ACP decision', async () => {
     const send = (body: unknown) =>

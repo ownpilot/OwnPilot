@@ -828,6 +828,65 @@ codingAgentsRoutes.get('/sessions/:id/acp', (c) => {
   return apiResponse(c, acpData);
 });
 
+codingAgentsRoutes.post('/sessions/:id/acp/settings', async (c) => {
+  const body = (await parseJsonBody(c)) as Record<string, unknown> | null;
+  if (
+    !body ||
+    (body.field !== 'model' && body.field !== 'effort') ||
+    typeof body.value !== 'string' ||
+    !body.value.trim() ||
+    body.value.length > 512
+  )
+    return apiError(
+      c,
+      { code: ERROR_CODES.VALIDATION_ERROR, message: 'Choose a model or reasoning level.' },
+      400
+    );
+  try {
+    const settings = await getCodingAgentService().configureAcpSession(
+      c.req.param('id'),
+      LOCAL_OWNER_ID,
+      body.field,
+      body.value
+    );
+    if (!settings)
+      return apiError(
+        c,
+        { code: ERROR_CODES.NOT_FOUND, message: 'ACP session is no longer available.' },
+        404
+      );
+    return apiResponse(c, settings);
+  } catch (err) {
+    const message = getErrorMessage(err);
+    if (message === 'ACP session busy')
+      return apiError(
+        c,
+        {
+          code: ERROR_CODES.VALIDATION_ERROR,
+          message: 'Wait for the current turn or settings update to finish.',
+        },
+        409
+      );
+    if (message === 'ACP settings timed out')
+      return apiError(
+        c,
+        {
+          code: ERROR_CODES.INTERNAL_ERROR,
+          message: 'The agent did not confirm the change. Start a new session.',
+        },
+        504
+      );
+    return apiError(
+      c,
+      {
+        code: ERROR_CODES.VALIDATION_ERROR,
+        message: 'The agent could not apply this setting. Check the available options.',
+      },
+      422
+    );
+  }
+});
+
 codingAgentsRoutes.post('/sessions/:id/acp/permission', async (c) => {
   const body = (await parseJsonBody(c)) as Record<string, unknown> | null;
   if (!body || typeof body.requestId !== 'string' || typeof body.optionId !== 'string')

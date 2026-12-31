@@ -113,7 +113,7 @@ export function mapSessionUpdate(
       return [
         {
           type: 'coding-agent:acp:mode-change',
-          payload: { ...base, mode: modeUpdate.currentMode },
+          payload: { ...base, mode: modeUpdate.currentModeId ?? modeUpdate.currentMode },
         },
       ];
     }

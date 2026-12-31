@@ -209,3 +209,82 @@ test('ACP model changes refresh reasoning levels and block stale choices after a
   await expect(level).toHaveValue('');
   expect(attempts).toBe(2);
 });
+
+test('ACP settings follow the agent across turns and reconnects on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 720 });
+  const session = {
+    id: 'live',
+    provider: 'wrongstack',
+    displayName: 'WrongStack',
+    mode: 'auto',
+    acpEnabled: true,
+    state: 'completed',
+    prompt: 'Update settings',
+    cwd: '/work',
+    startedAt: new Date().toISOString(),
+  };
+  const choices = (values: string[]) => values.map((value) => ({ value, name: value }));
+  let settings = {
+    mode: 'plan',
+    model: { currentValue: 'model-a', choices: choices(['model-a', 'model-b']) },
+    effort: { currentValue: 'low', choices: choices(['low', 'high']) },
+  };
+  await page.route('**/api/v1/coding-agents/sessions', (r) =>
+    r.fulfill({ json: { success: true, data: [session] } })
+  );
+  await page.route('**/api/v1/coding-agents/status', (r) =>
+    r.fulfill({ json: { success: true, data: [] } })
+  );
+  let emit!: (payload: unknown) => void;
+  await page.routeWebSocket('**/ws', (socket) => {
+    emit = (payload) => socket.send(JSON.stringify({ type: 'coding-agent:acp:settings', payload }));
+    socket.onMessage((raw) => {
+      if (JSON.parse(String(raw)).type === 'coding-agent:subscribe')
+        socket.send(
+          JSON.stringify({
+            type: 'coding-agent:acp:snapshot',
+            payload: { sessionId: 'live', settings, toolCalls: [], plan: null, acpEnabled: true },
+          })
+        );
+    });
+  });
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/coding-agents/sessions/live/acp/settings', async (route) => {
+    const { field, value } = route.request().postDataJSON();
+    if (field === 'model') {
+      settings = {
+        ...settings,
+        model: { ...settings.model, currentValue: value },
+        effort: { currentValue: 'medium', choices: choices(['medium', 'high']) },
+      };
+      await gate;
+    } else settings = { ...settings, effort: { ...settings.effort, currentValue: value } };
+    return route.fulfill({ json: { success: true, data: settings } });
+  });
+  await page.goto('/agents/code');
+  const card = page.locator('main [role=button]').filter({ hasText: 'Update settings' });
+  await card.click();
+  const model = page.getByRole('combobox', { name: 'Model', exact: true });
+  const effort = page.getByRole('combobox', { name: 'Reasoning', exact: true });
+  await expect(model).toHaveValue('model-a');
+  await model.selectOption('model-b');
+  await expect(page.getByPlaceholder('Send follow-up prompt...')).toBeDisabled();
+  release();
+  await expect(effort).toHaveValue('medium');
+  await expect(effort.locator('option[value=low]')).toHaveCount(0);
+  await effort.selectOption('high');
+  await expect(effort).toHaveValue('high');
+  settings = { ...settings, mode: 'default' };
+  emit({ sessionId: 'live', settings });
+  await expect(page.getByTitle('Agent mode')).toHaveText('default');
+  await page.getByRole('button', { name: /All sessions/ }).click();
+  await card.click();
+  await expect(model).toHaveValue('model-b');
+  await expect(effort).toHaveValue('high');
+  expect(
+    await page.locator('main').evaluate((el) => el.scrollWidth - el.clientWidth)
+  ).toBeLessThanOrEqual(1);
+});

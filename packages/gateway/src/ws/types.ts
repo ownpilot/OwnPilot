@@ -216,6 +216,10 @@ export interface ServerEvents {
     sessionId: string;
     content: unknown;
   };
+  'coding-agent:acp:settings': {
+    sessionId: string;
+    settings: import('../services/coding-agent/sessions.js').AcpSettings;
+  };
   'coding-agent:acp:mode-change': {
     sessionId: string;
     mode: string;
@@ -245,6 +249,7 @@ export interface ServerEvents {
     [key: string]: unknown;
   };
   'coding-agent:acp:snapshot': {
+    settings?: import('../services/coding-agent/sessions.js').AcpSettings;
     messages?: Array<{ role: 'user' | 'assistant'; content: string; timestamp: string }>;
     output?: string;
     permission?: import('../acp/types.js').AcpPermissionRequestEvent & { requestId: string };

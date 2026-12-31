@@ -9,7 +9,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { useAcpSession } from '../hooks/useAcpSession';
 import { codingAgentsApi } from '../api';
 import { ignoreError } from '../utils/ignore-error';
-import type { CodingAgentSession } from '../api/endpoints/coding-agents';
+import type { CodingAgentSession, AcpSelection } from '../api/endpoints/coding-agents';
 import type { AcpPermissionRequest } from '../hooks/useAcpSession';
 import {
   Zap,
@@ -158,6 +158,22 @@ export function AcpPanel({ sessionId, session, onTerminate }: AcpPanelProps) {
     'messages'
   );
   const [promptText, setPromptText] = useState('');
+  const [changing, setChanging] = useState(false);
+  const [settingsError, setSettingsError] = useState('');
+  async function changeSetting(field: 'model' | 'effort', value: string) {
+    if (changing || sending || session.state !== 'completed' || session.acpClosed) return;
+    setChanging(true);
+    setSettingsError('');
+    try {
+      await acp.configure(field, value);
+    } catch (error) {
+      setSettingsError(
+        error instanceof Error ? error.message : 'Could not update the agent settings.'
+      );
+    } finally {
+      setChanging(false);
+    }
+  }
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState('');
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -193,7 +209,7 @@ export function AcpPanel({ sessionId, session, onTerminate }: AcpPanelProps) {
   }, []);
 
   const handleSendPrompt = useCallback(async () => {
-    if (!promptText.trim() || sending) return;
+    if (!promptText.trim() || sending || changing) return;
     setSending(true);
     setSendError('');
     try {
@@ -204,7 +220,7 @@ export function AcpPanel({ sessionId, session, onTerminate }: AcpPanelProps) {
     } finally {
       setSending(false);
     }
-  }, [sessionId, promptText, sending]);
+  }, [sessionId, promptText, sending, changing]);
 
   const handleCopy = useCallback(() => {
     const text = acp.messages
@@ -275,17 +291,49 @@ export function AcpPanel({ sessionId, session, onTerminate }: AcpPanelProps) {
             <Folder className="w-3 h-3 inline mr-1 opacity-50" />
             {truncatePath(session.cwd)}
           </span>
-          {session.model && (
-            <span className="truncate max-w-[70%]" title={session.model}>
-              {session.model}
-            </span>
-          )}
-          {acp.mode && (
-            <span className="shrink-0 px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400">
-              {acp.mode}
+          {acp.settings.mode && (
+            <span
+              className="truncate max-w-[50%] rounded bg-zinc-800 px-1.5 py-0.5 text-zinc-300"
+              title="Agent mode"
+            >
+              {acp.settings.mode}
             </span>
           )}
         </div>
+        <div className="flex flex-wrap gap-2">
+          {(['model', 'effort'] as const).map((field) => {
+            const selection = acp.settings[field];
+            const current =
+              selection?.currentValue ?? (field === 'model' ? session.model : undefined);
+            if (!current) return null;
+            const label = field === 'model' ? 'Model' : 'Reasoning';
+            if (!selection?.choices.length || session.acpClosed || isActive)
+              return (
+                <span key={field} title={current} className="truncate text-xs text-zinc-300">
+                  {label} · {current}
+                </span>
+              );
+            return (
+              <LiveSetting
+                key={field}
+                label={label}
+                selection={selection}
+                disabled={changing || sending}
+                onChange={(value) => void changeSetting(field, value)}
+              />
+            );
+          })}
+        </div>
+        {changing && (
+          <p role="status" className="text-xs text-zinc-300">
+            Updating session settings…
+          </p>
+        )}
+        {settingsError && (
+          <p role="alert" className="text-xs text-red-300">
+            {settingsError}
+          </p>
+        )}
       </div>
 
       {/* ---- Activity indicator ---- */}
@@ -366,7 +414,7 @@ export function AcpPanel({ sessionId, session, onTerminate }: AcpPanelProps) {
         <div className="flex items-center gap-1.5 px-3 py-2 border-t border-zinc-700/50 bg-zinc-800/60 shrink-0">
           <input
             type="text"
-            disabled={isActive || sending}
+            disabled={isActive || sending || changing}
             value={promptText}
             onChange={(e) => setPromptText(e.target.value)}
             onKeyDown={(e) => {
@@ -380,7 +428,7 @@ export function AcpPanel({ sessionId, session, onTerminate }: AcpPanelProps) {
           />
           <button
             onClick={handleSendPrompt}
-            disabled={isActive || !promptText.trim() || sending}
+            disabled={isActive || !promptText.trim() || sending || changing}
             className="p-1.5 rounded text-zinc-400 hover:text-zinc-200 hover:bg-zinc-700 transition-colors disabled:opacity-40"
             title="Send prompt"
           >
@@ -829,5 +877,40 @@ function PermissionBanner({
         </div>
       </div>
     </div>
+  );
+}
+
+function LiveSetting({
+  label,
+  selection,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  selection: AcpSelection;
+  disabled: boolean;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <label className="flex min-w-0 max-w-full items-center gap-1.5 text-xs text-zinc-400">
+      {label}
+      <select
+        value={selection.currentValue}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.value)}
+        title={selection.currentValue}
+        className="min-w-0 max-w-xs truncate rounded border border-zinc-700 bg-zinc-800 px-2 py-1 text-zinc-100 disabled:opacity-60"
+      >
+        {!selection.choices.some((item) => item.value === selection.currentValue) && (
+          <option value={selection.currentValue}>{selection.currentValue}</option>
+        )}
+        {selection.choices.map((item) => (
+          <option key={item.value} value={item.value}>
+            {item.group ? item.group + ' / ' : ''}
+            {item.name}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }

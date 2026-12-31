@@ -862,6 +862,11 @@ describe('codingAgentsApi', () => {
 
       await codingAgentsApi.getAcpData('sess-1');
       expect(mockGet).toHaveBeenLastCalledWith('/coding-agents/sessions/sess-1/acp');
+      await codingAgentsApi.configureAcpSession('sess-1', 'model', 'p/m');
+      expect(mockPost).toHaveBeenLastCalledWith('/coding-agents/sessions/sess-1/acp/settings', {
+        field: 'model',
+        value: 'p/m',
+      });
       await codingAgentsApi.promptAcpSession('sess-1', 'continue');
       expect(mockPost).toHaveBeenLastCalledWith('/coding-agents/sessions/sess-1/acp/prompt', {
         prompt: 'continue',

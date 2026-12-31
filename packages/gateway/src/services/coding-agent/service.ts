@@ -609,6 +609,15 @@ class CodingAgentService implements ICodingAgentService {
   // ACP Session Methods
   // ===========================================================================
 
+  async configureAcpSession(
+    sessionId: string,
+    userId: string,
+    field: 'model' | 'effort',
+    value: string
+  ) {
+    return this.getSessionManager()?.configureAcpSession(sessionId, userId, field, value);
+  }
+
   respondToAcpPermission(sessionId: string, userId: string, requestId: string, optionId: string) {
     return (
       this.getSessionManager()?.respondToAcpPermission(sessionId, userId, requestId, optionId) ??

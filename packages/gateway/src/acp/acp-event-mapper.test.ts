@@ -208,6 +208,14 @@ describe('acp-event-mapper', () => {
   // mapSessionUpdate — mode change
   // ===========================================================================
   describe('mapSessionUpdate — current_mode_update', () => {
+    it('reads the ACP v1 mode ID', () => {
+      const [event] = mapSessionUpdate(
+        { sessionUpdate: 'current_mode_update', currentModeId: 'plan' },
+        SESSION_ID,
+        ACP_SESSION_ID
+      );
+      expect(event?.payload.mode).toBe('plan');
+    });
     it('maps mode change', () => {
       const update = {
         sessionUpdate: 'current_mode_update',

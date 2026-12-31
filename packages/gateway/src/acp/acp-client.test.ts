@@ -55,6 +55,7 @@ const mockAgent = {
   authenticate: vi.fn().mockResolvedValue({}),
 };
 
+const notification = vi.fn().mockReturnThis();
 const mockConnection = {
   closed: new Promise(() => {}), // Never resolves
   close: vi.fn(async () => {}),
@@ -73,7 +74,7 @@ vi.mock('@agentclientprotocol/sdk', () => ({
     };
     return {
       onRequest: vi.fn().mockReturnThis(),
-      onNotification: vi.fn().mockReturnThis(),
+      onNotification: notification,
       connect: vi.fn(() => ({
         ...mockConnection,
         agent: {
@@ -282,6 +283,42 @@ describe('AcpClient', () => {
         [{ sessionId: 's', configId: 'engine', value: 'p/new' }],
         [{ sessionId: 's', configId: 'effort', value: 'high' }],
       ]);
+    });
+
+    it('uses the latest agent configuration and ignores other sessions', async () => {
+      await client.createSession();
+      const update = notification.mock.calls.find((args) => args[0] === 'session/update')![1];
+      const notify = (sessionId: string, value: string) =>
+        update({
+          params: {
+            sessionId,
+            update: {
+              sessionUpdate: 'config_option_update',
+              configOptions: [
+                {
+                  id: 'engine',
+                  category: 'model',
+                  type: 'select',
+                  currentValue: value,
+                  options: [],
+                },
+                { id: 'mode', category: 'mode', type: 'select', currentValue: 'plan', options: [] },
+              ],
+            },
+          },
+        });
+      await notify('acp-ses-1', 'new');
+      expect(client.getSelection('model')?.currentValue).toBe('new');
+      expect(client.currentSession?.currentMode).toBe('plan');
+      await update({
+        params: {
+          sessionId: 'acp-ses-1',
+          update: { sessionUpdate: 'current_mode_update', currentModeId: 'default' },
+        },
+      });
+      await notify('other', 'ignored');
+      expect(client.getSelection('model')?.currentValue).toBe('new');
+      expect(client.currentSession?.currentMode).toBe('default');
     });
 
     it('stores session with available modes', async () => {

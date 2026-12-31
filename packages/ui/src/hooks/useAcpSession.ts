@@ -8,7 +8,13 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { useGateway } from './useWebSocket';
-import type { AcpToolCall, AcpPlan, AcpToolCallContent } from '../api/endpoints/coding-agents';
+import { codingAgentsApi } from '../api';
+import type {
+  AcpSettings,
+  AcpToolCall,
+  AcpPlan,
+  AcpToolCallContent,
+} from '../api/endpoints/coding-agents';
 
 // =============================================================================
 // Types
@@ -50,8 +56,8 @@ interface AcpSessionState {
   thoughts: AcpThought[];
   /** Current pending permission request (if any) */
   pendingPermission: AcpPermissionRequest | null;
-  /** Agent's current mode */
-  mode: string | null;
+  settings: AcpSettings;
+  configure: (field: 'model' | 'effort', value: string) => Promise<void>;
   /** Stop reason from last completed turn */
   stopReason: string | null;
 }
@@ -68,7 +74,15 @@ export function useAcpSession(sessionId: string | null): AcpSessionState {
   const [messages, setMessages] = useState<AcpMessage[]>([]);
   const [thoughts, setThoughts] = useState<AcpThought[]>([]);
   const [pendingPermission, setPendingPermission] = useState<AcpPermissionRequest | null>(null);
-  const [mode, setMode] = useState<string | null>(null);
+  const [settings, setSettings] = useState<AcpSettings>({});
+  const revision = useRef(0);
+  const configure = async (field: 'model' | 'effort', value: string) => {
+    if (!sessionId) return;
+    const before = revision.current;
+    const updated = await codingAgentsApi.configureAcpSession(sessionId, field, value);
+    // A newer agent notification takes precedence over a delayed HTTP response.
+    if (revision.current === before) setSettings(updated);
+  };
   const [stopReason, setStopReason] = useState<string | null>(null);
   const [isAcp, setIsAcp] = useState(false);
 
@@ -90,9 +104,12 @@ export function useAcpSession(sessionId: string | null): AcpSessionState {
         permission?: AcpPermissionRequest;
         output?: string;
         messages?: AcpMessage[];
+        settings?: AcpSettings;
       }>('coding-agent:acp:snapshot', (data) => {
         if (data.sessionId !== sessionId) return;
         setIsAcp(data.acpEnabled);
+        revision.current++;
+        setSettings(data.settings ?? {});
         setPendingPermission(data.permission ?? null);
         if (data.messages) setMessages(data.messages);
         else if (data.output)
@@ -226,11 +243,22 @@ export function useAcpSession(sessionId: string | null): AcpSessionState {
       )
     );
 
+    unsubs.push(
+      subscribe<{ sessionId: string; settings: AcpSettings }>(
+        'coding-agent:acp:settings',
+        (data) => {
+          if (data.sessionId !== sessionId) return;
+          revision.current++;
+          setSettings(data.settings);
+        }
+      )
+    );
+
     // Mode change
     unsubs.push(
       subscribe<{ sessionId: string; mode: string }>('coding-agent:acp:mode-change', (data) => {
         if (data.sessionId !== sessionId) return;
-        setMode(data.mode);
+        setSettings((prev) => ({ ...prev, mode: data.mode }));
       })
     );
 
@@ -259,7 +287,8 @@ export function useAcpSession(sessionId: string | null): AcpSessionState {
     setMessages([]);
     setThoughts([]);
     setPendingPermission(null);
-    setMode(null);
+    revision.current++;
+    setSettings({});
     setStopReason(null);
     setIsAcp(false);
     toolCallsRef.current.clear();
@@ -272,7 +301,8 @@ export function useAcpSession(sessionId: string | null): AcpSessionState {
     messages,
     thoughts,
     pendingPermission,
-    mode,
+    settings,
+    configure,
     stopReason,
   };
 }

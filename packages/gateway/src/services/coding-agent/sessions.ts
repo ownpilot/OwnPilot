@@ -40,7 +40,16 @@ const OUTPUT_BUFFER_MAX = 102_400; // 100 KB ring buffer for reconnection
 // TYPES
 // =============================================================================
 
+type Selection = ReturnType<import('../../acp/acp-client.js').AcpClient['getSelection']>;
+export interface AcpSettings {
+  model?: Selection;
+  effort?: Selection;
+  mode?: string;
+}
 interface ManagedSession {
+  settings?: AcpSettings;
+  configuring?: boolean;
+  lastActivity?: number;
   acpTimeout?: number;
   saveFollowUps?: boolean;
   pendingSave?: Promise<void>;
@@ -386,7 +395,14 @@ export class CodingAgentSessionManager {
                 );
               },
         onUpdate: (eventType: string, payload: Record<string, unknown>) => {
-          if (session.acpClosed || this.isTerminalState(session.state)) return;
+          if (session.acpClosed) return;
+          if (
+            eventType === 'coding-agent:acp:config-update' ||
+            eventType === 'coding-agent:acp:mode-change'
+          ) {
+            this.syncAcpSettings(managed);
+          }
+          if (this.isTerminalState(session.state)) return;
           // Permission requests are published only after assigning a one-use ID.
           if (eventType === 'coding-agent:acp:permission-request') return;
           if (eventType === 'coding-agent:acp:message') {
@@ -456,7 +472,7 @@ export class CodingAgentSessionManager {
                 ? input.model
                 : undefined;
             if (model || input.acpEffort) await acpClient.configure(model, input.acpEffort);
-            session.model = acpClient.getSelection('model')?.currentValue ?? input.model;
+            this.syncAcpSettings(managed);
           })(),
           new Promise<never>((_, reject) => {
             managed.abortAcp = reject;
@@ -546,6 +562,61 @@ export class CodingAgentSessionManager {
       });
   }
 
+  private syncAcpSettings(managed: ManagedSession) {
+    const client = managed.acpClient;
+    if (!client) return;
+    const settings = {
+      model: client.getSelection('model'),
+      effort: client.getSelection('thought_level'),
+      mode: client.currentSession?.currentMode,
+    };
+    managed.settings = settings;
+    if (settings.model) managed.session.model = settings.model.currentValue;
+    this.sendToSubscribers(managed, 'coding-agent:acp:settings', {
+      sessionId: managed.session.id,
+      settings,
+    });
+    return settings;
+  }
+
+  /** Only model and reasoning choices are editable, one at a time between turns. */
+  async configureAcpSession(
+    sessionId: string,
+    userId: string,
+    field: 'model' | 'effort',
+    value: string
+  ) {
+    const managed = this.sessions.get(sessionId);
+    if (!managed || managed.session.userId !== userId || !managed.acpClient) return undefined;
+    if (managed.session.state !== 'completed' || managed.configuring)
+      throw new Error('ACP session busy');
+    const client = managed.acpClient;
+    managed.configuring = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        client.configure(
+          field === 'model' ? value : undefined,
+          field === 'effort' ? value : undefined
+        ),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            // The agent might still apply the change. Never resume with uncertain settings.
+            this.closeAcp(managed);
+            this.publishAcpState(managed);
+            reject(new Error('ACP settings timed out'));
+          }, 30000);
+        }),
+      ]);
+      if (managed.acpClient !== client) return undefined;
+      managed.lastActivity = Date.now();
+      return this.syncAcpSettings(managed);
+    } finally {
+      clearTimeout(timer);
+      managed.configuring = false;
+    }
+  }
+
   /**
    * Send a prompt to an existing ACP session.
    * Returns the prompt result when the turn completes.
@@ -563,7 +634,7 @@ export class CodingAgentSessionManager {
       throw new Error(`Session ${sessionId} is not an ACP session`);
     }
 
-    if (managed.session.state !== 'completed')
+    if (managed.session.state !== 'completed' || managed.configuring)
       throw new Error('ACP session is not ready for a follow-up');
     if (
       this.countActiveSessions(this.userSessions.get(userId) ?? new Set()) >= MAX_SESSIONS_PER_USER
@@ -903,6 +974,7 @@ export class CodingAgentSessionManager {
           plan: managed.acpPlan,
           output: managed.outputBuffer,
           messages: managed.messages,
+          settings: managed.settings,
           permission: managed.approval?.request,
           acpEnabled: true,
         } as never
@@ -1118,7 +1190,10 @@ export class CodingAgentSessionManager {
           session.state === 'terminated')
       ) {
         const completedAt = new Date(session.completedAt).getTime();
-        if (now - completedAt > 300_000) {
+        if (
+          !managed.configuring &&
+          now - Math.max(completedAt, managed.lastActivity ?? 0) > 300_000
+        ) {
           if (managed.acpClient) {
             this.closeAcp(managed);
             this.publishAcpState(managed);

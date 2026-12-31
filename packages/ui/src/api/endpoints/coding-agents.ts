@@ -26,6 +26,11 @@ export interface AcpSelection {
   currentValue: string;
   choices: Array<{ name: string; value: string; group?: string }>;
 }
+export interface AcpSettings {
+  model?: AcpSelection;
+  effort?: AcpSelection;
+  mode?: string;
+}
 export interface CodingAgentTestResult {
   acp?: {
     protocolVersion?: number;
@@ -274,6 +279,11 @@ export const codingAgentsApi = {
   // --- ACP (Agent Client Protocol) ---
 
   /** Get ACP-specific data for a session (tool calls, plan) */
+  configureAcpSession: (sessionId: string, field: 'model' | 'effort', value: string) =>
+    apiClient.post<AcpSettings>(
+      `/coding-agents/sessions/${encodeURIComponent(sessionId)}/acp/settings`,
+      { field, value }
+    ),
   getAcpData: (sessionId: string) =>
     apiClient.get<AcpData>(`/coding-agents/sessions/${sessionId}/acp`),
 

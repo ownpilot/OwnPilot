@@ -286,6 +286,7 @@ The codes are in `ERROR_CODES` (`packages/gateway/src/routes/helpers.ts`). `POST
 - `POST /api/v1/coding-agents/sessions/:id/acp/cancel`
 - `POST /api/v1/coding-agents/sessions/:id/acp/permission`
 - `POST /api/v1/coding-agents/sessions/:id/acp/prompt`
+- `POST /api/v1/coding-agents/sessions/:id/acp/settings`
 - `POST /api/v1/coding-agents/sessions/:id/input`
 - `GET /api/v1/coding-agents/sessions/:id/output`
 - `POST /api/v1/coding-agents/sessions/:id/resize`
