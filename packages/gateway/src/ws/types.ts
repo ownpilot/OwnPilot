@@ -206,6 +206,8 @@ export interface ServerEvents {
     };
   };
   'coding-agent:acp:message': {
+    startsMessage?: boolean;
+    messageId?: string;
     sessionId: string;
     content: unknown;
     role: 'assistant' | 'user';

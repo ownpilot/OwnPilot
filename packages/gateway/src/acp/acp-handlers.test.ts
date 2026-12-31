@@ -109,6 +109,60 @@ describe('acp-handlers', () => {
       expect(textOutputs).toEqual(['Hello world']);
     });
 
+    it('separates assistant messages by ID while joining chunks of one message across tools', async () => {
+      const text = async (value: string, messageId?: string) =>
+        handler.sessionUpdate({
+          sessionId: 'acp-1',
+          update: {
+            sessionUpdate: 'agent_message_chunk',
+            messageId,
+            content: { type: 'text', text: value },
+          },
+        });
+      const tool = async () =>
+        handler.sessionUpdate({
+          sessionId: 'acp-1',
+          update: { sessionUpdate: 'tool_call', toolCallId: 'read', title: 'Read file' },
+        });
+      await text('Reading', 'progress');
+      await tool();
+      await text(' now', 'progress');
+      await text('Answer', 'final');
+      await text('!', 'final');
+      expect(
+        events
+          .filter((e) => e.type === 'coding-agent:acp:message')
+          .map((e) => !!e.payload.startsMessage)
+      ).toEqual([false, false, true, false]);
+      expect(textOutputs.join('')).toBe('Reading now\n\nAnswer!');
+    });
+
+    it('keeps progress separate from the reply for agents without message IDs', async () => {
+      for (const text of ['Reading', 'Answer']) {
+        if (text === 'Answer')
+          await handler.sessionUpdate({
+            sessionId: 'acp-1',
+            update: { sessionUpdate: 'tool_call', toolCallId: 'read', title: 'Read file' },
+          });
+        await handler.sessionUpdate({
+          sessionId: 'acp-1',
+          update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } },
+        });
+      }
+      expect(events.at(-1)?.payload.startsMessage).toBe(true);
+      expect(textOutputs.join('')).toBe('Reading\n\nAnswer');
+      handler.beginTurn();
+      await handler.sessionUpdate({
+        sessionId: 'acp-1',
+        update: {
+          sessionUpdate: 'agent_message_chunk',
+          messageId: 'other',
+          content: { type: 'text', text: 'Next' },
+        },
+      });
+      expect(textOutputs.at(-1)).toBe('Next');
+    });
+
     it('keeps echoed prompts out of assistant output', async () => {
       await handler.sessionUpdate({
         sessionId: 'acp-1',

@@ -42,11 +42,20 @@ test('ACP keeps turns distinct while streaming and after returning from the phon
     const { prompt } = route.request().postDataJSON();
     messages.push(
       { role: 'user', content: prompt, timestamp: session.startedAt },
+      { role: 'assistant', content: 'Checking files', timestamp: session.startedAt },
       { role: 'assistant', content: 'Second reply', timestamp: session.startedAt }
     );
     emit('coding-agent:acp:message', { role: 'user', content: prompt });
+    emit('coding-agent:acp:message', {
+      role: 'assistant',
+      content: { type: 'text', text: 'Checking files' },
+    });
     for (const text of ['Second', ' reply'])
-      emit('coding-agent:acp:message', { role: 'assistant', content: { type: 'text', text } });
+      emit('coding-agent:acp:message', {
+        role: 'assistant',
+        startsMessage: text === 'Second',
+        content: { type: 'text', text },
+      });
     return route.fulfill({
       json: { success: true, data: { stopReason: 'end_turn', output: 'Second reply' } },
     });
@@ -62,10 +71,12 @@ test('ACP keeps turns distinct while streaming and after returning from the phon
   await input.press('Enter');
   const second = page.getByText('Second reply', { exact: true });
   await expect(second).toBeVisible();
+  await expect(page.getByText('Checking files', { exact: true })).toBeVisible();
   await expect(reply).toBeVisible();
   await page.getByRole('button', { name: /All sessions/ }).click();
   await card.click();
   await expect(second).toBeVisible();
+  await expect(page.getByText('Checking files', { exact: true })).toBeVisible();
   await expect(reply).toBeVisible();
   await expect(page.getByText('Second question', { exact: true })).toHaveCount(1);
   emit('coding-agent:session:state', { state: 'completed', acpClosed: true });

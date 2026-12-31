@@ -706,6 +706,26 @@ describe('CodingAgentSessionManager', () => {
       }
     );
 
+    it('replays progress and final answers separately without splitting text chunks', async () => {
+      acpHooks.promptResult = new Promise(() => {});
+      const { id } = await manager.createAcpSession(defaultInput(), USER_A, {}, 'codex', []);
+      for (const text of ['Checking', 'Result', '!'])
+        acpHooks.options!.onUpdate!('coding-agent:acp:message', {
+          role: 'assistant',
+          content: { type: 'text', text },
+          startsMessage: text === 'Result',
+        });
+      manager.subscribe(id, 'viewer', USER_A);
+      const replay = mockWsSend.mock.calls.find(
+        (call) => call[1] === 'coding-agent:acp:snapshot'
+      )![2];
+      expect(replay.messages.map((m: { content: string }) => m.content)).toEqual([
+        'Fix the bug',
+        'Checking',
+        'Result!',
+      ]);
+    });
+
     it('replays prompts and streamed answers as separate turns after reconnecting', async () => {
       const session = await manager.createAcpSession(
         { ...defaultInput(), prompt: 'first' },

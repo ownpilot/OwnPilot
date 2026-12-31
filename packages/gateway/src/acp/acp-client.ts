@@ -290,6 +290,7 @@ export class AcpClient {
     this.toolCalls.clear();
     this.currentPlan = null;
     this.textOutput = '';
+    this.clientHandler?.beginTurn();
 
     // Build prompt content blocks
     const promptBlocks: import('@agentclientprotocol/sdk').ContentBlock[] = [

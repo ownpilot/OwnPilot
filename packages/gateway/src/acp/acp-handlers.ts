@@ -211,6 +211,7 @@ export function createAcpClientHandler(options: AcpClientHandlerOptions) {
     onTextOutput,
   } = options;
   const terminalManager = new TerminalManager();
+  let previousText: { messageId?: string; toolSinceText: boolean } | undefined;
 
   function validatePath(filePath: string): string {
     if (!isAbsolute(filePath)) filePath = resolve(cwd, filePath);
@@ -244,22 +245,39 @@ export function createAcpClientHandler(options: AcpClientHandlerOptions) {
   }
 
   return {
+    beginTurn() {
+      previousText = undefined;
+    },
+
     // session/update
     async sessionUpdate(params: SessionNotification): Promise<void> {
       const events = mapSessionNotification(params, ownerSessionId);
       for (const event of events) {
-        onEvent?.(event);
+        if (previousText && event.type === 'coding-agent:acp:tool-call')
+          previousText.toolSinceText = true;
         if (event.type === 'coding-agent:acp:message') {
-          const payload = event.payload as Record<string, unknown>;
+          const payload = event.payload;
           const content = payload.content as Record<string, unknown>;
           if (
             payload.role === 'assistant' &&
             content?.type === 'text' &&
             typeof content.text === 'string'
           ) {
-            onTextOutput?.(content.text);
+            if (!content.text) continue;
+            const messageId = typeof payload.messageId === 'string' ? payload.messageId : undefined;
+            // A stable ID takes precedence. Some agents omit IDs and emit
+            // progress text before a tool call, then a separate answer.
+            const startsMessage =
+              previousText &&
+              (messageId !== undefined && previousText.messageId !== undefined
+                ? messageId !== previousText.messageId
+                : previousText.toolSinceText);
+            if (startsMessage) payload.startsMessage = true;
+            previousText = { messageId, toolSinceText: false };
+            onTextOutput?.((startsMessage ? '\n\n' : '') + content.text);
           }
         }
+        onEvent?.(event);
       }
     },
 

@@ -399,7 +399,12 @@ export class CodingAgentSessionManager {
               'text' in content &&
               typeof content.text === 'string'
             )
-              this.recordMessage(managed, 'assistant', content.text);
+              this.recordMessage(
+                managed,
+                'assistant',
+                content.text,
+                payload.startsMessage === true
+              );
           }
           // Forward all ACP events to WS subscribers in real-time
           this.sendToSubscribers(managed, eventType, { sessionId, ...payload });
@@ -507,11 +512,16 @@ export class CodingAgentSessionManager {
     }
   }
 
-  private recordMessage(managed: ManagedSession, role: 'user' | 'assistant', content: string) {
+  private recordMessage(
+    managed: ManagedSession,
+    role: 'user' | 'assistant',
+    content: string,
+    startsMessage = false
+  ) {
     const messages = (managed.messages ??= []);
     const last = messages.at(-1);
     const timestamp = new Date().toISOString();
-    if (role === 'assistant' && last?.role === role) last.content += content;
+    if (!startsMessage && role === 'assistant' && last?.role === role) last.content += content;
     else messages.push({ role, content, timestamp });
     let size = (managed.messageLength ?? 0) + content.length;
     while (messages.length > 1 && (size > OUTPUT_BUFFER_MAX || messages.length > 200)) {

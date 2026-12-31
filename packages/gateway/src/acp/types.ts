@@ -154,6 +154,8 @@ export interface AcpPlanEvent extends AcpEventBase {
 
 /** Agent message chunk (streamed text) */
 export interface AcpMessageEvent extends AcpEventBase {
+  messageId?: string;
+  startsMessage?: boolean;
   content: ContentBlock;
   role: 'assistant' | 'user';
 }

@@ -91,6 +91,7 @@ vi.mock('@agentclientprotocol/sdk', () => ({
 vi.mock('./acp-handlers.js', () => ({
   createAcpClientHandler: vi.fn(() => ({
     sessionUpdate: vi.fn(),
+    beginTurn: vi.fn(),
     requestPermission: vi.fn(),
     readTextFile: vi.fn(),
     writeTextFile: vi.fn(),

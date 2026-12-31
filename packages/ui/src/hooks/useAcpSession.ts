@@ -158,28 +158,31 @@ export function useAcpSession(sessionId: string | null): AcpSessionState {
 
     // Agent message
     unsubs.push(
-      subscribe<{ sessionId: string; content: unknown; role: 'assistant' | 'user' }>(
-        'coding-agent:acp:message',
-        (data) => {
-          if (data.sessionId !== sessionId) return;
-          if (data.role === 'user') setStopReason(null);
-          const content =
-            data.content && typeof data.content === 'object' && 'text' in data.content
-              ? data.content.text
-              : data.content;
-          setMessages((prev) => {
-            const last = prev.at(-1);
-            if (
-              data.role === 'assistant' &&
-              last?.role === data.role &&
-              typeof content === 'string' &&
-              typeof last.content === 'string'
-            )
-              return [...prev.slice(0, -1), { ...last, content: last.content + content }];
-            return [...prev, { content, role: data.role, timestamp: new Date().toISOString() }];
-          });
-        }
-      )
+      subscribe<{
+        sessionId: string;
+        content: unknown;
+        role: 'assistant' | 'user';
+        startsMessage?: boolean;
+      }>('coding-agent:acp:message', (data) => {
+        if (data.sessionId !== sessionId) return;
+        if (data.role === 'user') setStopReason(null);
+        const content =
+          data.content && typeof data.content === 'object' && 'text' in data.content
+            ? data.content.text
+            : data.content;
+        setMessages((prev) => {
+          const last = prev.at(-1);
+          if (
+            !data.startsMessage &&
+            data.role === 'assistant' &&
+            last?.role === data.role &&
+            typeof content === 'string' &&
+            typeof last.content === 'string'
+          )
+            return [...prev.slice(0, -1), { ...last, content: last.content + content }];
+          return [...prev, { content, role: data.role, timestamp: new Date().toISOString() }];
+        });
+      })
     );
 
     // Agent thought

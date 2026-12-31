@@ -202,6 +202,7 @@ function mapMessage(
   const event: AcpMessageEvent = {
     ...base,
     content: update.content,
+    ...(update.messageId != null && { messageId: update.messageId }),
     role,
   };
   return toMappedEvent<AcpMessageEvent>('coding-agent:acp:message', event);
