@@ -531,7 +531,7 @@ class CodingAgentService implements ICodingAgentService {
       });
 
       // Build MCP server config to inject OwnPilot's tools into the agent
-      const mcpServers = provider === 'wrongstack' ? [] : this.buildOwnPilotMcpConfig();
+      const mcpServers = provider === 'wrongstack' ? [] : await this.buildOwnPilotMcpConfig();
 
       return mgr.createAcpSession({ ...input, cwd }, userId, env, acpBinary, acpArgs, mcpServers);
     }
@@ -641,22 +641,20 @@ class CodingAgentService implements ICodingAgentService {
 
   /**
    * Build MCP server config so the ACP agent can call OwnPilot's tools.
-   * Uses the existing streamable HTTP MCP endpoint with auth headers.
+   * The agent gets a token that is good for this endpoint only. With an API key it
+   * could use the whole API, and answer its own permission requests.
    */
-  private buildOwnPilotMcpConfig(): AcpMcpServerConfig[] {
+  private async buildOwnPilotMcpConfig(): Promise<AcpMcpServerConfig[]> {
     const baseUrl = process.env.OWNPILOT_URL ?? 'http://localhost:8080';
-    const apiKey = process.env.API_KEYS?.split(',').filter(Boolean)[0];
-    const headers: Record<string, string> = {};
-    if (apiKey) {
-      headers['Authorization'] = `Bearer ${apiKey}`;
-    }
+    const { createMcpSession } = await import('../ui-session.js');
+    const { token } = await createMcpSession();
 
     return [
       {
         name: 'ownpilot',
         transport: 'http',
         url: `${baseUrl}/api/v1/mcp/serve`,
-        ...(Object.keys(headers).length > 0 && { headers }),
+        headers: { 'X-Session-Token': token },
       },
     ];
   }

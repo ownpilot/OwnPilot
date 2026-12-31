@@ -115,6 +115,7 @@ vi.mock('../services/log.js', () => ({
 
 import { spawn } from 'node:child_process';
 import { AcpClient } from './acp-client.js';
+import { getDataPath } from '../paths/index.js';
 import type { AcpClientOptions } from './types.js';
 
 const defaultOptions: AcpClientOptions = {
@@ -163,6 +164,17 @@ describe('AcpClient', () => {
         windowsHide: true,
         stdio: ['pipe', 'pipe', 'pipe'],
       });
+    });
+
+    it('starts npx outside the project, which could bring its own packages', async () => {
+      client = new AcpClient({ ...defaultOptions, binary: 'npx', args: ['--yes', 'adapter'] });
+      await client.connect();
+      const { cwd } = vi.mocked(spawn).mock.calls[0]![2] as { cwd: string };
+      expect(cwd).toBe(getDataPath('cache'));
+      await client.createSession();
+      expect(mockAgent.newSession).toHaveBeenCalledWith(
+        expect.objectContaining({ cwd: '/home/user/project' })
+      );
     });
 
     it('transitions to ready state after initialization', async () => {

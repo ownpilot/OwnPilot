@@ -13,7 +13,7 @@
  */
 
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { findBinary } from '../utils/find-binary.js';
 import { Readable, Writable } from 'node:stream';
@@ -36,6 +36,7 @@ import type {
   AcpToolCall,
   AcpPlan,
 } from './types.js';
+import { getDataPath } from '../paths/index.js';
 import { getLog } from '../services/log.js';
 
 const log = getLog('AcpClient');
@@ -127,6 +128,13 @@ export class AcpClient {
     // registered arguments never need shell parsing.
     let command = binary;
     let argv = args;
+    let processCwd = cwd;
+    if (binary === 'npx') {
+      // npx prefers the packages and the .npmrc of the folder it starts in, and the project may
+      // be somebody else's. The agent gets the project with `session/new`.
+      processCwd = getDataPath('cache');
+      mkdirSync(processCwd, { recursive: true });
+    }
     if (process.platform === 'win32' && binary === 'npx') {
       const shim = findBinary(binary);
       if (shim?.toLowerCase().endsWith('.cmd')) {
@@ -138,7 +146,7 @@ export class AcpClient {
     }
     this.process = spawn(command, argv, {
       windowsHide: true,
-      cwd,
+      cwd: processCwd,
       env,
       stdio: ['pipe', 'pipe', 'pipe'],
     });

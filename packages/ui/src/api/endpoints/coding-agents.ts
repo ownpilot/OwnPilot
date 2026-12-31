@@ -181,7 +181,7 @@ export const codingAgentsApi = {
       default_args: args,
       category: 'acp-stdio',
     }),
-  removeAcp: (id: string) => apiClient.delete('/cli-providers/' + encodeURIComponent(id)),
+  removeAcp: (id: string) => apiClient.delete(`/cli-providers/${encodeURIComponent(id)}`),
   status: () => apiClient.get<CodingAgentStatus[]>('/coding-agents/status'),
 
   /** Quick connectivity test for a single provider */

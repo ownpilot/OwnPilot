@@ -627,6 +627,19 @@ describe('CodingAgentService', () => {
       expect(sessionCreate).not.toHaveBeenCalled();
     });
 
+    it('gives an agent a token for the MCP endpoint, never the API key', async () => {
+      vi.stubEnv('API_KEYS', 'the-api-key');
+      vi.doMock('../ui-session.js', () => ({
+        createMcpSession: async () => ({ token: 'mcp-only', expiresAt: new Date() }),
+      }));
+      const svc = new Svc() as unknown as { buildOwnPilotMcpConfig(): Promise<unknown> };
+      const config = await svc.buildOwnPilotMcpConfig();
+      vi.doUnmock('../ui-session.js');
+      vi.unstubAllEnvs();
+      expect(config).toMatchObject([{ headers: { 'X-Session-Token': 'mcp-only' } }]);
+      expect(JSON.stringify(config)).not.toContain('the-api-key');
+    });
+
     it('refuses a deactivated provider (hidden from getStatus) and spawns nothing', async () => {
       getByName.mockResolvedValue(rec({ isActive: false }));
       const svc = new Svc();
