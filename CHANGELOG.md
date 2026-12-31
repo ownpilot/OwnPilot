@@ -27,6 +27,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- The token that a coding agent gets for the tools of OwnPilot ends with its session; before, it stayed valid for 30 days.
+
+### Fixed
+
+- The API Keys page lists each model of a local provider once.
+- Without a provider, the API Keys page no longer speaks of a demo mode, which does not exist any more.
+
+### Removed
+
+- The rest of the SQLite support: at startup, the gateway no longer copies a `data/` folder with a `gateway.db` from its working directory, and `GET /settings/data-info` no longer has `database` and `migration`.
+
 ## [0.10.2] - 2026-12-31
 
 ### Added

@@ -80,19 +80,10 @@ vi.mock('@ownpilot/core/workspace', async (importOriginal) => {
 vi.mock('../paths/index.js', () => ({
   getDataDirectoryInfo: vi.fn(() => ({
     root: '/data',
-    database: '/data/db',
     workspace: '/data/workspace',
     credentials: '/data/credentials',
     platform: 'linux',
     isDefaultLocation: true,
-  })),
-}));
-
-vi.mock('../paths/migration.js', () => ({
-  getMigrationStatus: vi.fn(() => ({
-    needsMigration: false,
-    legacyPath: null,
-    legacyFiles: [],
   })),
 }));
 
@@ -193,7 +184,6 @@ describe('Settings Routes', () => {
       const json = await res.json();
       expect(json.success).toBe(true);
       expect(json.data.dataDirectory).toBe('/data');
-      expect(json.data.migration.needsMigration).toBe(false);
     });
   });
 

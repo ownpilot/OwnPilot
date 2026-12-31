@@ -62,7 +62,6 @@ import { seedConfigServices } from './db/seeds/config-services-seed.js';
 import { copyHeartbeats } from './db/seeds/copy-heartbeats.js';
 import { copyPlans } from './db/seeds/copy-plans.js';
 import { getDataDirectoryInfo, initializeDataDirectories } from './paths/index.js';
-import { autoMigrateIfNeeded } from './paths/migration.js';
 import { getDefaultPluginRegistry, initializePlugins } from './plugins/index.js';
 import { loadApiKeysToEnvironment } from './services/app-settings.js';
 import { getArtifactService } from './services/artifact/service.js';
@@ -162,7 +161,6 @@ export async function startGateway(overrides: Partial<GatewayConfig> = {}): Prom
   initializeDataDirectories();
   log.info(`Data directory: ${getDataDirectoryInfo().root}`);
   logActiveEscapeHatches();
-  autoMigrateIfNeeded();
 
   await connectDatabase(log);
   await initializeSettingsRepo();

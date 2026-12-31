@@ -661,11 +661,25 @@ describe('CodingAgentService', () => {
 
     it('gives an agent a token for the MCP endpoint, never the API key', async () => {
       vi.stubEnv('API_KEYS', 'the-api-key');
+      const invalidateSession = vi.fn().mockResolvedValue(undefined);
       vi.doMock('../ui-session.js', () => ({
         createMcpSession: async () => ({ token: 'mcp-only', expiresAt: new Date() }),
+        invalidateSession,
       }));
-      const svc = new Svc() as unknown as { buildOwnPilotMcpConfig(): Promise<unknown> };
-      const config = await svc.buildOwnPilotMcpConfig();
+      createAcpSession.mockReset();
+      createAcpSession.mockResolvedValueOnce({ id: 's1' });
+      const start = () =>
+        new Svc().createSession({ provider: 'claude-code', prompt: 'hi', mode: 'auto' }, 'u1');
+      await start();
+      const [, , , , , config, onClosed] = createAcpSession.mock.calls[0]!;
+      expect(invalidateSession).not.toHaveBeenCalled();
+      onClosed();
+      expect(invalidateSession).toHaveBeenCalledExactlyOnceWith('mcp-only');
+
+      // An agent that never started leaves no token behind either.
+      createAcpSession.mockRejectedValueOnce(new Error('no agent'));
+      await expect(start()).rejects.toThrow('no agent');
+      expect(invalidateSession).toHaveBeenCalledTimes(2);
       vi.doUnmock('../ui-session.js');
       vi.unstubAllEnvs();
       expect(config).toMatchObject([{ headers: { 'X-Session-Token': 'mcp-only' } }]);

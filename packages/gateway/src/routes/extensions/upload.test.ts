@@ -114,7 +114,6 @@ vi.mock('../../ws/server.js', () => ({
 vi.mock('../../paths/index.js', () => ({
   getDataDirectoryInfo: vi.fn(() => ({
     root: '/tmp/test-ownpilot',
-    database: '/tmp/test-ownpilot/data/gateway.db',
     workspace: '/tmp/test-ownpilot/workspace',
     credentials: '/tmp/test-ownpilot/credentials',
     isDefaultLocation: true,

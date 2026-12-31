@@ -84,11 +84,8 @@ export { RATE_LIMIT_MAX_REQUESTS, RATE_LIMIT_WINDOW_MS } from './config/defaults
 export {
   getDataPaths,
   getDataPath,
-  getDatabasePath,
   initializeDataDirectories,
   getDataDirectoryInfo,
-  hasLegacyData,
-  getLegacyDataPath,
   type DataPaths,
   type DataDirType,
   type WorkspaceSubdir,
@@ -138,12 +135,3 @@ export {
   ResourceServiceImpl,
   createResourceServiceImpl,
 } from './services/index.js';
-
-// Data Migration
-export {
-  needsMigration,
-  getMigrationStatus,
-  migrateData,
-  autoMigrateIfNeeded,
-  type MigrationResult,
-} from './paths/migration.js';

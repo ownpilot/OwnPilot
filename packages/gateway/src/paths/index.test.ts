@@ -1,18 +1,8 @@
 /**
  * Comprehensive tests for packages/gateway/src/paths/index.ts
  *
- * Covers: getDataPaths, getDataPath, getWorkspacePath, getDatabasePath,
- * initializeDataDirectories, areDataDirectoriesInitialized, getLegacyDataPath,
- * hasLegacyData, getDataDirectoryInfo, setDataPathEnvironment.
- *
- * The module-level `cachedPaths` variable is reset between tests via
- * vi.resetModules() + dynamic import through the `freshModule()` helper.
- *
- * KEY DESIGN: mockHomedir and mockPlatform are hoisted so the same vi.fn()
- * reference is reused by every vi.mock() factory call (including those triggered
- * by vi.resetModules()). Without hoisting, resetModules() would cause the factory
- * to create new vi.fn() instances — meaning calls to mockReturnValue made before
- * freshModule() would operate on stale references the module never sees.
+ * Covers: getDataPaths, getDataPath, getWorkspacePath, initializeDataDirectories,
+ * areDataDirectoriesInitialized, getDataDirectoryInfo, setDataPathEnvironment.
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -303,7 +293,6 @@ describe('getDataPaths()', () => {
       'output',
       'temp',
       'downloads',
-      'database',
     ];
     for (const key of expectedKeys) {
       expect(paths).toHaveProperty(key);
@@ -381,18 +370,6 @@ describe('getDataPaths()', () => {
     const { getDataPaths } = await freshModule();
     const paths = getDataPaths();
     expect(paths.downloads).toBe(`${paths.root}/workspace/downloads`);
-  });
-
-  it('database is root/data/gateway.db', async () => {
-    const { getDataPaths } = await freshModule();
-    const paths = getDataPaths();
-    expect(paths.database).toBe(`${paths.root}/data/gateway.db`);
-  });
-
-  it('database ends with gateway.db', async () => {
-    const { getDataPaths } = await freshModule();
-    const paths = getDataPaths();
-    expect(paths.database.endsWith('gateway.db')).toBe(true);
   });
 
   it('caches result — second call returns the exact same object reference', async () => {
@@ -484,33 +461,6 @@ describe('getDataPath()', () => {
 });
 
 // ============================================================================
-// getDatabasePath()
-// ============================================================================
-
-describe('getDatabasePath()', () => {
-  beforeEach(() => {
-    mockPlatform.mockReturnValue('linux');
-    mockHomedir.mockReturnValue('/home/testuser');
-    mockExistsSync.mockImplementation((p: string) => p === '/home/testuser/.local');
-  });
-
-  it('returns the database path', async () => {
-    const { getDatabasePath, getDataPaths } = await freshModule();
-    expect(getDatabasePath()).toBe(getDataPaths().database);
-  });
-
-  it('returned path ends with gateway.db', async () => {
-    const { getDatabasePath } = await freshModule();
-    expect(getDatabasePath().endsWith('gateway.db')).toBe(true);
-  });
-
-  it('returned path contains data segment', async () => {
-    const { getDatabasePath } = await freshModule();
-    expect(getDatabasePath()).toContain('data');
-  });
-});
-
-// ============================================================================
 // initializeDataDirectories()
 // ============================================================================
 
@@ -525,11 +475,10 @@ describe('initializeDataDirectories()', () => {
     mockExistsSync.mockImplementation((p: string) => p === '/home/testuser/.local');
   });
 
-  it('returns a DataPaths object with root, database, and workspace', async () => {
+  it('returns a DataPaths object with root and workspace', async () => {
     const { initializeDataDirectories } = await freshModule();
     const result = initializeDataDirectories();
     expect(result).toHaveProperty('root');
-    expect(result).toHaveProperty('database');
     expect(result).toHaveProperty('workspace');
   });
 
@@ -663,93 +612,6 @@ describe('initializeDataDirectories()', () => {
 });
 
 // ============================================================================
-// getLegacyDataPath()
-// ============================================================================
-
-describe('getLegacyDataPath()', () => {
-  beforeEach(() => {
-    mockExistsSync.mockReturnValue(false);
-  });
-
-  it('includes data in the returned path', async () => {
-    const { getLegacyDataPath } = await freshModule();
-    const result = getLegacyDataPath();
-    expect(result).toContain('data');
-  });
-
-  it('includes process.cwd() in the result', async () => {
-    const { getLegacyDataPath } = await freshModule();
-    const result = getLegacyDataPath();
-    expect(result).toContain(process.cwd());
-  });
-
-  it('ends with the data segment', async () => {
-    const { getLegacyDataPath } = await freshModule();
-    const result = getLegacyDataPath();
-    expect(result.endsWith('data')).toBe(true);
-  });
-
-  it('returns a string', async () => {
-    const { getLegacyDataPath } = await freshModule();
-    expect(typeof getLegacyDataPath()).toBe('string');
-  });
-
-  it('returns the same value on every call', async () => {
-    const { getLegacyDataPath } = await freshModule();
-    expect(getLegacyDataPath()).toBe(getLegacyDataPath());
-  });
-});
-
-// ============================================================================
-// hasLegacyData()
-// ============================================================================
-
-describe('hasLegacyData()', () => {
-  beforeEach(() => {
-    mockExistsSync.mockReturnValue(false);
-  });
-
-  it('returns false when legacy gateway.db does not exist', async () => {
-    const { hasLegacyData } = await freshModule();
-    expect(hasLegacyData()).toBe(false);
-  });
-
-  it('returns true when legacy gateway.db exists', async () => {
-    const { hasLegacyData, getLegacyDataPath } = await freshModule();
-    const legacyDb = `${getLegacyDataPath()}/gateway.db`;
-    mockExistsSync.mockImplementation((p: string) => p === legacyDb);
-    expect(hasLegacyData()).toBe(true);
-  });
-
-  it('checks existsSync with the gateway.db path inside the legacy dir', async () => {
-    const { hasLegacyData, getLegacyDataPath } = await freshModule();
-    const legacyDb = `${getLegacyDataPath()}/gateway.db`;
-    mockExistsSync.mockImplementation((p: string) => p === legacyDb);
-    hasLegacyData();
-    expect(mockExistsSync).toHaveBeenCalledWith(legacyDb);
-  });
-
-  it('returns false when only the legacy directory exists (no db file)', async () => {
-    const { hasLegacyData, getLegacyDataPath } = await freshModule();
-    const legacyDir = getLegacyDataPath();
-    mockExistsSync.mockImplementation((p: string) => p === legacyDir);
-    expect(hasLegacyData()).toBe(false);
-  });
-
-  it('returns a boolean', async () => {
-    const { hasLegacyData } = await freshModule();
-    expect(typeof hasLegacyData()).toBe('boolean');
-  });
-
-  it('is consistent across multiple calls with the same fs state', async () => {
-    const { hasLegacyData } = await freshModule();
-    mockExistsSync.mockReturnValue(false);
-    expect(hasLegacyData()).toBe(false);
-    expect(hasLegacyData()).toBe(false);
-  });
-});
-
-// ============================================================================
 // getDataDirectoryInfo()
 // ============================================================================
 
@@ -760,11 +622,10 @@ describe('getDataDirectoryInfo()', () => {
     mockExistsSync.mockImplementation((p: string) => p === '/home/testuser/.local');
   });
 
-  it('returns an object with all six expected keys', async () => {
+  it('returns an object with all five expected keys', async () => {
     const { getDataDirectoryInfo } = await freshModule();
     const info = getDataDirectoryInfo();
     expect(info).toHaveProperty('root');
-    expect(info).toHaveProperty('database');
     expect(info).toHaveProperty('workspace');
     expect(info).toHaveProperty('credentials');
     expect(info).toHaveProperty('isDefaultLocation');
@@ -774,11 +635,6 @@ describe('getDataDirectoryInfo()', () => {
   it('root matches getDataPaths().root', async () => {
     const { getDataDirectoryInfo, getDataPaths } = await freshModule();
     expect(getDataDirectoryInfo().root).toBe(getDataPaths().root);
-  });
-
-  it('database matches getDataPaths().database', async () => {
-    const { getDataDirectoryInfo, getDataPaths } = await freshModule();
-    expect(getDataDirectoryInfo().database).toBe(getDataPaths().database);
   });
 
   it('workspace matches getDataPaths().workspace', async () => {
@@ -834,7 +690,6 @@ describe('getDataDirectoryInfo()', () => {
     const { getDataDirectoryInfo } = await freshModule();
     const info = getDataDirectoryInfo();
     expect(info.root.length).toBeGreaterThan(0);
-    expect(info.database.length).toBeGreaterThan(0);
     expect(info.workspace.length).toBeGreaterThan(0);
     expect(info.credentials.length).toBeGreaterThan(0);
     expect(info.platform.length).toBeGreaterThan(0);

@@ -9,7 +9,7 @@
  *
  * Directory structure:
  * - config/       User preferences and settings (JSON)
- * - data/         SQLite databases
+ * - data/         Data files of the gateway
  * - credentials/  Encrypted sensitive data
  * - personal/     User's personal data (notes, contacts, etc.)
  * - workspace/    AI workspace (scripts, output, temp)
@@ -56,8 +56,6 @@ export interface DataPaths {
   output: string;
   temp: string;
   downloads: string;
-  // Database
-  database: string;
 }
 
 // Cached paths
@@ -126,8 +124,6 @@ export function getDataPaths(): DataPaths {
     output: join(root, 'workspace', 'output'),
     temp: join(root, 'workspace', 'temp'),
     downloads: join(root, 'workspace', 'downloads'),
-    // Database path
-    database: join(root, 'data', 'gateway.db'),
   };
 
   return cachedPaths;
@@ -139,14 +135,6 @@ export function getDataPaths(): DataPaths {
 export function getDataPath(type: DataDirType): string {
   const paths = getDataPaths();
   return paths[type];
-}
-
-/**
- * Get database file path
- */
-export function getDatabasePath(): string {
-  const paths = getDataPaths();
-  return paths.database;
 }
 
 /**
@@ -193,27 +181,10 @@ export function initializeDataDirectories(): DataPaths {
 }
 
 /**
- * Get the legacy data directory path (for migration)
- */
-export function getLegacyDataPath(): string {
-  return resolve(process.cwd(), 'data');
-}
-
-/**
- * Check if legacy data exists (needs migration)
- */
-export function hasLegacyData(): boolean {
-  const legacyPath = getLegacyDataPath();
-  const legacyDb = join(legacyPath, 'gateway.db');
-  return existsSync(legacyDb);
-}
-
-/**
  * Get data directory info for display
  */
 export function getDataDirectoryInfo(): {
   root: string;
-  database: string;
   workspace: string;
   credentials: string;
   isDefaultLocation: boolean;
@@ -224,7 +195,6 @@ export function getDataDirectoryInfo(): {
 
   return {
     root: paths.root,
-    database: paths.database,
     workspace: paths.workspace,
     credentials: paths.credentials,
     isDefaultLocation,

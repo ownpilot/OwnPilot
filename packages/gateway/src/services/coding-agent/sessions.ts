@@ -54,6 +54,8 @@ interface ManagedSession {
   saveFollowUps?: boolean;
   pendingSave?: Promise<void>;
   abortAcp?: (error: Error) => void;
+  /** Called once, when the agent process is closed */
+  onAcpClosed?: () => void;
   cancelTimer?: ReturnType<typeof setTimeout>;
   /** Text turns retained for rejoining this session, independent of the plain result buffer. */
   messages?: Array<{ role: 'user' | 'assistant'; content: string; timestamp: string }>;
@@ -296,7 +298,8 @@ export class CodingAgentSessionManager {
     env: Record<string, string>,
     binary: string,
     acpArgs: string[],
-    mcpServers?: import('../../acp/types.js').AcpMcpServerConfig[]
+    mcpServers?: import('../../acp/types.js').AcpMcpServerConfig[],
+    onClosed?: () => void
   ): Promise<CodingAgentSession> {
     // Enforce max sessions per user
     const userSet = this.userSessions.get(userId) ?? new Set<string>();
@@ -342,6 +345,7 @@ export class CodingAgentSessionManager {
     this.userSessions.set(userId, userSet);
 
     try {
+      managed.onAcpClosed = onClosed;
       managed.saveFollowUps = input.saveFollowUps === true;
       managed.acpTimeout =
         input.timeout && input.timeout > 0
@@ -707,6 +711,7 @@ export class CodingAgentSessionManager {
     managed.abortAcp?.(new Error('ACP session terminated'));
     clearTimeout(managed.cancelTimer);
     managed.cancelTimer = undefined;
+    managed.onAcpClosed?.();
     void client.close().catch((error) => log.debug('ACP cleanup failed', { error: String(error) }));
   }
 

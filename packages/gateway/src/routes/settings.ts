@@ -28,7 +28,6 @@ import { isDockerAvailable } from '@ownpilot/core/sandbox';
 import { TOOL_GROUPS, DEFAULT_ENABLED_GROUPS } from '@ownpilot/core/tools';
 import type { SandboxSettings } from '@ownpilot/core/workspace';
 import { getDataDirectoryInfo } from '../paths/index.js';
-import { getMigrationStatus } from '../paths/migration.js';
 import { invalidateAgentCache } from '../services/agent/cache.js';
 import { getLlmSemaphore } from '../services/llm/semaphore.js';
 import { DEFAULT_MAX_LLM_CONCURRENCY } from '../config/defaults.js';
@@ -99,20 +98,13 @@ settingsRoutes.get('/', async (c) => {
  */
 settingsRoutes.get('/data-info', async (c) => {
   const dataInfo = getDataDirectoryInfo();
-  const migrationStatus = getMigrationStatus();
 
   return apiResponse(c, {
     dataDirectory: dataInfo.root,
-    database: dataInfo.database,
     workspace: dataInfo.workspace,
     credentials: dataInfo.credentials,
     platform: dataInfo.platform,
     isDefaultLocation: dataInfo.isDefaultLocation,
-    migration: {
-      needsMigration: migrationStatus.needsMigration,
-      legacyPath: migrationStatus.legacyPath,
-      legacyFiles: migrationStatus.legacyFiles,
-    },
   });
 });
 

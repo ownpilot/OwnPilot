@@ -683,6 +683,24 @@ describe('CodingAgentSessionManager', () => {
       );
     });
 
+    it('says that the agent is gone when its session ends, not after an answer', async () => {
+      const onClosed = vi.fn();
+      const s = await manager.createAcpSession(
+        defaultInput(),
+        USER_A,
+        {},
+        'wstack',
+        ['acp'],
+        [],
+        onClosed
+      );
+      await manager.waitForCompletion(s.id, USER_A);
+      expect(s.state).toBe('completed');
+      expect(onClosed).not.toHaveBeenCalled();
+      manager.terminateSession(s.id, USER_A);
+      expect(onClosed).toHaveBeenCalledOnce();
+    });
+
     it('never counts a premature disconnect as a successful task', async () => {
       acpHooks.promptResult = new Promise(() => {});
       const s = await manager.createAcpSession(defaultInput(), USER_A, {}, 'wstack', ['acp']);

@@ -540,9 +540,22 @@ class CodingAgentService implements ICodingAgentService {
       });
 
       // Build MCP server config to inject OwnPilot's tools into the agent
-      const mcpServers = provider === 'wrongstack' ? [] : await this.buildOwnPilotMcpConfig();
+      const mcp = provider === 'wrongstack' ? undefined : await this.buildOwnPilotMcpConfig();
 
-      return mgr.createAcpSession({ ...input, cwd }, userId, env, acpBinary, acpArgs, mcpServers);
+      try {
+        return await mgr.createAcpSession(
+          { ...input, cwd },
+          userId,
+          env,
+          acpBinary,
+          acpArgs,
+          mcp?.servers ?? [],
+          mcp?.revoke
+        );
+      } catch (error) {
+        mcp?.revoke();
+        throw error;
+      }
     }
 
     if (!acpArgs && input.mode !== 'interactive' && isBuiltinProvider(provider)) {
@@ -661,20 +674,36 @@ class CodingAgentService implements ICodingAgentService {
    * Build MCP server config so the ACP agent can call OwnPilot's tools.
    * The agent gets a token that is good for this endpoint only. With an API key it
    * could use the whole API, and answer its own permission requests.
+   * `revoke` ends the token; it has to be called when the agent is gone.
    */
-  private async buildOwnPilotMcpConfig(): Promise<AcpMcpServerConfig[]> {
+  private async buildOwnPilotMcpConfig(): Promise<{
+    servers: AcpMcpServerConfig[];
+    revoke: () => void;
+  }> {
     const baseUrl = process.env.OWNPILOT_URL ?? 'http://localhost:8080';
-    const { createMcpSession } = await import('../ui-session.js');
+    const { createMcpSession, invalidateSession } = await import('../ui-session.js');
     const { token } = await createMcpSession();
 
-    return [
-      {
-        name: 'ownpilot',
-        transport: 'http',
-        url: `${baseUrl}/api/v1/mcp/serve`,
-        headers: { 'X-Session-Token': token },
+    let revoked = false;
+    return {
+      servers: [
+        {
+          name: 'ownpilot',
+          transport: 'http',
+          url: `${baseUrl}/api/v1/mcp/serve`,
+          headers: { 'X-Session-Token': token },
+        },
+      ],
+      revoke: () => {
+        if (revoked) return;
+        revoked = true;
+        invalidateSession(token).catch((error) =>
+          log.warn('The MCP token of a coding agent was not revoked', {
+            error: getErrorMessage(error),
+          })
+        );
       },
-    ];
+    };
   }
 
   /** Build CLI args for a session based on provider and mode */
