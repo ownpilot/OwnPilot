@@ -27,6 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.2] - 2026-12-31
+
 ### Fixed
 
 - **Tools in channels are remembered.** What a tool returned in a Telegram, Discord or other channel chat, or in an answer without streaming, was not stored with the answer. After a restart the assistant knew what it had said, but not what it had found. It is stored now, the chat history shows it, and the audit log and the request log count the tools that ran instead of always saying 0. Tools that a command-line provider runs by itself are still only stored for the web chat.
@@ -45,6 +47,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **The demo answers.** Without a provider, a channel got an answer that only repeated the message. It now says that a provider is missing, like the web chat.
 - **The move from SQLite.** `POST /api/v1/db/migrate`, `legacyData` in the answer of `GET /api/v1/db/status`, the script `migrate:postgres` and the package `better-sqlite3` are gone. They moved the data of an installation from before PostgreSQL. If you still have such a `gateway.db`, move it with the source of v0.10.1 first.
+
+### Security
+
+- `minimatch` and `glob`, which the build tools use, are at their patched versions.
 
 ## [0.10.1] - 2026-12-30
 
