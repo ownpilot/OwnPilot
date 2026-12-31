@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { findBinary } from '../../utils/find-binary.js';
 import { createSanitizedEnv } from '../binary-utils.js';
 
 type Data = Record<string, unknown>;
@@ -9,9 +10,13 @@ export function object(value: unknown): Data {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Data) : {};
 }
 
+export function chatGptHome() {
+  return join(homedir(), '.ownpilot', 'chatgpt');
+}
+
 /** Codex owns OAuth, device authorization and token rotation. Never request raw tokens. */
 export function openCodex(notify: (method: string, params: Data) => void, onClose: () => void) {
-  const home = join(homedir(), '.ownpilot', 'chatgpt');
+  const home = chatGptHome();
   const cwd = join(home, 'empty');
   mkdirSync(home, { recursive: true, mode: 0o700 });
   mkdirSync(cwd, { recursive: true, mode: 0o700 });
@@ -20,11 +25,14 @@ export function openCodex(notify: (method: string, params: Data) => void, onClos
   delete env.CODEX_API_KEY;
   delete env.OPENAI_BASE_URL;
   // Fixed command only; no model, prompt or user input is ever placed on the command line.
-  const child = spawn('codex', ['app-server'], {
+  // Launch the native Windows build directly so close() owns the app-server
+  // process. Keep the fixed shell command only for npm's Windows shims.
+  const native = process.platform === 'win32' ? findBinary('codex.exe') : null;
+  const child = spawn(native ?? 'codex', ['app-server'], {
     cwd,
     env: { ...env, CODEX_HOME: home },
     windowsHide: true,
-    shell: process.platform === 'win32',
+    shell: process.platform === 'win32' && !native,
     stdio: ['pipe', 'pipe', 'ignore'],
   });
   let closed = false;

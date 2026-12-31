@@ -152,6 +152,7 @@ export interface ServerEvents {
   'system:status': { online: boolean; version: string; uptime: number };
 
   // Coding Agent session events
+  'coding-agent:results:changed': Record<string, never>;
   'coding-agent:session:created': {
     session: {
       id: string;
@@ -165,7 +166,13 @@ export interface ServerEvents {
     };
   };
   'coding-agent:session:output': { sessionId: string; data: string };
-  'coding-agent:session:state': { sessionId: string; state: string };
+  'coding-agent:session:state': {
+    sessionId: string;
+    state: string;
+    error?: string;
+    acpClosed?: boolean;
+    completedAt?: string;
+  };
   'coding-agent:session:exit': { sessionId: string; exitCode: number; signal?: number };
   'coding-agent:session:error': { sessionId: string; error: string };
 
@@ -219,7 +226,9 @@ export interface ServerEvents {
     sessionId: string;
     stopReason: string;
   };
+  'coding-agent:acp:permission-resolved': { sessionId: string; requestId: string };
   'coding-agent:acp:permission-request': {
+    requestId: string;
     sessionId: string;
     toolCallId: string;
     title: string;
@@ -234,6 +243,9 @@ export interface ServerEvents {
     [key: string]: unknown;
   };
   'coding-agent:acp:snapshot': {
+    messages?: Array<{ role: 'user' | 'assistant'; content: string; timestamp: string }>;
+    output?: string;
+    permission?: import('../acp/types.js').AcpPermissionRequestEvent & { requestId: string };
     sessionId: string;
     toolCalls: unknown[];
     plan: unknown;

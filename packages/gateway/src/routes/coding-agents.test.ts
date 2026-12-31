@@ -14,6 +14,7 @@ const { mockCodingAgentService, mockResultsRepo } = vi.hoisted(() => {
     getStatus: vi.fn(),
     runTask: vi.fn(),
     isAvailable: vi.fn(),
+    testAcp: vi.fn(),
     listSessions: vi.fn(),
     createSession: vi.fn(),
     getSession: vi.fn(),
@@ -22,6 +23,7 @@ const { mockCodingAgentService, mockResultsRepo } = vi.hoisted(() => {
     getOutputBuffer: vi.fn(),
     resizeSession: vi.fn(),
     getAcpData: vi.fn(),
+    respondToAcpPermission: vi.fn(),
     promptAcpSession: vi.fn(),
     cancelAcpSession: vi.fn(),
   };
@@ -272,6 +274,28 @@ describe('Coding Agents Routes', () => {
   // ─── POST /test — test provider ─────────────────────────────────────────
 
   describe('POST /coding-agents/test - Test provider connectivity', () => {
+    it('checks the protocol only on an explicit request and reports initialization failure', async () => {
+      mockCodingAgentService.getStatus.mockResolvedValue([
+        { ...mockStatus('codex'), acpMode: 'bridge' },
+      ]);
+      mockCodingAgentService.testAcp
+        .mockResolvedValueOnce({ agent: 'Codex', protocolVersion: 1 })
+        .mockRejectedValueOnce(new Error('failed'));
+      const check = (checkAcp: boolean) =>
+        app.request('/coding-agents/test', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ provider: 'codex', checkAcp }),
+        });
+      await check(false);
+      expect(mockCodingAgentService.testAcp).not.toHaveBeenCalled();
+      expect((await (await check(true)).json()).data.acp).toEqual({
+        agent: 'Codex',
+        protocolVersion: 1,
+      });
+      expect((await check(true)).status).toBe(422);
+    });
+
     it('should return availability info for a provider', async () => {
       const statuses = [mockStatus('claude-code')];
       mockCodingAgentService.isAvailable.mockResolvedValue(true);
@@ -347,6 +371,33 @@ describe('Coding Agents Routes', () => {
   // ─── POST /sessions — create session ────────────────────────────────────
 
   describe('POST /coding-agents/sessions - Create session', () => {
+    it('forwards a WrongStack model and effort and rejects malformed options', async () => {
+      mockCodingAgentService.createSession.mockResolvedValue(mockSession('w'));
+      const post = (effort: unknown, save: unknown = true) =>
+        app.request('/coding-agents/sessions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            provider: 'wrongstack',
+            prompt: 'hello',
+            model: 'p/m',
+            acp_effort: effort,
+            save_follow_ups: save,
+          }),
+        });
+      expect((await post(['high'])).status).toBe(400);
+      expect((await post('medium', 'false')).status).toBe(400);
+      expect((await post('medium')).status).toBe(201);
+      expect(mockCodingAgentService.createSession).toHaveBeenCalledWith(
+        expect.objectContaining({
+          provider: 'wrongstack',
+          model: 'p/m',
+          acpEffort: 'medium',
+          saveFollowUps: true,
+        }),
+        'default'
+      );
+    });
     it('should create a PTY session', async () => {
       const session = mockSession('sess-new');
       mockCodingAgentService.createSession.mockResolvedValue(session);
@@ -736,6 +787,28 @@ describe('Coding Agents Routes', () => {
   });
 
   // ─── POST /sessions/:id/acp/prompt — follow-up ACP prompt ─────────────
+
+  it('only accepts a matching pending ACP decision', async () => {
+    const send = (body: unknown) =>
+      app.request('/coding-agents/sessions/sess-1/acp/permission', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    expect((await send({ optionId: 'once' })).status).toBe(400);
+    mockCodingAgentService.respondToAcpPermission
+      .mockReturnValueOnce(true)
+      .mockReturnValueOnce(false);
+    const decision = { requestId: 'request-1', optionId: 'once' };
+    expect((await send(decision)).status).toBe(200);
+    expect(mockCodingAgentService.respondToAcpPermission).toHaveBeenCalledWith(
+      'sess-1',
+      'default',
+      'request-1',
+      'once'
+    );
+    expect((await send(decision)).status).toBe(404);
+  });
 
   describe('POST /coding-agents/sessions/:id/acp/prompt - ACP prompt', () => {
     it('should send prompt and return result', async () => {

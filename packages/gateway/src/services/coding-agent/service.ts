@@ -17,6 +17,7 @@
  * - coding-agent-service.ts:   CodingAgentService class (this file)
  */
 
+import { execFile } from 'node:child_process';
 import {
   type ICodingAgentService,
   type CodingAgentTask,
@@ -34,7 +35,6 @@ import { tryImport } from '@ownpilot/core/tools';
 import { cliProvidersRepo, type CliProviderRecord } from '../../db/repositories/cli/providers.js';
 import {
   isBinaryInstalled,
-  getBinaryVersion,
   validateCliBinaryPath,
   validateCwd,
   createSanitizedEnv,
@@ -54,7 +54,7 @@ import {
   buildClaudeCodePermissionArgs,
   runClaudeCode,
   runCodex,
-  runGeminiCli,
+  runPromptCli,
 } from './providers.js';
 import {
   isAcpSupported,
@@ -133,8 +133,10 @@ class CodingAgentService implements ICodingAgentService {
         return runClaudeCode(task, apiKey);
       case 'codex':
         return runCodex(task, apiKey);
+      case 'wrongstack':
+      case 'antigravity':
       case 'gemini-cli':
-        return runGeminiCli(task, apiKey);
+        return runPromptCli(task, apiKey);
       default:
         return {
           success: false,
@@ -146,44 +148,99 @@ class CodingAgentService implements ICodingAgentService {
     }
   }
 
+  // Share the actual probe between concurrent views. Installation and account
+  // checks still run on every request, independently of the version cache.
+  private readonly versions = new Map<
+    string,
+    { expires: number; value: Promise<string | undefined> }
+  >();
+
+  private readVersion(binary: string): Promise<string | undefined> {
+    const now = Date.now();
+    const cached = this.versions.get(binary);
+    if (cached && cached.expires > now) return cached.value;
+    for (const [name, entry] of this.versions) if (entry.expires <= now) this.versions.delete(name);
+    const value = new Promise<string | undefined>((resolve) => {
+      const child = execFile(
+        binary,
+        ['--version'],
+        {
+          windowsHide: true,
+          encoding: 'utf8',
+          timeout: 4000,
+          maxBuffer: 65536,
+          env: createSanitizedEnv('version'),
+        },
+        (error, stdout) => {
+          resolve(error ? undefined : stdout.trim().split(/\r?\n/, 1)[0] || undefined);
+        }
+      );
+      child.stdin?.end();
+    }).catch(() => undefined);
+    this.versions.set(binary, { expires: now + 60000, value });
+    return value;
+  }
+
   async getStatus(): Promise<CodingAgentStatus[]> {
-    const builtinProviders: BuiltinCodingAgentProvider[] = ['claude-code', 'codex', 'gemini-cli'];
+    const builtinProviders: BuiltinCodingAgentProvider[] = [
+      'claude-code',
+      'codex',
+      'antigravity',
+      'wrongstack',
+    ];
+    if (isBinaryInstalled('gemini')) builtinProviders.push('gemini-cli');
     const ptyAvailable = await this.checkPtyAvailable();
 
-    const builtinStatuses = builtinProviders.map((provider) => {
-      const binary = CLI_BINARIES[provider];
-      const installed =
-        provider === 'claude-code'
-          ? this.isClaudeCodeSdkInstalled() || isBinaryInstalled(binary)
-          : isBinaryInstalled(binary);
+    const builtinStatuses = await Promise.all(
+      builtinProviders.map(async (provider) => {
+        const binary = CLI_BINARIES[provider];
+        const installed =
+          provider === 'claude-code'
+            ? this.isClaudeCodeSdkInstalled() || isBinaryInstalled(binary)
+            : isBinaryInstalled(binary);
 
-      const hasApiKey = !!resolveBuiltinApiKey(provider);
-      return {
-        provider: provider as CodingAgentProvider,
-        displayName: DISPLAY_NAMES[provider],
-        installed,
-        hasApiKey,
-        configured: hasApiKey,
-        authMethod: AUTH_METHODS[provider],
-        version: installed ? getBinaryVersion(binary) : undefined,
-        installCommand: INSTALL_COMMANDS[provider],
-        ptyAvailable,
-      };
-    });
+        const hasApiKey = !!resolveBuiltinApiKey(provider);
+        return {
+          provider: provider as CodingAgentProvider,
+          displayName: DISPLAY_NAMES[provider],
+          installed,
+          hasApiKey,
+          configured: hasApiKey,
+          acpMode: getAcpMode(provider) ?? undefined,
+          authMethod: AUTH_METHODS[provider],
+          version: installed ? await this.readVersion(binary) : undefined,
+          installCommand: INSTALL_COMMANDS[provider],
+          ptyAvailable,
+        };
+      })
+    );
 
     // Load custom providers
     try {
       const customProviders = await cliProvidersRepo.listActive();
-      const customStatuses: CodingAgentStatus[] = customProviders.map((cp) => ({
-        provider: `custom:${cp.name}` as CodingAgentProvider,
-        displayName: cp.displayName,
-        installed: isBinaryInstalled(cp.binary),
-        hasApiKey: !!resolveCustomApiKey(cp),
-        configured: !!resolveCustomApiKey(cp),
-        authMethod: cp.authMethod === 'none' ? ('login' as const) : ('both' as const),
-        version: isBinaryInstalled(cp.binary) ? getBinaryVersion(cp.binary) : undefined,
-        ptyAvailable,
-      }));
+      const customStatuses: CodingAgentStatus[] = [];
+      // A custom ACP command may start a server even for --version. Only
+      // launch it on explicit discovery, test or session creation.
+      for (const cp of customProviders) {
+        const installed = isBinaryInstalled(cp.binary);
+        const hasApiKey = !!resolveCustomApiKey(cp);
+        customStatuses.push({
+          provider: `custom:${cp.name}` as CodingAgentProvider,
+          displayName: cp.displayName,
+          ...(cp.category === 'acp-stdio'
+            ? { acpMode: 'custom' as const, registrationId: cp.id }
+            : {}),
+          installed,
+          hasApiKey,
+          configured: hasApiKey,
+          authMethod: cp.authMethod === 'none' ? ('login' as const) : ('both' as const),
+          version:
+            installed && cp.category !== 'acp-stdio'
+              ? await this.readVersion(cp.binary)
+              : undefined,
+          ptyAvailable,
+        });
+      }
       return [...builtinStatuses, ...customStatuses];
     } catch {
       // DB not ready — return only built-in
@@ -263,6 +320,14 @@ class CodingAgentService implements ICodingAgentService {
         args = ['exec', '--full-auto', '--skip-git-repo-check', task.prompt];
         if (ptyModel) args.push('--model', ptyModel);
         break;
+      case 'wrongstack':
+        args = ['--skip', '--prompt', task.prompt];
+        if (ptyModel) args.push('--model', ptyModel);
+        break;
+      case 'antigravity':
+        args = ['-p', task.prompt];
+        if (ptyModel) args.push('--model', ptyModel);
+        break;
       case 'gemini-cli':
         args = ['-p', task.prompt, '--yolo'];
         if (ptyModel) args.push('--model', ptyModel);
@@ -303,11 +368,7 @@ class CodingAgentService implements ICodingAgentService {
   // Session-based API (interactive PTY terminals)
   // ===========================================================================
 
-  async createSession(
-    input: CreateCodingSessionInput,
-    userId: string
-  ): Promise<CodingAgentSession> {
-    const provider = input.provider;
+  private async resolveLauncher(provider: CodingAgentProvider, userId: string) {
     let apiKey: string | undefined;
     let binary: string;
     let apiKeyEnvVar: string | undefined;
@@ -334,6 +395,81 @@ class CodingAgentService implements ICodingAgentService {
       throw new Error(`Unknown provider: ${provider}`);
     }
 
+    if (customProvider?.category === 'acp-stdio') {
+      const args = customProvider.defaultArgs;
+      if (
+        !Array.isArray(args) ||
+        args.some((arg) => typeof arg !== 'string' || arg.includes('\0'))
+      ) {
+        throw new Error('Invalid ACP arguments');
+      }
+    }
+    return { binary, customProvider, customName, apiKey, apiKeyEnvVar };
+  }
+
+  /** Option discovery opens an empty ACP session. Neither check sends a prompt. */
+  async testAcp(provider: CodingAgentProvider, userId: string, loadOptions = false) {
+    const { binary, customProvider, apiKey, apiKeyEnvVar } = await this.resolveLauncher(
+      provider,
+      userId
+    );
+    const args =
+      customProvider?.category === 'acp-stdio'
+        ? customProvider.defaultArgs
+        : buildAcpArgs(provider);
+    if (!args) throw new Error('This provider has no ACP command');
+    const { AcpClient } = await import('../../acp/acp-client.js');
+    const { tmpdir } = await import('node:os');
+    const { mkdtemp, rmdir } = await import('node:fs/promises');
+    const { join } = await import('node:path');
+    const cwd = await mkdtemp(join(tmpdir(), 'ownpilot-acp-'));
+    const client = new AcpClient({
+      ownerSessionId: 'installation-check',
+      binary: isBuiltinProvider(provider) ? getAcpBinary(provider) : binary,
+      args,
+      cwd,
+      env: createSanitizedEnv(provider, apiKey, apiKeyEnvVar),
+    });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        (async () => {
+          await client.connect();
+          if (loadOptions) await client.createSession({ cwd, mcpServers: [] });
+        })(),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error('ACP initialization timed out')), 45000);
+        }),
+      ]);
+      return {
+        ...(loadOptions && {
+          model: client.getSelection('model'),
+          effort: client.getSelection('thought_level'),
+        }),
+        protocolVersion: client.currentSession?.protocolVersion,
+        agent: client.currentSession?.agentInfo?.name,
+        version: client.currentSession?.agentInfo?.version,
+      };
+    } finally {
+      clearTimeout(timer);
+      try {
+        await client.close();
+      } finally {
+        // Remove only an empty probe directory. Never recurse into agent output.
+        await rmdir(cwd).catch(() => undefined);
+      }
+    }
+  }
+
+  async createSession(
+    input: CreateCodingSessionInput,
+    userId: string
+  ): Promise<CodingAgentSession> {
+    const provider = input.provider;
+    const { binary, customProvider, customName, apiKey, apiKeyEnvVar } = await this.resolveLauncher(
+      provider,
+      userId
+    );
     const displayName = customName
       ? customName
       : isBuiltinProvider(provider)
@@ -363,9 +499,24 @@ class CodingAgentService implements ICodingAgentService {
     const mgr = getCodingAgentSessionManager();
     this.sessionManager = mgr; // Cache for sync methods (listSessions, getSession, etc.)
 
-    // ACP mode for supported providers (non-interactive, built-in only)
+    // ACP commands speak JSON-RPC on stdio. Never interpolate a prompt into argv
+    // or forward OwnPilot's authenticated MCP configuration to a custom agent.
+    if (customProvider?.category === 'acp-stdio') {
+      if (input.mode === 'interactive') throw new Error('ACP agents require Auto mode');
+      return mgr.createAcpSession(
+        { ...input, cwd },
+        userId,
+        env,
+        binary,
+        customProvider.defaultArgs,
+        []
+      );
+    }
+
     const acpModel = input.model && input.model !== 'default' ? input.model : undefined;
-    const acpArgs = useAcp ? buildAcpArgs(provider, { model: acpModel, cwd }) : null;
+    const acpArgs = useAcp
+      ? buildAcpArgs(provider, { model: provider === 'gemini-cli' ? acpModel : undefined, cwd })
+      : null;
 
     if (acpArgs && isBuiltinProvider(provider)) {
       const acpBinary = getAcpBinary(provider);
@@ -380,9 +531,9 @@ class CodingAgentService implements ICodingAgentService {
       });
 
       // Build MCP server config to inject OwnPilot's tools into the agent
-      const mcpServers = this.buildOwnPilotMcpConfig();
+      const mcpServers = provider === 'wrongstack' ? [] : this.buildOwnPilotMcpConfig();
 
-      return mgr.createAcpSession(input, userId, env, acpBinary, acpArgs, mcpServers);
+      return mgr.createAcpSession({ ...input, cwd }, userId, env, acpBinary, acpArgs, mcpServers);
     }
 
     if (!acpArgs && input.mode !== 'interactive' && isBuiltinProvider(provider)) {
@@ -448,6 +599,13 @@ class CodingAgentService implements ICodingAgentService {
   // ===========================================================================
   // ACP Session Methods
   // ===========================================================================
+
+  respondToAcpPermission(sessionId: string, userId: string, requestId: string, optionId: string) {
+    return (
+      this.getSessionManager()?.respondToAcpPermission(sessionId, userId, requestId, optionId) ??
+      false
+    );
+  }
 
   /**
    * Send a follow-up prompt to an ACP session.
@@ -549,6 +707,12 @@ class CodingAgentService implements ICodingAgentService {
           prompt,
           ...(model ? ['--model', model] : []),
         ];
+      case 'wrongstack':
+        return isInteractive
+          ? []
+          : ['--skip', '--prompt', prompt, ...(model ? ['--model', model] : [])];
+      case 'antigravity':
+        return isInteractive ? [] : ['-p', prompt, ...(model ? ['--model', model] : [])];
       case 'gemini-cli':
         if (isInteractive) return [];
         return ['-p', prompt, '--yolo', ...(model ? ['--model', model] : [])];

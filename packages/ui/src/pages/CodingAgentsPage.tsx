@@ -20,15 +20,15 @@ import {
 import { XTerminal } from '../components/XTerminal';
 import { AutoModePanel } from '../components/AutoModePanel';
 import { AcpPanel } from '../components/AcpPanel';
+import { ResultHistory } from './coding-agents/ResultHistory';
 import { NewSessionModal } from './coding-agents/NewSessionModal';
-import { SessionCard, StateBadge, ProviderStatusCard, ResultCard } from './coding-agents/cards';
+import { SessionCard, StateBadge, ProviderStatusCard } from './coding-agents/cards';
 import { codingAgentsApi } from '../api';
 import type {
   CodingAgentStatus,
   CodingAgentSession,
   CodingAgentSessionState,
-  CodingAgentResultRecord,
-  CodingAgentPermissions,
+  CreateCodingSessionInput,
 } from '../api/endpoints/coding-agents';
 import { useGateway } from '../hooks/useWebSocket';
 
@@ -45,26 +45,23 @@ export function CodingAgentsPage() {
   // State
   const [sessions, setSessions] = useState<CodingAgentSession[]>([]);
   const [statuses, setStatuses] = useState<CodingAgentStatus[]>([]);
-  const [results, setResults] = useState<CodingAgentResultRecord[]>([]);
+  const [historyRevision, refreshHistory] = useState(0);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [showNewSession, setShowNewSession] = useState(false);
   const [showProviders, setShowProviders] = useState(false);
-  const [showHistory, setShowHistory] = useState(false);
-  const [viewMode, setViewMode] = useState<'structured' | 'terminal' | 'acp'>('terminal');
+  const [viewMode, setViewMode] = useState<'structured' | 'terminal'>('terminal');
 
   // Fetch data
   const fetchAll = useCallback(async () => {
     try {
       setIsLoading(true);
-      const [sessionsData, statusData, resultsData] = await Promise.all([
+      const [sessionsData, statusData] = await Promise.all([
         codingAgentsApi.listSessions(),
         codingAgentsApi.status(),
-        codingAgentsApi.listResults(1, 20).catch(() => ({ data: [] })),
       ]);
       setSessions(sessionsData);
       setStatuses(statusData);
-      setResults(resultsData.data);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to load data');
     } finally {
@@ -89,14 +86,29 @@ export function CodingAgentsPage() {
       }
     );
 
-    const unsubState = subscribe<{ sessionId: string; state: CodingAgentSessionState }>(
-      'coding-agent:session:state',
-      (payload) => {
-        setSessions((prev) =>
-          prev.map((s) => (s.id === payload.sessionId ? { ...s, state: payload.state } : s))
-        );
-      }
-    );
+    const unsubState = subscribe<{
+      sessionId: string;
+      state: CodingAgentSessionState;
+      error?: string;
+      acpClosed?: boolean;
+      completedAt?: string;
+    }>('coding-agent:session:state', (payload) => {
+      setSessions((prev) =>
+        prev.map((s) =>
+          s.id === payload.sessionId
+            ? {
+                ...s,
+                state: payload.state,
+                error: payload.error,
+                acpClosed: payload.acpClosed ?? s.acpClosed,
+                completedAt: ['completed', 'terminated', 'failed'].includes(payload.state)
+                  ? (payload.completedAt ?? s.completedAt ?? new Date().toISOString())
+                  : undefined,
+              }
+            : s
+        )
+      );
+    });
 
     return () => {
       unsubCreated();
@@ -106,32 +118,16 @@ export function CodingAgentsPage() {
 
   // Create session
   const handleCreateSession = useCallback(
-    async (
-      provider: string,
-      prompt: string,
-      mode: 'auto' | 'interactive',
-      cwd?: string,
-      skillIds?: string[],
-      permissions?: CodingAgentPermissions,
-      settingsFile?: string
-    ) => {
+    async (input: CreateCodingSessionInput) => {
       try {
-        const session = await codingAgentsApi.createSession({
-          provider,
-          prompt,
-          mode,
-          cwd: cwd || undefined,
-          skill_ids: skillIds?.length ? skillIds : undefined,
-          permissions: permissions || undefined,
-          settings_file: settingsFile || undefined,
-        });
+        const session = await codingAgentsApi.createSession(input);
         setSessions((prev) => {
           if (prev.some((s) => s.id === session.id)) return prev;
           return [...prev, session];
         });
         setActiveSessionId(session.id);
         setShowNewSession(false);
-        toast.success(`Session started with ${provider}`);
+        toast.success(`Session started with ${input.provider}`);
       } catch (err) {
         toast.error(err instanceof Error ? err.message : 'Failed to create session');
       }
@@ -159,12 +155,7 @@ export function CodingAgentsPage() {
 
   const activeSession = sessions.find((s) => s.id === activeSessionId);
 
-  // Auto-switch to ACP view when selecting an ACP-enabled session
-  useEffect(() => {
-    if (activeSession?.acp?.enabled && viewMode !== 'acp') {
-      setViewMode('acp');
-    }
-  }, [activeSession?.acp?.enabled, viewMode]);
+  const isAcp = activeSession?.acpEnabled || activeSession?.acp?.enabled;
 
   const activeSessions = sessions.filter(
     (s) => s.state === 'starting' || s.state === 'running' || s.state === 'waiting'
@@ -173,18 +164,21 @@ export function CodingAgentsPage() {
   return (
     <div className="flex flex-col flex-1 min-h-0">
       {/* Header */}
-      <header className="flex items-center justify-between px-6 py-4 border-b border-border dark:border-dark-border">
+      <header className="flex items-center justify-between gap-2 px-3 sm:px-6 py-3 border-b border-border dark:border-dark-border">
         <div>
           <h2 className="text-lg font-semibold text-text-primary dark:text-dark-text-primary">
             Coding Agents
           </h2>
           <p className="text-sm text-text-muted dark:text-dark-text-muted">
-            Run AI coding agents autonomously — {activeSessions.length} active
+            {activeSessions.length} active sessions
           </p>
         </div>
         <div className="flex items-center gap-2">
           <button
-            onClick={fetchAll}
+            onClick={() => {
+              void fetchAll();
+              refreshHistory((value) => value + 1);
+            }}
             disabled={isLoading}
             className="p-2 rounded-lg text-text-muted dark:text-dark-text-muted hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary transition-colors disabled:opacity-50"
             title="Refresh"
@@ -206,7 +200,9 @@ export function CodingAgentsPage() {
       {/* Session list and terminal */}
       <div className="flex-1 flex min-h-0">
         {/* Left sidebar: session list */}
-        <div className="w-64 flex-shrink-0 border-r border-border dark:border-dark-border overflow-y-auto flex flex-col">
+        <div
+          className={`w-full md:w-64 flex-shrink-0 border-r border-border dark:border-dark-border overflow-y-auto flex-col ${activeSession ? 'hidden md:flex' : 'flex'}`}
+        >
           {/* Sessions */}
           <div className="flex-1 p-3 space-y-1.5">
             {sessions.length === 0 && !isLoading && (
@@ -228,32 +224,7 @@ export function CodingAgentsPage() {
             ))}
           </div>
 
-          {/* History (collapsible) */}
-          <div className="border-t border-border dark:border-dark-border">
-            <button
-              onClick={() => setShowHistory(!showHistory)}
-              className="w-full px-3 py-2 flex items-center justify-between text-xs font-medium text-text-muted dark:text-dark-text-muted hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary transition-colors"
-            >
-              <span>History ({results.length})</span>
-              {showHistory ? (
-                <ChevronDown className="w-3.5 h-3.5" />
-              ) : (
-                <ChevronRight className="w-3.5 h-3.5" />
-              )}
-            </button>
-
-            {showHistory && (
-              <div className="px-3 pb-3 space-y-1.5 max-h-48 overflow-y-auto">
-                {results.length === 0 ? (
-                  <p className="text-[10px] text-text-muted dark:text-dark-text-muted py-2 text-center">
-                    No results yet
-                  </p>
-                ) : (
-                  results.map((r) => <ResultCard key={r.id} result={r} />)
-                )}
-              </div>
-            )}
-          </div>
+          <ResultHistory revision={historyRevision} />
 
           {/* Provider status (collapsible) */}
           <div className="border-t border-border dark:border-dark-border">
@@ -280,11 +251,21 @@ export function CodingAgentsPage() {
         </div>
 
         {/* Right panel: session view with toggle */}
-        <div className="flex-1 min-w-0 flex flex-col">
+        <div
+          className={`flex-1 min-w-0 min-h-0 flex-col ${activeSession ? 'flex' : 'hidden md:flex'}`}
+        >
           {activeSession ? (
             <>
+              <button
+                onClick={() => setActiveSessionId(null)}
+                className="md:hidden shrink-0 text-left px-3 py-2 text-sm text-primary"
+              >
+                ← All sessions
+              </button>
               {/* Session header bar */}
-              <div className="px-4 py-2 bg-bg-secondary dark:bg-dark-bg-secondary border-b border-border dark:border-dark-border flex items-center gap-3 text-sm shrink-0">
+              <div
+                className={`${isAcp ? 'hidden' : 'flex'} px-3 py-2 bg-bg-secondary dark:bg-dark-bg-secondary border-b border-border dark:border-dark-border flex-wrap items-center gap-2 text-sm shrink-0`}
+              >
                 <div
                   className={`w-6 h-6 rounded flex items-center justify-center text-xs font-bold ${PROVIDER_COLORS[activeSession.provider] ?? 'bg-gray-500/20'}`}
                 >
@@ -297,7 +278,7 @@ export function CodingAgentsPage() {
                 </div>
 
                 {/* View toggle */}
-                {activeSession.mode === 'auto' && (
+                {activeSession.mode === 'auto' && !isAcp && (
                   <div className="flex items-center bg-bg-tertiary dark:bg-dark-bg-tertiary rounded-md p-0.5">
                     <button
                       onClick={() => setViewMode('terminal')}
@@ -319,18 +300,6 @@ export function CodingAgentsPage() {
                     >
                       Structured
                     </button>
-                    {activeSession.acp?.enabled && (
-                      <button
-                        onClick={() => setViewMode('acp')}
-                        className={`px-2 py-0.5 rounded text-xs font-medium transition-colors ${
-                          viewMode === 'acp'
-                            ? 'bg-violet-500/20 text-violet-400'
-                            : 'text-text-muted hover:text-text-primary dark:hover:text-dark-text-primary'
-                        }`}
-                      >
-                        ACP
-                      </button>
-                    )}
                   </div>
                 )}
 
@@ -347,7 +316,7 @@ export function CodingAgentsPage() {
               </div>
 
               {/* Content: terminal, structured, or ACP view */}
-              {activeSession.mode === 'auto' && viewMode === 'acp' ? (
+              {activeSession.mode === 'auto' && isAcp ? (
                 <AcpPanel
                   key={`acp-${activeSession.id}`}
                   sessionId={activeSession.id}

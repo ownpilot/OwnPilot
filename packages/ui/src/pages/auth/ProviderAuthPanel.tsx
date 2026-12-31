@@ -55,7 +55,7 @@ interface DeviceAttempt {
   controller: AbortController;
 }
 
-export function ProviderAuthPanel() {
+export function ProviderAuthPanel({ onChanged }: { onChanged?: () => void }) {
   const toast = useToast();
   const [entries, setEntries] = useState<ProviderAuthInfo[] | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -391,7 +391,7 @@ export function ProviderAuthPanel() {
 
   return (
     <div className="space-y-4">
-      <ChatGptLogin />
+      <ChatGptLogin onChanged={onChanged} />
       <div className="flex items-center justify-between gap-2">
         <p className="text-xs text-text-muted dark:text-dark-text-muted">
           Sign in with your provider account to use models without an API key. The token is stored

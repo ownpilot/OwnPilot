@@ -29,6 +29,20 @@ export const PROVIDER_META: Record<string, ProviderMeta> = {
     docsUrl: 'https://platform.openai.com',
     docsLabel: 'platform.openai.com',
   },
+  wrongstack: {
+    icon: 'W',
+    description: 'WrongStack uses wstack acp with your saved provider and model.',
+    installCommand: 'https://wrongstack.com',
+    docsUrl: 'https://github.com/WrongStack/WrongStack/blob/main/docs/acp-editor-integration.md',
+    docsLabel: 'WrongStack ACP',
+  },
+  antigravity: {
+    icon: 'A',
+    description: 'Google Antigravity runs locally with agy acp.',
+    installCommand: 'https://antigravity.google/download',
+    docsUrl: 'https://antigravity.google/docs/ide/extensions/acp/',
+    docsLabel: 'Antigravity ACP',
+  },
   'gemini-cli': {
     icon: 'G',
     description: 'Google Gemini CLI — code analysis and explanation.',
@@ -41,6 +55,8 @@ export const PROVIDER_META: Record<string, ProviderMeta> = {
 export const PROVIDER_COLORS: Record<string, string> = {
   'claude-code': 'bg-orange-500/20 text-orange-600 dark:text-orange-400',
   codex: 'bg-green-500/20 text-green-600 dark:text-green-400',
+  wrongstack: 'bg-amber-500/20 text-amber-700 dark:text-amber-400',
+  antigravity: 'bg-blue-500/20 text-blue-600 dark:text-blue-400',
   'gemini-cli': 'bg-blue-500/20 text-blue-600 dark:text-blue-400',
 };
 

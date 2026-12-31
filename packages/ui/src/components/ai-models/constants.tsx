@@ -121,7 +121,7 @@ export function ModelCard({
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 mb-1">
             {model.isConfigured && (
-              <span title="API key configured">
+              <span title="Provider configured">
                 <Check className="w-4 h-4 text-success shrink-0" />
               </span>
             )}
@@ -156,6 +156,37 @@ export function ModelCard({
             )}
           </div>
 
+          {model.chatGpt && (
+            <div className="mb-2 space-y-1 text-xs text-text-muted dark:text-dark-text-muted">
+              <p>{model.chatGpt.description}</p>
+              <p>
+                {model.chatGpt.effectiveContextWindow && (
+                  <span>
+                    {model.chatGpt.effectiveContextWindow.toLocaleString()} effective tokens ·{' '}
+                  </span>
+                )}
+                {model.chatGpt.maxContextWindow && (
+                  <span>{model.chatGpt.maxContextWindow.toLocaleString()} maximum context</span>
+                )}
+              </p>
+              {model.chatGpt.reasoningEfforts.length > 0 && (
+                <p>
+                  Reasoning ·{' '}
+                  {model.chatGpt.reasoningEfforts
+                    .map((level) =>
+                      level === model.chatGpt?.defaultReasoningEffort ? level + ' (default)' : level
+                    )
+                    .join(', ')}
+                </p>
+              )}
+              {model.chatGpt.inputModalities.length > 0 && (
+                <p>Model inputs · {model.chatGpt.inputModalities.join(', ')}</p>
+              )}
+              {model.chatGpt.speedTiers.length > 0 && (
+                <p>Speed options · {model.chatGpt.speedTiers.join(', ')}</p>
+              )}
+            </div>
+          )}
           {/* Stats row */}
           <div className="flex items-center gap-4 text-xs text-text-muted dark:text-dark-text-muted">
             {model.contextWindow && <span>{(model.contextWindow / 1000).toFixed(0)}K ctx</span>}

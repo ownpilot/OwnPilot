@@ -9,6 +9,8 @@ import { apiClient } from '../client';
 // =============================================================================
 
 export interface CodingAgentStatus {
+  acpMode?: 'native' | 'bridge' | 'custom';
+  registrationId?: string;
   provider: string;
   displayName: string;
   installed: boolean;
@@ -20,7 +22,18 @@ export interface CodingAgentStatus {
   installCommand?: string;
 }
 
+export interface AcpSelection {
+  currentValue: string;
+  choices: Array<{ name: string; value: string; group?: string }>;
+}
 export interface CodingAgentTestResult {
+  acp?: {
+    protocolVersion?: number;
+    agent?: string;
+    version?: string;
+    model?: AcpSelection;
+    effort?: AcpSelection;
+  };
   provider: string;
   available: boolean;
   installed: boolean;
@@ -48,6 +61,10 @@ export interface CodingAgentPermissions {
 }
 
 export interface CodingAgentSession {
+  /** Last turn failure, retained for reconnecting clients. */
+  error?: string;
+  /** A closed ACP session can be read but cannot accept another turn. */
+  acpClosed?: boolean;
   id: string;
   provider: string;
   displayName: string;
@@ -62,6 +79,7 @@ export interface CodingAgentSession {
   userId: string;
   skillIds?: string[];
   permissions?: CodingAgentPermissions;
+  acpEnabled?: boolean;
   acp?: {
     enabled: boolean;
     toolCalls: AcpToolCall[];
@@ -116,6 +134,8 @@ export interface CreateCodingSessionInput {
   prompt: string;
   cwd?: string;
   model?: string;
+  acp_effort?: string;
+  save_follow_ups?: boolean;
   settings_file?: string;
   mode?: 'auto' | 'interactive';
   timeout_seconds?: number;
@@ -153,11 +173,24 @@ export interface CodingAgentResultRecord {
 
 export const codingAgentsApi = {
   /** Get status of all coding agent providers */
+  addAcp: (name: string, binary: string, args: string[]) =>
+    apiClient.post('/cli-providers', {
+      name,
+      display_name: name,
+      binary,
+      default_args: args,
+      category: 'acp-stdio',
+    }),
+  removeAcp: (id: string) => apiClient.delete('/cli-providers/' + encodeURIComponent(id)),
   status: () => apiClient.get<CodingAgentStatus[]>('/coding-agents/status'),
 
   /** Quick connectivity test for a single provider */
-  test: (provider: string) =>
-    apiClient.post<CodingAgentTestResult>('/coding-agents/test', { provider }),
+  test: (provider: string, loadOptions = false) =>
+    apiClient.post<CodingAgentTestResult>('/coding-agents/test', {
+      provider,
+      checkAcp: true,
+      loadOptions,
+    }),
 
   // --- Session management ---
 
@@ -196,7 +229,7 @@ export const codingAgentsApi = {
     apiClient.get<{
       data: CodingAgentResultRecord[];
       pagination: { page: number; limit: number; total: number; totalPages: number };
-    }>(`/coding-agents/results?page=${page}&limit=${limit}`),
+    }>(`/coding-agents/results?offset=${Math.max(0, page - 1) * limit}&limit=${limit}`),
 
   /** Get a specific result */
   getResult: (id: string) => apiClient.get<CodingAgentResultRecord>(`/coding-agents/results/${id}`),
@@ -244,6 +277,11 @@ export const codingAgentsApi = {
     apiClient.get<AcpData>(`/coding-agents/sessions/${sessionId}/acp`),
 
   /** Send a follow-up prompt to an ACP session */
+  respondToAcpPermission: (id: string, requestId: string, optionId: string) =>
+    apiClient.post('/coding-agents/sessions/' + encodeURIComponent(id) + '/acp/permission', {
+      requestId,
+      optionId,
+    }),
   promptAcpSession: (sessionId: string, prompt: string) =>
     apiClient.post<AcpPromptResult>(`/coding-agents/sessions/${sessionId}/acp/prompt`, { prompt }),
 

@@ -739,9 +739,19 @@ describe('codingAgentsApi', () => {
     await codingAgentsApi.status();
     expect(mockGet).toHaveBeenLastCalledWith('/coding-agents/status');
 
-    mockPost.mockResolvedValueOnce({ provider: 'claude', available: true });
-    await codingAgentsApi.test('claude');
-    expect(mockPost).toHaveBeenLastCalledWith('/coding-agents/test', { provider: 'claude' });
+    mockPost.mockResolvedValueOnce({ provider: 'wrongstack', available: true });
+    await codingAgentsApi.test('wrongstack');
+    expect(mockPost).toHaveBeenLastCalledWith('/coding-agents/test', {
+      provider: 'wrongstack',
+      checkAcp: true,
+      loadOptions: false,
+    });
+    await codingAgentsApi.test('wrongstack', true);
+    expect(mockPost).toHaveBeenLastCalledWith('/coding-agents/test', {
+      provider: 'wrongstack',
+      checkAcp: true,
+      loadOptions: true,
+    });
   });
 
   describe('sessions', () => {
@@ -789,10 +799,10 @@ describe('codingAgentsApi', () => {
       mockGet.mockResolvedValue({});
 
       await codingAgentsApi.listResults();
-      expect(mockGet).toHaveBeenLastCalledWith('/coding-agents/results?page=1&limit=20');
+      expect(mockGet).toHaveBeenLastCalledWith('/coding-agents/results?offset=0&limit=20');
 
       await codingAgentsApi.listResults(3, 50);
-      expect(mockGet).toHaveBeenLastCalledWith('/coding-agents/results?page=3&limit=50');
+      expect(mockGet).toHaveBeenLastCalledWith('/coding-agents/results?offset=100&limit=50');
 
       await codingAgentsApi.getResult('res-1');
       expect(mockGet).toHaveBeenLastCalledWith('/coding-agents/results/res-1');

@@ -252,7 +252,11 @@ export function createAcpClientHandler(options: AcpClientHandlerOptions) {
         if (event.type === 'coding-agent:acp:message') {
           const payload = event.payload as Record<string, unknown>;
           const content = payload.content as Record<string, unknown>;
-          if (content?.type === 'text' && typeof content.text === 'string') {
+          if (
+            payload.role === 'assistant' &&
+            content?.type === 'text' &&
+            typeof content.text === 'string'
+          ) {
             onTextOutput?.(content.text);
           }
         }

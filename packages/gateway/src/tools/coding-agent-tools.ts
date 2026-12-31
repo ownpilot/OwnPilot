@@ -2,7 +2,7 @@
  * Coding Agent Tools
  *
  * AI agent tools for delegating coding tasks to external CLI coding agents.
- * Built-in: Claude Code, OpenAI Codex, Google Gemini CLI.
+ * Built-in: Claude Code, OpenAI Codex, Google Antigravity CLI.
  * Custom: any user-registered CLI tool via 'custom:{name}'.
  *
  * run_coding_task creates a visible session (MiniTerminal auto-opens),
@@ -28,18 +28,19 @@ const runCodingTaskDef: ToolDefinition = {
 Built-in providers:
 - **claude-code**: Anthropic Claude Code (best for complex multi-file changes, refactoring)
 - **codex**: OpenAI Codex CLI (best for code generation and test writing)
-- **gemini-cli**: Google Gemini CLI (best for code analysis and explanation)
+- **wrongstack**: WrongStack via native ACP (wstack acp)
+- **antigravity**: Google Antigravity CLI via native ACP
 
 Custom providers: use 'custom:{name}' for user-registered CLI tools. Run list_coding_agents to see all available providers.
 
-Each provider uses the user's own API key. The agent runs autonomously in the specified working directory — it can read, edit, and create files. Results are persisted and can be retrieved later with get_task_result or list_task_results.`,
+Sign in with the agent or configure a supported API key. The agent runs autonomously in the specified working directory — it can read, edit, and create files. Results are persisted and can be retrieved later with get_task_result or list_task_results.`,
   parameters: {
     type: 'object',
     properties: {
       provider: {
         type: 'string',
         description:
-          "Which coding agent to use. Built-in: 'claude-code', 'codex', 'gemini-cli'. Custom: 'custom:{name}'.",
+          "Which coding agent to use. Built-in: 'claude-code', 'codex', 'antigravity', 'wrongstack'. Custom: 'custom:{name}'.",
       },
       prompt: {
         type: 'string',
@@ -108,8 +109,8 @@ Each provider uses the user's own API key. The agent runs autonomously in the sp
     },
     {
       name: 'coding-gemini',
-      displayName: 'Gemini CLI',
-      description: 'API key for Google Gemini CLI',
+      displayName: 'Gemini CLI (legacy)',
+      description: 'API key for legacy Gemini CLI',
       category: 'coding-agents',
       configSchema: [
         {
@@ -248,10 +249,11 @@ export async function executeCodingAgentTool(
             sessionId: session.id,
             state: completedSession.state,
             exitCode: completedSession.exitCode,
+            output: truncateOutput(mgr.getOutputBuffer(session.id, userId) ?? '', 8000),
           },
           error:
             completedSession.state !== 'completed'
-              ? `Session ended with state: ${completedSession.state}`
+              ? (completedSession.error ?? `Session ended with state: ${completedSession.state}`)
               : undefined,
         };
       } catch (e) {

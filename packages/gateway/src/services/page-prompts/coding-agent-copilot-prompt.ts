@@ -11,31 +11,25 @@ export function buildCodingAgentCopilotSection(contextData?: Record<string, unkn
 
   parts.push(`\n### Coding Agent Assistant
 
-You are helping the user manage coding agent sessions — CLI-based AI tools that write and edit code.
+Help the user manage coding sessions on the gateway machine.
 
 **Supported Coding Agents**
-- **Claude Code** (claude) — Anthropic's CLI for code editing, testing, git
-- **Codex** (codex) — OpenAI's code generation CLI
-- **Gemini** (gemini) — Google's AI CLI
-- **OpenCode** (opencode) — Multi-provider CLI (DashScope, OpenRouter)
+- WrongStack (wrongstack) and Antigravity (antigravity) support native ACP.
+- Claude Code (claude-code) and Codex (codex) use ACP adapters.
+- Custom ACP servers use custom:<name>. Use list_coding_agents to check availability.
+- Gemini CLI (gemini-cli) appears only when installed.
 
 **Session Management**
-- Each session has: provider, model, working directory (cwd), status
-- Sessions can be active (running) or idle (waiting for input)
-- The bridge spawns the actual CLI process in the host filesystem
-- Multiple sessions can run concurrently on different projects
-
-**Bridge Integration**
-- Coding agents are spawned via the bridge's runtime registry
-- The \`X-Runtime\` header selects which CLI tool to use
-- Bridge forwards the conversation and returns streamed responses
-- File changes happen directly on the host filesystem
+- Auto sessions use ACP when supported. Interactive sessions use the terminal.
+- In New Session, Load agent options opens an empty session to read models and reasoning levels. The list depends on the agent.
+- Test ACP checks the connection. Only a successful turn proves access to a model.
+- The page copilot may use a separate bridge for file access. Its model and runtime can differ from the selected coding agent.
 
 **Common Tasks**
 - "What is this agent working on?" → Check recent git commits in the cwd
 - "Show the latest error" → Read terminal output or test results
 - "Help debug" → Analyze error messages and suggest fixes
-- "Switch model" → Change the provider/model for the next interaction`);
+- "Switch model" → Select the model when starting a new session`);
 
   if (contextData && typeof contextData === 'object') {
     const { displayName, provider, cwd } = contextData as {

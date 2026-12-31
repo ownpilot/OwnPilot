@@ -75,7 +75,7 @@ Each claw gets an isolated workspace with .claw/ directive files (INSTRUCTIONS.m
       model: { type: 'string', description: 'AI model (optional)' },
       coding_agent: {
         type: 'string',
-        enum: ['claude-code', 'codex', 'gemini-cli'],
+        enum: ['claude-code', 'codex', 'antigravity', 'wrongstack', 'gemini-cli'],
         description: 'Coding agent to use (optional)',
       },
       auto_start: {
@@ -257,7 +257,7 @@ Use this to adjust a claw's behavior without deleting and recreating it.`,
       model: { type: 'string', description: 'AI model (e.g., "gpt-4o", "claude-sonnet-4")' },
       coding_agent: {
         type: 'string',
-        enum: ['claude-code', 'codex', 'gemini-cli'],
+        enum: ['claude-code', 'codex', 'antigravity', 'wrongstack', 'gemini-cli'],
         description: 'Coding agent backend',
       },
       skills: {

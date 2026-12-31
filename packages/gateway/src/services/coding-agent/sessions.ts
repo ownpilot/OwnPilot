@@ -41,6 +41,18 @@ const OUTPUT_BUFFER_MAX = 102_400; // 100 KB ring buffer for reconnection
 // =============================================================================
 
 interface ManagedSession {
+  acpTimeout?: number;
+  saveFollowUps?: boolean;
+  pendingSave?: Promise<void>;
+  abortAcp?: (error: Error) => void;
+  cancelTimer?: ReturnType<typeof setTimeout>;
+  /** Text turns retained for rejoining this session, independent of the plain result buffer. */
+  messages?: Array<{ role: 'user' | 'assistant'; content: string; timestamp: string }>;
+  messageLength?: number;
+  approval?: {
+    request: import('../../acp/types.js').AcpPermissionRequestEvent & { requestId: string };
+    finish: (optionId?: string) => void;
+  };
   session: CodingAgentSession;
   pty: PtyHandle | null;
   /** ACP client instance (if using ACP mode) */
@@ -295,6 +307,8 @@ export class CodingAgentSessionManager {
       displayName: this.buildDisplayName(input.provider, input.prompt),
       state: 'starting',
       mode: 'auto',
+      acpEnabled: true,
+      acpClosed: false,
       cwd,
       prompt: input.prompt,
       model: input.model,
@@ -319,6 +333,11 @@ export class CodingAgentSessionManager {
     this.userSessions.set(userId, userSet);
 
     try {
+      managed.saveFollowUps = input.saveFollowUps === true;
+      managed.acpTimeout =
+        input.timeout && input.timeout > 0
+          ? Math.min(input.timeout, 2_147_483_647)
+          : SESSION_TIMEOUT_MS;
       const { AcpClient } = await import('../../acp/acp-client.js');
 
       const acpClient = new AcpClient({
@@ -328,7 +347,60 @@ export class CodingAgentSessionManager {
         env,
         ownerSessionId: sessionId,
         mcpServers,
+        onPermissionRequest:
+          input.source === 'ai-tool'
+            ? undefined
+            : (request) => {
+                if (
+                  managed.approval ||
+                  managed.cancelTimer ||
+                  session.acpClosed ||
+                  session.state === 'terminated' ||
+                  session.state === 'failed'
+                )
+                  return Promise.resolve({ outcome: 'cancelled' });
+                return new Promise<import('../../acp/types.js').AcpPermissionResponse>(
+                  (resolve) => {
+                    const requestId = randomUUID();
+                    const finish = (optionId?: string) => {
+                      clearTimeout(timer);
+                      managed.approval = undefined;
+                      this.sendToSubscribers(managed, 'coding-agent:acp:permission-resolved', {
+                        sessionId,
+                        requestId,
+                      });
+                      resolve(
+                        optionId === undefined
+                          ? { outcome: 'cancelled' }
+                          : { outcome: 'selected', optionId }
+                      );
+                    };
+                    const timer = setTimeout(() => finish(), 120000);
+                    timer.unref();
+                    managed.approval = { request: { ...request, requestId }, finish };
+                    this.sendToSubscribers(managed, 'coding-agent:acp:permission-request', {
+                      ...request,
+                      requestId,
+                    });
+                  }
+                );
+              },
         onUpdate: (eventType: string, payload: Record<string, unknown>) => {
+          if (session.acpClosed || this.isTerminalState(session.state)) return;
+          // Permission requests are published only after assigning a one-use ID.
+          if (eventType === 'coding-agent:acp:permission-request') return;
+          if (eventType === 'coding-agent:acp:message') {
+            // Some agents echo the submitted prompt. OwnPilot emits it once, before the turn.
+            if (payload.role === 'user') return;
+            const content = payload.content;
+            if (
+              content &&
+              typeof content === 'object' &&
+              'text' in content &&
+              typeof content.text === 'string'
+            )
+              this.recordMessage(managed, 'assistant', content.text);
+          }
           // Forward all ACP events to WS subscribers in real-time
           this.sendToSubscribers(managed, eventType, { sessionId, ...payload });
 
@@ -345,52 +417,53 @@ export class CodingAgentSessionManager {
         },
         onStateChange: (state) => {
           log.debug(`ACP state change for session ${sessionId}: ${state}`);
-          if (state === 'closed' || state === 'error') {
-            // Ignore a terminal state change once the session is already done.
-            // terminateSession() calls acpClient.close(), which synchronously
-            // emits 'closed'; and a clean run that has already resolved may emit
-            // a teardown 'error'. Without this guard either would overwrite the
-            // real outcome (e.g. flip 'terminated'→'completed' or 'completed'→
-            // 'failed') and persist a second, wrong result.
-            if (this.isTerminalState(session.state)) return;
-            const newState = state === 'error' ? 'failed' : 'completed';
-            session.state = newState as import('@ownpilot/core').CodingAgentSessionState;
-            session.completedAt = new Date().toISOString();
-            this.sendToSubscribers(managed, 'coding-agent:session:state', {
-              sessionId,
-              state: newState,
-            });
-            this.fireCompletionCallbacks(managed);
-            this.persistResult(managed, state === 'error' ? 1 : 0).catch((err) => {
-              log.warn(`Failed to persist ACP result for session ${sessionId}`, {
-                error: String(err),
-              });
-            });
+          if (state === 'closed' || state === 'error' || state === 'ready')
+            managed.approval?.finish();
+          if ((state === 'closed' || state === 'error') && !session.acpClosed) {
+            if (managed.abortAcp) {
+              managed.abortAcp(new Error('ACP connection closed before the agent finished'));
+            } else if (session.state === 'completed') {
+              // An idle agent may exit on its own. Preserve the previous result.
+              this.closeAcp(managed);
+              this.publishAcpState(managed);
+            }
           }
         },
-        onError: (err) => {
-          log.error(`ACP error for session ${sessionId}: ${err.message}`);
-          // A late error during teardown must not flip an already-terminal
-          // session (completed/terminated) to 'failed'.
-          if (this.isTerminalState(session.state)) return;
-          session.state = 'failed';
-          session.completedAt = new Date().toISOString();
-          this.sendToSubscribers(managed, 'coding-agent:session:error', {
-            sessionId,
-            error: err.message,
-          });
-          this.fireCompletionCallbacks(managed);
-        },
+        onError: (err) => managed.abortAcp?.(err),
       });
 
       managed.acpClient = acpClient;
 
-      // Connect (spawn + initialize)
-      await acpClient.connect();
+      // Bound the handshake even when a registered process never speaks ACP.
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          (async () => {
+            await acpClient.connect();
+            await acpClient.createSession({ cwd, mcpServers });
+            const model =
+              input.model !== 'default' && input.provider !== 'gemini-cli'
+                ? input.model
+                : undefined;
+            if (model || input.acpEffort) await acpClient.configure(model, input.acpEffort);
+            session.model = acpClient.getSelection('model')?.currentValue ?? input.model;
+          })(),
+          new Promise<never>((_, reject) => {
+            managed.abortAcp = reject;
+            timer = setTimeout(() => reject(new Error('ACP initialization timed out')), 60000);
+          }),
+        ]);
+      } finally {
+        clearTimeout(timer);
+        managed.abortAcp = undefined;
+      }
+      if (
+        this.isTerminalState(session.state) ||
+        acpClient.connectionState === 'closed' ||
+        acpClient.connectionState === 'error'
+      )
+        throw new Error('ACP session closed during initialization');
       session.state = 'running';
-
-      // Create ACP session with MCP servers
-      await acpClient.createSession({ cwd, mcpServers });
 
       // Broadcast session creation
       wsSessionManager.broadcast(
@@ -407,6 +480,7 @@ export class CodingAgentSessionManager {
             startedAt: session.startedAt,
             userId: session.userId,
             acpEnabled: true,
+            model: session.model,
           },
         } as never
       );
@@ -425,10 +499,36 @@ export class CodingAgentSessionManager {
 
       return session;
     } catch (err) {
+      session.state = 'failed';
+      this.closeAcp(managed);
       this.sessions.delete(sessionId);
       userSet.delete(sessionId);
       throw err;
     }
+  }
+
+  private recordMessage(managed: ManagedSession, role: 'user' | 'assistant', content: string) {
+    const messages = (managed.messages ??= []);
+    const last = messages.at(-1);
+    const timestamp = new Date().toISOString();
+    if (role === 'assistant' && last?.role === role) last.content += content;
+    else messages.push({ role, content, timestamp });
+    let size = (managed.messageLength ?? 0) + content.length;
+    while (messages.length > 1 && (size > OUTPUT_BUFFER_MAX || messages.length > 200)) {
+      size -= messages.shift()!.content.length;
+    }
+    if (size > OUTPUT_BUFFER_MAX) {
+      messages[0]!.content = messages[0]!.content.slice(-OUTPUT_BUFFER_MAX);
+      size = OUTPUT_BUFFER_MAX;
+    }
+    managed.messageLength = size;
+    if (role === 'user')
+      this.sendToSubscribers(managed, 'coding-agent:acp:message', {
+        sessionId: managed.session.id,
+        role,
+        content,
+        timestamp,
+      });
   }
 
   /**
@@ -448,26 +548,34 @@ export class CodingAgentSessionManager {
       throw new Error(`Session ${sessionId} is not an ACP session`);
     }
 
-    const result = await managed.acpClient.prompt(prompt);
-    // Update tracked data
-    managed.acpToolCalls = result.toolCalls;
-    managed.acpPlan = result.plan;
-    // Append text output to buffer
-    managed.outputBuffer += result.output;
-    if (managed.outputBuffer.length > OUTPUT_BUFFER_MAX) {
-      managed.outputBuffer = managed.outputBuffer.slice(-OUTPUT_BUFFER_MAX);
-    }
-
-    return { stopReason: result.stopReason, output: result.output };
+    if (managed.session.state !== 'completed')
+      throw new Error('ACP session is not ready for a follow-up');
+    if (
+      this.countActiveSessions(this.userSessions.get(userId) ?? new Set()) >= MAX_SESSIONS_PER_USER
+    )
+      throw new Error('Maximum concurrent sessions reached. Wait for another turn to finish.');
+    return this.runAcpPrompt(managed, prompt, true);
   }
 
-  /**
-   * Cancel an ongoing ACP prompt turn.
-   */
+  /** Give a cooperative agent time to stop, then release the session even if it ignores cancel. */
   async cancelAcpSession(sessionId: string, userId: string): Promise<boolean> {
     const managed = this.sessions.get(sessionId);
-    if (!managed || managed.session.userId !== userId || !managed.acpClient) return false;
-    await managed.acpClient.cancel();
+    if (
+      !managed ||
+      managed.session.userId !== userId ||
+      !managed.acpClient ||
+      managed.session.state !== 'running'
+    )
+      return false;
+    if (managed.cancelTimer) return true;
+    managed.cancelTimer = setTimeout(
+      () => managed.abortAcp?.(new Error('ACP cancellation timed out')),
+      5000
+    );
+    managed.cancelTimer.unref();
+    managed.approval?.finish();
+    const abort = managed.abortAcp;
+    void managed.acpClient.cancel().catch((error) => abort?.(error));
     return true;
   }
 
@@ -489,70 +597,128 @@ export class CodingAgentSessionManager {
     return {
       toolCalls: managed.acpToolCalls,
       plan: managed.acpPlan,
-      isAcp: managed.acpClient !== null,
+      isAcp: managed.session.acpEnabled === true,
     };
   }
 
-  /** Run ACP prompt and handle streaming events */
-  private async runAcpPrompt(managed: ManagedSession, prompt: string): Promise<void> {
-    if (!managed.acpClient) return;
+  private publishAcpState(managed: ManagedSession) {
+    const { id: sessionId, state, completedAt, acpClosed, error } = managed.session;
+    this.sendToSubscribers(managed, 'coding-agent:session:state', {
+      sessionId,
+      state,
+      completedAt,
+      acpClosed,
+      error,
+    });
+  }
 
-    const sessionId = managed.session.id;
+  private closeAcp(managed: ManagedSession) {
+    const client = managed.acpClient;
+    if (!client) return;
+    managed.acpClient = null;
+    managed.session.acpClosed = true;
+    managed.approval?.finish();
+    managed.abortAcp?.(new Error('ACP session terminated'));
+    clearTimeout(managed.cancelTimer);
+    managed.cancelTimer = undefined;
+    void client.close().catch((error) => log.debug('ACP cleanup failed', { error: String(error) }));
+  }
+
+  /** A single turn owns its deadline, result and terminal notification. An
+   * observer timing out in waitForCompletion does not own the agent process. */
+  private async runAcpPrompt(
+    managed: ManagedSession,
+    prompt: string,
+    followUp = false
+  ): Promise<{ stopReason: string; output: string }> {
+    const client = managed.acpClient;
+    if (!client) throw new Error('ACP session closed');
+    const { session } = managed;
+    const sessionId = session.id;
+    const turnStartedAt = Date.now();
+    session.state = 'running';
+    session.completedAt = undefined;
+    session.error = undefined;
+    session.exitCode = undefined;
+    managed.acpToolCalls = [];
+    managed.acpPlan = null;
+    this.recordMessage(managed, 'user', prompt);
+    if (followUp) this.publishAcpState(managed);
+    const timeout = managed.acpTimeout ?? SESSION_TIMEOUT_MS;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const interrupt = new Promise<never>((_, reject) => {
+      managed.abortAcp = reject;
+      timer = setTimeout(() => reject(new Error(`ACP turn timed out after ${timeout}ms`)), timeout);
+      timer.unref();
+    });
+    let output = '';
+    let stopReason = 'cancelled';
     try {
-      managed.session.state = 'running';
-      const result = await managed.acpClient.prompt(prompt);
-      // Terminated (or otherwise finalized) while the prompt was in flight:
-      // keep that terminal state instead of overwriting it.
-      if (this.isTerminalState(managed.session.state)) return;
-
+      const result = await Promise.race([interrupt, client.prompt(prompt)]);
+      if (this.isTerminalState(session.state)) return { stopReason, output };
       managed.acpToolCalls = result.toolCalls;
       managed.acpPlan = result.plan;
-      managed.outputBuffer += result.output;
-      if (managed.outputBuffer.length > OUTPUT_BUFFER_MAX) {
-        managed.outputBuffer = managed.outputBuffer.slice(-OUTPUT_BUFFER_MAX);
+      output = result.output;
+      stopReason = result.stopReason;
+      if (stopReason === 'refusal') session.error = 'The coding agent declined this request.';
+      if (stopReason === 'max_tokens')
+        session.error = 'The coding agent reached its token limit before completing the task.';
+      if (stopReason === 'max_turn_requests')
+        session.error = 'The coding agent reached its request limit before completing the task.';
+    } catch (error) {
+      // Explicit termination already notified the subscribers and waiters.
+      if (this.isTerminalState(session.state)) return { stopReason, output };
+      output = client.output ?? '';
+      if (!managed.cancelTimer) {
+        session.error = error instanceof Error ? error.message : String(error);
+        stopReason = 'error';
       }
+    } finally {
+      clearTimeout(timer);
+      clearTimeout(managed.cancelTimer);
+      managed.cancelTimer = undefined;
+      managed.abortAcp = undefined;
+      managed.approval?.finish();
+    }
 
-      // Send text output to legacy subscribers
-      if (result.output) {
-        this.sendToSubscribers(managed, 'coding-agent:session:output', {
-          sessionId,
-          data: result.output,
-        });
-      }
-
-      // Mark completed
-      managed.session.state = result.stopReason === 'cancelled' ? 'terminated' : 'completed';
-      managed.session.exitCode = 0;
-      managed.session.completedAt = new Date().toISOString();
-
-      this.sendToSubscribers(managed, 'coding-agent:session:exit', {
-        sessionId,
-        exitCode: 0,
-        stopReason: result.stopReason,
-      });
-      this.sendToSubscribers(managed, 'coding-agent:session:state', {
-        sessionId,
-        state: managed.session.state,
-      });
-
-      this.fireCompletionCallbacks(managed);
-      this.persistResult(managed, 0).catch((err) => {
-        log.warn(`Failed to persist ACP result for session ${sessionId}`, { error: String(err) });
-      });
-    } catch (err) {
-      // terminate() closes the ACP connection, which rejects the in-flight
-      // prompt ("ACP connection closed") — that is not a failure.
-      if (this.isTerminalState(managed.session.state)) return;
-      managed.session.state = 'failed';
-      managed.session.completedAt = new Date().toISOString();
-
-      const errorMsg = err instanceof Error ? err.message : String(err);
+    if (output) {
+      managed.outputBuffer = (
+        managed.outputBuffer +
+        (managed.outputBuffer ? '\n\n' : '') +
+        output
+      ).slice(-OUTPUT_BUFFER_MAX);
+      this.sendToSubscribers(managed, 'coding-agent:session:output', { sessionId, data: output });
+    }
+    session.state = session.error
+      ? 'failed'
+      : stopReason === 'cancelled'
+        ? 'terminated'
+        : 'completed';
+    session.exitCode = session.state === 'completed' ? 0 : 1;
+    session.completedAt = new Date().toISOString();
+    if (session.state !== 'completed') this.closeAcp(managed);
+    if (session.error)
       this.sendToSubscribers(managed, 'coding-agent:session:error', {
         sessionId,
-        error: errorMsg,
+        error: session.error,
       });
-      this.fireCompletionCallbacks(managed);
+    this.sendToSubscribers(managed, 'coding-agent:session:exit', {
+      sessionId,
+      exitCode: session.exitCode,
+      stopReason,
+    });
+    this.publishAcpState(managed);
+    if (!followUp || managed.saveFollowUps) {
+      // The replay buffer includes earlier replies. Store only this turn's text.
+      void this.persistResult(managed, session.exitCode, session.error, {
+        prompt,
+        output: output.slice(-OUTPUT_BUFFER_MAX),
+        startedAt: turnStartedAt,
+      });
     }
+    this.fireCompletionCallbacks(managed);
+    if (session.error) throw new Error(session.error);
+    return { stopReason, output };
   }
 
   getSession(sessionId: string, userId: string): CodingAgentSession | undefined {
@@ -571,6 +737,25 @@ export class CodingAgentSessionManager {
       if (managed) result.push(managed.session);
     }
     return result;
+  }
+
+  respondToAcpPermission(
+    sessionId: string,
+    userId: string,
+    requestId: string,
+    optionId: string
+  ): boolean {
+    const managed = this.sessions.get(sessionId);
+    if (!managed || managed.session.userId !== userId) return false;
+    const approval = managed.approval;
+    if (
+      !approval ||
+      approval.request.requestId !== requestId ||
+      !approval.request.options.some((o) => o.optionId === optionId)
+    )
+      return false;
+    approval.finish(optionId);
+    return true;
   }
 
   writeToSession(sessionId: string, userId: string, data: string): boolean {
@@ -613,13 +798,7 @@ export class CodingAgentSessionManager {
     managed.session.state = 'terminated';
     managed.session.completedAt = new Date().toISOString();
 
-    // Close ACP client if present
-    if (managed.acpClient) {
-      managed.acpClient
-        .close()
-        .catch((e) => log.debug('ACP client close error', { error: String(e) }));
-      managed.acpClient = null;
-    }
+    this.closeAcp(managed);
 
     if (managed.pty) {
       managed.pty.kill('SIGTERM');
@@ -678,6 +857,11 @@ export class CodingAgentSessionManager {
       {
         sessionId: codingSessionId,
         state: managed.session.state,
+        ...(managed.session.acpEnabled && {
+          acpClosed: managed.session.acpClosed,
+          error: managed.session.error,
+          completedAt: managed.session.completedAt,
+        }),
       } as never
     );
 
@@ -693,8 +877,8 @@ export class CodingAgentSessionManager {
       );
     }
 
-    // Send ACP snapshot on reconnect (tool calls, plan)
-    if (managed.acpClient) {
+    // A disconnected session still owns its transcript.
+    if (managed.session.acpEnabled) {
       wsSessionManager.send(
         wsSessionId,
         'coding-agent:acp:snapshot' as never,
@@ -702,6 +886,9 @@ export class CodingAgentSessionManager {
           sessionId: codingSessionId,
           toolCalls: managed.acpToolCalls,
           plan: managed.acpPlan,
+          output: managed.outputBuffer,
+          messages: managed.messages,
+          permission: managed.approval?.request,
           acpEnabled: true,
         } as never
       );
@@ -750,14 +937,10 @@ export class CodingAgentSessionManager {
       this.cleanupTimer = null;
     }
 
-    // Close all ACP clients
     for (const managed of this.sessions.values()) {
-      if (managed.acpClient) {
-        managed.acpClient
-          .close()
-          .catch((e) => log.debug('ACP client close error on shutdown', { error: String(e) }));
-        managed.acpClient = null;
-      }
+      if (!managed.acpClient) continue;
+      if (this.isTerminalState(managed.session.state)) this.closeAcp(managed);
+      else this.terminateSession(managed.session.id, managed.session.userId);
     }
 
     // Terminate all active sessions with SIGTERM then SIGKILL fallback
@@ -847,39 +1030,42 @@ export class CodingAgentSessionManager {
     }
   }
 
-  private async persistResult(
+  private persistResult(
     managed: ManagedSession,
     exitCode?: number,
-    error?: string
+    error?: string,
+    turn?: { prompt: string; output: string; startedAt: number }
   ): Promise<void> {
-    const { session, outputBuffer } = managed;
-    const startedAt = new Date(session.startedAt).getTime();
-    const completedAt = session.completedAt ? new Date(session.completedAt).getTime() : Date.now();
-    const durationMs = completedAt - startedAt;
-
-    // Strip ANSI escape codes from output
-    const cleanOutput = stripAnsi(outputBuffer);
-
-    try {
-      await codingAgentResultsRepo.save({
-        id: randomUUID(),
-        userId: session.userId,
-        sessionId: session.id,
-        provider: session.provider,
-        prompt: session.prompt,
-        cwd: session.cwd,
-        model: session.model,
-        success: session.state === 'completed',
-        output: cleanOutput,
-        exitCode,
-        error,
-        durationMs,
-        mode: session.mode,
-      });
-      log.info(`Persisted result for session ${session.id}`);
-    } catch (err) {
-      log.warn(`Failed to persist result for session ${session.id}`, { error: String(err) });
-    }
+    const { session } = managed;
+    const startedAt = turn?.startedAt ?? Date.parse(session.startedAt);
+    const completedAt = session.completedAt ? Date.parse(session.completedAt) : Date.now();
+    // Snapshot mutable fields before waiting for a previous turn to commit.
+    const record = {
+      id: randomUUID(),
+      userId: session.userId,
+      sessionId: session.id,
+      provider: session.provider,
+      prompt: turn?.prompt ?? session.prompt,
+      cwd: session.cwd,
+      model: session.model,
+      success: session.state === 'completed',
+      output: stripAnsi(turn?.output ?? managed.outputBuffer),
+      exitCode,
+      error,
+      durationMs: Math.max(0, completedAt - startedAt),
+      mode: session.mode,
+    };
+    const save = async () => {
+      try {
+        await codingAgentResultsRepo.save(record);
+        // No prompt, output or session metadata leaves the owner's results API.
+        wsSessionManager.broadcast('coding-agent:results:changed', {});
+      } catch (err) {
+        log.warn(`Failed to persist result for session ${session.id}`, { error: String(err) });
+      }
+    };
+    managed.pendingSave = managed.pendingSave ? managed.pendingSave.then(save) : save();
+    return managed.pendingSave;
   }
 
   private sendToSubscribers(managed: ManagedSession, event: string, payload: unknown): void {
@@ -918,6 +1104,10 @@ export class CodingAgentSessionManager {
       ) {
         const completedAt = new Date(session.completedAt).getTime();
         if (now - completedAt > 300_000) {
+          if (managed.acpClient) {
+            this.closeAcp(managed);
+            this.publishAcpState(managed);
+          }
           this.sessions.delete(sessionId);
           const userSet = this.userSessions.get(session.userId);
           if (userSet) {
@@ -933,6 +1123,8 @@ export class CodingAgentSessionManager {
     const builtinNames: Record<string, string> = {
       'claude-code': 'Claude Code',
       codex: 'Codex',
+      wrongstack: 'WrongStack',
+      antigravity: 'Antigravity CLI',
       'gemini-cli': 'Gemini CLI',
     };
     const name = isBuiltinProvider(provider)

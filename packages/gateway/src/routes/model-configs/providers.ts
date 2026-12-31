@@ -304,6 +304,39 @@ providerRoutes.post('/providers/:id/discover-models', async (c) => {
   const userId = LOCAL_OWNER_ID;
   const providerId = c.req.param('id');
 
+  if (providerId === 'chatgpt') {
+    const { settingsRepo } = await import('../../db/repositories/index.js');
+    if ((await settingsRepo.get<boolean>('chatgpt_connected')) !== true)
+      return apiError(
+        c,
+        { code: ERROR_CODES.INVALID_REQUEST, message: 'Sign in with ChatGPT first.' },
+        400
+      );
+    const { chatGptModels } = await import('../../services/provider/chatgpt-models.js');
+    const before = new Set(getProviderConfig(providerId)?.models.map((m) => m.id));
+    const models = (await chatGptModels(true))
+      .filter((m) => m.chatGpt)
+      .map((m) => ({ modelId: m.id, displayName: m.name, isNew: !before.has(m.id) }));
+    if (!models.length)
+      return apiError(
+        c,
+        { code: ERROR_CODES.UPDATE_FAILED, message: 'Codex did not return any visible models.' },
+        502
+      );
+    const newModels = models.filter((m) => m.isNew).length;
+    return apiResponse(c, {
+      message: 'Refreshed ChatGPT models',
+      data: {
+        provider: providerId,
+        providerName: 'ChatGPT',
+        sourceUrl: 'Codex model/list',
+        models,
+        newModels,
+        existingModels: models.length - newModels,
+      },
+    });
+  }
+
   // The key goes to this address, so it must be the one that chats use too.
   let baseUrl: string | undefined;
   let providerName = providerId;

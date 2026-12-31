@@ -37,6 +37,7 @@ const mockAgent = {
     protocolVersion: 1,
     agentInfo: { name: 'test-agent', version: '1.0.0', title: 'Test Agent' },
     authMethods: [],
+    agentCapabilities: { mcpCapabilities: { http: true, sse: true } },
   }),
   newSession: vi.fn().mockResolvedValue({
     sessionId: 'acp-ses-1',
@@ -48,6 +49,8 @@ const mockAgent = {
     stopReason: 'end_turn',
   }),
   cancel: vi.fn().mockResolvedValue({}),
+  setConfigOption: vi.fn(),
+  closeSession: vi.fn().mockResolvedValue({}),
   setSessionMode: vi.fn().mockResolvedValue({}),
   authenticate: vi.fn().mockResolvedValue({}),
 };
@@ -64,6 +67,8 @@ vi.mock('@agentclientprotocol/sdk', () => ({
       authenticate: mockAgent.authenticate,
       'session/new': mockAgent.newSession,
       'session/prompt': mockAgent.prompt,
+      'session/set_config_option': mockAgent.setConfigOption,
+      'session/close': mockAgent.closeSession,
       'session/set_mode': mockAgent.setSessionMode,
     };
     return {
@@ -155,6 +160,7 @@ describe('AcpClient', () => {
       expect(spawn).toHaveBeenCalledWith('gemini', ['--experimental-acp'], {
         cwd: '/home/user/project',
         env: { PATH: '/usr/bin' },
+        windowsHide: true,
         stdio: ['pipe', 'pipe', 'pipe'],
       });
     });
@@ -186,7 +192,7 @@ describe('AcpClient', () => {
       expect(stateChanges).toContain('ready');
     });
 
-    it('handles authentication when authMethods are returned', async () => {
+    it('does not launch a login flow just because the agent lists methods', async () => {
       mockAgent.initialize.mockResolvedValueOnce({
         protocolVersion: 1,
         agentInfo: { name: 'test', version: '1.0', title: 'T' },
@@ -194,7 +200,7 @@ describe('AcpClient', () => {
       });
 
       await client.connect();
-      expect(mockAgent.authenticate).toHaveBeenCalledWith({ methodId: 'oauth' });
+      expect(mockAgent.authenticate).not.toHaveBeenCalled();
     });
   });
 
@@ -230,6 +236,39 @@ describe('AcpClient', () => {
           url: 'http://localhost:3000/mcp',
         })
       );
+    });
+
+    it('uses grouped model IDs and refreshes effort options after selecting the model', async () => {
+      const model = {
+        type: 'select',
+        id: 'engine',
+        category: 'model',
+        currentValue: 'old',
+        options: [{ group: 'p', name: 'P', options: [{ name: 'New', value: 'p/new' }] }],
+      };
+      const effort = {
+        type: 'select',
+        id: 'effort',
+        category: 'thought_level',
+        currentValue: 'low',
+        options: [{ name: 'High', value: 'high' }],
+      };
+      mockAgent.newSession.mockResolvedValueOnce({ sessionId: 's', configOptions: [model] });
+      await client.createSession();
+      expect(client.getSelection('model')?.choices).toEqual([
+        { name: 'New', value: 'p/new', group: 'P' },
+      ]);
+      await expect(client.configure('unlisted')).rejects.toThrow('Unavailable ACP');
+      expect(mockAgent.setConfigOption).not.toHaveBeenCalled();
+      const selected = { ...model, currentValue: 'p/new' };
+      mockAgent.setConfigOption
+        .mockResolvedValueOnce({ configOptions: [selected, effort] })
+        .mockResolvedValueOnce({ configOptions: [selected, { ...effort, currentValue: 'high' }] });
+      await client.configure('p/new', 'high');
+      expect(mockAgent.setConfigOption.mock.calls).toEqual([
+        [{ sessionId: 's', configId: 'engine', value: 'p/new' }],
+        [{ sessionId: 's', configId: 'effort', value: 'high' }],
+      ]);
     });
 
     it('stores session with available modes', async () => {
@@ -335,6 +374,25 @@ describe('AcpClient', () => {
   // close
   // ===========================================================================
   describe('close', () => {
+    it('closes the live protocol session before terminating a supporting agent', async () => {
+      mockAgent.initialize.mockResolvedValueOnce({
+        protocolVersion: 1,
+        agentCapabilities: { sessionCapabilities: { close: {} } },
+      });
+      await client.connect();
+      await client.createSession({
+        mcpServers: [
+          { name: 'not-supported', transport: 'http', url: 'http://localhost:3000/mcp' },
+        ],
+      });
+      expect(mockAgent.newSession.mock.calls[0][0].mcpServers).toEqual([]);
+      await client.close();
+      expect(mockAgent.closeSession).toHaveBeenCalledWith({ sessionId: 'acp-ses-1' });
+      expect(mockAgent.closeSession.mock.invocationCallOrder[0]).toBeLessThan(
+        mockProcess.kill.mock.invocationCallOrder[0]!
+      );
+    });
+
     it('kills the process and cleans up', async () => {
       await client.connect();
       await client.close();

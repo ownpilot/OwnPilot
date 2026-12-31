@@ -18,6 +18,7 @@ import { ToastProvider, useToast } from '../components/ToastProvider';
 import type { CodingAgentStatus } from '../api/endpoints/coding-agents';
 import { CodingAgentSettingsPage } from './CodingAgentSettingsPage';
 
+const mockAddAcp = vi.fn();
 const mockStatus = vi.fn();
 const mockListSkills = vi.fn();
 const mockGetDirs = vi.fn();
@@ -29,6 +30,7 @@ vi.mock('../api', async (importOriginal) => {
     ...actual,
     codingAgentsApi: {
       ...actual.codingAgentsApi,
+      addAcp: (...a: unknown[]) => mockAddAcp(...a),
       status: (...a: unknown[]) => mockStatus(...a),
       listSkillAttachments: (...a: unknown[]) => mockListSkills(...a),
     },
@@ -112,6 +114,27 @@ describe('CodingAgentSettingsPage', () => {
     act(() => tabOrButton(c, 'Providers')!.click());
     expect(hasText(c, 'Claude Code')).toBe(true);
     expect(hasText(c, 'Not Installed')).toBe(true);
+  });
+
+  it('registers an ACP command with one argument per line and refreshes the list', async () => {
+    mockStatus.mockReset().mockResolvedValue([]);
+    mockAddAcp.mockResolvedValue({});
+    const c = mount();
+    await flushAsyncUpdates();
+    const form = c.querySelector('details form') as HTMLFormElement;
+    form.querySelector<HTMLInputElement>('[name="name"]')!.value = 'my-agent';
+    form.querySelector<HTMLInputElement>('[name="binary"]')!.value = 'agent';
+    form.querySelector<HTMLTextAreaElement>('textarea')!.value = 'serve\n--stdio\nfile with spaces';
+    act(() => {
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    await flushAsyncUpdates();
+    expect(mockAddAcp).toHaveBeenCalledWith('my-agent', 'agent', [
+      'serve',
+      '--stdio',
+      'file with spaces',
+    ]);
+    expect(mockStatus).toHaveBeenCalledTimes(2);
   });
 
   it('renders the empty provider state', async () => {

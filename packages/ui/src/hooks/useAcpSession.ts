@@ -26,6 +26,7 @@ export interface AcpThought {
 }
 
 export interface AcpPermissionRequest {
+  requestId: string;
   toolCallId: string;
   title: string;
   options: Array<{
@@ -60,7 +61,7 @@ interface AcpSessionState {
 // =============================================================================
 
 export function useAcpSession(sessionId: string | null): AcpSessionState {
-  const { subscribe } = useGateway();
+  const { subscribe, send, status } = useGateway();
 
   const [toolCalls, setToolCalls] = useState<AcpToolCall[]>([]);
   const [plan, setPlan] = useState<AcpPlan | null>(null);
@@ -86,9 +87,18 @@ export function useAcpSession(sessionId: string | null): AcpSessionState {
         toolCalls: AcpToolCall[];
         plan: AcpPlan | null;
         acpEnabled: boolean;
+        permission?: AcpPermissionRequest;
+        output?: string;
+        messages?: AcpMessage[];
       }>('coding-agent:acp:snapshot', (data) => {
         if (data.sessionId !== sessionId) return;
         setIsAcp(data.acpEnabled);
+        setPendingPermission(data.permission ?? null);
+        if (data.messages) setMessages(data.messages);
+        else if (data.output)
+          setMessages([
+            { role: 'assistant', content: data.output, timestamp: new Date().toISOString() },
+          ]);
         toolCallsRef.current.clear();
         for (const tc of data.toolCalls) {
           toolCallsRef.current.set(tc.toolCallId, tc);
@@ -152,10 +162,22 @@ export function useAcpSession(sessionId: string | null): AcpSessionState {
         'coding-agent:acp:message',
         (data) => {
           if (data.sessionId !== sessionId) return;
-          setMessages((prev) => [
-            ...prev,
-            { content: data.content, role: data.role, timestamp: new Date().toISOString() },
-          ]);
+          if (data.role === 'user') setStopReason(null);
+          const content =
+            data.content && typeof data.content === 'object' && 'text' in data.content
+              ? data.content.text
+              : data.content;
+          setMessages((prev) => {
+            const last = prev.at(-1);
+            if (
+              data.role === 'assistant' &&
+              last?.role === data.role &&
+              typeof content === 'string' &&
+              typeof last.content === 'string'
+            )
+              return [...prev.slice(0, -1), { ...last, content: last.content + content }];
+            return [...prev, { content, role: data.role, timestamp: new Date().toISOString() }];
+          });
         }
       )
     );
@@ -175,18 +197,30 @@ export function useAcpSession(sessionId: string | null): AcpSessionState {
     unsubs.push(
       subscribe<{
         sessionId: string;
+        requestId: string;
         toolCallId: string;
         title: string;
         options: AcpPermissionRequest['options'];
       }>('coding-agent:acp:permission-request', (data) => {
         if (data.sessionId !== sessionId) return;
         setPendingPermission({
+          requestId: data.requestId,
           toolCallId: data.toolCallId,
           title: data.title,
           options: data.options,
           timestamp: new Date().toISOString(),
         });
       })
+    );
+
+    unsubs.push(
+      subscribe<{ sessionId: string; requestId: string }>(
+        'coding-agent:acp:permission-resolved',
+        (data) => {
+          if (data.sessionId === sessionId)
+            setPendingPermission((prev) => (prev?.requestId === data.requestId ? null : prev));
+        }
+      )
     );
 
     // Mode change
@@ -210,6 +244,10 @@ export function useAcpSession(sessionId: string | null): AcpSessionState {
       for (const unsub of unsubs) unsub();
     };
   }, [sessionId, subscribe]);
+
+  useEffect(() => {
+    if (sessionId && status === 'connected') send('coding-agent:subscribe', { sessionId });
+  }, [sessionId, send, status]);
 
   // Reset state when sessionId changes
   useEffect(() => {

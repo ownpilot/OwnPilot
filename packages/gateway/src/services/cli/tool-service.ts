@@ -267,7 +267,8 @@ class CliToolService implements ICliToolService {
       try {
         const cp = await cliProvidersRepo.getByName(customName, userId);
         // A deactivated provider is hidden from discovery — it must not run either.
-        if (cp && cp.isActive !== false) return { binaryName: cp.binary };
+        if (cp && cp.category !== 'acp-stdio' && cp.isActive !== false)
+          return { binaryName: cp.binary };
       } catch {
         // DB not ready
       }

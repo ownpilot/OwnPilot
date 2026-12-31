@@ -58,7 +58,7 @@ export function SessionCard({
           {icon}
         </div>
         <StateBadge state={session.state} />
-        {session.acp?.enabled && (
+        {(session.acpEnabled || session.acp?.enabled) && (
           <span className="text-[9px] font-medium px-1 py-0.5 rounded bg-violet-500/15 text-violet-400">
             ACP
           </span>
@@ -129,14 +129,25 @@ export function ProviderStatusCard({ status }: { status: CodingAgentStatus }) {
   );
 }
 
-export function ResultCard({ result }: { result: CodingAgentResultRecord }) {
+export function ResultCard({
+  result,
+  onOpen,
+}: {
+  result: CodingAgentResultRecord;
+  onOpen: () => void;
+}) {
   const providerLabel = result.provider.startsWith('custom:')
     ? result.provider.slice(7)
     : result.provider;
 
   return (
-    <div className="p-2 rounded-lg bg-bg-tertiary dark:bg-dark-bg-tertiary">
-      <div className="flex items-center gap-1.5 mb-0.5">
+    <button
+      type="button"
+      onClick={onOpen}
+      className="w-full text-left p-2 rounded-lg bg-bg-tertiary dark:bg-dark-bg-tertiary hover:ring-1 hover:ring-primary"
+    >
+      <span className="flex items-center gap-1.5 mb-0.5">
+        <span className="sr-only">{result.success ? 'Completed' : 'Unsuccessful'}</span>
         {result.success ? (
           <CheckCircle2 className="w-2.5 h-2.5 text-success shrink-0" />
         ) : (
@@ -148,13 +159,13 @@ export function ResultCard({ result }: { result: CodingAgentResultRecord }) {
         <span className="text-[10px] text-text-muted dark:text-dark-text-muted ml-auto shrink-0">
           {formatDuration(result.durationMs)}
         </span>
-      </div>
-      <p className="text-[10px] text-text-muted dark:text-dark-text-muted truncate">
+      </span>
+      <span className="block text-xs text-text-muted dark:text-dark-text-muted truncate">
         {result.prompt.length > 50 ? result.prompt.slice(0, 50) + '...' : result.prompt}
-      </p>
-      <div className="text-[9px] text-text-muted dark:text-dark-text-muted mt-0.5">
+      </span>
+      <span className="block text-[10px] text-text-muted dark:text-dark-text-muted mt-0.5">
         {formatRelativeTime(result.createdAt)}
-      </div>
-    </div>
+      </span>
+    </button>
   );
 }

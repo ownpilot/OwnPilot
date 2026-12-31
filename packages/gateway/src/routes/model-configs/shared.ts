@@ -8,6 +8,7 @@ import {
   getAllProviderConfigs,
   getAllAggregatorProviders,
   type ModelCapability,
+  type ModelJsonConfig,
 } from '@ownpilot/core/agent';
 import { getDisabledProviderIds } from '../../services/app-settings.js';
 import { getConfiguredProviderIds } from '../settings.js';
@@ -17,6 +18,7 @@ import { getConfiguredProviderIds } from '../settings.js';
 // =============================================================================
 
 interface MergedModel {
+  chatGpt?: ModelJsonConfig['chatGpt'];
   providerId: string;
   providerName: string;
   modelId: string;
@@ -125,6 +127,7 @@ export async function getMergedModels(userId: string): Promise<MergedModel[]> {
         providerName: provider.name,
         modelId: model.id,
         displayName: model.name,
+        chatGpt: model.chatGpt,
         capabilities: model.capabilities,
         pricingInput: model.inputPrice,
         pricingOutput: model.outputPrice,

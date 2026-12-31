@@ -53,6 +53,8 @@ type OutputEntry =
 const PROVIDER_BADGE: Record<string, { icon: string; color: string }> = {
   'claude-code': { icon: 'C', color: 'bg-orange-500/20 text-orange-400' },
   codex: { icon: 'O', color: 'bg-green-500/20 text-green-400' },
+  wrongstack: { icon: 'W', color: 'bg-amber-500/20 text-amber-400' },
+  antigravity: { icon: 'A', color: 'bg-blue-500/20 text-blue-400' },
   'gemini-cli': { icon: 'G', color: 'bg-blue-500/20 text-blue-400' },
 };
 

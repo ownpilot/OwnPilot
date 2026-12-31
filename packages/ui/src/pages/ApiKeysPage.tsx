@@ -371,6 +371,7 @@ export function ApiKeysPage() {
   };
 
   const renderProviderCard = (provider: ProviderConfig) => {
+    if (provider.id === 'chatgpt') return null; // Managed by ChatGptLogin, never an API key.
     const isConfigured = configuredProviders.includes(provider.id);
     const hasNewValue = apiKeys[provider.id] && apiKeys[provider.id]!.trim();
 
@@ -549,7 +550,11 @@ export function ApiKeysPage() {
                         {providerModels.length > 0 ? (
                           providerModels.map((model) => (
                             <option key={model.id} value={model.id}>
-                              {model.name} {model.recommended ? '(Recommended)' : ''}
+                              {model.name}
+                              {model.provider === 'chatgpt' && model.contextWindow
+                                ? ' · ' + model.contextWindow.toLocaleString() + ' tokens'
+                                : ''}{' '}
+                              {model.recommended ? '(Recommended)' : ''}
                             </option>
                           ))
                         ) : (
@@ -657,7 +662,7 @@ export function ApiKeysPage() {
 
       {activeTab === 'oauth' && (
         <div className="flex-1 overflow-y-auto p-6">
-          <ProviderAuthPanel />
+          <ProviderAuthPanel onChanged={loadData} />
         </div>
       )}
     </div>

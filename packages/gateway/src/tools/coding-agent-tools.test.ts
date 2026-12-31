@@ -16,6 +16,7 @@ const { mockService, mockMgr, mockResultsRepo, mockGetCodingAgentService, mockGe
     };
     const mockMgr = {
       waitForCompletion: vi.fn(),
+      getOutputBuffer: vi.fn(),
     };
     const mockResultsRepo = {
       getBySessionId: vi.fn(),
@@ -159,6 +160,7 @@ describe('executeCodingAgentTool', () => {
 
     it('falls back to session state when result not in DB', async () => {
       mockResultsRepo.getBySessionId.mockResolvedValueOnce(null);
+      mockMgr.getOutputBuffer.mockReturnValueOnce('Reply before the database commit');
 
       const result = await executeCodingAgentTool('run_coding_task', {
         provider: 'claude-code',
@@ -166,6 +168,7 @@ describe('executeCodingAgentTool', () => {
       });
       expect(result.success).toBe(true);
       expect((result.result as Record<string, unknown>).state).toBe('completed');
+      expect(result.result).toMatchObject({ output: 'Reply before the database commit' });
     });
 
     it('falls back with error when session state is not completed', async () => {

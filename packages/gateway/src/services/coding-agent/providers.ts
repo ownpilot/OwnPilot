@@ -29,14 +29,14 @@ export const DEFAULT_MAX_TURNS = 10;
 export const DEFAULT_MAX_BUDGET_USD = 1.0;
 
 /** Config Center service names for built-in providers */
-export const CONFIG_SERVICE_NAMES: Record<BuiltinCodingAgentProvider, string> = {
+export const CONFIG_SERVICE_NAMES: Partial<Record<BuiltinCodingAgentProvider, string>> = {
   'claude-code': 'coding-claude-code',
   codex: 'coding-codex',
   'gemini-cli': 'coding-gemini',
 };
 
 /** Environment variable names for built-in provider API keys */
-export const API_KEY_ENV_VARS: Record<BuiltinCodingAgentProvider, string> = {
+export const API_KEY_ENV_VARS: Partial<Record<BuiltinCodingAgentProvider, string>> = {
   'claude-code': 'ANTHROPIC_API_KEY',
   codex: 'CODEX_API_KEY',
   'gemini-cli': 'GEMINI_API_KEY',
@@ -46,6 +46,8 @@ export const API_KEY_ENV_VARS: Record<BuiltinCodingAgentProvider, string> = {
 export const DISPLAY_NAMES: Record<BuiltinCodingAgentProvider, string> = {
   'claude-code': 'Claude Code',
   codex: 'OpenAI Codex',
+  wrongstack: 'WrongStack',
+  antigravity: 'Antigravity CLI',
   'gemini-cli': 'Gemini CLI',
 };
 
@@ -53,6 +55,8 @@ export const DISPLAY_NAMES: Record<BuiltinCodingAgentProvider, string> = {
 export const CLI_BINARIES: Record<BuiltinCodingAgentProvider, string> = {
   'claude-code': 'claude',
   codex: 'codex',
+  wrongstack: 'wstack',
+  antigravity: 'agy',
   'gemini-cli': 'gemini',
 };
 
@@ -60,6 +64,8 @@ export const CLI_BINARIES: Record<BuiltinCodingAgentProvider, string> = {
 export const INSTALL_COMMANDS: Record<BuiltinCodingAgentProvider, string> = {
   'claude-code': 'npm install -g @anthropic-ai/claude-code',
   codex: 'npm install -g @openai/codex',
+  wrongstack: 'https://wrongstack.com',
+  antigravity: 'https://antigravity.google/download',
   'gemini-cli': 'npm install -g @google/gemini-cli',
 };
 
@@ -71,6 +77,8 @@ export const INSTALL_COMMANDS: Record<BuiltinCodingAgentProvider, string> = {
 export const AUTH_METHODS: Record<BuiltinCodingAgentProvider, 'api-key' | 'login' | 'both'> = {
   'claude-code': 'both',
   codex: 'both',
+  wrongstack: 'login',
+  antigravity: 'login',
   'gemini-cli': 'both',
 };
 
@@ -85,9 +93,11 @@ export const AUTH_METHODS: Record<BuiltinCodingAgentProvider, 'api-key' | 'login
  */
 export function resolveBuiltinApiKey(provider: BuiltinCodingAgentProvider): string | undefined {
   const serviceName = CONFIG_SERVICE_NAMES[provider];
+  const envVar = API_KEY_ENV_VARS[provider];
+  if (!serviceName || !envVar) return undefined;
   const key = getConfigCenter().getApiKey(serviceName);
   if (key) return key;
-  return process.env[API_KEY_ENV_VARS[provider]];
+  return process.env[envVar];
 }
 
 /**
@@ -322,10 +332,10 @@ export async function runCodex(task: CodingAgentTask, apiKey?: string): Promise<
 }
 
 /**
- * Run a task using the Google Gemini CLI.
+ * Run a one-shot task with a prompt-based CLI.
  * API key is optional — Gemini supports Google account login.
  */
-export async function runGeminiCli(
+export async function runPromptCli(
   task: CodingAgentTask,
   apiKey?: string
 ): Promise<CodingAgentResult> {
@@ -333,28 +343,35 @@ export async function runGeminiCli(
   const cwd = task.cwd ? validateCwd(task.cwd, await getEffectiveAllowedDirs()) : process.cwd();
   const timeout = Math.min(task.timeout ?? DEFAULT_TIMEOUT_MS, MAX_TIMEOUT_MS);
 
-  const args = ['-p', task.prompt, '--yolo', '--output-format', 'json'];
+  const provider = task.provider;
+  if (provider !== 'wrongstack' && provider !== 'antigravity' && provider !== 'gemini-cli')
+    throw new Error('Unsupported prompt CLI');
+  const args =
+    provider === 'wrongstack' ? ['--skip', '--prompt', task.prompt] : ['-p', task.prompt];
+  if (provider === 'gemini-cli') args.push('--yolo', '--output-format', 'json');
   if (task.model && task.model !== 'default') args.push('--model', task.model);
 
   try {
-    const result = await spawnCliProcess('gemini', args, {
+    const result = await spawnCliProcess(CLI_BINARIES[provider], args, {
       cwd,
-      env: createSanitizedEnv('gemini-cli', apiKey),
+      env: createSanitizedEnv(provider, apiKey),
       timeout,
     });
 
-    let output = '';
-    try {
-      const parsed = JSON.parse(result.stdout) as Record<string, unknown>;
-      output = String(parsed.response ?? parsed.content ?? result.stdout);
-    } catch {
-      output = result.stdout.trim();
+    let output = result.stdout.trim();
+    if (provider === 'gemini-cli') {
+      try {
+        const parsed = JSON.parse(result.stdout) as Record<string, unknown>;
+        output = String(parsed.response ?? parsed.content ?? result.stdout);
+      } catch {
+        /* Older versions can return plain text. */
+      }
     }
 
     return {
       success: result.exitCode === 0,
       output,
-      provider: 'gemini-cli',
+      provider,
       durationMs: Date.now() - start,
       exitCode: result.exitCode,
       error:
@@ -365,7 +382,7 @@ export async function runGeminiCli(
     return {
       success: false,
       output: '',
-      provider: 'gemini-cli',
+      provider,
       durationMs: Date.now() - start,
       error: getErrorMessage(err),
     };

@@ -109,6 +109,14 @@ describe('acp-handlers', () => {
       expect(textOutputs).toEqual(['Hello world']);
     });
 
+    it('keeps echoed prompts out of assistant output', async () => {
+      await handler.sessionUpdate({
+        sessionId: 'acp-1',
+        update: { sessionUpdate: 'user_message_chunk', content: { type: 'text', text: 'Echo' } },
+      });
+      expect(textOutputs).toEqual([]);
+    });
+
     it('does not call onTextOutput for non-text content', async () => {
       await handler.sessionUpdate({
         sessionId: 'acp-1',

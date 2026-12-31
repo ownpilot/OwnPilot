@@ -16,9 +16,15 @@ import {
   Terminal,
   RefreshCw,
 } from '../../components/icons';
-import { fileWorkspacesApi } from '../../api';
+import { fileWorkspacesApi, codingAgentsApi } from '../../api';
 import type { FileWorkspaceInfo } from '../../api/endpoints';
-import type { CodingAgentStatus, CodingAgentPermissions } from '../../api/endpoints/coding-agents';
+import type {
+  CreateCodingSessionInput,
+  CodingAgentStatus,
+  CodingAgentPermissions,
+  CodingAgentTestResult,
+  AcpSelection,
+} from '../../api/endpoints/coding-agents';
 import { PROVIDER_META, PROVIDER_COLORS } from '../CodingAgentsPage.constants';
 import { silentCatch } from '../../utils/ignore-error';
 
@@ -29,24 +35,18 @@ export function NewSessionModal({
 }: {
   statuses: CodingAgentStatus[];
   onClose: () => void;
-  onCreate: (
-    provider: string,
-    prompt: string,
-    mode: 'auto' | 'interactive',
-    cwd?: string,
-    skillIds?: string[],
-    permissions?: CodingAgentPermissions,
-    settingsFile?: string
-  ) => void;
+  onCreate: (input: CreateCodingSessionInput) => Promise<void>;
 }) {
-  const ptyAvailable = statuses.some((s) => s.ptyAvailable);
-
   const [provider, setProvider] = useState(() => {
     const installed = statuses.find((s) => s.installed);
     return installed?.provider ?? statuses[0]?.provider ?? '';
   });
+  const selectedStatus = statuses.find((s) => s.provider === provider);
+  const acpOnly = selectedStatus?.acpMode === 'custom';
+  const ptyAvailable = !acpOnly && selectedStatus?.ptyAvailable;
   const [prompt, setPrompt] = useState('');
   const [mode, setMode] = useState<'auto' | 'interactive'>('auto');
+  const useAcp = mode === 'auto' && !!selectedStatus?.acpMode;
   const [cwd, setCwd] = useState('');
   const [creating, setCreating] = useState(false);
   const [workspaces, setWorkspaces] = useState<FileWorkspaceInfo[]>([]);
@@ -71,20 +71,30 @@ export function NewSessionModal({
       .catch(silentCatch('fileWorkspaces.list'));
   }, []);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!provider || !prompt.trim()) return;
+    const fields = new FormData(e.currentTarget);
     setCreating(true);
     try {
-      await onCreate(
+      await onCreate({
         provider,
-        prompt.trim(),
+        prompt: prompt.trim(),
         mode,
-        cwd.trim() || undefined,
-        selectedSkills.length > 0 ? selectedSkills : undefined,
-        permissions,
-        settingsFile.trim() || undefined
-      );
+        cwd: cwd.trim() || undefined,
+        ...(useAcp
+          ? {
+              model: String(fields.get('acpModel') ?? '') || undefined,
+              acp_effort: String(fields.get('acpEffort') ?? '') || undefined,
+              timeout_seconds: Number(fields.get('timeoutSeconds')) || undefined,
+              save_follow_ups: fields.has('saveFollowUps'),
+            }
+          : {
+              skill_ids: selectedSkills.length ? selectedSkills : undefined,
+              permissions,
+              settings_file: settingsFile.trim() || undefined,
+            }),
+      });
     } finally {
       setCreating(false);
     }
@@ -104,7 +114,7 @@ export function NewSessionModal({
               <label className="block text-sm font-medium text-text-primary dark:text-dark-text-primary mb-2">
                 Provider
               </label>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {statuses.map((s) => {
                   const meta = PROVIDER_META[s.provider];
                   const isCustom = s.provider.startsWith('custom:');
@@ -119,7 +129,10 @@ export function NewSessionModal({
                     <button
                       key={s.provider}
                       type="button"
-                      onClick={() => setProvider(s.provider)}
+                      onClick={() => {
+                        setProvider(s.provider);
+                        if (s.acpMode === 'custom') setMode('auto');
+                      }}
                       className={`p-3 rounded-lg border text-center transition-colors ${
                         selected
                           ? 'border-primary bg-primary/10'
@@ -154,7 +167,8 @@ export function NewSessionModal({
                   return (
                     <div className="mt-2 p-2 bg-amber-500/10 border border-amber-500/20 rounded text-xs">
                       <p className="text-amber-700 dark:text-amber-400 mb-1">
-                        {sel.displayName} is not installed. Run:
+                        {sel.displayName} is not installed.{' '}
+                        {sel.installCommand.startsWith('https://') ? 'Download from' : 'Run'}
                       </p>
                       <code className="block bg-black/20 px-2 py-1 rounded font-mono text-[11px] text-text-primary dark:text-dark-text-primary select-all">
                         {sel.installCommand}
@@ -286,7 +300,9 @@ export function NewSessionModal({
                   <Play className="w-3.5 h-3.5 inline mr-1.5" />
                   Auto
                   <span className="block text-[10px] mt-0.5 opacity-70">
-                    Fully autonomous — agent runs and completes the task
+                    {selectedStatus?.acpMode
+                      ? 'ACP · structured output and tool calls'
+                      : 'Run a task automatically'}
                   </span>
                 </button>
                 <button
@@ -300,159 +316,174 @@ export function NewSessionModal({
                         ? 'bg-primary/10 border-primary text-primary'
                         : 'border-border dark:border-dark-border text-text-muted dark:text-dark-text-muted hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary'
                   }`}
-                  title={!ptyAvailable ? 'Requires node-pty: pnpm add node-pty' : undefined}
+                  title={
+                    acpOnly
+                      ? 'ACP uses Auto mode'
+                      : !ptyAvailable
+                        ? 'Requires node-pty: pnpm add node-pty'
+                        : undefined
+                  }
                 >
                   <Terminal className="w-3.5 h-3.5 inline mr-1.5" />
                   Interactive
                   <span className="block text-[10px] mt-0.5 opacity-70">
-                    {ptyAvailable
-                      ? 'Full terminal — approve, deny, type commands'
-                      : 'Requires node-pty (not installed)'}
+                    {acpOnly
+                      ? 'ACP uses Auto mode'
+                      : ptyAvailable
+                        ? 'Full terminal — approve, deny, type commands'
+                        : 'Requires node-pty (not installed)'}
                   </span>
                 </button>
               </div>
             </div>
 
-            {/* Advanced: Settings File, Skills & Permissions (collapsible) */}
-            <div className="border-t border-border dark:border-dark-border pt-3">
-              <button
-                type="button"
-                onClick={() => setShowAdvanced(!showAdvanced)}
-                className="w-full flex items-center justify-between text-sm font-medium text-text-secondary dark:text-dark-text-secondary hover:text-text-primary dark:hover:text-dark-text-primary transition-colors"
-              >
-                <span>Advanced Options</span>
-                {showAdvanced ? (
-                  <ChevronDown className="w-4 h-4" />
-                ) : (
-                  <ChevronRight className="w-4 h-4" />
-                )}
-              </button>
+            {useAcp ? (
+              <AcpChoices key={provider} provider={provider} />
+            ) : (
+              <div className="border-t border-border dark:border-dark-border pt-3">
+                <button
+                  type="button"
+                  onClick={() => setShowAdvanced(!showAdvanced)}
+                  className="w-full flex items-center justify-between text-sm font-medium text-text-secondary dark:text-dark-text-secondary hover:text-text-primary dark:hover:text-dark-text-primary transition-colors"
+                >
+                  <span>Advanced Options</span>
+                  {showAdvanced ? (
+                    <ChevronDown className="w-4 h-4" />
+                  ) : (
+                    <ChevronRight className="w-4 h-4" />
+                  )}
+                </button>
 
-              {showAdvanced && (
-                <div className="mt-3 space-y-4">
-                  {/* Settings file */}
-                  <div>
-                    <label className="block text-sm font-medium text-text-primary dark:text-dark-text-primary mb-1.5">
-                      Settings File
-                    </label>
-                    <p className="text-xs text-text-muted dark:text-dark-text-muted mb-2">
-                      Path to a custom Claude Code settings file (e.g. ~/.claude/kimi.json). Uses
-                      default settings if empty.
-                    </p>
-                    <input
-                      type="text"
-                      value={settingsFile}
-                      onChange={(e) => setSettingsFile(e.target.value)}
-                      placeholder="~/.claude/kimi.json"
-                      className="w-full px-3 py-2 rounded-lg border border-border dark:border-dark-border bg-bg-tertiary dark:bg-dark-bg-tertiary text-text-primary dark:text-dark-text-primary text-sm placeholder-text-muted dark:placeholder-dark-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50 font-mono"
-                    />
-                  </div>
+                {showAdvanced && (
+                  <div className="mt-3 space-y-4">
+                    {/* Settings file */}
+                    <div>
+                      <label className="block text-sm font-medium text-text-primary dark:text-dark-text-primary mb-1.5">
+                        Settings File
+                      </label>
+                      <p className="text-xs text-text-muted dark:text-dark-text-muted mb-2">
+                        Path to a custom Claude Code settings file (e.g. ~/.claude/kimi.json). Uses
+                        default settings if empty.
+                      </p>
+                      <input
+                        type="text"
+                        value={settingsFile}
+                        onChange={(e) => setSettingsFile(e.target.value)}
+                        placeholder="~/.claude/kimi.json"
+                        className="w-full px-3 py-2 rounded-lg border border-border dark:border-dark-border bg-bg-tertiary dark:bg-dark-bg-tertiary text-text-primary dark:text-dark-text-primary text-sm placeholder-text-muted dark:placeholder-dark-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50 font-mono"
+                      />
+                    </div>
 
-                  {/* Skills selector (lazy-loaded from extensions) */}
-                  <div>
-                    <label className="block text-sm font-medium text-text-primary dark:text-dark-text-primary mb-1.5">
-                      Skills / Instructions
-                    </label>
-                    <p className="text-xs text-text-muted dark:text-dark-text-muted mb-2">
-                      Attach skills to provide context, coding conventions, or rules.
-                    </p>
-                    <SkillsSelectorInline selected={selectedSkills} onChange={setSelectedSkills} />
-                  </div>
+                    {/* Skills selector (lazy-loaded from extensions) */}
+                    <div>
+                      <label className="block text-sm font-medium text-text-primary dark:text-dark-text-primary mb-1.5">
+                        Skills / Instructions
+                      </label>
+                      <p className="text-xs text-text-muted dark:text-dark-text-muted mb-2">
+                        Attach skills to provide context, coding conventions, or rules.
+                      </p>
+                      <SkillsSelectorInline
+                        selected={selectedSkills}
+                        onChange={setSelectedSkills}
+                      />
+                    </div>
 
-                  {/* Permission controls */}
-                  <div>
-                    <label className="block text-sm font-medium text-text-primary dark:text-dark-text-primary mb-2">
-                      Permissions
-                    </label>
-                    <div className="grid grid-cols-2 gap-3">
-                      {/* Autonomy level */}
-                      <div>
-                        <label className="block text-xs text-text-muted dark:text-dark-text-muted mb-1">
-                          Autonomy
-                        </label>
-                        <select
-                          value={permissions.autonomy ?? 'semi-auto'}
-                          onChange={(e) =>
-                            setPermissions((p) => ({
-                              ...p,
-                              autonomy: e.target.value as CodingAgentPermissions['autonomy'],
-                            }))
-                          }
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-border dark:border-dark-border bg-bg-tertiary dark:bg-dark-bg-tertiary text-text-primary dark:text-dark-text-primary text-xs"
-                        >
-                          <option value="supervised">Supervised (asks approval)</option>
-                          <option value="semi-auto">Semi-auto (default)</option>
-                          <option value="full-auto">Full auto (no prompts)</option>
-                        </select>
-                      </div>
+                    {/* Permission controls */}
+                    <div>
+                      <label className="block text-sm font-medium text-text-primary dark:text-dark-text-primary mb-2">
+                        Permissions
+                      </label>
+                      <div className="grid grid-cols-2 gap-3">
+                        {/* Autonomy level */}
+                        <div>
+                          <label className="block text-xs text-text-muted dark:text-dark-text-muted mb-1">
+                            Autonomy
+                          </label>
+                          <select
+                            value={permissions.autonomy ?? 'semi-auto'}
+                            onChange={(e) =>
+                              setPermissions((p) => ({
+                                ...p,
+                                autonomy: e.target.value as CodingAgentPermissions['autonomy'],
+                              }))
+                            }
+                            className="w-full px-2.5 py-1.5 rounded-lg border border-border dark:border-dark-border bg-bg-tertiary dark:bg-dark-bg-tertiary text-text-primary dark:text-dark-text-primary text-xs"
+                          >
+                            <option value="supervised">Supervised (asks approval)</option>
+                            <option value="semi-auto">Semi-auto (default)</option>
+                            <option value="full-auto">Full auto (no prompts)</option>
+                          </select>
+                        </div>
 
-                      {/* File access */}
-                      <div>
-                        <label className="block text-xs text-text-muted dark:text-dark-text-muted mb-1">
-                          File Access
-                        </label>
-                        <select
-                          value={permissions.file_access ?? 'read-write'}
-                          onChange={(e) =>
-                            setPermissions((p) => ({
-                              ...p,
-                              file_access: e.target.value as CodingAgentPermissions['file_access'],
-                            }))
-                          }
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-border dark:border-dark-border bg-bg-tertiary dark:bg-dark-bg-tertiary text-text-primary dark:text-dark-text-primary text-xs"
-                        >
-                          <option value="none">No file access</option>
-                          <option value="read-only">Read only</option>
-                          <option value="read-write">Read & write</option>
-                          <option value="full">Full (incl. delete)</option>
-                        </select>
-                      </div>
+                        {/* File access */}
+                        <div>
+                          <label className="block text-xs text-text-muted dark:text-dark-text-muted mb-1">
+                            File Access
+                          </label>
+                          <select
+                            value={permissions.file_access ?? 'read-write'}
+                            onChange={(e) =>
+                              setPermissions((p) => ({
+                                ...p,
+                                file_access: e.target
+                                  .value as CodingAgentPermissions['file_access'],
+                              }))
+                            }
+                            className="w-full px-2.5 py-1.5 rounded-lg border border-border dark:border-dark-border bg-bg-tertiary dark:bg-dark-bg-tertiary text-text-primary dark:text-dark-text-primary text-xs"
+                          >
+                            <option value="none">No file access</option>
+                            <option value="read-only">Read only</option>
+                            <option value="read-write">Read & write</option>
+                            <option value="full">Full (incl. delete)</option>
+                          </select>
+                        </div>
 
-                      {/* Output format */}
-                      <div>
-                        <label className="block text-xs text-text-muted dark:text-dark-text-muted mb-1">
-                          Output Format
-                        </label>
-                        <select
-                          value={permissions.output_format ?? 'text'}
-                          onChange={(e) =>
-                            setPermissions((p) => ({
-                              ...p,
-                              output_format: e.target
-                                .value as CodingAgentPermissions['output_format'],
-                            }))
-                          }
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-border dark:border-dark-border bg-bg-tertiary dark:bg-dark-bg-tertiary text-text-primary dark:text-dark-text-primary text-xs"
-                        >
-                          <option value="text">Plain text</option>
-                          <option value="json">JSON structured</option>
-                          <option value="stream-json">Streaming JSON</option>
-                        </select>
-                      </div>
+                        {/* Output format */}
+                        <div>
+                          <label className="block text-xs text-text-muted dark:text-dark-text-muted mb-1">
+                            Output Format
+                          </label>
+                          <select
+                            value={permissions.output_format ?? 'text'}
+                            onChange={(e) =>
+                              setPermissions((p) => ({
+                                ...p,
+                                output_format: e.target
+                                  .value as CodingAgentPermissions['output_format'],
+                              }))
+                            }
+                            className="w-full px-2.5 py-1.5 rounded-lg border border-border dark:border-dark-border bg-bg-tertiary dark:bg-dark-bg-tertiary text-text-primary dark:text-dark-text-primary text-xs"
+                          >
+                            <option value="text">Plain text</option>
+                            <option value="json">JSON structured</option>
+                            <option value="stream-json">Streaming JSON</option>
+                          </select>
+                        </div>
 
-                      {/* Toggles column */}
-                      <div className="space-y-2">
-                        <ToggleSwitch
-                          label="Network access"
-                          checked={permissions.network_access !== false}
-                          onChange={(v) => setPermissions((p) => ({ ...p, network_access: v }))}
-                        />
-                        <ToggleSwitch
-                          label="Shell access"
-                          checked={permissions.shell_access !== false}
-                          onChange={(v) => setPermissions((p) => ({ ...p, shell_access: v }))}
-                        />
-                        <ToggleSwitch
-                          label="Git access"
-                          checked={permissions.git_access !== false}
-                          onChange={(v) => setPermissions((p) => ({ ...p, git_access: v }))}
-                        />
+                        {/* Toggles column */}
+                        <div className="space-y-2">
+                          <ToggleSwitch
+                            label="Network access"
+                            checked={permissions.network_access !== false}
+                            onChange={(v) => setPermissions((p) => ({ ...p, network_access: v }))}
+                          />
+                          <ToggleSwitch
+                            label="Shell access"
+                            checked={permissions.shell_access !== false}
+                            onChange={(v) => setPermissions((p) => ({ ...p, shell_access: v }))}
+                          />
+                          <ToggleSwitch
+                            label="Git access"
+                            checked={permissions.git_access !== false}
+                            onChange={(v) => setPermissions((p) => ({ ...p, git_access: v }))}
+                          />
+                        </div>
                       </div>
                     </div>
                   </div>
-                </div>
-              )}
-            </div>
+                )}
+              </div>
+            )}
 
             {/* Actions */}
             <div className="flex items-center justify-end gap-2 pt-2">
@@ -587,5 +618,118 @@ function ToggleSwitch({
         {label}
       </span>
     </button>
+  );
+}
+
+function AcpChoices({ provider }: { provider: string }) {
+  const [options, setOptions] = useState<CodingAgentTestResult['acp']>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function load() {
+    setBusy(true);
+    setError('');
+    try {
+      const result = await codingAgentsApi.test(provider, true);
+      if (!result.acp) throw new Error('ACP is unavailable for this provider.');
+      setOptions(result.acp);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not load agent options.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="space-y-2 border-t border-border pt-3 dark:border-dark-border">
+      <div className="flex items-center justify-between gap-2">
+        <h4 className="text-sm font-medium">ACP session</h4>
+        <button
+          type="button"
+          className="text-xs font-medium text-primary disabled:opacity-60"
+          disabled={busy}
+          onClick={load}
+        >
+          {busy ? 'Loading…' : options ? 'Refresh options' : 'Load agent options'}
+        </button>
+      </div>
+      {!options && (
+        <p className="text-xs text-text-muted dark:text-dark-text-muted">
+          Use the agent’s defaults or open an empty session to see its models and reasoning levels.
+          No prompt is sent.
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="text-xs text-error">
+          {error}
+        </p>
+      )}
+      {options && !options.model?.choices.length && !options.effort?.choices.length && (
+        <p className="text-xs">This agent manages its own model settings.</p>
+      )}
+      <label className="flex items-center justify-between gap-2 text-xs font-medium">
+        Turn timeout (seconds)
+        <input
+          type="number"
+          min={1}
+          max={2147483}
+          step={1}
+          name="timeoutSeconds"
+          placeholder="1800"
+          className="w-24 rounded border border-border bg-bg-primary p-2 dark:border-dark-border dark:bg-dark-bg-primary"
+        />
+      </label>
+      <label className="flex items-start gap-2 text-xs">
+        <input type="checkbox" className="mt-0.5" name="saveFollowUps" />
+        <span>
+          Save follow-ups to History
+          <span className="block mt-1 text-text-muted dark:text-dark-text-muted">
+            The first task is saved automatically. Check this to also store each follow-up prompt
+            and reply on the gateway.
+          </span>
+        </span>
+      </label>
+      {!!options?.model?.choices.length && (
+        <AcpSelect name="acpModel" label="Model" field={options.model} />
+      )}
+      {!!options?.effort?.choices.length && (
+        <AcpSelect name="acpEffort" label="Reasoning level" field={options.effort} />
+      )}
+    </section>
+  );
+}
+
+function AcpSelect({ name, label, field }: { name: string; label: string; field: AcpSelection }) {
+  const current = field.choices.find((item) => item.value === field.currentValue);
+  const groups = new Map<string, AcpSelection['choices']>();
+  for (const item of field.choices) {
+    const group = item.group ?? '';
+    const items = groups.get(group) ?? [];
+    items.push(item);
+    groups.set(group, items);
+  }
+  return (
+    <label className="block text-xs font-medium">
+      {label}
+      <select
+        name={name}
+        defaultValue=""
+        className="mt-1 block w-full rounded-lg border border-border bg-bg-primary p-2 text-sm dark:border-dark-border dark:bg-dark-bg-primary"
+      >
+        <option value="">Agent default · {current?.name ?? field.currentValue}</option>
+        {[...groups].map(([group, items]) => {
+          const entries = items.map((item) => (
+            <option key={item.value} value={item.value}>
+              {item.name}
+            </option>
+          ));
+          return group ? (
+            <optgroup key={group} label={group}>
+              {entries}
+            </optgroup>
+          ) : (
+            entries
+          );
+        })}
+      </select>
+    </label>
   );
 }

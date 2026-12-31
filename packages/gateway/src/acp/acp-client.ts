@@ -13,6 +13,9 @@
  */
 
 import { spawn, type ChildProcess } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { findBinary } from '../utils/find-binary.js';
 import { Readable, Writable } from 'node:stream';
 import {
   client as createClient,
@@ -61,6 +64,8 @@ export class AcpClient {
   private clientHandler: ReturnType<typeof createAcpClientHandler> | null = null;
   private state: AcpConnectionState = 'connecting';
   private session: AcpSession | null = null;
+  private supportsSessionClose = false;
+  private mcpTransports = new Set(['stdio']);
 
   /** Accumulated tool calls for the current/last prompt turn */
   private toolCalls = new Map<string, AcpToolCall>();
@@ -117,9 +122,22 @@ export class AcpClient {
 
     const { binary, args, cwd, env } = this.options;
 
-    log.info(`Spawning ACP agent: ${binary}`, { args, cwd });
-
-    this.process = spawn(binary, args, {
+    log.info(`Spawning ACP agent: ${binary}`, { cwd });
+    // Windows npm installs npx.cmd. Launch its JS entry point directly so
+    // registered arguments never need shell parsing.
+    let command = binary;
+    let argv = args;
+    if (process.platform === 'win32' && binary === 'npx') {
+      const shim = findBinary(binary);
+      if (shim?.toLowerCase().endsWith('.cmd')) {
+        const entry = join(dirname(shim), 'node_modules', 'npm', 'bin', 'npx-cli.js');
+        if (!existsSync(entry)) throw new Error('Cannot locate npm npx-cli.js');
+        command = process.execPath;
+        argv = [entry, ...args];
+      }
+    }
+    this.process = spawn(command, argv, {
+      windowsHide: true,
       cwd,
       env,
       stdio: ['pipe', 'pipe', 'pipe'],
@@ -207,9 +225,9 @@ export class AcpClient {
   }): Promise<string> {
     if (!this.agent) throw new Error('Not connected — call connect() first');
 
-    const mcpServers: McpServer[] = (options?.mcpServers ?? this.options.mcpServers ?? []).map(
-      (s) => this.toAcpMcpServer(s)
-    );
+    const mcpServers: McpServer[] = (options?.mcpServers ?? this.options.mcpServers ?? [])
+      .filter((s) => this.mcpTransports.has(s.transport))
+      .map((s) => this.toAcpMcpServer(s));
 
     const response = await this.agent.request('session/new', {
       cwd: options?.cwd ?? this.options.cwd,
@@ -325,6 +343,46 @@ export class AcpClient {
     });
   }
 
+  /** Normalize ACP's grouped and flat options, exposing only model controls. */
+  getSelection(category: 'model' | 'thought_level') {
+    const field = this.session?.configOptions?.find(
+      (o) => o.category === category || (!o.category && o.id === category)
+    );
+    if (field?.type !== 'select') return undefined;
+    const choices: Array<{ name: string; value: string; group?: string }> = [];
+    for (const entry of field.options) {
+      if ('options' in entry) {
+        for (const item of entry.options)
+          choices.push({ name: item.name, value: item.value, group: entry.name });
+      } else {
+        choices.push({ name: entry.name, value: entry.value });
+      }
+    }
+    return { id: field.id, currentValue: field.currentValue, choices };
+  }
+
+  /** Applying a model may change the thought levels available for this session. */
+  async configure(model?: string, effort?: string) {
+    if (!this.agent || !this.session?.acpSessionId) throw new Error('No active ACP session');
+    for (const category of ['model', 'thought_level'] as const) {
+      const value = category === 'model' ? model : effort;
+      if (!value) continue;
+      const selection = this.getSelection(category);
+      if (!selection || !selection.choices.some((item) => item.value === value)) {
+        throw new Error('Unavailable ACP ' + category + ' selection. Reload agent options.');
+      }
+      if (selection.currentValue === value) continue;
+      const updated = await this.agent.request('session/set_config_option', {
+        sessionId: this.session.acpSessionId,
+        configId: selection.id,
+        value,
+      });
+      this.session.configOptions = updated.configOptions;
+      if (this.getSelection(category)?.currentValue !== value)
+        throw new Error('Unavailable ACP ' + category + ' selection. The agent did not apply it.');
+    }
+  }
+
   /**
    * Set the agent's operating mode (e.g., 'ask', 'code', 'architect').
    */
@@ -341,7 +399,23 @@ export class AcpClient {
    * Close the connection and kill the agent process.
    */
   async close(): Promise<void> {
+    const sessionId = this.state === 'ready' ? this.session?.acpSessionId : undefined;
     this.setState('closed');
+    if (sessionId && this.supportsSessionClose && this.agent) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          this.agent.request('session/close', { sessionId }),
+          new Promise<void>((resolve) => {
+            timer = setTimeout(resolve, 1500);
+          }),
+        ]);
+      } catch {
+        // A disconnected agent still needs its local resources released.
+      } finally {
+        clearTimeout(timer);
+      }
+    }
 
     this.clientHandler?.dispose();
     this.clientHandler = null;
@@ -421,6 +495,10 @@ export class AcpClient {
       protocolVersion: response.protocolVersion,
     };
 
+    this.supportsSessionClose = !!response.agentCapabilities?.sessionCapabilities?.close;
+    this.mcpTransports = new Set(['stdio']);
+    if (response.agentCapabilities?.mcpCapabilities?.http) this.mcpTransports.add('http');
+    if (response.agentCapabilities?.mcpCapabilities?.sse) this.mcpTransports.add('sse');
     log.info(`ACP initialized`, {
       agentName: response.agentInfo?.name,
       agentVersion: response.agentInfo?.version,
@@ -428,14 +506,8 @@ export class AcpClient {
       authMethods: response.authMethods?.length,
     });
 
-    // Handle authentication if required
-    // noUncheckedIndexedAccess: authMethods[0] is AuthMethod | undefined — narrow before use.
-    const authMethod = response.authMethods?.[0];
-    if (authMethod) {
-      log.info(`Agent requires auth, using method: ${authMethod.id}`);
-      await this.agent.request('authenticate', { methodId: authMethod.id });
-    }
-
+    // Advertised methods are choices, not a request to start a login flow.
+    // Reuse the agent's existing sign-in and let session/new report missing auth.
     this.setState('ready');
   }
 

@@ -21,6 +21,7 @@ vi.mock('../../db/repositories/config-services.js', () => ({
 // Mock child_process — use importOriginal to preserve all exports
 const mockSpawn = vi.fn();
 const mockExecFileSync = vi.fn();
+const mockExecFile = vi.fn();
 // Installed unless the mocked process call throws, in the order the tests set up.
 vi.mock('../../utils/find-binary.js', () => ({
   findBinary: (binary: string) => {
@@ -38,6 +39,7 @@ vi.mock('node:child_process', async (importOriginal) => {
   return {
     ...actual,
     spawn: (...args: unknown[]) => mockSpawn(...args),
+    execFile: (...args: unknown[]) => mockExecFile(...args),
     execFileSync: (...args: unknown[]) => mockExecFileSync(...args),
   };
 });
@@ -131,6 +133,10 @@ describe('CodingAgentService', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    mockExecFile.mockReset().mockImplementation((_name, _args, _options, done) => {
+      done(null, '1.0');
+      return {};
+    });
 
     // Save and delete API key env vars so resolveApiKey() only uses mock
     for (const key of apiKeyEnvVars) {
@@ -228,6 +234,21 @@ describe('CodingAgentService', () => {
           stdio: ['pipe', 'pipe', 'pipe'],
           windowsHide: true,
         })
+      );
+    });
+
+    it('runs WrongStack one-shot tasks with the saved provider', async () => {
+      mockExecFileSync.mockReturnValue('wstack');
+      mockSpawn.mockReturnValue(createMockProcess('OK', '', 0));
+      const result = await new CodingAgentService().runTask({
+        provider: 'wrongstack',
+        prompt: 'hello',
+      });
+      expect(result.output).toBe('OK');
+      expect(mockSpawn).toHaveBeenCalledWith(
+        'wstack',
+        ['--skip', '--prompt', 'hello'],
+        expect.any(Object)
       );
     });
 
@@ -338,7 +359,7 @@ describe('CodingAgentService', () => {
   // ===========================================================================
 
   describe('getStatus', () => {
-    it('returns status for all three providers', async () => {
+    it('returns status for the four standard providers', async () => {
       mockGetApiKey.mockReturnValue(undefined);
       mockExecFileSync.mockImplementation(() => {
         throw new Error('not found');
@@ -348,14 +369,41 @@ describe('CodingAgentService', () => {
       const svc = new CodingAgentService();
       const statuses = await svc.getStatus();
 
-      expect(statuses).toHaveLength(3);
-      expect(statuses.map((s) => s.provider)).toEqual(['claude-code', 'codex', 'gemini-cli']);
+      expect(statuses).toHaveLength(4);
+      expect(statuses.map((s) => s.provider)).toEqual([
+        'claude-code',
+        'codex',
+        'antigravity',
+        'wrongstack',
+      ]);
 
       for (const status of statuses) {
         expect(status.displayName).toBeTruthy();
         expect(status.configured).toBe(false);
         expect(status.ptyAvailable).toBe(false);
       }
+    });
+
+    it('shares pending version checks and caches only the version, not account status', async () => {
+      mockGetApiKey.mockReturnValue(undefined);
+      mockExecFileSync.mockReturnValue('installed');
+      const finish: Array<() => void> = [];
+      mockExecFile.mockImplementation((name, _args, _options, done) => {
+        finish.push(() => done(null, name + ' 1.0\nextra'));
+        return {};
+      });
+      const service = new CodingAgentService();
+      const pending = Promise.all([service.getStatus(), service.getStatus()]);
+      await vi.waitFor(() => expect(mockExecFile).toHaveBeenCalledTimes(5));
+      finish.forEach((done) => done());
+      const [a, b] = await pending;
+      expect(a).toEqual(b);
+      expect(a.find((s) => s.provider === 'wrongstack')?.version).toBe('wstack 1.0');
+      mockGetApiKey.mockReturnValue('test');
+      expect((await service.getStatus()).find((s) => s.provider === 'codex')?.configured).toBe(
+        true
+      );
+      expect(mockExecFile).toHaveBeenCalledTimes(5);
     });
 
     it('detects configured providers', async () => {
@@ -519,6 +567,7 @@ describe('CodingAgentService', () => {
   describe('custom provider resolution', () => {
     type Rec = Record<string, unknown>;
     const getByName = vi.fn<(name: string, userId?: string) => Promise<Rec | null>>();
+    const createAcpSession = vi.fn();
     const sessionCreate = vi.fn((..._args: unknown[]) => ({ id: 's1', state: 'running' }));
     let allowedDirs: () => Promise<string[]> = async () => [];
     let Svc: typeof CodingAgentService;
@@ -549,7 +598,7 @@ describe('CodingAgentService', () => {
         getEffectiveAllowedDirs: () => allowedDirs(),
       }));
       vi.doMock('./sessions.js', () => ({
-        getCodingAgentSessionManager: () => ({ createSession: sessionCreate }),
+        getCodingAgentSessionManager: () => ({ createSession: sessionCreate, createAcpSession }),
       }));
       Svc = (await import('./service.js')).CodingAgentService;
     });
@@ -558,6 +607,24 @@ describe('CodingAgentService', () => {
       vi.doUnmock('../../db/repositories/cli/providers.js');
       vi.doUnmock('../app-settings.js');
       vi.doUnmock('./sessions.js');
+    });
+
+    it('passes only registered ACP args and withholds the gateway MCP credentials', async () => {
+      getByName.mockResolvedValue(
+        rec({ category: 'acp-stdio', defaultArgs: ['serve', '--stdio'] })
+      );
+      const svc = new Svc();
+      await svc.createSession({ provider: 'custom:t', prompt: 'hello', mode: 'auto' }, 'u1');
+      expect(createAcpSession).toHaveBeenCalledWith(
+        expect.objectContaining({ prompt: 'hello' }),
+        'u1',
+        expect.any(Object),
+        'bin-t',
+        ['serve', '--stdio'],
+        []
+      );
+      await expect(create(svc)).rejects.toThrow('Auto mode');
+      expect(sessionCreate).not.toHaveBeenCalled();
     });
 
     it('refuses a deactivated provider (hidden from getStatus) and spawns nothing', async () => {

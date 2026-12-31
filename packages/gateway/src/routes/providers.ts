@@ -425,6 +425,7 @@ app.get('/:id', async (c) => {
   }
 
   const config = loadKnownProviderConfig(id);
+  const configuredIds = await getConfiguredProviderIds();
 
   if (!config) {
     return apiError(
@@ -447,7 +448,7 @@ app.get('/:id', async (c) => {
     // Effective baseUrl (user override > base config)
     baseUrl: override?.baseUrl || config.baseUrl,
     apiKeyEnv: override?.apiKeyEnv || config.apiKeyEnv,
-    isConfigured: (await getConfiguredProviderIds()).has(config.id),
+    isConfigured: configuredIds.has(config.id),
     isEnabled: override?.isEnabled !== false,
     hasOverride: !!override,
     // Include user override details if present
@@ -491,6 +492,7 @@ app.get('/:id/models', async (c) => {
   }
 
   const config = loadKnownProviderConfig(id);
+  const configuredIds = await getConfiguredProviderIds();
 
   if (!config) {
     return apiError(
@@ -504,7 +506,7 @@ app.get('/:id/models', async (c) => {
     provider: config.id,
     providerName: config.name,
     models: config.models,
-    isConfigured: (await getConfiguredProviderIds()).has(config.id),
+    isConfigured: configuredIds.has(config.id),
   });
 });
 

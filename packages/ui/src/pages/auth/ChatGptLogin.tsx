@@ -6,7 +6,7 @@ import {
 } from '../../api/endpoints/providerAuth';
 import { safeExternalHref } from '../../utils/safe-url';
 
-export function ChatGptLogin() {
+export function ChatGptLogin({ onChanged }: { onChanged?: () => void }) {
   const [state, setState] = useState<ChatGptState>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -20,6 +20,7 @@ export function ChatGptLogin() {
         .then((next) => {
           if (!live) return;
           if (next.status === 'disconnected') setError('Login did not complete. Please try again.');
+          if (next.status === 'connected') onChanged?.();
           setState(next.status === 'pending' ? { ...state } : next);
         })
         .catch(() => {
@@ -30,12 +31,14 @@ export function ChatGptLogin() {
       live = false;
       clearTimeout(timer);
     };
-  }, [state, pending, busy, error]);
+  }, [state, pending, busy, error, onChanged]);
   async function run(action: ChatGptAction) {
     setBusy(true);
     setError('');
     try {
-      setState(await providerAuthApi.chatGpt(action));
+      const next = await providerAuthApi.chatGpt(action);
+      setState(next);
+      if (next.status === 'connected' || next.status === 'disconnected') onChanged?.();
     } catch {
       setError('Could not reach Codex. Check the gateway installation and try again.');
     } finally {

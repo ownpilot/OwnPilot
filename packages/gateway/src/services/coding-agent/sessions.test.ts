@@ -36,8 +36,14 @@ vi.mock('../log.js', () => ({
 // onStateChange), prompt() resolves to a controllable result, and close()
 // synchronously emits 'closed' — exactly as the real AcpClient.setState does.
 const acpHooks = vi.hoisted(() => ({
-  options: null as null | { onStateChange?: (s: string) => void },
+  options: null as
+    | null
+    | (Pick<import('../../acp/types.js').AcpClientOptions, 'onPermissionRequest' | 'onUpdate'> & {
+        onStateChange?: (s: string) => void;
+      }),
   promptResult: null as unknown,
+  close: vi.fn(),
+  cancel: vi.fn(),
 }));
 vi.mock('../../acp/acp-client.js', () => ({
   AcpClient: class {
@@ -48,7 +54,17 @@ vi.mock('../../acp/acp-client.js', () => ({
     }
     async connect() {}
     async createSession() {}
+    getSelection() {
+      return undefined;
+    }
     async prompt() {
+      if (!acpHooks.promptResult) {
+        for (const text of ['do', 'ne'])
+          acpHooks.options?.onUpdate?.('coding-agent:acp:message', {
+            role: 'assistant',
+            content: { type: 'text', text },
+          });
+      }
       return (
         acpHooks.promptResult ?? {
           toolCalls: [],
@@ -58,7 +74,11 @@ vi.mock('../../acp/acp-client.js', () => ({
         }
       );
     }
+    async cancel() {
+      acpHooks.cancel();
+    }
     async close() {
+      acpHooks.close();
       acpHooks.options?.onStateChange?.('closed');
     }
   },
@@ -568,6 +588,223 @@ describe('CodingAgentSessionManager', () => {
       acpHooks.options = null;
       acpHooks.promptResult = null;
       repoHooks.save.mockResolvedValue(undefined);
+    });
+
+    afterEach(() => vi.useRealTimers());
+
+    it('fails and releases a hung first turn at the requested deadline', async () => {
+      vi.useFakeTimers();
+      acpHooks.promptResult = new Promise(() => {});
+      const s = await manager.createAcpSession(
+        { ...defaultInput(), timeout: 100 },
+        USER_A,
+        {},
+        'wstack',
+        ['acp']
+      );
+      const completion = manager.waitForCompletion(s.id, USER_A, 5000);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(s.state).toBe('failed');
+      expect((await completion).exitCode).toBe(1);
+      expect(acpHooks.close).toHaveBeenCalledOnce();
+      expect(repoHooks.save).toHaveBeenCalledWith(
+        expect.objectContaining({ success: false, error: expect.stringMatching(/timed out/) })
+      );
+      manager.subscribe(s.id, 'ws-after', USER_A);
+      expect(mockWsSend).toHaveBeenCalledWith(
+        'ws-after',
+        'coding-agent:session:state',
+        expect.objectContaining({ state: 'failed', error: expect.stringMatching(/timed out/) })
+      );
+    });
+
+    it('never counts a premature disconnect as a successful task', async () => {
+      acpHooks.promptResult = new Promise(() => {});
+      const s = await manager.createAcpSession(defaultInput(), USER_A, {}, 'wstack', ['acp']);
+      const completion = manager.waitForCompletion(s.id, USER_A);
+      acpHooks.options!.onStateChange!('closed');
+      expect((await completion).state).toBe('failed');
+      expect(repoHooks.save).toHaveBeenCalledOnce();
+      expect(repoHooks.save).toHaveBeenCalledWith(expect.objectContaining({ success: false }));
+    });
+
+    it('starts a new timeout for a follow-up and ignores a late reply', async () => {
+      vi.useFakeTimers();
+      const s = await manager.createAcpSession(
+        { ...defaultInput(), timeout: 150 },
+        USER_A,
+        {},
+        'wstack',
+        ['acp']
+      );
+      await manager.waitForCompletion(s.id, USER_A);
+      await vi.advanceTimersByTimeAsync(200);
+      expect(s.state).toBe('completed');
+      let finish!: (v: unknown) => void;
+      acpHooks.promptResult = new Promise((resolve) => {
+        finish = resolve;
+      });
+      const follow = manager.promptAcpSession(s.id, USER_A, 'again').catch((e: Error) => e.message);
+      await vi.advanceTimersByTimeAsync(150);
+      expect(s.state).toBe('failed');
+      expect(await follow).toMatch(/timed out/);
+      finish({ stopReason: 'end_turn', output: 'late', toolCalls: [], plan: null });
+      await vi.advanceTimersByTimeAsync(1);
+      expect(manager.getOutputBuffer(s.id, USER_A)).toBe('done');
+      expect(acpHooks.close).toHaveBeenCalledOnce();
+    });
+
+    it('forces a stop when an agent ignores cancellation and releases pending approvals', async () => {
+      vi.useFakeTimers();
+      acpHooks.promptResult = new Promise(() => {});
+      const s = await manager.createAcpSession(defaultInput(), USER_A, {}, 'wstack', ['acp']);
+      const pending = acpHooks.options!.onPermissionRequest!({
+        sessionId: s.id,
+        toolCallId: 'x',
+        timestamp: new Date().toISOString(),
+        title: 'Write',
+        options: [],
+      });
+      expect(await manager.cancelAcpSession(s.id, USER_B)).toBe(false);
+      expect(await manager.cancelAcpSession(s.id, USER_A)).toBe(true);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(s.state).toBe('terminated');
+      expect(acpHooks.close).toHaveBeenCalledOnce();
+      await expect(pending).resolves.toEqual({ outcome: 'cancelled' });
+    });
+
+    it('keeps the previous answer readable but disables follow-ups after idle disconnect', async () => {
+      const session = await manager.createAcpSession(defaultInput(), USER_A, {}, 'wstack', ['acp']);
+      await manager.waitForCompletion(session.id, USER_A);
+      acpHooks.options!.onStateChange!('closed');
+      expect(session.state).toBe('completed');
+      expect(session.acpClosed).toBe(true);
+      await expect(manager.promptAcpSession(session.id, USER_A, 'again')).rejects.toThrow();
+      expect(manager.getAcpData(session.id, USER_A)?.isAcp).toBe(true);
+      manager.subscribe(session.id, 'viewer', USER_A);
+      expect(mockWsSend).toHaveBeenCalledWith(
+        'viewer',
+        'coding-agent:acp:snapshot',
+        expect.objectContaining({ output: 'done' })
+      );
+      expect(repoHooks.save).toHaveBeenCalledOnce();
+    });
+
+    it.each(['refusal', 'max_tokens', 'max_turn_requests'])(
+      'does not report %s as task success',
+      async (stopReason) => {
+        acpHooks.promptResult = { stopReason, output: 'partial', toolCalls: [], plan: null };
+        const session = await manager.createAcpSession(defaultInput(), USER_A, {}, 'wstack', [
+          'acp',
+        ]);
+        await manager.waitForCompletion(session.id, USER_A);
+        expect(session.state).toBe('failed');
+        expect(session.error).toBeTruthy();
+        expect(repoHooks.save).toHaveBeenCalledWith(
+          expect.objectContaining({ success: false, output: 'partial' })
+        );
+      }
+    );
+
+    it('replays prompts and streamed answers as separate turns after reconnecting', async () => {
+      const session = await manager.createAcpSession(
+        { ...defaultInput(), prompt: 'first' },
+        USER_A,
+        {},
+        'wstack',
+        ['acp'],
+        []
+      );
+      await manager.waitForCompletion(session.id, USER_A);
+      manager.subscribe(session.id, 'ws-a', USER_A);
+      await manager.promptAcpSession(session.id, USER_A, 'second');
+      expect(mockWsSend).toHaveBeenCalledWith(
+        'ws-a',
+        'coding-agent:acp:message',
+        expect.objectContaining({ role: 'user', content: 'second' })
+      );
+      manager.subscribe(session.id, 'ws-b', USER_A);
+      const replay = mockWsSend.mock.calls.find(
+        (call) => call[0] === 'ws-b' && call[1] === 'coding-agent:acp:snapshot'
+      )?.[2];
+      expect(
+        replay.messages.map((m: { role: string; content: string }) => [m.role, m.content])
+      ).toEqual([
+        ['user', 'first'],
+        ['assistant', 'done'],
+        ['user', 'second'],
+        ['assistant', 'done'],
+      ]);
+      expect(replay.output).toBe('done\n\ndone');
+      expect(repoHooks.save).toHaveBeenCalledOnce();
+    });
+
+    it('saves opted-in turns separately in order even when the first write is slow', async () => {
+      let release!: () => void;
+      repoHooks.save.mockReturnValueOnce(
+        new Promise<void>((resolve) => {
+          release = resolve;
+        })
+      );
+      const session = await manager.createAcpSession(
+        { ...defaultInput(), saveFollowUps: true },
+        USER_A,
+        {},
+        'wstack',
+        ['acp']
+      );
+      await manager.waitForCompletion(session.id, USER_A);
+      acpHooks.promptResult = {
+        stopReason: 'end_turn',
+        output: 'next answer',
+        plan: null,
+        toolCalls: [],
+      };
+      await manager.promptAcpSession(session.id, USER_A, 'next prompt');
+      expect(repoHooks.save).toHaveBeenCalledOnce();
+      expect(mockWsBroadcast).not.toHaveBeenCalledWith('coding-agent:results:changed', {});
+      release();
+      await vi.waitFor(() => expect(repoHooks.save).toHaveBeenCalledTimes(2));
+      expect(repoHooks.save.mock.calls[0]![0]).toMatchObject({
+        prompt: 'Fix the bug',
+        output: 'done',
+      });
+      expect(repoHooks.save.mock.calls[1]![0]).toMatchObject({
+        userId: USER_A,
+        sessionId: session.id,
+        prompt: 'next prompt',
+        output: 'next answer',
+      });
+      expect(mockWsBroadcast).toHaveBeenCalledWith('coding-agent:results:changed', {});
+    });
+
+    it('accepts only a valid owner decision for the current request once', async () => {
+      acpHooks.promptResult = new Promise(() => {});
+      const { id } = await manager.createAcpSession(
+        { ...defaultInput(), source: 'user' },
+        USER_A,
+        {},
+        'agy',
+        ['acp'],
+        []
+      );
+      const decision = acpHooks.options!.onPermissionRequest!({
+        sessionId: id,
+        timestamp: new Date().toISOString(),
+        title: 'Write',
+        toolCallId: 'call',
+        options: [{ optionId: 'allow', kind: 'allow_once', name: 'Allow' }],
+      });
+      manager.subscribe(id, 'ws-owner', USER_A);
+      const requestId = mockWsSend.mock.calls.findLast(
+        (call) => call[1] === 'coding-agent:acp:snapshot'
+      )?.[2].permission.requestId;
+      expect(requestId).toBeTruthy();
+      expect(manager.respondToAcpPermission(id, 'other', requestId, 'allow')).toBe(false);
+      expect(manager.respondToAcpPermission(id, USER_A, requestId, 'wrong')).toBe(false);
+      expect(manager.respondToAcpPermission(id, USER_A, requestId, 'allow')).toBe(true);
+      expect(manager.respondToAcpPermission(id, USER_A, requestId, 'allow')).toBe(false);
+      await expect(decision).resolves.toEqual({ outcome: 'selected', optionId: 'allow' });
     });
 
     it('does not flip a completed ACP session to failed on a teardown error', async () => {

@@ -22,6 +22,16 @@ export type ModelCapability =
  * Model configuration
  */
 export interface ModelConfig {
+  /** Account-scoped Codex metadata, distinct from the active context window. */
+  chatGpt?: {
+    description?: string;
+    maxContextWindow?: number;
+    effectiveContextWindow?: number;
+    reasoningEfforts: string[];
+    defaultReasoningEffort?: string;
+    inputModalities: string[];
+    speedTiers: string[];
+  };
   /** Model ID used in API calls */
   id: string;
   /** Human-readable name */

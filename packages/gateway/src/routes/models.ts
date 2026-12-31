@@ -97,11 +97,12 @@ function convertToModelInfo(providerId: string): ModelInfo[] {
     return [];
   }
 
-  return config.models.map((m) => ({
+  const models = config.models.map((m) => ({
     id: m.id,
     name: m.name,
     provider: providerId,
-    description: undefined, // Can be added to config if needed
+    description: m.chatGpt?.description,
+    chatGpt: m.chatGpt,
     contextWindow: m.contextWindow ?? 8192,
     maxOutputTokens: m.maxOutput,
     inputPrice: m.inputPrice ?? 0,
@@ -109,6 +110,16 @@ function convertToModelInfo(providerId: string): ModelInfo[] {
     capabilities: m.capabilities ?? ['chat'],
     recommended: m.default,
   }));
+  // Keep the plan-following selection usable for existing chats and settings.
+  const plan = models.find((m) => m.chatGpt && m.recommended);
+  if (providerId === 'chatgpt' && plan && !models.some((m) => m.id === 'chatgpt-default'))
+    models.push({
+      ...plan,
+      id: 'chatgpt-default',
+      name: 'Plan default (' + plan.name + ')',
+      recommended: false,
+    });
+  return models;
 }
 
 /**
@@ -215,6 +226,7 @@ app.get('/', async (c) => {
  * NOTE: Must be defined BEFORE /:provider to avoid route collision
  */
 app.get('/catalog/all', async (c) => {
+  await getConfiguredProviderIds();
   const configs = getAllProviderConfigs();
   const catalog: Record<string, ModelInfo[]> = {};
 
@@ -300,8 +312,8 @@ app.get('/:provider', async (c) => {
     );
   }
 
-  const models = convertToModelInfo(provider);
   const isConfigured = (await getConfiguredProviderIds()).has(provider);
+  const models = convertToModelInfo(provider);
 
   return apiResponse(c, {
     provider,

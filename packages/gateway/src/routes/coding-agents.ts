@@ -22,7 +22,7 @@ import {
   getPaginationParams,
 } from './helpers.js';
 
-const VALID_BUILTIN_PROVIDERS = ['claude-code', 'codex', 'gemini-cli'];
+const VALID_BUILTIN_PROVIDERS = ['claude-code', 'codex', 'antigravity', 'wrongstack', 'gemini-cli'];
 
 /** Validate provider string: built-in name or 'custom:name' */
 function isValidProvider(p: string): boolean {
@@ -65,7 +65,7 @@ codingAgentsRoutes.post('/run', async (c) => {
       c,
       {
         code: ERROR_CODES.VALIDATION_ERROR,
-        message: 'provider is required (claude-code, codex, gemini-cli)',
+        message: 'provider is required (claude-code, codex, antigravity, wrongstack)',
       },
       400
     );
@@ -135,7 +135,7 @@ codingAgentsRoutes.post('/test', async (c) => {
     return apiError(c, { code: ERROR_CODES.VALIDATION_ERROR, message: 'Invalid JSON body' }, 400);
   }
 
-  const { provider } = body as Record<string, unknown>;
+  const { provider, checkAcp, loadOptions } = body as Record<string, unknown>;
   if (!provider || typeof provider !== 'string') {
     return apiError(
       c,
@@ -157,10 +157,33 @@ codingAgentsRoutes.post('/test', async (c) => {
     const available = await service.isAvailable(provider as CodingAgentProvider);
     const statuses = await service.getStatus();
     const status = statuses.find((s) => s.provider === provider);
+    let acp;
+    if (checkAcp === true && status?.acpMode) {
+      try {
+        acp = await service.testAcp(
+          provider as CodingAgentProvider,
+          LOCAL_OWNER_ID,
+          loadOptions === true
+        );
+      } catch {
+        return apiError(
+          c,
+          {
+            code: ERROR_CODES.VALIDATION_ERROR,
+            message:
+              loadOptions === true
+                ? 'Cannot load agent options. Check the agent login and provider configuration on the gateway.'
+                : 'ACP initialization failed. Check the executable, its arguments and the gateway installation.',
+          },
+          422
+        );
+      }
+    }
 
     return apiResponse(c, {
       provider,
-      available,
+      available: acp ? true : available,
+      acp,
       installed: status?.installed ?? false,
       configured: status?.configured ?? false,
       version: status?.version,
@@ -199,6 +222,8 @@ codingAgentsRoutes.post('/sessions', async (c) => {
     prompt,
     cwd,
     model,
+    acp_effort,
+    save_follow_ups,
     mode,
     timeout_seconds,
     max_turns,
@@ -222,6 +247,24 @@ codingAgentsRoutes.post('/sessions', async (c) => {
     return apiError(c, { code: ERROR_CODES.VALIDATION_ERROR, message: 'prompt is required' }, 400);
   }
 
+  if (save_follow_ups !== undefined && typeof save_follow_ups !== 'boolean') {
+    return apiError(
+      c,
+      { code: ERROR_CODES.VALIDATION_ERROR, message: 'save_follow_ups must be a boolean' },
+      400
+    );
+  }
+  if (
+    [model, acp_effort].some(
+      (value) => value !== undefined && (typeof value !== 'string' || value.length > 512)
+    )
+  ) {
+    return apiError(
+      c,
+      { code: ERROR_CODES.VALIDATION_ERROR, message: 'Invalid model or reasoning level' },
+      400
+    );
+  }
   if (mode && mode !== 'auto' && mode !== 'interactive') {
     return apiError(
       c,
@@ -255,6 +298,8 @@ codingAgentsRoutes.post('/sessions', async (c) => {
         prompt: prompt as string,
         cwd: cwd as string | undefined,
         model: model as string | undefined,
+        acpEffort: acp_effort as string | undefined,
+        saveFollowUps: save_follow_ups === true,
         mode: (mode as 'auto' | 'interactive') ?? 'auto',
         timeout: timeoutSec ? timeoutSec * 1000 : undefined,
         maxTurns: max_turns as number | undefined,
@@ -291,6 +336,7 @@ codingAgentsRoutes.post('/sessions', async (c) => {
     if (
       message.includes('not installed') ||
       message.includes('CLI not found') ||
+      message.startsWith('Unavailable ACP') ||
       message.includes('node-pty')
     ) {
       return apiError(c, { code: ERROR_CODES.VALIDATION_ERROR, message }, 422);
@@ -761,6 +807,29 @@ codingAgentsRoutes.get('/sessions/:id/acp', (c) => {
   }
 
   return apiResponse(c, acpData);
+});
+
+codingAgentsRoutes.post('/sessions/:id/acp/permission', async (c) => {
+  const body = (await parseJsonBody(c)) as Record<string, unknown> | null;
+  if (!body || typeof body.requestId !== 'string' || typeof body.optionId !== 'string')
+    return apiError(
+      c,
+      { code: ERROR_CODES.VALIDATION_ERROR, message: 'requestId and optionId are required' },
+      400
+    );
+  const sent = getCodingAgentService().respondToAcpPermission(
+    c.req.param('id'),
+    LOCAL_OWNER_ID,
+    body.requestId,
+    body.optionId
+  );
+  if (!sent)
+    return apiError(
+      c,
+      { code: ERROR_CODES.NOT_FOUND, message: 'Permission request expired or option unavailable' },
+      404
+    );
+  return apiResponse(c, { sent });
 });
 
 /**

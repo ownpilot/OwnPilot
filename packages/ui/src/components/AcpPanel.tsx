@@ -76,6 +76,8 @@ const STATE_LABEL: Record<CodingAgentSessionState, string> = {
 const PROVIDER_BADGE: Record<string, { icon: string; color: string }> = {
   'claude-code': { icon: 'C', color: 'bg-orange-500/20 text-orange-400' },
   codex: { icon: 'O', color: 'bg-green-500/20 text-green-400' },
+  wrongstack: { icon: 'W', color: 'bg-amber-500/20 text-amber-400' },
+  antigravity: { icon: 'A', color: 'bg-blue-500/20 text-blue-400' },
   'gemini-cli': { icon: 'G', color: 'bg-blue-500/20 text-blue-400' },
 };
 
@@ -153,10 +155,11 @@ export function AcpPanel({ sessionId, session, onTerminate }: AcpPanelProps) {
   const [copied, setCopied] = useState(false);
   const [expandedTools, setExpandedTools] = useState<Set<string>>(new Set());
   const [activeTab, setActiveTab] = useState<'activity' | 'plan' | 'messages' | 'thoughts'>(
-    'activity'
+    'messages'
   );
   const [promptText, setPromptText] = useState('');
   const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState('');
   const scrollRef = useRef<HTMLDivElement>(null);
 
   // Elapsed time counter
@@ -192,11 +195,12 @@ export function AcpPanel({ sessionId, session, onTerminate }: AcpPanelProps) {
   const handleSendPrompt = useCallback(async () => {
     if (!promptText.trim() || sending) return;
     setSending(true);
+    setSendError('');
     try {
       await codingAgentsApi.promptAcpSession(sessionId, promptText.trim());
       setPromptText('');
-    } catch {
-      // Error will be visible via WS events
+    } catch (error) {
+      setSendError(error instanceof Error ? error.message : 'Could not send follow-up.');
     } finally {
       setSending(false);
     }
@@ -229,7 +233,7 @@ export function AcpPanel({ sessionId, session, onTerminate }: AcpPanelProps) {
   const thoughtCount = acp.thoughts.length;
 
   return (
-    <div className="flex flex-col h-full bg-zinc-900 text-zinc-300">
+    <div className="flex flex-col flex-1 min-h-0 min-w-0 bg-zinc-900 text-zinc-300">
       {/* ---- Header ---- */}
       <div className="px-4 py-3 border-b border-zinc-700/50 space-y-2 shrink-0">
         <div className="flex items-center gap-3">
@@ -271,7 +275,11 @@ export function AcpPanel({ sessionId, session, onTerminate }: AcpPanelProps) {
             <Folder className="w-3 h-3 inline mr-1 opacity-50" />
             {truncatePath(session.cwd)}
           </span>
-          {session.model && <span className="shrink-0">{session.model}</span>}
+          {session.model && (
+            <span className="truncate max-w-[70%]" title={session.model}>
+              {session.model}
+            </span>
+          )}
           {acp.mode && (
             <span className="shrink-0 px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400">
               {acp.mode}
@@ -290,11 +298,15 @@ export function AcpPanel({ sessionId, session, onTerminate }: AcpPanelProps) {
 
       {/* ---- Permission request banner ---- */}
       {acp.pendingPermission && (
-        <PermissionBanner permission={acp.pendingPermission} sessionId={sessionId} />
+        <PermissionBanner
+          key={acp.pendingPermission.requestId}
+          permission={acp.pendingPermission}
+          sessionId={sessionId}
+        />
       )}
 
       {/* ---- Tabs ---- */}
-      <div className="flex items-center gap-0.5 px-3 py-1.5 border-b border-zinc-700/30 bg-zinc-800/30 shrink-0">
+      <div className="flex flex-wrap items-center gap-0.5 px-2 py-1.5 border-b border-zinc-700/30 bg-zinc-800/30 shrink-0">
         <TabButton
           active={activeTab === 'activity'}
           onClick={() => setActiveTab('activity')}
@@ -339,11 +351,22 @@ export function AcpPanel({ sessionId, session, onTerminate }: AcpPanelProps) {
         {activeTab === 'thoughts' && <ThoughtList thoughts={acp.thoughts} />}
       </div>
 
+      {(session.error || sendError) && (
+        <p role="alert" className="px-3 py-2 text-xs text-red-300">
+          {session.error || sendError}
+        </p>
+      )}
       {/* ---- Prompt input (ACP follow-up) ---- */}
-      {isActive && (
+      {session.acpClosed && session.state === 'completed' && (
+        <p className="px-3 py-2 text-xs text-zinc-300">
+          This session has ended. Start a new session to continue.
+        </p>
+      )}
+      {!session.acpClosed && (isActive || session.state === 'completed') && (
         <div className="flex items-center gap-1.5 px-3 py-2 border-t border-zinc-700/50 bg-zinc-800/60 shrink-0">
           <input
             type="text"
+            disabled={isActive || sending}
             value={promptText}
             onChange={(e) => setPromptText(e.target.value)}
             onKeyDown={(e) => {
@@ -353,11 +376,11 @@ export function AcpPanel({ sessionId, session, onTerminate }: AcpPanelProps) {
               }
             }}
             placeholder="Send follow-up prompt..."
-            className="flex-1 bg-zinc-900 text-zinc-200 text-xs px-2.5 py-1.5 rounded border border-zinc-700 focus:border-zinc-500 focus:outline-none placeholder-zinc-600 font-mono"
+            className="flex-1 min-w-0 bg-zinc-900 text-zinc-200 text-xs px-2.5 py-1.5 rounded border border-zinc-700 focus:border-zinc-500 focus:outline-none placeholder-zinc-600 font-mono"
           />
           <button
             onClick={handleSendPrompt}
-            disabled={!promptText.trim() || sending}
+            disabled={isActive || !promptText.trim() || sending}
             className="p-1.5 rounded text-zinc-400 hover:text-zinc-200 hover:bg-zinc-700 transition-colors disabled:opacity-40"
             title="Send prompt"
           >
@@ -368,6 +391,7 @@ export function AcpPanel({ sessionId, session, onTerminate }: AcpPanelProps) {
               ignoreError(codingAgentsApi.cancelAcpSession(sessionId), 'cancelAcpSession');
             }}
             className="px-2 py-1 text-xs font-mono text-red-400 hover:text-red-300 hover:bg-zinc-700 rounded"
+            disabled={!isActive}
             title="Cancel current turn"
           >
             Cancel
@@ -376,8 +400,8 @@ export function AcpPanel({ sessionId, session, onTerminate }: AcpPanelProps) {
       )}
 
       {/* ---- Status bar ---- */}
-      <div className="flex items-center justify-between px-4 py-2 border-t border-zinc-700/50 bg-zinc-800/30 shrink-0">
-        <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-t border-zinc-700/50 bg-zinc-800/30 shrink-0">
+        <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-1.5">
             <span
               className={`w-2 h-2 rounded-full ${STATE_DOT[session.state as CodingAgentSessionState]}`}
@@ -429,7 +453,7 @@ function TabButton({
   return (
     <button
       onClick={onClick}
-      className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors ${
+      className={`flex items-center gap-1 px-1.5 sm:px-2.5 py-1 rounded text-xs font-medium transition-colors ${
         active ? 'bg-zinc-700 text-zinc-200' : 'text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800'
       }`}
     >
@@ -760,13 +784,14 @@ function PermissionBanner({
   sessionId: string;
 }) {
   const [responding, setResponding] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   const handleRespond = async (optionId: string) => {
     setResponding(true);
     try {
-      await codingAgentsApi.sendInput(sessionId, optionId);
+      await codingAgentsApi.respondToAcpPermission(sessionId, permission.requestId, optionId);
     } catch {
-      // Permission response failed
+      setFailed(true);
     } finally {
       setResponding(false);
     }
@@ -779,6 +804,9 @@ function PermissionBanner({
         <div className="flex-1 min-w-0">
           <div className="text-xs font-medium text-amber-300 mb-1.5">Permission Required</div>
           <div className="text-xs text-zinc-300 mb-2">{permission.title}</div>
+          {failed && (
+            <p>Could not send this decision. Check whether the request is still active.</p>
+          )}
           <div className="flex flex-wrap gap-1.5">
             {permission.options.map((opt) => {
               const isAllow = opt.kind.startsWith('allow');

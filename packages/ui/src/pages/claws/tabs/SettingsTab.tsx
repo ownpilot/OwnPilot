@@ -321,7 +321,8 @@ Current mission: ${userBrief}`;
                 <option value="">None</option>
                 <option value="claude-code">Claude Code</option>
                 <option value="codex">Codex CLI</option>
-                <option value="gemini-cli">Gemini CLI</option>
+                <option value="wrongstack">WrongStack</option>
+                <option value="antigravity">Antigravity CLI</option>
               </select>
             </div>
             <div>

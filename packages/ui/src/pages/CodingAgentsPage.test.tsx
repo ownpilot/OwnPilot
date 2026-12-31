@@ -9,12 +9,15 @@
  * page's own contract — mount, fetch, render, tear down.
  */
 
+import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, flushAsyncUpdates, hasText, render } from '../test-harness';
 import { CodingAgentsPage } from './CodingAgentsPage';
 
 // ─── Mocks ────────────────────────────────────────────────────────────────
 
+const mockTestAcp = vi.fn();
+const mockCreate = vi.fn();
 const mockListSessions = vi.fn();
 const mockStatus = vi.fn();
 const mockListResults = vi.fn();
@@ -24,7 +27,8 @@ vi.mock('../api', () => ({
     listSessions: (...a: unknown[]) => mockListSessions(...a),
     status: (...a: unknown[]) => mockStatus(...a),
     listResults: (...a: unknown[]) => mockListResults(...a),
-    createSession: vi.fn().mockResolvedValue({ id: 's-1' }),
+    test: (...a: unknown[]) => mockTestAcp(...a),
+    createSession: (...a: unknown[]) => mockCreate(...a),
     terminateSession: vi.fn().mockResolvedValue({}),
   },
   fileWorkspacesApi: {
@@ -131,6 +135,28 @@ describe('CodingAgentsPage', () => {
     expect(container.querySelectorAll('*').length).toBeGreaterThan(0);
   });
 
+  it('opens the ACP panel directly from an ACP session list entry', async () => {
+    mockListSessions.mockResolvedValue([
+      {
+        id: 'acp1',
+        displayName: 'Antigravity CLI',
+        provider: 'antigravity',
+        state: 'running',
+        mode: 'auto',
+        acpEnabled: true,
+        cwd: '/tmp',
+        prompt: 'hello',
+        startedAt: new Date().toISOString(),
+      },
+    ]);
+    const c = render(<CodingAgentsPage />);
+    await flushAsyncUpdates();
+    c.querySelector<HTMLElement>('[role="button"]')!.click();
+    await flushAsyncUpdates();
+    expect(c.querySelector('[data-testid="acp-panel"]')).toBeTruthy();
+    expect(c.querySelector('[data-testid="xterminal"]')).toBeNull();
+  });
+
   it('renders returned sessions', async () => {
     mockListSessions.mockResolvedValue([
       {
@@ -154,6 +180,65 @@ describe('CodingAgentsPage', () => {
     expect(hasText(container, 'Coding') || container.textContent!.length > 0).toBe(true);
   });
 
+  it('loads grouped WrongStack choices only on demand and sends the selected IDs', async () => {
+    mockStatus.mockResolvedValue([
+      { provider: 'wrongstack', displayName: 'WrongStack', installed: true, acpMode: 'native' },
+    ]);
+    mockTestAcp.mockResolvedValue({
+      acp: {
+        model: { currentValue: 'p/a', choices: [{ value: 'p/b', name: 'Model B', group: 'P' }] },
+        effort: { currentValue: 'high', choices: [{ value: 'low', name: 'Low' }] },
+      },
+    });
+    mockCreate.mockResolvedValue({
+      id: 's',
+      mode: 'auto',
+      acpEnabled: true,
+      provider: 'wrongstack',
+      prompt: 'hello',
+      state: 'running',
+      startedAt: new Date().toISOString(),
+    });
+    const c = render(<CodingAgentsPage />);
+    await flushAsyncUpdates();
+    const click = (label: string) =>
+      act(() => {
+        [...c.querySelectorAll('button')].find((b) => b.textContent?.includes(label))!.click();
+      });
+    click('New Session');
+    await flushAsyncUpdates();
+    expect(mockTestAcp).not.toHaveBeenCalled();
+    click('Load agent options');
+    await flushAsyncUpdates();
+    expect(mockTestAcp).toHaveBeenCalledWith('wrongstack', true);
+    expect(c.querySelector('optgroup[label="P"]')?.textContent).toContain('Model B');
+    const prompt = c.querySelector('textarea')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
+        prompt,
+        'hello'
+      );
+      prompt.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    c.querySelector<HTMLSelectElement>('[name="acpModel"]')!.value = 'p/b';
+    c.querySelector<HTMLSelectElement>('[name="acpEffort"]')!.value = 'low';
+    c.querySelector<HTMLInputElement>('[name="timeoutSeconds"]')!.value = '75';
+    const save = c.querySelector<HTMLInputElement>('[name="saveFollowUps"]')!;
+    expect(save.checked).toBe(false);
+    save.checked = true;
+    click('Start Session');
+    await flushAsyncUpdates();
+    expect(mockCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider: 'wrongstack',
+        model: 'p/b',
+        acp_effort: 'low',
+        timeout_seconds: 75,
+        save_follow_ups: true,
+      })
+    );
+  });
+
   it('opens the new-session modal', async () => {
     // NewSessionModal lives in ./coding-agents/NewSessionModal — the largest
     // piece split out of this page. Without this the smoke test never renders
@@ -175,6 +260,57 @@ describe('CodingAgentsPage', () => {
     // The modal renders its own form controls.
     expect(container.querySelector('textarea, select'), 'expected modal form').toBeTruthy();
     expect(hasText(container, 'Cancel')).toBe(true);
+  });
+
+  it('pages through history, opens the full result and refreshes after a committed turn', async () => {
+    const result = {
+      id: 'one',
+      provider: 'wrongstack',
+      prompt: 'First task',
+      output: 'original',
+      createdAt: new Date().toISOString(),
+      durationMs: 80,
+      success: true,
+    };
+    const pagination = { total: 21, totalPages: 2, limit: 20 };
+    mockListResults.mockImplementation(async (page: number) => ({
+      pagination,
+      data: [
+        page === 1
+          ? result
+          : {
+              ...result,
+              id: 'two',
+              prompt: 'Older task',
+              output: 'saved output',
+              success: false,
+              error: 'Agent stopped',
+            },
+      ],
+    }));
+    const c = render(<CodingAgentsPage />);
+    await flushAsyncUpdates();
+    const click = (label: string) =>
+      act(() => {
+        [...c.querySelectorAll('button')].find((b) => b.textContent?.includes(label))!.click();
+      });
+    click('History (21)');
+    click('Older');
+    await flushAsyncUpdates();
+    expect(mockListResults).toHaveBeenLastCalledWith(2, 20);
+    click('Older task');
+    expect(c.querySelector('[role=dialog]')?.textContent).toContain('saved output');
+    expect(c.querySelector('[role=dialog]')?.textContent).toContain('Agent stopped');
+    click('Close');
+    click('Newer');
+    await flushAsyncUpdates();
+    expect(hasText(c, 'First task')).toBe(true);
+    mockListResults.mockResolvedValue({ data: [{ ...result, prompt: 'Second task' }], pagination });
+    act(() => {
+      mockSubscribe.mock.calls.find((call) => call[0] === 'coding-agent:results:changed')![1]({});
+    });
+    await flushAsyncUpdates();
+    expect(hasText(c, 'Second task')).toBe(true);
   });
 
   it('unsubscribes from gateway events on unmount', async () => {

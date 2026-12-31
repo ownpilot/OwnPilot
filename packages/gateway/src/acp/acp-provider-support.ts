@@ -5,7 +5,7 @@
  * and builds the appropriate CLI arguments for ACP mode.
  *
  * Three modes of ACP support:
- * - Native:  Provider has built-in ACP (gemini-cli --experimental-acp)
+ * - Native:  Provider has built-in ACP (wstack acp, agy acp)
  * - Bridge:  Community ACP adapter invoked via npx (acp-claude-code, codex-acp)
  * - None:    Provider doesn't support ACP yet
  */
@@ -32,6 +32,8 @@ interface AcpProviderConfig {
 
 /** ACP configuration per built-in provider */
 const ACP_PROVIDER_CONFIGS: Partial<Record<BuiltinCodingAgentProvider, AcpProviderConfig>> = {
+  wrongstack: { mode: 'native', buildArgs: () => ['acp'] },
+  antigravity: { mode: 'native', buildArgs: () => ['acp'] },
   'gemini-cli': {
     mode: 'native',
     buildArgs: (options) => [
@@ -41,16 +43,21 @@ const ACP_PROVIDER_CONFIGS: Partial<Record<BuiltinCodingAgentProvider, AcpProvid
   },
   'claude-code': {
     mode: 'bridge',
-    bridgePackage: 'acp-claude-code',
+    bridgePackage: '@agentclientprotocol/claude-agent-acp',
     buildArgs: (options) => [
-      'acp-claude-code',
+      '--yes',
+      '@agentclientprotocol/claude-agent-acp',
       ...(options?.model ? ['--model', options.model] : []),
     ],
   },
   codex: {
     mode: 'bridge',
-    bridgePackage: 'codex-acp',
-    buildArgs: (options) => ['codex-acp', ...(options?.model ? ['--model', options.model] : [])],
+    bridgePackage: '@agentclientprotocol/codex-acp',
+    buildArgs: (options) => [
+      '--yes',
+      '@agentclientprotocol/codex-acp',
+      ...(options?.model ? ['--model', options.model] : []),
+    ],
   },
 };
 
@@ -104,6 +111,8 @@ export function getAcpBinary(provider: BuiltinCodingAgentProvider): string {
   const binaries: Record<BuiltinCodingAgentProvider, string> = {
     'claude-code': 'claude',
     codex: 'codex',
+    wrongstack: 'wstack',
+    antigravity: 'agy',
     'gemini-cli': 'gemini',
   };
   return binaries[provider];

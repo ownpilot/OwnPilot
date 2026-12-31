@@ -3,6 +3,7 @@ import { PassThrough } from 'node:stream';
 import { expect, it, vi } from 'vitest';
 import { openCodex } from './chatgpt-rpc.js';
 
+vi.mock('../../utils/find-binary.js', () => ({ findBinary: () => 'C:/Apps/Codex/codex.exe' }));
 const spawn = vi.hoisted(() => vi.fn());
 vi.mock('node:child_process', () => ({ spawn }));
 vi.mock('node:fs', async (original) => ({ ...(await original<object>()), mkdirSync: vi.fn() }));
@@ -18,6 +19,11 @@ it('separates split replies from notifications and rejects pending requests on d
   const notify = vi.fn();
   const closed = vi.fn();
   const rpc = openCodex(notify, closed);
+  expect(spawn).toHaveBeenCalledWith(
+    process.platform === 'win32' ? 'C:/Apps/Codex/codex.exe' : 'codex',
+    ['app-server'],
+    expect.objectContaining({ shell: false, windowsHide: true })
+  );
   const init = rpc.initialize();
   const first = JSON.parse(child.stdin.read().toString());
   expect(first.method).toBe('initialize');

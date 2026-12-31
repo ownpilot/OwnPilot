@@ -121,6 +121,7 @@ async function scanTools(userId: string, forceRefresh: boolean): Promise<CliTool
   try {
     const customProviders = await cliProvidersRepo.listActive(userId);
     for (const cp of customProviders) {
+      if (cp.category === 'acp-stdio') continue;
       // Skip if already in catalog (name collision)
       if (CLI_TOOLS_BY_NAME.has(cp.name)) continue;
 

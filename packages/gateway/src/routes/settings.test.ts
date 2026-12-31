@@ -135,11 +135,14 @@ describe('Settings Routes', () => {
 
   describe('GET /settings', () => {
     it('returns settings overview', async () => {
-      mockSettingsRepo.getByPrefix.mockResolvedValue([{ key: 'api_key:openai', value: 'sk-xxx' }]);
+      mockSettingsRepo.getByPrefix
+        .mockResolvedValueOnce([{ key: 'api_key:openai', value: 'sk-xxx' }])
+        .mockResolvedValueOnce([]);
       mockLocalProvidersRepo.listProviders.mockResolvedValue([
         { id: 'ollama', name: 'Ollama', isEnabled: true },
       ]);
       mockSettingsRepo.get
+        .mockResolvedValueOnce(false) // ChatGPT connection
         .mockResolvedValueOnce('openai') // default provider
         .mockResolvedValueOnce('gpt-4'); // default model
 
@@ -148,6 +151,7 @@ describe('Settings Routes', () => {
       expect(res.status).toBe(200);
       const json = await res.json();
       expect(json.success).toBe(true);
+      expect(json.data.defaultModel).toBe('gpt-4');
       expect(json.data.configuredProviders).toContain('openai');
       expect(json.data.configuredProviders).toContain('ollama');
       expect(json.data.demoMode).toBe(false);

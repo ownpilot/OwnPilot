@@ -58,7 +58,8 @@ export class ChatGptProvider implements IProvider {
     return Math.ceil(JSON.stringify(messages).length / 4);
   }
   async getModels() {
-    return ok(['chatgpt-default']);
+    const { chatGptModels } = await import('./chatgpt-models.js');
+    return ok((await chatGptModels()).map((m) => m.id));
   }
   async healthCheck() {
     const client = openCodex(

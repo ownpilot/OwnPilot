@@ -11,6 +11,16 @@ describe('acp-provider-support', () => {
   // ===========================================================================
   // isAcpSupported
   // ===========================================================================
+  it('runs WrongStack as a native ACP server and leaves model selection to the protocol', () => {
+    expect(getAcpMode('wrongstack')).toBe('native');
+    expect(getAcpBinary('wrongstack')).toBe('wstack');
+    expect(buildAcpArgs('wrongstack', { model: 'p/m' })).toEqual(['acp']);
+  });
+  it('starts Antigravity in native stdio mode', () => {
+    expect(getAcpMode('antigravity')).toBe('native');
+    expect(getAcpBinary('antigravity')).toBe('agy');
+    expect(buildAcpArgs('antigravity')).toEqual(['acp']);
+  });
   describe('isAcpSupported', () => {
     it('returns true for gemini-cli', () => {
       expect(isAcpSupported('gemini-cli')).toBe(true);
@@ -66,22 +76,27 @@ describe('acp-provider-support', () => {
 
     it('returns bridge args for claude-code', () => {
       const args = buildAcpArgs('claude-code');
-      expect(args).toEqual(['acp-claude-code']);
+      expect(args).toEqual(['--yes', '@agentclientprotocol/claude-agent-acp']);
     });
 
     it('includes --model for claude-code bridge', () => {
       const args = buildAcpArgs('claude-code', { model: 'claude-sonnet-4-6' });
-      expect(args).toEqual(['acp-claude-code', '--model', 'claude-sonnet-4-6']);
+      expect(args).toEqual([
+        '--yes',
+        '@agentclientprotocol/claude-agent-acp',
+        '--model',
+        'claude-sonnet-4-6',
+      ]);
     });
 
     it('returns bridge args for codex', () => {
       const args = buildAcpArgs('codex');
-      expect(args).toEqual(['codex-acp']);
+      expect(args).toEqual(['--yes', '@agentclientprotocol/codex-acp']);
     });
 
     it('includes --model for codex bridge', () => {
       const args = buildAcpArgs('codex', { model: 'o3' });
-      expect(args).toEqual(['codex-acp', '--model', 'o3']);
+      expect(args).toEqual(['--yes', '@agentclientprotocol/codex-acp', '--model', 'o3']);
     });
 
     it('returns null for custom providers', () => {
@@ -110,12 +125,12 @@ describe('acp-provider-support', () => {
   // getAcpBridgePackage
   // ===========================================================================
   describe('getAcpBridgePackage', () => {
-    it('returns acp-claude-code for claude-code', () => {
-      expect(getAcpBridgePackage('claude-code')).toBe('acp-claude-code');
+    it('returns the Claude adapter for claude-code', () => {
+      expect(getAcpBridgePackage('claude-code')).toBe('@agentclientprotocol/claude-agent-acp');
     });
 
     it('returns codex-acp for codex', () => {
-      expect(getAcpBridgePackage('codex')).toBe('codex-acp');
+      expect(getAcpBridgePackage('codex')).toBe('@agentclientprotocol/codex-acp');
     });
 
     it('returns null for gemini-cli (native mode)', () => {

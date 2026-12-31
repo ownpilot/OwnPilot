@@ -124,6 +124,7 @@ export async function getProviderConnection(
 ): Promise<(ProviderConfig & { apiKey: string; known: boolean }) | null> {
   if (providerId === 'chatgpt') {
     if ((await settingsRepo.get<boolean>('chatgpt_connected')) !== true) return null;
+    await (await import('./chatgpt-models.js')).chatGptModels();
     const { ChatGptProvider } = await import('./chatgpt.js');
     return {
       id: providerId,

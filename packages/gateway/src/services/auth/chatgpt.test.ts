@@ -1,5 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { createProvider, getDefaultModelForProvider } from '@ownpilot/core/agent';
+import { settingsRoutes } from '../../routes/settings.js';
+import { modelsRoutes } from '../../routes/models.js';
 import { providerAuthRoutes } from '../../routes/auth.js';
 import { getProviderConnection, connectProvider } from '../provider/connection.js';
 import { getConfiguredProviderIds } from '../app-settings.js';
@@ -7,6 +9,7 @@ import { getConfiguredProviderIds } from '../app-settings.js';
 const data = vi.hoisted(() => new Map<string, unknown>());
 vi.mock('../../db/repositories/index.js', async (original) => ({
   ...(await original<object>()),
+  localProvidersRepo: { listProviders: async () => [], listModels: async () => [] },
   settingsRepo: {
     get: (k: string) => data.get(k),
     set: (k: string, v: unknown) => data.set(k, v),
@@ -42,6 +45,26 @@ vi.mock('./chatgpt-rpc.js', async (original) => ({
           };
         case 'account/login/cancel':
           return {};
+        case 'model/list':
+          return p.cursor === 'next'
+            ? {
+                data: [
+                  { id: 'other', inputModalities: ['text'] },
+                  { id: 'hidden', hidden: true },
+                ],
+              }
+            : {
+                data: [
+                  {
+                    id: 'plan-model',
+                    isDefault: true,
+                    displayName: 'Plan model',
+                    contextWindow: 272000,
+                    inputModalities: ['text', 'image'],
+                  },
+                ],
+                nextCursor: 'next',
+              };
         case 'account/read':
           return { account: signedIn ? { type: 'chatgpt' } : null };
         case 'account/logout':
@@ -112,11 +135,25 @@ describe('ChatGPT provider', () => {
       expect(await (await action('status')).json()).toMatchObject({
         data: { status: 'connected' },
       });
+      const settings = await (await settingsRoutes.request('/')).json();
+      expect(settings.data).toMatchObject({ configuredProviders: ['chatgpt'], demoMode: false });
+      const catalog = await (await modelsRoutes.request('/chatgpt')).json();
+      expect(catalog.data.models.map((m: { id: string }) => m.id)).toEqual([
+        'plan-model',
+        'other',
+        'chatgpt-default',
+      ]);
+      expect(catalog.data.models[0]).toMatchObject({ contextWindow: 272000, recommended: true });
       expect(await getConfiguredProviderIds()).toContain('chatgpt');
-      expect(getDefaultModelForProvider('chatgpt')?.id).toBe('chatgpt-default');
+      expect(getDefaultModelForProvider('chatgpt')).toMatchObject({
+        id: 'plan-model',
+        contextWindow: 272000,
+        aliases: ['chatgpt-default'],
+      });
       const connection = await getProviderConnection('chatgpt');
       if (!connection) throw new Error('not configured');
       const client = createProvider({ ...connection });
+      expect(await client.getModels()).toMatchObject({ ok: true, value: ['plan-model', 'other'] });
       const events = [];
       for await (const event of client.stream(request)) events.push(event);
       expect(events).toMatchObject([
@@ -144,6 +181,7 @@ describe('ChatGPT provider', () => {
         value: { finishReason: 'tool_calls', toolCalls: [{ name: 'core.probe' }] },
       });
       expect((await action('logout')).status).toBe(200);
+      expect(getDefaultModelForProvider('chatgpt')?.id).toBe('chatgpt-default');
       expect(await connectProvider('chatgpt')).toBeNull();
       expect((await client.complete(request)).ok).toBe(false);
     }

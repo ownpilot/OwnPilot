@@ -50,13 +50,16 @@ export async function chatGptAction(action: Login | 'status' | 'logout' | 'cance
       if (action === 'logout') {
         await client.request('account/logout');
         await settingsRepo.set(CHATGPT_CONNECTED, false);
+        (await import('../provider/chatgpt-models.js')).resetChatGptModels();
         return { status: 'disconnected' };
       }
       if (action === 'status') {
         const connected = await checkAccount(client);
         await settingsRepo.set(CHATGPT_CONNECTED, connected);
+        if (!connected) (await import('../provider/chatgpt-models.js')).resetChatGptModels();
         return { status: connected ? 'connected' : 'disconnected' };
       }
+      (await import('../provider/chatgpt-models.js')).resetChatGptModels();
       const result = await client.request('account/login/start', { type: action });
       const device = action === 'chatgptDeviceCode';
       const url = device ? result.verificationUrl : result.authUrl;

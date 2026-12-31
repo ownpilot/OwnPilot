@@ -135,12 +135,13 @@ export class CodingAgentResultsRepository extends BaseRepository {
     return row ? rowToRecord(row) : null;
   }
 
+  /** The task tool expects the initial turn, even when later turns were saved. */
   async getBySessionId(
     sessionId: string,
     userId = 'default'
   ): Promise<CodingAgentResultRecord | null> {
     const row = await this.queryOne<ResultRow>(
-      'SELECT * FROM coding_agent_results WHERE session_id = $1 AND user_id = $2',
+      'SELECT * FROM coding_agent_results WHERE session_id = $1 AND user_id = $2 ORDER BY created_at ASC, id ASC LIMIT 1',
       [sessionId, userId]
     );
     return row ? rowToRecord(row) : null;
@@ -148,7 +149,7 @@ export class CodingAgentResultsRepository extends BaseRepository {
 
   async list(userId = 'default', limit = 50, offset = 0): Promise<CodingAgentResultRecord[]> {
     const rows = await this.query<ResultRow>(
-      'SELECT * FROM coding_agent_results WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2 OFFSET $3',
+      'SELECT * FROM coding_agent_results WHERE user_id = $1 ORDER BY created_at DESC, id DESC LIMIT $2 OFFSET $3',
       [userId, limit, offset]
     );
     return rows.map(rowToRecord);

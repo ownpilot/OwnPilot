@@ -21,6 +21,15 @@ export type ModelCapability =
   | 'reasoning';
 
 export interface MergedModel {
+  chatGpt?: {
+    description?: string;
+    maxContextWindow?: number;
+    effectiveContextWindow?: number;
+    reasoningEfforts: string[];
+    defaultReasoningEffort?: string;
+    inputModalities: string[];
+    speedTiers: string[];
+  };
   providerId: string;
   providerName: string;
   modelId: string;

@@ -1,7 +1,7 @@
 /**
  * Coding Agent Service Interface
  *
- * Manages external AI coding CLI agents (Claude Code, OpenAI Codex, Google Gemini CLI).
+ * Manages external AI coding CLI agents (Claude Code, OpenAI Codex, Antigravity CLI).
  * Each agent authenticates with the user's own API key/subscription and can
  * autonomously perform coding tasks in a specified working directory.
  */
@@ -11,14 +11,21 @@
 // =============================================================================
 
 /** Built-in coding agent providers */
-export type BuiltinCodingAgentProvider = 'claude-code' | 'codex' | 'gemini-cli';
+export type BuiltinCodingAgentProvider =
+  'claude-code' | 'codex' | 'antigravity' | 'wrongstack' | 'gemini-cli';
 
 /** All supported coding agent providers (built-in + custom) */
 export type CodingAgentProvider = BuiltinCodingAgentProvider | `custom:${string}`;
 
 /** Check if a provider string is a built-in provider */
 export function isBuiltinProvider(p: string): p is BuiltinCodingAgentProvider {
-  return p === 'claude-code' || p === 'codex' || p === 'gemini-cli';
+  return (
+    p === 'claude-code' ||
+    p === 'codex' ||
+    p === 'antigravity' ||
+    p === 'wrongstack' ||
+    p === 'gemini-cli'
+  );
 }
 
 /** Extract the custom provider name from a 'custom:xyz' provider string, or null if built-in */
@@ -146,6 +153,8 @@ export interface CodingAgentStatus {
   /** Detected version */
   version?: string;
   /** Whether PTY fallback is available */
+  acpMode?: 'native' | 'bridge' | 'custom';
+  registrationId?: string;
   ptyAvailable?: boolean;
   /** npm install command for this provider */
   installCommand?: string;
@@ -153,6 +162,11 @@ export interface CodingAgentStatus {
 
 /** Represents an active coding agent terminal session */
 export interface CodingAgentSession {
+  /** Last turn failure, retained for reconnecting clients. */
+  error?: string;
+  /** A closed ACP session can be read but cannot accept another turn. */
+  acpClosed?: boolean;
+  acpEnabled?: boolean;
   /** Unique session ID */
   id: string;
   /** Which provider CLI is running */
@@ -187,6 +201,10 @@ export interface CodingAgentSession {
 
 /** Input for creating a new coding agent session */
 export interface CreateCodingSessionInput {
+  /** Agent-advertised ACP thought level. */
+  acpEffort?: string;
+  /** Persist follow-up prompts and replies only when requested. */
+  saveFollowUps?: boolean;
   /** Which coding agent to use */
   provider: CodingAgentProvider;
   /** The coding task description / prompt */

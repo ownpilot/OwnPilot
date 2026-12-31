@@ -75,6 +75,10 @@ export async function getConfiguredProviderIds(): Promise<Set<string>> {
     settingsRepo.getByPrefix(AUTH_PREFIX),
     settingsRepo.get<boolean>('chatgpt_connected'),
   ]);
+  if (chatGpt === true) {
+    const { chatGptModels } = await import('./provider/chatgpt-models.js');
+    await chatGptModels();
+  }
   return new Set([
     ...apiKeys.map((s) => s.key.slice(API_KEY_PREFIX.length)).filter((id) => id !== 'chatgpt'),
     ...logins

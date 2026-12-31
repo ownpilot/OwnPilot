@@ -93,6 +93,22 @@ const PROVIDER_META: Record<string, ProviderMeta> = {
     docsLabel: 'platform.openai.com',
     authInfo: 'ChatGPT Plus subscription or API key (CODEX_API_KEY)',
   },
+  wrongstack: {
+    icon: 'W',
+    description: 'WrongStack uses wstack acp with your saved provider and model.',
+    installCommand: 'https://wrongstack.com',
+    docsUrl: 'https://github.com/WrongStack/WrongStack/blob/main/docs/acp-editor-integration.md',
+    docsLabel: 'WrongStack ACP',
+    authInfo: 'Run wstack auth on the gateway machine to choose a provider.',
+  },
+  antigravity: {
+    icon: 'A',
+    description: 'Google Antigravity runs locally with agy acp.',
+    installCommand: 'https://antigravity.google/download',
+    docsUrl: 'https://antigravity.google/docs/ide/extensions/acp/',
+    docsLabel: 'Antigravity ACP',
+    authInfo: 'Run agy acp --login on the gateway machine.',
+  },
   'gemini-cli': {
     icon: 'G',
     description: 'Google Gemini CLI — code analysis and explanation.',
@@ -106,6 +122,8 @@ const PROVIDER_META: Record<string, ProviderMeta> = {
 const PROVIDER_COLORS: Record<string, string> = {
   'claude-code': 'bg-orange-500/20 text-orange-600 dark:text-orange-400',
   codex: 'bg-green-500/20 text-green-600 dark:text-green-400',
+  wrongstack: 'bg-amber-500/20 text-amber-700 dark:text-amber-400',
+  antigravity: 'bg-blue-500/20 text-blue-600 dark:text-blue-400',
   'gemini-cli': 'bg-blue-500/20 text-blue-600 dark:text-blue-400',
 };
 
@@ -115,12 +133,14 @@ const PROVIDER_COLORS: Record<string, string> = {
 
 export function ProvidersTab({
   statuses,
+  onChanged,
   testResults,
   testingProvider,
   isLoading,
   onTest,
 }: {
   statuses: CodingAgentStatus[];
+  onChanged: () => void;
   testResults: Record<string, CodingAgentTestResult>;
   testingProvider: string | null;
   isLoading: boolean;
@@ -132,20 +152,24 @@ export function ProvidersTab({
       <div className="p-3 rounded-lg bg-blue-500/10 border border-blue-500/20 text-sm text-blue-600 dark:text-blue-400 flex items-start gap-2">
         <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
         <div>
-          <strong>No API key required!</strong> All providers support subscription-based login
-          (Claude Pro, ChatGPT Plus, Google account). API keys are optional — the CLI will prompt
-          you to authenticate on first use in interactive mode.
+          Auto sessions use ACP for structured messages, plans and tool calls when supported.
+          Interactive sessions open a terminal. Sign in on the gateway machine before starting.
         </div>
       </div>
 
+      <AcpRegistration onChanged={onChanged} />
       {statuses.map((status) => (
-        <ProviderCard
-          key={status.provider}
-          status={status}
-          testResult={testResults[status.provider]}
-          testing={testingProvider === status.provider}
-          onTest={() => onTest(status.provider)}
-        />
+        <div key={status.provider}>
+          <ProviderCard
+            status={status}
+            testResult={testResults[status.provider]}
+            testing={testingProvider === status.provider}
+            onTest={() => onTest(status.provider)}
+          />
+          {status.registrationId && (
+            <RemoveAcp id={status.registrationId} name={status.displayName} onChanged={onChanged} />
+          )}
+        </div>
       ))}
 
       {statuses.length === 0 && !isLoading && (
@@ -805,7 +829,7 @@ function ProviderCard({
 
   return (
     <div className="p-4 rounded-xl border border-border dark:border-dark-border bg-bg-secondary dark:bg-dark-bg-secondary">
-      <div className="flex items-start gap-3">
+      <div className="flex flex-wrap sm:flex-nowrap items-start gap-3 [overflow-wrap:anywhere]">
         {/* Icon */}
         <div
           className={`w-10 h-10 rounded-lg flex items-center justify-center text-lg font-bold shrink-0 ${color}`}
@@ -815,7 +839,7 @@ function ProviderCard({
 
         {/* Info */}
         <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 mb-1">
+          <div className="flex flex-wrap items-center gap-2 mb-1">
             <h3 className="text-sm font-semibold text-text-primary dark:text-dark-text-primary">
               {status.displayName}
             </h3>
@@ -830,6 +854,7 @@ function ProviderCard({
                 Not Installed
               </span>
             )}
+            {status.acpMode && <span className="text-xs text-primary">ACP · {status.acpMode}</span>}
             {status.configured && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-yellow-500/10 text-yellow-600 dark:text-yellow-400">
                 <Key className="w-2.5 h-2.5" />
@@ -904,7 +929,7 @@ function ProviderCard({
           {!status.installed && meta?.installCommand && (
             <div className="mt-3 p-2 rounded-lg bg-bg-tertiary dark:bg-dark-bg-tertiary">
               <p className="text-[10px] text-text-muted dark:text-dark-text-muted mb-1">
-                Install with:
+                {meta.installCommand.startsWith('https://') ? 'Download from' : 'Install with'}
               </p>
               <code className="text-xs font-mono text-text-primary dark:text-dark-text-primary select-all">
                 {meta.installCommand}
@@ -919,18 +944,20 @@ function ProviderCard({
                 testResult.available ? 'bg-success/10 text-success' : 'bg-error/10 text-error'
               }`}
             >
-              {testResult.available
-                ? 'Test passed — provider is ready to use'
-                : 'Test failed — provider is not available'}
+              {testResult.acp
+                ? `ACP ${testResult.acp.protocolVersion ?? ''} connected · ${testResult.acp.agent ?? status.displayName} ${testResult.acp.version ?? ''}. No prompt sent. Sign-in and model access were not tested.`
+                : testResult.available
+                  ? 'Installation detected. Sign-in and model access were not tested.'
+                  : 'Test failed — provider is not available'}
             </div>
           )}
         </div>
 
         {/* Actions */}
-        <div className="flex flex-col gap-1.5 shrink-0">
+        <div className="flex w-full sm:w-auto sm:flex-col gap-1.5 shrink-0">
           <button
             onClick={onTest}
-            disabled={testing || !status.installed}
+            disabled={testing || (!status.installed && status.acpMode !== 'bridge')}
             className="px-3 py-1.5 rounded-lg text-xs font-medium text-text-primary dark:text-dark-text-primary border border-border dark:border-dark-border hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary transition-colors disabled:opacity-50 inline-flex items-center gap-1"
           >
             {testing ? (
@@ -938,7 +965,7 @@ function ProviderCard({
             ) : (
               <Play className="w-3 h-3" />
             )}
-            Test
+            {status.acpMode ? 'Test ACP' : 'Test'}
           </button>
           {meta?.docsUrl && (
             <a
@@ -1117,6 +1144,102 @@ export function SecurityTab() {
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+function AcpRegistration({ onChanged }: { onChanged: () => void }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  return (
+    <details className="rounded-lg border border-border dark:border-dark-border p-3 text-sm">
+      <summary className="cursor-pointer font-medium">Add ACP agent</summary>
+      <form
+        className="mt-3 space-y-3"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const form = e.currentTarget;
+          const data = new FormData(form);
+          setBusy(true);
+          try {
+            const args = String(data.get('args')).split(/\r?\n/).filter(Boolean);
+            await codingAgentsApi.addAcp(
+              String(data.get('name')).trim(),
+              String(data.get('binary')).trim(),
+              args
+            );
+            form.reset();
+            onChanged();
+            toast.success('ACP agent registered');
+          } catch (error) {
+            toast.error(error instanceof Error ? error.message : 'Could not register agent');
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <p className="text-xs">
+          Use a trusted local ACP stdio server. It runs with the gateway user’s permissions. Sign in
+          separately and keep secrets out of arguments.
+        </p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label>
+            Agent ID
+            <input
+              className="block w-full rounded border p-2 bg-transparent"
+              name="name"
+              required
+              pattern="[a-z0-9]+(-[a-z0-9]+)*"
+              placeholder="my-agent"
+            />
+          </label>
+          <label>
+            Executable
+            <input
+              className="block w-full rounded border p-2 bg-transparent"
+              name="binary"
+              required
+              placeholder="agy"
+            />
+          </label>
+        </div>
+        <label className="block">
+          Arguments (one per line)
+          <textarea
+            name="args"
+            rows={2}
+            placeholder="acp"
+            className="block w-full rounded border p-2 bg-transparent font-mono"
+          />
+        </label>
+        <button disabled={busy} className="rounded bg-primary px-3 py-2 text-white">
+          Register agent
+        </button>
+      </form>
+    </details>
+  );
+}
+
+function RemoveAcp({ id, name, onChanged }: { id: string; name: string; onChanged: () => void }) {
+  const toast = useToast();
+  const [confirm, setConfirm] = useState(false);
+  return (
+    <div className="mt-1 flex justify-end gap-3 text-xs">
+      {confirm && <button onClick={() => setConfirm(false)}>Cancel</button>}
+      <button
+        className="text-error"
+        onClick={async () => {
+          if (!confirm) return setConfirm(true);
+          try {
+            await codingAgentsApi.removeAcp(id);
+            onChanged();
+          } catch (error) {
+            toast.error(error instanceof Error ? error.message : 'Could not remove agent');
+          }
+        }}
+      >
+        {confirm ? 'Confirm removal of ' + name : 'Remove registration'}
+      </button>
     </div>
   );
 }

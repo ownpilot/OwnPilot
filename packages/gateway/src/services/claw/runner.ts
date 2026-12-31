@@ -517,7 +517,7 @@ That is who you are. What you have to do now is the mission below. Stay in chara
     // Coding Agents
     parts.push('## Coding Agents');
     parts.push('Delegate coding tasks to specialized AI assistants:');
-    parts.push('- **run_coding_task**: Execute via Claude Code/Codex/Gemini CLI');
+    parts.push('- **run_coding_task**: Execute via Claude Code/Codex/Antigravity CLI/WrongStack');
     if (this.config.codingAgentProvider) {
       parts.push(`Active: **${this.config.codingAgentProvider}**`);
     }

@@ -257,6 +257,7 @@ describe('CodingAgentResultsRepository', () => {
 
       const sql = mockAdapter.queryOne.mock.calls[0]![0] as string;
       expect(sql).toContain('session_id = $1');
+      expect(sql).toContain('ORDER BY created_at ASC, id ASC LIMIT 1');
       expect(sql).toContain('user_id = $2');
       const params = mockAdapter.queryOne.mock.calls[0]![1] as unknown[];
       expect(params).toEqual(['sess-1', 'user-42']);
@@ -293,7 +294,7 @@ describe('CodingAgentResultsRepository', () => {
       await repo.list();
 
       const sql = mockAdapter.query.mock.calls[0]![0] as string;
-      expect(sql).toContain('ORDER BY created_at DESC');
+      expect(sql).toContain('ORDER BY created_at DESC, id DESC');
     });
 
     it('should use default limit 50 and offset 0', async () => {
