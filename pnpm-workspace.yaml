@@ -12,7 +12,7 @@ overrides:
   'esbuild': '0.28.2'
   'undici': '8.14.1'
   'minimatch': '11.0.30'
-  'glob': '14.0.9'
+  'glob': '15.0.20'
   'flatted': '3.6.1'
   'dompurify': '3.5.2'
   'file-type': '22.4.0'
