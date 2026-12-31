@@ -29,6 +29,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.10.2] - 2026-12-31
 
+### Added
+
+- **More coding agents, over the Agent Client Protocol (ACP).** Antigravity and WrongStack are there beside Claude Code, Codex and Gemini CLI, and you can add an agent of your own that speaks ACP, under Settings → Coding Agents. Sign in to an agent on the machine of the gateway first; "Test ACP" shows whether it answers.
+- When such an agent asks for permission during a session that you started, the session page shows the question with its choices. You can choose the model and the reasoning effort that the agent offers, and send further messages, which are stored only if you say so.
+- With a ChatGPT account, the models of that account are listed with their limits, instead of one entry for the default of the plan.
+
 ### Fixed
 
 - **Tools in channels are remembered.** What a tool returned in a Telegram, Discord or other channel chat, or in an answer without streaming, was not stored with the answer. After a restart the assistant knew what it had said, but not what it had found. It is stored now, the chat history shows it, and the audit log and the request log count the tools that ran instead of always saying 0. Tools that a command-line provider runs by itself are still only stored for the web chat.
@@ -50,6 +56,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- A coding agent that uses ACP gets a token for the tools of OwnPilot only. It got the first API key of the gateway, which opens the whole API. Its adapter no longer starts in the folder of the project, which could have brought a package of its own in its place.
 - `minimatch` and `glob`, which the build tools use, are at their patched versions.
 
 ## [0.10.1] - 2026-12-30
