@@ -752,6 +752,13 @@ describe('codingAgentsApi', () => {
       checkAcp: true,
       loadOptions: true,
     });
+    await codingAgentsApi.test('wrongstack', true, 'p/model');
+    expect(mockPost).toHaveBeenLastCalledWith('/coding-agents/test', {
+      provider: 'wrongstack',
+      checkAcp: true,
+      loadOptions: true,
+      model: 'p/model',
+    });
   });
 
   describe('sessions', () => {

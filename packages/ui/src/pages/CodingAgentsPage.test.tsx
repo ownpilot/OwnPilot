@@ -220,8 +220,32 @@ describe('CodingAgentsPage', () => {
       );
       prompt.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    c.querySelector<HTMLSelectElement>('[name="acpModel"]')!.value = 'p/b';
-    c.querySelector<HTMLSelectElement>('[name="acpEffort"]')!.value = 'low';
+    const choose = (name: string, value: string) =>
+      act(() => {
+        const el = c.querySelector<HTMLSelectElement>('[name="' + name + '"]')!;
+        el.value = value;
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    choose('acpEffort', 'low');
+    let resolveModel!: (response: unknown) => void;
+    mockTestAcp.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveModel = resolve;
+      })
+    );
+    choose('acpModel', 'p/b');
+    expect(mockTestAcp).toHaveBeenLastCalledWith('wrongstack', true, 'p/b');
+    expect(c.querySelector('[name="acpEffort"]')).toBeNull();
+    expect(c.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
+    resolveModel({
+      acp: {
+        model: { currentValue: 'p/b' },
+        effort: { currentValue: 'medium', choices: [{ value: 'medium', name: 'Medium' }] },
+      },
+    });
+    await flushAsyncUpdates();
+    expect(c.querySelector('[name="acpEffort"]')?.textContent).not.toContain('Low');
+    choose('acpEffort', 'medium');
     c.querySelector<HTMLInputElement>('[name="timeoutSeconds"]')!.value = '75';
     const save = c.querySelector<HTMLInputElement>('[name="saveFollowUps"]')!;
     expect(save.checked).toBe(false);
@@ -232,7 +256,7 @@ describe('CodingAgentsPage', () => {
       expect.objectContaining({
         provider: 'wrongstack',
         model: 'p/b',
-        acp_effort: 'low',
+        acp_effort: 'medium',
         timeout_seconds: 75,
         save_follow_ups: true,
       })

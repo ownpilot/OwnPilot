@@ -408,7 +408,12 @@ class CodingAgentService implements ICodingAgentService {
   }
 
   /** Option discovery opens an empty ACP session. Neither check sends a prompt. */
-  async testAcp(provider: CodingAgentProvider, userId: string, loadOptions = false) {
+  async testAcp(
+    provider: CodingAgentProvider,
+    userId: string,
+    loadOptions = false,
+    model?: string
+  ) {
     const { binary, customProvider, apiKey, apiKeyEnvVar } = await this.resolveLauncher(
       provider,
       userId
@@ -435,7 +440,11 @@ class CodingAgentService implements ICodingAgentService {
       await Promise.race([
         (async () => {
           await client.connect();
-          if (loadOptions) await client.createSession({ cwd, mcpServers: [] });
+          if (loadOptions) {
+            await client.createSession({ cwd, mcpServers: [] });
+            // Only the agent knows which thought levels the selected model accepts.
+            if (model) await client.configure(model);
+          }
         })(),
         new Promise<never>((_, reject) => {
           timer = setTimeout(() => reject(new Error('ACP initialization timed out')), 45000);

@@ -446,8 +446,13 @@ export class CodingAgentSessionManager {
           (async () => {
             await acpClient.connect();
             await acpClient.createSession({ cwd, mcpServers });
+            // Some agents (including Claude) advertise a literal model ID of
+            // "default". Otherwise keep treating it as the legacy sentinel.
+            const explicitDefault =
+              input.model === 'default' &&
+              acpClient.getSelection('model')?.choices.some((choice) => choice.value === 'default');
             const model =
-              input.model !== 'default' && input.provider !== 'gemini-cli'
+              input.provider !== 'gemini-cli' && (input.model !== 'default' || explicitDefault)
                 ? input.model
                 : undefined;
             if (model || input.acpEffort) await acpClient.configure(model, input.acpEffort);

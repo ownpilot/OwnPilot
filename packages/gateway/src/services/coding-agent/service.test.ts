@@ -607,6 +607,38 @@ describe('CodingAgentService', () => {
       vi.doUnmock('../../db/repositories/cli/providers.js');
       vi.doUnmock('../app-settings.js');
       vi.doUnmock('./sessions.js');
+      vi.doUnmock('../../acp/acp-client.js');
+    });
+
+    it('reads options after switching the probe model without prompting and always closes it', async () => {
+      getByName.mockResolvedValue(rec({ category: 'acp-stdio' }));
+      const configure = vi
+        .fn()
+        .mockResolvedValueOnce(undefined)
+        .mockRejectedValueOnce(new Error('unsupported'));
+      const getSelection = vi.fn(() => ({ currentValue: 'medium' }));
+      const close = vi.fn().mockResolvedValue(undefined);
+      const prompt = vi.fn();
+      vi.doMock('../../acp/acp-client.js', () => ({
+        AcpClient: class {
+          async connect() {}
+          async createSession() {}
+          configure = configure;
+          getSelection = getSelection;
+          close = close;
+          prompt = prompt;
+        },
+      }));
+      const service = new Svc();
+      const options = await service.testAcp('custom:t', 'u1', true, 'p/new');
+      expect(configure).toHaveBeenCalledWith('p/new');
+      expect(configure.mock.invocationCallOrder[0]).toBeLessThan(
+        getSelection.mock.invocationCallOrder[0]!
+      );
+      expect(options.effort?.currentValue).toBe('medium');
+      await expect(service.testAcp('custom:t', 'u1', true, 'p/old')).rejects.toThrow('unsupported');
+      expect(close).toHaveBeenCalledTimes(2);
+      expect(prompt).not.toHaveBeenCalled();
     });
 
     it('passes only registered ACP args and withholds the gateway MCP credentials', async () => {

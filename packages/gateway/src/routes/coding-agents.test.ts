@@ -296,6 +296,30 @@ describe('Coding Agents Routes', () => {
       expect((await check(true)).status).toBe(422);
     });
 
+    it('only accepts model selections for explicit ACP option discovery', async () => {
+      mockCodingAgentService.getStatus.mockResolvedValue([
+        { ...mockStatus('wrongstack'), acpMode: 'native' },
+      ]);
+      mockCodingAgentService.testAcp.mockResolvedValueOnce({ effort: { currentValue: 'medium' } });
+      const test = (model: unknown, loadOptions = true) =>
+        app.request('/coding-agents/test', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ provider: 'wrongstack', model, checkAcp: true, loadOptions }),
+        });
+      expect((await test('p/m', false)).status).toBe(400);
+      expect((await test(['p/m'])).status).toBe(400);
+      expect((await test(' '.repeat(2))).status).toBe(400);
+      expect(mockCodingAgentService.testAcp).not.toHaveBeenCalled();
+      expect((await (await test('p/m')).json()).data.acp.effort.currentValue).toBe('medium');
+      expect(mockCodingAgentService.testAcp).toHaveBeenCalledWith(
+        'wrongstack',
+        'default',
+        true,
+        'p/m'
+      );
+    });
+
     it('should return availability info for a provider', async () => {
       const statuses = [mockStatus('claude-code')];
       mockCodingAgentService.isAvailable.mockResolvedValue(true);

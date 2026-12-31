@@ -143,3 +143,69 @@ test('ACP history opens older saved turns on a phone without an active agent', a
   await page.getByRole('button', { name: 'Newer', exact: true }).click();
   await expect(page.getByText('Recent task 0', { exact: true })).toBeVisible();
 });
+
+test('ACP model changes refresh reasoning levels and block stale choices after a failed lookup', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 810 });
+  const provider = {
+    provider: 'wrongstack',
+    displayName: 'WrongStack',
+    installed: true,
+    acpMode: 'native',
+  };
+  await page.route('**/api/v1/coding-agents/status', (r) =>
+    r.fulfill({ json: { success: true, data: [provider] } })
+  );
+  await page.route('**/api/v1/coding-agents/sessions', (r) =>
+    r.fulfill({ json: { success: true, data: [] } })
+  );
+  let attempts = 0;
+  await page.route('**/api/v1/coding-agents/test', (r) => {
+    const { model } = r.request().postDataJSON();
+    if (model && ++attempts === 1)
+      return r.fulfill({
+        status: 422,
+        json: { success: false, error: { code: 'VALIDATION_ERROR', message: 'Model unavailable' } },
+      });
+    const level = model ? 'medium' : 'high';
+    return r.fulfill({
+      json: {
+        success: true,
+        data: {
+          acp: {
+            model: {
+              currentValue: model ?? 'p/a',
+              choices: [
+                { value: 'p/a', name: 'A' },
+                { value: 'p/b', name: 'B' },
+              ],
+            },
+            effort: { currentValue: level, choices: [{ value: level, name: level }] },
+          },
+        },
+      },
+    });
+  });
+  await page.goto('/agents/code');
+  await page.getByRole('button', { name: 'New Session' }).click();
+  await page.getByRole('button', { name: /WrongStack/ }).click();
+  await page.getByPlaceholder('Describe what the agent should do...').fill('Review the code');
+  await page.getByRole('button', { name: 'Load agent options' }).click();
+  const model = page.locator('[name=acpModel]');
+  const level = page.locator('[name=acpEffort]');
+  const start = page.getByRole('button', { name: 'Start Session' });
+  await level.selectOption('high');
+  await model.selectOption('p/b');
+  await expect(page.locator('form [role=alert]')).toBeVisible();
+  await expect(start).toBeDisabled();
+  await expect(level).toHaveCount(0);
+  await page.locator('form').getByRole('button', { name: 'Retry' }).click();
+  await expect(level.locator('option[value=medium]')).toHaveCount(1);
+  await expect(level.locator('option[value=high]')).toHaveCount(0);
+  await expect(start).toBeEnabled();
+  await model.selectOption('');
+  await expect(level.locator('option[value=high]')).toHaveCount(1);
+  await expect(level).toHaveValue('');
+  expect(attempts).toBe(2);
+});

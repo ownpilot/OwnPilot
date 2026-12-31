@@ -41,6 +41,8 @@ const acpHooks = vi.hoisted(() => ({
     | (Pick<import('../../acp/types.js').AcpClientOptions, 'onPermissionRequest' | 'onUpdate'> & {
         onStateChange?: (s: string) => void;
       }),
+  model: vi.fn(),
+  configure: vi.fn(),
   promptResult: null as unknown,
   close: vi.fn(),
   cancel: vi.fn(),
@@ -55,8 +57,9 @@ vi.mock('../../acp/acp-client.js', () => ({
     async connect() {}
     async createSession() {}
     getSelection() {
-      return undefined;
+      return acpHooks.model();
     }
+    configure = acpHooks.configure;
     async prompt() {
       if (!acpHooks.promptResult) {
         for (const text of ['do', 'ne'])
@@ -724,6 +727,16 @@ describe('CodingAgentSessionManager', () => {
         'Checking',
         'Result!',
       ]);
+    });
+
+    it('only treats default as an explicit model when the agent advertises it', async () => {
+      const create = () =>
+        manager.createAcpSession({ ...defaultInput(), model: 'default' }, USER_A, {}, 'agent', []);
+      await create();
+      expect(acpHooks.configure).not.toHaveBeenCalled();
+      acpHooks.model.mockReturnValueOnce({ currentValue: 'opus', choices: [{ value: 'default' }] });
+      await create();
+      expect(acpHooks.configure).toHaveBeenCalledWith('default', undefined);
     });
 
     it('replays prompts and streamed answers as separate turns after reconnecting', async () => {

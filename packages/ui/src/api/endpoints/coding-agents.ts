@@ -185,11 +185,12 @@ export const codingAgentsApi = {
   status: () => apiClient.get<CodingAgentStatus[]>('/coding-agents/status'),
 
   /** Quick connectivity test for a single provider */
-  test: (provider: string, loadOptions = false) =>
+  test: (provider: string, loadOptions = false, model?: string) =>
     apiClient.post<CodingAgentTestResult>('/coding-agents/test', {
       provider,
       checkAcp: true,
       loadOptions,
+      ...(model && { model }),
     }),
 
   // --- Session management ---

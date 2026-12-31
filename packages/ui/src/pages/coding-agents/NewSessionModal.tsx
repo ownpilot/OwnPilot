@@ -49,6 +49,7 @@ export function NewSessionModal({
   const useAcp = mode === 'auto' && !!selectedStatus?.acpMode;
   const [cwd, setCwd] = useState('');
   const [creating, setCreating] = useState(false);
+  const [optionsBlocked, setOptionsBlocked] = useState(false);
   const [workspaces, setWorkspaces] = useState<FileWorkspaceInfo[]>([]);
   const [cwdMode, setCwdMode] = useState<'workspace' | 'custom'>('workspace');
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -73,7 +74,7 @@ export function NewSessionModal({
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!provider || !prompt.trim()) return;
+    if (!provider || !prompt.trim() || creating || (useAcp && optionsBlocked)) return;
     const fields = new FormData(e.currentTarget);
     setCreating(true);
     try {
@@ -338,7 +339,7 @@ export function NewSessionModal({
             </div>
 
             {useAcp ? (
-              <AcpChoices key={provider} provider={provider} />
+              <AcpChoices key={provider} provider={provider} onBlocked={setOptionsBlocked} />
             ) : (
               <div className="border-t border-border dark:border-dark-border pt-3">
                 <button
@@ -496,7 +497,7 @@ export function NewSessionModal({
               </button>
               <button
                 type="submit"
-                disabled={!provider || !prompt.trim() || creating}
+                disabled={!provider || !prompt.trim() || creating || (useAcp && optionsBlocked)}
                 className="px-4 py-2 rounded-lg bg-primary text-white text-sm font-medium hover:bg-primary/90 transition-colors disabled:opacity-50 inline-flex items-center gap-1.5"
               >
                 {creating ? (
@@ -621,22 +622,50 @@ function ToggleSwitch({
   );
 }
 
-function AcpChoices({ provider }: { provider: string }) {
-  const [options, setOptions] = useState<CodingAgentTestResult['acp']>();
+function AcpChoices({
+  provider,
+  onBlocked,
+}: {
+  provider: string;
+  onBlocked: (value: boolean) => void;
+}) {
+  type Options = NonNullable<CodingAgentTestResult['acp']>;
+  const [options, setOptions] = useState<Options>();
+  const [model, setModel] = useState('');
+  const [effort, setEffort] = useState<AcpSelection>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  async function load() {
+  const blocked = busy || (!!model && !!error);
+  useEffect(() => {
+    onBlocked(blocked);
+    return () => onBlocked(false);
+  }, [blocked, onBlocked]);
+
+  async function load(selected: string) {
     setBusy(true);
     setError('');
+    setEffort(undefined);
     try {
-      const result = await codingAgentsApi.test(provider, true);
+      const result = selected
+        ? await codingAgentsApi.test(provider, true, selected)
+        : await codingAgentsApi.test(provider, true);
       if (!result.acp) throw new Error('ACP is unavailable for this provider.');
-      setOptions(result.acp);
+      if (selected && result.acp.model?.currentValue !== selected)
+        throw new Error('The agent did not apply that model. Select another model or retry.');
+      if (!selected) setOptions(result.acp);
+      setEffort(result.acp.effort);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load agent options.');
     } finally {
       setBusy(false);
     }
+  }
+
+  function changeModel(value: string) {
+    setModel(value);
+    setError('');
+    if (!value || value === options?.model?.currentValue) setEffort(options?.effort);
+    else void load(value);
   }
   return (
     <section className="space-y-2 border-t border-border pt-3 dark:border-dark-border">
@@ -646,9 +675,9 @@ function AcpChoices({ provider }: { provider: string }) {
           type="button"
           className="text-xs font-medium text-primary disabled:opacity-60"
           disabled={busy}
-          onClick={load}
+          onClick={() => void load(model)}
         >
-          {busy ? 'Loading…' : options ? 'Refresh options' : 'Load agent options'}
+          {busy ? 'Loading…' : error ? 'Retry' : options ? 'Refresh options' : 'Load agent options'}
         </button>
       </div>
       {!options && (
@@ -688,16 +717,45 @@ function AcpChoices({ provider }: { provider: string }) {
         </span>
       </label>
       {!!options?.model?.choices.length && (
-        <AcpSelect name="acpModel" label="Model" field={options.model} />
+        <AcpSelect
+          name="acpModel"
+          label="Model"
+          field={options.model}
+          disabled={busy}
+          value={model}
+          onChange={changeModel}
+        />
       )}
-      {!!options?.effort?.choices.length && (
-        <AcpSelect name="acpEffort" label="Reasoning level" field={options.effort} />
+      {busy && model && (
+        <p role="status" className="text-xs">
+          Loading reasoning levels for this model…
+        </p>
+      )}
+      {!!effort?.choices.length && (
+        <AcpSelect key={model} name="acpEffort" label="Reasoning level" field={effort} />
+      )}
+      {model && !busy && !error && !effort?.choices.length && (
+        <p className="text-xs">This model has no selectable reasoning level.</p>
       )}
     </section>
   );
 }
 
-function AcpSelect({ name, label, field }: { name: string; label: string; field: AcpSelection }) {
+function AcpSelect({
+  name,
+  label,
+  field,
+  disabled,
+  value,
+  onChange,
+}: {
+  name: string;
+  label: string;
+  field: AcpSelection;
+  disabled?: boolean;
+  value?: string;
+  onChange?: (value: string) => void;
+}) {
   const current = field.choices.find((item) => item.value === field.currentValue);
   const groups = new Map<string, AcpSelection['choices']>();
   for (const item of field.choices) {
@@ -711,7 +769,14 @@ function AcpSelect({ name, label, field }: { name: string; label: string; field:
       {label}
       <select
         name={name}
-        defaultValue=""
+        disabled={disabled}
+        {...(onChange
+          ? {
+              value,
+              onChange: (event: React.ChangeEvent<HTMLSelectElement>) =>
+                onChange(event.target.value),
+            }
+          : { defaultValue: '' })}
         className="mt-1 block w-full rounded-lg border border-border bg-bg-primary p-2 text-sm dark:border-dark-border dark:bg-dark-bg-primary"
       >
         <option value="">Agent default · {current?.name ?? field.currentValue}</option>

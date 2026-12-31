@@ -135,7 +135,7 @@ codingAgentsRoutes.post('/test', async (c) => {
     return apiError(c, { code: ERROR_CODES.VALIDATION_ERROR, message: 'Invalid JSON body' }, 400);
   }
 
-  const { provider, checkAcp, loadOptions } = body as Record<string, unknown>;
+  const { provider, checkAcp, loadOptions, model } = body as Record<string, unknown>;
   if (!provider || typeof provider !== 'string') {
     return apiError(
       c,
@@ -154,6 +154,23 @@ codingAgentsRoutes.post('/test', async (c) => {
 
   try {
     const service = getCodingAgentService();
+    if (
+      model !== undefined &&
+      (checkAcp !== true ||
+        loadOptions !== true ||
+        typeof model !== 'string' ||
+        !model.trim() ||
+        model.length > 512)
+    ) {
+      return apiError(
+        c,
+        {
+          code: ERROR_CODES.VALIDATION_ERROR,
+          message: 'Model discovery requires a model ID and both checkAcp and loadOptions.',
+        },
+        400
+      );
+    }
     const available = await service.isAvailable(provider as CodingAgentProvider);
     const statuses = await service.getStatus();
     const status = statuses.find((s) => s.provider === provider);
@@ -163,15 +180,17 @@ codingAgentsRoutes.post('/test', async (c) => {
         acp = await service.testAcp(
           provider as CodingAgentProvider,
           LOCAL_OWNER_ID,
-          loadOptions === true
+          loadOptions === true,
+          model as string | undefined
         );
       } catch {
         return apiError(
           c,
           {
             code: ERROR_CODES.VALIDATION_ERROR,
-            message:
-              loadOptions === true
+            message: model
+              ? 'Could not load settings for this model. Retry or select the agent default.'
+              : loadOptions === true
                 ? 'Cannot load agent options. Check the agent login and provider configuration on the gateway.'
                 : 'ACP initialization failed. Check the executable, its arguments and the gateway installation.',
           },
