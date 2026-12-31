@@ -130,6 +130,101 @@ test('the files of a skill can be read and changed on a phone', async ({ page })
   await expect(entry).toBeVisible();
 });
 
+test('a session of a coding agent with long texts fits a phone', async ({ page }) => {
+  const long = 'without-a-break-'.repeat(12);
+  const at = new Date().toISOString();
+  const session = {
+    id: 'long',
+    provider: 'claude-code',
+    displayName: `Claude Code: ${long}`,
+    mode: 'auto',
+    acpEnabled: true,
+    state: 'running',
+    prompt: long,
+    model: long,
+    cwd: `/work/${long}`,
+    startedAt: at,
+  };
+  await page.route('**/api/v1/coding-agents/sessions', (route) =>
+    route.fulfill({ json: { success: true, data: [session] } })
+  );
+  await page.routeWebSocket('**/ws', (socket) => {
+    socket.onMessage((raw) => {
+      const event = JSON.parse(String(raw));
+      if (event.type !== 'coding-agent:subscribe') return;
+      const payload = {
+        sessionId: session.id,
+        acpEnabled: true,
+        messages: [
+          { role: 'user', content: long, timestamp: at },
+          { role: 'assistant', content: `${long}\n\n\`\`\`\n${long}\n\`\`\``, timestamp: at },
+        ],
+        toolCalls: [
+          {
+            toolCallId: 't',
+            title: `Read ${long}`,
+            kind: 'read',
+            status: 'completed',
+            locations: [{ path: `/work/${long}` }],
+            startedAt: at,
+          },
+        ],
+        plan: { entries: [{ content: long, status: 'pending', priority: 'high' }], updatedAt: at },
+        permission: {
+          sessionId: session.id,
+          requestId: 'r',
+          toolCallId: 't',
+          title: `Write ${long}`,
+          timestamp: at,
+          options: [
+            { optionId: 'yes', name: 'Allow for the whole of this session', kind: 'allow_always' },
+            { optionId: 'no', name: 'Reject and say what to do instead', kind: 'reject_once' },
+          ],
+        },
+      };
+      socket.send(JSON.stringify({ type: 'coding-agent:acp:snapshot', payload }));
+    });
+  });
+  await page.goto('/agents/code');
+  const card = page.locator('main [role=button]').filter({ hasText: 'without-a-break-' }).first();
+  await expect(card).toBeVisible();
+  expect(await layoutProblems(page)).toEqual([]);
+  await card.click();
+  await expect(page.getByRole('button', { name: /^Allow for the whole/ })).toBeVisible();
+  expect(await layoutProblems(page)).toEqual([]);
+});
+
+test('the API keys fit a phone when providers are configured', async ({ page }) => {
+  const name = 'A provider with a rather long name for a small screen';
+  const ids = ['one-long-provider-id', 'two-long-provider-id', 'three-long-provider-id'];
+  await page.route(/\/api\/v1\/(settings|models|providers|providers\/categories)$/, (route) => {
+    const data = {
+      settings: {
+        configuredProviders: ids,
+        localProviders: [],
+        demoMode: false,
+        availableProviders: [],
+        defaultProvider: ids[0],
+        defaultModel: 'm',
+      },
+      models: {
+        models: [{ id: 'm', name: `${name} model`, provider: ids[0] }],
+        configuredProviders: ids,
+      },
+      providers: { providers: ids.map((id) => ({ id, name, apiKeyEnv: '' })), total: 3 },
+      categories: { categories: { Popular: ids }, uncategorized: [] },
+    }[new URL(route.request().url()).pathname.split('/').at(-1)!];
+    return route.fulfill({ json: { success: true, data } });
+  });
+  await page.goto('/settings/api-keys');
+  const popular = page.getByRole('button', { name: /Popular/ });
+  await expect(popular).toBeVisible();
+  const remove = page.getByRole('button', { name: 'Remove' }).first();
+  if (!(await remove.isVisible())) await popular.click();
+  await expect(remove).toBeVisible();
+  expect(await layoutProblems(page)).toEqual([]);
+});
+
 test.describe('long names and addresses fit a phone', () => {
   const NAME = 'A rather long name of something that has to be done before the end of the week';
   const URL_TEXT = `https://example.com/${'without-a-break/'.repeat(6)}`;

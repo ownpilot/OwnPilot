@@ -11,7 +11,7 @@ import {
 import { useDialog } from '../components/ConfirmDialog';
 import { useToast } from '../components/ToastProvider';
 import { LoadingSpinner } from '../components/LoadingSpinner';
-import { settingsApi, providersApi, modelsApi, localProvidersApi } from '../api';
+import { settingsApi, providersApi, modelsApi } from '../api';
 import type { ProviderConfig, LocalProviderInfo, ModelInfo } from '../types';
 import { EmptyState } from '../components/EmptyState';
 import { ProviderAuthPanel } from './auth/ProviderAuthPanel';
@@ -96,27 +96,8 @@ export function ApiKeysPage() {
       setCategories(categoriesData.categories);
       setUncategorized(categoriesData.uncategorized);
 
+      // With the models of the local providers
       const allModels: ModelInfo[] = modelsData.models ?? [];
-
-      // Also load local provider models
-      const localProvs = (settingsData.localProviders ?? []) as LocalProviderInfo[];
-      for (const lp of localProvs) {
-        try {
-          const lpModelsData = await localProvidersApi.models(lp.id);
-          if (Array.isArray(lpModelsData)) {
-            for (const lm of lpModelsData) {
-              allModels.push({
-                id: lm.modelId,
-                name: lm.displayName || lm.modelId,
-                provider: lp.id,
-              });
-            }
-          }
-        } catch {
-          // Skip if local provider is unreachable
-        }
-      }
-
       setModels(allModels);
       // Set default model from first model of default provider if not set
       if (!settingsData.defaultModel && allModels.length > 0) {
@@ -491,8 +472,8 @@ export function ApiKeysPage() {
               {configuredProviders.length === 0 && (
                 <div className="p-4 bg-warning/10 border border-warning/20 rounded-lg">
                   <p className="text-sm text-warning">
-                    <strong>Demo Mode:</strong> No API keys configured. Add at least one API key to
-                    use AI features.
+                    <strong>No provider yet:</strong> add an API key, sign in to a provider, or
+                    connect a local one to use AI features.
                   </p>
                 </div>
               )}

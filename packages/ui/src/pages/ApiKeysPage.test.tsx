@@ -45,7 +45,6 @@ vi.mock('../api', async (importOriginal) => {
       categories: (...a: unknown[]) => mockCategories(...a),
     },
     modelsApi: { ...actual.modelsApi, list: (...a: unknown[]) => mockModelsList(...a) },
-    localProvidersApi: { ...actual.localProvidersApi, models: vi.fn().mockResolvedValue([]) },
   };
 });
 
@@ -203,13 +202,30 @@ describe('ApiKeysPage', () => {
     expect(selects(c)[1]!.value).toBe('gpt-4o');
   });
 
-  it('renders the demo-mode state when no keys are configured', async () => {
+  it('says what to do when no keys are configured', async () => {
     mockSettingsGet.mockResolvedValue(
       settings({ configuredProviders: [], defaultProvider: null, defaultModel: null })
     );
     const c = await mount();
-    expect(hasText(c, 'Demo Mode:')).toBe(true);
+    expect(hasText(c, 'No provider yet:')).toBe(true);
     expect(hasText(c, 'Default AI Settings')).toBe(false);
+  });
+
+  it('lists a model of a local provider once', async () => {
+    mockSettingsGet.mockResolvedValue(
+      settings({
+        configuredProviders: ['home'],
+        localProviders: [{ id: 'home', name: 'Home', type: 'local' }],
+        defaultProvider: 'home',
+        defaultModel: 'llama',
+      })
+    );
+    mockModelsList.mockResolvedValue({
+      models: [{ id: 'llama', name: 'Llama', provider: 'home' }],
+      configuredProviders: ['home'],
+    });
+    const [, model] = selects(await mount());
+    expect(Array.from(model!.options, (option) => option.value)).toEqual(['llama']);
   });
 
   it('survives a failing load', async () => {
