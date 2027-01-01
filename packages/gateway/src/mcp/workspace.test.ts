@@ -3,8 +3,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { writeFile, mkdir, rm, readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { writeFile, mkdir, readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 
 vi.mock('node:fs/promises', () => ({
@@ -18,7 +17,7 @@ vi.mock('node:fs', () => ({
   existsSync: vi.fn().mockReturnValue(false),
 }));
 
-import { ensureWorkspace, createTempWorkspace, getWorkspaceDir } from './workspace.js';
+import { ensureWorkspace } from './workspace.js';
 
 describe('ensureWorkspace', () => {
   beforeEach(() => {
@@ -33,16 +32,28 @@ describe('ensureWorkspace', () => {
     expect(result.dir).toBe('/tmp/test-ws');
   });
 
-  it('should write .mcp.json with gateway URL', async () => {
-    await ensureWorkspace({ baseDir: '/tmp/test-ws', gatewayUrl: 'http://myhost:9090' });
+  it('names the tools, but neither the token nor the turn of a chat', async () => {
+    await ensureWorkspace({ baseDir: '/tmp/test-ws' });
 
-    const mcpCall = vi
-      .mocked(writeFile)
-      .mock.calls.find((c) => (c[0] as string).includes('.mcp.json'));
-    expect(mcpCall).toBeDefined();
-    const content = JSON.parse(mcpCall![1] as string);
-    expect(content.mcpServers.ownpilot.url).toBe('http://myhost:9090/api/v1/mcp/serve');
-    expect(content.mcpServers.ownpilot.type).toBe('http');
+    const written = Object.fromEntries(
+      vi.mocked(writeFile).mock.calls.map(([path, text]) => [String(path), String(text)])
+    );
+    const file = (name: string) =>
+      Object.entries(written).find(([path]) => path.replaceAll('\\', '/').endsWith(name))![1];
+    const headers = {
+      'X-Session-Token': '${OWNPILOT_MCP_TOKEN}',
+      'X-OwnPilot-Turn': '${OWNPILOT_MCP_TURN}',
+    };
+    expect(JSON.parse(file('/.mcp.json')).mcpServers.ownpilot).toEqual({
+      type: 'http',
+      url: '${OWNPILOT_MCP_URL}',
+      headers,
+    });
+    expect(JSON.parse(file('/.gemini/settings.json')).mcpServers.ownpilot).toMatchObject({
+      httpUrl: '${OWNPILOT_MCP_URL}',
+      headers,
+    });
+    expect(Object.keys(written)).toHaveLength(5);
   });
 
   it('should write CLAUDE.md', async () => {
@@ -65,17 +76,6 @@ describe('ensureWorkspace', () => {
     expect(geminiCall).toBeDefined();
   });
 
-  it('should write CODEX.md', async () => {
-    await ensureWorkspace({ baseDir: '/tmp/test-ws' });
-
-    const codexCall = vi
-      .mocked(writeFile)
-      .mock.calls.find((c) => (c[0] as string).includes('CODEX.md'));
-    expect(codexCall).toBeDefined();
-    expect(codexCall![1] as string).toContain('OwnPilot');
-    expect(codexCall![1] as string).toContain('shared OwnPilot workspace');
-  });
-
   it('should write AGENTS.md with minimal tool guide', async () => {
     await ensureWorkspace({ baseDir: '/tmp/test-ws' });
 
@@ -88,59 +88,6 @@ describe('ensureWorkspace', () => {
     expect(content).toContain('MCP');
     expect(content).toContain('add_task');
     expect(content).toContain('list_tasks');
-  });
-
-  it('should include correlationId in MCP URL when provided', async () => {
-    await ensureWorkspace({ baseDir: '/tmp/test-ws', correlationId: 'test-corr-123' });
-
-    const mcpCall = vi
-      .mocked(writeFile)
-      .mock.calls.find((c) => (c[0] as string).includes('.mcp.json'));
-    const content = JSON.parse(mcpCall![1] as string);
-    expect(content.mcpServers.ownpilot.url).toContain('correlationId=test-corr-123');
-    expect(content.mcpServers.ownpilot.httpUrl).toContain('correlationId=test-corr-123');
-  });
-
-  it('should include session token as X-Session-Token header when provided', async () => {
-    await ensureWorkspace({
-      baseDir: '/tmp/test-ws',
-      sessionToken: 'mcp-token-abc',
-    });
-
-    const mcpCall = vi
-      .mocked(writeFile)
-      .mock.calls.find((c) => (c[0] as string).includes('.mcp.json'));
-    const content = JSON.parse(mcpCall![1] as string);
-    expect(content.mcpServers.ownpilot.headers).toEqual({
-      'X-Session-Token': 'mcp-token-abc',
-    });
-  });
-
-  it('should not include headers when no session token', async () => {
-    await ensureWorkspace({ baseDir: '/tmp/test-ws' });
-
-    const mcpCall = vi
-      .mocked(writeFile)
-      .mock.calls.find((c) => (c[0] as string).includes('.mcp.json'));
-    const content = JSON.parse(mcpCall![1] as string);
-    expect(content.mcpServers.ownpilot.headers).toBeUndefined();
-  });
-
-  it('should write 4 files total', async () => {
-    await ensureWorkspace({ baseDir: '/tmp/test-ws' });
-
-    expect(writeFile).toHaveBeenCalledTimes(5);
-  });
-
-  it('should only write workspace config files', async () => {
-    await ensureWorkspace({ baseDir: '/tmp/test-ws' });
-
-    const paths = vi.mocked(writeFile).mock.calls.map((call) => String(call[0]));
-    expect(paths.some((p) => p.endsWith('.mcp.json'))).toBe(true);
-    expect(paths.some((p) => p.endsWith('AGENTS.md'))).toBe(true);
-    expect(paths.some((p) => p.endsWith('CLAUDE.md'))).toBe(true);
-    expect(paths.some((p) => p.endsWith('GEMINI.md'))).toBe(true);
-    expect(paths.some((p) => p.endsWith('CODEX.md'))).toBe(true);
   });
 
   it('should remove stale ownpilot entries from global gemini/codex configs', async () => {
@@ -159,56 +106,5 @@ describe('ensureWorkspace', () => {
     const writes = vi.mocked(writeFile).mock.calls.map((call) => String(call[0]));
     expect(writes.some((p) => p.includes('.gemini') && p.includes('settings.json'))).toBe(true);
     expect(writes.some((p) => p.includes('.codex') && p.includes('mcp.json'))).toBe(true);
-  });
-
-  it('should use default gateway URL', async () => {
-    await ensureWorkspace({ baseDir: '/tmp/test-ws' });
-
-    const mcpCall = vi
-      .mocked(writeFile)
-      .mock.calls.find((c) => (c[0] as string).includes('.mcp.json'));
-    const content = JSON.parse(mcpCall![1] as string);
-    expect(content.mcpServers.ownpilot.url).toContain('localhost:8080');
-  });
-
-  it('should return mcpConfigPath', async () => {
-    const result = await ensureWorkspace({ baseDir: '/tmp/test-ws' });
-
-    expect(result.mcpConfigPath).toBe(join('/tmp/test-ws', '.mcp.json'));
-  });
-});
-
-describe('createTempWorkspace', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  it('should create workspace in temp dir', async () => {
-    const result = await createTempWorkspace();
-
-    expect(result.dir).toContain('ownpilot');
-    expect(typeof result.cleanup).toBe('function');
-  });
-
-  it('cleanup should be a no-op (persistent workspace)', async () => {
-    const result = await createTempWorkspace();
-    const rmCallsBeforeCleanup = vi.mocked(rm).mock.calls.length;
-
-    await result.cleanup();
-
-    // Persistent workspace is reused — cleanup does not delete it
-    expect(vi.mocked(rm).mock.calls.length).toBe(rmCallsBeforeCleanup);
-  });
-});
-
-describe('getWorkspaceDir', () => {
-  it('should return custom dir when provided', () => {
-    expect(getWorkspaceDir({ baseDir: '/custom/path' })).toBe('/custom/path');
-  });
-
-  it('should return default dir in home', () => {
-    const dir = getWorkspaceDir();
-    expect(dir).toContain('.ownpilot');
-    expect(dir).toContain('workspace');
   });
 });

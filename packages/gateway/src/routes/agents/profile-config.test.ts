@@ -40,7 +40,6 @@ vi.mock('../../services/agent/service.js', () => ({
   clearAllChatAgentCaches: vi.fn(),
   getContextBreakdown: vi.fn(),
   compactContext: vi.fn(),
-  getCliCorrelationId: vi.fn(),
 }));
 vi.mock('../../ws/server.js', () => ({ wsGateway: { broadcast: vi.fn() } }));
 import { agentRoutes } from './index.js';

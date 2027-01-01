@@ -633,6 +633,20 @@ describe('Agent processConversation (via chat)', () => {
     }
   });
 
+  it('gives the checks of a turn to a provider that runs the tools itself', async () => {
+    const own = vi.fn();
+    const { agent, provider } = createAgentWithMockProvider({}, { onBeforeToolCall: own });
+    const onToolEnd = vi.fn();
+    const hooks = () => vi.mocked(provider.complete).mock.calls.at(-1)![0].toolHooks;
+
+    await agent.chat('Hi', { onToolEnd });
+    expect(hooks()).toMatchObject({ onBeforeToolCall: own, onToolEnd });
+
+    const ofTurn = vi.fn();
+    await agent.chat('Hi', { onBeforeToolCall: ofTurn });
+    expect(hooks()?.onBeforeToolCall).toBe(ofTurn);
+  });
+
   it('filters tool calls through onBeforeToolCall approval', async () => {
     const { agent, provider } = createAgentWithMockProvider();
     const completeFn = provider.complete as ReturnType<typeof vi.fn>;

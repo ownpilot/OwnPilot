@@ -198,7 +198,6 @@ function makeStreamState(overrides: Partial<StreamState> = {}): StreamState {
     traceToolCalls: [],
     startTime: performance.now() - 1000,
     thinkingContent: '',
-    mcpToolEvents: [],
     ...overrides,
   };
 }

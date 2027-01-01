@@ -76,6 +76,7 @@ import { selectNativeTools } from './native-tools.js';
 import { registerToolOverrides } from '../../tools/overrides/index.js';
 import { chatBudget } from './chat-budget.js';
 import { getConfigCenter } from '@ownpilot/core/services';
+import { ownAddress } from '../../utils/own-address.js';
 import {
   AGENT_DEFAULT_MAX_TOKENS,
   AGENT_DEFAULT_TEMPERATURE,
@@ -90,21 +91,6 @@ import {
 } from '../cli/chat-provider.js';
 
 const log = getLog('AgentService');
-
-// =============================================================================
-// CLI Provider Correlation (links MCP tool calls to chat SSE streams)
-// =============================================================================
-
-/** WeakMap to store correlationId for CLI agents (for MCP event forwarding) */
-const cliCorrelationIds = new WeakMap<Agent, string>();
-
-/**
- * Get the MCP correlation ID for a CLI agent.
- * Returns undefined for non-CLI agents.
- */
-export function getCliCorrelationId(agent: Agent): string | undefined {
-  return cliCorrelationIds.get(agent);
-}
 
 // =============================================================================
 // Agent creation
@@ -440,20 +426,11 @@ export async function getOrCreateChatAgent(
   model: string,
   fallback?: { provider: string; model: string },
   pageContext?: { path?: string } | null,
-  conversationId?: string,
-  gatewayUrl?: string
+  conversationId?: string
 ): Promise<Agent> {
-  // CLI providers are NOT cached — each request may need fresh MCP session state
-  // while still reusing the persistent ~/.ownpilot/workspace directory.
+  // CLI providers are NOT cached: each answer starts the program anew.
   if (isCliChatProvider(provider)) {
-    return createChatAgentInstance(
-      provider,
-      model,
-      `cli-${Date.now()}`,
-      fallback,
-      pageContext,
-      gatewayUrl
-    );
+    return createChatAgentInstance(provider, model, `cli-${Date.now()}`, fallback, pageContext);
   }
 
   // Per-conversation cache key when conversationId is provided.
@@ -478,7 +455,6 @@ export async function getOrCreateChatAgent(
     cacheKey,
     fallback,
     pageContext,
-    gatewayUrl,
     generation
   ).finally(() => {
     if (pendingChatAgents.get(cacheKey) === promise) pendingChatAgents.delete(cacheKey);
@@ -499,14 +475,12 @@ async function createChatAgentInstance(
   cacheKey: string,
   fallback?: { provider: string; model: string },
   _pageContext?: { path?: string } | null,
-  gatewayUrl?: string,
   generation: number = getAgentCacheGeneration()
 ): Promise<Agent> {
   // ── CLI Chat Provider path ──
   // CLI providers (cli-claude, cli-codex, cli-gemini) use login-based auth
   // and don't require API keys. They spawn CLI processes for completions.
   const isCliProvider = isCliChatProvider(provider);
-  let correlationId: string | undefined;
 
   // A CLI provider signs in by itself; only its client type is needed here.
   const cliDef = isCliProvider ? getCliChatProviderDefinition(provider) : null;
@@ -601,8 +575,8 @@ async function createChatAgentInstance(
       maxTokens: outputBuffer,
       temperature: AGENT_DEFAULT_TEMPERATURE,
     },
-    // CLI providers handle tool calling internally via ToolBridge (prompt-based),
-    // so the agent loop itself doesn't need to do tool calling rounds.
+    // A CLI provider runs the tools itself, with the checks that the agent gives it
+    // (`toolHooks`), so the agent loop has no rounds.
     maxTurns: isCliProvider ? 1 : AGENT_DEFAULT_MAX_TURNS,
     maxToolCalls: isCliProvider ? 0 : AGENT_DEFAULT_MAX_TOOL_CALLS,
     tools: isCliProvider ? [] : nativeTools,
@@ -615,48 +589,19 @@ async function createChatAgentInstance(
   let providerInstance: IProvider | undefined;
 
   if (isCliProvider) {
-    // CLI provider: spawn CLI process for completions.
-    // Uses MCP mode — CLI discovers tools via MCP server automatically.
-    // No ToolBridge prompt injection needed (avoids bloating the prompt).
     const cliBinary = getCliBinaryFromProviderId(provider);
     if (!cliBinary) {
       throw new Error(`Unknown CLI chat provider: ${provider}`);
     }
-
-    const useNativeMcp = cliBinary === 'claude';
-
-    // All CLI chat providers run from the persistent ~/.ownpilot/workspace directory.
-    // We always rewrite .mcp.json with a valid session token and a fresh correlationId so any
-    // workspace MCP discovery is authenticated. Claude uses this as its native path;
-    // Gemini/Codex still rely primarily on ToolBridge.
-    const { createTempWorkspace } = await import('../../mcp/workspace.js');
-    correlationId = crypto.randomUUID();
+    const { ensureWorkspace } = await import('../../mcp/workspace.js');
     const { getCliMcpToken } = await import('../../services/ui-session.js');
-    const workspace = await createTempWorkspace({
-      ...(gatewayUrl && { gatewayUrl }),
-      correlationId,
-      sessionToken: await getCliMcpToken(),
-    });
-    const workspaceDir = workspace.dir;
-
+    const workspace = await ensureWorkspace();
     providerInstance = createCliChatProvider({
       binary: cliBinary,
       model,
-      mcpToolContext: useNativeMcp,
-      toolBridge: useNativeMcp
-        ? undefined
-        : {
-            tools,
-            toolDefinitions: toolDefs,
-            conversationId: cacheKey,
-            userId,
-          },
-      cwd: workspaceDir,
-      correlationId,
+      mcp: { url: `${ownAddress()}/api/v1/mcp/serve`, token: await getCliMcpToken() },
+      cwd: workspace.dir,
     });
-    log.info(
-      `Created CLI chat provider: ${provider} (${cliBinary}) model=${model} correlationId=${correlationId}`
-    );
   } else if (fallback) {
     // Build FallbackProvider if a backup model is configured
     try {
@@ -683,11 +628,6 @@ async function createChatAgentInstance(
       model,
       provider: providerInstance ?? createProvider(config.provider),
     });
-  }
-
-  // Store correlation ID for CLI agents (used by SSE stream to forward MCP events)
-  if (isCliProvider && correlationId) {
-    cliCorrelationIds.set(agent, correlationId);
   }
 
   if (!isCliProvider && getAgentCacheGeneration() === generation) {

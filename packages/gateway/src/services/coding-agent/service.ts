@@ -31,6 +31,7 @@ import {
   getCustomProviderName,
 } from '@ownpilot/core/services/coding-agent';
 import { getErrorMessage } from '@ownpilot/core/services';
+import { ownAddress } from '../../utils/own-address.js';
 import { tryImport } from '@ownpilot/core/tools';
 import { cliProvidersRepo, type CliProviderRecord } from '../../db/repositories/cli/providers.js';
 import {
@@ -52,6 +53,7 @@ import {
   resolveCustomApiKey,
   resolvePermissions,
   buildClaudeCodePermissionArgs,
+  codexExecArgs,
   runClaudeCode,
   runCodex,
   runPromptCli,
@@ -317,8 +319,7 @@ class CodingAgentService implements ICodingAgentService {
         if (settingsFile) args.push('--settings', settingsFile);
         break;
       case 'codex':
-        args = ['exec', '--full-auto', '--skip-git-repo-check', task.prompt];
-        if (ptyModel) args.push('--model', ptyModel);
+        args = codexExecArgs(task.prompt, ptyModel, task.permissions);
         break;
       case 'wrongstack':
         args = ['--skip', '--prompt', task.prompt];
@@ -680,7 +681,6 @@ class CodingAgentService implements ICodingAgentService {
     servers: AcpMcpServerConfig[];
     revoke: () => void;
   }> {
-    const baseUrl = process.env.OWNPILOT_URL ?? 'http://localhost:8080';
     const { createMcpSession, invalidateSession } = await import('../ui-session.js');
     const { token } = await createMcpSession();
 
@@ -690,7 +690,7 @@ class CodingAgentService implements ICodingAgentService {
         {
           name: 'ownpilot',
           transport: 'http',
-          url: `${baseUrl}/api/v1/mcp/serve`,
+          url: `${ownAddress()}/api/v1/mcp/serve`,
           headers: { 'X-Session-Token': token },
         },
       ],
@@ -738,20 +738,14 @@ class CodingAgentService implements ICodingAgentService {
         args.push(...buildClaudeCodePermissionArgs(perms));
 
         if (input.maxBudgetUsd) {
-          args.push('--max-cost', String(input.maxBudgetUsd));
+          args.push('--max-budget-usd', String(input.maxBudgetUsd));
         }
 
         return args;
       }
       case 'codex':
         if (isInteractive) return [];
-        return [
-          'exec',
-          '--full-auto',
-          '--skip-git-repo-check',
-          prompt,
-          ...(model ? ['--model', model] : []),
-        ];
+        return codexExecArgs(prompt, model, input.permissions);
       case 'wrongstack':
         return isInteractive
           ? []

@@ -5,6 +5,7 @@
  * for built-in coding CLI agents (Claude Code, Codex, Gemini CLI).
  */
 
+import { createCliReader } from '../cli/chat-parsers.js';
 import {
   type CodingAgentTask,
   type CodingAgentResult,
@@ -156,6 +157,24 @@ export function buildClaudeCodePermissionArgs(perms: CodingAgentPermissions): st
   return args;
 }
 
+/** The arguments of a Codex run without a terminal. Its sandbox keeps to the file access. */
+export function codexExecArgs(
+  prompt: string,
+  model?: string,
+  permissions?: CodingAgentPermissions
+): string[] {
+  const { fileAccess } = resolvePermissions(permissions);
+  const mayWrite = fileAccess === 'read-write' || fileAccess === 'full';
+  return [
+    'exec',
+    '--sandbox',
+    mayWrite ? 'workspace-write' : 'read-only',
+    '--skip-git-repo-check',
+    prompt,
+    ...(model ? ['--model', model] : []),
+  ];
+}
+
 /**
  * Merge user-supplied permissions with defaults.
  */
@@ -280,9 +299,8 @@ export async function runCodex(task: CodingAgentTask, apiKey?: string): Promise<
   const cwd = task.cwd ? validateCwd(task.cwd, await getEffectiveAllowedDirs()) : process.cwd();
   const timeout = Math.min(task.timeout ?? DEFAULT_TIMEOUT_MS, MAX_TIMEOUT_MS);
 
-  const args = ['exec', '--json', '--full-auto'];
-  if (task.model && task.model !== 'default') args.push('--model', task.model);
-  args.push(task.prompt);
+  const model = task.model && task.model !== 'default' ? task.model : undefined;
+  const args = [...codexExecArgs(task.prompt, model, task.permissions), '--json'];
 
   try {
     const result = await spawnCliProcess('codex', args, {
@@ -291,24 +309,12 @@ export async function runCodex(task: CodingAgentTask, apiKey?: string): Promise<
       timeout,
     });
 
-    let output = '';
-    const lines = result.stdout.trim().split('\n');
-    for (const line of lines) {
-      try {
-        const parsed = JSON.parse(line) as Record<string, unknown>;
-        if (parsed.type === 'message' && parsed.role === 'assistant') {
-          output = String(parsed.content ?? '');
-        } else if (parsed.content) {
-          output = String(parsed.content);
-        }
-      } catch {
-        if (line.trim()) output += line + '\n';
-      }
-    }
-
-    if (!output && result.stdout.trim()) {
-      output = result.stdout.trim();
-    }
+    const reader = createCliReader('codex');
+    const answer = result.stdout
+      .split(/\r?\n/)
+      .map((line) => reader.read(line))
+      .join('');
+    const output = answer || result.stdout.trim();
 
     return {
       success: result.exitCode === 0,
@@ -317,7 +323,9 @@ export async function runCodex(task: CodingAgentTask, apiKey?: string): Promise<
       durationMs: Date.now() - start,
       exitCode: result.exitCode,
       error:
-        result.exitCode !== 0 ? result.stderr || `Exited with code ${result.exitCode}` : undefined,
+        result.exitCode !== 0
+          ? reader.error || result.stderr || `Exited with code ${result.exitCode}`
+          : undefined,
       mode: 'sdk',
     };
   } catch (err) {

@@ -8,11 +8,7 @@
     },
     "packages/core": {},
     "packages/gateway": {
-      "entry": [
-        "src/mcp/cli-mcp-server.ts",
-        "src/mcp/e2e-test.ts",
-        "scripts/generate-squashed-migration.ts"
-      ]
+      "entry": ["src/mcp/cli-mcp-server.ts", "scripts/generate-squashed-migration.ts"]
     },
     "packages/cli": {},
     "packages/ui": {

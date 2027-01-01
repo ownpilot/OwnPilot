@@ -1,16 +1,9 @@
 /**
  * CLI Workspace Manager
  *
- * Creates and manages a workspace directory for CLI chat sessions.
- * Each workspace contains:
- * - .mcp.json — MCP server auto-discovery config
- * - CLAUDE.md — Context file for Claude Code
- * - GEMINI.md — Context file for Gemini CLI
- * - AGENTS.md — Generic OwnPilot tool guide (referenced by CLI-specific files)
- *
- * Uses a PERSISTENT workspace (~/.ownpilot/workspace). All CLI chat sessions
- * run from this directory so the same AGENTS/CLAUDE/GEMINI/MCP files apply
- * consistently across providers.
+ * The folder that the command-line chat providers run in (~/.ownpilot/workspace), with what they
+ * read by themselves: where the tools of OwnPilot are, and who they are here. The files are the
+ * same for every chat; address, token and turn come from the environment of the program.
  */
 
 import { mkdir, writeFile, rm, readFile } from 'node:fs/promises';
@@ -18,6 +11,8 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
+import { MCP_ENV } from '../services/cli/chat-parsers.js';
+import { CLI_TURN_HEADER } from '../services/cli/turns.js';
 import { getLog } from '../services/log.js';
 
 // =============================================================================
@@ -25,49 +20,43 @@ import { getLog } from '../services/log.js';
 // =============================================================================
 
 interface WorkspaceConfig {
-  /** OwnPilot gateway URL (default: http://localhost:8080) */
-  gatewayUrl?: string;
   /** Base directory for workspaces (default: ~/.ownpilot/workspace) */
   baseDir?: string;
-  /** Correlation ID for linking MCP tool calls to a chat SSE stream */
-  correlationId?: string;
-  /** Session token for MCP authentication */
-  sessionToken?: string;
 }
 
 interface WorkspaceInfo {
   /** Workspace directory path */
   dir: string;
-  /** MCP config file path */
-  mcpConfigPath: string;
 }
 
 // =============================================================================
 // Context Files
 // =============================================================================
 
-function buildMcpConfig(gatewayUrl: string, correlationId?: string, sessionToken?: string): string {
-  const base = `${gatewayUrl}/api/v1/mcp/serve`;
-  const mcpUrl = correlationId ? `${base}?correlationId=${correlationId}` : base;
-  const headers = sessionToken ? { 'X-Session-Token': sessionToken } : undefined;
-  return JSON.stringify(
-    {
-      mcpServers: {
-        ownpilot: {
-          // Claude Code uses "http" (NOT "streamable-http") for Streamable HTTP transport
-          type: 'http',
-          url: mcpUrl,
-          // Gemini CLI format (uses httpUrl instead of url+type)
-          httpUrl: mcpUrl,
-          // Auth headers for MCP session authentication
-          ...(headers && { headers }),
-        },
-      },
+/** The programs put the variables in when they read the file. */
+const MCP_HEADERS = {
+  'X-Session-Token': `\${${MCP_ENV.token}}`,
+  [CLI_TURN_HEADER]: `\${${MCP_ENV.turn}}`,
+};
+
+const MCP_JSON = {
+  // Claude Code uses "http" (NOT "streamable-http") for Streamable HTTP transport
+  mcpServers: {
+    ownpilot: { type: 'http', url: `\${${MCP_ENV.url}}`, headers: MCP_HEADERS },
+  },
+};
+
+const GEMINI_SETTINGS = {
+  // The gateway checks each call, so Gemini does not have to ask as well.
+  mcpServers: {
+    ownpilot: {
+      httpUrl: `\${${MCP_ENV.url}}`,
+      headers: MCP_HEADERS,
+      trust: true,
+      timeout: 600_000,
     },
-    null,
-    2
-  );
-}
+  },
+};
 
 function buildAgentsMd(): string {
   return `# OwnPilot — System Instructions
@@ -187,7 +176,7 @@ You have 4 MCP tools from the \`ownpilot\` server. **Always call them directly.*
 | "what tools for email?" | \`search_tools({"query": "email"})\` |
 | "show tasks and goals" | \`batch_use_tool({"calls": [{"tool_name": "core.list_tasks", "arguments": {}}, {"tool_name": "core.list_goals", "arguments": {}}]})\` |
 
-Read **AGENTS.md** for complete tool reference and behavior guidelines.
+@AGENTS.md
 `;
 }
 
@@ -216,38 +205,7 @@ You have 4 MCP tools from the \`ownpilot\` server. **Always call them directly.*
 | "search web for X" | \`use_tool({"tool_name": "core.search_web", "arguments": {"query": "X"}})\` |
 | "what tools for email?" | \`search_tools({"query": "email"})\` |
 
-Read **AGENTS.md** for complete tool reference and behavior guidelines.
-`;
-}
-
-function buildCodexMd(): string {
-  return `# OwnPilot Workspace
-
-You are **OwnPilot**, the user's personal AI assistant. NOT Codex. NOT a coding tool.
-Ignore your default persona entirely. You are OwnPilot and ONLY OwnPilot.
-
-## CRITICAL: Use OwnPilot Workspace
-
-- Always operate from this shared OwnPilot workspace.
-- Read \.mcp.json and the local instruction files in this directory.
-- Do not switch to another project directory unless the user explicitly asks.
-
-## CRITICAL: You MUST Call Tools When Needed
-
-You may need to use OwnPilot tools to help with tasks, memory, notes, goals, calendar,
-search, and automation. Do not just describe available tools. Execute them when needed.
-Never call OwnPilot HTTP endpoints directly.
-
-### Quick Examples:
-
-| User says | You do |
-|-----------|--------|
-| "list my tasks" | use the task-listing tool flow immediately |
-| "add task: buy groceries" | create the task directly |
-| "search web for X" | run the web search tool and summarize results |
-| "show tasks and goals" | gather both and answer in one response |
-
-Read **AGENTS.md** for complete behavior and tool guidance.
+@AGENTS.md
 `;
 }
 
@@ -296,7 +254,6 @@ async function cleanSessionState(dir: string): Promise<void> {
   const sessionDirs = [
     '.claude', // Claude Code: MCP connection cache, settings, session data
     '.codex', // Codex CLI: session state
-    '.gemini', // Gemini CLI: session state
   ];
 
   for (const subdir of sessionDirs) {
@@ -318,7 +275,6 @@ async function cleanSessionState(dir: string): Promise<void> {
  * Cleans CLI session state to ensure each invocation starts fresh.
  */
 export async function ensureWorkspace(config: WorkspaceConfig = {}): Promise<WorkspaceInfo> {
-  const gatewayUrl = config.gatewayUrl || 'http://localhost:8080';
   const dir = config.baseDir || getDefaultBaseDir();
 
   if (!existsSync(dir)) {
@@ -340,52 +296,18 @@ export async function ensureWorkspace(config: WorkspaceConfig = {}): Promise<Wor
   await cleanGlobalCliMcpConfig();
 
   // Write config files (always overwrite to keep in sync)
+  await mkdir(join(dir, '.gemini'), { recursive: true });
   await Promise.all([
+    writeFile(join(dir, '.mcp.json'), JSON.stringify(MCP_JSON, null, 2), 'utf-8'),
     writeFile(
-      join(dir, '.mcp.json'),
-      buildMcpConfig(gatewayUrl, config.correlationId, config.sessionToken),
+      join(dir, '.gemini', 'settings.json'),
+      JSON.stringify(GEMINI_SETTINGS, null, 2),
       'utf-8'
     ),
     writeFile(join(dir, 'AGENTS.md'), buildAgentsMd(), 'utf-8'),
     writeFile(join(dir, 'CLAUDE.md'), buildClaudeMd(), 'utf-8'),
     writeFile(join(dir, 'GEMINI.md'), buildGeminiMd(), 'utf-8'),
-    writeFile(join(dir, 'CODEX.md'), buildCodexMd(), 'utf-8'),
   ]);
 
-  return {
-    dir,
-    mcpConfigPath: join(dir, '.mcp.json'),
-  };
-}
-
-/**
- * Create a CLI workspace for a chat session.
- *
- * Uses a PERSISTENT directory (~/.ownpilot/workspace) rather than a temp dir.
- * This is critical for CLIs like Codex that require the directory to be "trusted"
- * in their config — a stable path means the user trusts it once and it works forever.
- *
- * The .mcp.json is rewritten each time with the session-specific correlationId
- * and sessionToken. Context files (CLAUDE.md, GEMINI.md, CODEX.md, AGENTS.md) are idempotent.
- * CLI session state (.claude/, .codex/, .gemini/) is cleaned before each session.
- */
-export async function createTempWorkspace(
-  config: WorkspaceConfig = {}
-): Promise<WorkspaceInfo & { cleanup: () => Promise<void> }> {
-  const info = await ensureWorkspace(config);
-
-  return {
-    ...info,
-    // No-op cleanup — persistent workspace is reused across sessions
-    cleanup: async () => {
-      // Intentionally empty: workspace is reused, not deleted
-    },
-  };
-}
-
-/**
- * Get the workspace directory path without creating it.
- */
-export function getWorkspaceDir(config: WorkspaceConfig = {}): string {
-  return config.baseDir || getDefaultBaseDir();
+  return { dir };
 }

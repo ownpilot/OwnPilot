@@ -21,6 +21,7 @@ import {
   resolveCustomApiKey,
   buildSkillsPreamble,
   buildClaudeCodePermissionArgs,
+  codexExecArgs,
   resolvePermissions,
   runClaudeCode,
 } from './providers.js';
@@ -205,6 +206,27 @@ describe('coding-agent-providers', () => {
       expect(result).toContain('Content 1');
       expect(result).toContain('Content 2');
       expect(result).toContain('---'); // Separator between skills
+    });
+  });
+
+  describe('codexExecArgs', () => {
+    it.each([
+      [undefined, 'workspace-write'],
+      ['read-write', 'workspace-write'],
+      ['full', 'workspace-write'],
+      ['read-only', 'read-only'],
+      ['none', 'read-only'],
+    ] as const)('file access %s runs in the sandbox %s', (fileAccess, sandbox) => {
+      const args = codexExecArgs('Fix it', 'some-model', fileAccess && { fileAccess });
+      expect(args).toEqual([
+        'exec',
+        '--sandbox',
+        sandbox,
+        '--skip-git-repo-check',
+        'Fix it',
+        '--model',
+        'some-model',
+      ]);
     });
   });
 

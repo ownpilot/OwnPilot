@@ -483,6 +483,20 @@ export interface CompletionRequest {
     /** Conversation ID for session resume (sent as X-Conversation-Id header) */
     readonly conversationId?: string;
   };
+  /** For a provider that runs the tools itself, such as a command-line program. */
+  readonly toolHooks?: ToolHooks;
+}
+
+/** How the calls of a turn are checked before they run, and reported. */
+export interface ToolHooks {
+  readonly onBeforeToolCall?: (
+    toolCall: ToolCall
+  ) => Promise<{ approved: boolean; reason?: string }>;
+  readonly onToolStart?: (toolCall: ToolCall) => void;
+  readonly onToolEnd?: (
+    toolCall: ToolCall,
+    result: { content: string; isError: boolean; durationMs: number }
+  ) => void;
 }
 
 /**

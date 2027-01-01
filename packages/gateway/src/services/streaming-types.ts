@@ -11,7 +11,6 @@
 import type { TokenUsage } from '@ownpilot/core/agent';
 import type { streamSSE } from 'hono/streaming';
 import type { getAgent } from './agent/service.js';
-import type { McpToolEvent } from '../mcp/mcp-events.js';
 
 /** Configuration for creating SSE stream callbacks. */
 export interface StreamingConfig {
@@ -46,11 +45,4 @@ export interface StreamState {
   startTime: number;
   /** All reasoning so far, from reasoning chunks and from <think> tags. */
   thinkingContent: string;
-  mcpToolEvents: Array<{
-    type: McpToolEvent['type'];
-    toolName: string;
-    arguments?: Record<string, unknown>;
-    result?: McpToolEvent['result'];
-    timestamp: string;
-  }>;
 }

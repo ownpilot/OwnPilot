@@ -12,52 +12,11 @@
 import { spawn as nodeSpawn, type ChildProcess } from 'node:child_process';
 import { tryImport } from '@ownpilot/core/tools';
 import { getLog } from '../log.js';
+import { resolveCommand } from '../../utils/resolve-command.js';
 
 const log = getLog('CodingAgentPty');
 
 const IS_WINDOWS = process.platform === 'win32';
-
-/**
- * Quote a single token for cmd.exe.
- *
- * cmd.exe does NOT interpret its shell metacharacters (`& | < > ( ) ^ ;`) when
- * they appear inside a double-quoted string, so wrapping each token makes them
- * literal. Embedded double quotes are doubled (`""`) — cmd's literal-quote form
- * — and NULs (which truncate a command line) are stripped.
- *
- * Note: cmd still expands `%VAR%` inside quotes, but that is variable
- * substitution, not command execution, and the spawn env is already sanitized
- * of secrets (createSanitizedEnv), so it is not an RCE vector.
- */
-function quoteForCmd(arg: string): string {
-  return `"${arg.replace(/\0/g, '').replace(/"/g, '""')}"`;
-}
-
-/**
- * On Windows, node-pty / spawn cannot directly run .cmd/.bat files (npm global
- * binary shims), so we route through `cmd.exe /c`.
- *
- * SECURITY (CODING-AGENT-WIN-INJECT): the previous form passed the command and
- * args to `cmd.exe /c` as raw tokens with `windowsVerbatimArguments: true`.
- * Verbatim mode concatenates the args space-separated WITHOUT quoting, so cmd
- * re-parsed metacharacters in the (LLM/user-controlled) prompt and any custom
- * provider args — e.g. a prompt `fix bug & calc.exe` chained a second command.
- * We now quote every token and wrap the whole command in an outer pair of
- * quotes: `cmd /c ""prog" "arg1" "arg2""`. cmd strips the outer pair and treats
- * each inner token as a quoted literal (CommandLineToArgvW), so metacharacters
- * are inert. This also fixes multi-word args being split on spaces.
- *
- * `isWindows` is injectable for deterministic testing of both branches.
- */
-export function resolveCommand(
-  command: string,
-  args: string[],
-  isWindows: boolean = IS_WINDOWS
-): { file: string; args: string[] } {
-  if (!isWindows) return { file: command, args };
-  const inner = [command, ...args].map(quoteForCmd).join(' ');
-  return { file: 'cmd.exe', args: ['/c', `"${inner}"`] };
-}
 
 /**
  * Arguments for node-pty's spawn().
@@ -114,6 +73,8 @@ export interface PtyOptions {
   timeout?: number;
   cols?: number;
   rows?: number;
+  /** Without a terminal: nobody will write to the program. */
+  closeInput?: boolean;
 }
 
 // node-pty types (minimal, to avoid hard dependency)
@@ -176,7 +137,7 @@ export async function runWithPty(
     let killed = false;
     let exitCode = -1;
 
-    const resolved = resolveCommand(command, args);
+    const resolved = resolveCommand(command, args, IS_WINDOWS);
     log.debug(`Spawning PTY: ${resolved.file} ${resolved.args.join(' ')}`, { cwd, cols, rows });
 
     let proc: IPty;
@@ -292,7 +253,7 @@ export async function spawnStreamingPty(
 
   const { cwd, env, timeout = 1_800_000, cols = 120, rows = 40 } = options;
 
-  const resolved = resolveCommand(command, args);
+  const resolved = resolveCommand(command, args, IS_WINDOWS);
   log.debug(`Spawning streaming PTY: ${resolved.file} ${resolved.args.join(' ')}`, {
     cwd,
     cols,
@@ -391,7 +352,7 @@ export function spawnStreamingProcess(
 ): PtyHandle {
   const { cwd, env, timeout = 1_800_000 } = options;
 
-  const resolved = resolveCommand(command, args);
+  const resolved = resolveCommand(command, args, IS_WINDOWS);
   log.info(`Spawning auto-mode process: ${resolved.file} ${resolved.args.join(' ')}`, { cwd });
 
   let proc: ChildProcess;
@@ -426,11 +387,8 @@ export function spawnStreamingProcess(
     throw new Error(`Failed to spawn process: no PID (command=${command})`);
   }
 
-  // Keep stdin open so users can send interactive input (e.g. answering
-  // confirmation prompts). Previously stdin was closed immediately, but
-  // this prevented any user input from reaching the CLI process.
-  // Note: some CLIs in -p mode may block waiting for stdin EOF — if needed,
-  // the caller can send EOF via the handle's write() or kill().
+  // A program that is given its prompt may read its input to the end before it starts.
+  if (options.closeInput) proc.stdin?.end();
 
   const pid = proc.pid;
 

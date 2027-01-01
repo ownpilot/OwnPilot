@@ -339,6 +339,11 @@ export class Agent {
         metadata: {
           conversationId: this.state.bridgeConversationId ?? this.state.conversation.id,
         },
+        toolHooks: {
+          onBeforeToolCall: options?.onBeforeToolCall,
+          onToolStart: options?.onToolStart,
+          onToolEnd: options?.onToolEnd,
+        },
       };
 
       // Notify that we're about to call the model
@@ -561,6 +566,7 @@ export class Agent {
       toolChoice: 'auto';
       stream: boolean;
       thinking?: CompletionRequest['thinking'];
+      toolHooks?: CompletionRequest['toolHooks'];
     },
     onChunk: (chunk: StreamChunk) => void
   ): Promise<Result<CompletionResponse, InternalError | TimeoutError>> {

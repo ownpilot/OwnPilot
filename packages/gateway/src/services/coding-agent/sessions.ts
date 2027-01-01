@@ -247,7 +247,12 @@ export class CodingAgentSessionManager {
         }
         // Auto mode: graceful fallback to simple process spawn
         log.info(`PTY not available, falling back to process spawn for session ${sessionId}`);
-        handle = spawnStreamingProcess(binary, cliArgs, spawnOptions, streamCallbacks);
+        handle = spawnStreamingProcess(
+          binary,
+          cliArgs,
+          { ...spawnOptions, closeInput: isBuiltinProvider(input.provider) },
+          streamCallbacks
+        );
       }
 
       managed.pty = handle;

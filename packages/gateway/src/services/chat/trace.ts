@@ -6,24 +6,7 @@
 import type { TokenUsage } from '@ownpilot/core/agent';
 import type { ToolCall } from '@ownpilot/core/tools';
 import type { ToolEndResult } from '@ownpilot/core/services';
-import type { McpToolEvent } from '../../mcp/mcp-events.js';
 import type { StreamState } from '../streaming-types.js';
-
-/** Copy only what the trace shows. */
-export function toMcpTraceEvent(event: McpToolEvent): StreamState['mcpToolEvents'][number] {
-  return {
-    type: event.type,
-    toolName: event.toolName,
-    arguments: event.arguments,
-    result: event.result,
-    timestamp: event.timestamp,
-  };
-}
-
-/** MCP tool events in the shape of the trace's event list. */
-export function mcpEventsForTrace(events: StreamState['mcpToolEvents']) {
-  return events.map(({ toolName, ...event }) => ({ ...event, name: toolName }));
-}
 
 /**
  * Extract display-friendly tool name and args from a ToolCall.
@@ -85,13 +68,12 @@ export function buildTurnTrace(turn: {
   duration: number;
   toolCalls: readonly TracedToolCall[];
   usage?: TokenUsage;
-  mcpToolEvents?: StreamState['mcpToolEvents'];
   /** Messages the client had before this one */
   historyLength?: number;
   finishReason?: string;
   streaming: boolean;
 }) {
-  const { provider, model, duration, usage, mcpToolEvents = [] } = turn;
+  const { provider, model, duration, usage } = turn;
   const toolCalls = turn.toolCalls.map(
     ({ id, name, arguments: args, result, success, duration }) => ({
       id,
@@ -122,7 +104,6 @@ export function buildTurnTrace(turn: {
     memoryOps: { adds: 0, recalls: 0 },
     triggersFired: [],
     errors: [],
-    mcpToolEvents,
     events: [
       ...toolCalls.map(({ name, duration, success }) => ({
         type: 'tool_call',
@@ -130,7 +111,6 @@ export function buildTurnTrace(turn: {
         duration,
         success,
       })),
-      ...mcpEventsForTrace(mcpToolEvents),
     ],
     request: {
       provider,
@@ -154,7 +134,6 @@ export function buildStreamTrace(
     duration: Math.round(performance.now() - state.startTime),
     toolCalls: state.traceToolCalls,
     usage: state.runUsage ?? state.lastUsage,
-    mcpToolEvents: state.mcpToolEvents,
     streaming: true,
   });
 }

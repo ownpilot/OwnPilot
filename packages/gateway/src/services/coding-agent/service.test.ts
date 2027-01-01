@@ -229,7 +229,14 @@ describe('CodingAgentService', () => {
       // Verify spawn was called with correct args
       expect(mockSpawn).toHaveBeenCalledWith(
         'codex',
-        ['exec', '--json', '--full-auto', 'Fix the auth bug'],
+        [
+          'exec',
+          '--sandbox',
+          'workspace-write',
+          '--skip-git-repo-check',
+          'Fix the auth bug',
+          '--json',
+        ],
         expect.objectContaining({
           stdio: ['pipe', 'pipe', 'pipe'],
           windowsHide: true,

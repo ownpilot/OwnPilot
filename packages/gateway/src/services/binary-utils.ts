@@ -205,6 +205,10 @@ export function spawnCliProcess(
       windowsHide: true,
     });
 
+    // Codex reads its input to the end before it starts.
+    proc.stdin?.on('error', () => undefined);
+    proc.stdin?.end();
+
     proc.on('exit', () => {
       exited = true;
     });

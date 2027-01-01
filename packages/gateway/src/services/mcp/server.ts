@@ -23,9 +23,10 @@ import {
   batchUseToolDefinition,
 } from '@ownpilot/core/tools';
 import { debugLog } from '@ownpilot/core/agent';
+import type { ToolCall } from '@ownpilot/core/tools';
 import { getSharedToolRegistry } from '../tool/executor.js';
 import { getLog } from '../log.js';
-import { emitMcpToolEvent } from '../../mcp/mcp-events.js';
+import { CLI_TURN_HEADER, getCliTurn } from '../cli/turns.js';
 
 const log = getLog('McpServer');
 
@@ -36,8 +37,6 @@ const log = getLog('McpServer');
 interface McpSession {
   transport: WebStandardStreamableHTTPServerTransport;
   server: Server;
-  /** Correlation ID linking this MCP session to a chat SSE stream */
-  correlationId?: string;
 }
 
 const sessions = new Map<string, McpSession>();
@@ -128,7 +127,7 @@ const META_TOOLS = [
 function recordMcpToolDebug(event: {
   phase: 'start' | 'end';
   toolName: string;
-  correlationId?: string;
+  turnId?: string;
   arguments?: Record<string, unknown>;
   success?: boolean;
   preview?: string;
@@ -142,12 +141,12 @@ function recordMcpToolDebug(event: {
       data: {
         source: 'mcp',
         toolName: event.toolName,
-        correlationId: event.correlationId,
+        turnId: event.turnId,
         arguments: event.arguments,
       },
     });
     log.debug(`MCP tool start: ${event.toolName}`, {
-      correlationId: event.correlationId,
+      turnId: event.turnId,
       arguments: event.arguments,
     });
     return;
@@ -161,21 +160,22 @@ function recordMcpToolDebug(event: {
     data: {
       source: 'mcp',
       toolName: event.toolName,
-      correlationId: event.correlationId,
+      turnId: event.turnId,
       success: event.success,
       result: event.preview,
       durationMs: event.durationMs,
     },
   });
   log.debug(`MCP tool end: ${event.toolName}`, {
-    correlationId: event.correlationId,
+    turnId: event.turnId,
     success: event.success,
     durationMs: event.durationMs,
     preview: event.preview,
   });
 }
 
-function createMcpServer(correlationId?: string): Server {
+/** @param turnId The chat turn that started the program which connects; others have none. */
+function createMcpServer(turnId?: string): Server {
   const server = new Server(
     { name: 'OwnPilot', version: '1.0.0' },
     { capabilities: { tools: {} } }
@@ -190,125 +190,89 @@ function createMcpServer(correlationId?: string): Server {
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const { name, arguments: args } = request.params;
     const toolArgs = (args ?? {}) as Record<string, unknown>;
+    const toolCall = { id: randomUUID(), name, arguments: JSON.stringify(toolArgs) };
 
-    // Emit tool_start event for real-time tracking
-    if (correlationId) {
-      emitMcpToolEvent({
-        type: 'tool_start',
-        correlationId,
-        toolName: name,
-        arguments: toolArgs,
-        timestamp: new Date().toISOString(),
-      });
-    }
-    recordMcpToolDebug({
-      phase: 'start',
-      toolName: name,
-      correlationId,
-      arguments: toolArgs,
-    });
+    const refusal = turnId && (await refusedByTurn(turnId, toolCall));
+    if (refusal) return { content: [{ type: 'text' as const, text: refusal }], isError: true };
 
+    const hooks = turnId ? getCliTurn(turnId) : undefined;
+    hooks?.onToolStart?.(toolCall);
+    recordMcpToolDebug({ phase: 'start', toolName: name, turnId, arguments: toolArgs });
     const startTime = performance.now();
 
+    let text: string;
+    let isError: boolean;
     try {
-      // Lazy import to avoid circular deps
-      const { executeSearchTools, executeGetToolHelp, executeUseTool, executeBatchUseTool } =
-        await import('../../tools/agent-tool-registry.js');
-
-      const registry = getSharedToolRegistry();
-      const context = {
-        callId: randomUUID(),
-        userId: 'default',
-        conversationId: 'mcp-session',
-      };
-
-      let result: { content: unknown; isError?: boolean };
-
-      switch (name) {
-        case 'search_tools':
-          result = await executeSearchTools(registry, toolArgs);
-          break;
-        case 'get_tool_help':
-          result = await executeGetToolHelp(registry, toolArgs);
-          break;
-        case 'use_tool':
-          result = await executeUseTool(registry, toolArgs, context, 'mcp');
-          break;
-        case 'batch_use_tool':
-          result = await executeBatchUseTool(registry, toolArgs, context, 'mcp');
-          break;
-        default:
-          result = {
-            content: `Unknown tool: ${name}. Available tools: search_tools, get_tool_help, use_tool, batch_use_tool.`,
-            isError: true,
-          };
-      }
-
-      const text =
+      const result = await runMetaTool(name, toolArgs, toolCall.id);
+      text =
         typeof result.content === 'string'
           ? result.content
           : JSON.stringify(result.content, null, 2);
-
-      // Emit tool_end event
-      if (correlationId) {
-        emitMcpToolEvent({
-          type: 'tool_end',
-          correlationId,
-          toolName: name,
-          result: {
-            success: !result.isError,
-            preview: text.substring(0, 500),
-            durationMs: Math.round(performance.now() - startTime),
-          },
-          timestamp: new Date().toISOString(),
-        });
-      }
-      recordMcpToolDebug({
-        phase: 'end',
-        toolName: name,
-        correlationId,
-        success: !result.isError,
-        preview: text.substring(0, 500),
-        durationMs: Math.round(performance.now() - startTime),
-      });
-
-      return {
-        content: [{ type: 'text' as const, text }],
-        ...(result.isError && { isError: true }),
-      };
+      isError = result.isError ?? false;
     } catch (err) {
-      const errorText = `Error: ${err instanceof Error ? err.message : String(err)}`;
-
-      if (correlationId) {
-        emitMcpToolEvent({
-          type: 'tool_end',
-          correlationId,
-          toolName: name,
-          result: {
-            success: false,
-            preview: errorText.substring(0, 500),
-            durationMs: Math.round(performance.now() - startTime),
-          },
-          timestamp: new Date().toISOString(),
-        });
-      }
-      recordMcpToolDebug({
-        phase: 'end',
-        toolName: name,
-        correlationId,
-        success: false,
-        preview: errorText.substring(0, 500),
-        durationMs: Math.round(performance.now() - startTime),
-      });
-
-      return {
-        content: [{ type: 'text' as const, text: errorText }],
-        isError: true,
-      };
+      text = `Error: ${err instanceof Error ? err.message : String(err)}`;
+      isError = true;
     }
+
+    const durationMs = Math.round(performance.now() - startTime);
+    hooks?.onToolEnd?.(toolCall, { content: text, isError, durationMs });
+    recordMcpToolDebug({
+      phase: 'end',
+      toolName: name,
+      turnId,
+      success: !isError,
+      preview: text.substring(0, 500),
+      durationMs,
+    });
+    return { content: [{ type: 'text' as const, text }], ...(isError && { isError }) };
   });
 
   return server;
+}
+
+/**
+ * Why the program that answers a chat may not make this call. Its turn decides like for a call
+ * that the gateway makes itself, and may ask the owner.
+ */
+async function refusedByTurn(turnId: string, toolCall: ToolCall): Promise<string | undefined> {
+  const check = getCliTurn(turnId)?.onBeforeToolCall;
+  const { approved, reason } = check
+    ? await check(toolCall).catch((error: unknown) => ({
+        approved: false,
+        reason: `It could not be checked: ${String(error)}`,
+      }))
+    : { approved: false, reason: undefined };
+  // The chat may have ended while the owner was asked.
+  if (!getCliTurn(turnId)) return 'Tool call rejected: this chat turn has ended.';
+  return approved ? undefined : `Tool call rejected: ${reason ?? 'not approved'}`;
+}
+
+async function runMetaTool(
+  name: string,
+  args: Record<string, unknown>,
+  callId: string
+): Promise<{ content: unknown; isError?: boolean }> {
+  // Lazy import to avoid circular deps
+  const { executeSearchTools, executeGetToolHelp, executeUseTool, executeBatchUseTool } =
+    await import('../../tools/agent-tool-registry.js');
+  const registry = getSharedToolRegistry();
+  const context = { callId, userId: 'default', conversationId: 'mcp-session' };
+
+  switch (name) {
+    case 'search_tools':
+      return executeSearchTools(registry, args);
+    case 'get_tool_help':
+      return executeGetToolHelp(registry, args);
+    case 'use_tool':
+      return executeUseTool(registry, args, context, 'mcp');
+    case 'batch_use_tool':
+      return executeBatchUseTool(registry, args, context, 'mcp');
+    default:
+      return {
+        content: `Unknown tool: ${name}. Available tools: search_tools, get_tool_help, use_tool, batch_use_tool.`,
+        isError: true,
+      };
+  }
 }
 
 // =============================================================================
@@ -323,9 +287,7 @@ export async function handleMcpRequest(request: Request): Promise<Response> {
   // Extract session ID from header
   const sessionId = request.headers.get('mcp-session-id');
 
-  // Extract correlation ID from URL query parameter (links MCP session to chat SSE stream)
-  const url = new URL(request.url, 'http://localhost');
-  const correlationId = url.searchParams.get('correlationId') ?? undefined;
+  const turnId = request.headers.get(CLI_TURN_HEADER) ?? undefined;
 
   if (request.method === 'GET' || request.method === 'DELETE') {
     // GET = SSE stream, DELETE = terminate session
@@ -361,10 +323,10 @@ export async function handleMcpRequest(request: Request): Promise<Response> {
     const transport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: () => crypto.randomUUID(),
       onsessioninitialized: (sid) => {
-        sessions.set(sid, { transport, server, correlationId });
+        sessions.set(sid, { transport, server });
         touchSession(sid);
         startSessionCleanup();
-        log.info('MCP session initialized', { sessionId: sid, correlationId });
+        log.info('MCP session initialized', { sessionId: sid, turnId });
       },
       onsessionclosed: (sid) => {
         sessions.delete(sid);
@@ -373,8 +335,7 @@ export async function handleMcpRequest(request: Request): Promise<Response> {
     });
 
     // Each session gets its own Server instance (MCP SDK requirement)
-    // Pass correlationId so tool calls emit events for the linked chat stream
-    const server = createMcpServer(correlationId);
+    const server = createMcpServer(turnId);
     await server.connect(transport);
 
     return transport.handleRequest(request);

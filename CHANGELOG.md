@@ -27,6 +27,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **Chats through Claude Code, Codex or Gemini ask before actions with consequences**, like every
+  other chat. Until now a tool that such a program called, for example to delete a file, ran
+  without a question. Claude Code also had its own shell and file tools in these chats, with all
+  permission checks off. The programs now have only the tools of OwnPilot, also for files and
+  the web.
+- The token that gives these programs the tools is no longer written to a file. A program can
+  call tools only while it answers.
+
+### Fixed
+
+- **Chats through Codex and Gemini work with tools.** Each tool ran twice and the chat ended with
+  "Maximum turns exceeded (1)". The programs also did not get the instructions, the profile and
+  the list of tools.
+- **Codex starts again**, in chats and as a coding agent: the current version refuses the option
+  `--full-auto`. As a coding agent it now keeps to the file access of the session.
+- On Linux, in Docker and on macOS, Codex waited for the end of its input until the time was up.
+- When a command-line program fails, for example because nobody is signed in there, the chat shows
+  the reason instead of an empty answer or raw output.
+- On Windows, options with a comma or a space reached these programs damaged, and letters such as
+  "ğ" could break in an answer.
+- Tools of a Claude Code chat were missing on Telegram and other channels when the gateway does not
+  listen on port 8080. The same goes for the tools of coding agents.
+- The cost limit of a Claude Code session uses the option that the program knows.
+
+### Changed
+
+- Answers through Claude Code appear while they are written, and these chats show the token counts
+  of the program instead of an estimate.
+- An answer of a command-line program may take ten minutes instead of two.
+
 ## [0.11.0] - 2027-01-01
 
 ### Security

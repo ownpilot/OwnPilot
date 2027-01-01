@@ -1,22 +1,19 @@
 /**
  * CLI Chat Provider
  *
- * IProvider implementation that uses installed CLI tools (Claude Code, Codex, Gemini CLI)
- * as chat providers. Enables users to leverage their existing CLI subscriptions
- * (Claude Max, ChatGPT Pro, Google One AI Premium) for chat without separate API keys.
+ * Chats through an installed command-line program (Claude Code, Codex, Gemini), so that the owner
+ * can use a subscription instead of an API key.
  *
- * Limitations:
- * - No tool calling support (CLIs don't accept arbitrary tool definitions)
- * - Higher latency than direct API (process spawn overhead)
- * - Conversation history flattened into a single prompt
- *
- * Supported CLIs:
- * - claude (Claude Code CLI) — uses -p with --output-format
- * - codex (OpenAI Codex CLI) — uses exec --json
- * - gemini (Google Gemini CLI) — uses -p with --output-format
+ * Each answer starts the program once. It reads the whole conversation from its standard input,
+ * calls the tools of OwnPilot over MCP as often as it needs, and ends. Every tool call goes back
+ * through the checks of the turn that started it (`turns.ts`).
  */
 
 import { spawn, type ChildProcess } from 'node:child_process';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createInterface } from 'node:readline';
 import type { IProvider, ProviderHealthResult } from '@ownpilot/core/agent';
 import type {
   CompletionRequest,
@@ -25,29 +22,32 @@ import type {
   Message,
 } from '@ownpilot/core/agent';
 import type { AIProvider } from '@ownpilot/core/costs';
+import { getErrorMessage } from '@ownpilot/core/services';
 import type { Result } from '@ownpilot/core/types';
 import { ok, err } from '@ownpilot/core/types';
 import { InternalError } from '@ownpilot/core/types';
-import { createSanitizedEnv, isBinaryInstalled, MAX_OUTPUT_SIZE } from '../binary-utils.js';
+import { createSanitizedEnv, isBinaryInstalled } from '../binary-utils.js';
 import { getLog } from '../log.js';
+import { resolveCommand } from '../../utils/resolve-command.js';
 import {
   type CliChatBinary,
-  IS_WIN,
-  messagesToPrompt,
-  OUTPUT_PARSERS,
-  buildClaudeArgs,
-  buildCodexArgs,
-  buildGeminiArgs,
+  buildCliArgs,
+  cliModel,
+  createCliReader,
   inlineSystemPrompt,
+  MCP_ENV,
+  messagesToPrompt,
 } from './chat-parsers.js';
-// Static import — was a dynamic `await import('./tool-bridge.js')` inside
-// streamWithToolBridge, which under heavy test concurrency could take long
-// enough that the test worker hung (the only documented full-suite flake).
-// No circular dependency between the two modules, so static is safe and
-// faster (loads once at module init instead of first call).
-import { runToolBridgeLoop } from './tool-bridge.js';
+import { startCliTurn } from './turns.js';
 
 const log = getLog('CliChatProvider');
+
+const IS_WIN = process.platform === 'win32';
+
+/** Long enough for several tools, and for the owner to answer when one needs a yes. */
+const DEFAULT_TIMEOUT_MS = 10 * 60_000;
+/** The end of what the program wrote to stderr is enough to say why it failed. */
+const MAX_STDERR = 2000;
 
 // =============================================================================
 // Types
@@ -55,34 +55,13 @@ const log = getLog('CliChatProvider');
 
 export type { CliChatBinary } from './chat-parsers.js';
 
-/**
- * Escape a single argument for a Windows `cmd.exe` command line (shell:true).
- *
- * The previous `"${arg}"` wrapping did NOT escape an embedded `"`, so an
- * argument containing a double quote (e.g. a binary path or model name from
- * config) could break out of the quotes and inject commands. This implements
- * the well-known qntm.org/cmd algorithm (as used by `cross-spawn`): escape the
- * argument for the program's CommandLineToArgvW parser, wrap it in quotes, then
- * escape every cmd.exe metacharacter with `^`. Exported for unit testing.
- */
-export function escapeWindowsArg(arg: string): string {
-  let escaped = `${arg}`;
-  // Escape embedded quotes (and the backslashes that precede them) for the
-  // program's argv parser, plus double any trailing backslashes.
-  escaped = escaped.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\*)$/, '$1$1');
-  escaped = `"${escaped}"`;
-  // Neutralize cmd.exe metacharacters so they cannot be interpreted by the shell.
-  escaped = escaped.replace(/([()%!^<>&|;,\s])/g, '^$1');
-  return escaped;
-}
-
 /** Grace period between SIGTERM and SIGKILL when stopping a CLI (POSIX). */
 const KILL_GRACE_MS = 5000;
 
 /**
  * Stop a CLI process on cancel / timeout.
  *
- * - Windows: the CLI is spawned through cmd.exe (`shell: true`), so
+ * - Windows: the CLI is spawned through cmd.exe, so
  *   `proc.kill()` only terminates cmd.exe and leaves the CLI itself running
  *   (still holding the stdout pipe, so the stream/completion never ends).
  *   Kill the whole process tree instead.
@@ -128,31 +107,18 @@ function stopCliProcess(proc: ChildProcess): void {
 interface CliChatProviderConfig {
   /** CLI binary name */
   binary: CliChatBinary;
-  /** Model to use (optional — uses CLI's default when omitted, recommended) */
+  /** Model to use; without it the program takes its own */
   model?: string;
   /** Path to custom CLI settings.json file (e.g. ~/.claude/kimi.json) */
   settingsFile?: string;
   /** API key (optional — CLIs support login-based auth) */
   apiKey?: string;
-  /** Request timeout in ms (default: 120s) */
+  /** Milliseconds that one answer may take */
   timeout?: number;
-  /** ToolBridge config — enables tool calling through prompt engineering */
-  toolBridge?: ToolBridgeAttachment;
-  /** When true, inject MCP tool context into chat messages (assumes MCP is configured on the CLI) */
-  mcpToolContext?: boolean;
-  /** Working directory for CLI process — set to OwnPilot workspace for MCP auto-discovery */
+  /** The tools of OwnPilot; without them the program can only talk. */
+  mcp?: { url: string; token: string };
+  /** Working directory of the program: the workspace of OwnPilot */
   cwd?: string;
-  /** Correlation ID for linking MCP tool calls to the chat SSE stream */
-  correlationId?: string;
-}
-
-/** Attachment for ToolBridge support on a CLI provider */
-interface ToolBridgeAttachment {
-  tools: import('@ownpilot/core').ToolRegistry;
-  toolDefinitions: readonly import('@ownpilot/core').ToolDefinition[];
-  conversationId: string;
-  userId?: string;
-  maxRounds?: number;
 }
 
 /** CLI provider definition with metadata */
@@ -213,10 +179,6 @@ const CLI_DEFINITIONS: Record<
 };
 
 // =============================================================================
-// Message Conversion
-// =============================================================================
-
-// =============================================================================
 // Provider Implementation
 // =============================================================================
 
@@ -224,20 +186,13 @@ export class CliChatProvider implements IProvider {
   readonly type: AIProvider;
   private readonly config: CliChatProviderConfig;
   private readonly definition: (typeof CLI_DEFINITIONS)[CliChatBinary];
-  private currentProcess: ChildProcess | null = null;
-  /** Bumped by cancel(); a ToolBridge loop started earlier must not run another round. */
-  private cancelGeneration = 0;
-  /** Aborted by cancel(); stops a ToolBridge loop between the tool calls of a round. */
-  private cancelController = new AbortController();
-
-  /** Correlation ID for real-time MCP tool call tracking */
-  readonly correlationId?: string;
+  /** Of the answer that runs now; aborted by `cancel()`. */
+  private running: AbortController | null = null;
 
   constructor(config: CliChatProviderConfig) {
     this.config = config;
     this.definition = CLI_DEFINITIONS[config.binary];
     this.type = this.definition.coreProvider;
-    this.correlationId = config.correlationId;
   }
 
   isReady(): boolean {
@@ -245,236 +200,109 @@ export class CliChatProvider implements IProvider {
   }
 
   async healthCheck(): Promise<Result<ProviderHealthResult, InternalError>> {
-    const start = Date.now();
-    const installed = isBinaryInstalled(this.config.binary);
-
-    if (installed) {
-      return ok({
-        providerId: this.type,
-        status: 'ok',
-        latencyMs: Date.now() - start,
-        checkedAt: new Date(),
-      });
-    }
-
+    const installed = this.isReady();
     return ok({
       providerId: this.type,
-      status: 'unavailable',
-      error: `CLI binary '${this.config.binary}' not installed`,
+      status: installed ? 'ok' : 'unavailable',
+      ...(installed
+        ? { latencyMs: 0 }
+        : { error: `CLI binary '${this.config.binary}' not installed` }),
       checkedAt: new Date(),
     });
   }
 
-  recordMetric(input: {
-    modelId: string;
-    latencyMs: number;
-    error: boolean;
-    errorType?: string | null;
-    promptTokens?: number | null;
-    completionTokens?: number | null;
-    costUsd?: number | null;
-    workflowId?: string | null;
-    agentId?: string | null;
-    userId?: string | null;
-  }): Promise<void> {
-    // CLI provider does not record telemetry (uses Claude Code binary, not HTTP API)
-    void input;
-    return Promise.resolve();
-  }
+  /** Nothing to record: the program does its own accounting. */
+  async recordMetric(): Promise<void> {}
 
   async complete(request: CompletionRequest): Promise<Result<CompletionResponse, InternalError>> {
-    const raw = request.model.model || this.config.model || this.definition.defaultModel;
-    // Filter out sentinel values — CLI tools resolve their own model from config/login.
-    const SENTINEL_MODELS = ['default', 'cli-default', ''];
-    const model = SENTINEL_MODELS.includes(raw) ? '' : raw;
-    log.debug(`CLI complete: binary=${this.config.binary} raw="${raw}" model="${model}"`);
-
-    // If ToolBridge is configured and tools are available, run the tool-calling loop
-    if (this.config.toolBridge && this.config.toolBridge.toolDefinitions.length > 0) {
-      return this.completeWithToolBridge(request, model);
+    let content = '';
+    let usage: CompletionResponse['usage'];
+    for await (const chunk of this.stream(request)) {
+      if (!chunk.ok) return chunk;
+      content += chunk.value.content ?? '';
+      usage = chunk.value.usage ?? usage;
     }
-
-    return this.completeSingle(request.messages, model);
-  }
-
-  /**
-   * Single-shot completion — no tool calling.
-   */
-  private async completeSingle(
-    messages: readonly Message[],
-    model: string
-  ): Promise<Result<CompletionResponse, InternalError>> {
-    // When MCP tool context is enabled, inject tool usage guide into the conversation
-    let effectiveMessages = messages;
-    if (this.config.mcpToolContext) {
-      const { injectToolContext } = await import('../../mcp/tool-context.js');
-      effectiveMessages = injectToolContext(messages) as readonly Message[];
-    }
-    const { prompt, systemPrompt } = messagesToPrompt(effectiveMessages);
-    const effectivePrompt =
-      this.config.binary === 'claude' && IS_WIN ? inlineSystemPrompt(prompt, systemPrompt) : prompt;
-    const timeout = this.config.timeout ?? 120_000;
-
-    let args: string[];
-    switch (this.config.binary) {
-      case 'claude':
-        args = buildClaudeArgs(
-          effectivePrompt,
-          model,
-          false,
-          IS_WIN ? undefined : systemPrompt || undefined,
-          this.config.settingsFile
-        );
-        break;
-      case 'codex':
-        args = buildCodexArgs(prompt, model, this.config.cwd);
-        break;
-      case 'gemini':
-        args = buildGeminiArgs(prompt, model, this.config.cwd);
-        break;
-    }
-
-    const env = createSanitizedEnv(
-      this.config.binary === 'gemini'
-        ? 'gemini-cli'
-        : this.config.binary === 'claude'
-          ? 'claude-code'
-          : 'codex',
-      this.config.apiKey
-    );
-
-    try {
-      const result = await this.spawnAndCollect(
-        this.config.binary,
-        args,
-        env,
-        timeout,
-        IS_WIN ? effectivePrompt : undefined
-      );
-
-      if (result.exitCode !== 0 && !result.stdout.trim()) {
-        return err(
-          new InternalError(
-            `CLI ${this.config.binary} exited with code ${result.exitCode}: ${result.stderr || 'Unknown error'}`
-          )
-        );
-      }
-
-      const parser = OUTPUT_PARSERS[this.config.binary];
-      const content = parser(result.stdout);
-
-      const response: CompletionResponse = {
-        id: `cli-${this.config.binary}-${Date.now()}`,
-        content,
-        finishReason: 'stop',
-        model: model || `cli-${this.config.binary}`,
-        createdAt: new Date(),
-        usage: {
-          promptTokens: Math.ceil(effectivePrompt.length / 4),
-          completionTokens: Math.ceil(content.length / 4),
-          totalTokens: Math.ceil((effectivePrompt.length + content.length) / 4),
-        },
-      };
-
-      return ok(response);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      log.error(`CLI ${this.config.binary} completion failed: ${message}`);
-      return err(new InternalError(`CLI completion failed: ${message}`));
-    }
-  }
-
-  /**
-   * Completion with ToolBridge — multi-turn tool-calling loop via prompt engineering.
-   */
-  private async completeWithToolBridge(
-    request: CompletionRequest,
-    model: string
-  ): Promise<Result<CompletionResponse, InternalError>> {
-    const bridge = this.config.toolBridge!;
-    const completeFn = this.bridgeCompleteFn(model);
-    const signal = this.cancelController.signal;
-
-    // Import ToolBridge dynamically to avoid circular deps
-    const { runToolBridgeLoop } = await import('./tool-bridge.js');
-
-    try {
-      const bridgeResult = await runToolBridgeLoop(request.messages, completeFn, {
-        tools: bridge.tools,
-        toolDefinitions: bridge.toolDefinitions,
-        conversationId: bridge.conversationId,
-        userId: bridge.userId,
-        workspaceDir: this.config.cwd,
-        maxRounds: bridge.maxRounds,
-        signal,
-      });
-
-      // Convert ToolBridge result to CompletionResponse
-      const response: CompletionResponse = {
-        id: `cli-${this.config.binary}-bridge-${Date.now()}`,
-        content: bridgeResult.content,
-        toolCalls: bridgeResult.toolCalls.length > 0 ? bridgeResult.toolCalls : undefined,
-        finishReason: 'stop',
-        model,
-        createdAt: new Date(),
-        usage: {
-          promptTokens: 0, // Approximate across rounds
-          completionTokens: Math.ceil(bridgeResult.content.length / 4),
-          totalTokens: Math.ceil(bridgeResult.content.length / 4),
-        },
-      };
-
-      return ok(response);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      log.error(`CLI ${this.config.binary} ToolBridge failed: ${message}`);
-      return err(new InternalError(`ToolBridge completion failed: ${message}`));
-    }
+    return ok({
+      id: `cli-${this.config.binary}-${Date.now()}`,
+      content,
+      finishReason: 'stop',
+      model: this.modelOf(request) ?? `cli-${this.config.binary}`,
+      createdAt: new Date(),
+      usage,
+    });
   }
 
   async *stream(
     request: CompletionRequest
   ): AsyncGenerator<Result<StreamChunk, InternalError>, void, unknown> {
-    const { prompt, systemPrompt } = messagesToPrompt(request.messages);
-    const effectivePrompt =
-      this.config.binary === 'claude' && IS_WIN ? inlineSystemPrompt(prompt, systemPrompt) : prompt;
-    const rawModel = request.model.model || this.config.model || this.definition.defaultModel;
-    const SENTINEL_MODELS = ['default', 'cli-default', ''];
-    const model = SENTINEL_MODELS.includes(rawModel) ? '' : rawModel;
-    const timeout = this.config.timeout ?? 120_000;
-    const id = `cli-${this.config.binary}-${Date.now()}`;
+    const { binary } = this.config;
+    const id = `cli-${binary}-${Date.now()}`;
+    const reader = createCliReader(binary);
+    const abort = new AbortController();
+    this.running = abort;
+    const turn = startCliTurn(request.toolHooks);
+    let files: string | undefined;
 
-    // Only Claude supports true streaming via stream-json
-    if (this.config.binary === 'claude') {
-      yield* this.streamClaude(
-        effectivePrompt,
-        model,
-        id,
-        timeout,
-        IS_WIN ? undefined : systemPrompt || undefined
+    try {
+      const { prompt, systemPrompt } = messagesToPrompt(request.messages);
+      let systemPromptFile: string | undefined;
+      if (binary === 'claude' && systemPrompt) {
+        // Too long for a command line on Windows, and it may hold what we know about the owner.
+        files = await mkdtemp(join(tmpdir(), 'ownpilot-'));
+        systemPromptFile = join(files, 'system-prompt.md');
+        await writeFile(systemPromptFile, systemPrompt, { mode: 0o600 });
+      }
+      const output = this.run(
+        buildCliArgs(binary, {
+          model: this.modelOf(request),
+          mcpUrl: this.config.mcp?.url,
+          systemPromptFile,
+          settingsFile: this.config.settingsFile,
+        }),
+        binary === 'claude' ? prompt : inlineSystemPrompt(prompt, systemPrompt),
+        turn.id,
+        abort.signal
       );
-      return;
-    }
 
-    if (this.config.toolBridge && this.config.toolBridge.toolDefinitions.length > 0) {
-      yield* this.streamWithToolBridge(request, model, id);
-      return;
-    }
+      let hasAnswer = false;
+      let exit: CliExit | undefined;
+      for await (const line of output) {
+        if (typeof line !== 'string') {
+          exit = line;
+          continue;
+        }
+        const content = reader.read(line);
+        if (!content) continue;
+        hasAnswer = true;
+        yield ok({ id, content, done: false });
+      }
+      const rest = reader.finish?.();
+      if (rest) {
+        hasAnswer = true;
+        yield ok({ id, content: rest, done: false });
+      }
 
-    // For other CLIs, do a full completion and emit as a single chunk
-    const result = await this.complete(request);
-    if (!result.ok) {
-      yield err(result.error);
-      return;
-    }
+      // An answer that is already there counts, also when the program ends badly after it.
+      const failure =
+        exit?.failure ??
+        reader.error ??
+        (exit?.code !== 0 && !hasAnswer
+          ? exit?.stderr || `it ended with code ${exit?.code ?? 'unknown'}`
+          : undefined);
+      if (failure) throw new Error(failure);
 
-    yield ok({
-      id,
-      content: result.value.content,
-      done: true,
-      finishReason: 'stop' as const,
-      usage: result.value.usage,
-    });
+      yield ok({ id, done: true, finishReason: 'stop', usage: reader.usage });
+    } catch (error) {
+      const message = `${this.definition.displayName}: ${getErrorMessage(error)}`;
+      log.error(message);
+      yield err(new InternalError(message));
+    } finally {
+      // The reader of this stream may have left before the end.
+      abort.abort();
+      turn.end();
+      if (this.running === abort) this.running = null;
+      if (files) await rm(files, { recursive: true, force: true }).catch(() => undefined);
+    }
   }
 
   countTokens(messages: readonly Message[]): number {
@@ -495,384 +323,99 @@ export class CliChatProvider implements IProvider {
     return ok([...this.definition.models]);
   }
 
-  /** Cancel ongoing CLI process (and any ToolBridge loop driving it) */
+  /** Ends the program; it may not call a tool after that. */
   cancel(): void {
-    this.cancelGeneration++;
-    this.cancelController.abort();
-    this.cancelController = new AbortController();
-    if (this.currentProcess) stopCliProcess(this.currentProcess);
+    this.running?.abort();
   }
 
-  /**
-   * ToolBridge completion fn bound to the current cancel generation: once
-   * cancel() is called, no further CLI round is spawned and the output of a
-   * round that was running is not acted on (no tool calls from it).
-   */
-  private bridgeCompleteFn(model: string): (msgs: readonly Message[]) => Promise<string> {
-    const generation = this.cancelGeneration;
-    const ensureNotCancelled = () => {
-      if (this.cancelGeneration !== generation) throw new Error('CLI request cancelled');
-    };
-    return async (msgs) => {
-      ensureNotCancelled();
-      const result = await this.completeSingle(msgs, model);
-      ensureNotCancelled();
-      if (!result.ok) throw new Error(result.error.message);
-      return result.value.content;
-    };
+  private modelOf(request: CompletionRequest): string | undefined {
+    return cliModel(request.model.model) ?? cliModel(this.config.model);
   }
 
-  // ---------------------------------------------------------------------------
-  // Private
-  // ---------------------------------------------------------------------------
-
-  private async *streamClaude(
-    prompt: string,
-    model: string,
-    id: string,
-    timeout: number,
-    systemPrompt?: string
-  ): AsyncGenerator<Result<StreamChunk, InternalError>, void, unknown> {
-    const args = buildClaudeArgs(prompt, model, true, systemPrompt, this.config.settingsFile);
-    const env = createSanitizedEnv('claude-code', this.config.apiKey);
-
-    const proc = spawn(this.config.binary, args, {
-      env,
-      cwd: this.config.cwd,
-      stdio: ['pipe', 'pipe', 'pipe'],
-      windowsHide: true,
-      shell: IS_WIN,
-    });
-    this.currentProcess = proc;
-
-    // On Windows, write prompt via stdin
-    if (IS_WIN) {
-      proc.stdin?.write(prompt);
-      proc.stdin?.end();
+  /** Runs the program: gives each line of its output, and last how it ended. */
+  private async *run(
+    args: string[],
+    input: string,
+    turnId: string,
+    signal: AbortSignal
+  ): AsyncGenerator<string | CliExit, void, unknown> {
+    if (signal.aborted) throw new Error('the request was cancelled');
+    const { binary, mcp, apiKey, cwd, timeout = DEFAULT_TIMEOUT_MS } = this.config;
+    const env = createSanitizedEnv(AGENT_OF[binary], apiKey);
+    if (mcp) {
+      env[MCP_ENV.url] = mcp.url;
+      env[MCP_ENV.token] = mcp.token;
+      env[MCP_ENV.turn] = turnId;
     }
+    // Gemini ignores the settings of a folder that the owner has not trusted by hand.
+    if (binary === 'gemini') env.GEMINI_CLI_TRUST_WORKSPACE = 'true';
 
-    const timer = setTimeout(() => {
+    const options = {
+      env,
+      // Not the folder of the gateway, which has instructions for coding agents.
+      cwd: cwd ?? tmpdir(),
+      stdio: ['pipe', 'pipe', 'pipe'] as ['pipe', 'pipe', 'pipe'],
+      windowsHide: true,
+      // `resolveCommand` has quoted them.
+      windowsVerbatimArguments: IS_WIN,
+    };
+    const command = resolveCommand(binary, args);
+    const proc = spawn(command.file, command.args, options);
+
+    let failure: string | undefined;
+    const stop = (reason: string) => {
+      failure ??= reason;
       stopCliProcess(proc);
-    }, timeout);
+    };
+    const onAbort = () => stop('the request was cancelled');
+    signal.addEventListener('abort', onAbort, { once: true });
+    const timer = setTimeout(
+      () => stop(`no answer after ${Math.round(timeout / 1000)} seconds`),
+      timeout
+    );
 
-    let buffer = '';
-    let totalContent = '';
+    let stderr = '';
+    proc.stderr.setEncoding('utf8').on('data', (text: string) => {
+      stderr = (stderr + text).slice(-MAX_STDERR);
+    });
+    const ended = new Promise<number | null>((resolve) => {
+      proc.on('error', (error) => {
+        failure ??= error.message;
+        resolve(null);
+      });
+      proc.on('close', resolve);
+    });
+
+    // A program that ends early closes its input; why it ended is what counts.
+    proc.stdin.on('error', () => undefined);
+    // Without the end of the input Codex and Claude wait for more.
+    proc.stdin.end(input);
 
     try {
-      // Create an async iterator from stdout
-      const chunks = this.readStdoutChunks(proc);
-
-      for await (const chunk of chunks) {
-        buffer += chunk;
-        const lines = buffer.split('\n');
-        buffer = lines.pop() ?? '';
-
-        for (const line of lines) {
-          if (!line.trim()) continue;
-          try {
-            const parsed = JSON.parse(line) as Record<string, unknown>;
-
-            // Handle content_block_delta events
-            if (parsed.type === 'content_block_delta') {
-              const delta = parsed.delta as Record<string, unknown> | undefined;
-              if (delta?.type === 'text_delta' && delta.text) {
-                const text = String(delta.text);
-                totalContent += text;
-                yield ok({ id, content: text, done: false });
-              }
-            }
-            // Handle assistant message with text content
-            else if (parsed.type === 'assistant' && parsed.message) {
-              const message = parsed.message as Record<string, unknown>;
-              if (message.content && Array.isArray(message.content)) {
-                for (const part of message.content as Record<string, unknown>[]) {
-                  if (part.type === 'text' && part.text) {
-                    const text = String(part.text);
-                    totalContent += text;
-                    yield ok({ id, content: text, done: false });
-                  }
-                }
-              }
-            }
-            // Handle result event (final)
-            else if (parsed.type === 'result') {
-              const resultText = String(parsed.result ?? '');
-              if (resultText && !totalContent) {
-                totalContent = resultText;
-                yield ok({ id, content: resultText, done: false });
-              }
-            }
-          } catch {
-            // Non-JSON line, skip
-          }
-        }
-      }
-
-      // Final chunk
-      yield ok({
-        id,
-        done: true,
-        finishReason: 'stop' as const,
-        usage: {
-          promptTokens: Math.ceil(prompt.length / 4),
-          completionTokens: Math.ceil(totalContent.length / 4),
-          totalTokens: Math.ceil((prompt.length + totalContent.length) / 4),
-        },
-      });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      yield err(new InternalError(`CLI stream failed: ${message}`));
+      yield* createInterface({ input: proc.stdout.setEncoding('utf8'), crlfDelay: Infinity });
+      const code = await ended;
+      yield { code, stderr: stderr.trim(), failure };
     } finally {
       clearTimeout(timer);
-      this.currentProcess = null;
+      signal.removeEventListener('abort', onAbort);
+      stopCliProcess(proc);
     }
-  }
-
-  private async *streamWithToolBridge(
-    request: CompletionRequest,
-    model: string,
-    id: string
-  ): AsyncGenerator<Result<StreamChunk, InternalError>, void, unknown> {
-    const bridge = this.config.toolBridge!;
-    const completeFn = this.bridgeCompleteFn(model);
-    const signal = this.cancelController.signal;
-    const queue: Array<Result<StreamChunk, InternalError> | null> = [];
-    let wake: (() => void) | null = null;
-
-    const push = (item: Result<StreamChunk, InternalError> | null) => {
-      queue.push(item);
-      wake?.();
-      wake = null;
-    };
-
-    const next = async (): Promise<Result<StreamChunk, InternalError> | null> => {
-      while (queue.length === 0) {
-        await new Promise<void>((resolve) => {
-          wake = resolve;
-        });
-      }
-      return queue.shift() ?? null;
-    };
-
-    void (async () => {
-      try {
-        const bridgeResult = await runToolBridgeLoop(request.messages, completeFn, {
-          tools: bridge.tools,
-          toolDefinitions: bridge.toolDefinitions,
-          conversationId: bridge.conversationId,
-          userId: bridge.userId,
-          workspaceDir: this.config.cwd,
-          maxRounds: bridge.maxRounds,
-          signal,
-          onRoundStart: (round) => {
-            push(
-              ok({
-                id,
-                done: false,
-                metadata: { type: 'tool_bridge_status', phase: 'round_start', round },
-              })
-            );
-          },
-          onToolCallsParsed: (calls, round) => {
-            push(
-              ok({
-                id,
-                done: false,
-                toolCalls: calls.map((call, index) => ({
-                  id: `bridge_${round}_${index}_${Date.now()}`,
-                  name: call.name,
-                  arguments: JSON.stringify(call.arguments),
-                })),
-                metadata: {
-                  type: 'tool_bridge_status',
-                  phase: 'tool_calls_parsed',
-                  round,
-                  count: calls.length,
-                },
-              })
-            );
-          },
-          onToolStart: (toolCall) => {
-            push(
-              ok({
-                id,
-                done: false,
-                metadata: {
-                  type: 'tool_bridge_progress',
-                  phase: 'tool_start',
-                  toolCall: {
-                    id: toolCall.id,
-                    name: toolCall.name,
-                    arguments: toolCall.arguments,
-                  },
-                },
-              })
-            );
-          },
-          onToolEnd: (toolCall, result) => {
-            push(
-              ok({
-                id,
-                done: false,
-                metadata: {
-                  type: 'tool_bridge_progress',
-                  phase: 'tool_end',
-                  toolCall: {
-                    id: toolCall.id,
-                    name: toolCall.name,
-                    arguments: toolCall.arguments,
-                  },
-                  result: {
-                    success: !(result.isError ?? false),
-                    preview: result.content.substring(0, 500),
-                  },
-                },
-              })
-            );
-          },
-        });
-
-        push(
-          ok({
-            id,
-            content: bridgeResult.content,
-            done: true,
-            finishReason: 'stop' as const,
-            usage: {
-              promptTokens: 0,
-              completionTokens: Math.ceil(bridgeResult.content.length / 4),
-              totalTokens: Math.ceil(bridgeResult.content.length / 4),
-            },
-          })
-        );
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        push(err(new InternalError(`ToolBridge completion failed: ${message}`)));
-      } finally {
-        push(null);
-      }
-    })();
-
-    while (true) {
-      const item = await next();
-      if (item === null) break;
-      yield item;
-    }
-  }
-
-  private async *readStdoutChunks(proc: ChildProcess): AsyncGenerator<string> {
-    const stdout = proc.stdout;
-    if (!stdout) return;
-
-    const queue: string[] = [];
-    let resolve: (() => void) | null = null;
-    let done = false;
-    let error: Error | null = null;
-
-    stdout.on('data', (chunk: Buffer) => {
-      queue.push(chunk.toString());
-      resolve?.();
-    });
-
-    proc.on('error', (err) => {
-      error = err;
-      done = true;
-      resolve?.();
-    });
-
-    proc.on('close', () => {
-      done = true;
-      resolve?.();
-    });
-
-    while (true) {
-      if (queue.length > 0) {
-        yield queue.shift()!;
-        continue;
-      }
-      if (done) {
-        if (error) throw error;
-        return;
-      }
-      await new Promise<void>((r) => {
-        resolve = r;
-      });
-      resolve = null;
-    }
-  }
-
-  private spawnAndCollect(
-    command: string,
-    args: string[],
-    env: Record<string, string>,
-    timeout: number,
-    stdinData?: string
-  ): Promise<{ stdout: string; stderr: string; exitCode: number }> {
-    return new Promise((resolvePromise, reject) => {
-      let stdout = '';
-      let stderr = '';
-      let killed = false;
-
-      // On Windows, join command+args into a single shell string to avoid the
-      // DEP0190 warning. Each token is escaped (qntm.org/cmd algorithm) so a
-      // quote or metacharacter in the binary path / args cannot inject commands.
-      const proc = IS_WIN
-        ? spawn([command, ...args].map(escapeWindowsArg).join(' '), [], {
-            env,
-            cwd: this.config.cwd,
-            stdio: ['pipe', 'pipe', 'pipe'],
-            windowsHide: true,
-            shell: true,
-          })
-        : spawn(command, args, {
-            env,
-            cwd: this.config.cwd,
-            stdio: ['pipe', 'pipe', 'pipe'],
-            windowsHide: true,
-          });
-      this.currentProcess = proc;
-
-      // On Windows, write prompt via stdin to avoid shell escaping issues
-      if (stdinData) {
-        proc.stdin?.write(stdinData);
-        proc.stdin?.end();
-      }
-
-      const timer = setTimeout(() => {
-        killed = true;
-        stopCliProcess(proc);
-      }, timeout);
-
-      proc.stdout?.on('data', (chunk: Buffer) => {
-        if (stdout.length < MAX_OUTPUT_SIZE) {
-          stdout += chunk.toString();
-        }
-      });
-
-      proc.stderr?.on('data', (chunk: Buffer) => {
-        if (stderr.length < MAX_OUTPUT_SIZE) {
-          stderr += chunk.toString();
-        }
-      });
-
-      proc.on('error', (err) => {
-        clearTimeout(timer);
-        this.currentProcess = null;
-        reject(err);
-      });
-
-      proc.on('close', (code) => {
-        clearTimeout(timer);
-        this.currentProcess = null;
-        if (killed) {
-          reject(new Error(`Process timed out after ${timeout}ms`));
-        } else {
-          resolvePromise({ stdout, stderr, exitCode: code ?? 1 });
-        }
-      });
-    });
   }
 }
+
+interface CliExit {
+  code: number | null;
+  stderr: string;
+  /** Why the gateway ended the program, or could not start it */
+  failure?: string;
+}
+
+/** The names of the programs in `createSanitizedEnv` */
+const AGENT_OF: Record<CliChatBinary, string> = {
+  claude: 'claude-code',
+  codex: 'codex',
+  gemini: 'gemini-cli',
+};
 
 // =============================================================================
 // Discovery & Factory

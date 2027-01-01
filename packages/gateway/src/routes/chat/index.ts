@@ -32,9 +32,7 @@ import {
   getOrCreateChatAgent,
   getDefaultModel,
   getSessionInfo,
-  getCliCorrelationId,
 } from '../agents/index.js';
-import { onMcpToolEvents } from '../../mcp/mcp-events.js';
 import { getLLMRouter, getMessageBus } from '@ownpilot/core/services';
 import { ChatRepository } from '../../db/repositories/index.js';
 import { modelConfigsRepo } from '../../db/repositories/model-configs.js';
@@ -46,7 +44,7 @@ import {
   normalizeChatWidgets,
 } from '../../utils/index.js';
 import { getLog } from '../../services/log.js';
-import { PUBLIC_BASE_URL, MS_PER_MINUTE } from '../../config/defaults.js';
+import { MS_PER_MINUTE } from '../../config/defaults.js';
 import { createLoginThrottle } from '../../utils/login-throttle.js';
 import { getClientIp } from '../../utils/client-ip.js';
 import { checkBudget } from '../../services/usage-tracking.js';
@@ -81,15 +79,9 @@ import {
   type ChatAgent,
   type ChatBody,
 } from '../../services/chat/prepare-turn.js';
-import type { McpToolEvent } from '../../mcp/mcp-events.js';
 import { acquireAgentLane } from '../../services/agent/agent-lane.js';
 import { ConversationService } from '../../services/conversation-service.js';
-import {
-  buildTurnTrace,
-  mcpEventsForTrace,
-  toMcpTraceEvent,
-  type TurnTrace,
-} from '../../services/chat/trace.js';
+import { buildTurnTrace, type TurnTrace } from '../../services/chat/trace.js';
 
 const log = getLog('Chat');
 
@@ -270,10 +262,6 @@ chatRoutes.post('/', async (c) => {
 
   // Get agent based on agentId or provider/model from request
   let agent: Awaited<ReturnType<typeof getAgent>>;
-  // HDR-001: prefer configured PUBLIC_BASE_URL over request headers
-  const gatewayUrl =
-    PUBLIC_BASE_URL ||
-    `${c.req.header('x-forwarded-proto') ?? new URL(c.req.url).protocol.replace(':', '')}://${c.req.header('x-forwarded-host') ?? c.req.header('host') ?? new URL(c.req.url).host}`;
 
   if (body.agentId) {
     agent = await getAgent(body.agentId);
@@ -287,8 +275,7 @@ chatRoutes.post('/', async (c) => {
         model,
         routingFallback,
         undefined,
-        body.conversationId,
-        gatewayUrl
+        body.conversationId
       );
     } catch (error) {
       return apiError(
@@ -343,12 +330,6 @@ async function runChatTurn(
   return streamTurn({ ...turn, body }, lane.release);
 }
 
-/** Forward the MCP tool events of a CLI provider; returns the function that stops it. */
-function forwardMcpEvents(agent: ChatAgent, listener: (event: McpToolEvent) => void): () => void {
-  const correlationId = getCliCorrelationId(agent);
-  return correlationId ? onMcpToolEvents(correlationId, listener) : () => {};
-}
-
 function streamTurn(turn: ChatTurn, releaseLane: () => void): Response {
   const { c, agent, body, provider, model } = turn;
   return streamSSE(c, async (stream) => {
@@ -356,7 +337,6 @@ function streamTurn(turn: ChatTurn, releaseLane: () => void): Response {
     const clientSignal = c.req.raw.signal;
     const onAbort = () => agent.cancel();
     clientSignal.addEventListener('abort', onAbort);
-    let stopMcpEvents = () => {};
     try {
       wireStreamApproval(agent, stream, LOCAL_OWNER_ID);
       await processStreamingViaBus(getMessageBus(), stream, {
@@ -369,32 +349,9 @@ function streamTurn(turn: ChatTurn, releaseLane: () => void): Response {
         agentId: body.agentId ?? `chat-${provider}`,
         conversationId: agent.getConversation().id,
         contextWindowOverride: turn.userContextWindow,
-        onStateReady: (state) => {
-          stopMcpEvents = forwardMcpEvents(agent, (event) => {
-            state.mcpToolEvents.push(toMcpTraceEvent(event));
-            void stream
-              .writeSSE({
-                data: JSON.stringify({
-                  type: event.type,
-                  tool: {
-                    id: `mcp-${event.toolName}-${Date.now()}`,
-                    name: event.toolName,
-                    ...(event.arguments && { arguments: event.arguments }),
-                  },
-                  ...(event.result && { result: event.result }),
-                  timestamp: event.timestamp,
-                }),
-                event: 'progress',
-              })
-              .catch((err: unknown) => {
-                log.warn(`[chat] MCP tool event SSE write failed: ${getErrorMessage(err)}`);
-              });
-          });
-        },
       });
     } finally {
       clientSignal.removeEventListener('abort', onAbort);
-      stopMcpEvents();
       clearTurnOverrides(agent);
       releaseLane();
     }
@@ -407,10 +364,6 @@ async function answerTurn(turn: ChatTurn): Promise<Response> {
   const requestId = c.get('requestId') ?? crypto.randomUUID();
   const userId = LOCAL_OWNER_ID;
 
-  const mcpToolEvents: Array<ReturnType<typeof toMcpTraceEvent>> = [];
-  const stopMcpEvents = forwardMcpEvents(agent, (event) => {
-    mcpToolEvents.push(toMcpTraceEvent(event));
-  });
   let busResult: MessageProcessingResult;
   try {
     const { message, context } = toBusRequest({
@@ -434,7 +387,6 @@ async function answerTurn(turn: ChatTurn): Promise<Response> {
       500
     );
   } finally {
-    stopMcpEvents();
     clearTurnOverrides(agent);
   }
 
@@ -469,12 +421,10 @@ async function answerTurn(turn: ChatTurn): Promise<Response> {
     ...(turnTrace ??
       buildTurnTrace({ provider, model, duration: 0, toolCalls: [], streaming: false })),
     duration: processingTime,
-    mcpToolEvents,
     errors: busResult.warnings ?? [],
     events: [
       ...busResult.stages.map((s) => ({ type: 'stage', name: s })),
       ...(turnTrace?.events ?? []),
-      ...mcpEventsForTrace(mcpToolEvents),
     ],
     routing: busResult.response.metadata.routing ?? undefined,
   };

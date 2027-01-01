@@ -1,226 +1,223 @@
 import { describe, it, expect } from 'vitest';
 import {
-  messagesToPrompt,
-  parseClaudeOutput,
-  parseCodexOutput,
-  parseGeminiOutput,
-  extractJsonObjects,
-  buildClaudeArgs,
-  buildCodexArgs,
-  buildGeminiArgs,
+  buildCliArgs,
+  createCliReader,
   inlineSystemPrompt,
-  OUTPUT_PARSERS,
+  messagesToPrompt,
+  type CliChatBinary,
 } from './chat-parsers.js';
 
 describe('messagesToPrompt', () => {
-  it('extracts system prompt separately', () => {
-    const { prompt, systemPrompt } = messagesToPrompt([
-      { role: 'system', content: 'You are helpful' },
-      { role: 'user', content: 'Hello' },
-    ]);
-    expect(systemPrompt).toBe('You are helpful');
-    expect(prompt).toBe('Hello');
+  it('gives the system prompt apart, all parts of it', () => {
+    expect(
+      messagesToPrompt([
+        { role: 'system', content: 'You are helpful' },
+        { role: 'system', content: 'Be brief' },
+        { role: 'user', content: 'Hello' },
+      ])
+    ).toEqual({ systemPrompt: 'You are helpful\n\nBe brief', prompt: 'Hello' });
   });
 
-  it('returns single user message directly', () => {
-    const { prompt } = messagesToPrompt([{ role: 'user', content: 'Hi' }]);
-    expect(prompt).toBe('Hi');
-  });
-
-  it('wraps multi-turn in conversation history tags', () => {
+  it('puts earlier messages in front, without those that have no text', () => {
     const { prompt } = messagesToPrompt([
       { role: 'user', content: 'Hello' },
+      { role: 'assistant', content: '' },
       { role: 'assistant', content: 'Hi there' },
       { role: 'user', content: 'How are you?' },
     ]);
-    expect(prompt).toContain('<conversation_history>');
-    expect(prompt).toContain('User: Hello');
-    expect(prompt).toContain('Assistant: Hi there');
-    expect(prompt).toContain('How are you?');
+    expect(prompt).toBe(
+      '<conversation_history>\nUser: Hello\n\nAssistant: Hi there\n</conversation_history>\n\nHow are you?'
+    );
   });
 
-  it('handles multi-part content', () => {
+  it('takes the text of a message with several parts', () => {
     const { prompt } = messagesToPrompt([
       {
         role: 'user',
         content: [
-          { type: 'text' as const, text: 'Part 1' },
-          { type: 'text' as const, text: 'Part 2' },
+          { type: 'text', text: 'Part 1' },
+          { type: 'image', data: 'x', mediaType: 'image/png' },
+          { type: 'text', text: 'Part 2' },
         ],
       },
     ]);
-    expect(prompt).toContain('Part 1');
-    expect(prompt).toContain('Part 2');
-  });
-});
-
-describe('parseClaudeOutput', () => {
-  it('parses JSON result type', () => {
-    const output = JSON.stringify({ type: 'result', result: 'Hello world' });
-    expect(parseClaudeOutput(output)).toBe('Hello world');
-  });
-
-  it('parses assistant message with content array', () => {
-    const output = JSON.stringify({
-      type: 'assistant',
-      message: { content: [{ type: 'text', text: 'Response text' }] },
-    });
-    expect(parseClaudeOutput(output)).toBe('Response text');
-  });
-
-  it('parses content field', () => {
-    const output = JSON.stringify({ content: 'Direct content' });
-    expect(parseClaudeOutput(output)).toBe('Direct content');
-  });
-
-  it('falls back to raw stdout for non-JSON', () => {
-    expect(parseClaudeOutput('Plain text output')).toBe('Plain text output');
-  });
-});
-
-describe('parseCodexOutput', () => {
-  it('parses message.completed type', () => {
-    const obj = {
-      type: 'message.completed',
-      message: { content: [{ type: 'output_text', text: 'Codex result' }] },
-    };
-    expect(parseCodexOutput(JSON.stringify(obj))).toBe('Codex result');
-  });
-
-  it('parses standard message type', () => {
-    const obj = { type: 'message', role: 'assistant', content: 'Simple' };
-    expect(parseCodexOutput(JSON.stringify(obj))).toBe('Simple');
-  });
-
-  it('falls back to raw stdout', () => {
-    expect(parseCodexOutput('no json here')).toBe('no json here');
-  });
-});
-
-describe('parseGeminiOutput', () => {
-  it('parses response field', () => {
-    const output = JSON.stringify({ response: 'Gemini says hello' });
-    expect(parseGeminiOutput(output)).toBe('Gemini says hello');
-  });
-
-  it('parses text field', () => {
-    const output = JSON.stringify({ text: 'From text field' });
-    expect(parseGeminiOutput(output)).toBe('From text field');
-  });
-
-  it('falls back to raw stdout', () => {
-    expect(parseGeminiOutput('not json')).toBe('not json');
-  });
-});
-
-describe('extractJsonObjects', () => {
-  it('extracts single JSON object', () => {
-    const result = extractJsonObjects('prefix {"key": "value"} suffix');
-    expect(result).toEqual(['{"key": "value"}']);
-  });
-
-  it('extracts multiple JSON objects', () => {
-    const result = extractJsonObjects('{"a":1}text{"b":2}');
-    expect(result).toHaveLength(2);
-  });
-
-  it('handles nested objects', () => {
-    const result = extractJsonObjects('{"outer":{"inner":1}}');
-    expect(result).toEqual(['{"outer":{"inner":1}}']);
-  });
-
-  it('handles strings with braces', () => {
-    const result = extractJsonObjects('{"msg":"hello {world}"}');
-    expect(result).toEqual(['{"msg":"hello {world}"}']);
-  });
-
-  it('returns empty array for no JSON', () => {
-    expect(extractJsonObjects('no json here')).toEqual([]);
-  });
-});
-
-describe('OUTPUT_PARSERS', () => {
-  it('has parsers for all 3 CLIs', () => {
-    expect(OUTPUT_PARSERS.claude).toBe(parseClaudeOutput);
-    expect(OUTPUT_PARSERS.codex).toBe(parseCodexOutput);
-    expect(OUTPUT_PARSERS.gemini).toBe(parseGeminiOutput);
-  });
-});
-
-describe('buildClaudeArgs', () => {
-  it('includes -p flag and output format', () => {
-    const args = buildClaudeArgs('test prompt', 'claude-3', false);
-    expect(args).toContain('-p');
-    expect(args).toContain('--output-format');
-  });
-
-  it('uses stream-json for streaming', () => {
-    const args = buildClaudeArgs('test', '', true);
-    expect(args).toContain('stream-json');
-    expect(args).toContain('--verbose');
-  });
-
-  it('adds model when provided', () => {
-    const args = buildClaudeArgs('test', 'claude-3.5', false);
-    expect(args).toContain('--model');
-    expect(args).toContain('claude-3.5');
-  });
-
-  it('skips unsafe model values', () => {
-    const args = buildClaudeArgs('test', 'claude"; calc', false);
-    expect(args).not.toContain('--model');
-    expect(args).not.toContain('claude"; calc');
-  });
-
-  it('skips default model', () => {
-    const args = buildClaudeArgs('test', 'default', false);
-    expect(args).not.toContain('--model');
-  });
-});
-
-describe('buildCodexArgs', () => {
-  it('includes exec and json flags', () => {
-    const args = buildCodexArgs('test');
-    expect(args).toContain('exec');
-    expect(args).toContain('--json');
-    expect(args).toContain('--full-auto');
-  });
-
-  it('adds model when provided', () => {
-    const args = buildCodexArgs('test', 'gpt-4');
-    expect(args).toContain('--model');
-    expect(args).toContain('gpt-4');
-  });
-
-  it('skips unsafe model values', () => {
-    const args = buildCodexArgs('test', 'gpt-4 && whoami');
-    expect(args).not.toContain('--model');
-  });
-});
-
-describe('buildGeminiArgs', () => {
-  it('includes yolo and output format', () => {
-    const args = buildGeminiArgs('test');
-    expect(args).toContain('--yolo');
-    expect(args).toContain('--output-format');
-    expect(args).toContain('json');
-  });
-
-  it('skips unsafe model values', () => {
-    const args = buildGeminiArgs('test', 'gemini\r\nbad');
-    expect(args).not.toContain('--model');
+    expect(prompt).toBe('Part 1\nPart 2');
   });
 });
 
 describe('inlineSystemPrompt', () => {
-  it('wraps system prompt in tags', () => {
-    const result = inlineSystemPrompt('user msg', 'system msg');
-    expect(result).toContain('<system_prompt>');
-    expect(result).toContain('system msg');
-    expect(result).toContain('user msg');
+  it('puts the system prompt in front, if there is one', () => {
+    expect(inlineSystemPrompt('Hi', 'Be kind')).toBe(
+      '<system_prompt>\nBe kind\n</system_prompt>\n\nHi'
+    );
+    expect(inlineSystemPrompt('Hi', '')).toBe('Hi');
+  });
+});
+
+describe('buildCliArgs', () => {
+  const mcpUrl = 'http://127.0.0.1:8080/api/v1/mcp/serve';
+
+  it('leaves claude only the tools of OwnPilot, and its permission checks on', () => {
+    const args = buildCliArgs('claude', { mcpUrl });
+    expect(args[args.indexOf('--tools') + 1]).toBe('');
+    expect(args).toContain('--strict-mcp-config');
+    expect(args[args.indexOf('--allowedTools') + 1]).toBe(
+      'mcp__ownpilot__search_tools,mcp__ownpilot__get_tool_help,mcp__ownpilot__use_tool,mcp__ownpilot__batch_use_tool'
+    );
+    expect(args).not.toContain('--dangerously-skip-permissions');
   });
 
-  it('returns prompt unchanged when no system prompt', () => {
-    expect(inlineSystemPrompt('just prompt')).toBe('just prompt');
+  it('starts codex without its shell, in a sandbox that cannot write', () => {
+    const args = buildCliArgs('codex', { mcpUrl });
+    expect(args[args.indexOf('--sandbox') + 1]).toBe('read-only');
+    expect(args).toEqual(expect.arrayContaining(['shell_tool', 'unified_exec']));
+    // Codex 0.180 refuses to start with it.
+    expect(args).not.toContain('--full-auto');
+    expect(args).toContain(`mcp_servers.ownpilot.url="${mcpUrl}"`);
+  });
+
+  it('does not let gemini run its own tools', () => {
+    expect(buildCliArgs('gemini', { mcpUrl })).toEqual(['--output-format', 'json']);
+  });
+
+  it('names no tools without an address', () => {
+    expect(buildCliArgs('claude', {}).join(' ')).not.toMatch(/mcp-config \.|allowedTools/);
+    expect(buildCliArgs('codex', {}).join(' ')).not.toContain('mcp_servers');
+  });
+
+  it.each<CliChatBinary>(['claude', 'codex', 'gemini'])('gives %s only a safe model', (binary) => {
+    expect(buildCliArgs(binary, { model: 'some-model' })).toEqual(
+      expect.arrayContaining(['--model', 'some-model'])
+    );
+    for (const model of [undefined, '', 'default', 'cli-default', 'x"; calc', 'a\r\nb']) {
+      expect(buildCliArgs(binary, { model })).not.toContain('--model');
+    }
+  });
+});
+
+function readAll(binary: CliChatBinary, events: Array<object | string>) {
+  const reader = createCliReader(binary);
+  const text = events
+    .map((event) => reader.read(typeof event === 'string' ? event : JSON.stringify(event)))
+    .concat(reader.finish?.() ?? '')
+    .join('');
+  return { text, usage: reader.usage, error: reader.error };
+}
+
+describe('the output of claude', () => {
+  const start = (input_tokens: number) => ({
+    type: 'stream_event',
+    event: { type: 'message_start', message: { usage: { input_tokens } } },
+  });
+  const delta = (text: string) => ({
+    type: 'stream_event',
+    event: { type: 'content_block_delta', delta: { type: 'text_delta', text } },
+  });
+  const message = (text: string) => ({
+    type: 'assistant',
+    message: { content: [{ type: 'text', text }] },
+  });
+
+  it('gives each piece once, and a paragraph to each message of the model', () => {
+    const { text, usage, error } = readAll('claude', [
+      { type: 'system', subtype: 'init' },
+      start(10),
+      delta('Let me '),
+      delta('look.'),
+      message('Let me look.'),
+      start(30),
+      delta('Done.'),
+      message('Done.'),
+      {
+        type: 'result',
+        is_error: false,
+        result: 'Done.',
+        usage: {
+          input_tokens: 15,
+          cache_read_input_tokens: 20,
+          cache_creation_input_tokens: 5,
+          output_tokens: 7,
+        },
+      },
+    ]);
+    expect(text).toBe('Let me look.\n\nDone.');
+    expect(usage).toEqual({
+      promptTokens: 40,
+      completionTokens: 7,
+      totalTokens: 47,
+      cachedTokens: 20,
+      contextTokens: 30,
+    });
+    expect(error).toBeUndefined();
+  });
+
+  it('takes whole messages, or only the result, from a version without pieces', () => {
+    const result = { type: 'result', result: 'Hi', usage: {} };
+    expect(readAll('claude', [message('Hi'), result]).text).toBe('Hi');
+    expect(readAll('claude', [result]).text).toBe('Hi');
+  });
+
+  it('does not take an error for the answer', () => {
+    // What claude 2.1 writes when nobody is signed in
+    const { text, error } = readAll('claude', [
+      { ...message('Not logged in · Please run /login'), error: 'authentication_failed' },
+      { type: 'result', is_error: true, result: 'Not logged in · Please run /login', usage: {} },
+    ]);
+    expect(text).toBe('');
+    expect(error).toBe('Not logged in · Please run /login');
+  });
+});
+
+describe('the output of codex', () => {
+  const answer = (text: string) => ({
+    type: 'item.completed',
+    item: { type: 'agent_message', text },
+  });
+
+  it('gives the messages and the usage, and leaves out the rest', () => {
+    const { text, usage, error } = readAll('codex', [
+      'Reading prompt from stdin...',
+      { type: 'item.completed', item: { type: 'error', message: 'Unknown model' } },
+      { type: 'error', message: 'Reconnecting... 1/5' },
+      answer('One'),
+      { type: 'item.completed', item: { type: 'mcp_tool_call', tool: 'use_tool' } },
+      answer('Two'),
+      {
+        type: 'turn.completed',
+        usage: { input_tokens: 200, cached_input_tokens: 80, output_tokens: 14 },
+      },
+    ]);
+    expect(text).toBe('One\n\nTwo');
+    expect(usage).toEqual({
+      promptTokens: 200,
+      completionTokens: 14,
+      totalTokens: 214,
+      cachedTokens: 80,
+    });
+    expect(error).toBeUndefined();
+  });
+
+  it('says why a turn failed', () => {
+    const events = [{ type: 'turn.failed', error: { message: 'usage limit reached' } }];
+    expect(readAll('codex', events)).toMatchObject({ text: '', error: 'usage limit reached' });
+  });
+});
+
+describe('the output of gemini', () => {
+  it('reads an object over several lines, after notices', () => {
+    expect(readAll('gemini', ['Loaded cached credentials.', '{', '"response": "Hi"', '}'])).toEqual(
+      { text: 'Hi', usage: undefined, error: undefined }
+    );
+  });
+
+  it('says what went wrong', () => {
+    expect(readAll('gemini', [{ error: { message: 'no quota' } }])).toMatchObject({
+      text: '',
+      error: 'no quota',
+    });
+  });
+
+  it('gives plain text as it is', () => {
+    expect(readAll('gemini', ['Hello', 'there']).text).toBe('Hello\nthere');
   });
 });

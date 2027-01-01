@@ -77,7 +77,6 @@ vi.mock('../../services/agent/service.js', () => ({
 
 vi.mock('../agents/index.js', () => ({
   getAgent: vi.fn(),
-  getCliCorrelationId: vi.fn(() => undefined),
   getOrCreateDefaultAgent: vi.fn(async () => mockAgent),
   getOrCreateChatAgent: vi.fn(async () => mockAgent),
   getDefaultModel: vi.fn(async () => 'gpt-4'),

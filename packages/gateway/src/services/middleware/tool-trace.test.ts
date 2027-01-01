@@ -162,7 +162,6 @@ describe('the tools of a turn', () => {
       memoryOps: { adds: 0, recalls: 0 },
       triggersFired: [],
       errors: [],
-      mcpToolEvents: [],
       events: trace.toolCalls.map((tool: { name: string; success: boolean; duration: number }) => ({
         type: 'tool_call',
         name: tool.name,

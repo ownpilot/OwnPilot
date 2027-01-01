@@ -157,7 +157,7 @@ describe('CodingAgentSessionManager', () => {
         USER_A,
         { PATH: '/usr/bin' },
         'codex',
-        ['exec', '--full-auto', 'Fix the bug']
+        ['exec', 'Fix the bug']
       );
 
       expect(session.id).toBeTruthy();
@@ -170,7 +170,7 @@ describe('CodingAgentSessionManager', () => {
 
       expect(mockSpawnStreamingProcess).toHaveBeenCalledWith(
         'codex',
-        ['exec', '--full-auto', 'Fix the bug'],
+        ['exec', 'Fix the bug'],
         expect.objectContaining({ cwd: '/tmp/test' }),
         expect.objectContaining({
           onData: expect.any(Function),

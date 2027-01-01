@@ -58,7 +58,6 @@ export {
   clearAllChatAgentCaches,
   getContextBreakdown,
   compactContext,
-  getCliCorrelationId,
 } from '../../services/agent/service.js';
 export type { ContextBreakdown } from '../../services/agent/service.js';
 export { invalidateAgentCache } from '../../services/agent/cache.js';

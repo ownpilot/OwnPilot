@@ -21,8 +21,6 @@ const mockExecuteGetToolHelp = vi.hoisted(() => vi.fn());
 const mockExecuteUseTool = vi.hoisted(() => vi.fn());
 const mockExecuteBatchUseTool = vi.hoisted(() => vi.fn());
 
-const mockEmitMcpToolEvent = vi.hoisted(() => vi.fn());
-
 /** Tracks all transport constructor calls for assertions */
 const transportConstructorCalls = vi.hoisted(() => [] as Array<Record<string, unknown>>);
 
@@ -76,10 +74,6 @@ vi.mock('../log.js', () => ({
   }),
 }));
 
-vi.mock('../../mcp/mcp-events.js', () => ({
-  emitMcpToolEvent: mockEmitMcpToolEvent,
-}));
-
 vi.mock('../../tools/agent-tool-registry.js', () => ({
   executeSearchTools: mockExecuteSearchTools,
   executeGetToolHelp: mockExecuteGetToolHelp,
@@ -95,18 +89,19 @@ const { Server } = await import('@modelcontextprotocol/sdk/server/index.js');
 const { WebStandardStreamableHTTPServerTransport } =
   await import('@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js');
 const { handleMcpRequest, invalidateMcpServer } = await import('./server.js');
+const { CLI_TURN_HEADER, startCliTurn } = await import('../cli/turns.js');
 
 // =============================================================================
 // HELPERS
 // =============================================================================
 
-function makeRequest(method: string, sessionId?: string, queryParams?: string): Request {
+function makeRequest(method: string, sessionId?: string, turnId?: string): Request {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };
   if (sessionId) headers['mcp-session-id'] = sessionId;
-  const url = queryParams ? `http://localhost/mcp?${queryParams}` : 'http://localhost/mcp';
-  return new Request(url, { method, headers });
+  if (turnId) headers[CLI_TURN_HEADER] = turnId;
+  return new Request('http://localhost/mcp', { method, headers });
 }
 
 /** Extract the tools/list handler registered on the mock Server */
@@ -130,10 +125,10 @@ function getCallHandler(): ((...args: unknown[]) => unknown) | undefined {
  * setRequestHandler calls are recorded and can be extracted via
  * getListHandler / getCallHandler.
  */
-async function ensureServerInitialized(queryParams?: string): Promise<void> {
+async function ensureServerInitialized(turnId?: string): Promise<void> {
   mockSetRequestHandler.mockClear();
   mockTransportHandleRequest.mockResolvedValueOnce(new Response('ok'));
-  await handleMcpRequest(makeRequest('POST', undefined, queryParams));
+  await handleMcpRequest(makeRequest('POST', undefined, turnId));
 }
 
 // =============================================================================
@@ -679,57 +674,87 @@ describe('tools/call handler', () => {
 });
 
 // =============================================================================
-// MCP tool events (correlationId tracking)
+// A program that answers a chat
 // =============================================================================
 
-describe('MCP tool events', () => {
-  it('emits tool_start and tool_end events when correlationId is present', async () => {
-    mockExecuteSearchTools.mockResolvedValue({ content: 'results' });
-    await ensureServerInitialized('correlationId=test-corr');
-    const handler = getCallHandler()!;
+describe('a call of a program that answers a chat', () => {
+  const call = { params: { name: 'use_tool', arguments: { tool_name: 'core.x', arguments: {} } } };
+  const textOf = (result: unknown) => (result as { content: [{ text: string }] }).content[0].text;
 
-    await handler({
-      params: { name: 'search_tools', arguments: { query: 'test' } },
-    });
-
-    expect(mockEmitMcpToolEvent).toHaveBeenCalledTimes(2);
-
-    const startCall = mockEmitMcpToolEvent.mock.calls[0]![0];
-    expect(startCall.type).toBe('tool_start');
-    expect(startCall.correlationId).toBe('test-corr');
-    expect(startCall.toolName).toBe('search_tools');
-
-    const endCall = mockEmitMcpToolEvent.mock.calls[1]![0];
-    expect(endCall.type).toBe('tool_end');
-    expect(endCall.correlationId).toBe('test-corr');
-    expect(endCall.result.success).toBe(true);
+  beforeEach(() => {
+    mockExecuteUseTool.mockResolvedValue({ content: 'done' });
   });
 
-  it('does not emit events when no correlationId', async () => {
-    mockExecuteSearchTools.mockResolvedValue({ content: 'results' });
-    await ensureServerInitialized();
-    const handler = getCallHandler()!;
+  async function start(hooks: Parameters<typeof startCliTurn>[0]) {
+    const turn = startCliTurn(hooks);
+    await ensureServerInitialized(turn.id);
+    return { turn, handler: getCallHandler()! };
+  }
 
-    await handler({
-      params: { name: 'search_tools', arguments: { query: 'test' } },
+  it('is checked and reported like a call of the gateway', async () => {
+    const hooks = {
+      onBeforeToolCall: vi.fn().mockResolvedValue({ approved: true }),
+      onToolStart: vi.fn(),
+      onToolEnd: vi.fn(),
+    };
+    const { handler } = await start(hooks);
+
+    expect(textOf(await handler(call))).toBe('done');
+
+    const toolCall = {
+      id: expect.any(String),
+      name: 'use_tool',
+      arguments: JSON.stringify(call.params.arguments),
+    };
+    expect(hooks.onBeforeToolCall).toHaveBeenCalledWith(toolCall);
+    expect(hooks.onToolStart).toHaveBeenCalledWith(toolCall);
+    expect(hooks.onToolEnd).toHaveBeenCalledWith(toolCall, {
+      content: 'done',
+      isError: false,
+      durationMs: expect.any(Number),
     });
-
-    expect(mockEmitMcpToolEvent).not.toHaveBeenCalled();
   });
 
-  it('emits tool_end with success:false on error', async () => {
+  it('does not run without a yes', async () => {
+    const onToolStart = vi.fn();
+    const checks = [
+      vi.fn().mockResolvedValue({ approved: false, reason: 'the owner said no' }),
+      vi.fn().mockRejectedValue(new Error('no database')),
+      undefined,
+    ];
+    for (const onBeforeToolCall of checks) {
+      const { handler } = await start({ onBeforeToolCall, onToolStart });
+      const result = (await handler(call)) as { isError?: boolean };
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toContain('Tool call rejected');
+    }
+    expect(mockExecuteUseTool).not.toHaveBeenCalled();
+    expect(onToolStart).not.toHaveBeenCalled();
+  });
+
+  it('does not run after the chat has ended, also when the yes comes late', async () => {
+    let answer = (_: { approved: boolean }) => {};
+    const { turn, handler } = await start({
+      onBeforeToolCall: () => new Promise((resolve) => (answer = resolve)),
+    });
+    const result = handler(call) as Promise<unknown>;
+    turn.end();
+    answer({ approved: true });
+
+    expect(textOf(await result)).toContain('has ended');
+    expect(textOf(await handler(call))).toContain('has ended');
+    expect(mockExecuteUseTool).not.toHaveBeenCalled();
+  });
+
+  it('reports a tool that failed', async () => {
     mockExecuteUseTool.mockRejectedValue(new Error('boom'));
-    await ensureServerInitialized('correlationId=err-corr');
-    const handler = getCallHandler()!;
-
-    await handler({
-      params: { name: 'use_tool', arguments: { tool_name: 'core.x' } },
+    const onToolEnd = vi.fn();
+    const { handler } = await start({
+      onBeforeToolCall: async () => ({ approved: true }),
+      onToolEnd,
     });
-
-    const endCall = mockEmitMcpToolEvent.mock.calls.find(
-      (c: unknown[]) => (c[0] as Record<string, unknown>).type === 'tool_end'
-    )![0] as Record<string, unknown>;
-    expect((endCall.result as Record<string, unknown>).success).toBe(false);
+    await handler(call);
+    expect(onToolEnd.mock.calls[0]![1]).toMatchObject({ content: 'Error: boom', isError: true });
   });
 });
 

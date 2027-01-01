@@ -197,8 +197,9 @@ export async function startGateway(overrides: Partial<GatewayConfig> = {}): Prom
   const host = normalizeHost(config.host) ?? '127.0.0.1';
   const port = config.port ?? 8080;
   config.host = host;
-  // Rate limiting looks here for the address the server listens on.
+  // Rate limiting and `ownAddress()` look here for the address the server listens on.
   process.env.HOST = host;
+  process.env.PORT = String(port);
   const app = createApp(config);
   // The WebSocket asks for the same credentials as the HTTP API.
   setWsAuthConfig({

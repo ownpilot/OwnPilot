@@ -119,7 +119,6 @@ export function createStreamCallbacks(config: StreamingConfig): {
     traceToolCalls: [],
     startTime: performance.now(),
     thinkingContent: '',
-    mcpToolEvents: [],
   };
 
   // A run calls the model once per tool round, and each call ends with its own
@@ -195,40 +194,9 @@ export function createStreamCallbacks(config: StreamingConfig): {
     });
   };
 
-  /** A CLI provider that runs tools itself reports them in the metadata of its chunks. */
-  const reportToolBridge = (metadata: Record<string, unknown>): void => {
-    if (metadata.type === 'tool_bridge_status' && metadata.phase === 'round_start') {
-      sendProgress('status', {
-        message: `ToolBridge round ${String(metadata.round ?? '?')} in progress`,
-        data: { round: metadata.round },
-      });
-    }
-    if (metadata.type !== 'tool_bridge_progress') return;
-    const call = (metadata.toolCall ?? {}) as Record<string, unknown>;
-    const toolCall: ToolCall = {
-      id: String(call.id ?? 'tool-bridge'),
-      name: String(call.name ?? 'tool'),
-      arguments:
-        typeof call.arguments === 'string' ? call.arguments : JSON.stringify(call.arguments ?? {}),
-    };
-    if (metadata.phase === 'tool_start') startTool(toolCall);
-    if (metadata.phase === 'tool_end') {
-      const result = (metadata.result ?? {}) as Record<string, unknown>;
-      endTool(toolCall, {
-        content: String(result.preview ?? ''),
-        success: result.success !== false,
-        durationMs: typeof result.durationMs === 'number' ? result.durationMs : undefined,
-      });
-    }
-  };
-
   const callbacks: StreamCallbacks = {
     onChunk(chunk: StreamChunk) {
       const type = chunk.metadata?.type;
-      if (type === 'tool_bridge_status' || type === 'tool_bridge_progress') {
-        reportToolBridge(chunk.metadata!);
-        if (!chunk.content && !chunk.toolCalls?.length) return;
-      }
       // Reasoning goes to the thinking panel, not into the answer.
       if ((type === 'thinking' || type === 'reasoning') && chunk.content) {
         addThinking(chunk.id, chunk.content);
@@ -359,7 +327,6 @@ export async function processStreamingViaBus(
   sseStream: Parameters<Parameters<typeof streamSSE>[1]>[0],
   params: BusRequest & {
     contextWindowOverride?: number;
-    onStateReady?: (state: StreamState) => void;
   }
 ): Promise<void> {
   const {
@@ -385,7 +352,6 @@ export async function processStreamingViaBus(
     historyLength: body.historyLength ?? 0,
     contextWindowOverride,
   });
-  params.onStateReady?.(state);
 
   // Track whether the pipeline already reported a failure to the client
   // (thrown errors reach onError) so a failed run gets exactly one error event.
