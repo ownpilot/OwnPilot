@@ -13,4 +13,4 @@ export { createAuthMiddleware } from './auth.js';
 export { createRateLimitMiddleware } from './rate-limit.js';
 export { errorHandler, notFoundHandler } from './error-handler.js';
 export { auditMiddleware } from './audit.js';
-export { createUiSessionMiddleware, uiSessionMiddleware } from './ui-session.js';
+export { createUiSessionMiddleware } from './ui-session.js';

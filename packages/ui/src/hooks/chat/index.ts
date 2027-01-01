@@ -6,7 +6,7 @@
  * re-exports everything below, maintaining full backward compatibility.
  */
 
-export { ChatProvider, useChatStore, ChatContext } from './chat-provider';
+export { ChatProvider, useChatStore } from './chat-provider';
 export type {
   ChatStore,
   ChatState,
@@ -14,7 +14,6 @@ export type {
   FailedChatRequest,
   ProgressEvent,
 } from './types';
-export { parseProgressEvent } from './types';
 
 // Re-export auto-compact constants (legacy consumers import these from useChatStore)
 export {

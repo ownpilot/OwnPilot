@@ -113,14 +113,14 @@ const TOOL_PULSE_ACTION: Record<string, string> = {
 };
 
 /** Base names of the tools that a call runs now. */
-export function resolvePulseToolNames(toolCall: { name?: string; arguments?: string }): string[] {
+function resolvePulseToolNames(toolCall: { name?: string; arguments?: string }): string[] {
   const name = toolCall.name ?? '';
   const calls = dispatchedCalls(name, toolArgs(toolCall.arguments)) ?? [{ name }];
   return calls.map((call) => toolBaseName(call.name));
 }
 
 /** Map a tool base name to its pulse action type (unmapped tools keep their name). */
-export function toPulseActionType(toolBaseName: string): string {
+function toPulseActionType(toolBaseName: string): string {
   return Object.hasOwn(TOOL_PULSE_ACTION, toolBaseName)
     ? TOOL_PULSE_ACTION[toolBaseName]!
     : toolBaseName;

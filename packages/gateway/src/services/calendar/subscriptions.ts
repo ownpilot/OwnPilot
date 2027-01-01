@@ -21,7 +21,7 @@ import { readIcs, type IcsEvent } from './ics.js';
 
 const log = getLog('CalendarSubscriptions');
 
-export const CALENDAR_SERVICE = 'calendar_subscription';
+const CALENDAR_SERVICE = 'calendar_subscription';
 const STATE_KEY = 'calendar_subscriptions';
 
 const LOOK_EVERY_MS = 5 * MS_PER_MINUTE;

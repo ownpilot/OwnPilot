@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { EXPENSE_CATEGORIES } from '@ownpilot/core/tools';
 
 /** Expense dates are calendar days of the user, not moments. */
-export function localDay(date = new Date()): string {
+function localDay(date = new Date()): string {
   const two = (n: number) => String(n).padStart(2, '0');
   return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
 }

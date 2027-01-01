@@ -6,7 +6,7 @@
  *   120363375272168801@g.us          a group
  */
 
-export const isPersonJid = (jid: string): boolean => jid.endsWith('@s.whatsapp.net');
+const isPersonJid = (jid: string): boolean => jid.endsWith('@s.whatsapp.net');
 export const isGroupJid = (jid: string): boolean => jid.endsWith('@g.us');
 
 /** The part before the @, without the device. */

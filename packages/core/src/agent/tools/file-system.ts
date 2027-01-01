@@ -22,7 +22,7 @@ import {
 } from './file-system-executors.js';
 
 // Re-export public symbols for existing import paths
-export { isPathAllowedAsync, resolveFilePath } from './file-security.js';
+export { isPathAllowedAsync } from './file-security.js';
 export {
   readFileExecutor,
   writeFileExecutor,

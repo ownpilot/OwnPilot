@@ -1,7 +1,7 @@
 import { object, openCodex } from './chatgpt-rpc.js';
 import { settingsRepo } from '../../db/repositories/index.js';
 
-export const CHATGPT_CONNECTED = 'chatgpt_connected';
+const CHATGPT_CONNECTED = 'chatgpt_connected';
 type Login = 'chatgpt' | 'chatgptDeviceCode';
 type Client = ReturnType<typeof openCodex>;
 let active: { client: Client; id: string } | undefined;

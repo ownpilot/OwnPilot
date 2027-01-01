@@ -69,7 +69,6 @@ export {
   LogOut,
   Mail,
   MapPin,
-  Menu,
   MessageSquare,
   Mic,
   Minus,

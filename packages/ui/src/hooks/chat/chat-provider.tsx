@@ -32,7 +32,7 @@ import {
   parseProgressEvent,
 } from './types';
 
-export const ChatContext = createContext<ChatStore | null>(null);
+const ChatContext = createContext<ChatStore | null>(null);
 
 export function ChatProvider({ children }: { children: ReactNode }) {
   const [messages, setMessages] = useState<Message[]>([]);

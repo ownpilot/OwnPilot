@@ -10,5 +10,4 @@ export { AudioWidget } from './AudioWidget';
 export { EmbedWidget } from './EmbedWidget';
 export { ChartWidget } from './ChartWidget';
 export { HtmlWidget } from './HtmlWidget';
-export { WidgetShell } from './WidgetShell';
-export { WidgetErrorBoundary, useWidgetErrorBoundary } from './WidgetErrorBoundary';
+export { WidgetErrorBoundary } from './WidgetErrorBoundary';

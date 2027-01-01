@@ -2,11 +2,7 @@
  * API Endpoints — barrel export
  */
 
-export { authApi } from './auth';
-
 export { providersApi } from './providers';
-
-export { providerAuthApi } from './providerAuth';
 
 export { modelsApi } from './models';
 export { settingsApi, modelRoutingApi } from './settings';
@@ -53,7 +49,6 @@ export {
 } from './misc';
 export type { AgentOverview } from './misc';
 export { extensionsApi } from './extensions';
-export { evalApi } from './eval';
 
 export { mcpApi } from './mcp';
 export { composioApi } from './composio';
@@ -61,7 +56,6 @@ export { composioApi } from './composio';
 export { codingAgentsApi } from './coding-agents';
 
 export { cliToolsApi } from './cli-tools';
-export { securityApi } from './security';
 
 export { workflowsApi } from './workflows';
 export { artifactsApi } from './artifacts';

@@ -87,7 +87,7 @@ export function stripInternalTags(text: string): string {
 }
 
 /** Null when no voice service is set up, or when it fails. */
-export async function transcribeAudioAttachment(
+async function transcribeAudioAttachment(
   data: Uint8Array,
   mimeType: string
 ): Promise<string | null> {

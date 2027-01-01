@@ -188,13 +188,3 @@ export async function resolvePublicAddressesFresh(
     return null;
   }
 }
-
-/**
- * Uncached variant of {@link isPrivateUrlAsync} — performs a fresh DNS lookup
- * every call. Retained for compatibility; network callers that need to remove
- * DNS-rebinding TOCTOU entirely should use {@link resolvePublicAddressesFresh}
- * and pin the returned addresses in their socket lookup.
- */
-export async function isPrivateUrlAsyncFresh(urlString: string): Promise<boolean> {
-  return (await resolvePublicAddressesFresh(urlString)) === null;
-}

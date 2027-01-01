@@ -1,6 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@latest/schema.json",
-  "ignoreBinaries": ["cloudflared", "pg_dump"],
+  "ignoreBinaries": ["cloudflared", "ffmpeg"],
   "ignoreDependencies": ["@typescript/native"],
   "workspaces": {
     ".": {
@@ -12,8 +12,7 @@
         "src/mcp/cli-mcp-server.ts",
         "src/mcp/e2e-test.ts",
         "scripts/generate-squashed-migration.ts"
-      ],
-      "ignoreDependencies": ["@types/adm-zip"]
+      ]
     },
     "packages/cli": {},
     "packages/ui": {

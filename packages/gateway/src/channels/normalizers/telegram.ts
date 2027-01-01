@@ -9,7 +9,7 @@ const HTML_ENTITIES: Record<string, string> = {
   '&apos;': "'",
 };
 
-export function decodeHtmlEntities(text: string): string {
+function decodeHtmlEntities(text: string): string {
   return text.replace(/&(?:amp|lt|gt|quot|#39|apos);/g, (entity) => HTML_ENTITIES[entity]!);
 }
 

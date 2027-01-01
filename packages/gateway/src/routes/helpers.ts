@@ -23,7 +23,6 @@ import {
   clamp,
   sanitizeId,
   getErrorMessage,
-  truncate,
   maskSecret,
   sanitizeText,
 } from '../utils/common.js';
@@ -33,7 +32,6 @@ export {
   clamp,
   sanitizeId,
   getErrorMessage,
-  truncate,
   maskSecret,
   sanitizeText,
 };

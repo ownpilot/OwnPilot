@@ -567,7 +567,7 @@ function TimelineWidget({ data }: { data: unknown }) {
   );
 }
 
-export function JsonWidget({ name, data }: ChatMessageWidgetProps) {
+function JsonWidget({ name, data }: ChatMessageWidgetProps) {
   if (isRecord(data) && data.error === 'Invalid widget data') {
     const raw = typeof data.raw === 'string' ? data.raw : undefined;
     return (

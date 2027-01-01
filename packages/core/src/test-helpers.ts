@@ -13,7 +13,7 @@
 
 import { vi } from 'vitest';
 import type { ILogService } from './services/log-service.js';
-import type { ToolDefinition, ToolExecutor } from './agent/types.js';
+import type { ToolDefinition } from './agent/types.js';
 import type { UserProfile } from './memory/conversation.js';
 
 // ---------------------------------------------------------------------------
@@ -78,22 +78,7 @@ export function createMockToolDef(name: string, category?: string): ToolDefiniti
 }
 
 // ---------------------------------------------------------------------------
-// 3. Mock tool executor — used in orchestrator tests
-// ---------------------------------------------------------------------------
-
-/**
- * Create a mock ToolExecutor that resolves with the given result.
- *
- * Usage:
- *   const executor = createMockToolExecutor('ok');
- *   const failExecutor = createMockToolExecutor('error message', true);
- */
-export function createMockToolExecutor(result: unknown = 'ok', isError = false): ToolExecutor {
-  return vi.fn().mockResolvedValue({ content: result, isError });
-}
-
-// ---------------------------------------------------------------------------
-// 4. Mock UserProfile — used in prompt-composer and memory tests
+// 3. Mock UserProfile — used in prompt-composer and memory tests
 // ---------------------------------------------------------------------------
 
 /**

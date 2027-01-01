@@ -10,7 +10,7 @@
  * outbound via SmsChannelAPI.sendMessage(), not inline TwiML.
  */
 
-import { Hono, type Context } from 'hono';
+import type { Context } from 'hono';
 import { createHmac, timingSafeEqual, randomUUID } from 'node:crypto';
 import type { ChannelIncomingMessage } from '@ownpilot/core/channels';
 import { getChannelService, hasChannelService } from '@ownpilot/core/channels';
@@ -44,23 +44,6 @@ function validateTwilioSignature(
   const expectedBuf = Buffer.from(expected);
   const signatureBuf = Buffer.from(signature);
   return expectedBuf.length === signatureBuf.length && timingSafeEqual(expectedBuf, signatureBuf);
-}
-
-/**
- * Create a Hono sub-app for the SMS webhook endpoint.
- *
- * Mount this at `/webhooks/sms` in the main route tree, e.g.:
- * ```ts
- * app.route('/webhooks/sms', createSmsWebhookRoute());
- * ```
- */
-export function createSmsWebhookRoute(): Hono {
-  const app = new Hono();
-
-  // Twilio sends POST with application/x-www-form-urlencoded body
-  app.post('/', handleSmsWebhook);
-
-  return app;
 }
 
 /**
