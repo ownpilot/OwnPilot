@@ -14,6 +14,9 @@ import { captureOutcome, processCapture } from '../services/captures.js';
 import type { ToolExecutionResult } from '../services/tool/executor.js';
 import { toolListLimit } from './limit-args.js';
 
+/** A capture may hold a whole article; the list only has to say what it is about. */
+const MAX_LISTED_CHARACTERS = 500;
+
 export const CAPTURE_TOOLS: ToolDefinition[] = [
   {
     name: 'list_captures',
@@ -69,7 +72,8 @@ export async function executeCaptureTool(
             message: `${total} capture(s) in the inbox.`,
             captures: captures.map(({ id, content, type, tags, url, createdAt }) => ({
               id,
-              content,
+              content: content.slice(0, MAX_LISTED_CHARACTERS),
+              ...(content.length > MAX_LISTED_CHARACTERS && { truncated: true }),
               type,
               tags,
               url,

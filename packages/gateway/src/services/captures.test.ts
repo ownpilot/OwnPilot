@@ -116,6 +116,12 @@ describe('capture tools', () => {
     expect(result).toMatchObject({ total: 1, captures: [{ id: 'cap_1', content: 'Buy milk' }] });
   });
 
+  it('lists only the start of a long capture', async () => {
+    h.capture.content = 'x'.repeat(5000);
+    const { result } = await executeCaptureTool('list_captures', {});
+    expect(result).toMatchObject({ captures: [{ content: 'x'.repeat(500), truncated: true }] });
+  });
+
   it('turns a capture into a task', async () => {
     expect(await executeCaptureTool('process_capture', { captureId: 'cap_1', as: 'task' })).toEqual(
       { success: true, result: { message: 'Capture saved as a task.', itemId: 'task-1' } }

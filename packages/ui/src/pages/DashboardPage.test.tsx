@@ -83,6 +83,11 @@ describe('DashboardPage navigation and refresh', () => {
     expect(tabs.filter((tab) => tab.tabIndex === 0)).toHaveLength(1);
   });
 
+  it('leads to the captures that wait to be sorted', async () => {
+    const container = await mount();
+    expect(container.querySelector('a[href="/captures"]')?.textContent).toContain('Sort');
+  });
+
   it('names the currency of what was spent this month', async () => {
     getSummary.mockResolvedValue({
       ...summary,
