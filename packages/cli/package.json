@@ -1,6 +1,6 @@
 {
   "name": "@ownpilot/cli",
-  "version": "0.10.2",
+  "version": "0.11.0",
   "description": "CLI for OwnPilot",
   "type": "module",
   "bin": {

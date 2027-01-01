@@ -27,6 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0] - 2027-01-01
+
 ### Security
 
 - The token that a coding agent gets for the tools of OwnPilot ends with its session; before, it stayed valid for 30 days. A token that is left after a crash ends when the gateway starts again.
@@ -36,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The Captures page shows the quick thoughts from "Capture", and makes a task, a note or a bookmark of each one. They were saved, but could be seen nowhere.
 - The assistant can sort the captures: `list_captures` and `process_capture`.
+- The model and the reasoning level of a coding agent session can be changed between two turns.
 
 ### Changed
 
@@ -44,17 +47,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 
 - `GET /captures/stats`, which failed on every call; the setting `Webhook Path` of SMS and `demoMode` in the answer of `GET /settings`, which nothing read.
+- The rest of the SQLite support: at startup, the gateway no longer copies a `data/` folder with a `gateway.db` from its working directory, and `GET /settings/data-info` no longer has `database` and `migration`.
 
 ### Fixed
 
+- The progress messages of a coding agent and its final answer stay apart when it calls tools in between, also after a reconnect.
+- A new coding agent session offers the reasoning levels of the chosen model, not those of the default one.
 - The API Keys page lists each model of a local provider once.
 - An email, SMS or Matrix channel without settings, or with refused ones, no longer says that it is connected. Every channel names the settings that are missing (a 400, it was a 500), and the Channels page shows the reason.
 - The list of allowed directories for coding agents can be emptied again. The page said that an empty list allows every directory; it now names the one where agents can be started then.
 - Without a provider, the API Keys page no longer speaks of a demo mode, which does not exist any more.
-
-### Removed
-
-- The rest of the SQLite support: at startup, the gateway no longer copies a `data/` folder with a `gateway.db` from its working directory, and `GET /settings/data-info` no longer has `database` and `migration`.
 
 ## [0.10.2] - 2026-12-31
 
