@@ -97,7 +97,7 @@ describe('polling', () => {
   });
 
   it('needs a token', async () => {
-    await expect(create({ bot_token: ' ' }).connect()).rejects.toThrow('bot_token is required');
+    await expect(create({ bot_token: ' ' }).connect()).rejects.toThrow('Missing: bot token');
   });
 
   it('keeps the messages that arrive while it is not connected', async () => {

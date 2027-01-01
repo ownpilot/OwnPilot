@@ -148,6 +148,13 @@ const RESETTERS: ServiceEntry[] = [
     },
   },
   {
+    label: 'MCP tokens',
+    getResetter: async () => {
+      const { revokeMcpSessions } = await import('./ui-session.js');
+      return revokeMcpSessions;
+    },
+  },
+  {
     label: 'Memory service',
     getResetter: async () => {
       const { resetMemoryService } = await import('./memory-service.js');

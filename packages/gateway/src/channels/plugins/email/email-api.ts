@@ -12,6 +12,8 @@ import type {
   ChannelPlatform,
 } from '@ownpilot/core/channels';
 import { getLog } from '../../../services/log.js';
+import { getErrorMessage } from '../../../utils/common.js';
+import { requireSettings } from '../../not-configured.js';
 import { escapeHtml } from '../../utils/markdown-telegram.js';
 import { toPlatformMessageId } from '../../utils/message-utils.js';
 
@@ -89,14 +91,15 @@ export class EmailChannelAPI implements ChannelPluginAPI {
     const smtpPass = String(this.config.smtp_pass ?? '');
     this.fromAddress = String(this.config.from_address ?? '');
 
-    if (!smtpHost || !smtpUser || !smtpPass || !this.fromAddress) {
-      this.status = 'error';
-      log.warn('Email channel missing SMTP credentials — configure in Config Center');
-      return;
-    }
+    this.status = 'error';
+    requireSettings('Email', {
+      'SMTP host': smtpHost,
+      'SMTP user': smtpUser,
+      'SMTP password': smtpPass,
+      'sender address': this.fromAddress,
+    });
 
     try {
-      // Dynamic import of nodemailer (may not be installed)
       const nodemailer = await import('nodemailer');
       const transporter = toSmtpTransporter(
         nodemailer.createTransport({
@@ -113,15 +116,10 @@ export class EmailChannelAPI implements ChannelPluginAPI {
       this.status = 'connected';
       log.info('Email channel connected via SMTP', { host: smtpHost, from: this.fromAddress });
     } catch (error) {
-      this.status = 'error';
       log.error('Failed to connect email channel', { error: String(error) });
-      // If nodemailer not installed, provide helpful message
-      if (
-        String(error).includes('Cannot find module') ||
-        String(error).includes('MODULE_NOT_FOUND')
-      ) {
-        log.error('nodemailer not installed. Run: pnpm add nodemailer');
-      }
+      throw new Error(`The mail server did not accept the connection: ${getErrorMessage(error)}`, {
+        cause: error,
+      });
     }
   }
 

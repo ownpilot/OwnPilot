@@ -14,10 +14,9 @@ import { ChannelSetupModal } from '../components/ChannelSetupModal';
 import { Plus, Activity, Send } from '../components/icons';
 import type { Channel, ChannelUser, ChannelStats } from '../api/types';
 import { ChannelDetail, PairingBanner } from './channels-detail';
-import { timeAgo, getStatusColor, getStatusBg, StatusIcon, PlatformIcon } from './channels-helpers';
+import { getStatusColor, PlatformIcon } from './channels-helpers';
 
 // Re-export for backward compatibility
-export { timeAgo, getStatusColor, getStatusBg, StatusIcon, PlatformIcon };
 
 // ============================================================================
 // Tab system
@@ -145,8 +144,8 @@ export function ChannelsPage() {
         await channelsApi.connect(channelId);
         toast.success('Channel connected');
         await loadChannels();
-      } catch {
-        toast.error('Failed to connect channel');
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Failed to connect channel');
       } finally {
         setActionLoading(null);
       }
@@ -201,8 +200,8 @@ export function ChannelsPage() {
         await channelsApi.reconnect(channelId);
         toast.success('Channel reconnected');
         await loadChannels();
-      } catch {
-        toast.error('Failed to reconnect channel');
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Failed to reconnect channel');
       } finally {
         setActionLoading(null);
       }

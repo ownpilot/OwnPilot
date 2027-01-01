@@ -993,6 +993,7 @@ export function SecurityTab() {
   const [dirs, setDirs] = useState<string[]>([]);
   const [newDir, setNewDir] = useState('');
   const [loading, setLoading] = useState(true);
+  const [defaultDirs, setDefaultDirs] = useState<string[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -1002,9 +1003,9 @@ export function SecurityTab() {
     try {
       const result = await settingsApi.getAllowedDirs();
       setDirs(result.dirs);
+      setDefaultDirs(result.defaultDirs);
     } catch (err) {
-      // Never fall back to an empty list: it renders as "No restrictions" and
-      // Save would PUT it over the real allowlist.
+      // Never fall back to an empty list: Save would PUT it over the real allowlist.
       setLoadError(err instanceof Error ? err.message : 'Failed to load allowed directories');
     } finally {
       setLoading(false);
@@ -1053,8 +1054,7 @@ export function SecurityTab() {
           </h3>
         </div>
         <p className="text-xs text-text-muted dark:text-dark-text-muted mb-4">
-          Restrict coding agents to only work within these directories. If the list is empty, agents
-          can work in any directory. Subdirectories of allowed paths are also permitted.
+          Coding agents can only be started in these directories and the folders below them.
         </p>
 
         {loading ? (
@@ -1102,7 +1102,9 @@ export function SecurityTab() {
               <div className="flex items-center gap-2 px-3 py-2 mb-3 bg-amber-500/10 border border-amber-500/20 rounded-lg">
                 <AlertCircle className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                 <span className="text-xs text-amber-700 dark:text-amber-400">
-                  No restrictions — agents can access any directory on this machine.
+                  {defaultDirs.length > 0
+                    ? `No directories in the list: agents can only be started in ${defaultDirs.join(', ')}.`
+                    : 'No restrictions: agents can be started in any directory on this machine.'}
                 </span>
               </div>
             )}

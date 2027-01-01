@@ -137,6 +137,35 @@ export async function createMcpSession(): Promise<{ token: string; expiresAt: Da
   return { token, expiresAt };
 }
 
+let cliMcpToken: Promise<string> | null = null;
+
+/**
+ * The token in the .mcp.json of the workspace that all command-line chat providers share.
+ * One for the life of the gateway: a provider is made for each message, and a program that
+ * still runs must not lose its token to the next message.
+ */
+export async function getCliMcpToken(): Promise<string> {
+  const current = cliMcpToken;
+  const token = await current?.catch(() => null);
+  if (token && (await validateSession(token, 'mcp'))) return token;
+  // Somebody else may have replaced it while we looked.
+  if (!cliMcpToken || cliMcpToken === current) {
+    cliMcpToken = createMcpSession().then((session) => session.token);
+  }
+  return cliMcpToken;
+}
+
+/**
+ * End every MCP token. They are only for programs that this gateway started, so none may
+ * outlive it: called at shutdown, and at startup for what a crash left behind.
+ */
+export async function revokeMcpSessions(): Promise<void> {
+  cliMcpToken = null;
+  sessionCache.clear();
+  const count = await uiSessionsRepo.deleteByKind('mcp');
+  if (count > 0) log.info('MCP sessions ended', { count });
+}
+
 /**
  * Validate a session token. Returns true if token exists, is not expired,
  * was created after the last password change, and is of the expected `kind`.

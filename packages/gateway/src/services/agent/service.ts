@@ -626,17 +626,16 @@ async function createChatAgentInstance(
     const useNativeMcp = cliBinary === 'claude';
 
     // All CLI chat providers run from the persistent ~/.ownpilot/workspace directory.
-    // We always rewrite .mcp.json with a fresh session token/correlationId so any
+    // We always rewrite .mcp.json with a valid session token and a fresh correlationId so any
     // workspace MCP discovery is authenticated. Claude uses this as its native path;
     // Gemini/Codex still rely primarily on ToolBridge.
     const { createTempWorkspace } = await import('../../mcp/workspace.js');
     correlationId = crypto.randomUUID();
-    const { createMcpSession } = await import('../../services/ui-session.js');
-    const mcpSession = await createMcpSession();
+    const { getCliMcpToken } = await import('../../services/ui-session.js');
     const workspace = await createTempWorkspace({
       ...(gatewayUrl && { gatewayUrl }),
       correlationId,
-      sessionToken: mcpSession.token,
+      sessionToken: await getCliMcpToken(),
     });
     const workspaceDir = workspace.dir;
 

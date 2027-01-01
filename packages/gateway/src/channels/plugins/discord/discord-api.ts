@@ -20,6 +20,7 @@ import {
 import { getEventBus, createEvent } from '@ownpilot/core/events';
 import { ChannelEvents } from '@ownpilot/core/channels';
 import { getLog } from '../../../services/log.js';
+import { requireSettings } from '../../not-configured.js';
 import { getErrorMessage } from '../../../utils/common.js';
 import {
   splitMessage,
@@ -98,9 +99,7 @@ export class DiscordChannelAPI implements ChannelPluginAPI {
     // live). Skip when already connected or connecting.
     if (this.status === 'connected' || this.status === 'connecting') return;
 
-    if (!this.config.bot_token) {
-      throw new Error('Discord bot token is required');
-    }
+    requireSettings('Discord', { 'bot token': this.config.bot_token });
 
     this.status = 'connecting';
     this.emitConnectionEvent('connecting');

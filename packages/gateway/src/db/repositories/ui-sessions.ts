@@ -118,6 +118,12 @@ export class UISessionsRepository extends BaseRepository {
     return result.changes;
   }
 
+  /** Delete all sessions of one kind */
+  async deleteByKind(kind: string): Promise<number> {
+    const result = await this.execute('DELETE FROM ui_sessions WHERE kind = $1', [kind]);
+    return result.changes;
+  }
+
   /**
    * Delete expired sessions
    */

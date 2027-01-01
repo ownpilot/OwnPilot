@@ -810,6 +810,15 @@ describe('ChannelServiceImpl', () => {
       );
     });
 
+    it('does not leave the channel at "connecting" when the connection fails', async () => {
+      channelPlugin.api.connect.mockRejectedValueOnce(new Error('refused'));
+      await expect(service.connect('test-plugin')).rejects.toThrow('refused');
+      expect(mockWsGateway.broadcast).toHaveBeenLastCalledWith('channel:status', {
+        channelId: 'test-plugin',
+        status: 'disconnected',
+      });
+    });
+
     it('should broadcast connection status to WS clients', async () => {
       await service.connect('test-plugin');
       expect(mockWsGateway.broadcast).toHaveBeenCalledWith('channel:status', {

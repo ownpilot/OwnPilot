@@ -38,6 +38,7 @@ import {
   TOOL_GROUPS_KEY,
   getConfiguredProviderIds,
   getAllowedDirs,
+  getDefaultAllowedDirs,
   setAllowedDirs,
   getSandboxSettings,
   setSandboxSetting,
@@ -199,7 +200,7 @@ settingsRoutes.delete('/api-keys/:provider', async (c) => {
  */
 settingsRoutes.get('/coding-agents/allowed-dirs', async (c) => {
   const dirs = await getAllowedDirs();
-  return apiResponse(c, { dirs });
+  return apiResponse(c, { dirs, defaultDirs: getDefaultAllowedDirs() });
 });
 
 /**

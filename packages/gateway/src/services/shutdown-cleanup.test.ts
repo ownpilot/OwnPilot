@@ -36,6 +36,7 @@ const spies = vi.hoisted(() => {
     stopTriggerEngine: make(),
     stopAllRateLimiters: make(),
     stopCleanup: make(),
+    revokeMcpSessions: make(),
     approvalStop: make(),
     stopAutonomyEngine: make(),
     stopMemoryRetention: make(),
@@ -81,7 +82,10 @@ vi.mock('../triggers/index.js', () => ({ stopTriggerEngine: spies.stopTriggerEng
 vi.mock('../middleware/rate-limit.js', () => ({
   stopAllRateLimiters: spies.stopAllRateLimiters,
 }));
-vi.mock('./ui-session.js', () => ({ stopCleanup: spies.stopCleanup }));
+vi.mock('./ui-session.js', () => ({
+  stopCleanup: spies.stopCleanup,
+  revokeMcpSessions: spies.revokeMcpSessions,
+}));
 vi.mock('../autonomy/approvals.js', () => ({
   getApprovalManager: () => ({ stop: spies.approvalStop }),
 }));

@@ -191,6 +191,21 @@ describe('Settings Routes', () => {
   // POST /settings/default-provider
   // ========================================================================
 
+  describe('/settings/coding-agents/allowed-dirs', () => {
+    it('says where agents may work without a list, and takes an empty list', async () => {
+      const shown = await (await app.request('/settings/coding-agents/allowed-dirs')).json();
+      expect(shown.data.defaultDirs).toEqual([process.env.WORKSPACE_DIR ?? process.cwd()]);
+
+      const res = await app.request('/settings/coding-agents/allowed-dirs', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dirs: [] }),
+      });
+      expect(res.status).toBe(200);
+      expect((await res.json()).data.dirs).toEqual([]);
+    });
+  });
+
   describe('POST /settings/default-provider', () => {
     it('sets default provider', async () => {
       const res = await app.request('/settings/default-provider', {

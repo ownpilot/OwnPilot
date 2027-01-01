@@ -24,6 +24,7 @@ import { getEventBus, createEvent } from '@ownpilot/core/events';
 import { ChannelEvents } from '@ownpilot/core/channels';
 import { getLog } from '../../../services/log.js';
 import { getErrorMessage } from '../../../utils/common.js';
+import { requireSettings } from '../../not-configured.js';
 import { splitMessage, toPlatformMessageId } from '../../utils/message-utils.js';
 
 const log = getLog('Matrix');
@@ -106,12 +107,11 @@ export class MatrixChannelAPI implements ChannelPluginAPI {
     // homeserver forever. Skip when already connected or connecting.
     if (this.status === 'connected' || this.status === 'connecting') return;
 
-    if (!this.config.homeserver_url || !this.config.access_token || !this.config.user_id) {
-      this.status = 'error';
-      this.emitConnectionEvent('error');
-      log.warn('Matrix channel missing credentials — configure in Config Center');
-      return;
-    }
+    requireSettings('Matrix', {
+      'homeserver URL': this.config.homeserver_url,
+      'access token': this.config.access_token,
+      'user id': this.config.user_id,
+    });
 
     this.status = 'connecting';
     this.emitConnectionEvent('connecting');
@@ -120,10 +120,7 @@ export class MatrixChannelAPI implements ChannelPluginAPI {
       // Validate credentials via /whoami
       const res = await this.matrixFetch('GET', '/_matrix/client/v3/account/whoami');
       if (!res.ok) {
-        this.status = 'error';
-        this.emitConnectionEvent('error');
-        log.error('Matrix credential validation failed', { status: res.status });
-        return;
+        throw new Error(`Matrix did not accept the access token (HTTP ${res.status})`);
       }
 
       const data = (await res.json()) as { user_id: string };
@@ -138,6 +135,7 @@ export class MatrixChannelAPI implements ChannelPluginAPI {
       this.status = 'error';
       this.emitConnectionEvent('error');
       log.error(`Failed to connect to Matrix homeserver: ${getErrorMessage(error)}`);
+      throw error;
     }
   }
 

@@ -231,7 +231,12 @@ export class ChannelServiceImpl implements IChannelService {
 
     emitConnectionEvent(channelPluginId, api.getPlatform(), 'connecting');
 
-    await api.connect();
+    try {
+      await api.connect();
+    } catch (error) {
+      emitConnectionEvent(channelPluginId, api.getPlatform(), 'disconnected');
+      throw error;
+    }
 
     // Upsert channels row so channel_messages FK constraint is satisfied
     const plugin = this.pluginRegistry.get(channelPluginId);

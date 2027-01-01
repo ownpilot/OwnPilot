@@ -16,6 +16,7 @@ vi.mock('../db/repositories/ui-sessions.js', () => ({
     getByTokenHash: vi.fn(),
     deleteByTokenHash: vi.fn(),
     deleteAll: vi.fn(),
+    deleteByKind: vi.fn(),
     deleteExpired: vi.fn(),
     countActive: vi.fn(),
     listActive: vi.fn(),
@@ -36,6 +37,8 @@ import {
   verifyPassword,
   createSession,
   createMcpSession,
+  getCliMcpToken,
+  revokeMcpSessions,
   validateSession,
   invalidateSession,
   invalidateAllSessions,
@@ -143,6 +146,45 @@ describe('UI Session Service', () => {
       const diff = session.expiresAt.getTime() - Date.now();
       expect(diff).toBeGreaterThan(thirtyDaysMs - 60000);
       expect(diff).toBeLessThan(thirtyDaysMs + 60000);
+    });
+  });
+
+  describe('tokens of started programs', () => {
+    beforeEach(async () => {
+      mockUiSessionsRepo.createSession.mockResolvedValue(undefined);
+      mockUiSessionsRepo.getByTokenHash.mockResolvedValue(null);
+      mockUiSessionsRepo.deleteByKind.mockResolvedValue(0);
+      await revokeMcpSessions();
+      mockUiSessionsRepo.createSession.mockClear();
+    });
+
+    it('gives all command-line chats one token, also at the same time', async () => {
+      const tokens = await Promise.all([getCliMcpToken(), getCliMcpToken()]);
+      tokens.push(await getCliMcpToken());
+      expect(new Set(tokens).size).toBe(1);
+      expect(mockUiSessionsRepo.createSession).toHaveBeenCalledTimes(1);
+    });
+
+    it('makes a new one when the old one is no longer valid', async () => {
+      const first = await getCliMcpToken();
+      await invalidateSession(first);
+      const second = await getCliMcpToken();
+      expect(second).not.toBe(first);
+      expect(await validateSession(second, 'mcp')).toBe(true);
+    });
+
+    it('tries again after the database refused one', async () => {
+      mockUiSessionsRepo.createSession.mockRejectedValueOnce(new Error('down'));
+      await expect(getCliMcpToken()).rejects.toThrow('down');
+      expect(await getCliMcpToken()).toHaveLength(64);
+    });
+
+    it('ends all of them, and no browser session', async () => {
+      const token = await getCliMcpToken();
+      await revokeMcpSessions();
+      expect(mockUiSessionsRepo.deleteByKind).toHaveBeenLastCalledWith('mcp');
+      expect(mockUiSessionsRepo.deleteAll).not.toHaveBeenCalled();
+      expect(await validateSession(token, 'mcp')).toBe(false);
     });
   });
 

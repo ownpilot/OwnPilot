@@ -98,7 +98,7 @@ import {
 import { createSessionService } from './services/session-service.js';
 import { createToolService } from './services/tool/service.js';
 import { getTriggerService } from './services/trigger-service.js';
-import { startCleanup as startUiSessionCleanup } from './services/ui-session.js';
+import { revokeMcpSessions, startCleanup as startUiSessionCleanup } from './services/ui-session.js';
 import { restoreBudget } from './services/usage-tracking.js';
 import { getWorkflowService } from './services/workflow/index.js';
 import {
@@ -176,6 +176,7 @@ export async function startGateway(overrides: Partial<GatewayConfig> = {}): Prom
   startMetricsService();
   loadApiKeysToEnvironment();
   await initializeUISessionsRepo();
+  await revokeMcpSessions();
   startUiSessionCleanup();
   await initializeConfigServicesRepo();
   await seedConfigServices();

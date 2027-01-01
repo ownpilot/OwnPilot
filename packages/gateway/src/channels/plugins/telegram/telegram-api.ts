@@ -21,6 +21,7 @@ import {
 import { createEvent, getEventBus } from '@ownpilot/core/events';
 import { channelAssetStore } from '../../../services/channel-asset-store.js';
 import { getLog } from '../../../services/log.js';
+import { requireSettings } from '../../not-configured.js';
 import { getOwnerUserId, isOwner } from '../../../services/pairing-service.js';
 import { getErrorMessage } from '../../../utils/common.js';
 import { TelegramApprovalHandler } from './approval-handler.js';
@@ -108,7 +109,7 @@ export class TelegramChannelAPI implements ChannelPluginAPI {
 
   async connect(): Promise<void> {
     if (this.status === 'connected' || this.status === 'connecting') return;
-    if (!this.config.botToken) throw new Error('Telegram bot_token is required');
+    requireSettings('Telegram', { 'bot token': this.config.botToken });
     this.clearTimers();
     this.reconnectAttempts = 0;
     await this.open();

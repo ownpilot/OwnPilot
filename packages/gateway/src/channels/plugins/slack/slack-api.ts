@@ -20,6 +20,7 @@ import {
 import { getEventBus, createEvent } from '@ownpilot/core/events';
 import { ChannelEvents } from '@ownpilot/core/channels';
 import { getLog } from '../../../services/log.js';
+import { requireSettings } from '../../not-configured.js';
 import { getErrorMessage } from '../../../utils/common.js';
 import { splitMessage, toPlatformMessageId } from '../../utils/message-utils.js';
 import { downloadAttachments } from '../../utils/attachments.js';
@@ -119,12 +120,10 @@ export class SlackChannelAPI implements ChannelPluginAPI {
     // or connecting.
     if (this.status === 'connected' || this.status === 'connecting') return;
 
-    if (!this.config.bot_token) {
-      throw new Error('Slack bot token is required');
-    }
-    if (!this.config.signing_secret) {
-      throw new Error('Slack signing secret is required');
-    }
+    requireSettings('Slack', {
+      'bot token': this.config.bot_token,
+      'signing secret': this.config.signing_secret,
+    });
 
     this.status = 'connecting';
     this.emitConnectionEvent('connecting');

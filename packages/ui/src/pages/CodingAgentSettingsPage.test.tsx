@@ -174,7 +174,7 @@ describe('CodingAgentSettingsPage', () => {
       mockGetDirs
         .mockReset()
         .mockRejectedValueOnce(new Error('down'))
-        .mockResolvedValue({ dirs: ['/srv/a', '/srv/b'] });
+        .mockResolvedValue({ dirs: ['/srv/a', '/srv/b'], defaultDirs: ['/work'] });
       mockSetDirs.mockReset().mockImplementation(async (dirs: string[]) => ({ dirs }));
       const c = mount();
       await flushAsyncUpdates();
@@ -189,6 +189,22 @@ describe('CodingAgentSettingsPage', () => {
       await flushAsyncUpdates();
       expect(mockSetDirs).toHaveBeenCalledWith(['/srv/a', '/srv/b', '/srv/c']);
     });
+  });
+
+  it.each([
+    [['/work'], 'agents can only be started in /work.'],
+    [[], 'No restrictions'],
+  ])('an empty directory list says what then holds (%j)', async (defaultDirs, text) => {
+    mockStatus.mockReset().mockResolvedValue(statuses());
+    mockGetDirs.mockReset().mockResolvedValue({ dirs: [], defaultDirs });
+    mockSetDirs.mockReset().mockResolvedValue({ dirs: [] });
+    const c = mount();
+    await flushAsyncUpdates();
+    act(() => tabOrButton(c, 'Security')!.click());
+    await flushAsyncUpdates();
+    expect(c.textContent).toContain(text);
+    await act(async () => tabOrButton(c, 'Save')!.click());
+    expect(mockSetDirs).toHaveBeenCalledWith([]);
   });
 
   describe('Skills tab re-render stability (F1044)', () => {

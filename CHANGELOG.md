@@ -29,11 +29,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- The token that a coding agent gets for the tools of OwnPilot ends with its session; before, it stayed valid for 30 days.
+- The token that a coding agent gets for the tools of OwnPilot ends with its session; before, it stayed valid for 30 days. A token that is left after a crash ends when the gateway starts again.
+- The chats with a command-line provider share one token, which ends with the gateway. Each message made a new one, valid for 30 days, and none was ever taken back.
 
 ### Fixed
 
 - The API Keys page lists each model of a local provider once.
+- An email, SMS or Matrix channel without settings, or with refused ones, no longer says that it is connected. Every channel names the settings that are missing (a 400, it was a 500), and the Channels page shows the reason.
+- The list of allowed directories for coding agents can be emptied again. The page said that an empty list allows every directory; it now names the one where agents can be started then.
 - Without a provider, the API Keys page no longer speaks of a demo mode, which does not exist any more.
 
 ### Removed

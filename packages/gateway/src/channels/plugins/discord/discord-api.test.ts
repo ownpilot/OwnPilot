@@ -135,7 +135,7 @@ describe('DiscordChannelAPI', () => {
 
     it('throws when bot_token is missing', async () => {
       const api = createAPI({});
-      await expect(api.connect()).rejects.toThrow('Discord bot token is required');
+      await expect(api.connect()).rejects.toThrow('Discord is not set up yet. Missing: bot token.');
     });
   });
 

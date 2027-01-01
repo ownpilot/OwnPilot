@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { ChannelNotConfiguredError } from '../../not-configured.js';
 import { SmsChannelAPI } from './sms-api.js';
 
 describe('SmsChannelAPI', () => {
@@ -35,6 +36,21 @@ describe('SmsChannelAPI', () => {
     expect(capturedUrls[1]).toBe(
       `https://api.twilio.com/2010-04-01/Accounts/${encoded}/Messages.json`
     );
+  });
+
+  it('does not report a connection without settings or with refused ones', async () => {
+    await expect(new SmsChannelAPI({}, 'channel.sms').connect()).rejects.toThrow(
+      ChannelNotConfiguredError
+    );
+    expect(fetch).not.toHaveBeenCalled();
+
+    vi.mocked(fetch).mockResolvedValueOnce(new Response('', { status: 401 }));
+    const api = new SmsChannelAPI(
+      { account_sid: 'AC1', auth_token: 'bad', from_number: '+15550001111' },
+      'channel.sms'
+    );
+    await expect(api.connect()).rejects.toThrow('HTTP 401');
+    expect(api.getStatus()).toBe('error');
   });
 
   it('sends a long text in several messages', async () => {

@@ -13,6 +13,8 @@ import type {
   ChannelPlatform,
 } from '@ownpilot/core/channels';
 import { getLog } from '../../../services/log.js';
+import { getErrorMessage } from '../../../utils/common.js';
+import { requireSettings } from '../../not-configured.js';
 import { PLATFORM_MESSAGE_LIMITS, splitMessage } from '../../utils/message-utils.js';
 
 const log = getLog('SMS');
@@ -38,34 +40,34 @@ export class SmsChannelAPI implements ChannelPluginAPI {
     this.authToken = String(this.config.auth_token ?? '');
     this.fromNumber = String(this.config.from_number ?? '');
 
-    if (!this.accountSid || !this.authToken || !this.fromNumber) {
-      this.status = 'error';
-      log.warn('SMS channel missing credentials — configure Twilio in Config Center');
-      return;
-    }
+    this.status = 'error';
+    requireSettings('SMS', {
+      'Twilio account SID': this.accountSid,
+      'Twilio auth token': this.authToken,
+      'sender number': this.fromNumber,
+    });
 
     // Validate credentials by checking account info
+    let res: Response;
     try {
       const encodedSid = encodeURIComponent(this.accountSid);
-      const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${encodedSid}.json`, {
+      res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${encodedSid}.json`, {
         headers: {
           Authorization: `Basic ${Buffer.from(`${this.accountSid}:${this.authToken}`).toString('base64')}`,
         },
         signal: AbortSignal.timeout(10_000),
       });
-
-      if (!res.ok) {
-        this.status = 'error';
-        log.error('Twilio credential validation failed', { status: res.status });
-        return;
-      }
-
-      this.status = 'connected';
-      log.info('SMS channel connected via Twilio', { fromNumber: this.fromNumber });
     } catch (error) {
-      this.status = 'error';
       log.error('Failed to validate Twilio credentials', { error: String(error) });
+      throw new Error(`Twilio could not be reached: ${getErrorMessage(error)}`, { cause: error });
     }
+    if (!res.ok) {
+      log.error('Twilio credential validation failed', { status: res.status });
+      throw new Error(`Twilio did not accept the account SID and token (HTTP ${res.status})`);
+    }
+
+    this.status = 'connected';
+    log.info('SMS channel connected via Twilio', { fromNumber: this.fromNumber });
   }
 
   async disconnect(): Promise<void> {

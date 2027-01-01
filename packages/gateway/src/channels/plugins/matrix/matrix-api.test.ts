@@ -111,12 +111,10 @@ describe('MatrixChannelAPI', () => {
       expect(fetchMock).not.toHaveBeenCalled();
     });
 
-    it('returns early and sets error when credentials missing', async () => {
-      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    it('names the missing settings', async () => {
       const api = createAPI({ homeserver_url: '', access_token: '', user_id: '' });
-      await api.connect();
-      expect(api.getStatus()).toBe('error');
-      warnSpy.mockRestore();
+      await expect(api.connect()).rejects.toThrow('Missing: homeserver URL, access token, user id');
+      expect(fetchMock).not.toHaveBeenCalled();
     });
 
     it('sets error status when whoami fails', async () => {
@@ -125,7 +123,7 @@ describe('MatrixChannelAPI', () => {
         { homeserver_url: 'https://hs.example', access_token: 'bad-token', user_id: '@bot:hs' },
         'channel.matrix'
       );
-      await api.connect();
+      await expect(api.connect()).rejects.toThrow('HTTP 401');
       expect(api.getStatus()).toBe('error');
     });
 

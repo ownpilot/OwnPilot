@@ -232,7 +232,8 @@ export const setApiKeySchema = z.object({
 });
 
 export const setAllowedDirsSchema = z.object({
-  dirs: z.array(z.string().max(1000)).min(1).max(50),
+  // An empty list goes back to the default, see getDefaultAllowedDirs().
+  dirs: z.array(z.string().max(1000)).max(50),
 });
 
 export const setToolGroupsSchema = z.object({

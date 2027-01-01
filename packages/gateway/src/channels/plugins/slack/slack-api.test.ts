@@ -135,12 +135,12 @@ describe('SlackChannelAPI', () => {
 
     it('throws when bot_token is missing', async () => {
       const api = await createAPI({ signing_secret: 'secret' });
-      await expect(api.connect()).rejects.toThrow('Slack bot token is required');
+      await expect(api.connect()).rejects.toThrow('Missing: bot token.');
     });
 
     it('throws when signing_secret is missing', async () => {
       const api = await createAPI({ bot_token: 'xoxb-token' });
-      await expect(api.connect()).rejects.toThrow('Slack signing secret is required');
+      await expect(api.connect()).rejects.toThrow('Missing: signing secret.');
     });
 
     it('uses Socket Mode when app_token is provided', async () => {

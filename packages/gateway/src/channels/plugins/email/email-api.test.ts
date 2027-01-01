@@ -24,9 +24,7 @@ const mockTransporter = {
 };
 
 vi.mock('nodemailer', () => ({
-  default: {
-    createTransport: vi.fn(() => mockTransporter),
-  },
+  createTransport: () => mockTransporter,
 }));
 
 beforeEach(() => {
@@ -98,7 +96,7 @@ describe('EmailChannelAPI', () => {
       expect(api.getFromAddress()).toBe('');
       // After connect (even one that fails due to missing credentials),
       // from_address is still loaded
-      await api.connect();
+      await expect(api.connect()).rejects.toThrow('SMTP host, SMTP user, SMTP password');
       expect(api.getFromAddress()).toBe('bot@example.com');
     });
 
@@ -131,24 +129,24 @@ describe('EmailChannelAPI', () => {
   // ── connect ──────────────────────────────────────────────────────────
 
   describe('connect', () => {
-    it('warns and sets error status when credentials missing', async () => {
+    it('names the missing settings and sets error status', async () => {
       const api = createAPI({});
-      await api.connect();
+      await expect(api.connect()).rejects.toMatchObject({
+        name: 'ChannelNotConfiguredError',
+      });
       expect(api.getStatus()).toBe('error');
     });
 
-    it('handles nodemailer import gracefully', async () => {
+    it('passes the refusal of the mail server on', async () => {
       const api = createAPI({
         smtp_host: 'smtp.example.com',
         smtp_user: 'user',
         smtp_pass: 'pass',
         from_address: 'bot@example.com',
       });
-      // nodemailer is mocked at module level — the connect will try to use it
-      await api.connect();
-      // Depends on whether mockVerify resolves to true or the dynamic mock works
-      // The key thing is it doesn't crash
-      expect(['connected', 'error']).toContain(api.getStatus());
+      mockVerify.mockRejectedValueOnce(new Error('535 bad login'));
+      await expect(api.connect()).rejects.toThrow('535 bad login');
+      expect(api.getStatus()).toBe('error');
     });
   });
 

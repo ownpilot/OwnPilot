@@ -197,6 +197,15 @@ describe('UISessionsRepository', () => {
   // deleteAll
   // ---------------------------------------------------------------------------
 
+  it('deleteByKind deletes only that kind', async () => {
+    mockAdapter.execute.mockResolvedValueOnce({ changes: 2 });
+    expect(await repo.deleteByKind('mcp')).toBe(2);
+    expect(mockAdapter.execute).toHaveBeenLastCalledWith(
+      'DELETE FROM ui_sessions WHERE kind = $1',
+      ['mcp']
+    );
+  });
+
   describe('deleteAll', () => {
     it('executes an unqualified DELETE and returns the row count', async () => {
       mockAdapter.execute.mockResolvedValueOnce({ changes: 42 });

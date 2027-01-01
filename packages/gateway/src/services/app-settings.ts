@@ -360,7 +360,7 @@ export async function isDemoModeFromSettings(): Promise<boolean> {
 
 /**
  * Get the list of directories that coding agents are allowed to work in.
- * Empty array means no restriction (any directory allowed).
+ * An empty array means that no list is configured; see {@link getEffectiveAllowedDirs}.
  */
 export async function getAllowedDirs(): Promise<string[]> {
   const saved = await settingsRepo.get<string>(ALLOWED_DIRS_KEY);
@@ -392,7 +392,11 @@ export async function setAllowedDirs(dirs: string[]): Promise<void> {
  */
 export async function getEffectiveAllowedDirs(): Promise<string[]> {
   const configured = await getAllowedDirs();
-  if (configured.length > 0) return configured;
+  return configured.length > 0 ? configured : getDefaultAllowedDirs();
+}
+
+/** Where coding agents may work while no list is configured; empty means anywhere. */
+export function getDefaultAllowedDirs(): string[] {
   if (process.env.OWNPILOT_CODING_AGENT_ANY_DIR === 'true') return [];
   return [process.env.WORKSPACE_DIR ?? process.cwd()];
 }

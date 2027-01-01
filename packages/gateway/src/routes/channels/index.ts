@@ -12,7 +12,8 @@
  */
 
 import { restoreMasked } from '../../utils/config-secrets.js';
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
+import { ChannelNotConfiguredError } from '../../channels/not-configured.js';
 import { getChannelService } from '@ownpilot/core/channels';
 import { getDefaultPluginRegistry } from '@ownpilot/core/plugins';
 import { ChannelMessagesRepository } from '../../db/repositories/channels/messages.js';
@@ -158,6 +159,14 @@ channelRoutes.get('/', (c) => {
   });
 });
 
+/** A missing setting is the caller's to fix (400); anything else is a failed connection (500). */
+function connectError(c: Context, error: unknown, fallback: string) {
+  const message = getErrorMessage(error, fallback);
+  return error instanceof ChannelNotConfiguredError
+    ? apiError(c, { code: ERROR_CODES.VALIDATION_ERROR, message }, 400)
+    : apiError(c, { code: ERROR_CODES.CONNECTION_FAILED, message }, 500);
+}
+
 /**
  * POST /:id/connect - Connect a channel plugin
  */
@@ -169,14 +178,7 @@ channelRoutes.post('/:id/connect', async (c) => {
     wsGateway.broadcast('data:changed', { entity: 'channel', action: 'updated', id: pluginId });
     return apiResponse(c, { pluginId, status: 'connected' });
   } catch (error) {
-    return apiError(
-      c,
-      {
-        code: ERROR_CODES.CONNECTION_FAILED,
-        message: getErrorMessage(error, 'Failed to connect channel'),
-      },
-      500
-    );
+    return connectError(c, error, 'Failed to connect channel');
   }
 });
 
@@ -250,14 +252,7 @@ channelRoutes.post('/:id/reconnect', async (c) => {
     wsGateway.broadcast('data:changed', { entity: 'channel', action: 'updated', id: pluginId });
     return apiResponse(c, { pluginId, status: 'reconnected' });
   } catch (error) {
-    return apiError(
-      c,
-      {
-        code: ERROR_CODES.CONNECTION_FAILED,
-        message: getErrorMessage(error, 'Failed to reconnect channel'),
-      },
-      500
-    );
+    return connectError(c, error, 'Failed to reconnect channel');
   }
 });
 
@@ -412,14 +407,7 @@ channelRoutes.post('/:id/setup', async (c) => {
       ...(botInfo && { botInfo: { username: botInfo.username, firstName: botInfo.firstName } }),
     });
   } catch (error) {
-    return apiError(
-      c,
-      {
-        code: ERROR_CODES.CONNECTION_FAILED,
-        message: getErrorMessage(error, 'Channel setup failed'),
-      },
-      500
-    );
+    return connectError(c, error, 'Channel setup failed');
   }
 });
 

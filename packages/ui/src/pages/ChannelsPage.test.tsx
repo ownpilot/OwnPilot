@@ -22,6 +22,7 @@ const mockList = vi.fn();
 const mockGetUsers = vi.fn();
 const mockGetStats = vi.fn();
 const mockBlockUser = vi.fn();
+const mockConnect = vi.fn();
 
 vi.mock('../api/endpoints/misc', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../api/endpoints/misc')>()),
@@ -31,6 +32,7 @@ vi.mock('../api/endpoints/misc', async (importOriginal) => ({
     getStats: (...a: unknown[]) => mockGetStats(...a),
     getPairing: vi.fn().mockResolvedValue({ channels: [] }),
     blockUser: (...a: unknown[]) => mockBlockUser(...a),
+    connect: (...a: unknown[]) => mockConnect(...a),
   },
 }));
 
@@ -150,6 +152,23 @@ describe('ChannelsPage', () => {
     await act(async () => container.querySelector<HTMLElement>('button[title="Block"]')!.click());
     await flushAsyncUpdates();
     expect(mockBlockUser).toHaveBeenCalledWith('u-x');
+  });
+
+  it('says why a channel could not connect', async () => {
+    mockList.mockResolvedValue({
+      channels: [{ ...tg, status: 'disconnected' }],
+      summary: { total: 1, connected: 0, disconnected: 1 },
+      availableTypes: ['telegram'],
+    });
+    mockConnect.mockRejectedValue(new Error('Telegram bot token is required.'));
+    const container = mountChannelsTab();
+    await flushAsyncUpdates();
+    await flushAsyncUpdates();
+    const connect = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Connect'
+    );
+    await act(async () => connect!.click());
+    expect(mockToast.error).toHaveBeenCalledWith('Telegram bot token is required.');
   });
 
   it('renders the empty state', async () => {

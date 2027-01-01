@@ -9,6 +9,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Hono } from 'hono';
 import { requestId } from '../../middleware/request-id.js';
 import { errorHandler } from '../../middleware/error-handler.js';
+import { ChannelNotConfiguredError } from '../../channels/not-configured.js';
 
 // ---------------------------------------------------------------------------
 // Mock IChannelService
@@ -263,6 +264,18 @@ describe('Channels Routes', () => {
       const json = await res.json();
       expect(json.error.code).toBe('CONNECTION_FAILED');
       expect(json.error.message).toContain('Connection refused');
+    });
+
+    it.each(['connect', 'reconnect'])('%s answers 400 when a setting is missing', async (path) => {
+      mockService.connect.mockRejectedValueOnce(
+        new ChannelNotConfiguredError('Telegram bot token is required.')
+      );
+      const res = await app.request(`/channels/channel.telegram/${path}`, { method: 'POST' });
+      expect(res.status).toBe(400);
+      expect((await res.json()).error).toMatchObject({
+        code: 'VALIDATION_ERROR',
+        message: 'Telegram bot token is required.',
+      });
     });
   });
 
