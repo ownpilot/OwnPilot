@@ -344,10 +344,6 @@ export const localProvidersApi = {
     apiKey?: string;
     discoveryEndpoint?: string;
   }) => apiClient.post<LocalProvider>('/local-providers', data),
-  models: (id: string) =>
-    apiClient.get<Array<{ modelId: string; displayName?: string }>>(
-      `/local-providers/${id}/models`
-    ),
 };
 
 // ---- File Workspaces ----

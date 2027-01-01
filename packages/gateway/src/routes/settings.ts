@@ -87,7 +87,6 @@ settingsRoutes.get('/', async (c) => {
   return apiResponse(c, {
     configuredProviders: allConfiguredProviders,
     localProviders: enabledLocalProviders,
-    demoMode: allConfiguredProviders.length === 0,
     defaultProvider: defaultProvider ?? null,
     defaultModel: defaultModel ?? null,
     availableProviders,

@@ -119,6 +119,12 @@ export const TOOL_SEARCH_TAGS: Record<string, readonly string[]> = {
   batch_add_bookmarks: ['bulk bookmarks', 'multiple bookmarks'],
 
   // ─────────────────────────────────────────────
+  // CAPTURES
+  // ─────────────────────────────────────────────
+  list_captures: ['captures', 'inbox', 'ideas', 'thoughts', 'quick notes', 'unsorted'],
+  process_capture: ['sort capture', 'sort inbox', 'capture to task', 'discard capture'],
+
+  // ─────────────────────────────────────────────
   // EXPENSES / FINANCE
   // ─────────────────────────────────────────────
   add_expense: [

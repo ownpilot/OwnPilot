@@ -1,8 +1,8 @@
 /**
  * Captures Repository Tests
  *
- * Unit tests for CapturesRepository CRUD, process/unprocess,
- * listing with filters, inbox, stats, type detection, tag extraction,
+ * Unit tests for CapturesRepository CRUD, processing,
+ * listing with filters, inbox, type detection, tag extraction,
  * and URL extraction.
  */
 
@@ -286,8 +286,7 @@ describe('CapturesRepository', () => {
 
       expect(result!.source).toBeUndefined();
       expect(result!.url).toBeUndefined();
-      // processedAsType uses `as` cast so null stays null (not converted by ??)
-      expect(result!.processedAsType).toBeNull();
+      expect(result!.processedAsType).toBeUndefined();
       expect(result!.processedAsId).toBeUndefined();
       expect(result!.processedAt).toBeUndefined();
     });
@@ -322,12 +321,9 @@ describe('CapturesRepository', () => {
   // =========================================================================
 
   describe('process', () => {
-    it('should mark capture as processed', async () => {
-      // get existing
+    it('makes the item and takes the capture out of the inbox in one transaction', async () => {
       mockAdapter.queryOne.mockResolvedValueOnce(makeCaptureRow());
-      // execute update
       mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
-      // get refreshed
       mockAdapter.queryOne.mockResolvedValueOnce(
         makeCaptureRow({
           processed: true,
@@ -336,85 +332,49 @@ describe('CapturesRepository', () => {
           processed_at: NOW,
         })
       );
+      const makeItem = vi.fn(async () => 'note-1');
 
-      const result = await repo.process('cap_1', {
+      const result = await repo.process('cap_1', 'note', makeItem);
+
+      expect(mockAdapter.transaction).toHaveBeenCalledTimes(1);
+      expect(mockAdapter.queryOne.mock.calls[0]![0]).toContain('FOR UPDATE');
+      expect(makeItem).toHaveBeenCalledWith(
+        expect.objectContaining({ content: 'An interesting thought' })
+      );
+      expect(mockAdapter.execute.mock.calls[0]![1]).toEqual(['note', 'note-1', 'cap_1', 'user-1']);
+      expect(result).toMatchObject({
+        processed: true,
         processedAsType: 'note',
         processedAsId: 'note-1',
       });
-
-      expect(result).not.toBeNull();
-      expect(result!.processed).toBe(true);
-      expect(result!.processedAsType).toBe('note');
-      expect(result!.processedAsId).toBe('note-1');
     });
 
-    it('should return null when capture not found', async () => {
+    it('makes nothing when the capture is not there', async () => {
       mockAdapter.queryOne.mockResolvedValueOnce(null);
-
-      expect(await repo.process('missing', { processedAsType: 'note' })).toBeNull();
+      const makeItem = vi.fn();
+      expect(await repo.process('missing', 'note', makeItem)).toBeNull();
+      expect(makeItem).not.toHaveBeenCalled();
     });
 
-    it('should handle processing without processedAsId', async () => {
-      mockAdapter.queryOne.mockResolvedValueOnce(makeCaptureRow());
-      mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
+    it('makes no second item of a capture that was handled before', async () => {
       mockAdapter.queryOne.mockResolvedValueOnce(
-        makeCaptureRow({ processed: true, processed_as_type: 'discarded' })
+        makeCaptureRow({ processed: true, processed_as_type: 'task', processed_as_id: 't-1' })
       );
-
-      await repo.process('cap_1', { processedAsType: 'discarded' });
-
-      const params = mockAdapter.execute.mock.calls[0]![1] as unknown[];
-      expect(params[1]).toBeNull(); // processedAsId
+      const makeItem = vi.fn();
+      const result = await repo.process('cap_1', 'note', makeItem);
+      expect(makeItem).not.toHaveBeenCalled();
+      expect(mockAdapter.execute).not.toHaveBeenCalled();
+      expect(result).toMatchObject({ processedAsType: 'task', processedAsId: 't-1' });
     });
-  });
 
-  // =========================================================================
-  // unprocess
-  // =========================================================================
-
-  describe('unprocess', () => {
-    it('should clear processed fields', async () => {
-      // get existing (processed)
-      mockAdapter.queryOne.mockResolvedValueOnce(
-        makeCaptureRow({
-          processed: true,
-          processed_as_type: 'note',
-          processed_as_id: 'note-1',
-          processed_at: NOW,
+    it('leaves the capture in the inbox when the item cannot be made', async () => {
+      mockAdapter.queryOne.mockResolvedValueOnce(makeCaptureRow());
+      await expect(
+        repo.process('cap_1', 'bookmark', async () => {
+          throw new Error('no link');
         })
-      );
-      // execute
-      mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
-      // get refreshed
-      mockAdapter.queryOne.mockResolvedValueOnce(makeCaptureRow());
-
-      const result = await repo.unprocess('cap_1');
-
-      expect(result!.processed).toBe(false);
-      // processedAsType uses `as` cast so null stays null (not converted by ??)
-      expect(result!.processedAsType).toBeNull();
-      expect(result!.processedAsId).toBeUndefined();
-      expect(result!.processedAt).toBeUndefined();
-    });
-
-    it('should return null when capture not found', async () => {
-      mockAdapter.queryOne.mockResolvedValueOnce(null);
-
-      expect(await repo.unprocess('missing')).toBeNull();
-    });
-
-    it('should set processed fields to NULL/FALSE in SQL', async () => {
-      mockAdapter.queryOne.mockResolvedValueOnce(makeCaptureRow({ processed: true }));
-      mockAdapter.execute.mockResolvedValueOnce({ changes: 1 });
-      mockAdapter.queryOne.mockResolvedValueOnce(makeCaptureRow());
-
-      await repo.unprocess('cap_1');
-
-      const sql = mockAdapter.execute.mock.calls[0]![0] as string;
-      expect(sql).toContain('processed = FALSE');
-      expect(sql).toContain('processed_as_type = NULL');
-      expect(sql).toContain('processed_as_id = NULL');
-      expect(sql).toContain('processed_at = NULL');
+      ).rejects.toThrow('no link');
+      expect(mockAdapter.execute).not.toHaveBeenCalled();
     });
   });
 
@@ -634,133 +594,6 @@ describe('CapturesRepository', () => {
       const sql = mockAdapter.queryOne.mock.calls[0]![0] as string;
       expect(sql).toContain('user_id = $1');
       expect(sql).toContain('processed = FALSE');
-    });
-  });
-
-  // =========================================================================
-  // getStats
-  // =========================================================================
-
-  describe('getStats', () => {
-    it('should return aggregated stats', async () => {
-      // typeRows (Promise.all first query)
-      mockAdapter.query
-        .mockResolvedValueOnce([
-          { type: 'thought', processed: false, count: '5' },
-          { type: 'idea', processed: true, count: '3' },
-          { type: 'todo', processed: false, count: '2' },
-        ])
-        // processedAsRows
-        .mockResolvedValueOnce([
-          { processed_as_type: 'note', count: '2' },
-          { processed_as_type: 'task', count: '1' },
-        ])
-        // tagRows
-        .mockResolvedValueOnce([
-          { tag: 'work', count: '5' },
-          { tag: 'personal', count: '3' },
-        ]);
-
-      const result = await repo.getStats();
-
-      expect(result.total).toBe(10);
-      expect(result.processed).toBe(3);
-      expect(result.unprocessed).toBe(7);
-      expect(result.byType.thought).toBe(5);
-      expect(result.byType.idea).toBe(3);
-      expect(result.byType.todo).toBe(2);
-      expect(result.processedAs.note).toBe(2);
-      expect(result.processedAs.task).toBe(1);
-      expect(result.topTags).toHaveLength(2);
-      expect(result.topTags[0]!.tag).toBe('work');
-      expect(result.topTags[0]!.count).toBe(5);
-    });
-
-    it('should return zeros when no captures', async () => {
-      mockAdapter.query
-        .mockResolvedValueOnce([]) // typeRows
-        .mockResolvedValueOnce([]) // processedAsRows
-        .mockResolvedValueOnce([]); // tagRows
-
-      const result = await repo.getStats();
-
-      expect(result.total).toBe(0);
-      expect(result.processed).toBe(0);
-      expect(result.unprocessed).toBe(0);
-      expect(result.topTags).toEqual([]);
-    });
-
-    it('should accumulate same type counts across processed/unprocessed', async () => {
-      mockAdapter.query
-        .mockResolvedValueOnce([
-          { type: 'thought', processed: false, count: '3' },
-          { type: 'thought', processed: true, count: '2' },
-        ])
-        .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([]);
-
-      const result = await repo.getStats();
-
-      expect(result.byType.thought).toBe(5);
-      expect(result.total).toBe(5);
-      expect(result.processed).toBe(2);
-    });
-  });
-
-  // =========================================================================
-  // getRecentByType
-  // =========================================================================
-
-  describe('getRecentByType', () => {
-    it('should return captures grouped by all types', async () => {
-      // 8 types: idea, thought, todo, link, quote, snippet, question, other
-      for (let i = 0; i < 8; i++) {
-        mockAdapter.query.mockResolvedValueOnce([]);
-      }
-
-      const result = await repo.getRecentByType();
-
-      expect(Object.keys(result)).toHaveLength(8);
-      expect(result.idea).toEqual([]);
-      expect(result.thought).toEqual([]);
-      expect(result.todo).toEqual([]);
-      expect(result.link).toEqual([]);
-      expect(result.quote).toEqual([]);
-      expect(result.snippet).toEqual([]);
-      expect(result.question).toEqual([]);
-      expect(result.other).toEqual([]);
-    });
-
-    it('should call list with limit 5 for each type', async () => {
-      for (let i = 0; i < 8; i++) {
-        mockAdapter.query.mockResolvedValueOnce([]);
-      }
-
-      await repo.getRecentByType();
-
-      // Each list call should have limit=5
-      for (let i = 0; i < 8; i++) {
-        const params = mockAdapter.query.mock.calls[i]![1] as unknown[];
-        expect(params).toContain(5);
-      }
-    });
-  });
-
-  // =========================================================================
-  // Factory
-  // =========================================================================
-
-  describe('createCapturesRepository', () => {
-    it('should be importable and create an instance', async () => {
-      const { createCapturesRepository } = await import('./captures.js');
-      const r = createCapturesRepository('u1');
-      expect(r).toBeInstanceOf(CapturesRepository);
-    });
-
-    it('should default userId to "default"', async () => {
-      const { createCapturesRepository } = await import('./captures.js');
-      const r = createCapturesRepository();
-      expect(r).toBeInstanceOf(CapturesRepository);
     });
   });
 });

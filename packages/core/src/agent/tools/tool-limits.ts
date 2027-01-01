@@ -37,6 +37,7 @@ export const TOOL_MAX_LIMITS: Record<string, ToolLimit> = {
   list_calendar_events: { paramName: 'limit', maxValue: 50, defaultValue: 20 },
   list_contacts: { paramName: 'limit', maxValue: 50, defaultValue: 20 },
   list_bookmarks: { paramName: 'limit', maxValue: 50, defaultValue: 20 },
+  list_captures: { paramName: 'limit', maxValue: 50, defaultValue: 20 },
 
   // ─────────────────────────────────────────────
   // EXPENSES

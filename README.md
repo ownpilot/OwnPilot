@@ -77,7 +77,7 @@ Read [SECURITY.md](SECURITY.md) before you make it reachable from the internet, 
 
 Keys of AI providers, channels and services are entered in the web interface, or on the command line with `ownpilot config set <key>`. Ports, database, authentication and limits are environment variables; [`.env.example`](.env.example) explains each of them. What is set in the web interface wins over the environment.
 
-**Backups:** `System → Database` writes one. Keep the file `credentials/data-encryption.key` of the data directory with it, or your `OWNPILOT_ENCRYPTION_KEY`. Without the key, API keys and logins have to be entered again.
+**Backups:** `System → Database` writes one, once `ADMIN_API_KEY` is set in `.env` to a long random text. Keep the file `credentials/data-encryption.key` of the data directory with it, or your `OWNPILOT_ENCRYPTION_KEY`. Without the key, API keys and logins have to be entered again.
 
 ## Development
 

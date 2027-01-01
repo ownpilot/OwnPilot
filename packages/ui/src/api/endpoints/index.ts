@@ -141,6 +141,8 @@ export type {
   ProfileData,
   Note,
   BookmarkItem,
+  Capture,
+  CaptureTarget,
   Contact,
   CalendarEvent,
   CalendarSubscription,

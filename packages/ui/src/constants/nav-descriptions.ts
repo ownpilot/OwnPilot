@@ -16,6 +16,7 @@ export const NAV_DESCRIPTIONS: Record<string, string> = {
   '/calendar': 'View and manage calendar events',
   '/contacts': 'Store and browse your contacts',
   '/bookmarks': 'Save and organize important links',
+  '/captures': 'Sort quick thoughts into tasks, notes, and bookmarks',
   '/expenses': 'Track your spending and expenses',
   '/habits': 'Build and track daily habits',
 

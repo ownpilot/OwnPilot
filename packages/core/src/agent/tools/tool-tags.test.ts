@@ -1054,6 +1054,6 @@ describe('TOOL_SEARCH_TAGS — aggregate statistics', () => {
     // tools are added/removed. Keep this assertion in sync with TOOL_SEARCH_TAGS.
     // 226 -> 230: added claw_save_skill, claw_recall_skill, browser_accessibility_tree, claw_execute.
     // 230 -> 232: added browser_navigate_back, browser_hover.
-    expect(Object.keys(TOOL_SEARCH_TAGS).length).toBe(223);
+    expect(Object.keys(TOOL_SEARCH_TAGS).length).toBe(225);
   });
 });

@@ -449,9 +449,9 @@ export function DashboardPage() {
                   <p className="text-sm font-medium text-text-primary dark:text-dark-text-primary">
                     Capture a thought
                   </p>
-                  <p className="text-xs text-text-muted dark:text-dark-text-muted">
-                    Quickly save ideas, snippets, or reminders
-                  </p>
+                  <Link to="/captures" className="text-xs text-primary hover:underline">
+                    Sort what you captured
+                  </Link>
                 </div>
                 <button
                   onClick={() => setQuickAddType('capture')}

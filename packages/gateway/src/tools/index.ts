@@ -17,6 +17,7 @@ export { ARTIFACT_TOOLS, executeArtifactTool } from './artifact-tools.js';
 export { BROWSER_TOOLS, executeBrowserTool } from './browser-tools.js';
 export { SKILL_TOOLS, executeSkillTool } from './skill/tools.js';
 export { HABIT_TOOLS, executeHabitTool } from './habit-tools.js';
+export { CAPTURE_TOOLS, executeCaptureTool } from './capture-tools.js';
 export { CLAW_TOOLS, executeClawTool } from './claw/tools.js';
 export { CLAW_MANAGEMENT_TOOLS, executeClawManagementTool } from './claw/management-tools.js';
 export { INTERACTIVE_TOOLS, executeInteractiveTool } from './interactive-tools.js';

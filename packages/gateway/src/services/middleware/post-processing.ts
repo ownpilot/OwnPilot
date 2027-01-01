@@ -7,7 +7,6 @@
  */
 
 import type { MessageMiddleware } from '@ownpilot/core/services';
-import type { ToolCall } from '@ownpilot/core/tools';
 import { extractMemories, updateGoalProgress, evaluateTriggers } from '../../assistant/index.js';
 import { withoutDocuments } from '../documents.js';
 import { getLog } from '../log.js';
@@ -18,7 +17,7 @@ const log = getLog('Middleware:PostProcess');
  * Create middleware that runs post-processing tasks after agent execution.
  *
  * Reads from context:
- *   ctx.get('agentResult') — raw agent result (for tool calls)
+ *   ctx.get('agentResult') — whether the agent succeeded
  *   ctx.get('userId')
  *   ctx.get('pipelineResult') — the response from agent execution
  */
@@ -28,10 +27,7 @@ export function createPostProcessingMiddleware(): MessageMiddleware {
     const result = await next();
 
     // Don't post-process if there was an error
-    const agentResult = ctx.get<{
-      ok: boolean;
-      value?: { content: string; toolCalls?: readonly ToolCall[] };
-    }>('agentResult');
+    const agentResult = ctx.get<{ ok: boolean }>('agentResult');
     if (!agentResult?.ok) return result;
 
     // What somebody else wrote starts no trigger and becomes no memory.
@@ -56,7 +52,7 @@ export function createPostProcessingMiddleware(): MessageMiddleware {
       );
     }
     tasks.push(
-      updateGoalProgress(userId, asked, content, agentResult.value?.toolCalls).catch((e) =>
+      updateGoalProgress(userId, asked, content).catch((e) =>
         log.warn('Goal progress update failed', { error: e })
       ),
       evaluateTriggers(userId, asked, content).catch((e) =>

@@ -121,6 +121,7 @@ All tools use namespace prefixes. Core tools use \`core.\`:
 - **Email**: core.send_email, core.list_emails, core.search_emails
 - **Contacts**: core.add_contact, core.list_contacts
 - **Bookmarks**: core.add_bookmark, core.list_bookmarks
+- **Captures**: core.list_captures, core.process_capture
 - **Custom DB**: core.create_custom_table, core.add_custom_record, core.list_custom_records
 - **Automation**: core.create_trigger, core.list_triggers, core.create_workflow, core.run_workflow
 - **Config**: core.get_config, core.set_config

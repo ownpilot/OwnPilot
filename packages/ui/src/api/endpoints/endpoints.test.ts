@@ -1249,13 +1249,20 @@ describe('calendarApi, goalsApi, memoriesApi, capturesApi', () => {
     expect(mockDelete).toHaveBeenLastCalledWith('/memories/mem-1');
   });
 
-  it('delegates captures create', async () => {
-    mockPost.mockResolvedValueOnce({ id: 'cap-1' });
-    await capturesApi.create({ type: 'note', content: 'Quick capture' });
-    expect(mockPost).toHaveBeenLastCalledWith('/captures', {
-      type: 'note',
-      content: 'Quick capture',
+  it('delegates the capture inbox', async () => {
+    mockGet.mockResolvedValue({});
+    mockPost.mockResolvedValue({});
+    mockDelete.mockResolvedValue(undefined);
+    await capturesApi.create({ content: 'Quick capture' });
+    expect(mockPost).toHaveBeenLastCalledWith('/captures', { content: 'Quick capture' });
+    await capturesApi.inbox();
+    expect(mockGet).toHaveBeenLastCalledWith('/captures/inbox', { params: { limit: '50' } });
+    await capturesApi.process('cap-1', 'task');
+    expect(mockPost).toHaveBeenLastCalledWith('/captures/cap-1/process', {
+      processedAsType: 'task',
     });
+    await capturesApi.delete('cap-1');
+    expect(mockDelete).toHaveBeenLastCalledWith('/captures/cap-1');
   });
 });
 
@@ -1718,8 +1725,6 @@ describe('dashboard and model config APIs', () => {
     const data = { name: 'Local', providerType: 'openai', baseUrl: 'http://localhost:11434' };
     await localProvidersApi.create(data);
     expect(mockPost).toHaveBeenLastCalledWith('/local-providers', data);
-    await localProvidersApi.models('local-1');
-    expect(mockGet).toHaveBeenLastCalledWith('/local-providers/local-1/models');
   });
 });
 

@@ -145,21 +145,20 @@ describe('Settings Routes', () => {
       expect(json.data.defaultModel).toBe('gpt-4');
       expect(json.data.configuredProviders).toContain('openai');
       expect(json.data.configuredProviders).toContain('ollama');
-      expect(json.data.demoMode).toBe(false);
       expect(json.data.availableProviders).toHaveLength(3);
     });
 
-    it('returns demoMode false when only local provider is enabled', async () => {
+    it('counts an enabled local provider as configured', async () => {
       mockSettingsRepo.getByPrefix.mockResolvedValue([]);
       mockLocalProvidersRepo.listProviders.mockResolvedValue([{ id: 'ollama', isEnabled: true }]);
       mockSettingsRepo.get.mockResolvedValue(null);
 
       const res = await app.request('/settings');
       const body = await res.json();
-      expect(body.data.demoMode).toBe(false);
+      expect(body.data.configuredProviders).toEqual(['ollama']);
     });
 
-    it('returns demoMode true when no providers configured', async () => {
+    it('returns no provider when none is configured', async () => {
       mockSettingsRepo.getByPrefix.mockResolvedValue([]);
       mockLocalProvidersRepo.listProviders.mockResolvedValue([]);
       mockSettingsRepo.get.mockResolvedValue(null);
@@ -168,7 +167,7 @@ describe('Settings Routes', () => {
 
       expect(res.status).toBe(200);
       const json = await res.json();
-      expect(json.data.demoMode).toBe(true);
+      expect(json.data.configuredProviders).toEqual([]);
     });
   });
 

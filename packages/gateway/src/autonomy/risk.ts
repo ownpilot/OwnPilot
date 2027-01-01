@@ -184,6 +184,9 @@ const TOOL_RISK_FACTORS: Record<string, string[]> = {
   add_bookmark: ['data_modification'],
   list_bookmarks: [],
   delete_bookmark: ['data_deletion'],
+  // Captures
+  list_captures: [],
+  process_capture: ['data_modification'],
   // Notes
   add_note: ['data_modification'],
   list_notes: [],

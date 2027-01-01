@@ -42,6 +42,8 @@ import {
   executeNotificationTool,
   EVENT_TOOLS,
   executeEventTool,
+  CAPTURE_TOOLS,
+  executeCaptureTool,
   HABIT_TOOLS,
   executeHabitTool,
   CLAW_MANAGEMENT_TOOLS,
@@ -325,6 +327,7 @@ export function createGatewayToolProviders(userId: string): ToolProvider[] {
     ['notification', NOTIFICATION_TOOLS, executeNotificationTool],
     ['event', EVENT_TOOLS, executeEventTool],
     ['habit', HABIT_TOOLS, executeHabitTool],
+    ['capture', CAPTURE_TOOLS, executeCaptureTool],
     ['claw-management', CLAW_MANAGEMENT_TOOLS, executeClawManagementTool],
     ['channel', CHANNEL_TOOLS, executeChannelTool],
     [

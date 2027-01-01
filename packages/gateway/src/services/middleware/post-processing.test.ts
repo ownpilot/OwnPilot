@@ -242,7 +242,7 @@ describe('createPostProcessingMiddleware', () => {
       await flushPromises();
 
       expect(mockUpdateGoalProgress).toHaveBeenCalledOnce();
-      expect(mockUpdateGoalProgress).toHaveBeenCalledWith('user-2', 'Do task', 'Done', toolCalls);
+      expect(mockUpdateGoalProgress).toHaveBeenCalledWith('user-2', 'Do task', 'Done');
     });
 
     it('should run evaluateTriggers for web messages', async () => {
@@ -315,8 +315,7 @@ describe('createPostProcessingMiddleware', () => {
       expect(mockUpdateGoalProgress).toHaveBeenCalledWith(
         'default',
         expect.any(String),
-        expect.any(String),
-        undefined
+        expect.any(String)
       );
       expect(mockEvaluateTriggers).toHaveBeenCalledWith(
         'default',
@@ -567,68 +566,6 @@ describe('createPostProcessingMiddleware', () => {
       await flushPromises();
 
       expect(mockLog.info).not.toHaveBeenCalledWith(expect.stringContaining('triggers'));
-    });
-  });
-
-  // =========================================================================
-  // toolCalls from agentResult.value
-  // =========================================================================
-
-  describe('toolCalls forwarding', () => {
-    it('should pass agentResult.value.toolCalls to updateGoalProgress', async () => {
-      const toolCalls = [
-        { id: 'tc-1', name: 'search', arguments: '{"q":"test"}' },
-        { id: 'tc-2', name: 'read_file', arguments: '{"path":"/tmp"}' },
-      ];
-      const ctx = createContext({
-        store: {
-          agentResult: { ok: true, value: { content: 'resp', toolCalls } },
-          userId: 'user-5',
-        },
-      });
-      const msg = createMessage({ content: 'Run tools', metadata: { source: 'web' } });
-      const nextResult = createNextResult({
-        response: {
-          id: 'r1',
-          sessionId: 's1',
-          role: 'assistant',
-          content: 'Tools run',
-          metadata: { source: 'web' },
-          timestamp: new Date(),
-        },
-      });
-      const next = vi.fn().mockResolvedValue(nextResult);
-
-      await middleware(msg, ctx, next);
-      await flushPromises();
-
-      expect(mockUpdateGoalProgress).toHaveBeenCalledWith(
-        'user-5',
-        'Run tools',
-        'Tools run',
-        toolCalls
-      );
-    });
-
-    it('should pass undefined toolCalls when agentResult.value has no toolCalls', async () => {
-      const ctx = createContext({
-        store: {
-          agentResult: { ok: true, value: { content: 'resp' } },
-          userId: 'user-6',
-        },
-      });
-      const msg = createMessage({ metadata: { source: 'web' } });
-      const next = vi.fn().mockResolvedValue(createNextResult());
-
-      await middleware(msg, ctx, next);
-      await flushPromises();
-
-      expect(mockUpdateGoalProgress).toHaveBeenCalledWith(
-        'user-6',
-        expect.any(String),
-        expect.any(String),
-        undefined
-      );
     });
   });
 });

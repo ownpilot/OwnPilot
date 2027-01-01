@@ -202,7 +202,6 @@ test('the API keys fit a phone when providers are configured', async ({ page }) 
       settings: {
         configuredProviders: ids,
         localProviders: [],
-        demoMode: false,
         availableProviders: [],
         defaultProvider: ids[0],
         defaultModel: 'm',
@@ -235,6 +234,7 @@ test.describe('long names and addresses fit a phone', () => {
     ['/goals', 'goals', { title: NAME, description: URL_TEXT }],
     ['/memories', 'memories', { type: 'fact', content: URL_TEXT }],
     ['/bookmarks', 'bookmarks', { title: NAME, url: URL_TEXT }],
+    ['/captures', 'captures', { content: URL_TEXT }],
     [
       '/contacts',
       'contacts',
@@ -263,7 +263,9 @@ test.describe('long names and addresses fit a phone', () => {
       const created = await page.request.post(`/api/v1/${api}`, { data });
       expect(created.status()).toBe(201);
       const answer = (await created.json()).data;
-      const { id } = answer.id ? answer : (answer.memory ?? answer.trigger ?? answer.goal);
+      const { id } = answer.id
+        ? answer
+        : (answer.memory ?? answer.trigger ?? answer.goal ?? answer.capture);
       try {
         await page.goto(path);
         const shown = String(data.title ?? data.name ?? data.content);

@@ -74,7 +74,6 @@ function settings(overrides: Partial<SettingsData> = {}): SettingsData {
   return {
     configuredProviders: ['openai', 'anthropic', 'google'],
     localProviders: [],
-    demoMode: false,
     availableProviders: [],
     defaultProvider: 'openai',
     defaultModel: 'gpt-4o',

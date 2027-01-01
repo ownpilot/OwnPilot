@@ -4,6 +4,7 @@
  * Quick capture inbox for ideas, thoughts, and snippets
  */
 
+import { generateId } from '@ownpilot/core/services';
 import { BaseRepository, parseJsonField } from './base.js';
 
 // =============================================================================
@@ -12,9 +13,9 @@ import { BaseRepository, parseJsonField } from './base.js';
 
 type CaptureType =
   'idea' | 'thought' | 'todo' | 'link' | 'quote' | 'snippet' | 'question' | 'other';
-type ProcessedAsType = 'note' | 'task' | 'bookmark' | 'discarded';
+export type ProcessedAsType = 'note' | 'task' | 'bookmark' | 'discarded';
 
-interface Capture {
+export interface Capture {
   id: string;
   userId: string;
   content: string;
@@ -34,11 +35,6 @@ interface CreateCaptureInput {
   type?: CaptureType;
   tags?: string[];
   source?: string;
-}
-
-interface ProcessCaptureInput {
-  processedAsType: ProcessedAsType;
-  processedAsId?: string;
 }
 
 interface CaptureQuery {
@@ -83,7 +79,7 @@ function rowToCapture(row: CaptureRow): Capture {
     source: row.source ?? undefined,
     url: row.url ?? undefined,
     processed: row.processed === true,
-    processedAsType: row.processed_as_type as ProcessedAsType | undefined,
+    processedAsType: (row.processed_as_type as ProcessedAsType | null) ?? undefined,
     processedAsId: row.processed_as_id ?? undefined,
     createdAt: new Date(row.created_at),
     processedAt: row.processed_at ? new Date(row.processed_at) : undefined,
@@ -130,7 +126,8 @@ function extractTags(content: string): string[] {
 
 function extractUrl(content: string): string | undefined {
   const urlMatch = content.match(/https?:\/\/[^\s]+/);
-  return urlMatch?.[0];
+  // The end of a sentence is not part of the address.
+  return urlMatch?.[0].replace(/[.,;:!?'">]+$/, '');
 }
 
 // =============================================================================
@@ -146,7 +143,7 @@ export class CapturesRepository extends BaseRepository {
   }
 
   async create(input: CreateCaptureInput): Promise<Capture> {
-    const id = `cap_${Date.now()}`;
+    const id = generateId('cap');
 
     const autoTags = extractTags(input.content);
     const manualTags = input.tags ?? [];
@@ -182,38 +179,36 @@ export class CapturesRepository extends BaseRepository {
     return row ? rowToCapture(row) : null;
   }
 
-  async process(id: string, input: ProcessCaptureInput): Promise<Capture | null> {
-    const existing = await this.get(id);
-    if (!existing) return null;
+  /**
+   * Takes a capture out of the inbox. `makeItem` makes what it becomes and gives its id; both are
+   * saved or neither. A capture that is already out of the inbox stays as it is.
+   */
+  async process(
+    id: string,
+    processedAsType: ProcessedAsType,
+    makeItem: (capture: Capture) => Promise<string | undefined>
+  ): Promise<Capture | null> {
+    return this.transaction(async () => {
+      const row = await this.queryOne<CaptureRow>(
+        `SELECT * FROM captures WHERE id = $1 AND user_id = $2 FOR UPDATE`,
+        [id, this.userId]
+      );
+      if (!row) return null;
+      const capture = rowToCapture(row);
+      if (capture.processed) return capture;
 
-    await this.execute(
-      `UPDATE captures SET
-        processed = TRUE,
-        processed_as_type = $1,
-        processed_as_id = $2,
-        processed_at = NOW()
-      WHERE id = $3 AND user_id = $4`,
-      [input.processedAsType, input.processedAsId ?? null, id, this.userId]
-    );
-
-    return this.get(id);
-  }
-
-  async unprocess(id: string): Promise<Capture | null> {
-    const existing = await this.get(id);
-    if (!existing) return null;
-
-    await this.execute(
-      `UPDATE captures SET
-        processed = FALSE,
-        processed_as_type = NULL,
-        processed_as_id = NULL,
-        processed_at = NULL
-      WHERE id = $1 AND user_id = $2`,
-      [id, this.userId]
-    );
-
-    return this.get(id);
+      const itemId = await makeItem(capture);
+      await this.execute(
+        `UPDATE captures SET
+          processed = TRUE,
+          processed_as_type = $1,
+          processed_as_id = $2,
+          processed_at = NOW()
+        WHERE id = $3 AND user_id = $4`,
+        [processedAsType, itemId ?? null, id, this.userId]
+      );
+      return this.get(id);
+    });
   }
 
   async delete(id: string): Promise<boolean> {
@@ -277,87 +272,4 @@ export class CapturesRepository extends BaseRepository {
     );
     return parseInt(row?.count ?? '0', 10);
   }
-
-  async getStats(): Promise<{
-    total: number;
-    processed: number;
-    unprocessed: number;
-    byType: Record<CaptureType, number>;
-    topTags: Array<{ tag: string; count: number }>;
-    processedAs: Record<ProcessedAsType, number>;
-  }> {
-    // Use SQL aggregation instead of loading all records into memory
-    const [typeRows, processedAsRows, tagRows] = await Promise.all([
-      // Counts by type and processed status
-      this.query<{ type: string; processed: boolean; count: string }>(
-        `SELECT type, processed, COUNT(*) as count FROM captures WHERE user_id = $1 GROUP BY type, processed`,
-        [this.userId]
-      ),
-      // Counts by processed_as_type
-      this.query<{ processed_as_type: string; count: string }>(
-        `SELECT processed_as_type, COUNT(*) as count FROM captures WHERE user_id = $1 AND processed_as_type IS NOT NULL GROUP BY processed_as_type`,
-        [this.userId]
-      ),
-      // Top tags via json_each
-      this.query<{ tag: string; count: string }>(
-        `SELECT value as tag, COUNT(*) as count FROM captures, json_each(captures.tags) WHERE captures.user_id = $1 GROUP BY value ORDER BY count DESC LIMIT 10`,
-        [this.userId]
-      ),
-    ]);
-
-    let total = 0;
-    let processed = 0;
-    const byType: Record<string, number> = {};
-
-    for (const row of typeRows) {
-      const count = parseInt(String(row.count), 10);
-      total += count;
-      if (row.processed) processed += count;
-      byType[row.type] = (byType[row.type] || 0) + count;
-    }
-
-    const processedAs: Record<string, number> = {};
-    for (const row of processedAsRows) {
-      processedAs[row.processed_as_type] = parseInt(String(row.count), 10);
-    }
-
-    const topTags = tagRows.map((row) => ({
-      tag: row.tag,
-      count: parseInt(String(row.count), 10),
-    }));
-
-    return {
-      total,
-      processed,
-      unprocessed: total - processed,
-      byType: byType as Record<CaptureType, number>,
-      topTags,
-      processedAs: processedAs as Record<ProcessedAsType, number>,
-    };
-  }
-
-  async getRecentByType(): Promise<Record<CaptureType, Capture[]>> {
-    const types: CaptureType[] = [
-      'idea',
-      'thought',
-      'todo',
-      'link',
-      'quote',
-      'snippet',
-      'question',
-      'other',
-    ];
-    const result: Record<string, Capture[]> = {};
-
-    for (const type of types) {
-      result[type] = await this.list({ type, limit: 5 });
-    }
-
-    return result as Record<CaptureType, Capture[]>;
-  }
-}
-
-// Factory function
-export function createCapturesRepository(userId = 'default'): CapturesRepository {
-  return new CapturesRepository(userId);
 }

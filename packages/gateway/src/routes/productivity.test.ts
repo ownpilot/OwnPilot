@@ -75,10 +75,9 @@ const mockCapturesMethods = {
   })),
   getInbox: vi.fn(async () => [sampleCapture]),
   getInboxCount: vi.fn(async () => 3),
-  getStats: vi.fn(async () => ({ total: 10, processed: 7, unprocessed: 3 })),
   get: vi.fn(async (id: string) => (id === 'cap_001' ? sampleCapture : null)),
-  process: vi.fn(async (id: string) =>
-    id === 'cap_001' ? { ...sampleCapture, processed: true } : null
+  process: vi.fn(async (id: string, as: string) =>
+    id === 'cap_001' ? { ...sampleCapture, processed: true, processedAsType: as } : null
   ),
   delete: vi.fn(async (id: string) => id === 'cap_001'),
 };
@@ -144,8 +143,8 @@ describe('Productivity Routes', () => {
     mockCapturesMethods.get.mockImplementation(async (id: string) =>
       id === 'cap_001' ? sampleCapture : null
     );
-    mockCapturesMethods.process.mockImplementation(async (id: string) =>
-      id === 'cap_001' ? { ...sampleCapture, processed: true } : null
+    mockCapturesMethods.process.mockImplementation(async (id: string, as: string) =>
+      id === 'cap_001' ? { ...sampleCapture, processed: true, processedAsType: as } : null
     );
     mockCapturesMethods.delete.mockImplementation(async (id: string) => id === 'cap_001');
     mockCapturesMethods.getInboxCount.mockResolvedValue(3);
@@ -454,18 +453,6 @@ describe('Productivity Routes', () => {
       });
     });
 
-    describe('GET /productivity/captures/stats', () => {
-      it('returns capture statistics', async () => {
-        const res = await app.request('/productivity/captures/stats');
-
-        expect(res.status).toBe(200);
-        const json = await res.json();
-        expect(json.data.total).toBe(10);
-        expect(json.data.processed).toBe(7);
-        expect(json.data.unprocessed).toBe(3);
-      });
-    });
-
     describe('GET /productivity/captures/:id', () => {
       it('returns a capture', async () => {
         const res = await app.request('/productivity/captures/cap_001');
@@ -494,6 +481,7 @@ describe('Productivity Routes', () => {
         expect(res.status).toBe(200);
         const json = await res.json();
         expect(json.data.capture.processed).toBe(true);
+        expect(json.data.message).toBe('Capture saved as a task.');
       });
 
       it('returns 400 when processedAsType missing', async () => {

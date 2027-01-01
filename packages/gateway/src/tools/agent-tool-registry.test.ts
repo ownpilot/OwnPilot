@@ -169,6 +169,8 @@ vi.mock('./index.js', () => ({
   CREW_TOOLS: [],
   executeCrewTool: vi.fn(),
   HABIT_TOOLS: [],
+  CAPTURE_TOOLS: [],
+  executeCaptureTool: vi.fn(),
   executeHabitTool: vi.fn(),
   SKILL_TOOLS: [],
   executeSkillTool: vi.fn(),

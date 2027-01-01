@@ -46,6 +46,8 @@ import {
   executeEventTool,
   ARTIFACT_TOOLS,
   executeArtifactTool,
+  CAPTURE_TOOLS,
+  executeCaptureTool,
   HABIT_TOOLS,
   executeHabitTool,
   CLAW_TOOLS,
@@ -119,6 +121,7 @@ export function registerGatewayTools(tools: ToolRegistry, userId: string): void 
       executor: executeHabitTool,
       needsUserId: true,
     },
+    { definitions: CAPTURE_TOOLS, executor: executeCaptureTool, needsUserId: true },
     {
       definitions: CLAW_TOOLS,
       executor: executeClawTool,

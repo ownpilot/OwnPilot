@@ -42,6 +42,9 @@ const CalendarPage = lazy(() =>
 const ContactsPage = lazy(() =>
   import('./pages/ContactsPage').then((m) => ({ default: m.ContactsPage }))
 );
+const CapturesPage = lazy(() =>
+  import('./pages/CapturesPage').then((m) => ({ default: m.CapturesPage }))
+);
 const BookmarksPage = lazy(() =>
   import('./pages/BookmarksPage').then((m) => ({ default: m.BookmarksPage }))
 );
@@ -243,6 +246,7 @@ export function App() {
         <Route path="calendar" element={page(<CalendarPage />)} />
         <Route path="contacts" element={page(<ContactsPage />)} />
         <Route path="bookmarks" element={page(<BookmarksPage />)} />
+        <Route path="captures" element={page(<CapturesPage />)} />
         <Route path="expenses" element={page(<ExpensesPage />)} />
         <Route path="habits" element={page(<HabitsPage />)} />
         <Route path="custom-data" element={page(<CustomDataPage />)} />

@@ -9,6 +9,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { HabitsRepository, type UpdateHabitInput } from '../db/repositories/habits.js';
 import { CapturesRepository } from '../db/repositories/captures.js';
+import { captureOutcome, processCapture } from '../services/captures.js';
 import {
   apiResponse,
   apiError,
@@ -358,17 +359,6 @@ capturesRoutes.get('/inbox', async (c) => {
 });
 
 /**
- * GET /captures/stats - Get capture statistics
- */
-capturesRoutes.get('/stats', async (c) => {
-  const userId = LOCAL_OWNER_ID;
-  const repo = getCapturesRepo(userId);
-  const stats = await repo.getStats();
-
-  return apiResponse(c, stats);
-});
-
-/**
  * GET /captures/:id - Get a capture
  */
 capturesRoutes.get('/:id', async (c) => {
@@ -386,30 +376,20 @@ capturesRoutes.get('/:id', async (c) => {
 });
 
 /**
- * POST /captures/:id/process - Process a capture
+ * POST /captures/:id/process - Make a task, a note or a bookmark of a capture, or discard it
  */
 capturesRoutes.post('/:id/process', async (c) => {
   try {
     const userId = LOCAL_OWNER_ID;
     const id = c.req.param('id');
     const body = await readBody(c, processCaptureSchema);
-
-    const repo = getCapturesRepo(userId);
-    const capture = await repo.process(id, body);
+    const capture = await processCapture(userId, id, body.processedAsType);
 
     if (!capture) {
       return notFoundError(c, 'Capture', id);
     }
 
-    wsGateway.broadcast('data:changed', { entity: 'capture', action: 'updated', id });
-
-    return apiResponse(c, {
-      capture,
-      message:
-        body.processedAsType === 'discarded'
-          ? 'Capture discarded.'
-          : `Capture marked as ${body.processedAsType}.`,
-    });
+    return apiResponse(c, { capture, message: captureOutcome(capture) });
   } catch (err) {
     if (err instanceof Error && err.message.startsWith('Validation failed:'))
       return apiError(c, { code: ERROR_CODES.VALIDATION_ERROR, message: err.message }, 400);

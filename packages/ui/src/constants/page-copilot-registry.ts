@@ -284,6 +284,17 @@ export const PAGE_COPILOT_REGISTRY: Record<string, PageCopilotConfig> = {
     ],
   },
 
+  captures: {
+    pageType: 'capture',
+    systemPromptHint:
+      'You are helping sort quick captures, thoughts that the user wrote down for later. Read them with list_captures and propose what each becomes; process_capture turns one into a task, a note or a bookmark, or discards it.',
+    suggestions: [
+      'Go through my captures and suggest what to do with each',
+      'Which captures look like tasks?',
+      'Summarize my captures',
+    ],
+  },
+
   contacts: {
     pageType: 'contact',
     systemPromptHint:

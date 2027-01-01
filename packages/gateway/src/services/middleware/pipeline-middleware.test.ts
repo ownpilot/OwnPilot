@@ -1325,8 +1325,7 @@ describe('Pipeline Middleware', () => {
       expect(mockExtractMemories).not.toHaveBeenCalled();
     });
 
-    it('calls updateGoalProgress with userId, messages, and tool calls', async () => {
-      const toolCalls = [{ id: 'tc1', name: 'web_search', arguments: { q: 'test' } }] as const;
+    it('calls updateGoalProgress with userId and messages', async () => {
       const middleware = createPostProcessingMiddleware();
       const message = createMockMessage({ content: 'Search for test' });
       const mockResult = createMockResult({
@@ -1337,7 +1336,7 @@ describe('Pipeline Middleware', () => {
       });
       const ctx = createMockContext({
         userId: 'user-4',
-        agentResult: { ok: true, value: { content: 'Found results', toolCalls } },
+        agentResult: { ok: true, value: { content: 'Found results' } },
       });
       const next = createMockNext(mockResult);
 
@@ -1347,8 +1346,7 @@ describe('Pipeline Middleware', () => {
         expect(mockUpdateGoalProgress).toHaveBeenCalledWith(
           'user-4',
           'Search for test',
-          'Found results',
-          toolCalls
+          'Found results'
         );
       });
     });
@@ -1464,27 +1462,6 @@ describe('Pipeline Middleware', () => {
       await vi.waitFor(() => {
         expect(mockLogWarn).toHaveBeenCalledWith('Memory extraction failed', expect.any(Object));
         expect(mockLogWarn).toHaveBeenCalledWith('Goal progress update failed', expect.any(Object));
-      });
-    });
-
-    it('passes undefined toolCalls when agentResult.value has no toolCalls', async () => {
-      const middleware = createPostProcessingMiddleware();
-      const message = createMockMessage();
-      const ctx = createMockContext({
-        userId: 'user-9',
-        agentResult: { ok: true, value: { content: 'simple reply' } },
-      });
-      const next = createMockNext();
-
-      await middleware(message, ctx, next);
-
-      await vi.waitFor(() => {
-        expect(mockUpdateGoalProgress).toHaveBeenCalledWith(
-          'user-9',
-          expect.any(String),
-          expect.any(String),
-          undefined
-        );
       });
     });
   });

@@ -129,7 +129,6 @@ export const createCaptureSchema = z.object({
 
 export const processCaptureSchema = z.object({
   processedAsType: z.enum(['note', 'task', 'bookmark', 'discarded']),
-  processedAsId: z.string().max(200).optional(),
 });
 
 // ─── Personal data: tasks ────────────────────────────────────────

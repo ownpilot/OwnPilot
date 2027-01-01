@@ -541,8 +541,7 @@ export async function extractMemories(
 export async function updateGoalProgress(
   userId: string,
   _message: string,
-  response: string,
-  _toolCalls?: readonly ToolCall[]
+  response: string
 ): Promise<void> {
   const goalService = getGoalService();
   const activeGoals = await goalService.getActive(userId);

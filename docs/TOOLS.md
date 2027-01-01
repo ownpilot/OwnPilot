@@ -487,6 +487,8 @@ A parameter with `?` can be left out.
 | `delete_habit` | Permanently delete a habit and all its completion logs. | `habitId` |  |
 | `get_habit_stats` | Get detailed statistics for a habit including current/longest streak, weekly/monthly completion counts, and overall completion rate. | `habitId` |  |
 | `get_today_habits` | Returns all habits scheduled for today with their completion status, current streak, and progress toward daily target. |  |  |
+| `list_captures` | List the quick captures (ideas, thoughts, links) that the user wrote down and has not sorted yet, newest first. | `limit`? |  |
 | `list_habits` | List habits with current streak, longest streak, and total completions. | `category`?, `isArchived`?, `limit`? |  |
 | `log_habit` | Record that a habit was completed. | `habitId`, `date`?, `count`?, `notes`? |  |
+| `process_capture` | Take a capture out of the inbox: makes a task, a note or a bookmark with its text, or discards it. | `captureId`, `as` |  |
 | `update_habit` | Update an existing habit. | `habitId`, `name`?, `description`?, `frequency`?, `targetDays`?, `targetCount`?, `unit`?, `category`?, `reminderTime`? |  |

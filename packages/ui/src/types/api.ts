@@ -24,7 +24,6 @@ export interface ProvidersListData {
 export interface SettingsData {
   configuredProviders: string[];
   localProviders?: { id: string; name: string; type: 'local' }[];
-  demoMode: boolean;
   availableProviders: string[];
   defaultProvider: string | null;
   defaultModel: string | null;

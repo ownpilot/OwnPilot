@@ -29,6 +29,23 @@ export interface BookmarkItem {
   updatedAt: string;
 }
 
+// ---- Captures ----
+
+/** A quick thought that waits to be sorted. */
+export interface Capture {
+  id: string;
+  content: string;
+  type: 'idea' | 'thought' | 'todo' | 'link' | 'quote' | 'snippet' | 'question' | 'other';
+  tags: string[];
+  url?: string;
+  processed: boolean;
+  processedAsType?: CaptureTarget;
+  processedAsId?: string;
+  createdAt: string;
+}
+
+export type CaptureTarget = 'task' | 'note' | 'bookmark' | 'discarded';
+
 // ---- Contacts ----
 
 export interface Contact {

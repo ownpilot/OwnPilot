@@ -151,7 +151,6 @@ The codes are in `ERROR_CODES` (`packages/gateway/src/routes/helpers.ts`). `POST
 - `GET /api/v1/captures/:id`
 - `POST /api/v1/captures/:id/process`
 - `GET /api/v1/captures/inbox`
-- `GET /api/v1/captures/stats`
 
 ## channels
 

@@ -136,7 +136,7 @@ describe('ChatGPT provider', () => {
         data: { status: 'connected' },
       });
       const settings = await (await settingsRoutes.request('/')).json();
-      expect(settings.data).toMatchObject({ configuredProviders: ['chatgpt'], demoMode: false });
+      expect(settings.data).toMatchObject({ configuredProviders: ['chatgpt'] });
       const catalog = await (await modelsRoutes.request('/chatgpt')).json();
       expect(catalog.data.models.map((m: { id: string }) => m.id)).toEqual([
         'plan-model',

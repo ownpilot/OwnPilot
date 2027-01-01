@@ -32,6 +32,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The token that a coding agent gets for the tools of OwnPilot ends with its session; before, it stayed valid for 30 days. A token that is left after a crash ends when the gateway starts again.
 - The chats with a command-line provider share one token, which ends with the gateway. Each message made a new one, valid for 30 days, and none was ever taken back.
 
+### Added
+
+- The Captures page shows the quick thoughts from "Capture", and makes a task, a note or a bookmark of each one. They were saved, but could be seen nowhere.
+- The assistant can sort the captures: `list_captures` and `process_capture`.
+
+### Changed
+
+- `POST /captures/:id/process` makes the task, the note or the bookmark itself; it only marked the capture, and took the id of an item made elsewhere.
+
+### Removed
+
+- `GET /captures/stats`, which failed on every call; the setting `Webhook Path` of SMS and `demoMode` in the answer of `GET /settings`, which nothing read.
+
 ### Fixed
 
 - The API Keys page lists each model of a local provider once.

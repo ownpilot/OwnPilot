@@ -8,6 +8,8 @@ import { apiClient } from '../client';
 import type {
   Note,
   BookmarkItem,
+  Capture,
+  CaptureTarget,
   Contact,
   CalendarEvent,
   CalendarSubscription,
@@ -176,8 +178,17 @@ export const memoriesApi = {
 // ---- Captures ----
 
 export const capturesApi = {
-  create: (body: Record<string, unknown>) =>
-    apiClient.post<Record<string, unknown>>('/captures', body),
+  inbox: () =>
+    apiClient.get<{ inbox: Capture[]; totalUnprocessed: number }>('/captures/inbox', {
+      params: { limit: '50' },
+    }),
+  create: (body: { content: string }) =>
+    apiClient.post<{ capture: Capture; inboxCount: number }>('/captures', body),
+  process: (id: string, processedAsType: CaptureTarget) =>
+    apiClient.post<{ capture: Capture; message: string }>(`/captures/${id}/process`, {
+      processedAsType,
+    }),
+  delete: (id: string) => apiClient.delete<void>(`/captures/${id}`),
 };
 
 // ---- Triggers ----
