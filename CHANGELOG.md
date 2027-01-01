@@ -52,6 +52,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Tools of a Claude Code chat were missing on Telegram and other channels when the gateway does not
   listen on port 8080. The same goes for the tools of coding agents.
 - The cost limit of a Claude Code session uses the option that the program knows.
+- The MCP page is no longer wider than a phone while it loads.
 
 ### Changed
 

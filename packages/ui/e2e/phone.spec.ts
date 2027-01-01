@@ -88,6 +88,20 @@ test.describe('every page of the menu fits a phone', () => {
   }
 });
 
+test('the MCP page fits a phone while it loads', async ({ page }) => {
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route('**/api/v1/mcp/serve/info', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto('/settings/mcp-servers');
+  await expect(page.locator('main .animate-pulse')).toBeVisible();
+  expect(await layoutProblems(page)).toEqual([]);
+  answer();
+  await expect(page.getByRole('heading', { name: 'OwnPilot MCP Server' })).toBeVisible();
+});
+
 test('the files of a skill can be read and changed on a phone', async ({ page }) => {
   const file = 'references/a-rather-long-name-of-a-file-with-many-words-in-it.md';
   const files = '**/api/v1/extensions/a-skill/files';

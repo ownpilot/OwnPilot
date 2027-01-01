@@ -58,7 +58,7 @@ export function OwnPilotServerSection() {
       <div className="border border-border dark:border-dark-border rounded-xl bg-bg-primary dark:bg-dark-bg-primary p-6">
         <div className="animate-pulse space-y-3">
           <div className="h-5 bg-bg-tertiary dark:bg-dark-bg-tertiary rounded w-48" />
-          <div className="h-4 bg-bg-tertiary dark:bg-dark-bg-tertiary rounded w-96" />
+          <div className="h-4 bg-bg-tertiary dark:bg-dark-bg-tertiary rounded w-96 max-w-full" />
         </div>
       </div>
     );
