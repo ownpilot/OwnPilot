@@ -1,5 +1,8 @@
 import { execFileSync } from 'node:child_process';
-import { describe, it, expect } from 'vitest';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, it, expect } from 'vitest';
 import { resolveCommand } from './resolve-command.js';
 
 describe('resolveCommand', () => {
@@ -37,11 +40,42 @@ describe('resolveCommand', () => {
     expect(r.args[1]).toBe('""app" "C:\\dir\\\\" "a\\\\""b""');
   });
 
-  it.runIf(process.platform === 'win32')('a program gets what was given', async () => {
-    const given = ['', 'a b,c=d', 'say "hi"', '{"X"="Y","Z"="%"}', 'C:\\dir\\', 'a & b | c ^ d'];
-    const script = 'console.log(JSON.stringify(process.argv.slice(1)))';
-    const { file, args } = resolveCommand(process.execPath, ['-e', script, '--', ...given]);
-    const out = execFileSync(file, args, { windowsVerbatimArguments: true, encoding: 'utf8' });
-    expect(JSON.parse(out)).toEqual(given);
+  describe.runIf(process.platform === 'win32')('on Windows', () => {
+    const given = [
+      '',
+      'a b,c=d',
+      'say "hi"',
+      '{"X"="Y","Z"="%"}',
+      'C:\\dir\\',
+      'a\\"b',
+      'x & y | z ^ w',
+    ];
+    const script = 'console.log(JSON.stringify(process.argv.slice(2)))';
+    let dir: string;
+
+    beforeAll(() => {
+      dir = mkdtempSync(join(tmpdir(), 'resolve command-'));
+      writeFileSync(join(dir, 'show.cjs'), script);
+      // As npm writes it
+      writeFileSync(
+        join(dir, 'show.cmd'),
+        `@echo off\r\n"${process.execPath}" "%~dp0show.cjs" %*\r\n`
+      );
+    });
+    afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+    const run = (command: string, args: string[]) => {
+      const resolved = resolveCommand(command, args);
+      const options = { windowsVerbatimArguments: true, encoding: 'utf8' } as const;
+      return JSON.parse(execFileSync(resolved.file, resolved.args, options)) as string[];
+    };
+
+    it('a program gets what was given', () => {
+      expect(run(process.execPath, [join(dir, 'show.cjs'), ...given])).toEqual(given);
+    });
+
+    it('so does one from npm, which is a .cmd file', () => {
+      expect(run(join(dir, 'show.cmd'), given)).toEqual(given);
+    });
   });
 });

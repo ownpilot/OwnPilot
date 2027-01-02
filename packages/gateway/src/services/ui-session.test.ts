@@ -38,6 +38,7 @@ import {
   createSession,
   createMcpSession,
   getCliMcpToken,
+  isCliMcpToken,
   revokeMcpSessions,
   validateSession,
   invalidateSession,
@@ -156,6 +157,12 @@ describe('UI Session Service', () => {
       mockUiSessionsRepo.deleteByKind.mockResolvedValue(0);
       await revokeMcpSessions();
       mockUiSessionsRepo.createSession.mockClear();
+    });
+
+    it('can be told from the token of a coding agent', async () => {
+      const { token } = await createMcpSession();
+      expect(isCliMcpToken(await getCliMcpToken())).toBe(true);
+      expect(isCliMcpToken(token)).toBe(false);
     });
 
     it('gives all command-line chats one token, also at the same time', async () => {

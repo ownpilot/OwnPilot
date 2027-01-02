@@ -61,6 +61,10 @@ vi.mock('@ownpilot/core/agent', async (importOriginal) => {
   };
 });
 
+vi.mock('../ui-session.js', () => ({
+  isCliMcpToken: (token: string) => token === 'token-of-the-chats',
+}));
+
 vi.mock('../tool/executor.js', () => ({
   getSharedToolRegistry: () => ({}),
 }));
@@ -744,6 +748,23 @@ describe('a call of a program that answers a chat', () => {
     expect(textOf(await result)).toContain('has ended');
     expect(textOf(await handler(call))).toContain('has ended');
     expect(mockExecuteUseTool).not.toHaveBeenCalled();
+  });
+
+  it('does not run when it has the token of the chats, but names no turn', async () => {
+    for (const [token, expected] of [
+      ['token-of-the-chats', 'Tool call rejected'],
+      ['token-of-a-coding-agent', 'done'],
+    ]) {
+      mockSetRequestHandler.mockClear();
+      mockTransportHandleRequest.mockResolvedValueOnce(new Response('ok'));
+      await handleMcpRequest(
+        new Request('http://localhost/mcp', {
+          method: 'POST',
+          headers: { 'X-Session-Token': token! },
+        })
+      );
+      expect(textOf(await getCallHandler()!(call))).toContain(expected);
+    }
   });
 
   it('reports a tool that failed', async () => {

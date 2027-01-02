@@ -79,9 +79,19 @@ export function cliModel(model?: string): string | undefined {
   return CLI_MODEL_PATTERN.test(model) ? model : undefined;
 }
 
+const CODEX_FEATURES_OFF = [
+  'shell_tool',
+  'unified_exec',
+  'view_image',
+  'multi_agent',
+  'apps',
+  'plugins',
+];
+
 /**
- * The prompt goes to the standard input. All programs run without their own tools (shell, files,
+ * The prompt goes to the standard input. The programs run without their own tools (shell, files,
  * web), because nobody is asked about these; those of OwnPilot do the same and ask the owner.
+ * MCP servers that the owner has set up in Codex stay, with the approvals that are set there.
  */
 const ARGUMENTS: Record<CliChatBinary, (options: CliArgs) => string[]> = {
   claude: ({ model, mcpUrl, systemPromptFile, settingsFile }) => [
@@ -103,8 +113,8 @@ const ARGUMENTS: Record<CliChatBinary, (options: CliArgs) => string[]> = {
   codex: ({ model, mcpUrl }) => [
     ...['exec', '--json', '--ephemeral', '--skip-git-repo-check'],
     // The sandbox is for what a newer version may add.
-    ...['--sandbox', 'read-only', '--disable', 'shell_tool', '--disable', 'unified_exec'],
-    ...['--web-search', 'disabled'],
+    ...['--sandbox', 'read-only', '--web-search', 'disabled'],
+    ...CODEX_FEATURES_OFF.flatMap((feature) => ['--disable', feature]),
     ...(mcpUrl
       ? [
           `mcp_servers.ownpilot.url=${JSON.stringify(mcpUrl)}`,
@@ -116,7 +126,8 @@ const ARGUMENTS: Record<CliChatBinary, (options: CliArgs) => string[]> = {
       : []),
     ...(model ? ['--model', model] : []),
   ],
-  // Its tools that need a yes are refused without a terminal; the workspace names our server.
+  // Written from its documentation and not tried: without a terminal it refuses its own tools that
+  // need a yes. The settings in the workspace name our server.
   gemini: ({ model }) => ['--output-format', 'json', ...(model ? ['--model', model] : [])],
 };
 

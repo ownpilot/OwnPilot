@@ -44,6 +44,7 @@ import { createApp } from './app.js';
 import { createPulseServiceAdapter, getAutonomyEngine } from './autonomy/engine.js';
 import { loadConfig } from './boot/config.js';
 import { warnAboutExposure } from './boot/exposure.js';
+import { setOwnAddress } from './utils/own-address.js';
 import { installShutdown } from './boot/shutdown.js';
 import { createChannelServiceImpl } from './channels/service-impl.js';
 import { logActiveEscapeHatches } from './config/escape-hatches.js';
@@ -197,9 +198,9 @@ export async function startGateway(overrides: Partial<GatewayConfig> = {}): Prom
   const host = normalizeHost(config.host) ?? '127.0.0.1';
   const port = config.port ?? 8080;
   config.host = host;
-  // Rate limiting and `ownAddress()` look here for the address the server listens on.
+  // Rate limiting looks here for the address the server listens on.
   process.env.HOST = host;
-  process.env.PORT = String(port);
+  setOwnAddress(host, port);
   const app = createApp(config);
   // The WebSocket asks for the same credentials as the HTTP API.
   setWsAuthConfig({

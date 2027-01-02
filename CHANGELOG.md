@@ -29,19 +29,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- **Chats through Claude Code, Codex or Gemini ask before actions with consequences**, like every
-  other chat. Until now a tool that such a program called, for example to delete a file, ran
-  without a question. Claude Code also had its own shell and file tools in these chats, with all
-  permission checks off. The programs now have only the tools of OwnPilot, also for files and
-  the web.
-- The token that gives these programs the tools is no longer written to a file. A program can
-  call tools only while it answers.
+- **Chats through Claude Code and Codex ask before actions with consequences**, like every other
+  chat. Until now a tool that such a program called, for example to delete a file, ran without a
+  question. Claude Code also had its own shell and file tools in these chats, with all permission
+  checks off. Both now use the tools of OwnPilot, without their own shell, file and web tools. MCP
+  servers that you have set up in Codex itself stay, with the approvals set there.
+- The token that gives these programs the tools is no longer written to a file, and is good only
+  while a chat is being answered.
 
 ### Fixed
 
-- **Chats through Codex and Gemini work with tools.** Each tool ran twice and the chat ended with
-  "Maximum turns exceeded (1)". The programs also did not get the instructions, the profile and
-  the list of tools.
+- **Chats through Codex work with tools.** Each tool ran twice and the chat ended with "Maximum
+  turns exceeded (1)". Codex also did not get the instructions, the profile and the list of tools.
+  Gemini has the same new way to the tools, but it was not tried with the real program.
 - **Codex starts again**, in chats and as a coding agent: the current version refuses the option
   `--full-auto`. As a coding agent it now keeps to the file access of the session.
 - On Linux, in Docker and on macOS, Codex waited for the end of its input until the time was up.

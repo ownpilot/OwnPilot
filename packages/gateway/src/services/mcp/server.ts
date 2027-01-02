@@ -27,6 +27,7 @@ import type { ToolCall } from '@ownpilot/core/tools';
 import { getSharedToolRegistry } from '../tool/executor.js';
 import { getLog } from '../log.js';
 import { CLI_TURN_HEADER, getCliTurn } from '../cli/turns.js';
+import { isCliMcpToken } from '../ui-session.js';
 
 const log = getLog('McpServer');
 
@@ -287,7 +288,10 @@ export async function handleMcpRequest(request: Request): Promise<Response> {
   // Extract session ID from header
   const sessionId = request.headers.get('mcp-session-id');
 
-  const turnId = request.headers.get(CLI_TURN_HEADER) ?? undefined;
+  // A chat program must name its turn. One that does not gets none, and its calls are refused.
+  const token = request.headers.get('X-Session-Token');
+  const turnId =
+    request.headers.get(CLI_TURN_HEADER) ?? (token && isCliMcpToken(token) ? 'none' : undefined);
 
   if (request.method === 'GET' || request.method === 'DELETE') {
     // GET = SSE stream, DELETE = terminate session

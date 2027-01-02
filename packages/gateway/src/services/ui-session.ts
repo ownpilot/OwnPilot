@@ -138,6 +138,8 @@ export async function createMcpSession(): Promise<{ token: string; expiresAt: Da
 }
 
 let cliMcpToken: Promise<string> | null = null;
+/** All that `getCliMcpToken` gave, also of one that was replaced */
+const cliMcpTokens = new Set<string>();
 
 /**
  * The token in the .mcp.json of the workspace that all command-line chat providers share.
@@ -150,9 +152,17 @@ export async function getCliMcpToken(): Promise<string> {
   if (token && (await validateSession(token, 'mcp'))) return token;
   // Somebody else may have replaced it while we looked.
   if (!cliMcpToken || cliMcpToken === current) {
-    cliMcpToken = createMcpSession().then((session) => session.token);
+    cliMcpToken = createMcpSession().then(({ token }) => {
+      cliMcpTokens.add(token);
+      return token;
+    });
   }
   return cliMcpToken;
+}
+
+/** Whether this is the token of the chat providers. It is good for a call of a running chat only. */
+export function isCliMcpToken(token: string): boolean {
+  return cliMcpTokens.has(token);
 }
 
 /**
