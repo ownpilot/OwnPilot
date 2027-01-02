@@ -751,16 +751,17 @@ describe('a call of a program that answers a chat', () => {
   });
 
   it('does not run when it has the token of the chats, but names no turn', async () => {
-    for (const [token, expected] of [
-      ['token-of-the-chats', 'Tool call rejected'],
-      ['token-of-a-coding-agent', 'done'],
-    ]) {
+    for (const [headers, expected] of [
+      [{ 'X-Session-Token': 'token-of-the-chats' }, 'Tool call rejected'],
+      [{ 'X-Session-Token': 'token-of-the-chats', [CLI_TURN_HEADER]: '' }, 'Tool call rejected'],
+      [{ 'X-Session-Token': 'token-of-a-coding-agent' }, 'done'],
+    ] as const) {
       mockSetRequestHandler.mockClear();
       mockTransportHandleRequest.mockResolvedValueOnce(new Response('ok'));
       await handleMcpRequest(
         new Request('http://localhost/mcp', {
           method: 'POST',
-          headers: { 'X-Session-Token': token! },
+          headers,
         })
       );
       expect(textOf(await getCallHandler()!(call))).toContain(expected);

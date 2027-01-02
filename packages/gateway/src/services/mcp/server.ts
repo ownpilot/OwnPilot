@@ -193,10 +193,11 @@ function createMcpServer(turnId?: string): Server {
     const toolArgs = (args ?? {}) as Record<string, unknown>;
     const toolCall = { id: randomUUID(), name, arguments: JSON.stringify(toolArgs) };
 
-    const refusal = turnId && (await refusedByTurn(turnId, toolCall));
-    if (refusal) return { content: [{ type: 'text' as const, text: refusal }], isError: true };
+    const refusal = turnId === undefined ? undefined : await refusedByTurn(turnId, toolCall);
+    if (refusal !== undefined)
+      return { content: [{ type: 'text' as const, text: refusal }], isError: true };
 
-    const hooks = turnId ? getCliTurn(turnId) : undefined;
+    const hooks = turnId === undefined ? undefined : getCliTurn(turnId);
     hooks?.onToolStart?.(toolCall);
     recordMcpToolDebug({ phase: 'start', toolName: name, turnId, arguments: toolArgs });
     const startTime = performance.now();
@@ -291,7 +292,7 @@ export async function handleMcpRequest(request: Request): Promise<Response> {
   // A chat program must name its turn. One that does not gets none, and its calls are refused.
   const token = request.headers.get('X-Session-Token');
   const turnId =
-    request.headers.get(CLI_TURN_HEADER) ?? (token && isCliMcpToken(token) ? 'none' : undefined);
+    request.headers.get(CLI_TURN_HEADER) || (token && isCliMcpToken(token) ? 'none' : undefined);
 
   if (request.method === 'GET' || request.method === 'DELETE') {
     // GET = SSE stream, DELETE = terminate session
